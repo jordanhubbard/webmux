@@ -103,7 +103,7 @@ func (s *Server) proveNodeIdentity(w http.ResponseWriter, r *http.Request) {
 	var secret string
 	for _, g := range directory.Grants {
 		credential := serverCredential(g.TokenEnv, g.Credential)
-		if validSavedCredential(credential) && nodeMACEqual(input.CredentialID, nodeMAC(credential, "webmux-node-credential/v1")) && nodeMACEqual(input.Proof, nodeRequestMAC(credential, input)) && s.federationOwnerAllowed(g.Owner) {
+		if activeServerGrant(g, time.Now()) && validSavedCredential(credential) && nodeMACEqual(input.CredentialID, nodeMAC(credential, "webmux-node-credential/v1")) && nodeMACEqual(input.Proof, nodeRequestMAC(credential, input)) && s.federationOwnerAllowed(g.Owner) {
 			grant, secret = g, credential
 			break
 		}

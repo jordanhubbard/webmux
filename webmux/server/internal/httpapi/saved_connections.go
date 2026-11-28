@@ -165,7 +165,7 @@ func (s *Server) proxySavedConnections(w http.ResponseWriter, r *http.Request, o
 		s.listSavedConnections(w, r, owner)
 		return
 	}
-	peer, token, err := s.peer(r.PathValue("server"))
+	peer, token, err := s.nativeAwarePeer(r, r.PathValue("server"))
 	if err != nil {
 		writeError(w, 503, "Connected server is unavailable")
 		return

@@ -1,0 +1,232 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/jordanhubbard/webmux/server/internal/discovery"
+)
+
+const nativeBridgeGrantKind = "native-bridge"
+
+type nativeBridgeRouteKey struct{}
+type nativeBridgeSelectionKey struct{}
+type nativeBridgeSelection struct {
+	serverID string
+	peer     serverPeer
+	token    string
+	revision string
+}
+type nativeBridgeServerView struct {
+	ID                      string `json:"id"`
+	Name                    string `json:"name"`
+	TargetRevision          string `json:"target_revision"`
+	CredentialReady         bool   `json:"credential_ready"`
+	SavedConnectionsEnabled bool   `json:"saved_connections_enabled"`
+	NodeID                  string `json:"node_id,omitempty"`
+	Owner                   string `json:"owner,omitempty"`
+}
+
+func serverGrantKind(g serverGrant) string {
+	if g.Kind == "" {
+		return "server"
+	}
+	return g.Kind
+}
+func validServerGrantPurpose(g serverGrant) bool {
+	kind := serverGrantKind(g)
+	if kind != "server" && kind != nativeBridgeGrantKind {
+		return false
+	}
+	if kind != nativeBridgeGrantKind && g.NativeBridge {
+		return false
+	}
+	if kind == nativeBridgeGrantKind && (g.ExpiresAt == "" || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.SourceNode != "" || g.SourceOwner != "") {
+		return false
+	}
+	if g.ExpiresAt != "" {
+		if _, err := time.Parse(time.RFC3339Nano, g.ExpiresAt); err != nil {
+			return false
+		}
+	}
+	return true
+}
+func activeServerGrant(g serverGrant, now time.Time) bool {
+	if !validServerGrantPurpose(g) || serverGrantKind(g) == nativeBridgeGrantKind && !g.NativeBridge {
+		return false
+	}
+	if g.ExpiresAt == "" {
+		return true
+	}
+	expiry, err := time.Parse(time.RFC3339Nano, g.ExpiresAt)
+	return err == nil && now.Before(expiry)
+}
+func (s *Server) nativeBridgeSeal(label, owner string, g serverGrant, p serverPeer, token string) (string, error) {
+	if s.nativeBridgeSecret == ([32]byte{}) {
+		return "", errors.New("native bridge identity unavailable")
+	}
+	raw, err := json.Marshal([]any{label, owner, g, serverCredential(g.TokenEnv, g.Credential), p, p.URL, token})
+	if err != nil || len(raw) > 256*1024 {
+		return "", errors.New("native bridge identity unavailable")
+	}
+	mac := hmac.New(sha256.New, s.nativeBridgeSecret[:])
+	_, _ = mac.Write(raw)
+	return hex.EncodeToString(mac.Sum(nil)), nil
+}
+func (s *Server) nativeBridgeSelection(owner string, g serverGrant, p serverPeer) (nativeBridgeSelection, error) {
+	token := ""
+	if p.ID != "local" {
+		token = serverCredential(p.TokenEnv, p.Credential)
+	}
+	revision, err := s.nativeBridgeSeal("webmux-native-bridge/target/v1", owner, g, p, token)
+	return nativeBridgeSelection{serverID: p.ID, peer: p, token: token, revision: revision}, err
+}
+func (s *Server) nativeBridgeCurrent(r *http.Request, g serverGrant) bool {
+	current, valid := s.federationGrant(r)
+	return valid && current == g && serverGrantKind(current) == nativeBridgeGrantKind && current.NativeBridge && s.federationAdmin(current.Owner)
+}
+
+// Scope is marked only by this fixed native-bridge router, never by a caller
+// header. A native token cannot borrow the ordinary federation or account APIs.
+func (s *Server) nativeBridgeInbound(next authenticatedHandler, saved, target bool) http.Handler {
+	inner := s.federationInbound(func(w http.ResponseWriter, r *http.Request, owner string) {
+		g, _ := r.Context().Value(federationContextKey{}).(serverGrant)
+		if serverGrantKind(g) != nativeBridgeGrantKind || !g.NativeBridge || !s.federationAccess(w, owner) {
+			if serverGrantKind(g) != nativeBridgeGrantKind || !g.NativeBridge {
+				writeError(w, 403, "Native bridge grant is required")
+			}
+			return
+		}
+		if saved && !g.SavedConnections {
+			writeError(w, 403, "Saved connections are not enabled for this bridge")
+			return
+		}
+		if target {
+			id := r.PathValue("server")
+			if !federationID.MatchString(id) || id == "all" {
+				writeError(w, 400, "Choose an exact connected server")
+				return
+			}
+			p := serverPeer{ID: "local", Name: s.name}
+			if id != "local" {
+				d, err := s.serverDirectory()
+				if err != nil {
+					writeError(w, 503, "Connected server directory is unavailable")
+					return
+				}
+				found := false
+				for _, candidate := range d.Servers {
+					if candidate.ID == id {
+						p = candidate
+						found = true
+						break
+					}
+				}
+				if !found {
+					writeError(w, 404, "Connected server is no longer configured")
+					return
+				}
+			}
+			selected, err := s.nativeBridgeSelection(owner, g, p)
+			if err != nil {
+				writeError(w, 503, "Connected server identity is unavailable")
+				return
+			}
+			expected := r.Header.Get("X-WebMux-Target-Revision")
+			if expected == "" {
+				writeError(w, 428, "A fresh connected-server selection is required")
+				return
+			}
+			if !hmac.Equal([]byte(expected), []byte(selected.revision)) {
+				writeError(w, 409, "Connected server selection changed")
+				return
+			}
+			if id != "local" && !validSavedCredential(selected.token) {
+				writeError(w, 503, "Connected server credential is unavailable")
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), nativeBridgeSelectionKey{}, selected))
+		}
+		if !s.nativeBridgeCurrent(r, g) {
+			writeError(w, 403, "Native bridge authority changed")
+			return
+		}
+		next(w, r, owner)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inner.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), nativeBridgeRouteKey{}, true)))
+	})
+}
+
+// Capture the original selected peer rather than looking up its ID again and
+// silently retargeting if configuration changes between selection and dispatch.
+func (s *Server) nativeAwarePeer(r *http.Request, id string) (serverPeer, string, error) {
+	selected, ok := r.Context().Value(nativeBridgeSelectionKey{}).(nativeBridgeSelection)
+	if !ok {
+		return s.peer(id)
+	}
+	if id != selected.serverID || id == "local" {
+		return serverPeer{}, "", errors.New("connected server selection changed")
+	}
+	current, token, err := s.peer(id)
+	if err != nil || current != selected.peer || token != selected.token {
+		return serverPeer{}, "", errors.New("connected server selection changed")
+	}
+	return selected.peer, selected.token, nil
+}
+func (s *Server) nativeBridgeDescribe(w http.ResponseWriter, r *http.Request, owner string) {
+	g, _ := r.Context().Value(federationContextKey{}).(serverGrant)
+	policy, err := discovery.LoadNodePolicy(s.store)
+	if err != nil {
+		writeError(w, 503, "Controller identity is unavailable")
+		return
+	}
+	instance, err := s.nativeBridgeSeal("webmux-native-bridge/controller/v1", owner, g, serverPeer{}, "")
+	if err != nil || !s.nativeBridgeCurrent(r, g) {
+		writeError(w, 403, "Native bridge authority changed")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"contract": "webmux-native-bridge/v1", "node_id": policy.ID, "account": owner, "instance": instance, "expires_at": g.ExpiresAt,
+		"capabilities": map[string]bool{"server_inventory": true, "session_inventory": true, "saved_connection_catalog": g.SavedConnections, "terminal_attach": false, "terminal_input": false, "saved_ssh_create": false, "credential_export": false, "account_administration": false, "codex_history": false, "codex_goals": false}})
+}
+func (s *Server) nativeBridgeServers(w http.ResponseWriter, r *http.Request, owner string) {
+	g, _ := r.Context().Value(federationContextKey{}).(serverGrant)
+	d, err := s.serverDirectory()
+	if err != nil {
+		writeError(w, 503, "Connected server directory is unavailable")
+		return
+	}
+	peers := append([]serverPeer{{ID: "local", Name: s.name}}, d.Servers...)
+	views := make([]nativeBridgeServerView, 0, len(peers))
+	for _, p := range peers {
+		selected, err := s.nativeBridgeSelection(owner, g, p)
+		if err != nil {
+			writeError(w, 503, "Connected server identity is unavailable")
+			return
+		}
+		view := nativeBridgeServerView{ID: p.ID, Name: p.Name, TargetRevision: selected.revision, CredentialReady: p.ID == "local" || validSavedCredential(selected.token), SavedConnectionsEnabled: g.SavedConnections && (p.ID == "local" || p.SavedConnections), NodeID: p.Identity.NodeID, Owner: p.Identity.Owner}
+		if p.ID == "local" {
+			view.Owner = owner
+		}
+		views = append(views, view)
+	}
+	if !s.nativeBridgeCurrent(r, g) {
+		writeError(w, 403, "Native bridge authority changed")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"contract": "webmux-native-bridge-directory/v1", "version": 1, "servers": views})
+}
+func (s *Server) registerNativeBridge(mux *http.ServeMux) {
+	mux.Handle("GET /api/native-bridge", s.nativeBridgeInbound(s.nativeBridgeDescribe, false, false))
+	mux.Handle("GET /api/native-bridge/servers", s.nativeBridgeInbound(s.nativeBridgeServers, false, false))
+	mux.Handle("GET /api/native-bridge/servers/{server}/sessions", s.nativeBridgeInbound(s.proxyServer, false, true))
+	mux.Handle("GET /api/native-bridge/servers/{server}/saved-connections", s.nativeBridgeInbound(s.proxySavedConnections, true, true))
+}

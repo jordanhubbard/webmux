@@ -38,6 +38,9 @@ type serverPeer struct {
 	DiscoveredAddress        string       `yaml:"discovered_address,omitempty" json:"-"`
 }
 type serverGrant struct {
+	Kind                     string `yaml:"kind,omitempty" json:"kind,omitempty"`
+	NativeBridge             bool   `yaml:"native_bridge,omitempty" json:"native_bridge,omitempty"`
+	ExpiresAt                string `yaml:"expires_at,omitempty" json:"expires_at,omitempty"`
 	SavedConnections         bool   `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
 	CoordinationReservations bool   `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool   `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
@@ -111,6 +114,9 @@ func validateServerDirectory(d serverDirectory) error {
 	seen = map[string]bool{}
 	tokens := map[string]bool{}
 	for _, g := range d.Grants {
+		if !validServerGrantPurpose(g) {
+			return errors.New("invalid server grant purpose or expiry")
+		}
 		if (g.CoordinationMessages || g.CoordinationReservations) && (!g.Coordination || !plane.ValidSenderScope(g.SourceNode, g.SourceOwner)) {
 			return errors.New("coordination messages require summary permission and a source node/account binding")
 		}
@@ -155,7 +161,7 @@ func (s *Server) federationGrant(r *http.Request) (serverGrant, bool) {
 	}
 	for _, g := range d.Grants {
 		expected := serverCredential(g.TokenEnv, g.Credential)
-		if len(expected) >= 32 && subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1 && s.federationOwnerAllowed(g.Owner) && s.nodeRequestScope(r, g) {
+		if activeServerGrant(g, time.Now()) && len(expected) >= 32 && subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1 && s.federationOwnerAllowed(g.Owner) && s.nodeRequestScope(r, g) {
 			return g, true
 		}
 	}
@@ -169,6 +175,10 @@ func (s *Server) federationInbound(next authenticatedHandler) http.Handler {
 		g, ok := s.federationGrant(r)
 		if !ok {
 			writeError(w, 401, "Invalid server credential or owner grant")
+			return
+		}
+		if serverGrantKind(g) == nativeBridgeGrantKind && r.Context().Value(nativeBridgeRouteKey{}) != true {
+			writeError(w, 403, "Native bridge credentials require the scoped native bridge API")
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), federationContextKey{}, g)), g.Owner)
@@ -219,7 +229,7 @@ func (s *Server) proxyServer(w http.ResponseWriter, r *http.Request, owner strin
 		s.localFederationAction(w, r, owner)
 		return
 	}
-	peer, token, err := s.peer(r.PathValue("server"))
+	peer, token, err := s.nativeAwarePeer(r, r.PathValue("server"))
 	if err != nil {
 		writeError(w, 503, err.Error())
 		return
@@ -369,7 +379,7 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "Invalid session ID")
 		return
 	}
-	peer, token, err := s.peer(r.PathValue("server"))
+	peer, token, err := s.nativeAwarePeer(r, r.PathValue("server"))
 	if err != nil {
 		writeError(w, 503, err.Error())
 		return

@@ -53,6 +53,9 @@ type managedPeer struct {
 	Identity                 nodeIdentity `json:"identity"`
 }
 type managedGrant struct {
+	Kind                     string `json:"kind,omitempty"`
+	NativeBridge             bool   `json:"native_bridge,omitempty"`
+	ExpiresAt                string `json:"expires_at,omitempty"`
 	SavedConnections         bool   `json:"saved_connections,omitempty"`
 	CoordinationReservations bool   `json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool   `json:"coordination_messages,omitempty"`
@@ -80,7 +83,7 @@ func (s *Server) getServerDirectory(w http.ResponseWriter, r *http.Request, owne
 		peers = append(peers, managedPeer{SavedConnections: p.SavedConnections, CoordinationReservations: p.CoordinationReservations, CoordinationMessages: p.CoordinationMessages, CoordinationOwner: p.CoordinationOwner, ID: p.ID, Name: p.Name, URL: p.URL, AllowHTTP: p.AllowHTTP, TokenEnv: p.TokenEnv, CredentialReady: validSavedCredential(serverCredential(p.TokenEnv, p.Credential)), Identity: p.Identity})
 	}
 	for _, g := range d.Grants {
-		grants = append(grants, managedGrant{SavedConnections: g.SavedConnections, CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
+		grants = append(grants, managedGrant{Kind: g.Kind, NativeBridge: g.NativeBridge, ExpiresAt: g.ExpiresAt, SavedConnections: g.SavedConnections, CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"servers": peers, "grants": grants})
@@ -214,6 +217,9 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		return
 	}
 	var body struct {
+		Kind                     *string `json:"kind"`
+		NativeBridge             *bool   `json:"native_bridge"`
+		ExpiresAt                *string `json:"expires_at"`
 		SavedConnections         *bool   `json:"saved_connections"`
 		CoordinationReservations *bool   `json:"coordination_reservations"`
 		CoordinationMessages     *bool   `json:"coordination_messages"`
@@ -237,6 +243,15 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 	}
 	s.changeServerDirectory(w, func(d *serverDirectory) error {
 		g := serverGrant{ID: r.PathValue("grant"), Owner: body.Owner, TokenEnv: body.TokenEnv, Credential: body.Credential}
+		if body.Kind != nil {
+			g.Kind = *body.Kind
+		}
+		if body.NativeBridge != nil {
+			g.NativeBridge = *body.NativeBridge
+		}
+		if body.ExpiresAt != nil {
+			g.ExpiresAt = *body.ExpiresAt
+		}
 		if body.SavedConnections != nil {
 			g.SavedConnections = *body.SavedConnections
 		}
@@ -257,6 +272,18 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		}
 		for i, old := range d.Grants {
 			if old.ID == g.ID {
+				if body.Kind == nil {
+					g.Kind = old.Kind
+				}
+				if serverGrantKind(g) != serverGrantKind(old) || serverGrantKind(old) == nativeBridgeGrantKind && old.Owner != g.Owner {
+					return errors.New("Grant purpose and native bridge owner are immutable; replace the grant deliberately")
+				}
+				if body.NativeBridge == nil {
+					g.NativeBridge = old.NativeBridge
+				}
+				if body.ExpiresAt == nil {
+					g.ExpiresAt = old.ExpiresAt
+				}
 				same := old.Owner == g.Owner && (body.SourceNode == nil || *body.SourceNode == old.SourceNode) && (body.SourceOwner == nil || *body.SourceOwner == old.SourceOwner)
 				if body.SavedConnections == nil && old.Owner == g.Owner {
 					g.SavedConnections = old.SavedConnections
