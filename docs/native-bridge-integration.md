@@ -171,8 +171,62 @@ owner-bound HMACs over current stored selection metadata, not bearer capabilitie
 Pinned peer responses must retain the enrolled receiving account.
 
 This is an implementation increment for #803, not an available phone connector.
-Saved-SSH creation, native bridge account grants, fresh session target bindings,
-terminal client integration, native UI and installed-fleet qualification remain
-unfinished. The existing terminal/account and credential-export boundaries remain
+The subsequent source candidate below adds saved-SSH creation, purpose-scoped
+native grants and fresh terminal bindings. Installed-fleet and physical-phone
+qualification remain unfinished. The existing terminal/account and credential-export boundaries remain
 in effect. No deployed service or actual credential configuration is changed by
 these source changes.
+
+
+### November 28 scoped native bridge candidate (issue803)
+
+The unpublished candidate adds an expiring `kind: native-bridge` grant linked to
+one existing administrator account. The Manage servers dialog creates, disables,
+and revokes these grants without returning stored credentials. The purpose and
+receiving account of an existing native grant are immutable. Ordinary incoming
+server grants cannot use native routes; native grants cannot borrow account,
+configuration, coordination, or legacy federation routes.
+
+The fixed `/api/native-bridge` namespace exposes the descriptor, configured server
+directory, per-server sessions and saved-connection metadata, saved SSH creation,
+and terminal attachment. Named targets require the opaque directory
+`X-WebMux-Target-Revision`; configuration, credential and controller-boot changes
+invalidate it. Successful HTTP and WebSocket responses identify the receiving
+controller account in `X-WebMux-Native-Account` (base64url UTF-8). This prevents
+a retained credential from silently selecting another account.
+
+Terminal handshakes use the scoped bearer header, with no account-ticket
+conversion or query bearer. Each input/output forwarding step rechecks authority.
+Native viewers accept only bounded input, resize and focus frames; they cannot
+toggle transcript logging or invoke arbitrary account APIs. Viewer count, frame
+size and writes are bounded. A terminal write is not an execution receipt, and
+uncertain input must never be replayed automatically.
+
+Saved SSH scope remains explicit and defaults off in outgoing peer entries,
+incoming peer grants and the native bridge grant. Enabling it permits selection
+and use, never key/password export. Creation accepts a saved catalog revision,
+host ID, optional stored key ID and terminal dimensions. It rejects address,
+password, command and other overrides. The owning server captures host fields
+and the selected key path from the validated snapshot for the first launch;
+the broker does not reread a changed host/key ID while dispatching that launch.
+Creation may return `connecting` or `error`; it does not prove authentication.
+
+Native terminal inventory uses the `webmux-native-sessions/v1` envelope with
+100 rows per page and an explicit `next_cursor`. Cursors bind membership, grant,
+account and server boot; changed membership requires refresh. Each row and SSH
+creation receipt contains an opaque `session_revision`. Attach requires this
+value in `X-WebMux-Session-Revision` in addition to the controller target revision.
+The receiving broker checks the selected live run generation atomically for
+join, input, resize and focus. A restarted job cannot inherit an old viewer's
+input. These proofs are freshness checks, never independent bearer authority.
+
+At this component boundary, 561 race-enabled tests pass in the affected Go
+packages with the supported Node24 subprocess environment, and 26 server dialog
+tests pass. The production frontend build passes. A disposable two-server test
+using the production executable and real OpenSSH verifies saved-key
+authentication, terminal input and executed output, with no catalog credential
+export. It also verifies stale catalog refusal without creation, stale execution
+proof refusal, and receiving-grant revocation closing the viewer and rejecting
+further input. These checks do not establish native renderer compatibility, the
+configured fleet, actual phone access, or deployment. No existing grant was
+automatically upgraded and no running operator service was changed.

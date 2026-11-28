@@ -97,7 +97,7 @@ func TestSavedSSHCreationProxyHasOneFixedDestinationAndNoPrivateOverrides(t *tes
 		if input.HostID != "ssh-host" {
 			t.Error("wrong saved selection")
 		}
-		writeJSON(w, 201, savedSSHReceipt{Contract: "webmux-saved-ssh/v1", ID: "owned-session", State: "connecting", Created: true})
+		writeJSON(w, 201, savedSSHReceipt{Revision: strings.Repeat("d", 64), Contract: "webmux-saved-ssh/v1", ID: "owned-session", State: "connecting", Created: true})
 	}))
 	defer peer.Close()
 	federationConfig(t, s, serverDirectory{Version: 1, Servers: []serverPeer{{ID: "remote", Name: "Remote", URL: peer.URL, Credential: peerKey, AllowHTTP: true, SavedConnections: true}}})

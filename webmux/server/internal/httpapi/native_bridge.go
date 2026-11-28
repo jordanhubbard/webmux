@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -106,6 +107,7 @@ func (s *Server) nativeBridgeInbound(next authenticatedHandler, saved, target bo
 			}
 			return
 		}
+		w.Header().Set("X-WebMux-Native-Account", base64.RawURLEncoding.EncodeToString([]byte(owner)))
 		if saved && !g.SavedConnections {
 			writeError(w, 403, "Saved connections are not enabled for this bridge")
 			return
@@ -269,6 +271,17 @@ func (s *Server) nativeBridgeTerminal(w http.ResponseWriter, r *http.Request, ow
 		writeError(w, 403, "Native bridge authority changed")
 		return
 	}
+	if r.Header.Get("X-WebMux-Session-Revision") == "" {
+		writeError(w, 428, "A fresh terminal selection is required")
+		return
+	}
+	if r.PathValue("server") == "local" {
+		bound, ok := s.bindNativeTerminal(w, r, owner)
+		if !ok {
+			return
+		}
+		r = bound
+	}
 	s.serverTerminal(w, r)
 }
 func nativeTerminalInputAllowed(payload []byte) bool {
@@ -302,6 +315,13 @@ func (s *Server) registerNativeBridge(mux *http.ServeMux) {
 	mux.Handle("GET /api/native-bridge/servers/{server}/term/{id}", s.nativeBridgeInbound(s.nativeBridgeTerminal, false, true))
 	mux.Handle("GET /api/native-bridge", s.nativeBridgeInbound(s.nativeBridgeDescribe, false, false))
 	mux.Handle("GET /api/native-bridge/servers", s.nativeBridgeInbound(s.nativeBridgeServers, false, false))
-	mux.Handle("GET /api/native-bridge/servers/{server}/sessions", s.nativeBridgeInbound(s.proxyServer, false, true))
+	mux.Handle("GET /api/native-bridge/servers/{server}/sessions", s.nativeBridgeInbound(s.proxyNativeSessions, false, true))
 	mux.Handle("GET /api/native-bridge/servers/{server}/saved-connections", s.nativeBridgeInbound(s.proxySavedConnections, true, true))
+}
+
+func nativeBridgeHandshakeHeaders(r *http.Request, owner string) http.Header {
+	if r.Context().Value(nativeBridgeRouteKey{}) != true {
+		return nil
+	}
+	return http.Header{"X-Webmux-Native-Account": {base64.RawURLEncoding.EncodeToString([]byte(owner))}}
 }

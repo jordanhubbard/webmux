@@ -23,6 +23,7 @@ type savedSSHRequest struct {
 	Rows            int     `json:"rows"`
 }
 type savedSSHReceipt struct {
+	Revision string `json:"session_revision"`
 	Contract string `json:"contract"`
 	ID       string `json:"id"`
 	State    string `json:"state"`
@@ -122,10 +123,16 @@ func (s *Server) createSavedSSH(w http.ResponseWriter, r *http.Request, owner st
 		s.sessionError(w, err, "Saved SSH connection was not created")
 		return
 	}
+	selected, selectionErr := s.sessions.NativeSelection(owner, value.ID)
+	revision, revisionErr := s.nativeSessionRevision(expected, selected)
+	if selectionErr != nil || revisionErr != nil || !s.currentTerminalGrant(r, expected) {
+		writeError(w, 409, "Saved SSH creation result is unknown; refresh sessions")
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	// Creation is not a successful SSH authentication receipt. State may be error
 	// or connecting; observe the terminal for prompts and connection progress.
-	writeJSON(w, 201, savedSSHReceipt{Contract: "webmux-saved-ssh/v1", ID: value.ID, State: value.State, Created: true})
+	writeJSON(w, 201, savedSSHReceipt{Revision: revision, Contract: "webmux-saved-ssh/v1", ID: value.ID, State: value.State, Created: true})
 }
 func (s *Server) proxyCreateSavedSSH(w http.ResponseWriter, r *http.Request, owner string) {
 	if r.PathValue("server") == "local" {
@@ -192,7 +199,7 @@ func (s *Server) proxyCreateSavedSSH(w http.ResponseWriter, r *http.Request, own
 	var receipt savedSSHReceipt
 	decoder := json.NewDecoder(strings.NewReader(string(payload)))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&receipt) != nil || decoder.Decode(&struct{}{}) != io.EOF || receipt.Contract != "webmux-saved-ssh/v1" || !receipt.Created || !federationID.MatchString(receipt.ID) || (receipt.State != "connecting" && receipt.State != "connected" && receipt.State != "error" && receipt.State != "disconnected") {
+	if decoder.Decode(&receipt) != nil || decoder.Decode(&struct{}{}) != io.EOF || receipt.Contract != "webmux-saved-ssh/v1" || len(receipt.Revision) != 64 || !receipt.Created || !federationID.MatchString(receipt.ID) || (receipt.State != "connecting" && receipt.State != "connected" && receipt.State != "error" && receipt.State != "disconnected") {
 		writeError(w, 502, "Saved SSH creation result is unknown; refresh sessions")
 		return
 	}

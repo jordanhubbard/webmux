@@ -42,7 +42,7 @@ func TestNativeBridgeTerminalUsesOnlyPeerCredentialAndFencesRevocationBeforeInpu
 	peerKey := strings.Repeat("fixture-peer-only-", 3)
 	var inputs atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/federation/term/owned-terminal" || r.Header.Get("Authorization") != "Bearer "+peerKey || r.Header.Get("Cookie") != "" || r.URL.Query().Get("token") != "" {
+		if r.URL.Path != "/api/federation/native-term/owned-terminal" || r.Header.Get("Authorization") != "Bearer "+peerKey || r.Header.Get("Cookie") != "" || r.URL.Query().Get("token") != "" {
 			t.Error("native handshake leaked or changed authority")
 		}
 		ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
@@ -72,7 +72,7 @@ func TestNativeBridgeTerminalUsesOnlyPeerCredentialAndFencesRevocationBeforeInpu
 	}
 	controller := httptest.NewServer(h)
 	defer controller.Close()
-	headers := http.Header{"Authorization": {"Bearer " + key}, "X-WebMux-Target-Revision": {revision}}
+	headers := http.Header{"Authorization": {"Bearer " + key}, "X-WebMux-Target-Revision": {revision}, "X-WebMux-Session-Revision": {strings.Repeat("c", 64)}}
 	ws, response, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(controller.URL, "http")+"/api/native-bridge/servers/remote/term/owned-terminal", headers)
 	if err != nil {
 		if response != nil {

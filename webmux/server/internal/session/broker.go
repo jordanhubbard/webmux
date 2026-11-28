@@ -272,6 +272,32 @@ func (b *Broker) Get(owner, id string) (Session, error) {
 	}
 	return e.value.clone(), nil
 }
+
+// NativeSelection is an in-memory ownership/run observation, never persisted
+// authority. Callers seal it into an opaque, boot-bound freshness proof.
+type NativeSelection struct {
+	Session    Session
+	Generation uint64
+}
+
+func (b *Broker) NativeSelections(owner string) []NativeSelection {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	result := []NativeSelection{}
+	for _, e := range b.ownerEntriesLocked(owner) {
+		result = append(result, NativeSelection{Session: e.value.clone(), Generation: e.generation})
+	}
+	return result
+}
+func (b *Broker) NativeSelection(owner, id string) (NativeSelection, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e, err := b.ownedLocked(owner, id)
+	if err != nil {
+		return NativeSelection{}, err
+	}
+	return NativeSelection{Session: e.value.clone(), Generation: e.generation}, nil
+}
 func (b *Broker) Scrollback(owner, id string) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -882,21 +908,27 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 }
 
 func (b *Broker) Input(owner, id, data string) error {
-	return b.input(owner, id, data, false)
+	return b.input(owner, id, data, false, nil)
 }
 
 // InputIfConnected reports stopped sessions rather than silently dropping a
 // message when the provider exits between discovery and queue admission.
 func (b *Broker) InputIfConnected(owner, id, data string) error {
-	return b.input(owner, id, data, true)
+	return b.input(owner, id, data, true, nil)
 }
-func (b *Broker) input(owner, id, data string, requireConnected bool) error {
+func (b *Broker) InputAtGeneration(owner, id, data string, generation uint64) error {
+	return b.input(owner, id, data, true, &generation)
+}
+func (b *Broker) input(owner, id, data string, requireConnected bool, expected *uint64) error {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
 		return ErrClosed
 	}
 	e, err := b.ownedLocked(owner, id)
+	if err == nil && expected != nil && e.generation != *expected {
+		err = ErrRecoveryConflict
+	}
 	if err == nil && e.value.LocalStop != nil {
 		err = ErrLocalStopRequired
 	}
@@ -982,6 +1014,12 @@ func (b *Broker) writeInput(r *run) {
 	}
 }
 func (b *Broker) Resize(owner, id string, cols, rows int) error {
+	return b.resize(owner, id, cols, rows, nil)
+}
+func (b *Broker) ResizeAtGeneration(owner, id string, cols, rows int, generation uint64) error {
+	return b.resize(owner, id, cols, rows, &generation)
+}
+func (b *Broker) resize(owner, id string, cols, rows int, expected *uint64) error {
 	if cols < 1 || cols > 500 || rows < 1 || rows > 200 {
 		return invalid("invalid terminal size")
 	}
@@ -991,6 +1029,9 @@ func (b *Broker) Resize(owner, id string, cols, rows int) error {
 		return ErrClosed
 	}
 	e, err := b.ownedLocked(owner, id)
+	if err == nil && expected != nil && e.generation != *expected {
+		err = ErrRecoveryConflict
+	}
 	var p process
 	if err == nil {
 		e.value.Cols, e.value.Rows = cols, rows

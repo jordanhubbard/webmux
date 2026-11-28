@@ -340,6 +340,8 @@ func (s *Server) federationMessage(w http.ResponseWriter, r *http.Request, owner
 	writeJSON(w, 202, map[string]any{"queued": true, "processed": false, "session_id": current.ID, "source": source})
 }
 func (s *Server) registerFederation(mux *http.ServeMux) {
+	mux.Handle("GET /api/federation/native-sessions", s.federationInbound(s.nativeSessions))
+	mux.Handle("GET /api/federation/native-term/{id}", s.federationInbound(s.federatedNativeTerminal))
 	mux.Handle("POST /api/federation/saved-sessions", s.federationInbound(s.createSavedSSH))
 	mux.Handle("GET /api/servers/{server}/saved-connections", s.protected(false, s.proxySavedConnections))
 	mux.Handle("GET /api/federation/saved-connections", s.federationInbound(s.listSavedConnections))
@@ -392,6 +394,9 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 		target.Scheme = "ws"
 	}
 	target.Path = "/api/federation/term/" + id
+	if r.Context().Value(nativeBridgeRouteKey{}) == true {
+		target.Path = "/api/federation/native-term/" + id
+	}
 	// Renderer selection belongs to the viewer, while the destination and
 	// credential belong to this controller. Match terminalSocket's first-value
 	// semantics without forwarding any browser credentials or other query keys.
@@ -402,7 +407,11 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	if peer.Identity != (nodeIdentity{}) {
 		dialer.NetDialTLSContext = s.nodePeerDialer(peer, token)
 	}
-	upstream, _, err := dialer.DialContext(r.Context(), target.String(), nodeScopeHeaders(peer, token))
+	headers := nodeScopeHeaders(peer, token)
+	if r.Context().Value(nativeBridgeRouteKey{}) == true {
+		headers.Set("X-WebMux-Session-Revision", r.Header.Get("X-WebMux-Session-Revision"))
+	}
+	upstream, _, err := dialer.DialContext(r.Context(), target.String(), headers)
 	if err != nil {
 		writeError(w, 502, "Connected server terminal is unavailable")
 		return
@@ -417,7 +426,7 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	s.socketWorkers.Add(1)
 	s.socketMu.Unlock()
 	defer s.socketWorkers.Done()
-	downstream, err := (&websocket.Upgrader{HandshakeTimeout: 5 * time.Second}).Upgrade(w, r, nil)
+	downstream, err := (&websocket.Upgrader{HandshakeTimeout: 5 * time.Second}).Upgrade(w, r, nativeBridgeHandshakeHeaders(r, owner))
 	if err != nil {
 		return
 	}
