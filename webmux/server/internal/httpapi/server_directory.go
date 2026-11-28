@@ -40,6 +40,7 @@ func validSavedCredential(value string) bool {
 
 // Explicit response types keep credentials out of every directory read API.
 type managedPeer struct {
+	SavedConnections         bool         `json:"saved_connections,omitempty"`
 	CoordinationReservations bool         `json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool         `json:"coordination_messages,omitempty"`
 	CoordinationOwner        string       `json:"coordination_owner,omitempty"`
@@ -52,6 +53,7 @@ type managedPeer struct {
 	Identity                 nodeIdentity `json:"identity"`
 }
 type managedGrant struct {
+	SavedConnections         bool   `json:"saved_connections,omitempty"`
 	CoordinationReservations bool   `json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool   `json:"coordination_messages,omitempty"`
 	SourceNode               string `json:"source_node_id,omitempty"`
@@ -75,10 +77,10 @@ func (s *Server) getServerDirectory(w http.ResponseWriter, r *http.Request, owne
 	peers := []managedPeer{}
 	grants := []managedGrant{}
 	for _, p := range d.Servers {
-		peers = append(peers, managedPeer{CoordinationReservations: p.CoordinationReservations, CoordinationMessages: p.CoordinationMessages, CoordinationOwner: p.CoordinationOwner, ID: p.ID, Name: p.Name, URL: p.URL, AllowHTTP: p.AllowHTTP, TokenEnv: p.TokenEnv, CredentialReady: validSavedCredential(serverCredential(p.TokenEnv, p.Credential)), Identity: p.Identity})
+		peers = append(peers, managedPeer{SavedConnections: p.SavedConnections, CoordinationReservations: p.CoordinationReservations, CoordinationMessages: p.CoordinationMessages, CoordinationOwner: p.CoordinationOwner, ID: p.ID, Name: p.Name, URL: p.URL, AllowHTTP: p.AllowHTTP, TokenEnv: p.TokenEnv, CredentialReady: validSavedCredential(serverCredential(p.TokenEnv, p.Credential)), Identity: p.Identity})
 	}
 	for _, g := range d.Grants {
-		grants = append(grants, managedGrant{CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
+		grants = append(grants, managedGrant{SavedConnections: g.SavedConnections, CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"servers": peers, "grants": grants})
@@ -126,6 +128,7 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 		return
 	}
 	var body struct {
+		SavedConnections         *bool   `json:"saved_connections"`
 		CoordinationReservations *bool   `json:"coordination_reservations"`
 		CoordinationMessages     *bool   `json:"coordination_messages"`
 		CoordinationOwner        *string `json:"coordination_owner"`
@@ -148,6 +151,9 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 	}
 	s.changeServerDirectory(w, func(d *serverDirectory) error {
 		p := serverPeer{ID: r.PathValue("server"), Name: strings.TrimSpace(body.Name), URL: strings.TrimSpace(body.URL), AllowHTTP: body.AllowHTTP, TokenEnv: body.TokenEnv, Credential: body.Credential}
+		if body.SavedConnections != nil {
+			p.SavedConnections = *body.SavedConnections
+		}
 		if body.CoordinationOwner != nil {
 			p.CoordinationOwner = *body.CoordinationOwner
 		}
@@ -160,6 +166,9 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 		for i, old := range d.Servers {
 			if old.ID == p.ID {
 				p.TokenEnv, p.Credential = updateServerCredential(body.TokenEnv, body.Credential, old.TokenEnv, old.Credential)
+				if body.SavedConnections == nil && p.URL == old.URL && p.TokenEnv == old.TokenEnv && p.Credential == old.Credential {
+					p.SavedConnections = old.SavedConnections
+				}
 				if body.CoordinationReservations == nil && (body.CoordinationOwner == nil || *body.CoordinationOwner == old.CoordinationOwner) {
 					p.CoordinationReservations = old.CoordinationReservations
 				}
@@ -205,6 +214,7 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		return
 	}
 	var body struct {
+		SavedConnections         *bool   `json:"saved_connections"`
 		CoordinationReservations *bool   `json:"coordination_reservations"`
 		CoordinationMessages     *bool   `json:"coordination_messages"`
 		SourceNode               *string `json:"source_node_id"`
@@ -227,6 +237,9 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 	}
 	s.changeServerDirectory(w, func(d *serverDirectory) error {
 		g := serverGrant{ID: r.PathValue("grant"), Owner: body.Owner, TokenEnv: body.TokenEnv, Credential: body.Credential}
+		if body.SavedConnections != nil {
+			g.SavedConnections = *body.SavedConnections
+		}
 		if body.Coordination != nil {
 			g.Coordination = *body.Coordination
 		}
@@ -245,6 +258,9 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		for i, old := range d.Grants {
 			if old.ID == g.ID {
 				same := old.Owner == g.Owner && (body.SourceNode == nil || *body.SourceNode == old.SourceNode) && (body.SourceOwner == nil || *body.SourceOwner == old.SourceOwner)
+				if body.SavedConnections == nil && old.Owner == g.Owner {
+					g.SavedConnections = old.SavedConnections
+				}
 				if body.SourceNode == nil {
 					g.SourceNode = old.SourceNode
 				}

@@ -24,6 +24,7 @@ import (
 // Federation configuration is administrator-managed. Read APIs never return
 // credentials. Each inbound credential selects exactly one local session owner.
 type serverPeer struct {
+	SavedConnections         bool         `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
 	CoordinationReservations bool         `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool         `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
 	CoordinationOwner        string       `yaml:"coordination_owner,omitempty" json:"coordination_owner,omitempty"`
@@ -37,6 +38,7 @@ type serverPeer struct {
 	DiscoveredAddress        string       `yaml:"discovered_address,omitempty" json:"-"`
 }
 type serverGrant struct {
+	SavedConnections         bool   `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
 	CoordinationReservations bool   `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool   `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
 	SourceNode               string `yaml:"source_node_id,omitempty" json:"source_node_id,omitempty"`
@@ -328,6 +330,8 @@ func (s *Server) federationMessage(w http.ResponseWriter, r *http.Request, owner
 	writeJSON(w, 202, map[string]any{"queued": true, "processed": false, "session_id": current.ID, "source": source})
 }
 func (s *Server) registerFederation(mux *http.ServeMux) {
+	mux.Handle("GET /api/servers/{server}/saved-connections", s.protected(false, s.proxySavedConnections))
+	mux.Handle("GET /api/federation/saved-connections", s.federationInbound(s.listSavedConnections))
 	mux.Handle("POST "+coordinationMessagesPath, s.federationInbound(s.exchangeCoordinationMessage))
 	mux.Handle("POST "+coordinationReservationsPath, s.federationInbound(s.exchangeCoordinationReservation))
 	mux.Handle("POST "+coordinationSnapshotPath, s.federationInbound(s.exportCoordinationSnapshot))

@@ -151,3 +151,28 @@ Do not reuse the old Host sessions client activation as current support. That
 client was removed in WebMux PR #163; the newer coordination/federation surface
 above is a different contract. Connector implementation and physical-device
 acceptance remain pending in the Codex iOS roadmap.
+
+
+## Native bridge implementation in progress (#803)
+
+The source candidate adds a deliberately separate saved-connection catalog.
+`GET /api/saved-connections` projects saved host and key selection metadata for
+an authenticated local account. Controller administrators can request a peer
+catalog through `GET /api/servers/SERVER_ID/saved-connections`; the fixed receiver
+route is `GET /api/federation/saved-connections`. Neither route exports private
+key paths, key bytes, passwords, passphrases or arbitrary catalog extensions.
+
+Both outgoing peers and incoming grants have an explicit `saved_connections`
+permission, defaulting off. Existing terminal grants acquire no metadata scope.
+Ordinary edits preserve a previously selected permission; changing an outgoing
+credential/endpoint without an explicit selection clears it, as does changing an
+incoming receiving owner. Catalog revisions are opaque, server-generation- and
+owner-bound HMACs over current stored selection metadata, not bearer capabilities.
+Pinned peer responses must retain the enrolled receiving account.
+
+This is an implementation increment for #803, not an available phone connector.
+Saved-SSH creation, native bridge account grants, fresh session target bindings,
+terminal client integration, native UI and installed-fleet qualification remain
+unfinished. The existing terminal/account and credential-export boundaries remain
+in effect. No deployed service or actual credential configuration is changed by
+these source changes.
