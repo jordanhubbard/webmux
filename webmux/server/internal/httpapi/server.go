@@ -34,48 +34,49 @@ import (
 )
 
 type Server struct {
-	nativeBridgeSecret [32]byte
-	sessionCoord       sessionCoordination
-	nodePeersCancel    context.CancelFunc
-	nodePeersDone      chan struct{}
-	peerRoots          *x509.CertPool // nil uses the OS trust store; isolated embedded clients may supply roots.
-	nodes              *discovery.NodeBrowser
-	nodePolicy         discovery.NodePolicy
-	nodeDiscoveryError string
-	rigCaptureCursor   int
-	rigChangesMu       sync.Mutex
-	rigChangesOwners   map[string]bool
-	browserProfileMu   sync.Mutex
-	clientMu           sync.Mutex
-	clientSockets      map[string]*clientConnection
-	clientFacts        map[string]clientSnapshot
-	coordinationOnce   sync.Once
-	coordinationCancel context.CancelFunc
-	macSetup           macsetup.Manager
-	usbLeases          usbforward.LeaseManager
-	restart            func() error
-	handoffs           authhandoff.Manager
-	browsers           browser.Manager
-	store              *storage.Store
-	auth               *auth.Service
-	name               string
-	secure             bool
-	webDir             string
-	webFS              fs.FS
-	passwordSlots      chan struct{}
-	logger             *slog.Logger
-	sessions           *session.Broker
-	vnc                *desktop.Broker
-	rdp                *desktop.Broker
-	targets            *netguard.Guard
-	uploads            *upload.Service
-	ai                 *ai.Service
-	socketMu           sync.Mutex
-	sockets            map[*websocket.Conn]struct{}
-	socketWorkers      sync.WaitGroup
-	closing            bool
-	closeOnce          sync.Once
-	closeErr           error
+	nativeBridgeSecret  [32]byte
+	nativeBridgeStreams map[string]int
+	sessionCoord        sessionCoordination
+	nodePeersCancel     context.CancelFunc
+	nodePeersDone       chan struct{}
+	peerRoots           *x509.CertPool // nil uses the OS trust store; isolated embedded clients may supply roots.
+	nodes               *discovery.NodeBrowser
+	nodePolicy          discovery.NodePolicy
+	nodeDiscoveryError  string
+	rigCaptureCursor    int
+	rigChangesMu        sync.Mutex
+	rigChangesOwners    map[string]bool
+	browserProfileMu    sync.Mutex
+	clientMu            sync.Mutex
+	clientSockets       map[string]*clientConnection
+	clientFacts         map[string]clientSnapshot
+	coordinationOnce    sync.Once
+	coordinationCancel  context.CancelFunc
+	macSetup            macsetup.Manager
+	usbLeases           usbforward.LeaseManager
+	restart             func() error
+	handoffs            authhandoff.Manager
+	browsers            browser.Manager
+	store               *storage.Store
+	auth                *auth.Service
+	name                string
+	secure              bool
+	webDir              string
+	webFS               fs.FS
+	passwordSlots       chan struct{}
+	logger              *slog.Logger
+	sessions            *session.Broker
+	vnc                 *desktop.Broker
+	rdp                 *desktop.Broker
+	targets             *netguard.Guard
+	uploads             *upload.Service
+	ai                  *ai.Service
+	socketMu            sync.Mutex
+	sockets             map[*websocket.Conn]struct{}
+	socketWorkers       sync.WaitGroup
+	closing             bool
+	closeOnce           sync.Once
+	closeErr            error
 }
 
 type Options struct {

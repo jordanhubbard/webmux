@@ -7,8 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
 )
@@ -194,7 +197,7 @@ func (s *Server) nativeBridgeDescribe(w http.ResponseWriter, r *http.Request, ow
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"contract": "webmux-native-bridge/v1", "node_id": policy.ID, "account": owner, "instance": instance, "expires_at": g.ExpiresAt,
-		"capabilities": map[string]bool{"server_inventory": true, "session_inventory": true, "saved_connection_catalog": g.SavedConnections, "terminal_attach": false, "terminal_input": false, "saved_ssh_create": false, "credential_export": false, "account_administration": false, "codex_history": false, "codex_goals": false}})
+		"capabilities": map[string]bool{"server_inventory": true, "session_inventory": true, "saved_connection_catalog": g.SavedConnections, "terminal_attach": true, "terminal_input": true, "saved_ssh_create": false, "credential_export": false, "account_administration": false, "codex_history": false, "codex_goals": false}})
 }
 func (s *Server) nativeBridgeServers(w http.ResponseWriter, r *http.Request, owner string) {
 	g, _ := r.Context().Value(federationContextKey{}).(serverGrant)
@@ -224,7 +227,78 @@ func (s *Server) nativeBridgeServers(w http.ResponseWriter, r *http.Request, own
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"contract": "webmux-native-bridge-directory/v1", "version": 1, "servers": views})
 }
+
+// Native clients authenticate the WebSocket handshake with the scoped bearer
+// header. No account ticket, query-string bearer or credential upgrade is used.
+func (s *Server) nativeBridgeTerminal(w http.ResponseWriter, r *http.Request, owner string) {
+	if !federationID.MatchString(r.PathValue("id")) {
+		writeError(w, 400, "Invalid terminal selection")
+		return
+	}
+	for key, values := range r.URL.Query() {
+		if key != "snapshot_profile" || len(values) != 1 || len(values[0]) > 128 {
+			writeError(w, 400, "Unsupported terminal option")
+			return
+		}
+	}
+	g, _ := r.Context().Value(federationContextKey{}).(serverGrant)
+	s.socketMu.Lock()
+	if s.nativeBridgeStreams == nil {
+		s.nativeBridgeStreams = map[string]int{}
+	}
+	total := 0
+	for _, n := range s.nativeBridgeStreams {
+		total += n
+	}
+	if s.closing || total >= 32 || s.nativeBridgeStreams[g.ID] >= 4 {
+		s.socketMu.Unlock()
+		writeError(w, 503, "Native terminal capacity is busy")
+		return
+	}
+	s.nativeBridgeStreams[g.ID]++
+	s.socketMu.Unlock()
+	defer func() {
+		s.socketMu.Lock()
+		s.nativeBridgeStreams[g.ID]--
+		if s.nativeBridgeStreams[g.ID] == 0 {
+			delete(s.nativeBridgeStreams, g.ID)
+		}
+		s.socketMu.Unlock()
+	}()
+	if !s.nativeBridgeCurrent(r, g) {
+		writeError(w, 403, "Native bridge authority changed")
+		return
+	}
+	s.serverTerminal(w, r)
+}
+func nativeTerminalInputAllowed(payload []byte) bool {
+	if len(payload) > 32*1024 || !utf8.Valid(payload) {
+		return false
+	}
+	var value struct {
+		Type string `json:"type"`
+		Data string `json:"data"`
+		Cols int    `json:"cols"`
+		Rows int    `json:"rows"`
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(payload)))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&value) != nil || decoder.Decode(&struct{}{}) != io.EOF {
+		return false
+	}
+	switch value.Type {
+	case "input":
+		return len(value.Data) > 0 && len(value.Data) <= 16*1024 && value.Cols == 0 && value.Rows == 0
+	case "resize":
+		return value.Data == "" && value.Cols > 0 && value.Cols <= 500 && value.Rows > 0 && value.Rows <= 200
+	case "focus":
+		return value.Data == "" && value.Cols == 0 && value.Rows == 0
+	}
+	return false
+}
+
 func (s *Server) registerNativeBridge(mux *http.ServeMux) {
+	mux.Handle("GET /api/native-bridge/servers/{server}/term/{id}", s.nativeBridgeInbound(s.nativeBridgeTerminal, false, true))
 	mux.Handle("GET /api/native-bridge", s.nativeBridgeInbound(s.nativeBridgeDescribe, false, false))
 	mux.Handle("GET /api/native-bridge/servers", s.nativeBridgeInbound(s.nativeBridgeServers, false, false))
 	mux.Handle("GET /api/native-bridge/servers/{server}/sessions", s.nativeBridgeInbound(s.proxyServer, false, true))

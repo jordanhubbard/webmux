@@ -432,12 +432,28 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	s.sockets[downstream] = struct{}{}
 	s.socketMu.Unlock()
 	defer func() { s.socketMu.Lock(); delete(s.sockets, downstream); s.socketMu.Unlock() }()
+	authorized := func() bool {
+		if expected, exists := r.Context().Value(federationContextKey{}).(serverGrant); exists && serverGrantKind(expected) == nativeBridgeGrantKind && !s.nativeBridgeCurrent(r, expected) {
+			return false
+		}
+		currentPeer, newToken, err := s.peer(peer.ID)
+		return err == nil && newToken == token && currentPeer == peer && s.socketAuthorized(owner, mode) && s.federationAdmin(owner)
+	}
 	done := make(chan error, 2)
 	bridge := func(dst, src *websocket.Conn) {
 		for {
 			kind, data, err := src.ReadMessage()
 			if err != nil {
 				done <- err
+				return
+			}
+			if !authorized() {
+				done <- errors.New("server access revoked")
+				return
+			}
+			if src == downstream && r.Context().Value(nativeBridgeRouteKey{}) == true && (kind != websocket.TextMessage || !nativeTerminalInputAllowed(data)) {
+				closeSocket(downstream, 1008, "Unsupported native terminal input")
+				done <- errors.New("unsupported native terminal input")
 				return
 			}
 			if err = dst.SetWriteDeadline(time.Now().Add(10 * time.Second)); err == nil {
@@ -457,10 +473,6 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	go bridge(downstream, upstream)
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
-	authorized := func() bool {
-		currentPeer, newToken, err := s.peer(peer.ID)
-		return err == nil && newToken == token && currentPeer == peer && s.socketAuthorized(owner, mode) && s.federationAdmin(owner)
-	}
 	for {
 		select {
 		case err := <-done:
