@@ -168,6 +168,34 @@ protected homes and process-local Linux fixture certificate trust. Installed
 services, OS trust, other native platforms, and real-agent/MAC acceptance remain
 separate requirements; #631/#664 remain open.
 
+The [native Linux x86_64/ARM64 application follow-up](validation/discovery-linux-x64-arm64-2026-11-27/README.md)
+passes the same protected browser enrollment, background port migration,
+controller restart, departure/rejoin and disabled-discovery fallback on two real
+Linux hosts. A separate changed-node proof refuses verification without a pin.
+The receipt records actual platforms, role-specific image hashes and unchanged
+sources. It extends native coverage within those IPv4 fixture boundaries;
+remaining platform/network variants and the complete agent workflow stay open.
+
+The [explicit IPv6 endpoint qualification](validation/discovery-ipv6-linux-2026-11-28/README.md)
+adds concrete Linux listener-address propagation and the same protected lifecycle
+and changed-node refusal on native IPv6 endpoints, with default IPv4 regression
+coverage. This is a dual-stack LAN result, not IPv6-only multicast qualification.
+The [manual-peer fallback qualification](validation/manual-discovery-fallback-2026-11-28/README.md)
+passes explicit browser-driven HTTPS configuration and identity retention through
+controller and receiver restarts while requested discovery cannot initialize.
+Native IPv4 and IPv6 cases independently verify the absent controller interface,
+reported error, empty candidate set and zero owned UDP sockets. This is a real
+initialization failure on a working LAN, not multicast filtering or isolated-network
+acceptance. Both follow-ups retain the full #631/#664 scope and platform limits.
+
+The [duplicate-host native qualification](validation/duplicate-host-discovery-2026-11-28/README.md)
+adds two actual receiver instances with one shared hostname and distinct node IDs,
+observed by an independent Linux ARM64 controller. IPv4/IPv6 cases preserve
+untrusted candidate separation, empty credential prefill, explicit primary
+identity enrollment and independent duplicate expiry while the primary remains
+available. Conflicting same-name hosts, forged DNS packets and complete workflow
+acceptance remain separate.
+
 Deterministic tests cover malformed/foreign/self announcements, duplicate TXT
 keys, unrelated service/domain, credential metadata refusal, invalid endpoints,
 unscoped IPv6, address multiplicity, expiry/refresh, concurrent bounded snapshots,
@@ -230,4 +258,5 @@ supported Windows/Linux/macOS boundaries, policy/interface changes, isolated
 multicast, departure and address changes, duplicate/spoofed announcements and
 background reconciliation with actual discovery events. Automatic session
 participation and agent-aware delivery are separate unfinished requirements
-under #630.
+under [#664](https://github.com/jordanhubbard/webmux/issues/664), which retains the
+historical requirements from closed #630.

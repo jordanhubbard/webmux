@@ -161,3 +161,14 @@ func TestNativeBridgePurposeValidationAndManagementCannotRetargetAnExistingGrant
 		t.Fatal("rejected owner change mutated grant")
 	}
 }
+
+func TestNativeBridgePurposeCannotEnableCredentialHubSharing(t *testing.T) {
+	g := serverGrant{ID: "phone", Owner: "owner", Kind: nativeBridgeGrantKind, NativeBridge: true, Credential: strings.Repeat("n", 40), ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano)}
+	if !validServerGrantPurpose(g) {
+		t.Fatal("ordinary native bridge purpose rejected")
+	}
+	g.CredentialSharing = true
+	if validServerGrantPurpose(g) {
+		t.Fatal("native terminal grant acquired credential hub authority")
+	}
+}

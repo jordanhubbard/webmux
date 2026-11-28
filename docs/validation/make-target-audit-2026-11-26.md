@@ -214,6 +214,12 @@ directories were absent after relocation and after the complete E2E run. The
 existing operator service was left undisturbed; the source fix in PR #766 has not
 been deployed to that service.
 
+The [2026-11-28 browser-storage acceptance reconciliation](browser-storage-acceptance-2026-11-28/README.md)
+recovers the original successful relocation execution/receipt, verifies the
+actual native GUI log and Snap archive hashes, and binds the unchanged storage
+sources to current main and v1.4.7. It completes the scoped source/data acceptance
+under #763 while retaining installed-service and broader platform/roadmap limits.
+
 ## Remaining roadmap scope
 
 ### Release-control follow-up: #767 and #768
@@ -332,3 +338,11 @@ the metadata-only observer remain preserved. This qualifies the changed Snap
 storage and scoped shutdown behavior; broader platform, SSH/provider, roadmap,
 signing and release gates remain open. The operator service was not deployed
 or restarted.
+
+## Make source-workflow acceptance reconciliation
+
+The [2026-11-28 Make acceptance record](make-target-acceptance-2026-11-28/README.md)
+reconciles the original #762 requirements with current configure/delegation and
+25 passing Make/release controls, rehashed original native command logs, and
+separate published-release evidence. The native source/platform boundaries and
+remaining roadmap requirements above remain attached to their original results.

@@ -51,7 +51,7 @@ func validServerGrantPurpose(g serverGrant) bool {
 	if kind != nativeBridgeGrantKind && g.NativeBridge {
 		return false
 	}
-	if kind == nativeBridgeGrantKind && (g.ExpiresAt == "" || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.SourceNode != "" || g.SourceOwner != "") {
+	if kind == nativeBridgeGrantKind && (g.ExpiresAt == "" || g.CredentialSharing || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.SourceNode != "" || g.SourceOwner != "") {
 		return false
 	}
 	if g.ExpiresAt != "" {

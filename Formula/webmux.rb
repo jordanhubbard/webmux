@@ -1,8 +1,8 @@
 class Webmux < Formula
   desc "Browser-based workspace for persistent terminals and remote desktops"
   homepage "https://github.com/jordanhubbard/webmux"
-  url "https://github.com/jordanhubbard/webmux/archive/refs/tags/v1.4.5.tar.gz"
-  sha256 "029a4417c5e6518a4c9dc79c785ba73a3b37534031dbd36c1a7f9f6fde384283"
+  url "https://github.com/jordanhubbard/webmux/archive/refs/tags/v1.4.7.tar.gz"
+  sha256 "6a3dae73c512550d4de9a2b5c054d00631a7339ddfc3a28f3bc0fd5db1d7d2e9"
   license "BSD-2-Clause"
   head "https://github.com/jordanhubbard/webmux.git", branch: "main"
 

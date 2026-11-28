@@ -230,3 +230,20 @@ proof refusal, and receiving-grant revocation closing the viewer and rejecting
 further input. These checks do not establish native renderer compatibility, the
 configured fleet, actual phone access, or deployment. No existing grant was
 automatically upgraded and no running operator service was changed.
+
+## Local build79 integration with the deployed credential hub
+
+The native phone adapter is integrated with canonical main37493b3c, including the
+credential-hub implementation and the native-provider working-directory fix.
+Native terminal grants cannot enable credential-hub sharing; their purpose,
+account, expiry and terminal/saved-SSH permissions remain separate. Existing
+credential epochs, vault initialization, receiving grants and frontend hub controls
+are preserved. Ordinary terminal viewers retain main's peer-comparison semantics;
+native viewers additionally fence every selected peer configuration revision.
+
+The merged source passes 655 backend race checks (nine existing gated skips),
+503 frontend tests, all five TypeScript projects, full repository lint and the
+production frontend build. These source checks do not establish production
+activation or physical-phone interaction. The owner's independent-review waiver
+applies to the local phone integration deployment; no independent review is
+claimed for this merge.

@@ -25,6 +25,7 @@ import (
 // credentials. Each inbound credential selects exactly one local session owner.
 type serverPeer struct {
 	SavedConnections         bool         `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
+	CredentialEpoch          string       `yaml:"credential_epoch,omitempty" json:"-"`
 	CoordinationReservations bool         `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool         `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
 	CoordinationOwner        string       `yaml:"coordination_owner,omitempty" json:"coordination_owner,omitempty"`
@@ -42,6 +43,8 @@ type serverGrant struct {
 	NativeBridge             bool   `yaml:"native_bridge,omitempty" json:"native_bridge,omitempty"`
 	ExpiresAt                string `yaml:"expires_at,omitempty" json:"expires_at,omitempty"`
 	SavedConnections         bool   `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
+	CredentialSharing        bool   `yaml:"credential_sharing,omitempty" json:"credential_sharing,omitempty"`
+	CredentialEpoch          string `yaml:"credential_epoch,omitempty" json:"-"`
 	CoordinationReservations bool   `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool   `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
 	SourceNode               string `yaml:"source_node_id,omitempty" json:"source_node_id,omitempty"`
@@ -117,6 +120,10 @@ func validateServerDirectory(d serverDirectory) error {
 		if !validServerGrantPurpose(g) {
 			return errors.New("invalid server grant purpose or expiry")
 		}
+		if g.CredentialSharing && (!plane.ValidSenderScope(g.SourceNode, g.SourceOwner) || g.CredentialEpoch == "") {
+			return errors.New("credential sharing requires a source node/account and independent enrollment generation")
+		}
+
 		if (g.CoordinationMessages || g.CoordinationReservations) && (!g.Coordination || !plane.ValidSenderScope(g.SourceNode, g.SourceOwner)) {
 			return errors.New("coordination messages require summary permission and a source node/account binding")
 		}
@@ -447,7 +454,11 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		currentPeer, newToken, err := s.peer(peer.ID)
-		return err == nil && newToken == token && currentPeer == peer && s.socketAuthorized(owner, mode) && s.federationAdmin(owner)
+		peerMatches := sameTerminalPeer(currentPeer, peer)
+		if r.Context().Value(nativeBridgeRouteKey{}) == true {
+			peerMatches = currentPeer == peer
+		}
+		return err == nil && newToken == token && peerMatches && s.socketAuthorized(owner, mode) && s.federationAdmin(owner)
 	}
 	done := make(chan error, 2)
 	bridge := func(dst, src *websocket.Conn) {
@@ -536,4 +547,11 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 func (s *Server) federationAdmin(owner string) bool {
 	c, err := auth.LoadConfig(s.store)
 	return err == nil && (c.Auth.Mode == "none" || auth.IsAdmin(c.Auth.Users, owner))
+}
+
+// Credential-only enrollment fences do not change terminal ownership/lifetime.
+func sameTerminalPeer(a, b serverPeer) bool {
+	a.CredentialEpoch = ""
+	b.CredentialEpoch = ""
+	return a == b
 }

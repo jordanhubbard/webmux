@@ -129,6 +129,11 @@ Mac Ctrl+V also supports CLI-style image paste through the browser clipboard API
 Native browser paste events work without granting background clipboard access;
 toolbar clipboard access requires HTTPS or localhost and browser permission.
 
+For commands displayed by Codex, use its **`/copy`** menu to copy the response
+or code block, or **`/raw on`** for copy-friendly terminal selection. A coding
+app can insert hard line breaks while formatting its output; these are different
+from terminal soft wrapping. See the [copy/wrapping investigation](docs/investigations/copy-wrapped-coding-tool-output-2026-11-28.md).
+
 Terminal applications can copy and read UTF-8 text through OSC 52, using the
 pasteboard of the browser displaying that session. Copies happen immediately,
 without a confirmation badge. Clipboard queries are answered only by the focused
@@ -539,11 +544,47 @@ npm run test:e2e
 
 If Playwright does not publish a bundled Chromium build for the host OS, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to a compatible installed Chrome or Chromium executable before running `npm run test:e2e`.
 
+The native browser companion is selected separately from the test driver.
+`WEBMUX_BROWSER_EXECUTABLE` takes precedence; otherwise macOS prefers installed
+Chromium/Chrome, followed by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and Playwright's
+managed Chromium. Default Linux application E2E test runs check the selected companion with its sandbox
+enabled, renders and reopens two private contexts, and reports its executable and
+version before discovering tests or allocating server fixtures. An unusable
+selection fails immediately without choosing a replacement. If host sandbox
+policy refuses managed Chromium, explicitly select a compatible installed browser,
+for example `WEBMUX_BROWSER_EXECUTABLE=/usr/bin/google-chrome make test-e2e`.
+This readiness check does not replace the application's browser/profile tests.
+Browser-free custom configurations and `--list`/`--help` keep their browser-free
+startup. Custom application configurations own their fixture readiness; the
+standalone `node scripts/browser-companion-preflight.mts` check is available from
+`webmux/` when they use the native companion.
+
 Browser test invocations without an explicit `--output` use separate
 `webmux/test-results/run-<id>/` directories, with per-file directories inside a
 full-suite run. This preserves earlier diagnostic receipts when CI later checks
 screenshot repeatability. Use `npm run test:e2e -- --output=chosen-directory`
 to select a fixed directory; Playwright clears that directory when the run starts.
+
+### Targeted Go tests
+
+Direct Go commands do not inherit Make's private Node toolchain or writable Go
+caches. Native coordination helpers require Node **24.x**; selecting Node 22 or
+26 can refuse native creation before its owner request directory is created.
+For targeted helper checks on Linux/macOS, run from the repository root:
+
+```bash
+make toolchain-node toolchain-go
+PATH="$PWD/.build/toolchains/node/bin:$PWD/.build/toolchains/go/bin:$PATH" \
+GOMODCACHE="$PWD/.build/go-mod" GOCACHE="$PWD/.build/go-cache" \
+CGO_ENABLED=1 GOMAXPROCS=2 \
+  go -C webmux/server test -race -p 2 ./internal/openrigcoord ./internal/nativeobserve -count=1
+```
+
+Race execution requires a native C compiler. These cache settings avoid a
+read-only shared module cache; they do not modify the caller's shell profile.
+The [native x64/ARM64 toolchain qualification](docs/validation/native-create-toolchain-2026-11-27/README.md)
+retains unsupported-runtime failures alongside the unchanged Node 24 controls.
+This targeted command does not replace the full `make test` gate.
 
 ## Contributing
 

@@ -9,21 +9,40 @@ import { parseArgs } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import argon2 from 'argon2';
 import * as yaml from 'js-yaml';
+import { discoveryFixtureFamily, fixtureHostPort } from './discovery-fixture-endpoints.mts';
 
 const { values } = parseArgs({ options: {
   output: { type: 'string' }, peer: { type: 'string' },
   'local-bind': { type: 'string' }, 'remote-bind': { type: 'string' },
   'local-interface': { type: 'string' }, 'remote-interface': { type: 'string' },
+  'ip-family': { type: 'string' },
+  'manual-peer-fallback': { type: 'boolean', default: false },
+  'duplicate-host': { type: 'boolean', default: false },
   'changed-node-proof': { type: 'boolean', default: false },
   lifecycle: { type: 'boolean', default: false },
 } });
 const output = values.output, peer = values.peer;
 const localBind = values['local-bind'], remoteBind = values['remote-bind'];
 if (!output || !path.isAbsolute(output) || !peer || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(peer)
-  || !localBind || !remoteBind || [localBind, remoteBind].some(ip => net.isIP(ip) !== 4 || ip.startsWith('127.') || ip === '0.0.0.0')) {
-  throw new Error('Require --output FRESH_ABSOLUTE_DIRECTORY --peer AUTHORIZED_LINUX_ARM64_SSH_HOST --local-bind MACOS_LAN_IP --remote-bind LINUX_LAN_IP');
+  || !localBind || !remoteBind) {
+  throw new Error('Require --output FRESH_ABSOLUTE_DIRECTORY --peer AUTHORIZED_LINUX_ARM64_SSH_HOST --local-bind RECEIVER_LAN_IP --remote-bind LINUX_ARM64_LAN_IP');
 }
-if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Native macOS ARM64 primary required');
+const ipFamily = discoveryFixtureFamily(values['ip-family'], localBind, remoteBind);
+const manualPeerFallback = values['manual-peer-fallback'];
+const duplicateHost = values['duplicate-host'];
+if (duplicateHost && (manualPeerFallback || values.lifecycle || values['changed-node-proof'])) {
+  throw new Error('Duplicate-host qualification is a separate scenario; do not combine it with other scenario modes');
+}
+if (manualPeerFallback && (values.lifecycle || values['changed-node-proof'])) {
+  throw new Error('Manual-peer fallback is a separate scenario; do not combine it with lifecycle or changed-node proof');
+}
+if (!((process.platform === 'darwin' && process.arch === 'arm64') || (process.platform === 'linux' && process.arch === 'x64'))) {
+  throw new Error('Native macOS ARM64 or Linux x86_64 primary required');
+}
+const receiverTarget = { role: 'receiver', goos: process.platform, goarch: process.arch === 'arm64' ? 'arm64' : 'amd64' };
+const controllerTarget = { role: 'controller', goos: 'linux', goarch: 'arm64' };
+const receiverLabel = process.platform === 'darwin' ? 'macOS ARM64' : 'Linux x86_64';
+
 process.umask(0o077);
 fs.mkdirSync(output, { mode: 0o700 });
 const root = path.resolve(import.meta.dirname, '../..');
@@ -36,6 +55,7 @@ function run(program: string, args: string[], input?: string, cwd = root, timeou
   if (r.status !== 0) throw new Error(`${program} exited ${r.status}: ${r.stderr.slice(-2000)}`);
   return r.stdout.trim();
 }
+// Python payload indentation is independent of JavaScript block nesting.
 const remote = (code: string, input?: unknown) => run('ssh', [...sshArgs, peer!, 'python3 -c '+quote(code)], input === undefined ? undefined : JSON.stringify(input), root, 20_000);
 function inventory() {
   return Object.fromEntries(run('git', ['ls-files', '-z']).split('\0').filter(Boolean).map(name => {
@@ -50,8 +70,17 @@ const checks: string[] = [];
 const receipt: Record<string, unknown> = { passed: false, revision, sourcesBefore, checks,
   changedNodeProof: values['changed-node-proof'],
   lifecycle: values.lifecycle,
+  manualPeerFallback,
+  duplicateHost,
+  ipFamily,
   scope: 'Actual protected cmd/webmux processes and browser enrollment; isolated homes and process-local Linux fixture certificate trust. Not installed-service, OS trust or real-agent/MAC acceptance.' };
 const passed = (name: string) => { checks.push(name); console.log(`PASS ${name}`); };
+const fallbackSnapshots: unknown[] = [];
+const fallbackEvidence: Record<string, unknown> = { snapshots: fallbackSnapshots };
+if (manualPeerFallback) receipt.manualPeerFallbackEvidence = fallbackEvidence;
+const duplicateEvidence: Record<string, unknown> = {};
+if (duplicateHost) receipt.duplicateHostEvidence = duplicateEvidence;
+const unavailableDiscoveryMessage = 'Network discovery unavailable; manually configured peers remain available';
 function child(program: string, args: string[], log: string, env = process.env) {
   const fd = fs.openSync(path.join(output!, log), 'a', 0o600);
   try {
@@ -77,7 +106,9 @@ async function freePort(bind: string) {
 type Directory = { servers: Array<{ id: string; url: string; identity?: { node_id: string; owner: string; tls_key_sha256: string } }> };
 type Candidate = { claimed_id: string; host: string; address: string; port: number; tls: boolean; last_seen: string; expires: string };
 const localHome = path.join(output, 'receiver-home');
-let remoteRoot = '', localProcess: ChildProcess | undefined, remoteProcess: ChildProcess | undefined, tunnel: ChildProcess | undefined;
+const receiverImage = path.join(output, 'receiver-webmux');
+const controllerImage = path.join(output, 'controller-webmux');
+let remoteRoot = '', localProcess: ChildProcess | undefined, duplicateProcess: ChildProcess | undefined, remoteProcess: ChildProcess | undefined, tunnel: ChildProcess | undefined;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let token = '', controllerURL = '';
 const localEnv: NodeJS.ProcessEnv = Object.fromEntries(['PATH','HOME','TMPDIR','LANG','TZ'].flatMap(k => process.env[k] ? [[k, process.env[k]]] : []));
@@ -95,16 +126,17 @@ with (r/'server.log').open('ab') as log:
  (r/'pid').write_text(str(child.pid));sys.exit(child.wait())`;
 const tlsDiagnostic = String.raw`package main
 import("context";"crypto/tls";"encoding/json";"net";"os";"runtime";"time")
-func probe(host,address string) string {
+func probe(host,address string) (string,string) {
  ctx,cancel:=context.WithTimeout(context.Background(),3*time.Second);defer cancel()
  d:=tls.Dialer{NetDialer:&net.Dialer{},Config:&tls.Config{MinVersion:tls.VersionTLS12,ServerName:host,NextProtos:[]string{"http/1.1"}}}
- c,e:=d.DialContext(ctx,"tcp",address);if e!=nil{return e.Error()};c.Close();return "ok"
+ c,e:=d.DialContext(ctx,"tcp",address);if e!=nil{return e.Error(),""};remote:=c.RemoteAddr().String();c.Close();return "ok",remote
 }
 func main(){
  host,ip,port:=os.Args[1],os.Args[2],os.Args[3]
  ctx,cancel:=context.WithTimeout(context.Background(),3*time.Second);defer cancel()
  addresses,e:=net.DefaultResolver.LookupIPAddr(ctx,host)
- result:=map[string]any{"os":runtime.GOOS,"arch":runtime.GOARCH,"lookup_addresses":addresses,"hostname_tls":probe(host,net.JoinHostPort(host,port)),"direct_address_tls":probe(host,net.JoinHostPort(ip,port))}
+ hostStatus,_:=probe(host,net.JoinHostPort(host,port));directStatus,directRemote:=probe(host,net.JoinHostPort(ip,port))
+ result:=map[string]any{"os":runtime.GOOS,"arch":runtime.GOARCH,"lookup_addresses":addresses,"hostname_tls":hostStatus,"direct_address_tls":directStatus,"direct_remote_address":directRemote}
  if e!=nil{result["lookup_error"]=e.Error()};json.NewEncoder(os.Stdout).Encode(result)
 }
 `;
@@ -131,13 +163,49 @@ async function api(endpoint: string, method = 'GET', body?: unknown) {
 async function directory() {
   const r = await api('/server-directory'); expect(r.status).toBe(200); return await r.json() as Directory;
 }
+async function unavailableDiscovery(phase: string) {
+  const response = await api('/discovered-nodes'); expect(response.status).toBe(200);
+  const view = await response.json() as { policy: { browse: boolean; advertise: boolean }; started: boolean; error: string; candidates: Candidate[] };
+  expect(view.policy).toMatchObject({ browse: true, advertise: false });
+  expect(view.started).toBe(false);
+  expect(view.error).toBe(unavailableDiscoveryMessage);
+  expect(view.candidates).toEqual([]);
+  const udpSockets = JSON.parse(remote(`import json,pathlib,sys
+r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());proc=pathlib.Path('/proc')/str(pid)
+assert (proc/'exe').resolve(strict=True)==r/'webmux'
+inodes=set()
+for fd in (proc/'fd').iterdir():
+ try:target=fd.readlink().as_posix()
+ except FileNotFoundError:continue
+ if target.startswith('socket:['):inodes.add(target[8:-1])
+owned=[]
+for family in ('udp','udp6'):
+ for row in (proc/'net'/family).read_text().splitlines()[1:]:
+  fields=row.split()
+  if fields[9] in inodes:owned.append({'family':family,'port':int(fields[1].split(':')[1],16)})
+print(json.dumps(owned))`, { root: remoteRoot }));
+  expect(udpSockets).toEqual([]);
+  fallbackSnapshots.push({ phase, view, udpSockets });
+  return true;
+}
 try {
   const native = JSON.parse(remote(`import os,json;print(json.dumps({'kernel':os.uname().sysname,'machine':os.uname().machine}))`));
   expect(native).toEqual({ kernel: 'Linux', machine: 'aarch64' });
   receipt.remoteRuntime = native;
+  const unavailableInterface = manualPeerFallback ? 'wm-no-' + randomBytes(3).toString('hex') : '';
+  if (manualPeerFallback) {
+    const absent = JSON.parse(remote(`import json,socket,sys
+p=json.load(sys.stdin);print(json.dumps(not any(name==p['name'] for _,name in socket.if_nameindex())))`, { name: unavailableInterface }));
+    expect(absent).toBe(true);
+    fallbackEvidence.generatedInterfaceVerifiedAbsent = true;
+  }
   run('npm', ['run', 'build', '--workspace=frontend'], undefined, path.join(root, 'webmux'));
-  for (const target of ['darwin', 'linux']) run('go', ['run', './cmd/build', '-goos', target, '-goarch', 'arm64', '-o', path.join(output, target+'-webmux')], undefined, path.join(root, 'webmux/server'));
-  receipt.binarySHA256 = Object.fromEntries(['darwin','linux'].map(target => [target,sha(fs.readFileSync(path.join(output,target+'-webmux')))]));
+  receipt.localRuntime = { kernel: os.type(), machine: os.machine(), arch: process.arch };
+  receipt.binaryTargets = { receiver: receiverTarget, controller: controllerTarget };
+  for (const target of [receiverTarget, controllerTarget]) {
+    run('go', ['run', './cmd/build', '-goos', target.goos, '-goarch', target.goarch, '-o', path.join(output, target.role+'-webmux')], undefined, path.join(root, 'webmux/server'));
+  }
+  receipt.binarySHA256 = { receiver: sha(fs.readFileSync(receiverImage)), controller: sha(fs.readFileSync(controllerImage)) };
   fs.writeFileSync(path.join(output,'tls-diagnostic.go'),tlsDiagnostic);
   const diagnosticBuild=spawnSync('go',['build','-trimpath','-o',path.join(output,'tls-diagnostic'),path.join(output,'tls-diagnostic.go')],{env:{...process.env,GOOS:'linux',GOARCH:'arm64',CGO_ENABLED:'0'},encoding:'utf8',timeout:120_000});
   fs.writeFileSync(path.join(output,'tls-diagnostic-build.log'),diagnosticBuild.stdout+diagnosticBuild.stderr);
@@ -147,16 +215,19 @@ try {
   const prepared = JSON.parse(remote(`import os,tempfile,json,pathlib,socket
 base=pathlib.Path.home()/'.cache'/'webmux';base.mkdir(exist_ok=True)
 r=tempfile.mkdtemp(prefix='discovered-app-',dir=base);os.chmod(r,0o700)
-s=socket.socket();s.bind((${JSON.stringify(remoteBind)},0));port=s.getsockname()[1];s.close()
+s=socket.socket(socket.AF_INET6 if ${ipFamily}==6 else socket.AF_INET,socket.SOCK_STREAM);s.bind((${JSON.stringify(remoteBind)},0));port=s.getsockname()[1];s.close()
 print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
   remoteRoot = prepared.root;
   if (!/^\/[A-Za-z0-9_./-]+\/discovered-app-[A-Za-z0-9_]+$/.test(remoteRoot)) throw new Error('Unexpected owned remote path');
   receipt.remoteRoot = remoteRoot;
-  run('scp', ['-B', ...sshArgs, path.join(output, 'linux-webmux'), `${peer}:${remoteRoot}/webmux`]);
+  run('scp', ['-B', ...sshArgs, controllerImage, `${peer}:${remoteRoot}/webmux`]);
   run('scp', ['-B', ...sshArgs, path.join(output, 'tls-diagnostic'), `${peer}:${remoteRoot}/tls-diagnostic`]);
   const httpPort = await freePort(localBind), tlsPort = await freePort(localBind), movedPort = await freePort(localBind), forward = await freePort('127.0.0.1');
   const password = randomBytes(24).toString('hex'), grant = randomBytes(32).toString('hex');
   const nodeID = randomBytes(16).toString('hex'), controllerID = randomBytes(16).toString('hex');
+  const duplicateID = duplicateHost ? randomBytes(16).toString('hex') : '';
+  expect(new Set([nodeID, controllerID, ...(duplicateHost ? [duplicateID] : [])]).size).toBe(duplicateHost ? 3 : 2);
+  let duplicatePort = 0, duplicateHTTP = 0;
   const auth = yaml.dump({ auth: { mode: 'local', users: [{ username: 'qualifier', password_hash: await argon2.hash(password), admin: true }] } });
   const defaults = Object.fromEntries(fs.readdirSync(path.join(root, 'webmux/config.defaults'), { withFileTypes: true }).filter(e => e.isFile()).map(e => [e.name,fs.readFileSync(path.join(root,'webmux/config.defaults',e.name),'utf8')]));
   const app = (bind: string, http: number, tls: number) => {
@@ -173,45 +244,122 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
     'servers.yaml':yaml.dump({version:1,servers:[],grants:[{id:'native-application',owner:'qualifier',token_env:'NATIVE_APP_GRANT'}]}) };
   for (const [name,text] of Object.entries(receiverFiles)) fs.writeFileSync(path.join(localHome,'config',name),text,{mode:0o600});
   Object.assign(localEnv,{WEBMUX_HOME:localHome,WEBMUX_ROOT:'',NATIVE_APP_GRANT:grant});
-  const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(path.join(output,'linux-webmux'))),files:{...defaults,'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,8443),'fixture-ca.pem':fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8'),
-    'node-discovery.yaml':yaml.dump({version:1,id:controllerID,browse:true,advertise:false,interfaces:values['remote-interface']?[values['remote-interface']]:[]}),
+  const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,8443),'fixture-ca.pem':fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8'),
+    'node-discovery.yaml':yaml.dump({version:1,id:controllerID,browse:true,advertise:false,interfaces:manualPeerFallback?[unavailableInterface]:values['remote-interface']?[values['remote-interface']]:[]}),
     'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{} };
   const launchRemote = () => { const p=child('ssh',[...sshArgs,peer,'python3 -c '+quote(launcher)],'controller-ssh.log');p.stdin!.end(JSON.stringify(payload));return p; };
-  localProcess=child(path.join(output,'darwin-webmux'),[],'receiver.log',localEnv);
+  if (duplicateHost) {
+    const duplicateHome = path.join(output, 'duplicate-home');
+    duplicateHTTP = await freePort(localBind); duplicatePort = await freePort(localBind);
+    fs.mkdirSync(path.join(duplicateHome, 'config/tls'), { recursive: true, mode: 0o700 });
+    // Independent TLS key and node ID. Only the hostname/display hint is shared.
+    run('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-config',certConfig,
+      '-keyout',path.join(duplicateHome,'config/tls/key.pem'),'-out',path.join(duplicateHome,'config/tls/cert.pem')]);
+    const files = { ...receiverFiles, 'app.yaml': app(localBind,duplicateHTTP,duplicatePort),
+      'node-discovery.yaml':yaml.dump({version:1,id:duplicateID,browse:false,advertise:true,interfaces:values['local-interface']?[values['local-interface']]:[]}),
+      'servers.yaml':yaml.dump({version:1,servers:[],grants:[]}) };
+    for (const [name,text] of Object.entries(files)) fs.writeFileSync(path.join(duplicateHome,'config',name),text,{mode:0o600});
+    const duplicateEnv: NodeJS.ProcessEnv = { ...localEnv, WEBMUX_HOME: duplicateHome };
+    delete duplicateEnv.NATIVE_APP_GRANT;
+    duplicateProcess = child(receiverImage, [], 'duplicate-receiver.log', duplicateEnv);
+    duplicateEvidence.claimedIDs = [nodeID, duplicateID];
+    duplicateEvidence.distinctTLSCertificates = sha(fs.readFileSync(path.join(localHome,'config/tls/cert.pem')))
+      !== sha(fs.readFileSync(path.join(duplicateHome,'config/tls/cert.pem')));
+    expect(duplicateEvidence.distinctTLSCertificates).toBe(true);
+  }
+  localProcess=child(receiverImage,[],'receiver.log',localEnv);
   remoteProcess=launchRemote();
   controllerURL=`http://127.0.0.1:${forward}`;
-  tunnel=child('ssh',[...sshArgs,'-o','ExitOnForwardFailure=yes','-N','-L',`127.0.0.1:${forward}:${remoteBind}:${prepared.port}`,peer],'tunnel.log');
+  tunnel=child('ssh',[...sshArgs,'-o','ExitOnForwardFailure=yes','-N','-L',`127.0.0.1:${forward}:${fixtureHostPort(remoteBind,prepared.port)}`,peer],'tunnel.log');
   await expect.poll(async()=>{try{return(await fetch(controllerURL+'/api/health',{signal:AbortSignal.timeout(1000)})).status;}catch{return 0;}},{timeout:20_000}).toBe(200);
   const login=await fetch(controllerURL+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'qualifier',password})});
   expect(login.status).toBe(200);token=(await login.json() as {token:string}).token;
   expect((await fetch(controllerURL+'/api/discovered-nodes')).status).toBe(401);
   let observed: Candidate | undefined;
-  await expect.poll(async()=>{const r=await api('/discovered-nodes');expect(r.status).toBe(200);const view=await r.json() as {candidates:Candidate[]};observed=view.candidates.find(c=>c.claimed_id===nodeID&&c.port===tlsPort&&c.address===localBind&&c.tls);return !!observed;},{timeout:8000,intervals:[100,200,500]}).toBe(true);
-  expect((await directory()).servers).toEqual([]);
-  passed('actual Linux application discovers macOS HTTPS application without enrolling it');
+  const initialCandidates: { observedAt: string; candidates: Candidate[] }[] = [];
+  receipt.initialCandidates = initialCandidates;
+  if (manualPeerFallback) {
+    await expect.poll(async () => {
+      const response = await api('/discovered-nodes'); expect(response.status).toBe(200);
+      const view = await response.json() as { policy: { browse: boolean; advertise: boolean }; started: boolean; error: string; candidates: Candidate[] };
+      return view.policy.browse && !view.policy.advertise && !view.started
+        && view.error === unavailableDiscoveryMessage && view.candidates.length === 0;
+    }, { timeout: 8000, intervals: [100, 200, 500] }).toBe(true);
+    await unavailableDiscovery('initialization-failure');
+    expect((await directory()).servers).toEqual([]);
+    passed('requested discovery fails explicitly without candidates or owned UDP sockets; manual configuration stays available');
+  } else {
+    await expect.poll(async()=>{const r=await api('/discovered-nodes');expect(r.status).toBe(200);const view=await r.json() as {candidates:Candidate[]};initialCandidates.push({observedAt:new Date().toISOString(),candidates:view.candidates.filter(c=>c.claimed_id===nodeID)});observed=view.candidates.find(c=>c.claimed_id===nodeID&&c.port===tlsPort&&c.address===localBind&&c.tls);return !!observed;},{timeout:8000,intervals:[100,200,500]}).toBe(true);
+    expect((await directory()).servers).toEqual([]);
+    passed(`actual Linux ARM64 application discovers ${receiverLabel} HTTPS application without enrolling it`);
+  }
   const diagnostic=remote(`import os,sys,json,pathlib,subprocess,hashlib
 p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'tls-diagnostic';assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
 env=dict(os.environ,SSL_CERT_FILE=str(r/'home'/'config'/'fixture-ca.pem'))
 result=subprocess.run([str(b),p['host'],p['address'],str(p['port'])],env=env,capture_output=True,text=True,timeout=12)
-sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.returncode)`,{root:remoteRoot,sha256:diagnosticHash,host:observed!.host,address:localBind,port:tlsPort});
+sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.returncode)`,{root:remoteRoot,sha256:diagnosticHash,host:manualPeerFallback?hostname:observed!.host,address:localBind,port:tlsPort});
   fs.writeFileSync(path.join(output,'transport-diagnostic.json'),diagnostic+'\n');receipt.transportDiagnostic=JSON.parse(diagnostic);
+  const transport = receipt.transportDiagnostic as { direct_address_tls: string; direct_remote_address: string };
+  expect(transport.direct_address_tls).toBe('ok');
+  expect(new URL('https://'+transport.direct_remote_address).host).toBe(new URL('https://'+fixtureHostPort(localBind,tlsPort)).host);
+  receipt.directTLSFamilyConfirmed = ipFamily;
+  passed(`native direct TLS connection reaches the selected IPv${ipFamily} receiver endpoint`);
   browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
   const context=await browser.newContext({viewport:{width:1440,height:1000}});
   await context.addInitScript(token=>localStorage.setItem('webmux_token',token),token);
   const page=await context.newPage();await page.goto(controllerURL);
   await page.getByRole('group',{name:'WebMux cluster'}).getByRole('button',{name:'Manage servers',exact:true}).click();
   const manager=page.getByRole('dialog',{name:'Manage servers'});
-  const candidate=manager.locator('section').filter({hasText:nodeID}).filter({hasText:`${localBind}:${tlsPort}`});
-  await expect(candidate).toHaveCount(1);
-  await candidate.getByRole('button',{name:`Configure connection to ${observed!.host}`,exact:true}).click();
-  await expect(manager.getByLabel('Server URL',{exact:true})).toHaveValue(`https://${observed!.host}:${tlsPort}`);
+  const manualURL = 'https://' + fixtureHostPort(localBind, tlsPort);
+  if (duplicateHost) {
+    let pair: Candidate[] = [];
+    await expect.poll(async () => {
+      const response = await api('/discovered-nodes'); expect(response.status).toBe(200);
+      const view = await response.json() as { candidates: Candidate[] };
+      pair = view.candidates.filter(c => c.address === localBind && c.tls
+        && ((c.claimed_id === nodeID && c.port === tlsPort) || (c.claimed_id === duplicateID && c.port === duplicatePort)));
+      return pair.length;
+    }, { timeout: 8000, intervals: [100,200,500] }).toBe(2);
+    expect(pair[0].host).toBe(pair[1].host);
+    expect(new Set(pair.map(c => c.claimed_id)).size).toBe(2);
+    expect((await directory()).servers).toEqual([]);
+    duplicateEvidence.initialPair = pair;
+    duplicateEvidence.noAutomaticEnrollment = true;
+    for (const port of [httpPort, duplicateHTTP]) {
+      const response = await fetch('http://' + fixtureHostPort(localBind,port) + '/api/sessions', { signal: AbortSignal.timeout(5000) });
+      expect(response.status).toBe(401);
+    }
+    duplicateEvidence.unauthenticatedSessionStatuses = [401,401];
+    const duplicateCandidate = manager.locator('section').filter({hasText:duplicateID}).filter({hasText:`${localBind}:${duplicatePort}`});
+    await expect(duplicateCandidate).toHaveCount(1);
+    await duplicateCandidate.getByRole('button',{name:`Configure connection to ${pair[0].host}`,exact:true}).click();
+    await expect(manager.getByLabel('Server URL',{exact:true})).toHaveValue(`https://${pair[0].host}:${duplicatePort}`);
+    await expect(manager.getByLabel('Credential',{exact:true})).toHaveValue('');
+    expect((await directory()).servers).toEqual([]);
+    await manager.getByRole('button',{name:'Cancel',exact:true}).click();
+    duplicateEvidence.configurePrefillDoesNotEnrollOrSupplyCredential = true;
+    passed('two real receivers sharing one hostname stay distinct and untrusted; discovery prefill supplies no credential or enrollment');
+  }
+  if (manualPeerFallback) {
+    await expect(manager.getByRole('status').filter({ hasText: unavailableDiscoveryMessage })).toBeVisible();
+    await manager.getByRole('button', { name: 'Add server', exact: true }).click();
+    await manager.getByLabel('Server URL', { exact: true }).fill(manualURL);
+    await expect(manager.getByLabel('Server URL', { exact: true })).toHaveValue(manualURL);
+  } else {
+    const candidate=manager.locator('section').filter({hasText:nodeID}).filter({hasText:`${localBind}:${tlsPort}`});
+    await expect(candidate).toHaveCount(1);
+    await candidate.getByRole('button',{name:`Configure connection to ${observed!.host}`,exact:true}).click();
+    await expect(manager.getByLabel('Server URL',{exact:true})).toHaveValue(`https://${observed!.host}:${tlsPort}`);
+  }
   expect((await directory()).servers).toEqual([]);
-  await manager.getByLabel('Name (optional)',{exact:true}).fill('Native discovered peer');
+  const peerName = manualPeerFallback ? 'Native manual peer' : 'Native discovered peer';
+  await manager.getByLabel('Name (optional)',{exact:true}).fill(peerName);
   await manager.getByLabel('Credential',{exact:true}).fill(grant);
   await manager.getByRole('button',{name:'Save server',exact:true}).click();
   await expect(manager.getByRole('status',{name:'Server directory status'})).toContainText('Saved');
   const saved=await directory();expect(saved.servers).toHaveLength(1);
   const peerEntry=saved.servers[0];expect(peerEntry.identity?.node_id).toBeFalsy();
+  if (manualPeerFallback) expect(peerEntry.url).toBe(manualURL);
   if(values['changed-node-proof']) {
     const changed={...yaml.load(receiverFiles['node-discovery.yaml']) as object,id:randomBytes(16).toString('hex')};
     // The running advertiser still announces its startup identity. The actual
@@ -219,7 +367,7 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     fs.writeFileSync(path.join(localHome,'config/node-discovery.yaml'),yaml.dump(changed));
   }
   const verification=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/servers/${peerEntry.id}/verify-identity`,{timeout:10_000});
-  await manager.getByRole('button',{name:'Verify identity of Native discovered peer',exact:true}).click();
+  await manager.getByRole('button',{name:'Verify identity of '+peerName,exact:true}).click();
   const verificationStatus=(await verification).status();receipt.verificationStatus=verificationStatus;
   if(values['changed-node-proof']) {
     expect(verificationStatus).toBe(502);
@@ -232,76 +380,107 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
   const enrolled=(await directory()).servers[0];expect(enrolled.identity).toMatchObject({node_id:nodeID,owner:'qualifier'});
   receipt.enrolledIdentity=enrolled.identity;
   expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
-  passed('human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity');
+  passed(manualPeerFallback ? 'human browser manually configures the HTTPS endpoint with unavailable discovery and verifies node/account identity' : 'human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity');
   await page.screenshot({path:path.join(output,'enrolled.png'),fullPage:true});await browser.close();browser=undefined;
-  await stop(localProcess);localProcess=undefined;
-  fs.writeFileSync(path.join(localHome,'config/app.yaml'),app(localBind,httpPort,movedPort));
-  localProcess=child(path.join(output,'darwin-webmux'),[],'receiver.log',localEnv);
-  await expect.poll(async()=>{const entry=(await directory()).servers.find(s=>s.id===enrolled.id);return entry?.url.endsWith(':'+movedPort);},{timeout:20_000,intervals:[200,500,1000]}).toBe(true);
-  const migrated=(await directory()).servers[0];expect(migrated.identity).toEqual(enrolled.identity);
-  receipt.migratedIdentity=migrated.identity;
-  expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
-  passed('actual receiver restart and changed port migrate in the controller background without an open browser');
-  await stopRemote();remoteProcess=launchRemote();
-  await expect.poll(async()=>{try{return(await api(`/servers/${enrolled.id}/sessions`)).status;}catch{return 0;}},{timeout:20_000}).toBe(200);
-  expect((await directory()).servers[0]).toMatchObject({id:enrolled.id,url:migrated.url,identity:enrolled.identity});
-  receipt.controllerRestartRetainedIdentity=true;
-  passed('actual controller restart retains verified peer identity and migrated endpoint');
-  if (values.lifecycle) {
-    const lifecycle: Record<string, unknown> = {};
-    receipt.lifecycleEvidence = lifecycle;
-    const snapshots: unknown[] = [];
-    lifecycle.departureSnapshots = snapshots;
-    const discovery = async () => {
-      const r = await api('/discovered-nodes'); expect(r.status).toBe(200);
-      return await r.json() as { policy: { browse: boolean; advertise: boolean }; started: boolean; error: string; candidates: Candidate[] };
-    };
-    // Require a live observation after controller restart before testing absence.
-    await expect.poll(async () => (await discovery()).candidates.some(c => c.claimed_id === nodeID && c.port === movedPort),
-      { timeout: 38_000, intervals: [500, 1000] }).toBe(true);
-    lifecycle.departedAt = new Date().toISOString();
-    await stop(localProcess); localProcess = undefined;
-    // Two candidate lifetimes plus scheduling allowance: a cached DNS-SD answer
-    // may refresh the 90-second application lifetime after the receiver stops.
+  if (duplicateHost) {
+    expect((await directory()).servers).toEqual([enrolled]);
+    duplicateEvidence.onlyExplicitPrimaryEnrolled = true;
+    duplicateEvidence.departedAt = new Date().toISOString();
+    await stop(duplicateProcess); duplicateProcess = undefined;
+    const snapshots: unknown[] = []; duplicateEvidence.departureSnapshots = snapshots;
+    const continuityFailures: string[] = []; duplicateEvidence.continuityFailures = continuityFailures;
+    // Same departure bound: a cache can refresh the 90-second candidate lifetime.
     await expect.poll(async () => {
-      const view = await discovery();
-      expect(view.started).toBe(true);
-      expect(view.policy.browse).toBe(true);
-      expect(view.error).toBe('');
-      const matching = view.candidates.filter(c => c.claimed_id === nodeID);
-      snapshots.push({ observedAt: new Date().toISOString(), candidates: matching });
-      return matching.length;
-    }, { timeout: 185_000, intervals: [1000] }).toBe(0);
-    lifecycle.expiredAt = new Date().toISOString();
-    expect((await directory()).servers).toEqual([migrated]);
-    expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(502);
-    passed('departed receiver expires from discovery while its verified configured peer remains retained and unreachable');
-    localProcess = child(path.join(output, 'darwin-webmux'), [], 'receiver.log', localEnv);
-    await expect.poll(async () => (await discovery()).candidates.some(c => c.claimed_id === nodeID && c.port === movedPort),
-      { timeout: 38_000, intervals: [500, 1000] }).toBe(true);
-    await expect.poll(async () => (await api(`/servers/${enrolled.id}/sessions`)).status,
-      { timeout: 8000, intervals: [500, 1000] }).toBe(200);
-    expect((await directory()).servers).toEqual([migrated]);
-    lifecycle.rejoinedAt = new Date().toISOString();
-    passed('same receiver rejoins discovery with its retained identity and no duplicate enrollment');
-    await stopRemote();
-    const disabledPolicy = yaml.dump({ ...yaml.load(payload.files['node-discovery.yaml']) as object, browse: false });
-    remote(`import json,pathlib,sys
+      try {
+        const response = await api('/discovered-nodes'); expect(response.status).toBe(200);
+        const view = await response.json() as { started:boolean; error:string; candidates:Candidate[] };
+        expect(view.started).toBe(true); expect(view.error).toBe('');
+        const owned = view.candidates.filter(c => c.claimed_id === nodeID || c.claimed_id === duplicateID);
+        expect(owned.some(c => c.claimed_id === nodeID && c.port === tlsPort)).toBe(true);
+        expect((await directory()).servers).toEqual([enrolled]);
+        expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
+        snapshots.push({ observedAt:new Date().toISOString(), candidates:owned });
+        return owned.filter(c => c.claimed_id === duplicateID).length;
+      } catch (error) {
+        continuityFailures.push(error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+    }, { timeout:185_000, intervals:[1000] }).toBe(0);
+    // Polling retries thrown assertions; expiry must not conceal an outage.
+    expect(continuityFailures).toEqual([]);
+    duplicateEvidence.expiredAt = new Date().toISOString();
+    duplicateEvidence.primaryStayedDiscoveredAndAuthorized = true;
+    passed('departed duplicate expires independently while the live primary stays discovered, uniquely enrolled and authorized');
+  }
+  if (!manualPeerFallback) {
+    await stop(localProcess);localProcess=undefined;
+    fs.writeFileSync(path.join(localHome,'config/app.yaml'),app(localBind,httpPort,movedPort));
+    localProcess=child(receiverImage,[],'receiver.log',localEnv);
+    await expect.poll(async()=>{const entry=(await directory()).servers.find(s=>s.id===enrolled.id);return entry?.url.endsWith(':'+movedPort);},{timeout:20_000,intervals:[200,500,1000]}).toBe(true);
+    const migrated=(await directory()).servers[0];expect(migrated.identity).toEqual(enrolled.identity);
+    receipt.migratedIdentity=migrated.identity;
+    expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
+    passed('actual receiver restart and changed port migrate in the controller background without an open browser');
+    await stopRemote();remoteProcess=launchRemote();
+    await expect.poll(async()=>{try{return(await api(`/servers/${enrolled.id}/sessions`)).status;}catch{return 0;}},{timeout:20_000}).toBe(200);
+    expect((await directory()).servers[0]).toMatchObject({id:enrolled.id,url:migrated.url,identity:enrolled.identity});
+    receipt.controllerRestartRetainedIdentity=true;
+    passed('actual controller restart retains verified peer identity and migrated endpoint');
+    if (values.lifecycle) {
+      const lifecycle: Record<string, unknown> = {};
+      receipt.lifecycleEvidence = lifecycle;
+      const snapshots: unknown[] = [];
+      lifecycle.departureSnapshots = snapshots;
+      const discovery = async () => {
+        const r = await api('/discovered-nodes'); expect(r.status).toBe(200);
+        return await r.json() as { policy: { browse: boolean; advertise: boolean }; started: boolean; error: string; candidates: Candidate[] };
+      };
+      // Require a live observation after controller restart before testing absence.
+      await expect.poll(async () => (await discovery()).candidates.some(c => c.claimed_id === nodeID && c.port === movedPort),
+        { timeout: 38_000, intervals: [500, 1000] }).toBe(true);
+      lifecycle.departedAt = new Date().toISOString();
+      await stop(localProcess); localProcess = undefined;
+      // Two candidate lifetimes plus scheduling allowance: a cached DNS-SD answer
+      // may refresh the 90-second application lifetime after the receiver stops.
+      await expect.poll(async () => {
+        const view = await discovery();
+        expect(view.started).toBe(true);
+        expect(view.policy.browse).toBe(true);
+        expect(view.error).toBe('');
+        const matching = view.candidates.filter(c => c.claimed_id === nodeID);
+        snapshots.push({ observedAt: new Date().toISOString(), candidates: matching });
+        return matching.length;
+      }, { timeout: 185_000, intervals: [1000] }).toBe(0);
+      lifecycle.expiredAt = new Date().toISOString();
+      expect((await directory()).servers).toEqual([migrated]);
+      expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(502);
+      passed('departed receiver expires from discovery while its verified configured peer remains retained and unreachable');
+      localProcess = child(receiverImage, [], 'receiver.log', localEnv);
+      await expect.poll(async () => (await discovery()).candidates.some(c => c.claimed_id === nodeID && c.port === movedPort),
+        { timeout: 38_000, intervals: [500, 1000] }).toBe(true);
+      await expect.poll(async () => (await api(`/servers/${enrolled.id}/sessions`)).status,
+        { timeout: 8000, intervals: [500, 1000] }).toBe(200);
+      expect((await directory()).servers).toEqual([migrated]);
+      lifecycle.rejoinedAt = new Date().toISOString();
+      passed('same receiver rejoins discovery with its retained identity and no duplicate enrollment');
+      await stopRemote();
+      const disabledPolicy = yaml.dump({ ...yaml.load(payload.files['node-discovery.yaml']) as object, browse: false });
+      remote(`import json,pathlib,sys
 p=json.load(sys.stdin);r=pathlib.Path(p['root']);f=r/'home'/'config'/'node-discovery.yaml'
 assert r.name.startswith('discovered-app-') and f.is_file() and not f.is_symlink()
 f.write_text(p['policy']);f.chmod(0o600)`, { root: remoteRoot, policy: disabledPolicy });
-    payload.files['node-discovery.yaml'] = disabledPolicy;
-    remoteProcess = launchRemote();
-    await expect.poll(async () => { try { return (await api('/health')).status; } catch { return 0; } },
-      { timeout: 20_000 }).toBe(200);
-    const disabled = await discovery();
-    expect(disabled.policy.browse).toBe(false);
-    expect(disabled.policy.advertise).toBe(false);
-    expect(disabled.error).toBe('');
-    expect(disabled.candidates).toEqual([]);
-    // `started` means the discovery object initialized, including disabled
-    // objects. Independently inspect this owned Linux process's actual sockets.
-    const udpSockets = JSON.parse(remote(`import json,pathlib,sys
+      payload.files['node-discovery.yaml'] = disabledPolicy;
+      remoteProcess = launchRemote();
+      await expect.poll(async () => { try { return (await api('/health')).status; } catch { return 0; } },
+        { timeout: 20_000 }).toBe(200);
+      const disabled = await discovery();
+      expect(disabled.policy.browse).toBe(false);
+      expect(disabled.policy.advertise).toBe(false);
+      expect(disabled.error).toBe('');
+      expect(disabled.candidates).toEqual([]);
+      // `started` means the discovery object initialized, including disabled
+      // objects. Independently inspect this owned Linux process's actual sockets.
+      const udpSockets = JSON.parse(remote(`import json,pathlib,sys
 r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());proc=pathlib.Path('/proc')/str(pid)
 assert (proc/'exe').resolve(strict=True)==r/'webmux'
 inodes=set()
@@ -315,13 +494,32 @@ for family in ('udp','udp6'):
   fields=row.split()
   if fields[9] in inodes:owned.append({'family':family,'port':int(fields[1].split(':')[1],16)})
 print(json.dumps(owned))`, { root: remoteRoot }));
-    lifecycle.disabledControllerUDPSockets = udpSockets;
-    expect(udpSockets).toEqual([]);
-    expect((await directory()).servers).toEqual([migrated]);
-    expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
-    lifecycle.disabledDiscovery = disabled;
-    lifecycle.retainedPeer = (await directory()).servers[0];
-    passed('normal policy restart disables browsing while the verified configured peer remains accessible');
+      lifecycle.disabledControllerUDPSockets = udpSockets;
+      expect(udpSockets).toEqual([]);
+      expect((await directory()).servers).toEqual([migrated]);
+      expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
+      lifecycle.disabledDiscovery = disabled;
+      lifecycle.retainedPeer = (await directory()).servers[0];
+      passed('normal policy restart disables browsing while the verified configured peer remains accessible');
+    }
+  } else {
+    await stopRemote(); remoteProcess = launchRemote();
+    await expect.poll(async () => { try { return (await api(`/servers/${enrolled.id}/sessions`)).status; } catch { return 0; } },
+      { timeout: 20_000 }).toBe(200);
+    expect((await directory()).servers).toEqual([enrolled]);
+    await unavailableDiscovery('controller-restart');
+    fallbackEvidence.controllerRestartRetainedIdentity = true;
+    passed('controller restart retains the manually configured peer while discovery remains unavailable');
+    await stop(localProcess); localProcess = undefined;
+    expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(502);
+    expect((await directory()).servers).toEqual([enrolled]);
+    localProcess = child(receiverImage, [], 'receiver.log', localEnv);
+    await expect.poll(async () => (await api(`/servers/${enrolled.id}/sessions`)).status,
+      { timeout: 8000, intervals: [500, 1000] }).toBe(200);
+    expect((await directory()).servers).toEqual([enrolled]);
+    await unavailableDiscovery('receiver-restart');
+    fallbackEvidence.receiverRestartRetainedIdentity = true;
+    passed('manual HTTPS peer rejoins with its original identity and one configured entry without discovery');
   }
   receipt.passed=true;
 } catch(error) {
@@ -329,7 +527,7 @@ print(json.dumps(owned))`, { root: remoteRoot }));
   if(browser)try{await browser.contexts()[0]?.pages()[0]?.screenshot({path:path.join(output,'failure.png'),fullPage:true});}catch{receipt.failureScreenshotUnavailable=true;}
   throw error;
 } finally {
-  const cleanup=await Promise.allSettled([browser?.close(),stop(localProcess),stopRemote()]);
+  const cleanup=await Promise.allSettled([browser?.close(),stop(localProcess),stopRemote(),...(duplicateHost ? [stop(duplicateProcess)] : [])]);
   receipt.cleanup=cleanup.map(r=>r.status==='fulfilled'?'completed':String(r.reason));
   await stop(tunnel);
   if(remoteRoot)try{fs.writeFileSync(path.join(output,'controller.log'),remote(`import pathlib,sys,json;print((pathlib.Path(json.load(sys.stdin)['root'])/'server.log').read_text())`,{root:remoteRoot}));}catch{receipt.remoteLogUnavailable=true;}
