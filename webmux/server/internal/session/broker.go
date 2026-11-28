@@ -79,28 +79,30 @@ func (r *run) stop() {
 }
 
 type entry struct {
-	launchDone       chan struct{}
-	localStopBusy    bool
-	requiredRenderer string
-	rendererToken    string
-	shellHelper      string
-	shellPlatform    string
-	historyRestored  bool
-	shellReady       bool
-	shellInstance    string
-	replayScreen     replayScreen
-	browserRequest   Event
-	browserControlID string
-	browserExpires   time.Time
-	value            Session
-	run              *run
-	scrollback       string
-	scrollbackUnits  int
-	viewers          map[string]*Viewer
-	focus            string
-	generation       uint64
-	logOperation     sync.Mutex
-	lastTranscript   *transcriptLog
+	authorizeFirstLaunch func() error
+	initialKeyPath       *string
+	launchDone           chan struct{}
+	localStopBusy        bool
+	requiredRenderer     string
+	rendererToken        string
+	shellHelper          string
+	shellPlatform        string
+	historyRestored      bool
+	shellReady           bool
+	shellInstance        string
+	replayScreen         replayScreen
+	browserRequest       Event
+	browserControlID     string
+	browserExpires       time.Time
+	value                Session
+	run                  *run
+	scrollback           string
+	scrollbackUnits      int
+	viewers              map[string]*Viewer
+	focus                string
+	generation           uint64
+	logOperation         sync.Mutex
+	lastTranscript       *transcriptLog
 }
 
 // Broker owns sessions and PTYs. Viewers do not own process lifetime. All map,
@@ -364,7 +366,7 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 		title = fmt.Sprintf("%s:%d", request.Hostname, request.Port)
 	}
 	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: true}
-	e := &entry{value: s}
+	e := &entry{value: s, initialKeyPath: request.ResolvedKeyPath, authorizeFirstLaunch: request.AuthorizeFirstLaunch}
 	b.entries[id] = e
 	b.order = append(b.order, id)
 	initial := request.InitialCommand
@@ -478,7 +480,11 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		// owner: the attempted launch may have discovered a replacement.
 		e.value.LocalOwner = nil
 	}
+	authorizeFirstLaunch := e.authorizeFirstLaunch
+	e.authorizeFirstLaunch = nil
 	request := e.value.launchRequest()
+	request.ResolvedKeyPath = e.initialKeyPath
+	e.initialKeyPath = nil
 	coordinationLaunch := b.coordinationLaunch
 	launch := b.launch
 	// Both coordination provisioning and native provider startup can perform
@@ -517,6 +523,19 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		b.logger.Warn("session coordination interface unavailable", "session_id", e.value.ID, "error", provisionErr)
 	} else {
 		request.Coordination = access
+	}
+	if authorizeFirstLaunch != nil {
+		b.mu.Unlock()
+		denied := authorizeFirstLaunch()
+		b.mu.Lock()
+		if denied != nil {
+			e.value.State = "error"
+			e.value.UpdatedAt = now()
+			return invalid("saved SSH authority changed before launch")
+		}
+		if b.closed || b.entries[e.value.ID] != e || e.generation != generation {
+			return ErrRecoveryConflict
+		}
 	}
 	b.mu.Unlock()
 	p, err := launch(request, password)

@@ -62,6 +62,9 @@ func (s *Server) savedConnectionCatalog(owner string) (savedConnectionCatalog, e
 	if err := s.store.ReadConfig("keys.yaml", &keys); err != nil {
 		return savedConnectionCatalog{}, err
 	}
+	return s.savedConnectionCatalogFrom(owner, hosts, keys)
+}
+func (s *Server) savedConnectionCatalogFrom(owner string, hosts hostsConfig, keys keysConfig) (savedConnectionCatalog, error) {
 	if hosts.Hosts == nil || keys.Keys == nil || len(hosts.Hosts) > 512 || len(keys.Keys) > 512 {
 		return savedConnectionCatalog{}, errors.New("saved connection inventory limit")
 	}

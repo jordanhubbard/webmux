@@ -340,6 +340,7 @@ func (s *Server) federationMessage(w http.ResponseWriter, r *http.Request, owner
 	writeJSON(w, 202, map[string]any{"queued": true, "processed": false, "session_id": current.ID, "source": source})
 }
 func (s *Server) registerFederation(mux *http.ServeMux) {
+	mux.Handle("POST /api/federation/saved-sessions", s.federationInbound(s.createSavedSSH))
 	mux.Handle("GET /api/servers/{server}/saved-connections", s.protected(false, s.proxySavedConnections))
 	mux.Handle("GET /api/federation/saved-connections", s.federationInbound(s.listSavedConnections))
 	mux.Handle("POST "+coordinationMessagesPath, s.federationInbound(s.exchangeCoordinationMessage))

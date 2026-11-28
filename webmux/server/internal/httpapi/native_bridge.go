@@ -197,7 +197,7 @@ func (s *Server) nativeBridgeDescribe(w http.ResponseWriter, r *http.Request, ow
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"contract": "webmux-native-bridge/v1", "node_id": policy.ID, "account": owner, "instance": instance, "expires_at": g.ExpiresAt,
-		"capabilities": map[string]bool{"server_inventory": true, "session_inventory": true, "saved_connection_catalog": g.SavedConnections, "terminal_attach": true, "terminal_input": true, "saved_ssh_create": false, "credential_export": false, "account_administration": false, "codex_history": false, "codex_goals": false}})
+		"capabilities": map[string]bool{"server_inventory": true, "session_inventory": true, "saved_connection_catalog": g.SavedConnections, "terminal_attach": true, "terminal_input": true, "saved_ssh_create": g.SavedConnections, "credential_export": false, "account_administration": false, "codex_history": false, "codex_goals": false}})
 }
 func (s *Server) nativeBridgeServers(w http.ResponseWriter, r *http.Request, owner string) {
 	g, _ := r.Context().Value(federationContextKey{}).(serverGrant)
@@ -298,6 +298,7 @@ func nativeTerminalInputAllowed(payload []byte) bool {
 }
 
 func (s *Server) registerNativeBridge(mux *http.ServeMux) {
+	mux.Handle("POST /api/native-bridge/servers/{server}/saved-sessions", s.nativeBridgeInbound(s.proxyCreateSavedSSH, true, true))
 	mux.Handle("GET /api/native-bridge/servers/{server}/term/{id}", s.nativeBridgeInbound(s.nativeBridgeTerminal, false, true))
 	mux.Handle("GET /api/native-bridge", s.nativeBridgeInbound(s.nativeBridgeDescribe, false, false))
 	mux.Handle("GET /api/native-bridge/servers", s.nativeBridgeInbound(s.nativeBridgeServers, false, false))
