@@ -241,3 +241,16 @@ func TestCommonSessionRequestCapacityIsBoundedBeforeNativeDispatch(t *testing.T)
 		}
 	}
 }
+
+func TestCommonSessionResponsesBindReceivingAccount(t *testing.T) {
+	s, h := fixture(t, "local")
+	federationAccounts(t, s)
+	key := commonTerminalGrant(t, s)
+	for _, path := range []string{"/session-access/v1", "/session-access/v1/peers", "/session-access/v1/runtimes/webmux/sessions"} {
+		response := request(h, "GET", path, "", key)
+		requireStatus(t, response, 200)
+		if response.Header().Get("X-WebMux-Native-Account") != "b3duZXI" {
+			t.Fatal("missing authenticated receiving account binding")
+		}
+	}
+}

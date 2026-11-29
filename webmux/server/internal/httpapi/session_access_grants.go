@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -128,6 +129,10 @@ func (s *Server) sessionAccessInbound(next authenticatedHandler, scope string, r
 			defer release()
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		// Match the existing receiving-account binding used by native WebMux
+		// clients. This header names the authenticated controller account, not a
+		// downstream runtime owner and not caller-provided metadata.
+		w.Header().Set("X-WebMux-Native-Account", base64.RawURLEncoding.EncodeToString([]byte(owner)))
 		next(w, r, owner)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

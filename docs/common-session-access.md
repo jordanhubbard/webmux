@@ -229,3 +229,28 @@ native selection and exact allowed input bytes. The latter uses an owned wire
 fixture, not a user's shell. The real MAC HTTP/PostgreSQL admission fixture
 also passes against the same source. Phone, real terminal interaction and
 three-host deployment remain unverified for this source.
+
+## Bridge consumer interoperability
+
+Common HTTP responses and WebSocket upgrades carry the same
+X-WebMux-Native-Account receiving-account binding as the existing WebMux native
+client interface. This identifies the authenticated controller account, not a
+downstream runtime owner and never a caller-supplied assertion. Native runtime
+owners remain qualified by their own authority. Root descriptions include an
+observation time, including the local peer description.
+
+The source boundary passes 468 HTTP/protocol race checks with 10 skips and no
+failures. The separately invoked native MAC fixture can additionally execute a
+pinned Node client module supplied by explicitly owned private fixture metadata
+(node_binary, node_sha256, client_module). No production WebMux Node dependency
+is added. The child gets private fixture credentials through stdin and emits a
+fixed success envelope; child output is not dumped on failure.
+
+This integration test runs the bridge's actual common client, private portal
+and voice proposal broker through a WebMux controller and receiver to the real
+MAC API and isolated PostgreSQL AgentBus. It verifies native owner filtering,
+duplicate message admission and original receipt reads, then uses an owned,
+non-executing terminal fixture to attach/poll/detach a common viewer. Go and Node
+duplicate submissions leave one stream/chunk. Fixture services stop and the
+native client credential is revoked. This is not worker consumption, physical
+phone proof, shell execution or a deployed three-host acceptance claim.

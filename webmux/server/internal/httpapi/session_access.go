@@ -170,7 +170,7 @@ func (s *Server) commonDescribe(w http.ResponseWriter, r *http.Request, owner st
 	}
 	sort.Strings(capabilities)
 	writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "runtimes": runtimes,
-		"authenticated_principal": principal, "capabilities": capabilities, "runtime_errors": failures})
+		"authenticated_principal": principal, "capabilities": capabilities, "runtime_errors": failures, "observed_at_ms": time.Now().UnixMilli()})
 }
 func (s *Server) commonTerminalSessions(w http.ResponseWriter, r *http.Request, owner string) {
 	if r.PathValue("runtime") != terminalRuntimeID {

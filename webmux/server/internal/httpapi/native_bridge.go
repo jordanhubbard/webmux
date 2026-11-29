@@ -312,7 +312,7 @@ func (s *Server) registerNativeBridge(mux *http.ServeMux) {
 }
 
 func nativeBridgeHandshakeHeaders(r *http.Request, owner string) http.Header {
-	if r.Context().Value(nativeBridgeRouteKey{}) != true {
+	if r.Context().Value(nativeBridgeRouteKey{}) != true && r.Context().Value(sessionClientRouteKey{}) != true {
 		return nil
 	}
 	return http.Header{"X-Webmux-Native-Account": {base64.RawURLEncoding.EncodeToString([]byte(owner))}}
