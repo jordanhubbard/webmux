@@ -1,0 +1,301 @@
+# Release #816 acceptance inventory
+
+Execution baseline: `77ee72b7e7f34029396598256292b96fb70d442f`. The parent is
+[#816](https://github.com/jordanhubbard/webmux/issues/816).
+
+This is a derived acceptance/evidence index. Original issue bodies and the active
+[roadmap](roadmap.md) remain authoritative. Nothing here dispatches work or grants
+execution, credential or publication authority. An old receipt, closed tracker or
+merged component does not check off a broader requirement. Source-body hashes in
+[release-816-sources.json](release-816-sources.json) detect acceptance changes;
+reconcile a changed source before claiming completion. The captured full public
+issue bodies and branch/worktree inventory are retained privately under
+`.build/816-execution/` in the `release-816` worktree.
+
+The implementation and evidence columns below identify the starting inspection
+surface. They do not assert that those files implement every acceptance clause.
+Symbol-level/native-target mapping remains explicit work. The original issue body
+is the complete criterion source, including its invariants, commands and named
+deliverables. Every row is open until those criteria pass or a reviewed,
+explicit supersession names the retained native requirements.
+
+## Ordered gates
+
+1. [ ] Freeze an acceptance matrix.
+2. [ ] Preserve and reconcile every branch/worktree.
+3. [ ] Finish current PR integration.
+4. [ ] Reconcile provider removal and active requirements.
+5. [ ] Finish retained recovery acceptance first.
+6. [ ] Clear the complete native-fork failure inventory below.
+7. [ ] Implement MAC authority in strict dependency order.
+8. [ ] Complete discovery and automatic coordination.
+9. [ ] Complete credential hub and native bridge acceptance.
+10. [ ] Complete interaction/browser/source work.
+11. [ ] Finish runtime reliability and external distribution prerequisites.
+12. [ ] Run integrated source and user-workflow acceptance.
+13. [ ] Close the implementation and tracker audit.
+14. [ ] Prepare a reviewed release from clean synchronized main.
+15. [ ] Admit and publish the exact release SHA.
+16. [ ] Finish stable distribution and release handoff.
+
+## Current source and custody observations
+
+- Baseline main CI, Packaging and Windows ARM64 qualification passed on this
+  exact revision. Those results do not qualify subsequent source or a release.
+- The installed Literate AI 1.0.1 CLI lacks worktree placement. The current local
+  Literate AI source resolves the canonical root successfully with
+  `PYTHONPATH=/home/jkh/Src/literate-ai/src litai project worktree location . --json`.
+  The execution worktrees are below the returned canonical `.worktrees/` root.
+- All three hosts returned healthy WebMux endpoints. Puck's MAC hub is healthy;
+  Sparky can reach it over the configured network. Madmax and Sparky's worker
+  gateways are active, but Bullwinkle's MAC worker record is offline with a stale
+  heartbeat. Madmax's Tailscale client reports `NeedsLogin`; restoration remains
+  required before fleet execution. An authenticated SSH LAN route was needed where Madmax's
+  direct Tailscale route failed; no global SSH configuration was changed.
+- The native-bridge worktree contains tracked and untracked work owned by its
+  existing execution. It is preserved and excluded from concurrent editing.
+- Canonical MAC project `webmux` exists as
+  `project_a97b44483d0a4c1e94080091d1be60b1`, but its observed repository registration
+  list is empty. This operator-side observation is not proof of WebMux-account
+  enrollment or authenticated caller capabilities. #673 remains open.
+- Legacy restore defect #821 is addressed by pending PR #822. Its real private
+  tmux control and full server-module race/vet checks pass on Linux; that is not
+  installed-service, authenticated coding, host-reboot or macOS runtime acceptance.
+
+## Requirement-to-evidence index
+
+
+### MAC authority
+
+Canonical WebMux repository enrollment, authenticated caller identity, positive session/attempt joins and ordered authority stages remain unverified.
+
+Starting implementation: `webmux/server/internal/maccoord`, `webmux/server/internal/coordination`, `webmux/server/internal/coordinationmcp`.
+
+Evidence to recheck: [mac-project-coordination.md](mac-project-coordination.md), [mac-project-bindings.md](mac-project-bindings.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#664](https://github.com/jordanhubbard/webmux/issues/664) | Converge WebMux project coordination with MAC and Literate AI authority | Unverified |
+| [#673](https://github.com/jordanhubbard/webmux/issues/673) | Version MAC project/session bindings and operation capabilities | Unverified |
+| [#674](https://github.com/jordanhubbard/webmux/issues/674) | Expose scoped MAC project observations to humans and agents | Unverified |
+| [#675](https://github.com/jordanhubbard/webmux/issues/675) | Join ordinary and managed WebMux sessions to MAC execution authority | Unverified |
+| [#676](https://github.com/jordanhubbard/webmux/issues/676) | Enforce project write scopes and roadmap order at shared admission | Unverified |
+| [#677](https://github.com/jordanhubbard/webmux/issues/677) | Bind MAC attempts to project-native review and publication gates | Unverified |
+| [#678](https://github.com/jordanhubbard/webmux/issues/678) | Qualify shared MAC and WebMux workflow across three real hosts | Unverified |
+
+### Discovery
+
+Complete supported-platform, untrusted/isolated-network and real-agent coordination acceptance remains unverified.
+
+Starting implementation: `webmux/server/internal/discovery`, `webmux/server/internal/httpapi`.
+
+Evidence to recheck: [network-discovery.md](network-discovery.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#631](https://github.com/jordanhubbard/webmux/issues/631) | Discover WebMux network nodes automatically through mDNS/DNS-SD | Unverified |
+
+### Credential hub / native bridge
+
+Three-host real consumer acceptance and native-phone integration remain open. Preserve the active native-bridge worktree and its current owner.
+
+Starting implementation: `webmux/server/internal/credentialhub`, `webmux/server/internal/httpapi`.
+
+Evidence to recheck: [credential-hub.md](credential-hub.md), [native-bridge-integration.md](native-bridge-integration.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#802](https://github.com/jordanhubbard/webmux/issues/802) | Share credentials between linked WebMux servers through a scoped hub | Unverified |
+| [#803](https://github.com/jordanhubbard/webmux/issues/803) | Add scoped native bridge access to cooperating servers and saved SSH connections | Unverified |
+
+### Native recovery / ownership
+
+Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.
+
+Starting implementation: `webmux/server/internal/recovery`, `webmux/server/internal/nativeobserve`, `webmux/server/internal/session`.
+
+Evidence to recheck: [session-recovery.md](session-recovery.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#246](https://github.com/jordanhubbard/webmux/issues/246) | Explore shared-agent identity and event bridging between Rig and Agent Deck | Retirement review; retain native invariants |
+| [#384](https://github.com/jordanhubbard/webmux/issues/384) | Investigate Windows Defender block of native preview and retain provider startup diagnostics | Unverified |
+| [#438](https://github.com/jordanhubbard/webmux/issues/438) | Define conditional Rig Stop and native lifecycle ownership before exposing seat stop | Retirement review; retain native invariants |
+| [#464](https://github.com/jordanhubbard/webmux/issues/464) | Preserve native Rig tmux server identity in viewers and recovery | Retirement review; retain native invariants |
+| [#469](https://github.com/jordanhubbard/webmux/issues/469) | Keep OpenRig 0.7 attachment, messaging and dashboard destinations distinct | Retirement review; retain native invariants |
+| [#523](https://github.com/jordanhubbard/webmux/issues/523) | Qualify enforced Linux Codex observation before native-owned creation | Retirement review; retain native invariants |
+| [#533](https://github.com/jordanhubbard/webmux/issues/533) | Diagnose native ARM64 guarded-workspace observer startup exit with retained diagnostics | Unverified |
+| [#538](https://github.com/jordanhubbard/webmux/issues/538) | Qualify Windows coding-tool recovery beyond legacy sandbox preflight | Unverified |
+| [#603](https://github.com/jordanhubbard/webmux/issues/603) | Qualify modern Rig browser creation through the tracked native contract | Retirement review; retain native invariants |
+| [#628](https://github.com/jordanhubbard/webmux/issues/628) | Investigate Codex 0.169 ARM64 sandbox runner pipe-in timeout over SSH | Unverified |
+| [#706](https://github.com/jordanhubbard/webmux/issues/706) | Observe selected Codex daemon threads for native recovery identity | Unverified |
+| [#707](https://github.com/jordanhubbard/webmux/issues/707) | Rebind Codex task-management MCP endpoint when migrating a live TUI viewer | Unverified |
+| [#717](https://github.com/jordanhubbard/webmux/issues/717) | Qualify recovery metadata delivery during concurrent native TUI rendering | Unverified |
+| [#719](https://github.com/jordanhubbard/webmux/issues/719) | Investigate intermittent SSH recovery capability fallback in isolated native qualification | Unverified |
+| [#752](https://github.com/jordanhubbard/webmux/issues/752) | Qualify checkpointed native daemon upgrade with an independent coordinator | Unverified |
+| [#755](https://github.com/jordanhubbard/webmux/issues/755) | Preserve daemon recovery when managed-capability probing is inconclusive | Unverified |
+| [#761](https://github.com/jordanhubbard/webmux/issues/761) | Qualify native candidate model catalog and account/provider parity before activation | Unverified |
+| [#787](https://github.com/jordanhubbard/webmux/issues/787) | Preserve native Codex configuration across manager-owned creation | Retirement review; retain native invariants |
+
+### Native fork qualification
+
+Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.
+
+Starting implementation: `webmux/scripts`, `scripts`.
+
+Evidence to recheck: [windows-mcp-cohort-2026-11-26.md](validation/windows-mcp-cohort-2026-11-26.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#714](https://github.com/jordanhubbard/webmux/issues/714) | Investigate macOS native Codex process-observer missing-state failures | Unverified |
+| [#715](https://github.com/jordanhubbard/webmux/issues/715) | Investigate Windows navigation cancellation fixture admission failure | Unverified |
+| [#721](https://github.com/jordanhubbard/webmux/issues/721) | Clear inherited native dependency-audit and Clippy delivery gates | Unverified |
+| [#722](https://github.com/jordanhubbard/webmux/issues/722) | Investigate native Windows coordination snapshot admission gate failure | Unverified |
+| [#723](https://github.com/jordanhubbard/webmux/issues/723) | Qualify standard hosted CI runners for the downstream native fork | Unverified |
+| [#724](https://github.com/jordanhubbard/webmux/issues/724) | Diagnose native required Fence startup executable permission failure | Unverified |
+| [#728](https://github.com/jordanhubbard/webmux/issues/728) | Qualify inherited macOS descriptor and realtime helper fixture failures | Unverified |
+| [#730](https://github.com/jordanhubbard/webmux/issues/730) | Qualify local Linux exec-server shell snapshot failures | Unverified |
+| [#731](https://github.com/jordanhubbard/webmux/issues/731) | Fix Linux sandbox masking of the virtual /dev/fd alias | Unverified |
+| [#732](https://github.com/jordanhubbard/webmux/issues/732) | Use the matching bundled bubblewrap in fallback integration fixture | Unverified |
+| [#733](https://github.com/jordanhubbard/webmux/issues/733) | Track advisory Python SDK directory/archive staging permission mismatch | Unverified |
+| [#734](https://github.com/jordanhubbard/webmux/issues/734) | Qualify Linux concurrent network-approval queue failure | Unverified |
+| [#735](https://github.com/jordanhubbard/webmux/issues/735) | Track Wine-exec realtime stop flake with extra Responses requests | Unverified |
+| [#736](https://github.com/jordanhubbard/webmux/issues/736) | Investigate CLI daemon restart control socket already in use | Unverified |
+| [#737](https://github.com/jordanhubbard/webmux/issues/737) | Windows gnullvm CI label resolves MSVC without explicit target selection | Unverified |
+| [#738](https://github.com/jordanhubbard/webmux/issues/738) | Investigate Core active-turn environment selection connection event timeouts | Unverified |
+| [#739](https://github.com/jordanhubbard/webmux/issues/739) | Qualify Windows sandbox runner launches from HGX service session | Unverified |
+| [#740](https://github.com/jordanhubbard/webmux/issues/740) | Trace extra MCP initialize requests in stored OAuth inventory fixture | Unverified |
+| [#741](https://github.com/jordanhubbard/webmux/issues/741) | Check native Windows true command prerequisite in exec-server qualification | Unverified |
+| [#742](https://github.com/jordanhubbard/webmux/issues/742) | Investigate legacy Windows sandbox deletion boundary failure | Unverified |
+| [#743](https://github.com/jordanhubbard/webmux/issues/743) | Trace Kitty file-reference assertion failure in native Windows TUI tests | Unverified |
+| [#744](https://github.com/jordanhubbard/webmux/issues/744) | Native Linux app-server initialization and WebSocket bind deadline flakes | Unverified |
+| [#745](https://github.com/jordanhubbard/webmux/issues/745) | Native Windows Core skills fixture misses turn_context.build positive trace control | Unverified |
+| [#746](https://github.com/jordanhubbard/webmux/issues/746) | Native Windows optional MCP startup timeout does not release the zero-grace turn | Unverified |
+| [#747](https://github.com/jordanhubbard/webmux/issues/747) | Investigate macOS install-context Brew fixture reading ambient package layout | Unverified |
+| [#748](https://github.com/jordanhubbard/webmux/issues/748) | Isolate CUR path fixtures from punctuated temporary ancestors | Unverified |
+| [#749](https://github.com/jordanhubbard/webmux/issues/749) | Correct stale macOS Seatbelt exclusion parameter ordering expectations | Unverified |
+| [#750](https://github.com/jordanhubbard/webmux/issues/750) | Investigate macOS restricted-read fixtures inside implicit scratch roots | Unverified |
+| [#751](https://github.com/jordanhubbard/webmux/issues/751) | Trace native Windows CLI cloud-sandbox target timeout | Unverified |
+| [#753](https://github.com/jordanhubbard/webmux/issues/753) | Trace blank PTY startup in native macOS TUI integration target | Unverified |
+| [#756](https://github.com/jordanhubbard/webmux/issues/756) | Native Windows responses-proxy oversized credential-exchange test times out | Unverified |
+| [#757](https://github.com/jordanhubbard/webmux/issues/757) | Investigate missing Git execution events after Windows sandbox approval | Unverified |
+| [#760](https://github.com/jordanhubbard/webmux/issues/760) | Investigate native Windows guardian elicitation MCP readiness failure | Unverified |
+
+### Windows runtime / packaging
+
+Match each retained failure to its affected native environment and final source; passing unrelated cohorts does not prove repair.
+
+Starting implementation: `webmux/server/internal`, `scripts`.
+
+Evidence to recheck: [roadmap.md](roadmap.md), [packaging.md](packaging.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#450](https://github.com/jordanhubbard/webmux/issues/450) | Investigate native Windows VT grid mismatch and invalid string panic | Unverified |
+| [#536](https://github.com/jordanhubbard/webmux/issues/536) | Investigate full native Windows VT qualification deadline on Ice Lake | Unverified |
+| [#572](https://github.com/jordanhubbard/webmux/issues/572) | Retain Windows package inputs and investigate cancelled MSI qualification | Unverified |
+| [#813](https://github.com/jordanhubbard/webmux/issues/813) | Diagnose Windows upload cleanup test deadline failure | Unverified |
+
+### Interaction / source coverage
+
+Original physical/input/provider/platform and strict source-coverage requirements remain open.
+
+Starting implementation: `webmux/frontend/src`, `tests/e2e`, `tests/frontend`.
+
+Evidence to recheck: [browser-companion.md](browser-companion.md), [roadmap.md](roadmap.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#110](https://github.com/jordanhubbard/webmux/issues/110) | Qualify remote browser authentication and extend companion UX | Unverified |
+| [#264](https://github.com/jordanhubbard/webmux/issues/264) | Migrate strict source coverage checks before upgrading to TypeScript 7 | Unverified |
+| [#282](https://github.com/jordanhubbard/webmux/issues/282) | Investigate intermittent browser-companion initial navigation timeout | Unverified |
+| [#661](https://github.com/jordanhubbard/webmux/issues/661) | Route two-finger scrolling to the selected window; Shift pans the grid | Unverified |
+| [#800](https://github.com/jordanhubbard/webmux/issues/800) | Preserve logical line breaks when copying soft-wrapped terminal text | Unverified |
+
+### Distribution / provenance
+
+Actual credentials, signing/notarization, publisher acceptance and native installation evidence remain required.
+
+Starting implementation: `packaging`, `scripts`, `Formula`.
+
+Evidence to recheck: [packaging.md](packaging.md), [native-components.md](native-components.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#63](https://github.com/jordanhubbard/webmux/issues/63) | Code-sign Windows MSI release artifacts | Unverified |
+| [#65](https://github.com/jordanhubbard/webmux/issues/65) | Publish WebMux through WinGet | Unverified |
+| [#91](https://github.com/jordanhubbard/webmux/issues/91) | Refresh native toolchain and external component provenance | Unverified |
+| [#152](https://github.com/jordanhubbard/webmux/issues/152) | Configure and qualify Developer ID notarization for macOS releases | Unverified |
+| [#542](https://github.com/jordanhubbard/webmux/issues/542) | Investigate intermittent macOS client-install helper build timeout | Unverified |
+
+### New restore defect
+
+Fix and Linux native controls are published in PR #822; merge and native macOS/current-source qualification are pending.
+
+Starting implementation: `webmux/server/internal/session`.
+
+Evidence to recheck: [openrig.md](openrig.md), [session-recovery.md](session-recovery.md).
+
+| Issue | Original acceptance source | State |
+| --- | --- | --- |
+| [#821](https://github.com/jordanhubbard/webmux/issues/821) | Restrict legacy tmux viewer restoration to one validated attach command | PR #822; native Linux checkpoint only |
+
+## Retained requirements from closed trackers
+
+#318's tracker closure does not complete ordinary/native coding recovery. The
+current platform, permission, conversation, transcript, duplicate/uncertainty,
+service/upgrade and reboot criteria remain in [session recovery](session-recovery.md)
+and their active follow-ups above. #630's completed provider comparison does not
+complete automatic coordination: #664/#631 and #673–678 retain that outcome.
+
+## Branch and worktree custody
+
+The initial audit captured 454 local/remote refs and 5 registered local
+worktrees before allocating the separate documentation worktree. There are 31 origin
+refs outside baseline main's ancestry. Patch equivalence is only an inspection
+signal; it does not prove merge-resolution or native-evidence equivalence.
+No branch or worktree is deleted or declared integrated by this inventory.
+Puck and Sparky's host-local worktree lists were also captured without edits.
+
+| Origin ref outside main | Head | Unique non-merge patches | Equivalent non-merge patches | Review status |
+| --- | --- | ---: | ---: | --- |
+| `origin/archive/mac-authority-664-22dd196` | `22dd1965b8bc` | 1 | 1 | Not reviewed |
+| `origin/cursor/mac-hermes-windows-1aa7` | `15f84328dc73` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/diagnostics/original-source-failures` | `74a50381e069` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/diagnostics/repository-witness-timings` | `922e115878d0` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/diagnostics/vt-reserve-450` | `62e6a0e06b43` | 2 | 0 | PR #534 merged to an integration branch; changes are not on main |
+| `origin/diagnostics/windows-source-sampling` | `777b81ba1be0` | 2 | 0 | Not reviewed |
+| `origin/docs/780-qualified-native-toolchain` | `9b4d836e93fd` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/docs/make-acceptance-762-20261128` | `c74f76c4d9ba` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/docs/usb-acceptance-120-20261128` | `7c4603d74a99` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/feat/mac-project-view-674` | `ee14971d698e` | 12 | 0 | Draft #682; prerequisites and conflict resolution remain |
+| `origin/feat/mac-registration-673-20261128` | `410d2acf1df2` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/feat/native-credential-hub-802-20261128` | `7381d01e7335` | 7 | 0 | Not reviewed |
+| `origin/fix/778-provider-oom` | `b7f02eeb684a` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/fix/ci-ubuntu-sources-487` | `cc41a63e9641` | 1 | 0 | Not reviewed |
+| `origin/fix/clipboard-soft-wrap-800-20261128` | `2f7db04732d5` | 2 | 0 | Not reviewed |
+| `origin/fix/coordination-cwd-restore-20261128` | `2372726df123` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/fix/make-target-audit` | `fc75e0cb6b32` | 11 | 0 | Not reviewed |
+| `origin/fix/native-federation-profile-484` | `95f25424de17` | 1 | 0 | Not reviewed |
+| `origin/fix/relay-system-ca-549` | `ade44230fb25` | 1 | 0 | Not reviewed |
+| `origin/fix/rig-change-pid-publication-633` | `a85a52cddb31` | 1 | 3 | Not reviewed |
+| `origin/integrate/browser-qualification-452` | `cbd5ac47ba77` | 2 | 0 | PR #534 merged to an integration branch; changes are not on main |
+| `origin/integrate/roadmap-preservation-561` | `26e393ca1e6a` | 0 | 0 | Patch equivalence found; custody/evidence review remains |
+| `origin/integrate/roadmap-qualification-452` | `c2bcae7684cb` | 1 | 0 | Not reviewed |
+| `origin/qualify/combined699702` | `d2d305ae4c4a` | 0 | 0 | Patch equivalence found; custody/evidence review remains |
+| `origin/qualify/native802-cwd807-20261128` | `a59a08aa4a1b` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/release/homebrew-1.4.6` | `33423da69dbe` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/release/homebrew-1.4.7` | `38bf832a4825` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/release/v1.4.7` | `871c1c929a17` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+| `origin/test/discovery-duplicate-host-631-20261128` | `a02f61b3205d` | 3 | 0 | Not reviewed |
+| `origin/test/linux-discovered-application-631-20261128` | `78bf9d55d04b` | 2 | 0 | Not reviewed |
+| `origin/test/linux-native-recovery-523-20261128` | `74d6a1ff3acc` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
+
+## Release admission
+
+Every unchecked original criterion remains required. Finish native/provider
+supersession review without labelling removed integrations implemented; integrate
+all useful unique work with retained evidence; finish exact-final-source Make,
+platform and real-host acceptance; then prepare and review the release PR. The
+exact admitted main revision, signed/notarized artifacts, publisher acceptance,
+checksums, installed upgrades and Homebrew delivery remain separate final gates.
