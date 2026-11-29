@@ -78,3 +78,23 @@ Personal-profile authentication, real-provider/SSH sign-in, other native
 platforms and strict Snap behavior, physical input, broader #110/#282 acceptance,
 combined-main checks and release/distribution gates remain open under #816.
 The operator WebMux and system MAC worker retained their original active PIDs.
+
+## Hosted default-cache regression
+
+The original head1b5d15b4 fails all20 native Mosh samples before driver launch:
+Playwright looks for its installed headless shell under the disposable XDG
+cache. The full local Make run above used an explicit browser-cache path, which
+masked that fixture regression. Its passing result retains that narrower
+configuration boundary; the hosted failures remain failures.
+
+The correction freezes Playwright's original Linux registry location before
+isolating XDG state. Explicit absolute/relative paths and hermetic `0` retain
+their meaning. A real installed Playwright SDK control, with the registry
+override removed, fails against the original helper and passes unchanged with
+the correction. It compares fresh child-process SDK resolution outside/inside
+the private encrypted fixture; it is not a browser-launch result. Five controls
+now pass without skips, including native service isolation, callback cleanup,
+missing-tools refusal and actual SDK cache resolution. Original assertions and
+deadlines are unchanged. The original hosted Windows reservation-recovery
+barrier failure is separately tracked by #834, with no Go source change or
+cause inferred from this Linux cache correction.

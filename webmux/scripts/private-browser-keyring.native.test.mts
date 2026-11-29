@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { withPrivateBrowserKeyring } from './private-browser-keyring.mts';
 
 test('native encrypted fixture owns its service, isolates parallel buses and removes both on callback failure', async () => {
@@ -42,4 +43,24 @@ test('native encrypted fixture owns its service, isolates parallel buses and rem
   for (const root of roots) assert.equal(fs.existsSync(root), false);
   for (const pid of pids) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
   assert.equal(process.env.DBUS_SESSION_BUS_ADDRESS, originalAddress);
+});
+
+test('real Playwright resolves the same installed engine before and inside the private credential fixture', async () => {
+  assert.equal(process.platform, 'linux');
+  const require = createRequire(import.meta.url);
+  const module = require.resolve('@playwright/test');
+  const env = { ...process.env };
+  delete env.PLAYWRIGHT_BROWSERS_PATH;
+  const executable = (childEnv: NodeJS.ProcessEnv) => {
+    const child = spawnSync(process.execPath,
+      ['-e', 'console.log(require(process.argv[1]).chromium.executablePath())', module],
+      { env: childEnv, encoding: 'utf8', timeout: 5000 });
+    assert.equal(child.status, 0, child.stderr);
+    return child.stdout.trim();
+  };
+  const before = executable(env);
+  await withPrivateBrowserKeyring(env, async privateEnv => {
+    assert.notEqual(privateEnv.XDG_CACHE_HOME, env.XDG_CACHE_HOME);
+    assert.equal(executable(privateEnv), before);
+  });
 });

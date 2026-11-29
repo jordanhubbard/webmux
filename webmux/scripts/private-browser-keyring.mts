@@ -16,6 +16,11 @@ export function privateKeyringEnvironment(env: NodeJS.ProcessEnv, directory: str
   }
   return {
     ...result,
+    // Playwright resolves its default browser registry from XDG_CACHE_HOME.
+    // Keep the already installed engines when isolating OS credential state.
+    // Explicit paths (including hermetic "0") retain their original meaning.
+    PLAYWRIGHT_BROWSERS_PATH: env.PLAYWRIGHT_BROWSERS_PATH
+      || path.join(env.XDG_CACHE_HOME || path.join(env.HOME || os.homedir(), '.cache'), 'ms-playwright'),
     XDG_DATA_HOME: path.join(directory, 'data'),
     XDG_CONFIG_HOME: path.join(directory, 'config'),
     XDG_CACHE_HOME: path.join(directory, 'cache'),

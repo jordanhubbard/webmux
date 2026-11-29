@@ -24,7 +24,14 @@ test('private browser credentials cannot inherit desktop bus routing or vault di
     assert.ok(env[name]?.startsWith('/fixture/'), name);
   }
   assert.equal(env.XDG_CURRENT_DESKTOP, 'GNOME');
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, '/personal-cache/ms-playwright');
   assert.equal(original.DBUS_SESSION_BUS_ADDRESS, 'personal-bus');
+});
+
+test('private vault preserves explicit and hermetic Playwright registries', () => {
+  for (const cache of ['/installed/browsers', '0', './relative-browsers']) {
+    assert.equal(privateKeyringEnvironment({ PLAYWRIGHT_BROWSERS_PATH: cache }, '/fixture').PLAYWRIGHT_BROWSERS_PATH, cache);
+  }
 });
 
 test('missing native service tools refuse the fixture before application launch', async () => {
