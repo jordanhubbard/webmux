@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,23 +20,26 @@ import (
 const terminalRuntimeID = "webmux"
 
 type commonRuntime struct {
-	AuthorityID        string             `json:"authority_id"`
-	HostID             string             `json:"host_id"`
-	RuntimeID          string             `json:"runtime_id"`
-	RuntimeIncarnation string             `json:"runtime_incarnation"`
-	Owner              protocol.Principal `json:"owner"`
-	Kind               string             `json:"kind"`
-	DisplayName        string             `json:"display_name"`
-	Capabilities       []string           `json:"capabilities"`
+	AuthenticatedPrincipal *protocol.Principal `json:"authenticated_principal,omitempty"`
+	AuthorityID            string              `json:"authority_id"`
+	HostID                 string              `json:"host_id"`
+	RuntimeID              string              `json:"runtime_id"`
+	RuntimeIncarnation     string              `json:"runtime_incarnation"`
+	Owner                  protocol.Principal  `json:"owner"`
+	Kind                   string              `json:"kind"`
+	DisplayName            string              `json:"display_name"`
+	Capabilities           []string            `json:"capabilities"`
 }
 type commonSession struct {
-	ID           string             `json:"id"`
-	Kind         string             `json:"kind"`
-	DisplayName  string             `json:"display_name"`
-	Selection    protocol.Selection `json:"selection"`
-	Capabilities []string           `json:"capabilities"`
-	NativeStatus string             `json:"native_status"`
-	Reachability string             `json:"reachability"`
+	NativeMachineID string             `json:"native_machine_id,omitempty"`
+	LastHeartbeatAt string             `json:"last_heartbeat_at,omitempty"`
+	ID              string             `json:"id"`
+	Kind            string             `json:"kind"`
+	DisplayName     string             `json:"display_name"`
+	Selection       protocol.Selection `json:"selection"`
+	Capabilities    []string           `json:"capabilities"`
+	NativeStatus    string             `json:"native_status"`
+	Reachability    string             `json:"reachability"`
 }
 
 func terminalCapabilities(g serverGrant) []string {
@@ -113,28 +117,64 @@ func (s *Server) commonDescribe(w http.ResponseWriter, r *http.Request, owner st
 		writeError(w, 400, "invalid_runtime_query")
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	r = r.WithContext(ctx)
 	g := r.Context().Value(federationContextKey{}).(serverGrant)
 	runtimes := []commonRuntime{}
+	failures := []map[string]string{}
 	runtime, err := s.commonTerminalRuntime(owner, g)
 	if err != nil {
 		writeError(w, 503, "runtime_identity_unavailable")
 		return
 	}
 	principal := runtime.Owner
+	runtime.AuthenticatedPrincipal = &principal
 	if g.Runtimes.has(terminalRuntimeID) {
 		runtimes = append(runtimes, runtime)
+	}
+	config, err := s.sessionRuntimeProfiles()
+	if err != nil {
+		failures = append(failures, map[string]string{"runtime_id": "configured", "error": "provider_configuration_unavailable"})
+	} else {
+		for _, p := range config.Providers {
+			if p.WebMuxOwner != owner || !g.Runtimes.has(p.RuntimeID) {
+				continue
+			}
+			token := serverCredential(p.TokenEnv, p.Credential)
+			if !validSavedCredential(token) {
+				failures = append(failures, map[string]string{"runtime_id": p.RuntimeID, "error": "provider_credential_unavailable"})
+				continue
+			}
+			remote, err := s.runtimeHTTPDescribe(r, p, token, g)
+			if err != nil {
+				failures = append(failures, map[string]string{"runtime_id": p.RuntimeID, "error": err.Error()})
+				continue
+			}
+			runtimes = append(runtimes, remote)
+		}
 	}
 	if !s.sessionAccessCurrent(r, g) {
 		writeError(w, 403, "session_authority_changed")
 		return
 	}
-	// No successful bridge/HTTP check is described as native host reachability.
+	capabilities := []string{"fleet.read"}
+	seen := map[string]bool{"fleet.read": true}
+	for _, runtime := range runtimes {
+		for _, cap := range runtime.Capabilities {
+			if !seen[cap] {
+				seen[cap] = true
+				capabilities = append(capabilities, cap)
+			}
+		}
+	}
+	sort.Strings(capabilities)
 	writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "runtimes": runtimes,
-		"authenticated_principal": principal, "capabilities": []string{"fleet.read"}})
+		"authenticated_principal": principal, "capabilities": capabilities, "runtime_errors": failures})
 }
 func (s *Server) commonTerminalSessions(w http.ResponseWriter, r *http.Request, owner string) {
 	if r.PathValue("runtime") != terminalRuntimeID {
-		writeError(w, 404, "runtime_not_found")
+		s.commonHTTPRead(w, r, owner, false)
 		return
 	}
 	cursor, ok := nativeSessionQuery(r)
@@ -174,7 +214,7 @@ func (s *Server) commonTerminalSessions(w http.ResponseWriter, r *http.Request, 
 }
 func (s *Server) commonTerminalStatus(w http.ResponseWriter, r *http.Request, owner string) {
 	if r.PathValue("runtime") != terminalRuntimeID {
-		writeError(w, 404, "runtime_not_found")
+		s.commonHTTPRead(w, r, owner, true)
 		return
 	}
 	if r.URL.RawQuery != "" || !federationID.MatchString(r.PathValue("id")) {
@@ -252,6 +292,9 @@ func (s *Server) commonTerminalStream(w http.ResponseWriter, r *http.Request, ow
 	s.terminalSocket(w, r.WithContext(context.WithValue(r.Context(), nativeTerminalSelectionKey{}, bound)))
 }
 func (s *Server) registerSessionAccess(mux *http.ServeMux) {
+	mux.Handle("POST /session-access/v1/runtimes/{runtime}/sessions/{id}/messages", s.sessionAccessInbound(s.commonHTTPMessage, "session.message", true))
+	mux.Handle("GET /session-access/v1/runtimes/{runtime}/operations/{request}", s.sessionAccessInbound(s.commonHTTPReceipt, "session.read", true))
+
 	mux.Handle("GET /session-access/v1", s.sessionAccessInbound(s.commonDescribe, "fleet.read", false))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/sessions", s.sessionAccessInbound(s.commonTerminalSessions, "session.read", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/sessions/{id}", s.sessionAccessInbound(s.commonTerminalStatus, "session.read", true))

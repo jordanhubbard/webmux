@@ -119,6 +119,14 @@ func (s *Server) sessionAccessInbound(next authenticatedHandler, scope string, r
 			writeError(w, 403, "Session authority changed")
 			return
 		}
+		if !strings.HasSuffix(r.Pattern, "/terminal") {
+			release, ok := s.reserveNativeTerminalStream(grant.ID)
+			if !ok {
+				writeError(w, 503, "session_capacity")
+				return
+			}
+			defer release()
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		next(w, r, owner)
 	})

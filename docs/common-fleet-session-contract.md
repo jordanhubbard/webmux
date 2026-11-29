@@ -164,5 +164,6 @@ or capability edits invalidate an in-flight selection. Purpose and client owner
 cannot be changed in place. Native MAC authentication remains MAC's own
 principal registry; a WebMux grant does not impersonate a MAC principal.
 
-This is the credential foundation. Provider routes and end-to-end fleet
-acceptance are separate work; these declarations alone enable no new provider.
+This is the credential foundation. Provider routing and end-to-end fleet
+acceptance must be qualified separately; grant declarations alone enable no
+provider access. See common-session-access.md for the implemented routes.

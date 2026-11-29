@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -198,5 +199,45 @@ func TestManagedSessionGrantPreservesScopesAndRejectsOwnerOrPurposeChanges(t *te
 	updated, _ := s.serverDirectory()
 	if updated.Grants[0].Scopes.has("session.message") || !updated.Grants[0].Runtimes.has("codex") {
 		t.Fatal("explicit capability edit was not applied")
+	}
+}
+
+func TestCommonSessionRequestCapacityIsBoundedBeforeNativeDispatch(t *testing.T) {
+	s, _ := fixture(t, "local")
+	federationAccounts(t, s)
+	key := sessionClientGrantFixture(t, s, "owner")
+	entered := make(chan struct{}, 4)
+	released := make(chan struct{})
+	done := make(chan int, 4)
+	var once sync.Once
+	cleanup := func() { once.Do(func() { close(released) }) }
+	defer cleanup()
+	router := http.NewServeMux()
+	router.Handle("GET /status", s.sessionAccessInbound(func(w http.ResponseWriter, r *http.Request, owner string) {
+		entered <- struct{}{}
+		<-released
+		w.WriteHeader(204)
+	}, "session.read", false))
+	for i := 0; i < 4; i++ {
+		go func() { done <- request(router, "GET", "/status", "", key).Code }()
+	}
+	for i := 0; i < 4; i++ {
+		select {
+		case <-entered:
+		case <-time.After(3 * time.Second):
+			t.Fatal("requests did not reach native admission")
+		}
+	}
+	requireStatus(t, request(router, "GET", "/status", "", key), 503)
+	cleanup()
+	for i := 0; i < 4; i++ {
+		select {
+		case code := <-done:
+			if code != 204 {
+				t.Fatal(code)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("admitted request did not drain")
+		}
 	}
 }

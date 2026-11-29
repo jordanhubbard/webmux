@@ -23,8 +23,8 @@ var (
 )
 
 type Principal struct {
-	AuthorityID string `json:"authority_id"`
-	SubjectID   string `json:"subject_id"`
+	AuthorityID string `json:"authority_id" yaml:"authority_id"`
+	SubjectID   string `json:"subject_id" yaml:"subject_id"`
 }
 
 type Selection struct {
@@ -105,7 +105,10 @@ func DecodeSelection(raw []byte) (Selection, error) {
 }
 
 func selectionObject(raw []byte, maxFields int) (map[string]json.RawMessage, error) {
-	if len(raw) > MaxSelectionBytes || !utf8.Valid(raw) {
+	return boundedObject(raw, MaxSelectionBytes, maxFields)
+}
+func boundedObject(raw []byte, maxBytes, maxFields int) (map[string]json.RawMessage, error) {
+	if len(raw) > maxBytes || !utf8.Valid(raw) {
 		return nil, ErrInvalidSelection
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))

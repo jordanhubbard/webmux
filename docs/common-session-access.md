@@ -44,6 +44,82 @@ private files. Native consumers must apply legacy ID, lexical-root and real-root
 exclusions as well as atomic private markers. Missing or ambiguous evidence
 keeps the provider unavailable.
 
-The Go reservation decoder and exclusion matcher are implemented. Codex and
-general HTTP providers, cross-host aggregation and iPhone integration remain
+The Go reservation decoder and exclusion matcher are implemented. Codex providers, cross-host aggregation and iPhone integration remain
 separate work. This source increment is not a deployed fleet acceptance claim.
+
+
+## General HTTP runtimes
+
+The same runtime/session paths can delegate to an explicitly enrolled compatible
+HTTP provider. This connector is application-independent; MAC implements the
+same contract and does not need WebMux to operate.
+
+Operator configuration is private session-access.yaml. Each profile binds one
+WebMux account and exact runtime ID to a fixed origin, authority/host identity,
+native runtime owner and authenticated native principal. Credentials are saved
+privately or referenced by an environment-variable name; no discovery response
+returns them. HTTPS uses normal certificate verification. Explicit HTTP is
+limited to IP-literal loopback origins. Redirects and environment HTTP proxies
+are disabled. Callers cannot supply an origin, socket path, credential or actor.
+
+A profile has version: 1 and a providers array with fields runtime_id,
+webmux_owner, url, allow_http, authority_id, host_id, native_owner
+(authority_id/subject_id), native_principal (authority_id/subject_id), and exactly
+one of credential or token_env. At most 16 profiles are accepted. The built-in
+webmux/codex runtime IDs cannot be shadowed by HTTP profiles.
+
+The native root is checked against the enrolled identities before each
+operation. Returned metadata is projected to the documented common fields;
+unknown native fields and capabilities are not forwarded. Read capabilities
+are intersected with the caller's scopes. native_status retains its producer
+meaning (for example MAC agent status) and is never presented as Codex execution
+telemetry. The separately scoped read-only Codex execution-status enhancement
+is not implemented by this connector.
+
+The common API additionally supports:
+
+| Method and path | Required scope |
+| --- | --- |
+| POST /session-access/v1/runtimes/{runtime}/sessions/{id}/messages | session.message |
+| GET /session-access/v1/runtimes/{runtime}/operations/{request_id} | session.read |
+
+Messages require exactly request_id, selection and message. The JSON envelope is
+limited to 32 KiB and five seconds; text is limited to 16,000 UTF-8 bytes.
+Duplicate fields, actor claims and ambiguous native selections are rejected.
+
+Native operation IDs include the persistent forwarding WebMux node, original
+WebMux owner/client grant, receiving authority/host/runtime and caller request
+ID. Different forwarding hosts do not collide when sharing a native credential.
+The namespace survives credential renewal and process restart; identities are
+not silently remapped. The native provider remains responsible for atomic
+admission and durable idempotency under its own authenticated principal.
+
+Writes are never automatically retried. Lost responses or authority changes
+after native dispatch return an uncertain receipt with the original request
+reference. A separate receipt GET observes the original native operation
+without publishing again. Receipt projection includes the original selection
+and disposition, never message text. Admission is not delivery or consumption.
+
+Requests share bounded native access capacity (four per grant, 32 globally);
+streams retain their existing limits and generation checks. A slow or failed
+HTTP provider contributes an explicit runtime_errors entry without erasing
+other runtimes' successful inventory.
+
+## Qualification boundary
+
+Focused race checks exercise owner/principal pins, credential non-disclosure,
+scope intersection, actor rejection, lost-response recovery, conflicting
+request IDs, revocation after admission, and bounded request capacity.
+An explicitly owned native test also runs the Go adapter against the real MAC
+API, an issued/revocable native client registry credential and isolated
+PostgreSQL AgentBus state. Two deliberate identical submissions and readbacks
+retain one native stream/chunk; changed content is rejected. This is native
+publication-admission evidence, not worker consumption or power-loss evidence.
+
+The optional Go test TestCommonHTTPNativeMACFixture requires a private
+OMNI_NATIVE_MAC_FIXTURE_FILE identifying a deliberately owned fixture. Normal
+test runs skip that test rather than contact a live MAC installation. Never
+point it at a user's existing agent or production credential.
+
+This source is not deployed. Peer aggregation, native Codex providers and
+client integration remain separate work.
