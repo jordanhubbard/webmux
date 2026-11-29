@@ -13,6 +13,47 @@ until full qualification. #318 remains open. See the current
 below retain their original scope and must not be read as completing the remaining
 native managed-reboot or remote acceptance work.
 
+## SSH helper discovery (#703)
+
+SSH windows need WebMux and tmux installed on the execution host to preserve
+running work across controller restarts. Interactive shell startup files do not
+establish the PATH used by noninteractive SSH capability and recovery requests.
+Recovery requests append `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`
+to that PATH, and also check the user and system `Applications/WebMux.app`
+locations. Capability checks, RPC and provider attachment use the same resolver.
+Existing PATH entries retain precedence; login profiles are never sourced into
+the authenticated RPC stream.
+
+When durable recovery cannot be initialized, the terminal prints an explicit
+warning before opening an ordinary SSH login. Such a login can lose its running
+applications on disconnect or controller restart. Installing the missing helper
+does not protect an already running ordinary SSH login: reconnect that window
+before starting work. A fresh shell prompt does not establish recovered work.
+
+## Restarting an unresponsive local application (#693)
+
+Opening **Recover** displays a history preview. A connected provider proves that
+its terminal exists, not that the application is consuming input. The dialog
+separates the user-assigned window label from the last observed working directory.
+
+For an ordinary local Unix terminal with one verified tmux pane, **Restart
+terminal** is available after explicit confirmation. This ends work in that
+terminal, discards pending input, and starts a fresh PTY in the existing window.
+Retained transcripts and saved native conversations remain available. Automatic
+resume is disabled for this restart. Refresh the dialog once the replacement is
+ready, then choose a verified native conversation or **Start a shell**. If no
+reliable conversation ID was recorded, use the coding tool's session picker.
+Starting a shell or a new CLI is not reported as resuming the old conversation.
+
+Restart binds the owner, broker and host revisions, and the selected tmux server,
+session, window, pane and root process. A final tmux-side comparison refuses a
+changed provider. Repeated requests cannot restart the replacement. Input queued
+in WebMux is invalidated before dispatch; replacing the PTY also discards unread
+input in the old terminal driver. Authentication keys travel over stdin, not
+process arguments. SSH, Mosh, managed seats, Windows native providers and
+multi-pane providers retain their existing lifecycle controls; this action does
+not stop those providers.
+
 ## Recovery evidence
 
 Each terminal owns a persisted recovery descriptor alongside its saved launch
@@ -42,6 +83,34 @@ request returns its receipt. A lost response is retained as an uncertain outcome
 `PATCH` persists the terminal's explicit automatic-native-resume preference.
 Automatic resume requires active logging and a recorded running native
 conversation; it never shares a transcript or replays a shell command.
+
+A kill, panic, crash, or reboot is not that preference and is not a clean
+shutdown. The same session document records a lifecycle marker: phase
+`running` with the process id, process start time, and boot id while WebMux is
+up, rewritten on each session change and about every 30 seconds. Interrupt,
+terminate, and an intentional restart record phase `clean` before exit. The
+next start treats a leftover `running` marker as an unclean exit when that
+process is gone, its start time was reused, or the boot id changed. A process
+that is still alive is not treated as killed.
+
+Only an unclean exit automatically submits the same native resume the Recover
+dialog uses. It runs only for a waiting shell whose last checkpoint has a
+running conversation with `process-state` evidence, active logging, and no
+in-flight or uncertain recovery intent. A surviving tmux session or native
+provider is reattached and left alone. A provider that is already running is
+not launched again. A clean exit keeps the manual Recover dialog, including
+the opt-in preference above.
+
+The checkpoint is the recovery record the manual path already uses, plus the
+provider identity derived from the session id (`webmux-<id>` on Unix, the
+native provider session on Windows): last command, working directory, shell
+instance, coding-CLI name, and native session id. It cannot restore a
+conversation with no resume handle. That includes a launch selector or hook
+observation without process-state evidence, a CLI WebMux cannot address with
+an exact session id, inline OpenCode settings, a finished command, a shell
+command that would have to be replayed, paused logging, and a managed seat
+whose own manager did not reattach. Retained terminal history stays available
+for a manual choice.
 
 The per-terminal logging choice survives restart. Pausing an integrated terminal
 requires host acknowledgement before capture is reported paused. Minimal control
@@ -107,6 +176,113 @@ resume requires process-state evidence; launch selectors, native hook
 observations and older records without provenance remain available only for an
 explicit exact-session choice. Native hooks can stop reporting when settings
 change, so their observations do not acquire automatic execution confidence.
+
+### Daemon-backed Codex selection channel (qualification pending)
+
+A shared Codex execution daemon owns rollout files independently of its terminal
+viewers. A viewer's launch selector is therefore insufficient after an in-process
+conversation switch. The experimental native patch for
+[#706](https://github.com/jordanhubbard/webmux/issues/706) adds
+`--selection-observer-fd` to the TUI. WebMux probes support before supplying an
+anonymous pipe unique to that launched viewer. Released clients without the
+option retain their existing behavior; caller-supplied channels are preserved.
+Only direct native executables qualify. Script launchers remain manual because
+they can advertise a child's help while closing inherited descriptors before
+launching it.
+
+The versioned channel reports only the launched PID, a monotonic sequence and the
+settled selected UUID (or null). It carries no prompts, paths, credentials or
+control requests. The native side closes inheritance before daemon bootstrap,
+uses atomic nonblocking writes, and reports no selection for disconnected,
+transitional, read-only or nonlocal views. The prototype admits embedded execution and the local-daemon target over a
+private same-account Unix socket. Explicit remote targets, WebSocket and cloud
+backends remain manual. A Unix socket can itself be forwarded: managed-process
+verification of the local-daemon classification, including its default-path
+alias, remains an execution-host qualification gate.
+
+The receiving wrapper rejects wrong-process, replayed, oversized or unsupported
+records. It independently checks the selected UUID against the invocation
+account's native store and original project before signing `native-selection`
+evidence for that terminal. Channel loss or an unverified selection removes
+confidence while retaining the previous UUID as a manual choice. While this
+channel is reserved, process-file fallback cannot promote an unrelated file
+before the first report or overwrite a later selected conversation.
+
+The matching native source is retained on the
+[Codex prototype branch](https://github.com/jordanhubbard/codex/tree/fix/tui-selected-thread-observer).
+Native build [`2edf03e`](https://github.com/jordanhubbard/codex/actions/runs/45319456514)
+compiled the full TUI and CLI and passed five observer controls on macOS arm64.
+It passed actual CLI/PTY A → B → A switches and daemon-loss demotion using
+synthetic saved conversations, first over an explicit fixture socket, then on a
+separate managed instance of the installed daemon binary. A further managed run
+passed through the actual WebMux Go launcher, which created the native pipe,
+verified native records and emitted signed recovery events. The qualification
+verified each signature and launch instance and required all owned process
+groups, including startup Git helpers, to settle. No model turn ran.
+
+The subsequent native draft rejects explicit remote targets and direct private
+sockets outside Codex's guarded execution directory. Its full native build and
+positive/negative execution-host qualification are pending. The earlier artifact
+results establish plumbing; they do not qualify this newer host policy.
+
+Reproduce a managed-profile publisher run from the application directory using
+Python 3, `lsof`, the exact native artifact/build receipt, and an independently
+hashed installed daemon executable:
+
+```sh
+python3 scripts/qualify-codex-selection.py \
+  --profile managed \
+  --binary /absolute/path/to/codex-selection-prototype \
+  --expected-sha256 BUILD_RECEIPT_SHA256 \
+  --daemon-binary /absolute/path/to/installed/codex \
+  --daemon-sha256 INSTALLED_DAEMON_SHA256 \
+  --output /absolute/path/to/new-receipt.json
+```
+
+Add `--webmux-binary /absolute/path/to/built/webmux --webmux-sha256 HASH` to
+exercise the actual WebMux launcher and signed consumer channel instead of
+reading the native pipe directly. The helper must be built from this branch.
+Add `--companion` in managed mode to require a second native viewer on that same
+daemon: it must remain on C while the primary switches A → B → A, then switch to
+B without changing the primary's selected A. Both must demote on daemon loss.
+This concurrent-viewer mechanism control passed on the earlier artifact; the
+current native host policy still requires its own rerun. `--reconnect` additionally
+requires the same viewers to recover their selections after replacing only the
+isolated daemon; it records daemon replacement separately from continuity.
+The first reconnect qualification stopped before replacement on interleaved PTY
+metadata ([#717](https://github.com/jordanhubbard/webmux/issues/717)). After aligning
+the qualifier with the product decoder's malformed-frame discard behavior, the
+same-viewer selection reconnect control passed on the earlier artifact. One
+malformed frame was discarded; fresh authenticated loss and selection events
+still met the original deadlines. `framing_integrity_qualified` remains false for
+that receipt and #717 remains open. No malformed frame counts as evidence. This
+harness checks the signed stream unless `--host-cache` is also supplied. That
+option provisions only private recovery state and an unused coordination
+socket directory through the real host RPC, enables fixture capture, rejects a
+wrong key, and requires independently signed host snapshots at A, B, A, loss
+and reconnect. It starts no durable provider or coordination listener. This
+host-state control also passed on the earlier artifact with strictly increasing
+saved revisions. It does not qualify controller or SSH recovery.
+`--profile remote-negative` requires selection to stay unavailable over an
+explicit remote fixture socket. `--profile legacy-remote` retains the original
+positive publication test for the earlier artifact only.
+
+The script creates a private `CODEX_HOME`, synthetic history, configuration and
+execution socket. Managed mode seeds a private package selection pointing to the
+read-only supplied daemon executable, disables its updater before launch, and
+uses the actual lifecycle CLI to start and stop that separate instance. It
+attaches the TUI through the verified managed default-path alias. It checks all
+binary hashes before launch and requires complete owned-process cleanup before
+marking a receipt passed. A detached daemon's absence is recorded separately
+from waitable child exit codes. Startup helpers are signaled only after their
+account and fixture working directory are verified. Existing user sessions are
+not targets. Failure receipts and logs are retained, including cleanup failures.
+
+Reconnect, host-boundary controls and current-head native/consumer qualification
+remain release gates. Automatic native resume
+remains gated.
+Task-management MCP handoff (#707), active coding work and four-session survival
+(#710) require their own complete qualification.
 Codex (direct process) and Cursor now have process-state observers. OpenCode
 1.19.5 exposes no selected conversation outside its interface
 ([details](#opencode-conversation-switches-2026-11-12)), so OpenCode recovery
@@ -171,6 +347,16 @@ systemd user manager when available. It retains the private stdin provisioning
 path. The helper verifies actual provider cgroup ownership and reports a fallback
 warning if jobs remain bound to the service. It does not change the service's
 kill policy or enable lingering on the user's host.
+
+Provider scopes explicitly use `OOMPolicy=continue`. A workload killed by the
+kernel must not cause systemd to stop the shared tmux server and unrelated
+terminals. This preserves surviving processes; it cannot restore a process the
+kernel killed, protect the tmux server from a direct OOM kill, or change an
+already-running provider's scope policy. Native Linux qualification is available
+with `WEBMUX_QUALIFY_PROVIDER_OOM=1 go test ./internal/recovery -run
+TestProviderWorkloadOOMPreservesOtherSessions -count=1` from `webmux/server`.
+It triggers an OOM within a private, swap-disabled 64 MiB cgroup and checks that
+both original unrelated pane processes survive.
 
 The control path has these boundaries:
 
@@ -2917,3 +3103,119 @@ Native fixture controls and the narrower live-process check are recorded in
 They qualify conversation discovery only. Authenticated Windows coding and
 recovery remain open: the first ARM64 Codex 0.169.0 tool attempt failed before
 command dispatch with a sandbox runner `pipe-in` connection timeout.
+
+## Isolated four-Codex continuity qualification (#710)
+
+`scripts/qualify-four-codex-sessions.py` owns a private WebMux controller, private
+`TMUX_TMPDIR`, four durable local providers, and one separately managed native
+daemon selected from an independently hash-verified binary. It references only
+the supplied account's `auth.json`; configuration, packages, updater settings,
+projects and conversations are private. The installed controller, daemon and
+user viewers are not targets. A preexisting receipt is refused.
+
+The coordinator allows up to 120 seconds for the lifecycle start command because
+the unoptimized producer fingerprints the entire executable before spawning. A
+525 MB diagnostic artifact took about 50 seconds in that preparation stage; the
+original producer is about 954 MB. This outer fixture allowance does not change
+native readiness, management RPC or production source deadlines. Lifecycle
+elapsed times and failures remain in the receipt.
+
+Coding qualification also requires the producer's matching executable
+`codex-code-mode-host` adjacent to the supplied CLI, with its independent hash.
+Missing or mismatched runtime helpers are refused before fixture creation or
+model dispatch; a CLI-only metadata qualifier does not establish coding ability.
+
+Each actual TUI first loads a distinct synthetic saved conversation and must
+publish its selected ID through the actual WebMux launcher. Every registered
+management listener must belong to the expected native executable. The fixture
+calls each thread's real authenticated `codex_tui/read_thread` before submitting
+any model request. A broken baseline ends qualification before disruption.
+Each completed baseline is journaled with thread/session IDs, viewer/provider
+epochs, management listener port, and project/worktree-read digests before the
+next viewer starts. Login-profile PATH changes cannot select another CLI: the
+fixture uses an absolute private Go alias and an explicit private native lookup.
+
+The fixture then submits one new coding request per thread, asking the model to
+write a small Python program, check assertions, and run a bounded foreground loop.
+Progress counts only when returned as command output by that same thread's
+native management tool. Both plain `commandExecution` output and Code Mode
+`exec`/`wait` delegated command-result JSON are supported. Code Mode summaries,
+arbitrary console dictionaries and command arguments cannot contribute. Each
+actual Python worker must also be found by the kernel in its unique project
+with `proof.py` in its command, and its process epoch and program digest must
+remain unchanged through controller phases and viewer migration. Prompt text, command source, file growth alone, another
+turn and a completed turn cannot establish continuing work. The exact original
+thread and turn IDs, native viewer, durable provider and execution-daemon epochs
+must remain unchanged while all four work counters advance after orderly
+controller restart, controller SIGKILL/restart, and explicit provider reconnect.
+No coding request is replayed, and the native daemon is never restarted to pass.
+
+For example, after the matching native handoff and selection builds pass:
+
+```sh
+python3 scripts/qualify-four-codex-sessions.py \
+  --native /absolute/verified/codex --native-sha256 NATIVE_SHA256 \
+  --webmux /absolute/verified/webmux --webmux-sha256 WEBMUX_SHA256 \
+  --code-mode-host-sha256 MATCHING_HELPER_SHA256 \
+  --node /absolute/node24 --auth-home /original/account/.codex \
+  --model ACCOUNT_MODEL --output /new/private/receipt.json
+```
+
+To qualify a controller image transition, also supply `--initial-webmux` and
+`--initial-webmux-sha256`. The baseline starts that independently verified old
+controller; the orderly restart starts `--webmux`, and the crash restart uses
+the replacement again. Identical old and replacement hashes are refused. Each
+start rechecks the image hash and records the controller epoch and image digest.
+`controller_image_cutover_qualified` requires the complete coding and cleanup
+proof to pass. This tests the controller transition only: the viewer launcher
+and SSH helpers use the replacement WebMux image throughout, and the native
+daemon remains the supplied candidate. It does not qualify an old native client
+or daemon upgrade.
+
+Use `--embedded-assets` when the installed replacement will serve its embedded
+assets. This omits `-root` for every controller start; otherwise the historical
+checkout asset override remains. The receipt records the selected asset mode.
+The API-driven fixture does not exercise browser rendering. Private configuration
+is still initialized from the checkout defaults before session creation.
+
+The default `--profile full` requires every phase below. An explicit
+`--profile controller` qualifies only the four original coding turns across
+controller restart, crash and reconnect, plus their completion and cleanup.
+It never replaces viewers and always leaves `active_viewer_handoff_qualified`
+and `worktree_read_parity_qualified` false. This permits independent controller
+qualification while the separate native handoff build is pending.
+
+After those controller phases preserve the four original viewer epochs, a
+separately recorded migration phase replaces each fixture viewer. The original
+model turn, provider and execution-daemon epochs must persist, work must advance
+through the replacement viewer's actual authenticated management tool, and the
+worktree tool inventory and `list_worktrees` results must retain parity. Worktree
+creation is not qualified by a read-only listing.
+
+The four original model turns must finish after their private STOP files are
+created. Success also requires process settlement; same-account process epochs
+and actual private working directories fence any cleanup signals. Original
+failure receipts and fixture files remain available. The small Python refusal
+controls and TypeScript checks do not qualify native continuity. A native run
+is still required; this fixture covers local durable providers and managed
+native viewers. SSH transports, installed/legacy viewer migration, worktree-tool
+parity and the four current user sessions require their own evidence.
+
+The selection qualifier's `--profile forwarded-default` binds an owned byte relay
+directly at the private fixture's advertised default Codex socket. It requires
+bidirectional native traffic, rendering of the actual synthetic conversation,
+and only unavailable selection events. Socket ownership and permissions must
+not promote that forward into execution-host confidence. The fixture backend,
+relay, viewer and owned helper groups must all settle. This checks default-path
+classification; it does not qualify SSH transport or any model work.
+
+The four-Codex coordinator also accepts `--ssh-host puck.local` to exercise real
+OpenSSH. It first verifies the peer's kernel boot identity and account UID match
+the local execution account used by its process/socket inspectors. The private
+SSH launcher scopes remote helper lookup, HOME, native configuration, tmux and
+recovery caches to the fixture, and disables SSH connection multiplexing. It
+uses the supplied WebMux binary as a private helper without installing it or
+attaching to the user's tmux server. Each viewer explicitly selects the owned
+managed daemon. Other physical execution hosts need their own native binary and
+process-inspection adapter; this profile cannot map their PIDs into the local
+kernel. Source/refusal controls alone do not qualify the SSH coding profile.

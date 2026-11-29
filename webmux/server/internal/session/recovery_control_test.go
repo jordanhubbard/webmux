@@ -12,12 +12,16 @@ import (
 )
 
 type controlProcess struct {
+	restartSelection string
+	controlInstance  string
 	*fakeProcess
 	mu             sync.Mutex
 	key            string
 	revision       uint64
 	mode           string
+	survived       bool
 	actions        int
+	lastKind       string
 	actionError    string
 	actionOutcome  string
 	failPause      bool
@@ -28,10 +32,20 @@ type controlProcess struct {
 func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequest) recovery.RPCResponse {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if request.Operation == "action" {
+	if request.Operation == "restart-preview" {
+		return recovery.RPCResponse{Protocol: 1, RestartSelection: p.restartSelection}
+	}
+	if request.Operation == "action" || request.Operation == "restart" {
 		p.actions++
+		p.lastKind = request.Operation
+		if request.Action != nil && request.Action.Kind != "" {
+			p.lastKind = request.Action.Kind
+		}
 		if p.actionError != "" {
 			return recovery.RPCResponse{Protocol: 1, Error: p.actionError, Outcome: p.actionOutcome}
+		}
+		if request.Operation == "restart" {
+			p.controlInstance = "replacement-shell"
 		}
 		p.mode = "consumed"
 		p.revision++
@@ -40,15 +54,23 @@ func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequ
 	if request.Recording != nil && !*request.Recording && p.failPause {
 		return recovery.RPCResponse{Protocol: 1, Error: "host unavailable"}
 	}
+	instance := p.controlInstance
+	if instance == "" {
+		instance = "waiting-worker"
+	}
 	response := recovery.RPCResponse{Protocol: 1, Revision: p.revision}
 	if request.Recording != nil {
 		response.Recording = *request.Recording
 	}
+	providerMode := "waiting"
+	if p.survived && p.mode != "waiting" {
+		providerMode = "ready"
+	}
 	for _, event := range []recovery.Event{
-		{Kind: "provider", Mode: "waiting", Helper: "/bin/webmux", Platform: "linux"},
+		{Kind: "provider", Mode: providerMode, Survived: p.survived, Helper: "/bin/webmux", Platform: "linux"},
 		{Kind: "command", Instance: "prior-shell", Platform: "linux", Command: "codex", Cwd: "/workspace"},
 		{Kind: "cli", Instance: "prior-shell", Platform: "linux", Cwd: "/workspace", CLI: "codex", Version: "0.167.0", SessionID: "cadc08a9-0d73-4b44-af10-084a60b44f5b", Configuration: p.configuration.Clone(), NativeEvidence: p.nativeEvidence},
-		{Kind: "control", Mode: p.mode, Helper: "/bin/webmux", Platform: "linux", Instance: "waiting-worker"},
+		{Kind: "control", Mode: p.mode, Helper: "/bin/webmux", Platform: "linux", Instance: instance},
 	} {
 		packet, _ := recovery.SignedPacket(event, p.key)
 		var decoder recovery.Decoder

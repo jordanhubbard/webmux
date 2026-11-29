@@ -10,19 +10,53 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chromedp/cdproto/input"
 )
+
+func TestMouseWheelAxesStayExplicitOnWire(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		x, y float64
+	}{
+		{"vertical", 0, 220},
+		{"horizontal", -120, 0},
+		{"stationary", 0, 0},
+		{"fractional", 0.25, -0.75},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			data, err := json.Marshal(mouseWheelParams{Type: input.DispatchMouseEventTypeMouseWheel, DeltaX: test.x, DeltaY: test.y, Modifiers: 8})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire map[string]json.RawMessage
+			if err := json.Unmarshal(data, &wire); err != nil {
+				t.Fatal(err)
+			}
+			for name, want := range map[string]float64{"x": 0, "y": 0, "deltaX": test.x, "deltaY": test.y, "modifiers": 8} {
+				var got float64
+				value, present := wire[name]
+				if !present || json.Unmarshal(value, &got) != nil || got != want {
+					t.Fatalf("mouseWheel wire field %s: got %s, want %v", name, value, want)
+				}
+			}
+			if string(wire["type"]) != `"mouseWheel"` {
+				t.Fatal("wrong native mouse event type", string(data))
+			}
+		})
+	}
+}
 
 func TestWorkerProfileCleanup(t *testing.T) {
 	if os.Getenv("WEBMUX_REAL_BROWSER") != "1" {
 		t.Skip("set WEBMUX_REAL_BROWSER=1 to run installed Chromium")
 	}
-	home, err := os.UserHomeDir()
+	shared, err := browserDirectory("tmp")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A real Snap browser must see this path too, so keep this test's private
-	// home below the actual account home rather than an isolated /tmp mount.
-	root, err := os.MkdirTemp(home, "webmux-browser-test-")
+	// Keep the fixture inside browser-visible storage, including under Snap.
+	root, err := os.MkdirTemp(shared, "worker-test-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +79,11 @@ func TestWorkerProfileCleanup(t *testing.T) {
 	if frame.Error != "" || len(frame.Image) == 0 {
 		t.Fatalf("browser did not start: %s", frame.Error)
 	}
-	profiles, _ := filepath.Glob(filepath.Join(root, "webmux-browser-*"))
+	temporary, err := browserDirectory("tmp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles, _ := filepath.Glob(filepath.Join(temporary, "webmux-browser-*"))
 	if len(profiles) != 1 {
 		t.Fatalf("expected one private profile, got %v", profiles)
 	}
@@ -79,7 +117,7 @@ func TestWorkerProfileCleanup(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("worker did not stop after pipe closed")
 	}
-	profiles, _ = filepath.Glob(filepath.Join(root, "webmux-browser-*"))
+	profiles, _ = filepath.Glob(filepath.Join(temporary, "webmux-browser-*"))
 	if len(profiles) != 0 {
 		t.Fatalf("credential profile leaked: %v", profiles)
 	}
@@ -101,7 +139,7 @@ func TestModifierCombinationsSurviveWorkerProtocol(t *testing.T) {
 	}
 }
 
-func TestTemporaryProfileUsesSharedPrivateHome(t *testing.T) {
+func TestTemporaryProfileUsesSharedPrivateData(t *testing.T) {
 	home, isolated := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -113,8 +151,8 @@ func TestTemporaryProfileUsesSharedPrivateHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(profile)
-	if filepath.Dir(profile) != home {
-		t.Fatal("profile and transfer files must use the shared account home")
+	if filepath.Dir(profile) == home || !strings.HasPrefix(profile, home+string(filepath.Separator)) {
+		t.Fatal("profile and transfer files must use the private shared data subtree")
 	}
 	info, err := os.Stat(profile)
 	if err != nil {
@@ -144,7 +182,7 @@ func TestWorkerRefusesUnavailableSharedProfile(t *testing.T) {
 	if err := json.Unmarshal(output.Bytes(), &frame); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(frame.Error, "home directory") || strings.Contains(frame.Error, "private-marker") {
+	if !strings.Contains(frame.Error, "WebMux data directory") || strings.Contains(frame.Error, "private-marker") {
 		t.Fatalf("missing or private-path-bearing profile diagnostic: %s", frame.Error)
 	}
 }

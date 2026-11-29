@@ -32,7 +32,7 @@ func startNetworkDiscoveryAdvertiser(s *Server, port int) error {
 	if err != nil {
 		return err
 	}
-	s.StartNodeDiscovery(host, 0, port)
+	s.StartNodeDiscovery(host, 0, port, "")
 	if s.nodes == nil || s.nodeDiscoveryError != "" {
 		return fmt.Errorf("owned native advertisement did not start: %s", s.nodeDiscoveryError)
 	}
@@ -71,7 +71,7 @@ func qualifyDiscoveredEnrollment(t *testing.T, secret string, manifest nodeNetwo
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.StartNodeDiscovery(host, port, 0)
+	a.StartNodeDiscovery(host, port, 0, "")
 	if a.nodes == nil || a.nodeDiscoveryError != "" {
 		t.Fatal("production discovery did not start", a.nodeDiscoveryError)
 	}
@@ -96,7 +96,10 @@ func qualifyDiscoveredEnrollment(t *testing.T, secret string, manifest nodeNetwo
 					return candidate
 				}
 			}
-			time.Sleep(25 * time.Millisecond)
+			// Keep both discovery windows below the unchanged 300/minute
+			// API budget, including when no advertisement arrives. A 25ms
+			// loop can exhaust that budget before the eight-second bound.
+			time.Sleep(100 * time.Millisecond)
 		}
 		t.Fatal("actual discovery API did not observe the exact owned TLS listener within eight seconds")
 		return discovery.Candidate{}

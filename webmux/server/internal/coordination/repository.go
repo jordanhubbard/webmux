@@ -6,11 +6,12 @@ import (
 	"errors"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/jordanhubbard/webmux/server/internal/gitobserve"
 )
 
 var ErrRepository = errors.New("verified repository identity is unavailable; an explicit execution-host mapping is required")
@@ -28,6 +29,7 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	}
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 	defer cancel()
+	ctx = gitobserve.EnsureCommandScope(ctx)
 	env := []string{}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
@@ -40,37 +42,51 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 		null = "NUL"
 	}
 	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+null, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
-	run := func(args ...string) (string, error) {
+	run := func(phase string, args ...string) (string, error) {
 		fixed := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-C", directory}
 		fixed = append(fixed, args...)
-		command := exec.CommandContext(ctx, "git", fixed...)
+		preparedAt := time.Now()
+		command, preparation := gitobserve.CommandContext(ctx, fixed...)
 		command.Env = env
 		command.WaitDelay = 200 * time.Millisecond
 		var out bytes.Buffer
 		command.Stdout = &limitedRepositoryOutput{buffer: &out}
 		command.Stderr = &bytes.Buffer{}
-		if err := command.Run(); err != nil {
+		if err := gitobserve.Run(ctx, phase, preparedAt, command, preparation); err != nil {
 			return "", ErrRepository
 		}
 		return strings.TrimSpace(out.String()), nil
 	}
-	shallow, err := run("rev-parse", "--is-shallow-repository")
-	if err != nil || shallow != "false" {
-		return nil, ErrRepository
-	}
-	root, err := run("rev-parse", "--show-toplevel")
-	if err != nil || !filepath.IsAbs(root) {
-		return nil, ErrRepository
-	}
-	remote, err := run("config", "--local", "--get", "remote.origin.url")
+	// Read the same six witnesses with three processes. Keep all preparation and
+	// Git work inside the existing shared two-second budget.
+	layout, err := run("repository.layout", "rev-parse", "--is-shallow-repository", "--show-toplevel", "--abbrev-ref", "HEAD")
 	if err != nil {
+		return nil, ErrRepository
+	}
+	parts := strings.Split(layout, "\n")
+	if len(parts) != 3 || strings.TrimSpace(parts[0]) != "false" {
+		return nil, ErrRepository
+	}
+	root, branch := strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2])
+	if !filepath.IsAbs(root) || branch == "" {
+		return nil, ErrRepository
+	}
+	if branch == "HEAD" {
+		branch = "(detached)"
+	}
+	config, err := run("repository.config", "config", "--local", "--null", "--get-regexp", `^(remote\.origin\.url|core\.ignorecase)$`)
+	if err != nil {
+		return nil, ErrRepository
+	}
+	remote, folded, ok := repositoryConfigValues(config)
+	if !ok {
 		return nil, ErrRepository
 	}
 	canonical, ok := canonicalRepositoryRemote(remote)
 	if !ok {
 		return nil, ErrRepository
 	}
-	roots, err := run("rev-list", "--max-parents=0", "--max-count=33", "HEAD")
+	roots, err := run("repository.roots", "rev-list", "--max-parents=0", "--max-count=33", "HEAD")
 	if err != nil {
 		return nil, ErrRepository
 	}
@@ -84,16 +100,34 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 		}
 	}
 	sort.Strings(witnesses)
-	branch, err := run("symbolic-ref", "--short", "-q", "HEAD")
-	if err != nil {
-		branch = "(detached)"
-	}
-	folded, _ := run("config", "--local", "--get", "core.ignorecase")
 	binding := &Binding{ID: digest([]byte("webmux-repository/v1\n" + canonical + "\n" + strings.Join(witnesses, "\n"))), Repository: canonical, Worktree: root, Branch: branch, Source: "verified-git", CaseFold: folded == "true"}
-	if !validBinding(binding) {
+	// A completed final command must not turn cancellation into an identity.
+	if ctx.Err() != nil || !validBinding(binding) {
 		return nil, ErrRepository
 	}
 	return binding, nil
+}
+
+// --null --get-regexp separates each key from its value with a newline, and
+// terminates each record with NUL. As with --get, the last local value wins.
+func repositoryConfigValues(data string) (remote, folded string, ok bool) {
+	if !strings.HasSuffix(data, "\x00") {
+		return "", "", false
+	}
+	for _, record := range strings.Split(strings.TrimSuffix(data, "\x00"), "\x00") {
+		// A valueless entry is emitted as just its key. Preserve --get's
+		// empty-string interpretation rather than treating it as "true".
+		key, value, _ := strings.Cut(record, "\n")
+		switch key {
+		case "remote.origin.url":
+			remote, ok = strings.TrimSpace(value), true
+		case "core.ignorecase":
+			folded = strings.TrimSpace(value)
+		default:
+			return "", "", false
+		}
+	}
+	return remote, folded, ok
 }
 
 type limitedRepositoryOutput struct{ buffer *bytes.Buffer }

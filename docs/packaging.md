@@ -78,7 +78,9 @@ WEBMUX_HOME="$HOME/my-webmux" webmux
 
 A service does not inherit environment variables exported in your interactive
 shell. For a custom service environment, use Homebrew's supported service
-configuration or maintain a custom launchd/systemd unit pointing to
+configuration or maintain a custom launchd/systemd unit. On macOS point that
+unit at `$(brew --prefix)/opt/webmux/libexec/WebMux.app/Contents/MacOS/webmux`
+and set `WEBMUX_ROOT` to the libexec directory. On Linux, point it at
 `$(brew --prefix)/opt/webmux/bin/webmux`. Preserve any existing `WEBMUX_HOME`
 override when migrating.
 
@@ -197,7 +199,7 @@ not admitted as a successful smoke test. Native controls cover immediate child
 creation, normal stop, lost control and owner crash, including actual root and
 child handle waits. The owner is qualification tooling and is not shipped.
 
-On Windows, install Go 1.26 or newer, Node.js 24 and WiX 5, then build the
+On Windows, install Go 1.27.4 or newer, Node.js 24 and WiX 5, then build the
 native Go ZIP and MSI from PowerShell:
 
 ```powershell
@@ -213,6 +215,36 @@ Windows CI downloads the published v1.3.11 MSI solely as an upgrade fixture,
 verifies its checksum, and checks migration of its saved state to Go.
 
 ## Maintaining releases
+
+Use the Make targets from a clean, up-to-date `main` checkout with authenticated
+GitHub CLI access. They select the qualified Node 24 toolchain:
+
+```bash
+BATCH=yes make release        # patch version and a release PR
+BATCH=yes make release-minor  # minor version and a release PR
+BATCH=yes make release-major  # major version and a release PR
+```
+
+Preparation updates metadata on its release branch and runs `make test` before
+pushing or opening the PR. If tests fail, the helper retains that branch and its
+uncommitted edits for inspection and repair. It does not carry those changes
+onto `main`. Fix the failure and verify the retained release work through the
+normal branch, test, commit, push and PR workflow; do not discard it blindly or
+rerun preparation on a dirty branch.
+
+After the release PR is reviewed and merged, `BATCH=yes make release-publish`
+requires successful completion of the latest exact-main runs of **CI**,
+**Packaging**, and **Windows ARM64 native qualification**. Missing, pending,
+failed, cancelled, timed-out, skipped, foreign-revision or malformed observations
+refuse before a tag is created or pushed. An earlier successful run cannot hide
+a newer cancelled or failed run. These checks only read existing run state; they
+do not start hosted qualification or bypass the owner's worker policy.
+
+The helper rechecks the clean/up-to-date main revision after validation and
+confirmation, and pins its annotated tag to the revision that was checked.
+Roadmap acceptance, release review and post-publication artifact/checksum
+verification remain separate required gates; workflow success does not prove
+all of them.
 
 The packaging workflow tests macOS, Linux, and Windows on pull requests. It
 builds and tests extracted runtime bundles, installs and tests the Homebrew
@@ -245,11 +277,16 @@ tmux terminals and SSH use separate macOS privacy grants. The wizard provides
 the installed app path, local System Settings actions, bounded service-context
 checks, and restart/retest guidance. See [macOS setup and signing](../README-macOS.md#mac-permissions-setup).
 
-macOS archives include `WebMux.app`; Homebrew runs that app's executable.
-Development builds use ad-hoc signing unless Developer ID signing and
-notarization are explicitly configured. Store the app at a stable location and
-verify permissions after upgrades. A service starting successfully does not
-prove access to protected folders.
+macOS archives include `WebMux.app`. Homebrew's launchd job runs that app's
+executable directly. The `webmux` command on `PATH` remains a foreground
+wrapper; starting it from Terminal or SSH does not give the session WebMux's
+TCC grants. Development builds use ad-hoc signing unless
+`WEBMUX_MACOS_SIGN_IDENTITY` is set to a Developer ID Application certificate.
+`make check-macos-signature` fails when the app is missing, unsigned, or
+ad-hoc, and it only displays the signature. CI does not have the Developer ID
+private key (team `ULQA4V44V5`) or the `webmux` notarytool profile. Store the
+app at a stable location and verify permissions after a signature change.
+A service starting successfully does not prove access to protected folders.
 
 ### Windows MSI smoke deadlines and diagnostics
 
