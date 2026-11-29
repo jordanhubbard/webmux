@@ -13,3 +13,7 @@ docs/validation/vt-runtime-unwind-2026-11-18/go-guard.patch -text
 
 # Qualification logs are retained verbatim and hashed in their receipt.
 docs/validation/legacy-tmux-binding-2026-11-29/*.log -text -whitespace
+
+# Pinned upstream diagnostic bytes must survive Windows checkout unchanged.
+docs/validation/vt-stack-reserve-2026-11-18/go-reserve.patch -text -whitespace
+docs/validation/vt-stack-reserve-2026-11-18/GO-LICENSE.txt -text

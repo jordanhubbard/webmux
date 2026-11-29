@@ -47,18 +47,21 @@ explicit supersession names the retained native requirements.
   `PYTHONPATH=/home/jkh/Src/literate-ai/src litai project worktree location . --json`.
   The execution worktrees are below the returned canonical `.worktrees/` root.
 - All three hosts returned healthy WebMux endpoints. Puck's MAC hub is healthy;
-  Sparky can reach it over the configured network. Madmax and Sparky's worker
-  gateways are active, but Bullwinkle's MAC worker record is offline with a stale
-  heartbeat. Madmax's Tailscale client reports `NeedsLogin`; restoration remains
-  required before fleet execution. An authenticated SSH LAN route was needed where Madmax's
-  direct Tailscale route failed; no global SSH configuration was changed.
+  Sparky can reach it over the configured network. Bullwinkle initially had an
+  offline worker and `NeedsLogin` on Madmax's Tailscale client. On November 29 at
+  20:21 UTC, host-key-verified persistent SSH transports restored the hub and
+  required Qdrant/Firecrawl endpoints. Bullwinkle reported idle/healthy with a
+  fresh heartbeat and all startup self-tests passed. Credentials, sandbox policy
+  and dispatch holds were preserved; WebMux retained its service PID. Tailscale
+  login itself remains unresolved. This transport repair does not establish
+  canonical WebMux enrollment or MAC workflow acceptance.
 - The native-bridge worktree contains tracked and untracked work owned by its
   existing execution. It is preserved and excluded from concurrent editing.
 - Canonical MAC project `webmux` exists as
   `project_a97b44483d0a4c1e94080091d1be60b1`, but its observed repository registration
   list is empty. This operator-side observation is not proof of WebMux-account
   enrollment or authenticated caller capabilities. #673 remains open.
-- Legacy restore defect #821 is addressed by pending PR #822. Its real private
+- Legacy restore defect #821 is addressed by merged PR #822. Its real private
   tmux control and full server-module race/vet checks pass on Linux; that is not
   installed-service, authenticated coding, host-reboot or macOS runtime acceptance.
 
@@ -230,7 +233,7 @@ Evidence to recheck: [packaging.md](packaging.md), [native-components.md](native
 
 ### New restore defect
 
-Fix and Linux native controls are published in PR #822; merge and native macOS/current-source qualification are pending.
+Fix and Linux native controls are merged through PR #822; full native/current-source recovery qualification remains open.
 
 Starting implementation: `webmux/server/internal/session`.
 
@@ -238,7 +241,7 @@ Evidence to recheck: [openrig.md](openrig.md), [session-recovery.md](session-rec
 
 | Issue | Original acceptance source | State |
 | --- | --- | --- |
-| [#821](https://github.com/jordanhubbard/webmux/issues/821) | Restrict legacy tmux viewer restoration to one validated attach command | PR #822; native Linux checkpoint only |
+| [#821](https://github.com/jordanhubbard/webmux/issues/821) | Restrict legacy tmux viewer restoration to one validated attach command | Closed through #822; wider recovery gates remain open |
 
 ## Retained requirements from closed trackers
 
@@ -263,7 +266,7 @@ Puck and Sparky's host-local worktree lists were also captured without edits.
 | `origin/cursor/mac-hermes-windows-1aa7` | `15f84328dc73` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
 | `origin/diagnostics/original-source-failures` | `74a50381e069` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
 | `origin/diagnostics/repository-witness-timings` | `922e115878d0` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
-| `origin/diagnostics/vt-reserve-450` | `62e6a0e06b43` | 2 | 0 | PR #534 merged to an integration branch; changes are not on main |
+| `origin/diagnostics/vt-reserve-450` | `62e6a0e06b43` | 2 | 0 | Original #534 merged to an integration branch; this integration retains its diagnostic commits and updates current-suite admission |
 | `origin/diagnostics/windows-source-sampling` | `777b81ba1be0` | 2 | 0 | Not reviewed |
 | `origin/docs/780-qualified-native-toolchain` | `9b4d836e93fd` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
 | `origin/docs/make-acceptance-762-20261128` | `c74f76c4d9ba` | 0 | 1 | Patch equivalence found; custody/evidence review remains |
@@ -279,7 +282,7 @@ Puck and Sparky's host-local worktree lists were also captured without edits.
 | `origin/fix/native-federation-profile-484` | `95f25424de17` | 1 | 0 | Not reviewed |
 | `origin/fix/relay-system-ca-549` | `ade44230fb25` | 1 | 0 | Not reviewed |
 | `origin/fix/rig-change-pid-publication-633` | `a85a52cddb31` | 1 | 3 | Not reviewed |
-| `origin/integrate/browser-qualification-452` | `cbd5ac47ba77` | 2 | 0 | PR #534 merged to an integration branch; changes are not on main |
+| `origin/integrate/browser-qualification-452` | `cbd5ac47ba77` | 2 | 0 | Original #534 merged to an integration branch; this integration retains its diagnostic commits and updates current-suite admission |
 | `origin/integrate/roadmap-preservation-561` | `26e393ca1e6a` | 0 | 0 | Patch equivalence found; custody/evidence review remains |
 | `origin/integrate/roadmap-qualification-452` | `c2bcae7684cb` | 1 | 0 | Not reviewed |
 | `origin/qualify/combined699702` | `d2d305ae4c4a` | 0 | 0 | Patch equivalence found; custody/evidence review remains |
