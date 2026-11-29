@@ -147,6 +147,9 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if expected, exists := r.Context().Value(federationContextKey{}).(serverGrant); exists {
+			if r.Context().Value(sessionClientRouteKey{}) == true && !s.sessionAccessCurrent(r, expected) {
+				return false
+			}
 			current, valid := s.federationGrant(r)
 			if serverGrantKind(expected) == nativeBridgeGrantKind && !s.nativeBridgeCurrent(r, expected) {
 				return false
@@ -264,6 +267,11 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Context().Value(nativeBridgeRouteKey{}) == true && (kind != websocket.TextMessage || !nativeTerminalInputAllowed(payload)) {
 			closeSocket(connection, 1008, "Unsupported native terminal input")
+			return
+		}
+		if r.Context().Value(sessionClientRouteKey{}) == true && (kind != websocket.TextMessage ||
+			!nativeTerminalInputAllowed(payload) || !nativeGrant.Scopes.has("terminal.input")) {
+			closeSocket(connection, 1008, "Terminal input is not granted or supported")
 			return
 		}
 		var message struct {

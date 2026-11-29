@@ -74,17 +74,7 @@ func nativeSessionQuery(r *http.Request) (string, bool) {
 	}
 	return values.Get("cursor"), true
 }
-func (s *Server) nativeSessions(w http.ResponseWriter, r *http.Request, owner string) {
-	cursor, ok := nativeSessionQuery(r)
-	if !ok {
-		writeError(w, 400, "Invalid terminal page selection")
-		return
-	}
-	g, ok := r.Context().Value(federationContextKey{}).(serverGrant)
-	if !ok {
-		writeError(w, 403, "Terminal owner grant required")
-		return
-	}
+func (s *Server) nativeSessionPageForGrant(owner string, g serverGrant, cursor string) (nativeSessionPage, int, error) {
 	selected := s.sessions.NativeSelections(owner)
 	membership := hmac.New(sha256.New, s.nativeBridgeSecret[:])
 	for _, value := range selected {
@@ -97,13 +87,11 @@ func (s *Server) nativeSessions(w http.ResponseWriter, r *http.Request, owner st
 		raw, err := base64.RawURLEncoding.DecodeString(cursor)
 		var value nativeSessionCursor
 		if err != nil || json.Unmarshal(raw, &value) != nil || value.Offset < 0 || value.Offset >= len(selected) || value.Membership != stamp {
-			writeError(w, 409, "Terminal inventory changed; refresh this server")
-			return
+			return nativeSessionPage{}, 409, errors.New("Terminal inventory changed; refresh this server")
 		}
 		seal, err := s.nativeSessionHash("webmux-native-session-page/v1", g, serverCredential(g.TokenEnv, g.Credential), owner, value.Offset, stamp)
 		if err != nil || !hmac.Equal([]byte(seal), []byte(value.Seal)) {
-			writeError(w, 409, "Terminal inventory changed; refresh this server")
-			return
+			return nativeSessionPage{}, 409, errors.New("Terminal inventory changed; refresh this server")
 		}
 		offset = value.Offset
 	}
@@ -112,8 +100,7 @@ func (s *Server) nativeSessions(w http.ResponseWriter, r *http.Request, owner st
 	for _, value := range selected[offset:end] {
 		revision, err := s.nativeSessionRevision(g, value)
 		if err != nil {
-			writeError(w, 503, "Terminal identity is unavailable")
-			return
+			return nativeSessionPage{}, 503, errors.New("Terminal identity is unavailable")
 		}
 		item := value.Session
 		page.Sessions = append(page.Sessions, nativeSessionView{ID: item.ID, Title: item.Title, Project: item.ProjectLabel, Kind: item.Kind, Transport: item.Transport, State: item.State, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt, Revision: revision})
@@ -121,11 +108,28 @@ func (s *Server) nativeSessions(w http.ResponseWriter, r *http.Request, owner st
 	if end < len(selected) {
 		seal, err := s.nativeSessionHash("webmux-native-session-page/v1", g, serverCredential(g.TokenEnv, g.Credential), owner, end, stamp)
 		if err != nil {
-			writeError(w, 503, "Terminal page identity is unavailable")
-			return
+			return nativeSessionPage{}, 503, errors.New("Terminal page identity is unavailable")
 		}
 		raw, _ := json.Marshal(nativeSessionCursor{Offset: end, Membership: stamp, Seal: seal})
 		page.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
+	}
+	return page, 200, nil
+}
+func (s *Server) nativeSessions(w http.ResponseWriter, r *http.Request, owner string) {
+	cursor, ok := nativeSessionQuery(r)
+	if !ok {
+		writeError(w, 400, "Invalid terminal page selection")
+		return
+	}
+	g, ok := r.Context().Value(federationContextKey{}).(serverGrant)
+	if !ok {
+		writeError(w, 403, "Terminal owner grant required")
+		return
+	}
+	page, status, err := s.nativeSessionPageForGrant(owner, g, cursor)
+	if err != nil {
+		writeError(w, status, err.Error())
+		return
 	}
 	if !s.currentTerminalGrant(r, g) {
 		writeError(w, 403, "Terminal authority changed")

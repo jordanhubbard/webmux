@@ -108,8 +108,11 @@ func (s *Server) sessionAccessInbound(next authenticatedHandler, scope string, r
 		grant, _ := r.Context().Value(federationContextKey{}).(serverGrant)
 		kind := serverGrantKind(grant)
 		if (kind != "server" && kind != sessionClientGrantKind) || !grant.Scopes.has(scope) ||
-			runtime && !grant.Runtimes.has(r.PathValue("runtime")) || !s.federationAccess(w, owner) {
+			runtime && !grant.Runtimes.has(r.PathValue("runtime")) {
 			writeError(w, 403, "Session capability or runtime audience is not granted")
+			return
+		}
+		if !s.federationAccess(w, owner) {
 			return
 		}
 		if !s.sessionAccessCurrent(r, grant) {

@@ -253,29 +253,12 @@ func (s *Server) nativeBridgeTerminal(w http.ResponseWriter, r *http.Request, ow
 		}
 	}
 	g, _ := r.Context().Value(federationContextKey{}).(serverGrant)
-	s.socketMu.Lock()
-	if s.nativeBridgeStreams == nil {
-		s.nativeBridgeStreams = map[string]int{}
-	}
-	total := 0
-	for _, n := range s.nativeBridgeStreams {
-		total += n
-	}
-	if s.closing || total >= 32 || s.nativeBridgeStreams[g.ID] >= 4 {
-		s.socketMu.Unlock()
+	release, ok := s.reserveNativeTerminalStream(g.ID)
+	if !ok {
 		writeError(w, 503, "Native terminal capacity is busy")
 		return
 	}
-	s.nativeBridgeStreams[g.ID]++
-	s.socketMu.Unlock()
-	defer func() {
-		s.socketMu.Lock()
-		s.nativeBridgeStreams[g.ID]--
-		if s.nativeBridgeStreams[g.ID] == 0 {
-			delete(s.nativeBridgeStreams, g.ID)
-		}
-		s.socketMu.Unlock()
-	}()
+	defer release()
 	if !s.nativeBridgeCurrent(r, g) {
 		writeError(w, 403, "Native bridge authority changed")
 		return
@@ -333,4 +316,28 @@ func nativeBridgeHandshakeHeaders(r *http.Request, owner string) http.Header {
 		return nil
 	}
 	return http.Header{"X-Webmux-Native-Account": {base64.RawURLEncoding.EncodeToString([]byte(owner))}}
+}
+
+func (s *Server) reserveNativeTerminalStream(grantID string) (func(), bool) {
+	s.socketMu.Lock()
+	defer s.socketMu.Unlock()
+	if s.nativeBridgeStreams == nil {
+		s.nativeBridgeStreams = map[string]int{}
+	}
+	total := 0
+	for _, count := range s.nativeBridgeStreams {
+		total += count
+	}
+	if s.closing || total >= 32 || s.nativeBridgeStreams[grantID] >= 4 {
+		return nil, false
+	}
+	s.nativeBridgeStreams[grantID]++
+	return func() {
+		s.socketMu.Lock()
+		defer s.socketMu.Unlock()
+		s.nativeBridgeStreams[grantID]--
+		if s.nativeBridgeStreams[grantID] == 0 {
+			delete(s.nativeBridgeStreams, grantID)
+		}
+	}, true
 }
