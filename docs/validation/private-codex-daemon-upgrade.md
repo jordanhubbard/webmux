@@ -1,6 +1,6 @@
 # Private Codex daemon upgrade qualification
 
-`webmux/scripts/qualify-codex-daemon-upgrade.mjs` checks an initial and successor
+`webmux/scripts/qualify-codex-daemon-upgrade.mts` checks an initial and successor
 macOS Codex executable against a synthetic local model provider. It creates a
 fresh private home, project and Unix socket. It never accepts an existing home,
 socket or thread ID, replaces an installed daemon, or sends a real coding task.
@@ -10,7 +10,7 @@ required; the tool does not install dependencies.
 Run from the checkout with exact executable SHA-256 values and a new output path:
 
 ```sh
-node webmux/scripts/qualify-codex-daemon-upgrade.mjs \
+node webmux/scripts/qualify-codex-daemon-upgrade.mts \
   --old /absolute/path/to/old/codex \
   --old-sha256 OLD_SHA256 \
   --candidate /absolute/path/to/candidate/codex \
