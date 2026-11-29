@@ -8,7 +8,8 @@ history, or launching a new coding CLI does not prove recovered agent state.
 On 2026-11-10 the owner requested integration of the current checkpoint through
 [#322](https://github.com/jordanhubbard/webmux/pull/322) and fix-forward work in a
 Claude session. This supersedes the earlier decision to hold the PR as a draft
-until full qualification. #318 remains open. See the current
+until full qualification. The tracker now records #318 as closed; its remaining
+acceptance is retained through the active follow-ups in the current
 [roadmap](roadmap.md) and [repository handoff](../MEMORY.md); historical receipts
 below retain their original scope and must not be read as completing the remaining
 native managed-reboot or remote acceptance work.
@@ -17,6 +18,13 @@ WebMux no longer resumes work through Agent Deck or OpenRig. A saved local
 `tmux attach-session` viewer is reattached. Other saved Agent Deck and OpenRig
 viewers stay disconnected, and the external tmux session is left running.
 Sections below that describe Resume through Agent Deck or Rig are historical.
+Legacy local tmux reattachment requires an explicit server/session destination
+and refuses command lists, format expansion, and options that detach or signal
+other clients. Missing
+servers and session-name prefixes do not select a replacement provider. The
+[native restore checkpoint](validation/legacy-tmux-restore-2026-11-29/README.md)
+qualifies this bounded Unix migration path; broader native CLI/platform recovery
+remains open.
 
 ## SSH helper discovery (#703)
 

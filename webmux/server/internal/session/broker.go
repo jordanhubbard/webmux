@@ -444,6 +444,14 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 	if e.launchDone != nil {
 		return ErrRecoveryConflict
 	}
+	var externalArgv []string
+	if e.value.Rig != nil {
+		var ok bool
+		externalArgv, ok = externalTmuxAttachArgv(e.value.ExecArgv)
+		if !ok {
+			return invalid("This saved external viewer cannot be safely reattached automatically. Its provider was left running; attach it manually from a WebMux terminal.")
+		}
+	}
 	e.value.CoordinationActivity = nil
 	e.value.CoordinationChannel = ""
 	if e.value.LocalStop != nil {
@@ -491,6 +499,9 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		e.value.LocalOwner = nil
 	}
 	request := e.value.launchRequest()
+	if externalArgv != nil {
+		request.ExecArgv = externalArgv
+	}
 	coordinationLaunch := b.coordinationLaunch
 	launch := b.launch
 	// Both coordination provisioning and native provider startup can perform
