@@ -149,3 +149,20 @@ native lifecycle engines or transport security code can safely be extracted.
    existing terminals or restarting shared Codex daemons.
 7. Demonstrate actual phone reads and a disposable interaction on all three
    hosts. Operator probes and mock fixtures do not substitute for this check.
+
+### Purpose-bound session credentials
+
+WebMux session-client grants carry explicit scopes, exact runtime audiences
+and a required expiry. Scopes are capability names from this contract;
+an empty or legacy grant acquires no session access. Only the session router can
+accept this credential purpose. It cannot borrow account, federation, native
+bridge, coordination or credential-export routes.
+
+Grant metadata can be inspected without returning the credential. Fresh checks
+compare the owner, credential epoch, expiry, scope set and audience set. Revocation
+or capability edits invalidate an in-flight selection. Purpose and client owner
+cannot be changed in place. Native MAC authentication remains MAC's own
+principal registry; a WebMux grant does not impersonate a MAC principal.
+
+This is the credential foundation. Provider routes and end-to-end fleet
+acceptance are separate work; these declarations alone enable no new provider.

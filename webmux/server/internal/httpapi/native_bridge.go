@@ -45,7 +45,16 @@ func serverGrantKind(g serverGrant) string {
 }
 func validServerGrantPurpose(g serverGrant) bool {
 	kind := serverGrantKind(g)
-	if kind != "server" && kind != nativeBridgeGrantKind {
+	if kind != "server" && kind != nativeBridgeGrantKind && kind != sessionClientGrantKind {
+		return false
+	}
+	if !validSessionGrantScopes(g) {
+		return false
+	}
+	if kind == nativeBridgeGrantKind && (g.Scopes != "" || g.Runtimes != "") {
+		return false
+	}
+	if kind == sessionClientGrantKind && (g.ExpiresAt == "" || g.Scopes == "" || g.Runtimes == "" || g.CredentialSharing || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.SourceNode != "" || g.SourceOwner != "" || g.SavedConnections) {
 		return false
 	}
 	if kind != nativeBridgeGrantKind && g.NativeBridge {

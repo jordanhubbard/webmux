@@ -39,21 +39,23 @@ type serverPeer struct {
 	DiscoveredAddress        string       `yaml:"discovered_address,omitempty" json:"-"`
 }
 type serverGrant struct {
-	Kind                     string `yaml:"kind,omitempty" json:"kind,omitempty"`
-	NativeBridge             bool   `yaml:"native_bridge,omitempty" json:"native_bridge,omitempty"`
-	ExpiresAt                string `yaml:"expires_at,omitempty" json:"expires_at,omitempty"`
-	SavedConnections         bool   `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
-	CredentialSharing        bool   `yaml:"credential_sharing,omitempty" json:"credential_sharing,omitempty"`
-	CredentialEpoch          string `yaml:"credential_epoch,omitempty" json:"-"`
-	CoordinationReservations bool   `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
-	CoordinationMessages     bool   `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
-	SourceNode               string `yaml:"source_node_id,omitempty" json:"source_node_id,omitempty"`
-	SourceOwner              string `yaml:"source_owner,omitempty" json:"source_owner,omitempty"`
-	Coordination             bool   `yaml:"coordination,omitempty" json:"coordination,omitempty"`
-	ID                       string `yaml:"id"`
-	Owner                    string `yaml:"owner"`
-	TokenEnv                 string `yaml:"token_env,omitempty"`
-	Credential               string `yaml:"credential,omitempty" json:"-"`
+	Scopes                   sessionGrantSet `yaml:"scopes,omitempty" json:"scopes,omitempty"`
+	Runtimes                 sessionGrantSet `yaml:"runtimes,omitempty" json:"runtimes,omitempty"`
+	Kind                     string          `yaml:"kind,omitempty" json:"kind,omitempty"`
+	NativeBridge             bool            `yaml:"native_bridge,omitempty" json:"native_bridge,omitempty"`
+	ExpiresAt                string          `yaml:"expires_at,omitempty" json:"expires_at,omitempty"`
+	SavedConnections         bool            `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
+	CredentialSharing        bool            `yaml:"credential_sharing,omitempty" json:"credential_sharing,omitempty"`
+	CredentialEpoch          string          `yaml:"credential_epoch,omitempty" json:"-"`
+	CoordinationReservations bool            `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
+	CoordinationMessages     bool            `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
+	SourceNode               string          `yaml:"source_node_id,omitempty" json:"source_node_id,omitempty"`
+	SourceOwner              string          `yaml:"source_owner,omitempty" json:"source_owner,omitempty"`
+	Coordination             bool            `yaml:"coordination,omitempty" json:"coordination,omitempty"`
+	ID                       string          `yaml:"id"`
+	Owner                    string          `yaml:"owner"`
+	TokenEnv                 string          `yaml:"token_env,omitempty"`
+	Credential               string          `yaml:"credential,omitempty" json:"-"`
 }
 type serverDirectory struct {
 	Version int           `yaml:"version"`
@@ -186,6 +188,10 @@ func (s *Server) federationInbound(next authenticatedHandler) http.Handler {
 		}
 		if serverGrantKind(g) == nativeBridgeGrantKind && r.Context().Value(nativeBridgeRouteKey{}) != true {
 			writeError(w, 403, "Native bridge credentials require the scoped native bridge API")
+			return
+		}
+		if serverGrantKind(g) == sessionClientGrantKind && r.Context().Value(sessionClientRouteKey{}) != true {
+			writeError(w, 403, "Session client credentials require the scoped session API")
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), federationContextKey{}, g)), g.Owner)
