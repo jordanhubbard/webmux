@@ -32,7 +32,7 @@ export async function startVisualVnc() {
     }
     socket.on('data', chunk => {
       try {
-        pending = Buffer.concat([pending, chunk]);
+        pending = Buffer.concat([pending, typeof chunk === 'string' ? Buffer.from(chunk) : chunk]);
         while (pending.length) {
           let length: number;
           if (stage === 0) length = 12;
