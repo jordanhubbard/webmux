@@ -270,3 +270,8 @@ for the new voice request. Registry credentials are revoked and owned fixture
 services stop afterward. This qualifies original admission/readback and private
 process-restart recovery, not real phone proof, worker consumption or power-loss
 durability. The terminal and private API fixtures remain non-production.
+
+
+## Saved connection resource catalogs
+
+The separately scoped [common connection catalog](common-connection-access.md) adds explicitly granted connection.list reads for local, enrolled HTTP and one-hop peer runtimes. It uses cooperating-resource/v1 selections for saved connections and credential references, preserving the existing session-selection wire format. This read foundation is not deployed; common connection opening and consumer adoption remain open.

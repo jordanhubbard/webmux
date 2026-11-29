@@ -252,6 +252,11 @@ func sanitizePeerRuntimeErrors(values []map[string]string, selected commonPeerSe
 	return result
 }
 func (s *Server) registerCommonPeers(mux *http.ServeMux) {
+	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/connections", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) {
+		s.commonPeerConnections(w, r, owner, false)
+	}, "connection.list", true))
+	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/connections/{id}", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonPeerConnections(w, r, owner, true) }, "connection.list", true))
+
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/terminal", s.commonPeerInbound(s.commonPeerTerminal, "terminal.observe", true))
 	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/messages", s.commonPeerInbound(s.commonPeerMessage, "session.message", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/operations/{request}", s.commonPeerInbound(s.commonPeerReceipt, "session.read", true))
@@ -283,7 +288,7 @@ func decodeCommonPeerDescription(raw []byte, selected commonPeerSelection) (comm
 		if !selected.grant.Runtimes.has(runtime.RuntimeID) || !selected.peer.SessionRuntimes.has(runtime.RuntimeID) {
 			continue
 		}
-		runtime.Capabilities = commonPeerCapabilities(runtime.Capabilities, selected.grant)
+		runtime.Capabilities = commonConnectionCapabilities(commonPeerCapabilities(runtime.Capabilities, selected.grant), runtime.Capabilities, selected.grant)
 		projected.Runtimes = append(projected.Runtimes, runtime)
 		for _, cap := range runtime.Capabilities {
 			if !caps[cap] {

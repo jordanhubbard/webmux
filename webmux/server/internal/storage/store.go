@@ -18,9 +18,11 @@ import (
 // Store serializes read/modify/write operations within one server process.
 // Running multiple servers against the same home is not supported.
 type Store struct {
-	Home    string
-	mu      sync.Mutex
-	eventMu sync.Mutex
+	Home                 string
+	mu                   sync.Mutex
+	eventMu              sync.Mutex
+	configSnapshots      map[string]configSnapshotVersion
+	configSnapshotFailed bool
 }
 
 func Open(home, defaults string) (*Store, error) {
@@ -91,7 +93,11 @@ func InspectConfig[T any](s *Store, name string, inspect func(*T) error) error {
 func (s *Store) WriteConfig(name string, value any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return writeYAML(s.ConfigPath(name), value)
+	if err := writeYAML(s.ConfigPath(name), value); err != nil {
+		return err
+	}
+	s.advanceConfigSnapshotLocked(name)
+	return nil
 }
 
 // ReadSessions and WriteSessions use the legacy terminal session document.
@@ -172,7 +178,11 @@ func updateConfigSnapshot[T any](s *Store, name string, initial *T, change func(
 	if err := change(&value, func(name string, out any) error { return readYAML(s.ConfigPath(name), out) }); err != nil {
 		return err
 	}
-	return writeYAML(s.ConfigPath(name), value)
+	if err := writeYAML(s.ConfigPath(name), value); err != nil {
+		return err
+	}
+	s.advanceConfigSnapshotLocked(name)
+	return nil
 }
 
 func readYAML(name string, out any) error {

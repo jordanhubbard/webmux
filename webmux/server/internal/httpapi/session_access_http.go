@@ -204,7 +204,7 @@ func (s *Server) runtimeHTTPDescribe(r *http.Request, p sessionRuntimeProfile, t
 	}
 	principal := p.NativePrincipal
 	found.AuthenticatedPrincipal = &principal
-	found.Capabilities = commonCapabilities(found.Capabilities, g)
+	found.Capabilities = commonConnectionCapabilities(commonCapabilities(found.Capabilities, g), found.Capabilities, g)
 	return *found, nil
 }
 func commonHTTPRow(row *commonSession, runtime commonRuntime, g serverGrant) bool {

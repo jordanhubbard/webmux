@@ -1,0 +1,240 @@
+{
+  "base": {
+    "contract": "cooperating-resource/v1",
+    "authority_id": "authority",
+    "authority_epoch": "epoch",
+    "host_id": "host",
+    "runtime_id": "runtime",
+    "runtime_incarnation": "boot",
+    "owner": {
+      "authority_id": "authority",
+      "subject_id": "owner"
+    },
+    "resource_kind": "connection",
+    "resource_id": "saved-host",
+    "resource_incarnation": "config-generation",
+    "revision": "revision",
+    "expires_at_ms": 2000
+  },
+  "now_ms": 1000,
+  "cases": [
+    {
+      "name": "valid",
+      "selected": {},
+      "current": {},
+      "expected": null
+    },
+    {
+      "name": "renewed-deadline",
+      "selected": {},
+      "current": {
+        "expires_at_ms": 3000
+      },
+      "expected": null
+    },
+    {
+      "name": "expired-selected",
+      "selected": {
+        "expires_at_ms": 1000
+      },
+      "current": {},
+      "expected": "selection_expired"
+    },
+    {
+      "name": "expired-current",
+      "selected": {},
+      "current": {
+        "expires_at_ms": 1000
+      },
+      "expected": "selection_expired"
+    },
+    {
+      "name": "changed-authority_epoch",
+      "selected": {},
+      "current": {
+        "authority_epoch": "other"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-host_id",
+      "selected": {},
+      "current": {
+        "host_id": "other"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-runtime_id",
+      "selected": {},
+      "current": {
+        "runtime_id": "other"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-runtime_incarnation",
+      "selected": {},
+      "current": {
+        "runtime_incarnation": "other"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-resource_kind",
+      "selected": {},
+      "current": {
+        "resource_kind": "other"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-resource_id",
+      "selected": {},
+      "current": {
+        "resource_id": "other"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-resource_incarnation",
+      "selected": {},
+      "current": {
+        "resource_incarnation": "other"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-revision",
+      "selected": {},
+      "current": {
+        "revision": "other"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-authority",
+      "selected": {},
+      "current": {
+        "authority_id": "other",
+        "owner": {
+          "authority_id": "other",
+          "subject_id": "owner"
+        }
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed-owner",
+      "selected": {},
+      "current": {
+        "owner": {
+          "authority_id": "authority",
+          "subject_id": "other"
+        }
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "foreign-owner-authority",
+      "selected": {
+        "owner": {
+          "authority_id": "other",
+          "subject_id": "owner"
+        }
+      },
+      "current": {},
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "empty-id",
+      "selected": {
+        "resource_id": ""
+      },
+      "current": {},
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "trailing-lf",
+      "selected": {
+        "resource_id": "saved-host\n"
+      },
+      "current": {},
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "long-id",
+      "selected": {
+        "resource_id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "current": {},
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "wrong-contract",
+      "selected": {
+        "contract": "cooperating-sessions/v1"
+      },
+      "current": {},
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "unsafe-time",
+      "selected": {
+        "expires_at_ms": 9007199254740992
+      },
+      "current": {},
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "fractional-time",
+      "selected": {
+        "expires_at_ms": 2000.5
+      },
+      "current": {},
+      "expected": "invalid_selection"
+    }
+  ],
+  "wire_cases": [
+    {
+      "name": "valid",
+      "raw": "{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000}",
+      "valid": true
+    },
+    {
+      "name": "duplicate-id",
+      "raw": "{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"other\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000}",
+      "valid": false
+    },
+    {
+      "name": "escaped-duplicate-id",
+      "raw": "{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_\\u0069d\":\"other\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000}",
+      "valid": false
+    },
+    {
+      "name": "duplicate-owner",
+      "raw": "{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"other\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000}",
+      "valid": false
+    },
+    {
+      "name": "unknown-field",
+      "raw": "{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000,\"extra\":true}",
+      "valid": false
+    },
+    {
+      "name": "uppercase-key",
+      "raw": "{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"RESOURCE_ID\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000}",
+      "valid": false
+    },
+    {
+      "name": "exponent-time",
+      "raw": "{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2e3}",
+      "valid": false
+    },
+    {
+      "name": "trailing-payload",
+      "raw": "{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000}{}",
+      "valid": false
+    }
+  ]
+}

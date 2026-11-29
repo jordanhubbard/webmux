@@ -72,7 +72,7 @@ func (s *Server) commonTerminalRuntime(owner string, g serverGrant) (commonRunti
 	}
 	value := commonRuntime{AuthorityID: authority, HostID: policy.ID, RuntimeID: terminalRuntimeID,
 		RuntimeIncarnation: incarnation, Owner: protocol.Principal{AuthorityID: authority, SubjectID: "account:" + hex.EncodeToString(subject[:])},
-		Kind: "webmux.terminal", DisplayName: strings.TrimSuffix(name, ".local"), Capabilities: terminalCapabilities(g)}
+		Kind: "webmux.terminal", DisplayName: strings.TrimSuffix(name, ".local"), Capabilities: commonConnectionCapabilities(terminalCapabilities(g), []string{"connection.list"}, g)}
 	if !value.Owner.Valid() {
 		return commonRuntime{}, errors.New("runtime_identity_unavailable")
 	}
@@ -110,7 +110,7 @@ func (s *Server) commonTerminalSession(owner string, g serverGrant, value sessio
 		}
 	}
 	return commonSession{ID: value.Session.ID, Kind: "terminal", DisplayName: name, Selection: selected,
-		Capabilities: runtime.Capabilities, NativeStatus: value.Session.State, Reachability: "unknown"}, nil
+		Capabilities: terminalCapabilities(g), NativeStatus: value.Session.State, Reachability: "unknown"}, nil
 }
 func (s *Server) commonDescribe(w http.ResponseWriter, r *http.Request, owner string) {
 	if r.URL.RawQuery != "" {
@@ -292,6 +292,9 @@ func (s *Server) commonTerminalStream(w http.ResponseWriter, r *http.Request, ow
 	s.terminalSocket(w, r.WithContext(context.WithValue(r.Context(), nativeTerminalSelectionKey{}, bound)))
 }
 func (s *Server) registerSessionAccess(mux *http.ServeMux) {
+	mux.Handle("GET /session-access/v1/runtimes/{runtime}/connections", s.sessionAccessInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonConnections(w, r, owner, false) }, "connection.list", true))
+	mux.Handle("GET /session-access/v1/runtimes/{runtime}/connections/{id}", s.sessionAccessInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonConnections(w, r, owner, true) }, "connection.list", true))
+
 	mux.Handle("POST /session-access/v1/runtimes/{runtime}/sessions/{id}/messages", s.sessionAccessInbound(s.commonHTTPMessage, "session.message", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/operations/{request}", s.sessionAccessInbound(s.commonHTTPReceipt, "session.read", true))
 
