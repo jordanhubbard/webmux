@@ -1,0 +1,40 @@
+ok  	github.com/jordanhubbard/webmux/server/cmd/build	2.107s
+ok  	github.com/jordanhubbard/webmux/server/cmd/credential-hub-fixture	(cached)
+?   	github.com/jordanhubbard/webmux/server/cmd/qualification-owner	[no test files]
+ok  	github.com/jordanhubbard/webmux/server/cmd/webmux	1.014s
+ok  	github.com/jordanhubbard/webmux/server/cmd/webmux-client	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/agent	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/ai	(cached)
+?   	github.com/jordanhubbard/webmux/server/internal/assets	[no test files]
+ok  	github.com/jordanhubbard/webmux/server/internal/auth	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/authhandoff	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/browser	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/browseropen	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/buildinfo	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/config	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/coordination	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/coordinationclient	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/coordinationmcp	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/credentialhub	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/desktop	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/discovery	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/gitobserve	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/guacamole	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/httpapi	55.694s
+ok  	github.com/jordanhubbard/webmux/server/internal/macbridge	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/maccoord	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/macsetup	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/nativeobserve	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/nativeprovider	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/netguard	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/recovery	13.804s
+ok  	github.com/jordanhubbard/webmux/server/internal/replayfilter	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/screenstate	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/session	14.572s
+ok  	github.com/jordanhubbard/webmux/server/internal/storage	(cached)
+?   	github.com/jordanhubbard/webmux/server/internal/templates	[no test files]
+ok  	github.com/jordanhubbard/webmux/server/internal/terminal	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/terminalclipboard	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/terminalfiles	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/upload	(cached)
+ok  	github.com/jordanhubbard/webmux/server/internal/usbforward	(cached)

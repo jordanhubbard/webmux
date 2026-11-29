@@ -10,3 +10,6 @@ webmux/server/internal/thirdparty/ultraviolet/** -text
 
 # The diagnostic upstream patch is verified by its exact source bytes.
 docs/validation/vt-runtime-unwind-2026-11-18/go-guard.patch -text
+
+# Qualification logs are retained verbatim and hashed in their receipt.
+docs/validation/legacy-tmux-binding-2026-11-29/*.log -text -whitespace

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -109,6 +110,8 @@ type entry struct {
 // not hold it. A run pointer is a generation token: old output and exit events
 // can never mutate a reconnected or deleted session.
 type Broker struct {
+	externalProbe      func(context.Context, Session) (externalTmuxSnapshot, error)
+	externalWait       func(context.Context, Session, externalTmuxSnapshot, process) error
 	provisionMu        sync.Mutex
 	coordinationLaunch func([]Session, Session) (*terminal.CoordinationAccess, error)
 	localOwners        bool
@@ -445,13 +448,8 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 	if e.launchDone != nil {
 		return ErrRecoveryConflict
 	}
-	var externalArgv []string
 	if e.value.Rig != nil {
-		var ok bool
-		externalArgv, ok = externalTmuxAttachArgv(e.value.ExecArgv)
-		if !ok {
-			return invalid("This saved external viewer cannot be safely reattached automatically. Its provider was left running; attach it manually from a WebMux terminal.")
-		}
+		return b.startExternalTmuxLocked(e, password, "")
 	}
 	e.value.CoordinationActivity = nil
 	e.value.CoordinationChannel = ""
@@ -500,9 +498,6 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		e.value.LocalOwner = nil
 	}
 	request := e.value.launchRequest()
-	if externalArgv != nil {
-		request.ExecArgv = externalArgv
-	}
 	coordinationLaunch := b.coordinationLaunch
 	launch := b.launch
 	// Both coordination provisioning and native provider startup can perform
@@ -575,6 +570,11 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		e.value.UpdatedAt = now()
 		return err
 	}
+	b.installProcessLocked(e, p, request, initial, transcript)
+	return nil
+}
+
+func (b *Broker) installProcessLocked(e *entry, p process, request terminal.LaunchRequest, initial string, transcript *transcriptLog) {
 	if e.value.LocalOwnerManaged {
 		if source, ok := p.(interface {
 			LocalOwnerTarget() *terminal.LocalOwnerTarget
@@ -618,7 +618,6 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 	b.workers.Add(2)
 	go b.read(e.value.ID, r)
 	go b.writeInput(r)
-	return nil
 }
 
 // Fall back once per session: the persisted transport becomes SSH, so restore
@@ -654,7 +653,7 @@ func (b *Broker) fallbackLocked(e *entry, password, initial string) (bool, error
 	return true, err
 }
 
-func (b *Broker) Reconnect(owner, id, password string) (Session, error) {
+func (b *Broker) Reconnect(owner, id, password string, externalSelection ...string) (Session, error) {
 	b.agentMu.Lock()
 	defer b.agentMu.Unlock()
 	b.mu.Lock()
@@ -671,13 +670,15 @@ func (b *Broker) Reconnect(owner, id, password string) (Session, error) {
 		b.mu.Unlock()
 		return Session{}, ErrLocalStopRequired
 	}
-	// Saved Agent Deck and OpenRig viewers are not relaunched. A local tmux
-	// attach is the only external command WebMux runs again, and attach does
-	// not kill the session it joins. The previous viewer process is closed
-	// only after that check, so a rejected reconnect leaves the session alone.
-	if e.value.Rig != nil && !ExternalTmuxAttach(e.value.ExecArgv) {
+	if e.value.Rig != nil {
+		selection := ""
+		if len(externalSelection) == 1 {
+			selection = externalSelection[0]
+		}
+		err := b.startExternalTmuxLocked(e, password, selection)
+		value := e.value.clone()
 		b.mu.Unlock()
-		return Session{}, invalid("This viewer was attached through Agent Deck or OpenRig, which WebMux no longer launches. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped.")
+		return value, err
 	}
 	if e.value.Agent() {
 		if _, err := b.agents.Access(e.value.AgentID); err != nil {

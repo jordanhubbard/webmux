@@ -1,8 +1,11 @@
 package session
 
 import (
+	"context"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -54,15 +57,14 @@ func TestExternalTmuxAttachAcceptsOnlyReattach(t *testing.T) {
 
 func TestExternalTmuxQueuedInputDoesNotCrossReconnect(t *testing.T) {
 	b, _, launched := fixture(t)
+	fakeExternalRuntime(b)
 	saved := create(t, b, "owner")
 	<-launched
 	b.mu.Lock()
 	b.entries[saved.ID].value.ExecArgv = []string{"tmux", "attach-session", "-t", "kept"}
 	b.entries[saved.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "kept"}
 	b.mu.Unlock()
-	if _, err := b.Reconnect("owner", saved.ID, ""); err != nil {
-		t.Fatal(err)
-	}
+	reviewExternal(t, b, "owner", saved.ID)
 	first := <-launched
 	if err := b.Input("owner", saved.ID, "old-viewer-only"); err != nil {
 		t.Fatal(err)
@@ -142,11 +144,16 @@ func TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = next.Close() })
+	fakeExternalRuntime(next)
 	if err := next.Restore(); err != nil {
 		t.Fatal(err)
 	}
-	if len(launched) != 1 || !slices.Equal(launched[0].ExecArgv, []string{"/usr/bin/tmux", "-N", "attach-session", "-t", "=kept"}) {
-		t.Fatalf("restore launched %v", launched)
+	if len(launched) != 0 {
+		t.Fatalf("unverified old metadata launched %v", launched)
+	}
+	reviewExternal(t, next, "owner", kept.ID)
+	if len(launched) != 1 || !slices.Contains(launched[0].ExecArgv, "if-shell") {
+		t.Fatalf("missing native guard: %v", launched)
 	}
 	// A rejected compound reconnect must leave the already attached viewer live.
 	next.mu.Lock()
@@ -175,11 +182,30 @@ func TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped(t *testing.T) {
 	if _, err := next.Reconnect("owner", kept.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(launched) != 2 || !ExternalTmuxAttach(launched[1].ExecArgv) {
+	if len(launched) != 2 || !slices.Contains(launched[1].ExecArgv, "if-shell") {
 		t.Fatalf("tmux reconnect launched %v", launched)
 	}
 	view, err := next.Recovery("owner", deck.ID)
 	if err != nil || view.CanResumeManaged || view.LifecycleOwner == "agent-deck" || view.LifecycleOwner == "rig" {
 		t.Fatalf("recovery still offers a removed manager: %+v %v", view, err)
+	}
+}
+
+// Synthetic transport controls do not qualify native identity. Native tests
+// independently exercise the real snapshot, atomic guard and client PID proof.
+func fakeExternalRuntime(b *Broker) {
+	b.externalProbe = func(context.Context, Session) (externalTmuxSnapshot, error) {
+		return externalTmuxSnapshot{Identity: "1|1|$0|1", Socket: filepath.Join(os.TempDir(), "wmx-fake.sock"), Scope: "fixture"}, nil
+	}
+	b.externalWait = func(context.Context, Session, externalTmuxSnapshot, process) error { return nil }
+}
+func reviewExternal(t *testing.T, b *Broker, owner, id string) {
+	t.Helper()
+	preview, err := b.ExternalTmuxPreview(context.Background(), owner, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.Reconnect(owner, id, "", preview.Selection); err != nil {
+		t.Fatal(err)
 	}
 }

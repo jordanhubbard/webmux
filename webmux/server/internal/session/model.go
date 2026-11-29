@@ -52,6 +52,7 @@ func (s Session) CoordinationRemote() bool {
 }
 
 type Session struct {
+	ExternalTmux         *ExternalTmuxBinding       `json:"-" yaml:"external_tmux,omitempty"`
 	CoordinationChannel  string                     `json:"-" yaml:"-"`
 	CoordinationActivity *CoordinationObservation   `json:"-" yaml:"-"`
 	CoordinationRun      uint64                     `json:"-" yaml:"-"` // Live broker generation, never persisted as authority.
@@ -101,6 +102,10 @@ type Session struct {
 
 func (s Session) Agent() bool { return s.AgentID != "" && s.AgentRole != "" }
 func (s Session) clone() Session {
+	if s.ExternalTmux != nil {
+		v := *s.ExternalTmux
+		s.ExternalTmux = &v
+	}
 	if s.CoordinationActivity != nil {
 		copy := *s.CoordinationActivity
 		s.CoordinationActivity = &copy

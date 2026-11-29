@@ -5,18 +5,29 @@ built-in WebMux terminals only (`coordination.enabled_providers: []`,
 `default_launch_provider: webmux`). Saved configuration that still names
 `agent-deck` or `rig` is loaded and those providers are ignored.
 
-Existing tmux sessions were left running. Attach one from a WebMux terminal
-with `tmux attach`. WebMux does not stop them, and it does not start or stop
-the `agent-deck` or `rig` programs. A saved viewer whose command is a local
-`tmux attach-session` is reattached. Viewers that launched through Agent Deck
-or an SSH Rig wrapper stay disconnected; the tmux process is left untouched.
+Existing tmux sessions were left running. WebMux does not start or stop the
+`agent-deck` or `rig` programs. A saved local native `tmux attach-session` viewer
+can reconnect after the owner reviews its current destination. Older records
+have no verified binding: click Reconnect, review the server socket and session,
+and choose **Attach reviewed session**. Cancel leaves existing work alone.
+WebMux cannot establish that an unverified destination contains the original work.
 
-Automatic reattachment accepts one local tmux attach command with an explicit
-session target and, when recorded, its explicit server socket or name. It never
-starts a missing tmux server or falls back to a similarly named session. Command
-lists, configuration files, format expansion and options that detach or signal
-other clients require manual attachment. A refused reconnect preserves the
-existing viewer and provider. See the [native restore checks](validation/legacy-tmux-restore-2026-11-29/README.md).
+After approval, reconnect and controller restore require the same local account,
+controller host/boot scope, saved route, resolved native executable and tmux
+server/session incarnation. A changed destination returns to review. The native
+server checks its identity before attaching; WebMux also observes the new client's
+PID before replacing the old viewer. Failed candidates leave the old viewer and
+history available. Changes to inherited `TMUX` or PATH cannot redirect an approved
+viewer to a sibling server.
+
+This accepts one bounded local attach command and an exact session target. It
+never starts a missing server or falls back to another session. Command lists,
+configuration files, format expansion, script shims and options that detach or
+signal clients require manual attachment. Saved SSH Rig wrappers and Agent Deck
+launchers stay disconnected; attach their work manually from a WebMux terminal.
+These checks identify the selected local tmux destination, not a pane's remote
+execution host, provider lifecycle owner, coding conversation, worktree or policy.
+See the [native binding qualification](validation/legacy-tmux-binding-2026-11-29/README.md).
 
 `make install-agent-deck` and `INSTALL_AGENT_DECK` are gone. CI no longer
 installs `@openrig/cli` or compiles tmux 3.4 for Rig.
@@ -25,8 +36,6 @@ Historical qualification receipts under `docs/validation/` keep their original
 scope. They describe integrations that this release removed.
 
 
-Known identity gap: an exact socket/session name can be reused by a different
-tmux server. Current automatic legacy restore does not verify that incarnation;
-a [native refusal control](validation/legacy-tmux-incarnation-2026-11-29/README.md)
-reproduces attachment to the replacement. #464 retains the required repair and
-reviewed-rebind behavior. The syntax/reattach checks above do not close that gate.
+The [earlier reused-socket failure](validation/legacy-tmux-incarnation-2026-11-29/README.md)
+is retained as the pre-repair control. The new binding checks repair that local
+attachment gap; #464 and #816 retain separate integration and broader acceptance.

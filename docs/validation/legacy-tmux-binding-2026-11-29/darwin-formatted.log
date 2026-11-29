@@ -1,0 +1,28 @@
+=== RUN   TestExternalTmuxRefusesScriptBeforeNativeQuery
+--- PASS: TestExternalTmuxRefusesScriptBeforeNativeQuery (0.00s)
+=== RUN   TestExternalTmuxRelativeExecutableUsesRecordedDirectory
+--- PASS: TestExternalTmuxRelativeExecutableUsesRecordedDirectory (0.00s)
+=== RUN   TestExternalTmuxApprovalIsOwnerRouteScopeAndPublicationBound
+--- PASS: TestExternalTmuxApprovalIsOwnerRouteScopeAndPublicationBound (0.06s)
+=== RUN   TestExternalTmuxDeletionDuringProbeStartsNoLateViewer
+--- PASS: TestExternalTmuxDeletionDuringProbeStartsNoLateViewer (0.06s)
+=== RUN   TestGuardedExternalTmuxPreservesServerOptionsAndQuotesData
+--- PASS: TestGuardedExternalTmuxPreservesServerOptionsAndQuotesData (0.00s)
+=== RUN   TestExternalTmuxAttachAcceptsOnlyReattach
+--- PASS: TestExternalTmuxAttachAcceptsOnlyReattach (0.00s)
+=== RUN   TestExternalTmuxQueuedInputDoesNotCrossReconnect
+--- PASS: TestExternalTmuxQueuedInputDoesNotCrossReconnect (0.09s)
+=== RUN   TestOrdinarySilentTerminalReceivesInputWithoutOutput
+--- PASS: TestOrdinarySilentTerminalReceivesInputWithoutOutput (0.04s)
+=== RUN   TestExternalTmuxAttachRefusesCommandLists
+--- PASS: TestExternalTmuxAttachRefusesCommandLists (0.00s)
+=== RUN   TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped
+--- PASS: TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped (0.13s)
+=== RUN   TestNativeLegacyTmuxRestorePreservesExactServerAndProvider
+--- PASS: TestNativeLegacyTmuxRestorePreservesExactServerAndProvider (4.84s)
+PASS
+=== RUN   TestNativeExternalAttachmentHTTPRequiresOwnerReview
+--- PASS: TestNativeExternalAttachmentHTTPRequiresOwnerReview (1.77s)
+PASS
+9b9a7ec0aa67b3dd407247bd3c971d90313639dfa7ccf081aa333db324cee92b  /Users/jkh/.local/state/webmux-release/816-binding/http-darwin-formatted.test
+76f547fe72e32180d4034c4ebfa3a3be34c1dddc5b0a35c608b826d16cd5b1e4  /Users/jkh/.local/state/webmux-release/816-binding/session-darwin-formatted.test
