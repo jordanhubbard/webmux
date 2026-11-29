@@ -344,3 +344,19 @@ already reflected in that main. Selected controls have newer main implementation
 two missing historical APT receipts are restored unchanged. These findings do
 not complete ancestry/native acceptance or local/fleet custody. The separate
 native-bridge owner branch and open #682/#827 work remain preserved.
+
+
+## Current combined merge candidate
+
+The current integration retains all heads from #827/#830/#831/#833/#835/#836.
+#833 is already an ancestor of #835. These are combined for original native and
+public Make qualification before main admission; their original failed runs and
+source-specific receipts remain retained. Draft #682 stays excluded pending its
+recorded authority prerequisites. No release or full-roadmap acceptance follows.
+The source inventory now includes all75 original issues plus #821/#826/#828/
+#832/#834 (80 criterion-body hashes).
+
+| New issue | Current evidence and remaining criterion |
+| --- | --- |
+| [#832](https://github.com/jordanhubbard/webmux/issues/832) | Matching WinSW fix and stopped-wrapper migration are implemented; require native system/custom-account, rollback, transcript/child exit, upgrade and cleanup acceptance before closure. |
+| [#834](https://github.com/jordanhubbard/webmux/issues/834) | Failure-only reply phase diagnostics preserve the original three-second barrier; native cause and repair remain open. A passing diagnostic run alone does not close it. |

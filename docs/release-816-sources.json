@@ -1136,16 +1136,15 @@
       "title": "Diagnose Windows upload cleanup test deadline failure",
       "body_sha256": "57c4fa6bb6ad7d41e516a49f58cb659e54f1f5cfea586b02b63dcc5a30af808c",
       "scope": "Windows runtime / packaging",
-      "state": "Unverified",
+      "state": "Closed through #829 after all18 source-head checks, including native Windows ARM64",
       "implementation_start": [
         "webmux/server/internal",
         "scripts"
       ],
       "evidence_start": [
-        "docs/roadmap.md",
-        "docs/packaging.md"
+        "docs/validation/upload-context-2026-11-29/README.md"
       ],
-      "remaining": "Match each retained failure to its affected native environment and final source; passing unrelated cohorts does not prove repair.",
+      "remaining": "Original one-second acquisition deadline and expired-request precedence retained; wider release/runtime gates remain separate.",
       "full_original_acceptance_required": true
     },
     {
@@ -1344,7 +1343,7 @@
       "title": "Restrict legacy tmux viewer restoration to one validated attach command",
       "body_sha256": "cdde2e392ec1e9ec4ae7b5b3f3b68f6205ee76b22d6c5c235a5f791884277309",
       "scope": "New restore defect",
-      "state": "PR #822; native Linux checkpoint only",
+      "state": "Closed through #822; broader native recovery remains open",
       "implementation_start": [
         "webmux/server/internal/session"
       ],
@@ -1352,7 +1351,7 @@
         "docs/openrig.md",
         "docs/session-recovery.md"
       ],
-      "remaining": "Fix and Linux native controls are published in PR #822; merge and native macOS/current-source qualification are pending.",
+      "remaining": "Syntax restoration fix integrated; incarnation binding, authenticated recovery, installed-service upgrade and reboot acceptance remain with their active follow-ups.",
       "full_original_acceptance_required": true
     },
     {
@@ -1361,14 +1360,14 @@
       "title": "Diagnose native legacy-tmux attributed-input timeout on Ubuntu CI",
       "body_sha256": "60499db03f40ec0f50f9e3ca5c6a3bbf768bfbf7fe6945c46f010f24a45bfdea",
       "scope": "Native recovery / attributed input",
-      "state": "Repair in PR #825; current-head native CI pending",
+      "state": "Closed through #825 after current-head checks including native Windows ARM64",
       "implementation_start": [
         "webmux/server/internal/session/broker.go"
       ],
       "evidence_start": [
         "docs/validation/legacy-tmux-restore-2026-11-29/input-readiness.json"
       ],
-      "remaining": "Pass repaired original native workload/deadline on affected hosted Linux and supported native platforms; original failures remain retained.",
+      "remaining": "Original attributed-input control passes on native tmux3.2a/Linux and3.8/macOS without deadline changes; broader recovery remains open.",
       "full_original_acceptance_required": true
     },
     {
@@ -1386,6 +1385,39 @@
         "docs/validation/linux-browser-keyring-2026-11-29/README.md"
       ],
       "remaining": "Admit current-head checks and merge fixture repair. Keep owner-profile authentication, original #282 history, physical input and other-platform/native-provider acceptance separate.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 832,
+      "url": "https://github.com/jordanhubbard/webmux/issues/832",
+      "title": "Diagnose WinSW custom-account stop failure in native MSI qualification",
+      "body_sha256": "2f78a951a3208c136055030468a530fd1d660190ec920e4e8c387531b609c64d",
+      "scope": "Native Windows service wrapper",
+      "state": "Combined candidate qualification pending",
+      "implementation_start": [
+        "webmux/service/windows-service.ps1",
+        "scripts/smoke-native-service.ps1"
+      ],
+      "evidence_start": [
+        "docs/validation/winsw-stop-2026-11-29/README.md"
+      ],
+      "remaining": "Qualify matching upstream fix and stopped installed-wrapper migration with real system/custom-account service, rollback, transcript drain, child exit, restart, upgrade and cleanup controls; all original assertions/deadlines remain.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 834,
+      "url": "https://github.com/jordanhubbard/webmux/issues/834",
+      "title": "Diagnose native Windows reservation-recovery reply barrier failure",
+      "body_sha256": "1db7083b7462c4183a781b7f945256719a8ef0eea86069292abe8311b7ed0e32",
+      "scope": "Native Windows reservation recovery",
+      "state": "Cause open; failure-phase evidence added",
+      "implementation_start": [
+        "webmux/server/internal/httpapi/coordination_reservations_test.go"
+      ],
+      "evidence_start": [
+        "docs/validation/reservation-reply-2026-11-29/README.md"
+      ],
+      "remaining": "Diagnostic evidence only; reproduce/attribute original native reply-barrier failure and repair causally without changing its three-second barrier, revocation or uncertainty controls.",
       "full_original_acceptance_required": true
     }
   ]
