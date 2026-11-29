@@ -64,3 +64,12 @@ Jammy tmux3.2a package and passed the original native control by queuing only
 external tmux input until first native output. Queue-cancellation and ordinary
 silent-terminal controls also pass. This separate input fix retains the reused
 server-incarnation refusal failure; see the [input receipt](../legacy-tmux-restore-2026-11-29/input-readiness.json).
+
+## Repair checkpoint
+
+The original failure and patch above remain historical evidence. The
+[owner-reviewed binding repair](../legacy-tmux-binding-2026-11-29/README.md)
+adds a server-side incarnation guard, durable approval and a candidate publication
+transaction. Its native replacement test now refuses attachment before the wrong
+client is attached; disabling that guard fails the same test. This does not close
+broader native-provider or release acceptance.

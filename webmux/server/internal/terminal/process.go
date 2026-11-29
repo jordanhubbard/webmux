@@ -59,6 +59,14 @@ type Process struct {
 	closeErr     error
 }
 
+// PID identifies only this directly launched native child, never its provider.
+func (p *Process) PID() int {
+	if source, ok := p.native.(interface{ PID() int }); ok {
+		return source.PID()
+	}
+	return 0
+}
+
 func (p *Process) SSHControlPath() string { return p.controlPath }
 
 func (p *Process) RecoveryRPC(ctx context.Context, request recovery.RPCRequest) recovery.RPCResponse {

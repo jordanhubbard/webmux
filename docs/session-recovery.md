@@ -14,17 +14,22 @@ acceptance is retained through the active follow-ups in the current
 below retain their original scope and must not be read as completing the remaining
 native managed-reboot or remote acceptance work.
 
-WebMux no longer resumes work through Agent Deck or OpenRig. A saved local
-`tmux attach-session` viewer is reattached. Other saved Agent Deck and OpenRig
-viewers stay disconnected, and the external tmux session is left running.
-Sections below that describe Resume through Agent Deck or Rig are historical.
-Legacy local tmux reattachment requires an explicit server/session destination
-and refuses command lists, format expansion, and options that detach or signal
-other clients. Missing
-servers and session-name prefixes do not select a replacement provider. The
-[native restore checkpoint](validation/legacy-tmux-restore-2026-11-29/README.md)
-qualifies this bounded Unix migration path; broader native CLI/platform recovery
-remains open.
+WebMux no longer resumes work through Agent Deck or OpenRig. A saved local native
+`tmux attach-session` viewer requires owner review before its first verified
+attachment. Later reconnect and controller restore require the approved local
+server/session incarnation, account, host/boot scope and saved route. Changed or
+unverified destinations stay disconnected until reviewed; a refused replacement
+preserves the old viewer and history. The
+[native binding qualification](validation/legacy-tmux-binding-2026-11-29/README.md)
+covers private Linux and macOS tmux servers, native owner-authorized HTTP and a
+Chrome controller-restart test. It does not establish native coding-conversation,
+worktree, remote execution-host or lifecycle-owner recovery.
+
+Other saved Agent Deck and OpenRig viewers stay disconnected, and the external
+tmux session is left running. Sections below that describe Resume through Agent
+Deck or Rig are historical. Missing servers, session-name prefixes, script shims
+and unsafe options never select a replacement provider automatically. Broader
+native CLI/platform recovery remains open.
 
 ## SSH helper discovery (#703)
 

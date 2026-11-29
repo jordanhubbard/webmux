@@ -179,7 +179,10 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 
 func externalSessionMessage(s Session) string {
 	if ExternalTmuxAttach(s.ExecArgv) {
-		return "This viewer reattaches with tmux and does not stop the external session."
+		if s.ExternalTmux == nil {
+			return "Review the current tmux destination before attaching this saved external window. Its original server cannot be verified from a socket/session name. Nothing was stopped."
+		}
+		return "This viewer uses an owner-reviewed tmux destination. Reconnect refuses a changed server/session and does not stop the external provider."
 	}
 	return "Agent Deck and OpenRig are no longer launched by WebMux. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped."
 }

@@ -19,7 +19,7 @@ func (s *Server) sessionError(w http.ResponseWriter, err error, message string) 
 		writeError(w, access.Status, access.Message)
 	case errors.Is(err, session.ErrNotFound):
 		writeError(w, 404, "Session not found")
-	case errors.Is(err, session.ErrRecoveryConflict), errors.Is(err, session.ErrLocalStopRequired):
+	case errors.Is(err, session.ErrRecoveryConflict), errors.Is(err, session.ErrLocalStopRequired), errors.Is(err, session.ErrExternalTmuxReview):
 		writeError(w, 409, err.Error())
 	case errors.As(err, &validation):
 		writeError(w, 400, validation.Error())
@@ -177,7 +177,8 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 		return
 	}
 	var input struct {
-		Password string `json:"password"`
+		Password          string `json:"password"`
+		ExternalSelection string `json:"externalSelection"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
@@ -186,13 +187,32 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 		writeError(w, http.StatusConflict, "This viewer was attached through Agent Deck or OpenRig, which WebMux no longer launches. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped.")
 		return
 	}
-	s.handoffs.End(owner, value.ID)
-	value, err = s.sessions.Reconnect(owner, value.ID, input.Password)
+	if len(input.ExternalSelection) > 64 || (input.ExternalSelection != "" && value.Rig == nil) {
+		writeError(w, http.StatusBadRequest, "Unexpected external attachment selection")
+		return
+	}
+	if value.Rig == nil {
+		s.handoffs.End(owner, value.ID)
+	}
+	value, err = s.sessions.Reconnect(owner, value.ID, input.Password, input.ExternalSelection)
 	if err != nil {
 		s.sessionError(w, err, "Failed to reconnect session")
 		return
 	}
+	if value.Rig != nil {
+		s.handoffs.End(owner, value.ID)
+	}
 	writeJSON(w, 200, value)
+}
+
+func (s *Server) externalAttachmentPreview(w http.ResponseWriter, r *http.Request, owner string) {
+	w.Header().Set("Cache-Control", "no-store")
+	value, err := s.sessions.ExternalTmuxPreview(r.Context(), owner, r.PathValue("id"))
+	if err != nil {
+		s.sessionError(w, err, "Could not inspect the external attachment")
+		return
+	}
+	writeJSON(w, http.StatusOK, value)
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request, owner string) {

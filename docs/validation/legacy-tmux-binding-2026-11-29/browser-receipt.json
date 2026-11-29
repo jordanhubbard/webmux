@@ -1,0 +1,14 @@
+{
+  "serverPID": "561228",
+  "providerPID": "561229",
+  "stages": [
+    "initial",
+    "restored"
+  ],
+  "passed": true,
+  "controllers": [
+    561232,
+    561615
+  ],
+  "sourceBinarySHA256": "8482d5a185ffa05e8d35c06bf995da010c368808199534e7297d4cc68a320962"
+}

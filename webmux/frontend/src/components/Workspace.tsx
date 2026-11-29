@@ -4,9 +4,10 @@ import { AddSessionCell } from './AddSessionCell';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Tile } from './Tile';
 import { LocalTerminalCloseDialog } from './LocalTerminalCloseDialog';
+import { ExternalAttachmentDialog } from './ExternalAttachmentDialog';
 import { ConnectionDialog } from './ConnectionDialog';
 import { WorkspaceMinimap } from './WorkspaceMinimap';
-import { api } from '../utils/api';
+import { api, type ExternalTmuxPreview } from '../utils/api';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { useWorkspacePane } from '../contexts/WorkspacePaneContext';
 import { sessionIdentity } from '../utils/sessionIdentity';
@@ -170,6 +171,7 @@ export function Workspace({
   const [loading, setLoading] = useState(true);
   const [dialogPos, setDialogPos] = useState<{ row: number; col: number } | null>(null);
   const [localClose, setLocalClose] = useState<Session | null>(null);
+  const [externalReview, setExternalReview] = useState<{ session: Session; preview: ExternalTmuxPreview } | null>(null);
   const [themeOverrides, setThemeOverrides] = useState<Map<string, string>>(() => loadSessionThemeOverrides());
   const [autoScrollOverrides, setAutoScrollOverrides] = useState<Map<string, boolean>>(new Map());
   const [lockOverrides, setLockOverrides] = useState<Map<string, boolean>>(new Map());
@@ -294,10 +296,19 @@ export function Workspace({
   }, [sessions]);
 
   const handleReconnect = useCallback((id: string) => {
+    const value = sessions.find(session => session.id === id);
+    if (value?.rig) {
+      api.getExternalAttachment(id).then(async preview => {
+        if (preview.status !== 'approved') { setExternalReview({ session: value, preview }); return; }
+        const updated = await api.reconnectSession(id);
+        setSessions(prev => prev.map(session => session.id === id ? updated : session));
+      }).catch(err => setOperationError(`Could not reconnect: ${String(err)}`));
+      return;
+    }
     api.reconnectSession(id).then(updated => {
       setSessions(prev => prev.map(s => s.id === id ? updated : s));
     }).catch(err => setOperationError(`Could not reconnect: ${String(err)}`));
-  }, []);
+  }, [sessions]);
 
   const handleRename = useCallback((id: string, title: string) => {
     setSessions(prev => prev.map(s => s.id === id ? { ...s, title } : s));
@@ -821,6 +832,8 @@ export function Workspace({
 
         {localClose && <LocalTerminalCloseDialog key={localClose.id} session={localClose} onClose={() => setLocalClose(null)}
           onChanged={() => loadSessions()} />}
+        {externalReview && <ExternalAttachmentDialog key={externalReview.session.id} {...externalReview}
+          onClose={() => setExternalReview(null)} onReconnected={value => setSessions(prev => prev.map(s => s.id === value.id ? value : s))} />}
         {dialogPos && (
           <ConnectionDialog
             localFirst

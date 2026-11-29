@@ -24,6 +24,14 @@ import { signalAuthExpired } from './authSession';
 
 const API_BASE = '/api';
 
+export interface ExternalTmuxPreview {
+  selection: string;
+  server: string;
+  session: string;
+  target: string;
+  status: 'unverified' | 'approved' | 'changed';
+}
+
 class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly body: unknown) { super(message); }
 }
@@ -230,10 +238,11 @@ export const api = {
     request<Session>('/sessions', { method: 'POST', body: JSON.stringify(req) }),
   deleteSession: (id: string) =>
     request<void>(`/sessions/${id}`, { method: 'DELETE' }),
-  reconnectSession: (id: string, password?: string) =>
+  getExternalAttachment: (id: string) => request<ExternalTmuxPreview>(`/session-external-attachments/${id}`),
+  reconnectSession: (id: string, password?: string, externalSelection?: string) =>
     request<Session>(`/sessions/${id}/reconnect`, {
       method: 'POST',
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, externalSelection }),
     }),
   moveSession: (id: string, row: number, col: number) =>
     request<Session>(`/sessions/${id}`, {
