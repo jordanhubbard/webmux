@@ -23,3 +23,10 @@ installs `@openrig/cli` or compiles tmux 3.4 for Rig.
 
 Historical qualification receipts under `docs/validation/` keep their original
 scope. They describe integrations that this release removed.
+
+
+Known identity gap: an exact socket/session name can be reused by a different
+tmux server. Current automatic legacy restore does not verify that incarnation;
+a [native refusal control](validation/legacy-tmux-incarnation-2026-11-29/README.md)
+reproduces attachment to the replacement. #464 retains the required repair and
+reviewed-rebind behavior. The syntax/reattach checks above do not close that gate.
