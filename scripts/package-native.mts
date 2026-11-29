@@ -71,6 +71,14 @@ try {
     const lock = JSON.parse(fs.readFileSync(path.join(source, 'package-lock.json'), 'utf8')) as {
       packages: Record<string, { version?: string; resolved?: string; integrity?: string; dev?: boolean; link?: boolean }>;
     };
+    const apacheBrowser = path.join(source, 'vendor/guacamole-common-js');
+    const provenance = JSON.parse(fs.readFileSync(path.join(apacheBrowser, 'provenance.json'), 'utf8')) as { packageSHA256?: string };
+    const packageSHA256 = createHash('sha256').update(fs.readFileSync(path.join(apacheBrowser, 'package.tgz'))).digest('hex');
+    if (packageSHA256 !== provenance.packageSHA256) throw new Error('Apache browser package provenance mismatch');
+    inventory.apacheGuacamoleBrowser = provenance;
+    fs.mkdirSync(path.join(stage, 'licenses/guacamole-common-js'), { recursive: true });
+    copyTree(path.join(apacheBrowser, 'LICENSE'), path.join(stage, 'licenses/guacamole-common-js/LICENSE'));
+    copyTree(path.join(apacheBrowser, 'NOTICE'), path.join(stage, 'licenses/guacamole-common-js/NOTICE'));
     inventory.binarySHA256 = createHash('sha256').update(fs.readFileSync(executable)).digest('hex');
     inventory.goBuild = execFileSync('go', ['version', '-m', executable], { cwd: path.join(source, 'server'), encoding: 'utf8' }).trim();
     inventory.browserDependencies = Object.entries(lock.packages).filter(([location, entry]) => location.includes('node_modules/') && !entry.dev && !entry.link)
@@ -102,7 +110,7 @@ WEBMUX_ROOT or --root optionally supplies external web/ and config.defaults/
 directories. Missing directories use embedded assets.
 Never run multiple servers against the same writable home.
 Reinstall or reconfigure services that still point to an older Node installation.
-${goos === 'darwin' ? 'macOS: keep WebMux.app at a stable location such as ~/Applications. Run its\nContents/MacOS/webmux executable for the app identity used by privacy settings.\nOpen More > Mac permissions in the browser after starting the server.\nThe flat bin/webmux executable is retained for CLI compatibility.\n' : ''}
+${goos === 'darwin' ? 'macOS: keep WebMux.app at a stable location such as ~/Applications.\nlaunchd must run Contents/MacOS/webmux. The flat bin/webmux executable is for\nCLI use; Terminal and SSH do not keep the app privacy grants.\nDevelopment signatures are ad-hoc. make check-macos-signature rejects those\nand does not re-sign. Open More > Mac permissions after starting the server.\n' : ''}
 ${goos === 'windows' ? 'Service installation: from an elevated terminal, run bin\\webmux-service.cmd install\nwith -WebMuxHome pointing to isolated state. The existing account prompt and\noptional -LocalSystem switch apply; no Node.js runtime is needed.\n' : ''}
 OpenSSH is required for SSH; mosh, sshpass and tmux depend on selected features.
 RDP requires an operator-managed guacd. These external tools are not bundled.
