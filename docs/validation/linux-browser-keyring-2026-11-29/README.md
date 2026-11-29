@@ -98,3 +98,14 @@ missing-tools refusal and actual SDK cache resolution. Original assertions and
 deadlines are unchanged. The original hosted Windows reservation-recovery
 barrier failure is separately tracked by #834, with no Go source change or
 cause inferred from this Linux cache correction.
+
+The corrected-driver hosted Mosh run at e57d48fd then passes15 real cases, but
+its original12-minute job limit interrupts completion of all20. Its server
+startup takes about33seconds per file. Isolating XDG also moved Go's implicit
+compiled-package cache into each disposable vault; a second unchanged real
+SDK control fails against that helper and passes after preserving the original
+Go cache. Explicit cache choices, including `off`, retain their meaning. No
+job, step, case or SDK deadline is extended. Seven controls now pass without
+skips; the full original20-case native run still requires completion on the
+combined corrected candidate. The passing explicit-cache Make receipts above
+retain their configuration/source boundaries.

@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 // the production browser allocator and its key-storage/protection flags stay as-is.
 export function privateKeyringEnvironment(env: NodeJS.ProcessEnv, directory: string): NodeJS.ProcessEnv {
   const result = { ...env };
+  const originalCacheHome = env.XDG_CACHE_HOME || path.join(env.HOME || os.homedir(), '.cache');
   for (const name of Object.keys(result)) {
     if (name.startsWith('DBUS_') || name.startsWith('GNOME_KEYRING_')
       || ['SESSION_MANAGER', 'DESKTOP_STARTUP_ID', 'KDE_FULL_SESSION', 'KDE_SESSION_VERSION'].includes(name)) delete result[name];
@@ -20,7 +21,10 @@ export function privateKeyringEnvironment(env: NodeJS.ProcessEnv, directory: str
     // Keep the already installed engines when isolating OS credential state.
     // Explicit paths (including hermetic "0") retain their original meaning.
     PLAYWRIGHT_BROWSERS_PATH: env.PLAYWRIGHT_BROWSERS_PATH
-      || path.join(env.XDG_CACHE_HOME || path.join(env.HOME || os.homedir(), '.cache'), 'ms-playwright'),
+      || path.join(originalCacheHome, 'ms-playwright'),
+    // Each application file builds its server fixture. Moving Go's implicit
+    // cache would discard those compiled packages after every private vault.
+    GOCACHE: env.GOCACHE || path.join(originalCacheHome, 'go-build'),
     XDG_DATA_HOME: path.join(directory, 'data'),
     XDG_CONFIG_HOME: path.join(directory, 'config'),
     XDG_CACHE_HOME: path.join(directory, 'cache'),
