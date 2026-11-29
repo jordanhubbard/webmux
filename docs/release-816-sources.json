@@ -1354,6 +1354,22 @@
       ],
       "remaining": "Fix and Linux native controls are published in PR #822; merge and native macOS/current-source qualification are pending.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 826,
+      "url": "https://github.com/jordanhubbard/webmux/issues/826",
+      "title": "Diagnose native legacy-tmux attributed-input timeout on Ubuntu CI",
+      "body_sha256": "60499db03f40ec0f50f9e3ca5c6a3bbf768bfbf7fe6945c46f010f24a45bfdea",
+      "scope": "Native recovery / attributed input",
+      "state": "Repair in PR #825; current-head native CI pending",
+      "implementation_start": [
+        "webmux/server/internal/session/broker.go"
+      ],
+      "evidence_start": [
+        "docs/validation/legacy-tmux-restore-2026-11-29/input-readiness.json"
+      ],
+      "remaining": "Pass repaired original native workload/deadline on affected hosted Linux and supported native platforms; original failures remain retained.",
+      "full_original_acceptance_required": true
     }
   ]
 }

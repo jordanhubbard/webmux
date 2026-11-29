@@ -31,3 +31,31 @@ This qualifies the recorded local Unix reattachment boundary. It does not
 complete installed-service/reboot, authenticated coding, macOS runtime or full
 release acceptance. Closed Rig-specific work must retain any independent native
 WebMux recovery requirements under their active trackers.
+
+
+## Early input after reconnect (#826)
+
+Ubuntu CI exposed a separate input-loss race after the initial reattach guard.
+Failure diagnostics show the immediate after-reconnect marker echoed by the new
+outer PTY before tmux initialization, absent from the provider pane. The same
+original test/deadline fails with a privately extracted Ubuntu Jammy tmux3.2a
+package verified through signed Ubuntu indices and package hashes. It passes
+with the input-readiness repair; the host tmux3.6 controls also pass.
+
+Only a validated legacy tmux attachment queues input until that run's first
+native output. This prevents early user keystrokes from being discarded while
+tmux sets up its PTY. Queues retain existing size limits and are cancelled on
+viewer stop/replacement; keystrokes are not replayed into another viewer.
+Ordinary terminals can receive input before producing output. No sleep, retry,
+longer deadline or weaker reply assertion is used. Six targeted race controls,
+full server-module race tests and vet pass; Windows AMD64 and Darwin ARM64 session
+tests compile. The same hashed source also passes all six controls without
+skips on native macOS ARM64 with tmux3.8, using the verified cross-compiled
+test executable; strict native signature verification passes. This is targeted
+runtime evidence, not a full macOS application suite. Current-head hosted
+qualification remains separate. See
+[input-readiness.json](input-readiness.json).
+
+The original-provider incarnation gap remains open in #464 and its
+[negative control](../legacy-tmux-incarnation-2026-11-29/README.md). This input
+repair does not turn an unverified saved socket/name into original identity.

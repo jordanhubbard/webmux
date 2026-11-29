@@ -100,6 +100,20 @@ func TestNativeLegacyTmuxRestorePreservesExactServerAndProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = broker.Close() })
+	phase := "restore"
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		value, lookupErr := broker.Get("owner", saved.ID)
+		text, scrollErr := broker.Scrollback("owner", saved.ID)
+		if len(text) > 8192 {
+			text = text[len(text)-8192:]
+		}
+		clients, clientErr := run(first, "list-clients", "-F", "#{client_pid}|#{session_name}")
+		paneText, paneErr := run(first, "capture-pane", "-p", "-t", "kept:0.0")
+		t.Logf("legacy restore phase=%s state=%s lookup=%v scroll=%v clients=%q client_error=%v pane=%q pane_error=%v viewer_tail=%q", phase, value.State, lookupErr, scrollErr, clients, clientErr, paneText, paneErr, text)
+	})
 	if err := broker.Restore(); err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +122,7 @@ func TestNativeLegacyTmuxRestorePreservesExactServerAndProvider(t *testing.T) {
 		return strings.Contains(text, "session-ready:")
 	})
 	for _, marker := range []string{"before-reconnect", "after-reconnect"} {
+		phase = marker
 		if marker == "after-reconnect" {
 			if _, err := broker.Reconnect("owner", saved.ID, ""); err != nil {
 				t.Fatal(err)
