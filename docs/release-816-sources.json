@@ -1,0 +1,1359 @@
+{
+  "schema": "webmux.release.acceptance-inventory.v1",
+  "tracker": "https://github.com/jordanhubbard/webmux/issues/816",
+  "baseline_main": "77ee72b7e7f34029396598256292b96fb70d442f",
+  "source_plan_sha256": "42e6455e3058fd50909d2ec32200ad9df6e51159b066e9077606da92e55e1447",
+  "completion_rule": "Original GitHub issues and active roadmap remain authoritative. This derived inventory is not an editable task authority or a qualification receipt. All rows remain incomplete until their original acceptance is evidenced.",
+  "issues": [
+    {
+      "number": 664,
+      "url": "https://github.com/jordanhubbard/webmux/issues/664",
+      "title": "Converge WebMux project coordination with MAC and Literate AI authority",
+      "body_sha256": "acc680c156f82e5d4a132644ea9593220530cc18e05ae638be4cb7b003da86a2",
+      "scope": "MAC authority",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/maccoord",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/coordinationmcp"
+      ],
+      "evidence_start": [
+        "docs/mac-project-coordination.md",
+        "docs/mac-project-bindings.md"
+      ],
+      "remaining": "Canonical WebMux repository enrollment, authenticated caller identity, positive session/attempt joins and ordered authority stages remain unverified.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 673,
+      "url": "https://github.com/jordanhubbard/webmux/issues/673",
+      "title": "Version MAC project/session bindings and operation capabilities",
+      "body_sha256": "98dd38b5d30cc691d4581066229d89d0d3c1f75b3d1333bd8a22635c4c3dbfdb",
+      "scope": "MAC authority",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/maccoord",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/coordinationmcp"
+      ],
+      "evidence_start": [
+        "docs/mac-project-coordination.md",
+        "docs/mac-project-bindings.md"
+      ],
+      "remaining": "Canonical WebMux repository enrollment, authenticated caller identity, positive session/attempt joins and ordered authority stages remain unverified.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 674,
+      "url": "https://github.com/jordanhubbard/webmux/issues/674",
+      "title": "Expose scoped MAC project observations to humans and agents",
+      "body_sha256": "5d0eb7d61606417c3757c55f6fbcfd859e29a2a616f84367f9741f65642f75e9",
+      "scope": "MAC authority",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/maccoord",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/coordinationmcp"
+      ],
+      "evidence_start": [
+        "docs/mac-project-coordination.md",
+        "docs/mac-project-bindings.md"
+      ],
+      "remaining": "Canonical WebMux repository enrollment, authenticated caller identity, positive session/attempt joins and ordered authority stages remain unverified.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 675,
+      "url": "https://github.com/jordanhubbard/webmux/issues/675",
+      "title": "Join ordinary and managed WebMux sessions to MAC execution authority",
+      "body_sha256": "30650cf0303b63767cda97c3ba9f47e4a43a587b2532a501fbca9b522eb08e94",
+      "scope": "MAC authority",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/maccoord",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/coordinationmcp"
+      ],
+      "evidence_start": [
+        "docs/mac-project-coordination.md",
+        "docs/mac-project-bindings.md"
+      ],
+      "remaining": "Canonical WebMux repository enrollment, authenticated caller identity, positive session/attempt joins and ordered authority stages remain unverified.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 676,
+      "url": "https://github.com/jordanhubbard/webmux/issues/676",
+      "title": "Enforce project write scopes and roadmap order at shared admission",
+      "body_sha256": "a3c5b95571e7210ec3ae2eedc024d337969dc03bff5a18b494babc9142c6c0c1",
+      "scope": "MAC authority",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/maccoord",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/coordinationmcp"
+      ],
+      "evidence_start": [
+        "docs/mac-project-coordination.md",
+        "docs/mac-project-bindings.md"
+      ],
+      "remaining": "Canonical WebMux repository enrollment, authenticated caller identity, positive session/attempt joins and ordered authority stages remain unverified.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 677,
+      "url": "https://github.com/jordanhubbard/webmux/issues/677",
+      "title": "Bind MAC attempts to project-native review and publication gates",
+      "body_sha256": "5f2ede156b66613ae8c00e52bc5eb08cd0fbddc76dfb7caeaab4f7024e739012",
+      "scope": "MAC authority",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/maccoord",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/coordinationmcp"
+      ],
+      "evidence_start": [
+        "docs/mac-project-coordination.md",
+        "docs/mac-project-bindings.md"
+      ],
+      "remaining": "Canonical WebMux repository enrollment, authenticated caller identity, positive session/attempt joins and ordered authority stages remain unverified.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 678,
+      "url": "https://github.com/jordanhubbard/webmux/issues/678",
+      "title": "Qualify shared MAC and WebMux workflow across three real hosts",
+      "body_sha256": "e6f4572c43c0462f2019f5f6957fce1b1917aa35ce0d5607ad69e2f32b7ababf",
+      "scope": "MAC authority",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/maccoord",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/coordinationmcp"
+      ],
+      "evidence_start": [
+        "docs/mac-project-coordination.md",
+        "docs/mac-project-bindings.md"
+      ],
+      "remaining": "Canonical WebMux repository enrollment, authenticated caller identity, positive session/attempt joins and ordered authority stages remain unverified.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 631,
+      "url": "https://github.com/jordanhubbard/webmux/issues/631",
+      "title": "Discover WebMux network nodes automatically through mDNS/DNS-SD",
+      "body_sha256": "21734d05464809f1c12c6051f0fb29aec6a97cbc926897fc0b846a7b77e07339",
+      "scope": "Discovery",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/discovery",
+        "webmux/server/internal/httpapi"
+      ],
+      "evidence_start": [
+        "docs/network-discovery.md"
+      ],
+      "remaining": "Complete supported-platform, untrusted/isolated-network and real-agent coordination acceptance remains unverified.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 802,
+      "url": "https://github.com/jordanhubbard/webmux/issues/802",
+      "title": "Share credentials between linked WebMux servers through a scoped hub",
+      "body_sha256": "ddead55557d1376002a9ef38d1fb539123e5823b56b40db03e9776c66d0a2234",
+      "scope": "Credential hub / native bridge",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/credentialhub",
+        "webmux/server/internal/httpapi"
+      ],
+      "evidence_start": [
+        "docs/credential-hub.md",
+        "docs/native-bridge-integration.md"
+      ],
+      "remaining": "Three-host real consumer acceptance and native-phone integration remain open. Preserve the active native-bridge worktree and its current owner.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 803,
+      "url": "https://github.com/jordanhubbard/webmux/issues/803",
+      "title": "Add scoped native bridge access to cooperating servers and saved SSH connections",
+      "body_sha256": "9bae85f786fceb234c542370c9ddb61967dff2a9e14c7f268f39b6341cecadf9",
+      "scope": "Credential hub / native bridge",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/credentialhub",
+        "webmux/server/internal/httpapi"
+      ],
+      "evidence_start": [
+        "docs/credential-hub.md",
+        "docs/native-bridge-integration.md"
+      ],
+      "remaining": "Three-host real consumer acceptance and native-phone integration remain open. Preserve the active native-bridge worktree and its current owner.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 246,
+      "url": "https://github.com/jordanhubbard/webmux/issues/246",
+      "title": "Explore shared-agent identity and event bridging between Rig and Agent Deck",
+      "body_sha256": "d1d2842d8fde6905ff45f51579f466d06fa5fe85c24a91e1f299fc2b4a7db763",
+      "scope": "Native recovery / ownership",
+      "state": "Retirement review; retain native invariants",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 384,
+      "url": "https://github.com/jordanhubbard/webmux/issues/384",
+      "title": "Investigate Windows Defender block of native preview and retain provider startup diagnostics",
+      "body_sha256": "60c30c31324c587389a003164c139c72582a48306375f2b7d4a00b6f1d10e900",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 438,
+      "url": "https://github.com/jordanhubbard/webmux/issues/438",
+      "title": "Define conditional Rig Stop and native lifecycle ownership before exposing seat stop",
+      "body_sha256": "68a422d364a11d10c1fa40000b52ad13f4f6526b066a7f1d9dd59c74d9fd41fa",
+      "scope": "Native recovery / ownership",
+      "state": "Retirement review; retain native invariants",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 464,
+      "url": "https://github.com/jordanhubbard/webmux/issues/464",
+      "title": "Preserve native Rig tmux server identity in viewers and recovery",
+      "body_sha256": "2e01eb2aed93dcb16b25f0cdf2a87ffed60160ac8b8ecc19ed67a0dbc2a36069",
+      "scope": "Native recovery / ownership",
+      "state": "Retirement review; retain native invariants",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 469,
+      "url": "https://github.com/jordanhubbard/webmux/issues/469",
+      "title": "Keep OpenRig 0.7 attachment, messaging and dashboard destinations distinct",
+      "body_sha256": "5dc7fea1f82116bfd7312d568472bd58c235af5d682ccaca9c795e2b97700b1f",
+      "scope": "Native recovery / ownership",
+      "state": "Retirement review; retain native invariants",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 523,
+      "url": "https://github.com/jordanhubbard/webmux/issues/523",
+      "title": "Qualify enforced Linux Codex observation before native-owned creation",
+      "body_sha256": "8edd07894720d480aa37899aa297ba57b79a06d2a6551f7d0e3fa08b736af728",
+      "scope": "Native recovery / ownership",
+      "state": "Retirement review; retain native invariants",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 533,
+      "url": "https://github.com/jordanhubbard/webmux/issues/533",
+      "title": "Diagnose native ARM64 guarded-workspace observer startup exit with retained diagnostics",
+      "body_sha256": "c4ab32d2a52819d3c60fe413dac521a571151548c6582c388301eaaafc6c61d3",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 538,
+      "url": "https://github.com/jordanhubbard/webmux/issues/538",
+      "title": "Qualify Windows coding-tool recovery beyond legacy sandbox preflight",
+      "body_sha256": "f39273dea800a856f8cd7aac3c7d70104a8dcb6ea8fbeadd8ff1a544d96005a1",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 603,
+      "url": "https://github.com/jordanhubbard/webmux/issues/603",
+      "title": "Qualify modern Rig browser creation through the tracked native contract",
+      "body_sha256": "8bb96aea128dded25f146e95c88c514e2cecc8c9b5f44dbba5d912c5d492963e",
+      "scope": "Native recovery / ownership",
+      "state": "Retirement review; retain native invariants",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 628,
+      "url": "https://github.com/jordanhubbard/webmux/issues/628",
+      "title": "Investigate Codex 0.169 ARM64 sandbox runner pipe-in timeout over SSH",
+      "body_sha256": "9e075ef4a6bf36ce41e6a040f55d0781ae5fa2a5a07f2a0645e2251f2b0c6b8f",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 706,
+      "url": "https://github.com/jordanhubbard/webmux/issues/706",
+      "title": "Observe selected Codex daemon threads for native recovery identity",
+      "body_sha256": "5f47276a4bcd8e3c541f37dd02b74aea2156cded92e06690c6f7911262fdd338",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 707,
+      "url": "https://github.com/jordanhubbard/webmux/issues/707",
+      "title": "Rebind Codex task-management MCP endpoint when migrating a live TUI viewer",
+      "body_sha256": "744873e575e8b7f3fe98b5e66c9225550e193d95d9f575a4c4a364474ac063b7",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 717,
+      "url": "https://github.com/jordanhubbard/webmux/issues/717",
+      "title": "Qualify recovery metadata delivery during concurrent native TUI rendering",
+      "body_sha256": "26a3547e5c75468b9aa67baa7864c94e93b2e3bf24d4155dd5802f1c46e7a767",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 719,
+      "url": "https://github.com/jordanhubbard/webmux/issues/719",
+      "title": "Investigate intermittent SSH recovery capability fallback in isolated native qualification",
+      "body_sha256": "33c32b098cd7761ca24aaedfb89ee36deaec3c810cb03af421ec9518879d701c",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 752,
+      "url": "https://github.com/jordanhubbard/webmux/issues/752",
+      "title": "Qualify checkpointed native daemon upgrade with an independent coordinator",
+      "body_sha256": "51a14c64ca28b1a1628a4752353b0f787f6ef318b6e38ae8a8eee5dea9923d1b",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 755,
+      "url": "https://github.com/jordanhubbard/webmux/issues/755",
+      "title": "Preserve daemon recovery when managed-capability probing is inconclusive",
+      "body_sha256": "d9053c8b6fe1eeffce7a8bea2111951c9f25b56bafee433869625d8f370ff501",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 761,
+      "url": "https://github.com/jordanhubbard/webmux/issues/761",
+      "title": "Qualify native candidate model catalog and account/provider parity before activation",
+      "body_sha256": "8d390a87deb57502d486687d7579f56ea9f05d0e6dda0c5d5aee280c8dfbb963",
+      "scope": "Native recovery / ownership",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 787,
+      "url": "https://github.com/jordanhubbard/webmux/issues/787",
+      "title": "Preserve native Codex configuration across manager-owned creation",
+      "body_sha256": "80c12d2f871c2cf1c4f1921c57e84eaac52f097a128e50b46e086ca4b9352475",
+      "scope": "Native recovery / ownership",
+      "state": "Retirement review; retain native invariants",
+      "implementation_start": [
+        "webmux/server/internal/recovery",
+        "webmux/server/internal/nativeobserve",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 714,
+      "url": "https://github.com/jordanhubbard/webmux/issues/714",
+      "title": "Investigate macOS native Codex process-observer missing-state failures",
+      "body_sha256": "981b53d7c6e2beccc4f39d9281e40625bcb698661fbc6142ffe6e20680452a6e",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 715,
+      "url": "https://github.com/jordanhubbard/webmux/issues/715",
+      "title": "Investigate Windows navigation cancellation fixture admission failure",
+      "body_sha256": "c33a5f3d346ed37497bfbab88f456cb3567c63e1e7a50c45c496562c132f0281",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 721,
+      "url": "https://github.com/jordanhubbard/webmux/issues/721",
+      "title": "Clear inherited native dependency-audit and Clippy delivery gates",
+      "body_sha256": "79d7bec5da7d8c3ca6d8a27d9ed43e1ded24a9a463e7dcf25e23c45a96b52d2b",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 722,
+      "url": "https://github.com/jordanhubbard/webmux/issues/722",
+      "title": "Investigate native Windows coordination snapshot admission gate failure",
+      "body_sha256": "06e695c8b21607f730ff9d093eb046011608cf312172dd3bf4a26dfccd733c08",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 723,
+      "url": "https://github.com/jordanhubbard/webmux/issues/723",
+      "title": "Qualify standard hosted CI runners for the downstream native fork",
+      "body_sha256": "51a09e7b5beeb2fb83679d3ddb1db46bf551dbfe25fc7ddcf576387bb72690f0",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 724,
+      "url": "https://github.com/jordanhubbard/webmux/issues/724",
+      "title": "Diagnose native required Fence startup executable permission failure",
+      "body_sha256": "d40d8c25bd2c1066efb58d26ad3b95282e9d88d043e699775515c69fbd77de4e",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 728,
+      "url": "https://github.com/jordanhubbard/webmux/issues/728",
+      "title": "Qualify inherited macOS descriptor and realtime helper fixture failures",
+      "body_sha256": "fefc53c9a83110f92c61644b3271c3dc323254db8bdd528b0b5c7ecce1576b6f",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 730,
+      "url": "https://github.com/jordanhubbard/webmux/issues/730",
+      "title": "Qualify local Linux exec-server shell snapshot failures",
+      "body_sha256": "a0ff9f1423b95309004aacffa609af4d4e5ae69c30ba6a530cafb035452da659",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 731,
+      "url": "https://github.com/jordanhubbard/webmux/issues/731",
+      "title": "Fix Linux sandbox masking of the virtual /dev/fd alias",
+      "body_sha256": "af822dbb75adef19eb59f03382e4cb28ae41d1ffcb63800e6d7dc140ea970b7c",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 732,
+      "url": "https://github.com/jordanhubbard/webmux/issues/732",
+      "title": "Use the matching bundled bubblewrap in fallback integration fixture",
+      "body_sha256": "0d00a3f796880708991d948de7e598c783c3027a7ec2a9897aefa5f2077a54df",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 733,
+      "url": "https://github.com/jordanhubbard/webmux/issues/733",
+      "title": "Track advisory Python SDK directory/archive staging permission mismatch",
+      "body_sha256": "5e70f63f5340291c270963ea6b015995bdafaae9ffd9c606c10b35901bbc9201",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 734,
+      "url": "https://github.com/jordanhubbard/webmux/issues/734",
+      "title": "Qualify Linux concurrent network-approval queue failure",
+      "body_sha256": "01628b4151c1465b8a4a80cb9604f23e183a58b5cf1699e0b47bc186f9ec2f77",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 735,
+      "url": "https://github.com/jordanhubbard/webmux/issues/735",
+      "title": "Track Wine-exec realtime stop flake with extra Responses requests",
+      "body_sha256": "14b41a4601bd642ac2d996621a2d8ad76e6aac8c7ad2e30df3e54ae08b88c753",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 736,
+      "url": "https://github.com/jordanhubbard/webmux/issues/736",
+      "title": "Investigate CLI daemon restart control socket already in use",
+      "body_sha256": "d421b6c730e86dfe2faf41f9555f39f7f96fbb772725e752281a11fc7c5ff1cf",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 737,
+      "url": "https://github.com/jordanhubbard/webmux/issues/737",
+      "title": "Windows gnullvm CI label resolves MSVC without explicit target selection",
+      "body_sha256": "86448bf84e3180001b22677680c60d29a72d71418295de9588cd26e9ec31df83",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 738,
+      "url": "https://github.com/jordanhubbard/webmux/issues/738",
+      "title": "Investigate Core active-turn environment selection connection event timeouts",
+      "body_sha256": "f048aea35be144ea43cc31cd89c109cd5067305ac1362507741ef4370ec34a4a",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 739,
+      "url": "https://github.com/jordanhubbard/webmux/issues/739",
+      "title": "Qualify Windows sandbox runner launches from HGX service session",
+      "body_sha256": "bce1916ac6eba2f3ce30a207d16fc697d65c283afacd4ec8656fe77a76fa22f3",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 740,
+      "url": "https://github.com/jordanhubbard/webmux/issues/740",
+      "title": "Trace extra MCP initialize requests in stored OAuth inventory fixture",
+      "body_sha256": "5d0f27a9ff28aea2a21f901307f8f6e0a26d3864967091de39eb22563f103c21",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 741,
+      "url": "https://github.com/jordanhubbard/webmux/issues/741",
+      "title": "Check native Windows true command prerequisite in exec-server qualification",
+      "body_sha256": "9fcd9264d9f038d5e9fefc3af4af7ffd926f0e48f22b6fd1d57e4666b5391c58",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 742,
+      "url": "https://github.com/jordanhubbard/webmux/issues/742",
+      "title": "Investigate legacy Windows sandbox deletion boundary failure",
+      "body_sha256": "65cc7417123ff355ab2fbd3baf61b64840142e25490241ea70c020a085b8cd1d",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 743,
+      "url": "https://github.com/jordanhubbard/webmux/issues/743",
+      "title": "Trace Kitty file-reference assertion failure in native Windows TUI tests",
+      "body_sha256": "f2e6214d8acc719f2a7bffc0df13619f487c955173e30a4721121660d05a87db",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 744,
+      "url": "https://github.com/jordanhubbard/webmux/issues/744",
+      "title": "Native Linux app-server initialization and WebSocket bind deadline flakes",
+      "body_sha256": "642c359664b980afad87c3efc6c9c12fd472eee7af08617622ac8f408e46f7c9",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 745,
+      "url": "https://github.com/jordanhubbard/webmux/issues/745",
+      "title": "Native Windows Core skills fixture misses turn_context.build positive trace control",
+      "body_sha256": "b6eb287ef963f440c616517260ad2668a2edd44388393108e4d7a7ed8570d0f3",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 746,
+      "url": "https://github.com/jordanhubbard/webmux/issues/746",
+      "title": "Native Windows optional MCP startup timeout does not release the zero-grace turn",
+      "body_sha256": "d04aa93813d5f0fb1c71ba20a1e57143fe73b85360233826dc4543900188f8a1",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 747,
+      "url": "https://github.com/jordanhubbard/webmux/issues/747",
+      "title": "Investigate macOS install-context Brew fixture reading ambient package layout",
+      "body_sha256": "2dcd40e45b1c62c6dd0cb2cb17f2041c185ec7a3133f70434b382db1d64d9d11",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 748,
+      "url": "https://github.com/jordanhubbard/webmux/issues/748",
+      "title": "Isolate CUR path fixtures from punctuated temporary ancestors",
+      "body_sha256": "8eee5ad942153cc3b83df501579e96115ebeffe0dbdbdd3a2b2dfed9bcf65ae0",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 749,
+      "url": "https://github.com/jordanhubbard/webmux/issues/749",
+      "title": "Correct stale macOS Seatbelt exclusion parameter ordering expectations",
+      "body_sha256": "b9991fb7bdfaaf71ecf9cd9d081c681faea49218ce67be1229243ba4e4b36e97",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 750,
+      "url": "https://github.com/jordanhubbard/webmux/issues/750",
+      "title": "Investigate macOS restricted-read fixtures inside implicit scratch roots",
+      "body_sha256": "3f75e02155053216d4842d2d0202da88b5ec238b5f9543aa43f5bffe01d0cfa5",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 751,
+      "url": "https://github.com/jordanhubbard/webmux/issues/751",
+      "title": "Trace native Windows CLI cloud-sandbox target timeout",
+      "body_sha256": "e56ca3cf55822d6484ab41febb44696a63ab89617cd64732cb86dfe8ffb2f0be",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 753,
+      "url": "https://github.com/jordanhubbard/webmux/issues/753",
+      "title": "Trace blank PTY startup in native macOS TUI integration target",
+      "body_sha256": "4916f70e21a4ef4710a8152ac039b442cbff5fdfb800ba52fb5b469497623f25",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 756,
+      "url": "https://github.com/jordanhubbard/webmux/issues/756",
+      "title": "Native Windows responses-proxy oversized credential-exchange test times out",
+      "body_sha256": "a8817df478107fbee597b69c3c7fe39efe32f369ce341593a5e116b3980a8519",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 757,
+      "url": "https://github.com/jordanhubbard/webmux/issues/757",
+      "title": "Investigate missing Git execution events after Windows sandbox approval",
+      "body_sha256": "cccc7db669c2d1b550edfd2f9f9d933e18ea5f4d1c6a5e856f31cee2097f2fcd",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 760,
+      "url": "https://github.com/jordanhubbard/webmux/issues/760",
+      "title": "Investigate native Windows guardian elicitation MCP readiness failure",
+      "body_sha256": "cb83e4fdb9e9c21aca8542f9cb1b906d383cdbe3debc02ccc63ceefca1306394",
+      "scope": "Native fork qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/validation/windows-mcp-cohort-2026-11-26.md"
+      ],
+      "remaining": "Original native target and downstream Codex source mapping must be refreshed issue by issue. These WebMux paths contain consumer/qualification tooling; the implementation owner is also jordanhubbard/codex.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 450,
+      "url": "https://github.com/jordanhubbard/webmux/issues/450",
+      "title": "Investigate native Windows VT grid mismatch and invalid string panic",
+      "body_sha256": "0f14937da9c965424493ccb39f3f388521fcf567affcb1a1903614d40756a79f",
+      "scope": "Windows runtime / packaging",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/roadmap.md",
+        "docs/packaging.md"
+      ],
+      "remaining": "Match each retained failure to its affected native environment and final source; passing unrelated cohorts does not prove repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 536,
+      "url": "https://github.com/jordanhubbard/webmux/issues/536",
+      "title": "Investigate full native Windows VT qualification deadline on Ice Lake",
+      "body_sha256": "4f159aa48311bec9fa7ed764e0639eb4c4ea688474eddc774702b946af199d89",
+      "scope": "Windows runtime / packaging",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/roadmap.md",
+        "docs/packaging.md"
+      ],
+      "remaining": "Match each retained failure to its affected native environment and final source; passing unrelated cohorts does not prove repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 572,
+      "url": "https://github.com/jordanhubbard/webmux/issues/572",
+      "title": "Retain Windows package inputs and investigate cancelled MSI qualification",
+      "body_sha256": "e5d98fe91c3acdc2f60e98cdc5742b1ad9b6df1eee101daeaa85bc7e8d08423a",
+      "scope": "Windows runtime / packaging",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/roadmap.md",
+        "docs/packaging.md"
+      ],
+      "remaining": "Match each retained failure to its affected native environment and final source; passing unrelated cohorts does not prove repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 813,
+      "url": "https://github.com/jordanhubbard/webmux/issues/813",
+      "title": "Diagnose Windows upload cleanup test deadline failure",
+      "body_sha256": "57c4fa6bb6ad7d41e516a49f58cb659e54f1f5cfea586b02b63dcc5a30af808c",
+      "scope": "Windows runtime / packaging",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal",
+        "scripts"
+      ],
+      "evidence_start": [
+        "docs/roadmap.md",
+        "docs/packaging.md"
+      ],
+      "remaining": "Match each retained failure to its affected native environment and final source; passing unrelated cohorts does not prove repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 110,
+      "url": "https://github.com/jordanhubbard/webmux/issues/110",
+      "title": "Qualify remote browser authentication and extend companion UX",
+      "body_sha256": "e095b0748c40a06d243859c9f7407d7acc91591554ee0a93ad30dc9c3dae70cd",
+      "scope": "Interaction / source coverage",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/frontend/src",
+        "tests/e2e",
+        "tests/frontend"
+      ],
+      "evidence_start": [
+        "docs/browser-companion.md",
+        "docs/roadmap.md"
+      ],
+      "remaining": "Original physical/input/provider/platform and strict source-coverage requirements remain open.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 264,
+      "url": "https://github.com/jordanhubbard/webmux/issues/264",
+      "title": "Migrate strict source coverage checks before upgrading to TypeScript 7",
+      "body_sha256": "062984c74f978833c094597313153185705b18e0537784d49e7f914b697d1bc0",
+      "scope": "Interaction / source coverage",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/frontend/src",
+        "tests/e2e",
+        "tests/frontend"
+      ],
+      "evidence_start": [
+        "docs/browser-companion.md",
+        "docs/roadmap.md"
+      ],
+      "remaining": "Original physical/input/provider/platform and strict source-coverage requirements remain open.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 282,
+      "url": "https://github.com/jordanhubbard/webmux/issues/282",
+      "title": "Investigate intermittent browser-companion initial navigation timeout",
+      "body_sha256": "0d6f2b3892963bbe1c2f6bf1cd2476850c5531dc2cc76887fa8ecf60777a4cbb",
+      "scope": "Interaction / source coverage",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/frontend/src",
+        "tests/e2e",
+        "tests/frontend"
+      ],
+      "evidence_start": [
+        "docs/browser-companion.md",
+        "docs/roadmap.md"
+      ],
+      "remaining": "Original physical/input/provider/platform and strict source-coverage requirements remain open.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 661,
+      "url": "https://github.com/jordanhubbard/webmux/issues/661",
+      "title": "Route two-finger scrolling to the selected window; Shift pans the grid",
+      "body_sha256": "b84dfcf582d3f4ff70864e976515956731d2e7e23049d9d90ff2d4680806b4b7",
+      "scope": "Interaction / source coverage",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/frontend/src",
+        "tests/e2e",
+        "tests/frontend"
+      ],
+      "evidence_start": [
+        "docs/browser-companion.md",
+        "docs/roadmap.md"
+      ],
+      "remaining": "Original physical/input/provider/platform and strict source-coverage requirements remain open.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 800,
+      "url": "https://github.com/jordanhubbard/webmux/issues/800",
+      "title": "Preserve logical line breaks when copying soft-wrapped terminal text",
+      "body_sha256": "3a5ec5ad60a38577edc2d922d61081f04ecd93b276a676c9bf4451ce4eedffe9",
+      "scope": "Interaction / source coverage",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/frontend/src",
+        "tests/e2e",
+        "tests/frontend"
+      ],
+      "evidence_start": [
+        "docs/browser-companion.md",
+        "docs/roadmap.md"
+      ],
+      "remaining": "Original physical/input/provider/platform and strict source-coverage requirements remain open.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 63,
+      "url": "https://github.com/jordanhubbard/webmux/issues/63",
+      "title": "Code-sign Windows MSI release artifacts",
+      "body_sha256": "b79257328073ac4718ed73ee824e0be7f7ba1016118951e725212bd94059ffd5",
+      "scope": "Distribution / provenance",
+      "state": "Unverified",
+      "implementation_start": [
+        "packaging",
+        "scripts",
+        "Formula"
+      ],
+      "evidence_start": [
+        "docs/packaging.md",
+        "docs/native-components.md"
+      ],
+      "remaining": "Actual credentials, signing/notarization, publisher acceptance and native installation evidence remain required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 65,
+      "url": "https://github.com/jordanhubbard/webmux/issues/65",
+      "title": "Publish WebMux through WinGet",
+      "body_sha256": "d1a62f479069a8ff5bb46d19c063d2d608af6f5a4b81466760157ccda8c50a3f",
+      "scope": "Distribution / provenance",
+      "state": "Unverified",
+      "implementation_start": [
+        "packaging",
+        "scripts",
+        "Formula"
+      ],
+      "evidence_start": [
+        "docs/packaging.md",
+        "docs/native-components.md"
+      ],
+      "remaining": "Actual credentials, signing/notarization, publisher acceptance and native installation evidence remain required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 91,
+      "url": "https://github.com/jordanhubbard/webmux/issues/91",
+      "title": "Refresh native toolchain and external component provenance",
+      "body_sha256": "c75b90ffa9f20243e517164a18d12ea7bea002ef9eed46461354d5567ad22846",
+      "scope": "Distribution / provenance",
+      "state": "Unverified",
+      "implementation_start": [
+        "packaging",
+        "scripts",
+        "Formula"
+      ],
+      "evidence_start": [
+        "docs/packaging.md",
+        "docs/native-components.md"
+      ],
+      "remaining": "Actual credentials, signing/notarization, publisher acceptance and native installation evidence remain required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 152,
+      "url": "https://github.com/jordanhubbard/webmux/issues/152",
+      "title": "Configure and qualify Developer ID notarization for macOS releases",
+      "body_sha256": "6cd8d07b7a4953eadf69a5343dd597289aeeba4bdedb379c6242a9692735c400",
+      "scope": "Distribution / provenance",
+      "state": "Unverified",
+      "implementation_start": [
+        "packaging",
+        "scripts",
+        "Formula"
+      ],
+      "evidence_start": [
+        "docs/packaging.md",
+        "docs/native-components.md"
+      ],
+      "remaining": "Actual credentials, signing/notarization, publisher acceptance and native installation evidence remain required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 542,
+      "url": "https://github.com/jordanhubbard/webmux/issues/542",
+      "title": "Investigate intermittent macOS client-install helper build timeout",
+      "body_sha256": "747882c25e5ef451b16e20ce3a121ca449673d42f52398ea1651b723f6239177",
+      "scope": "Distribution / provenance",
+      "state": "Unverified",
+      "implementation_start": [
+        "packaging",
+        "scripts",
+        "Formula"
+      ],
+      "evidence_start": [
+        "docs/packaging.md",
+        "docs/native-components.md"
+      ],
+      "remaining": "Actual credentials, signing/notarization, publisher acceptance and native installation evidence remain required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 821,
+      "url": "https://github.com/jordanhubbard/webmux/issues/821",
+      "title": "Restrict legacy tmux viewer restoration to one validated attach command",
+      "body_sha256": "cdde2e392ec1e9ec4ae7b5b3f3b68f6205ee76b22d6c5c235a5f791884277309",
+      "scope": "New restore defect",
+      "state": "PR #822; native Linux checkpoint only",
+      "implementation_start": [
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/openrig.md",
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Fix and Linux native controls are published in PR #822; merge and native macOS/current-source qualification are pending.",
+      "full_original_acceptance_required": true
+    }
+  ]
+}
