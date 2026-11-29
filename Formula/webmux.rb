@@ -65,8 +65,6 @@ class Webmux < Formula
       inherit the grant, and the login keychain stays locked in SSH.
       Remote Login is separate.
       Built-in WebMux coordination is the default; tmux supports local terminals.
-      Agent Deck and Rig are optional integrations.
-      For integration setup, see https://github.com/jordanhubbard/webmux/blob/main/docs/openrig.md
       Optional tools: brew install mosh guacamole-server
     EOS
   end
