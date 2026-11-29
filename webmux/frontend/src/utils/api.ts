@@ -1,4 +1,5 @@
 import type { CoordinationStatus } from '../components/CoordinationDialog';
+import type { MacBridgeStatus } from './macSession';
 import type {
   AgentTmuxSession,
   AppConfig,
@@ -170,6 +171,8 @@ export const api = {
   deleteServer: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   saveServerGrant: (id: string, input: ServerCredentialInput & { owner: string; credential_sharing?: boolean; coordination?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServerGrant: (id: string) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getMacBridge: () => request<MacBridgeStatus>('/mac/bridge'),
+  getPeerMacBridge: (server: string) => request<MacBridgeStatus>(`/servers/${encodeURIComponent(server)}/mac/bridge`),
   getServers: () => request<{ version: number; servers: ConnectedServer[] }>('/servers'),
   getServerSessions: (server: string) => request<Session[]>(`/servers/${encodeURIComponent(server)}/sessions`),
   createServerSession: (server: string) => request<Session>(`/servers/${encodeURIComponent(server)}/sessions`, { method: 'POST', body: JSON.stringify({ transport: 'local' }) }),

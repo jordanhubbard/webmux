@@ -25,6 +25,8 @@ vi.mock('@frontend/hooks/useAuth', () => ({
 vi.mock('@frontend/utils/api', () => ({
   api: {
     getServers: vi.fn().mockResolvedValue({ version: 1, servers: [{ id: 'local', name: 'WebMux' }] }),
+    getMacBridge: vi.fn().mockResolvedValue({ contract: 'webmux.mac.bridge.v1', discovered: false, enabled: false, personalities: [] }),
+    getPeerMacBridge: vi.fn().mockResolvedValue({ contract: 'webmux.mac.bridge.v1', discovered: false, enabled: false, personalities: [] }),
     getMacSetup: vi.fn().mockResolvedValue({ status: { supported: false } }),
     getConfig: vi.fn().mockResolvedValue({
       app: {

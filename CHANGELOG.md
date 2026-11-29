@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Removed
 - Agent Deck and OpenRig are no longer launched. Saved configuration that names them still loads, and those providers are ignored. Existing tmux sessions are left running. A saved local `tmux attach-session` viewer is reattached; Agent Deck and SSH Rig viewers stay disconnected. `make install-agent-deck`, the v1.16.39 pin, `/api/openrig/*`, and the Agent Deck and Rig coordination routes are gone. CI no longer installs `@openrig/cli` or compiles tmux 3.4 for Rig.
 
+### Fixed
+- On macOS, Homebrew's service starts `WebMux.app` directly so a GUI LaunchAgent can hold TCC grants for local PTYs and tmux servers it starts. Terminal, SSH, and ad-hoc rebuilds do not keep those grants. `make check-macos-signature` fails when the app is unsigned or ad-hoc and does not re-sign it (#152).
+
 ## [1.4.7] - 2026-11-27
 
 ### Fixed
