@@ -25,7 +25,13 @@ test('private browser credentials cannot inherit desktop bus routing or vault di
   }
   assert.equal(env.XDG_CURRENT_DESKTOP, 'GNOME');
   assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, '/personal-cache/ms-playwright');
+  assert.equal(env.GOCACHE, '/personal-cache/go-build');
   assert.equal(original.DBUS_SESSION_BUS_ADDRESS, 'personal-bus');
+});
+
+test('private vault retains an explicitly selected Go cache', () => {
+  assert.equal(privateKeyringEnvironment({ GOCACHE: '/compiled/packages' }, '/fixture').GOCACHE, '/compiled/packages');
+  assert.equal(privateKeyringEnvironment({ GOCACHE: 'off' }, '/fixture').GOCACHE, 'off');
 });
 
 test('private vault preserves explicit and hermetic Playwright registries', () => {

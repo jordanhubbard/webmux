@@ -64,3 +64,19 @@ test('real Playwright resolves the same installed engine before and inside the p
     assert.equal(executable(privateEnv), before);
   });
 });
+
+test('native Go keeps its implicit compiled-package cache across private credential fixtures', async () => {
+  assert.equal(process.platform, 'linux');
+  const env = { ...process.env };
+  delete env.GOCACHE;
+  const cache = (childEnv: NodeJS.ProcessEnv) => {
+    const child = spawnSync('go', ['env', 'GOCACHE'], { env: childEnv, encoding: 'utf8', timeout: 5000 });
+    assert.equal(child.status, 0, child.stderr);
+    return child.stdout.trim();
+  };
+  const before = cache(env);
+  await withPrivateBrowserKeyring(env, async privateEnv => {
+    assert.notEqual(privateEnv.XDG_CACHE_HOME, env.XDG_CACHE_HOME);
+    assert.equal(cache(privateEnv), before);
+  });
+});
