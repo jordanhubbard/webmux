@@ -4,6 +4,7 @@ import type { AuthState } from './hooks/useAuth';
 import { LoginPage } from './components/LoginPage';
 import { TopBar } from './components/TopBar';
 import { ServerWorkspace } from './components/ServerWorkspace';
+import { MacBridgePanel } from './components/MacBridgePanel';
 import { ServersDialog } from './components/ServersDialog';
 import type { ConnectedServer } from './utils/api';
 import { Workspace } from './components/Workspace';
@@ -207,6 +208,7 @@ function AuthenticatedApp({
       <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
         {canManageSettings && activePane === 'coordination' && <CoordinationDialog inline onClose={() => setActivePane('terminals')} />}
         <div style={{ display: activePane === 'terminals' ? 'flex' : 'none', height: '100%', flexDirection: 'column' }}>
+          <MacBridgePanel peers={servers.filter(server => server.id !== 'local')} />
           {serverView !== 'local' ? <InputBroadcastProvider><ServerWorkspace onManageServers={() => setShowServers('manage')} onRefreshDirectory={refreshServerDirectory} directoryRevision={serverDirectoryRevision} servers={servers} selected={serverView} fontSize={fontSize} fontFamily={fontFamily} themes={themes} globalTheme={globalTheme} /></InputBroadcastProvider> : <Workspace
             appName={appName}
             canManageRig={canManageSettings}
@@ -240,6 +242,8 @@ function AuthenticatedApp({
               themes={themes}
               globalTheme={globalTheme}
               onAgentAccessDenied={handleAgentAccessDenied}
+              onOpenTerminals={() => setActivePane('terminals')}
+              onOpenCoordination={canManageSettings ? () => setActivePane('coordination') : undefined}
             />
           </div>
         )}
@@ -256,6 +260,8 @@ function AuthenticatedApp({
                 themes={themes}
                 globalTheme={globalTheme}
                 onAgentAccessDenied={handleAgentAccessDenied}
+                onOpenTerminals={() => setActivePane('terminals')}
+                onOpenCoordination={canManageSettings ? () => setActivePane('coordination') : undefined}
               />
             </div>
           )

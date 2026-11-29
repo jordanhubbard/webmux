@@ -154,7 +154,7 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		rejectSocket(connection, "Unauthorized")
 		return
 	}
-	viewer, err := s.sessions.Join(owner, id)
+	viewer, err := s.sessions.JoinWithProfile(owner, id, r.URL.Query().Get("snapshot_profile"))
 	if err != nil {
 		var access *agent.AccessError
 		if errors.As(err, &access) {
@@ -164,6 +164,10 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 					s.logger.Warn("clean up denied agent session", "error", cleanupErr)
 				}
 			}
+			return
+		}
+		if errors.Is(err, session.ErrRendererUnsupported) {
+			rejectSocket(connection, err.Error())
 			return
 		}
 		message := "Session not found"
@@ -255,7 +259,9 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		case "clipboard_reply":
 			_ = s.sessions.ClipboardReply(owner, id, viewer.ID, message.RequestID, message.Data)
 		case "browser_ack":
-			s.sessions.AcknowledgeBrowser(owner, id, message.Data)
+			if err := s.sessions.AcknowledgeBrowser(owner, id, message.Data); err != nil {
+				viewer.Notify(session.Event{"type": "input_error", "session_id": id, "message": "Could not remember that this sign-in link was opened; it may appear again after reconnecting."})
+			}
 		case "input":
 			if message.Data != "" {
 				err := s.sessions.InputIfConnected(owner, id, message.Data)

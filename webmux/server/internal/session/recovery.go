@@ -1,11 +1,13 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 )
@@ -13,30 +15,36 @@ import (
 // RecoveryView is owner-scoped like the terminal itself. History is plain text;
 // browser/clipboard/shell protocol packets are never replayed from disk.
 type RecoveryView struct {
-	ManagerSnapshotID       string          `json:"manager_snapshot_id,omitempty"`
-	CanResumeManaged        bool            `json:"can_resume_managed"`
-	ManagerProfile          string          `json:"manager_profile,omitempty"`
-	ManagerNativeSession    string          `json:"manager_native_session,omitempty"`
-	ManagerNativeStateFile  string          `json:"manager_native_state_file,omitempty"`
-	ManagerNativeSource     string          `json:"manager_native_source,omitempty"`
-	ManagerNativeObservedAt string          `json:"manager_native_observed_at,omitempty"`
-	ManagerTarget           string          `json:"manager_target,omitempty"`
-	ManagerDirectory        string          `json:"manager_directory,omitempty"`
-	Waiting                 bool            `json:"waiting"`
-	HostRevision            uint64          `json:"host_revision"`
-	Instance                string          `json:"instance"`
-	Warning                 string          `json:"warning,omitempty"`
-	CanResumeCLI            bool            `json:"can_resume_cli"`
-	CanReplay               bool            `json:"can_replay"`
-	SessionID               string          `json:"session_id"`
-	Hostname                string          `json:"hostname"`
-	Transport               string          `json:"transport"`
-	LifecycleOwner          string          `json:"lifecycle_owner"`
-	State                   *recovery.State `json:"state,omitempty"`
-	History                 string          `json:"history"`
-	HistoryAvailable        bool            `json:"history_available"`
-	ShellReady              bool            `json:"shell_ready"`
-	Message                 string          `json:"message"`
+	CanRestart              bool             `json:"can_restart"`
+	RestartSelection        string           `json:"restart_selection,omitempty"`
+	ProjectLabel            string           `json:"project_label,omitempty"`
+	Live                    bool             `json:"live"`
+	ManagedOriginalContract bool             `json:"managed_original_contract,omitempty"`
+	ManagedOriginalRequest  *RecoveryRequest `json:"managed_original_request,omitempty"`
+	ManagerSnapshotID       string           `json:"manager_snapshot_id,omitempty"`
+	CanResumeManaged        bool             `json:"can_resume_managed"`
+	ManagerProfile          string           `json:"manager_profile,omitempty"`
+	ManagerNativeSession    string           `json:"manager_native_session,omitempty"`
+	ManagerNativeStateFile  string           `json:"manager_native_state_file,omitempty"`
+	ManagerNativeSource     string           `json:"manager_native_source,omitempty"`
+	ManagerNativeObservedAt string           `json:"manager_native_observed_at,omitempty"`
+	ManagerTarget           string           `json:"manager_target,omitempty"`
+	ManagerDirectory        string           `json:"manager_directory,omitempty"`
+	Waiting                 bool             `json:"waiting"`
+	HostRevision            uint64           `json:"host_revision"`
+	Instance                string           `json:"instance"`
+	Warning                 string           `json:"warning,omitempty"`
+	CanResumeCLI            bool             `json:"can_resume_cli"`
+	CanReplay               bool             `json:"can_replay"`
+	SessionID               string           `json:"session_id"`
+	Hostname                string           `json:"hostname"`
+	Transport               string           `json:"transport"`
+	LifecycleOwner          string           `json:"lifecycle_owner"`
+	State                   *recovery.State  `json:"state,omitempty"`
+	History                 string           `json:"history"`
+	HistoryAvailable        bool             `json:"history_available"`
+	ShellReady              bool             `json:"shell_ready"`
+	Message                 string           `json:"message"`
 }
 
 func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
@@ -55,6 +63,11 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	var hostReady bool
 	var warning string
 	live := e.run != nil
+	restarting := live && e.run.restarting.Load()
+	var restartController recoveryController
+	if live && ordinaryLocal(e.value) && !e.value.LocalOwnerManaged && e.value.LocalStop == nil {
+		restartController, _ = e.run.process.(recoveryController)
+	}
 	if e.run != nil {
 		control = e.run.recoveryControl
 		hostReady = e.run.recoveryReady
@@ -63,6 +76,18 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	}
 	b.mu.Unlock()
 	view := RecoveryView{SessionID: id, Hostname: s.Hostname, Transport: s.Transport, LifecycleOwner: "webmux", State: s.Recovery, ShellReady: ready, Message: "No recorded activity is available. Reconnect or recover this session manually."}
+	view.Live, view.ProjectLabel = live, s.ProjectLabel
+	if restartController != nil && !restarting && (control == nil || control.Mode == "active") {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		preview := restartController.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "restart-preview"})
+		cancel()
+		if preview.Error == "" && len(preview.RestartSelection) == 64 {
+			view.CanRestart, view.RestartSelection = true, preview.RestartSelection
+			if view.State == nil {
+				view.State = &recovery.State{Version: 1}
+			}
+		}
+	}
 	view.HostRevision = hostRevision
 	view.Warning = warning
 	if control != nil {
@@ -70,15 +95,23 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	}
 	if s.Rig != nil {
 		view.Instance = managedInstance(*s.Rig)
+		_, view.ManagedOriginalContract = NativeRigReference(*s.Rig)
 		view.CanResumeManaged = s.Recovery != nil && managedNativeSupported(*s.Rig)
+		if nativeRigPending(s.Recovery) {
+			if request, ok := originalManagedRequest(s.Recovery); ok && request.Instance == view.Instance {
+				request.Inspect = true
+				view.ManagedOriginalRequest = &request
+				view.CanResumeManaged = false
+			}
+		}
 		view.ManagerProfile = s.Rig.ManagerProfile
 		view.ManagerSnapshotID = s.Rig.ManagerSnapshotID
 		view.ManagerNativeSession, view.ManagerNativeStateFile = s.Rig.NativeSessionID, s.Rig.NativeStateFile
 		view.ManagerNativeSource, view.ManagerNativeObservedAt = s.Rig.NativeSource, s.Rig.NativeObservedAt
 		view.ManagerTarget, view.ManagerDirectory = s.Rig.Target, s.Rig.Workspace
-		if s.Rig.Host != "" {
-			view.Hostname = s.Rig.Host
-		}
+		// Hostname on an exec viewer describes its local transport, not an
+		// externally enrolled Rig provider's unverified execution host.
+		view.Hostname = s.Rig.Host
 		view.LifecycleOwner = s.Rig.Provider
 		if view.LifecycleOwner == "" {
 			view.LifecycleOwner = "rig"
@@ -137,6 +170,12 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	if s.Recovery.Disposition == "execution-uncertain" {
 		view.Message = "The previous recovery request may have started before the connection was lost. Refresh the host state before choosing another action."
 	}
+	if live && !view.Waiting && view.LifecycleOwner == "webmux" {
+		view.Message += " This is a history preview. A connected terminal does not prove the application is responding. Restarting ends the current terminal work; it does not resume a conversation."
+	}
+	if restarting {
+		view.Message = "Waiting for the replacement terminal to become ready. Select Refresh to check again before choosing how to continue."
+	}
 	if controlError != "" {
 		view.Message += " " + controlError
 	}
@@ -149,6 +188,31 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 	if !recovery.Verify(event, e.value.RecoveryKey) {
 		return
+	}
+	if event.Kind == "coordination" {
+		if e.value.CoordinationRemote() {
+			if event.Coordination == "ssh-stream-local-configured" {
+				e.value.CoordinationChannel = event.Coordination
+			}
+			if coordinationObservedDirectory(event) {
+				observation := CoordinationObservation{Directory: event.Cwd}
+				if e.value.CoordinationActivity != nil {
+					observation = *e.value.CoordinationActivity
+					observation.Directory = event.Cwd
+				}
+				e.value.CoordinationActivity = &observation
+			}
+		}
+		return
+	}
+	// Keep only live directory/interface routing independently of recording.
+	// Command text, argv and conversation identifiers remain behind the log gate.
+	if (event.Kind == "shell" || event.Kind == "command" || event.Kind == "cli") && coordinationObservedDirectory(event) {
+		observation := &CoordinationObservation{Directory: event.Cwd}
+		if event.Kind == "cli" {
+			observation.CLI, observation.Version, observation.Interface = event.CLI, event.Version, event.Coordination
+		}
+		e.value.CoordinationActivity = observation
 	}
 	if event.Kind == "shell" {
 		if r.recoveryControl != nil && r.recoveryControl.Instance == event.Instance {
@@ -240,6 +304,7 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 		}
 		a.CLI, a.CLIVersion, a.NativeSessionID, a.NativeStateFile = event.CLI, event.Version, event.SessionID, event.StateFile
 		a.NativeEvidence = event.NativeEvidence
+		a.Coordination = event.Coordination
 		a.Configuration = event.Configuration.Clone()
 		a.ShellInstance = event.Instance
 		a.Platform = event.Platform
@@ -270,6 +335,29 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 		b.logger.Warn("save recovery activity", "session_id", e.value.ID, "error", err)
 	}
 	b.broadcastLocked(e, Event{"type": "recovery_status", "session_id": e.value.ID, "recovery": state.Clone()})
+}
+
+// Recognition follows the observed execution host, not the controller OS. The
+// selected host's InspectRepository subsequently validates/resolves the path.
+func coordinationObservedDirectory(event recovery.Event) bool {
+	switch event.Platform {
+	case "linux", "darwin", "freebsd":
+		return strings.HasPrefix(event.Cwd, "/")
+	case "windows":
+		value := strings.ReplaceAll(event.Cwd, "\\", "/")
+		if len(value) >= 3 && ((value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= 'a' && value[0] <= 'z')) && value[1:3] == ":/" {
+			return true
+		}
+		if strings.HasPrefix(value, "//") {
+			parts := strings.Split(strings.TrimPrefix(value, "//"), "/")
+			return len(parts) >= 2 && parts[0] != "" && parts[1] != "" && parts[0] != "." && parts[0] != ".." && parts[1] != "." && parts[1] != ".."
+		}
+		return false
+	case "":
+		return filepath.IsAbs(event.Cwd) // Legacy native observations.
+	default:
+		return false
+	}
 }
 
 func (b *Broker) restoreRecoveryHistoryLocked(e *entry, r *run) {

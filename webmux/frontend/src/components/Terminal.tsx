@@ -11,6 +11,8 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { installTerminalQuerySuppressors, isTerminalLocalInput, shouldSuppressTerminalInput } from '../utils/terminalInput';
 import { TERMINAL_FONTS_LOADED_EVENT, loadTerminalFontFamily, normalizeTerminalFontFamily } from '../utils/terminalFont';
+import { installTerminalSnapshotProfile, XTERM_UNDERLINE_SNAPSHOT_PROFILE, isTerminalSnapshotProfile, type TerminalSnapshotProfile } from '../utils/terminalSnapshotProfile';
+import { retainActiveTerminalHyperlink } from '../utils/terminalHyperlinks';
 import { scrollTerminalPages } from '../utils/terminalScroll';
 
 export const DEFAULT_TERMINAL_THEME: TerminalTheme = {
@@ -96,6 +98,8 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   const fitAddonRef = useRef<FitAddon | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const wsHandleRef = useRef<ReturnType<typeof useWebSocket> | null>(null);
+  const snapshotProfileRef = useRef<TerminalSnapshotProfile | null>(null);
+  const [renderer, setRenderer] = useState<{ ready: boolean; profile?: string }>({ ready: false });
   const userScrolledRef = useRef(false);
   const autoScrollRef = useRef(autoScroll);
   const [inputError, setInputError] = useState('');
@@ -295,7 +299,15 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       case 'status':
         // Queue the reset with output so old asynchronous writes cannot re-enable modes.
         // viewer_id marks an initial snapshot; connected marks a new PTY run.
-        if (msg.viewer_id || msg.state === 'connected') termRef.current?.write('\x18\x1bc');
+        if (msg.viewer_id || msg.state === 'connected') {
+          if (msg.snapshot_profile && (!isTerminalSnapshotProfile(msg.snapshot_profile) || !snapshotProfileRef.current || !/^[a-f0-9]{32}$/.test(msg.snapshot_token ?? ''))) {
+            setInputError('Reload WebMux to restore this terminal; the existing job is still running');
+            wsHandleRef.current?.close();
+            break;
+          }
+          snapshotProfileRef.current?.setToken(msg.snapshot_profile ? msg.snapshot_token : undefined, msg.snapshot_profile);
+          termRef.current?.write('\x18\x1bc');
+        }
         if (msg.state) onStateChangeRef.current(msg.state);
         if (typeof msg.transcript_enabled === 'boolean') setTranscriptEnabled(msg.transcript_enabled);
         break;
@@ -320,6 +332,8 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
 
   const wsHandle = useWebSocket({
     sessionId,
+    enabled: renderer.ready,
+    snapshotProfile: renderer.profile,
     onMessage: handleMessage,
     onSendError: setInputError,
     onOpen: () => {
@@ -370,6 +384,18 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       linkHandler: { activate: openLink },
     });
 
+    const hyperlinkProfile = retainActiveTerminalHyperlink(term);
+    try {
+      const profile = installTerminalSnapshotProfile(term);
+      try {
+        // Advertise v2 only after its pinned private attribute/cursor layout
+        // qualifies. Failed installation leaves no parser hook behind.
+        profile.setToken(undefined, XTERM_UNDERLINE_SNAPSHOT_PROFILE);
+        snapshotProfileRef.current = profile;
+      } catch (error) { profile.dispose(); throw error; }
+    }
+    catch (error) { console.error(error); snapshotProfileRef.current = null; }
+    setRenderer({ ready: true, profile: snapshotProfileRef.current ? XTERM_UNDERLINE_SNAPSHOT_PROFILE : undefined });
     const fitAddon = new FitAddon();
     const webLinksAddon = new WebLinksAddon(openLink);
     const searchAddon = new SearchAddon();
@@ -413,9 +439,17 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     });
 
     // Route input through the broadcast context instead of sending directly
+    let localWheelInput = false;
+    term.attachCustomWheelEventHandler(() => {
+      // Set this inside xterm's callback: browser microtask checkpoints can
+      // otherwise clear a capture-phase flag before xterm's bubble listener.
+      localWheelInput = true;
+      queueMicrotask(() => { localWheelInput = false; });
+      return true;
+    });
     const dataListener = term.onData((data: string) => {
       if (shouldSuppressTerminalInput(data)) return;
-      if (localPasteRef.current || isTerminalLocalInput(data)) wsHandleRef.current?.send({ type: 'input', data });
+      if (localPasteRef.current || localWheelInput || isTerminalLocalInput(data)) wsHandleRef.current?.send({ type: 'input', data });
       else routeInputRef.current(sessionId, data);
     });
 
@@ -439,7 +473,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
         });
       }
     };
-    termEl.addEventListener('wheel', wheelHandler, { passive: true });
+    termEl.addEventListener('wheel', wheelHandler, { capture: true, passive: true });
 
     const el = containerRef.current;
     const focusHandler = () => {
@@ -466,11 +500,15 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       resizeListener.dispose();
       bellListener.dispose();
       terminalQuerySuppressor.dispose();
-      termEl.removeEventListener('wheel', wheelHandler);
+      termEl.removeEventListener('wheel', wheelHandler, true);
       el.removeEventListener('mousedown', clickHandler);
       el.removeEventListener('focusin', focusHandler);
       el.removeEventListener('focusout', cancelClipboardRead);
       window.removeEventListener('blur', cancelClipboardRead);
+      snapshotProfileRef.current?.dispose();
+      snapshotProfileRef.current = null;
+      setRenderer({ ready: false });
+      hyperlinkProfile.dispose();
       term.dispose();
       termRef.current = null;
       fitAddonRef.current = null;
@@ -584,6 +622,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       </div>}
       <div
         ref={containerRef}
+        data-terminal-session={sessionId}
         data-1p-ignore
         style={{
           width: '100%',

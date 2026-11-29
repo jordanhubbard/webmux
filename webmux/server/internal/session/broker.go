@@ -33,7 +33,17 @@ type process interface {
 	Wait() terminal.Exit
 }
 type launchFunc func(terminal.LaunchRequest, string) (process, error)
+type terminalInput struct {
+	data  string
+	epoch uint64
+}
+
 type run struct {
+	restartOldInstance string
+	inputEpoch         atomic.Uint64
+	restarting         atomic.Bool
+	inputGate          chan struct{}
+
 	recoveryPolling  bool
 	recoveryReady    bool
 	recoveryRevision uint64
@@ -49,7 +59,7 @@ type run struct {
 	initial          string
 	timer            *time.Timer
 	first            bool
-	input            chan string
+	input            chan terminalInput
 	stopped          chan struct{}
 	stopOnce         sync.Once
 	inputBytes       atomic.Int64
@@ -59,7 +69,6 @@ type run struct {
 	moshOutput       string
 	moshScreen       bool
 	moshFailed       bool
-	attachProbe      *attachProbe
 }
 
 func (r *run) stop() {
@@ -70,22 +79,28 @@ func (r *run) stop() {
 }
 
 type entry struct {
-	shellHelper     string
-	shellPlatform   string
-	historyRestored bool
-	shellReady      bool
-	shellInstance   string
-	replayScreen    replayScreen
-	browserRequest  Event
-	browserExpires  time.Time
-	value           Session
-	run             *run
-	scrollback      string
-	scrollbackUnits int
-	viewers         map[string]*Viewer
-	focus           string
-	generation      uint64
-	logOperation    sync.Mutex
+	launchDone       chan struct{}
+	localStopBusy    bool
+	requiredRenderer string
+	rendererToken    string
+	shellHelper      string
+	shellPlatform    string
+	historyRestored  bool
+	shellReady       bool
+	shellInstance    string
+	replayScreen     replayScreen
+	browserRequest   Event
+	browserControlID string
+	browserExpires   time.Time
+	value            Session
+	run              *run
+	scrollback       string
+	scrollbackUnits  int
+	viewers          map[string]*Viewer
+	focus            string
+	generation       uint64
+	logOperation     sync.Mutex
+	lastTranscript   *transcriptLog
 }
 
 // Broker owns sessions and PTYs. Viewers do not own process lifetime. All map,
@@ -93,22 +108,39 @@ type entry struct {
 // not hold it. A run pointer is a generation token: old output and exit events
 // can never mutate a reconnected or deleted session.
 type Broker struct {
-	controlDir    string
-	mu            sync.Mutex
-	store         *storage.Store
-	logger        *slog.Logger
-	launch        launchFunc
-	entries       map[string]*entry
-	order         []string
-	closed        bool
-	workers       sync.WaitGroup
-	openLog       func(string, string, bool) (transcriptSink, error)
-	agents        *agent.Service
-	agentMu       sync.Mutex
-	policyStop    chan struct{}
-	policyStarted bool
-	activity      map[agentActivityKey]pendingAgentActivity
-	activityWake  chan struct{}
+	provisionMu        sync.Mutex
+	coordinationLaunch func([]Session, Session) (*terminal.CoordinationAccess, error)
+	localOwners        bool
+	localOwnerScope    string
+	stopLocal          terminal.LocalOwnerOperation
+	inspectLocal       terminal.LocalOwnerOperation
+	controlDir         string
+	mu                 sync.Mutex
+	store              *storage.Store
+	logger             *slog.Logger
+	launch             launchFunc
+	entries            map[string]*entry
+	order              []string
+	closed             bool
+	workers            sync.WaitGroup
+	openLog            func(string, string, bool) (transcriptSink, error)
+	agents             *agent.Service
+	agentMu            sync.Mutex
+	policyStop         chan struct{}
+	policyStarted      bool
+	activity           map[agentActivityKey]pendingAgentActivity
+	activityWake       chan struct{}
+
+	nativeRecoveryJobs map[string]*nativeRecoveryJob
+
+	// uncleanExit is decided once, from the session document left by the
+	// previous process. It is not a preference and it is not cleared by a
+	// later checkpoint; this process's own marker is written separately.
+	uncleanExit       bool
+	cleanExit         bool
+	checkpointStarted bool
+	processStarted    string
+	bootID            string
 }
 
 func New(store *storage.Store, logger *slog.Logger) (*Broker, error) {
@@ -131,17 +163,32 @@ func New(store *storage.Store, logger *slog.Logger) (*Broker, error) {
 		return nil, err
 	}
 	broker.controlDir = controlDir
+	broker.localOwners = runtime.GOOS == "windows"
+	if broker.localOwners {
+		broker.localOwnerScope, _ = terminal.LocalExecutionScope()
+	}
+	broker.stopLocal, broker.inspectLocal = terminal.StopLocalOwner, terminal.InspectLocalOwner
+	for _, e := range broker.entries {
+		if broker.localOwners && ordinaryLocal(e.value) {
+			e.value.LocalOwnerManaged = true
+		}
+		e.value.LocalOwnerAvailable = broker.localOwners && broker.localOwnerScope != ""
+		if e.value.LocalScope != "" && e.value.LocalScope != broker.localOwnerScope {
+			e.value.LocalOwnerAvailable = false
+		}
+	}
 	return broker, nil
 }
 func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*Broker, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	b := &Broker{store: store, logger: logger, launch: launch, entries: map[string]*entry{}, openLog: openTranscript, agents: agent.New(store, logger), policyStop: make(chan struct{})}
+	b := &Broker{store: store, logger: logger, launch: launch, entries: map[string]*entry{}, openLog: openTranscript, agents: agent.New(store, logger), policyStop: make(chan struct{}), processStarted: currentProcessStarted(), bootID: currentBootID()}
 	var saved document
 	if err := store.ReadSessions(&saved); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("load terminal sessions: %w", err)
 	}
+	b.uncleanExit = uncleanPrevious(saved.Lifecycle, observeProcess(saved.Lifecycle.PID))
 	for _, s := range saved.Sessions {
 		if s.ID == "" || b.entries[s.ID] != nil {
 			return nil, errors.New("invalid or duplicate persisted session ID")
@@ -174,8 +221,21 @@ func (b *Broker) Restore() error {
 		return ErrClosed
 	}
 	b.startPolicyLocked()
-	for _, id := range b.order {
+	b.startCheckpointLocked()
+	if b.uncleanExit {
+		b.logger.Warn("previous webmux exit was unclean; interrupted sessions resume from the last checkpoint")
+	}
+	for _, id := range append([]string(nil), b.order...) {
+		if b.closed {
+			return ErrClosed
+		}
 		e := b.entries[id]
+		if e == nil {
+			continue
+		}
+		if e.value.LocalOwnerManaged && (!e.value.LocalOwnerAvailable || e.value.LocalStop != nil) {
+			continue
+		}
 		if e.run != nil {
 			continue
 		}
@@ -327,8 +387,42 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	}
 	// A failed launch is a created session in state=error, matching the browser's
 	// reconnect flow. The transient password is never copied into session state.
+	if b.localOwners && ordinaryLocal(e.value) {
+		// The durable provider outlives a viewer Close. Bank its recovery key
+		// before launch so a failed post-launch save cannot orphan its job.
+		if b.localOwnerScope == "" {
+			delete(b.entries, id)
+			b.order = b.order[:len(b.order)-1]
+			return Session{}, invalid("the Windows execution host/account cannot be verified; no local job was started")
+		}
+		key, keyErr := recovery.NewInstance()
+		if keyErr != nil {
+			delete(b.entries, id)
+			b.order = b.order[:len(b.order)-1]
+			return Session{}, keyErr
+		}
+		e.value.RecoveryKey = key
+		e.value.LocalScope = b.localOwnerScope
+		e.value.LocalOwnerManaged, e.value.LocalOwnerAvailable = true, true
+		if err := b.persistLocked(); err != nil {
+			delete(b.entries, id)
+			b.order = b.order[:len(b.order)-1]
+			return Session{}, err
+		}
+	}
 	_ = b.startLocked(e, request.Password, initial)
+	if b.closed {
+		return Session{}, ErrClosed
+	}
+	if b.entries[id] != e {
+		return Session{}, ErrNotFound
+	}
 	if err := b.persistLocked(); err != nil {
+		if e.value.LocalOwnerManaged {
+			// The pre-launch entry/key remains recoverable on disk. Keep its
+			// live in-memory identity too; Close would only detach the viewer.
+			return e.value.clone(), err
+		}
 		delete(b.entries, id)
 		b.order = b.order[:len(b.order)-1]
 		if e.run != nil {
@@ -345,6 +439,27 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 }
 
 func (b *Broker) startLocked(e *entry, password, initial string) error {
+	return b.startWithTranscriptLocked(e, password, initial, nil)
+}
+
+func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, transcript *transcriptLog) error {
+	if e.launchDone != nil {
+		return ErrRecoveryConflict
+	}
+	e.value.CoordinationActivity = nil
+	e.value.CoordinationChannel = ""
+	if e.value.LocalStop != nil {
+		return ErrLocalStopRequired
+	}
+	if e.value.LocalOwnerManaged && e.value.LocalScope != "" && e.value.LocalScope != b.localOwnerScope {
+		return invalid("this local terminal belongs to a different execution host/account; retain its logs and recover on the original host")
+	}
+	if b.localOwners && ordinaryLocal(e.value) {
+		if b.localOwnerScope == "" {
+			return invalid("the Windows execution host/account cannot be verified; retain this session for recovery")
+		}
+		e.value.LocalOwnerManaged, e.value.LocalOwnerAvailable = true, true
+	}
 	if e.value.RecoveryKey == "" {
 		key, err := recovery.NewInstance()
 		if err != nil {
@@ -352,20 +467,97 @@ func (b *Broker) startLocked(e *entry, password, initial string) error {
 		}
 		e.value.RecoveryKey = key
 	}
+	if e.value.LocalOwnerManaged && b.localOwners {
+		e.value.LocalScope = b.localOwnerScope
+		if err := b.persistLocked(); err != nil {
+			e.value.State = "error"
+			e.value.UpdatedAt = now()
+			return err
+		}
+	}
 	e.shellReady = false
 	e.shellInstance = ""
 	e.shellHelper, e.shellPlatform = "", ""
 	e.historyRestored = false
 	e.browserRequest = nil
+	e.browserControlID = ""
 	e.generation++
 	e.value.State = "connecting"
 	e.value.UpdatedAt = now()
 	e.scrollback = ""
 	e.scrollbackUnits = 0
 	e.replayScreen = replayScreen{}
-	p, err := b.launch(e.value.launchRequest(), password)
+	if e.value.LocalOwnerManaged {
+		// An uncertain attachment must not retain authority over an earlier
+		// owner: the attempted launch may have discovered a replacement.
+		e.value.LocalOwner = nil
+	}
+	request := e.value.launchRequest()
+	coordinationLaunch := b.coordinationLaunch
+	launch := b.launch
+	// Both coordination provisioning and native provider startup can perform
+	// blocking I/O. Reserve this generation before releasing the broker lock.
+	generation := e.generation
+	done := make(chan struct{})
+	e.launchDone = done
+	b.workers.Add(1) // Shutdown also waits for unpublished launches.
+	defer func() {
+		e.launchDone = nil
+		close(done)
+		b.workers.Done()
+	}()
+	b.mu.Unlock()
+	var access *terminal.CoordinationAccess
+	var provisionErr error
+	if coordinationLaunch != nil {
+		access, provisionErr = b.provisionCoordinationLaunch(e, generation, coordinationLaunch)
+	}
+	b.mu.Lock()
+	// Deletion/shutdown during provisioning must not start a late provider.
+	if b.closed {
+		return ErrClosed
+	}
+	if b.entries[e.value.ID] != e || e.generation != generation {
+		return ErrRecoveryConflict
+	}
+	if e.value.Agent() {
+		if _, denied := b.agents.Access(e.value.AgentID); denied != nil {
+			e.value.State = "error"
+			e.value.UpdatedAt = now()
+			return denied
+		}
+	}
+	if provisionErr != nil {
+		b.logger.Warn("session coordination interface unavailable", "session_id", e.value.ID, "error", provisionErr)
+	} else {
+		request.Coordination = access
+	}
+	b.mu.Unlock()
+	p, err := launch(request, password)
+	b.mu.Lock()
+	if b.closed || b.entries[e.value.ID] != e || e.generation != generation {
+		// A late provider cannot resurrect a deleted or closed session.
+		b.mu.Unlock()
+		if p != nil {
+			_ = p.Close()
+		}
+		b.mu.Lock()
+		if b.closed {
+			return ErrClosed
+		}
+		return ErrRecoveryConflict
+	}
+	if err == nil && e.value.Agent() {
+		if _, denied := b.agents.Access(e.value.AgentID); denied != nil {
+			b.mu.Unlock()
+			_ = p.Close()
+			b.mu.Lock()
+			return denied
+		}
+	}
 	if err != nil {
 		b.logger.Warn("terminal launch failed", "session_id", e.value.ID, "error", err)
+		e.launchDone = nil // Failed launch ended; fallback may reserve a new generation.
 		if attempted, fallbackErr := b.fallbackLocked(e, password, initial); attempted {
 			return fallbackErr
 		}
@@ -373,11 +565,29 @@ func (b *Broker) startLocked(e *entry, password, initial string) error {
 		e.value.UpdatedAt = now()
 		return err
 	}
+	if e.value.LocalOwnerManaged {
+		if source, ok := p.(interface {
+			LocalOwnerTarget() *terminal.LocalOwnerTarget
+		}); ok {
+			if target := source.LocalOwnerTarget(); target != nil && target.Session == e.value.ID && target.Scope == b.localOwnerScope {
+				e.value.LocalOwner = target
+			}
+		}
+	}
+	// A viewer may resize while provider startup is outside the lock. Apply
+	// that saved geometry before publishing the process as the current run.
+	if request.Cols != e.value.Cols || request.Rows != e.value.Rows {
+		_ = p.Resize(e.value.Cols, e.value.Rows)
+	}
+	renderer, token := "", ""
+	if source, ok := p.(interface{ SnapshotProfile() (string, string) }); ok {
+		renderer, token = source.SnapshotProfile()
+	}
+	b.setSnapshotProfileLocked(e, renderer, token)
 	if source, ok := p.(interface{ BrowserOnServer() bool }); ok {
 		e.value.BrowserLocal = source.BrowserOnServer()
 	}
-	r := &run{process: p, initial: initial, first: true, input: make(chan string, 256), stopped: make(chan struct{}), generation: e.generation, replayUntil: time.Now().Add(1500 * time.Millisecond)}
-	r.attachProbe = newAttachProbe(e.value.ExecArgv, time.Now())
+	r := &run{process: p, log: transcript, initial: initial, first: true, input: make(chan terminalInput, 256), inputGate: make(chan struct{}, 1), stopped: make(chan struct{}), generation: e.generation, replayUntil: time.Now().Add(1500 * time.Millisecond)}
 	e.run = r
 	logging := b.loggingEnabledLocked()
 	if e.value.TranscriptEnabled != nil {
@@ -456,6 +666,10 @@ func (b *Broker) reconnect(owner, id, password string, expected *RigIdentity, ar
 		b.mu.Unlock()
 		return Session{}, ErrRecoveryConflict
 	}
+	if e.value.LocalStop != nil {
+		b.mu.Unlock()
+		return Session{}, ErrLocalStopRequired
+	}
 	if e.value.Rig != nil && expected == nil {
 		b.mu.Unlock()
 		return Session{}, invalid("The lifecycle manager must revalidate this session before reconnecting")
@@ -501,7 +715,19 @@ func (b *Broker) reconnect(owner, id, password string, expected *RigIdentity, ar
 			return Session{}, err
 		}
 	}
-	err = b.startLocked(e, password, "")
+	var transcript *transcriptLog
+	if expected != nil {
+		if _, native := NativeRigReference(*expected); native {
+			transcript = b.nativeTranscriptLocked(e)
+		}
+	}
+	err = b.startWithTranscriptLocked(e, password, "", transcript)
+	if b.closed {
+		return Session{}, ErrClosed
+	}
+	if b.entries[id] != e {
+		return Session{}, ErrNotFound
+	}
 	if err == nil {
 		b.markAttachReadyLocked(e)
 		if expected != nil {
@@ -592,6 +818,10 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 		b.mu.Unlock()
 		return err
 	}
+	if ordinaryLocal(e.value) && e.value.LocalOwnerManaged && (e.value.LocalStop == nil || e.value.LocalStop.Outcome != "stopped" || e.value.LocalOwner == nil || e.value.LocalStop.Target != *e.value.LocalOwner) {
+		b.mu.Unlock()
+		return ErrLocalStopRequired
+	}
 	oldOrder := append([]string{}, b.order...)
 	oldPositions := map[*entry][2]int{}
 	delete(b.entries, id)
@@ -662,9 +892,17 @@ func (b *Broker) input(owner, id, data string, requireConnected bool) error {
 		return ErrClosed
 	}
 	e, err := b.ownedLocked(owner, id)
+	if err == nil && e.value.LocalStop != nil {
+		err = ErrLocalStopRequired
+	}
 	var current *run
+	var epoch uint64
 	if err == nil && e.run != nil {
 		current = e.run
+		epoch = current.inputEpoch.Load()
+		if current.restarting.Load() {
+			err = ErrRecoveryWaiting
+		}
 		if current.recoveryControl != nil && current.recoveryControl.Mode == "waiting" {
 			err = ErrRecoveryWaiting
 		}
@@ -690,7 +928,7 @@ func (b *Broker) input(owner, id, data string, requireConnected bool) error {
 		return ErrInputBusy
 	}
 	select {
-	case current.input <- data:
+	case current.input <- terminalInput{data: data, epoch: epoch}:
 		b.mu.Lock()
 		if e := b.entries[id]; !b.closed && e != nil && e.run == current {
 			b.recordAgentActivityLocked(e, current, true)
@@ -721,8 +959,18 @@ func (b *Broker) writeInput(r *run) {
 		case <-r.stopped:
 			return
 		case data := <-r.input:
-			r.inputBytes.Add(-int64(len(data)))
-			if _, err := r.process.Write([]byte(data)); err != nil {
+			r.inputBytes.Add(-int64(len(data.data)))
+			select {
+			case r.inputGate <- struct{}{}:
+			case <-r.stopped:
+				return
+			}
+			var err error
+			if !r.restarting.Load() && data.epoch == r.inputEpoch.Load() {
+				_, err = r.process.Write([]byte(data.data))
+			}
+			<-r.inputGate
+			if err != nil {
 				return
 			}
 		}
@@ -814,15 +1062,6 @@ func (b *Broker) output(id string, r *run, data string) {
 	if b.closed || e == nil || e.run != r {
 		return
 	}
-	if r.attachProbe != nil {
-		answer, done := r.attachProbe.feed(data, time.Now())
-		if done {
-			r.attachProbe = nil
-		}
-		if answer && !r.enqueueReply(attachProbeCursorReply) {
-			b.logger.Warn("answer Agent Deck attach probe", "session_id", id, "error", ErrInputBusy)
-		}
-	}
 	if e.value.Transport == "mosh" {
 		// Keep enough overlap to recognize diagnostics split across PTY reads,
 		// without retaining an unbounded second copy of terminal output.
@@ -872,16 +1111,8 @@ func (b *Broker) output(id string, r *run, data string) {
 		if err != nil {
 			continue
 		}
-		e.browserRequest = Event{"type": "browser_open", "session_id": id, "url": url, "request_id": requestID}
-		e.browserExpires = time.Now().Add(5 * time.Minute)
-		if viewer := e.viewers[e.focus]; viewer != nil {
-			viewer.send(e.browserRequest)
-		} else {
-			for _, viewer := range e.viewers {
-				viewer.send(e.browserRequest)
-				break
-			}
-		}
+		e.browserControlID = ""
+		b.publishBrowserRequestLocked(e, requestID, url, time.Now().Add(5*time.Minute))
 	}
 	if r.log != nil {
 		if err := r.log.append(data); err != nil {
@@ -900,7 +1131,9 @@ func (b *Broker) markConnectedLocked(id string, e *entry, r *run) {
 		r.first = false
 		e.value.State = "connected"
 		e.value.UpdatedAt = now()
-		b.broadcastLocked(e, Event{"type": "status", "session_id": id, "state": "connected"})
+		status := Event{"type": "status", "session_id": id, "state": "connected"}
+		e.snapshotMetadata(status)
+		b.broadcastLocked(e, status)
 		if r.initial != "" {
 			r.timer = time.AfterFunc(800*time.Millisecond, func() {
 				b.mu.Lock()
@@ -958,6 +1191,7 @@ func utf16Units(value string) int {
 }
 
 func (b *Broker) persistLocked() error {
+	b.noteProviderSessionsLocked()
 	sessions := make([]Session, 0, len(b.order))
 	tiles := []map[string]any{}
 	for _, id := range b.order {
@@ -967,7 +1201,7 @@ func (b *Broker) persistLocked() error {
 			tiles = append(tiles, map[string]any{"session_id": s.ID, "row": s.Row, "col": s.Col})
 		}
 	}
-	if err := b.store.WriteSessions(document{sessions}); err != nil {
+	if err := b.store.WriteSessions(document{Sessions: sessions, Lifecycle: b.lifecycleLocked()}); err != nil {
 		return err
 	}
 	// Layout is a derived view. A missing layout file must not lose sessions;
@@ -992,7 +1226,16 @@ func (b *Broker) audit(event map[string]any) {
 }
 
 // SSHControlPath identifies this backend's private multiplexed connection.
-func (b *Broker) SSHControlPath(id string) string { return terminal.SSHControlPath(b.controlDir, id) }
+func (b *Broker) SSHControlPath(id string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if e := b.entries[id]; e != nil && e.run != nil {
+		if p, ok := e.run.process.(interface{ SSHControlPath() string }); ok && p.SSHControlPath() != "" {
+			return p.SSHControlPath()
+		}
+	}
+	return terminal.SSHControlPath(b.controlDir, id)
+}
 
 func (b *Broker) Close() error {
 	b.mu.Lock()
@@ -1002,6 +1245,9 @@ func (b *Broker) Close() error {
 		return nil
 	}
 	b.closed = true
+	for _, job := range b.nativeRecoveryJobs {
+		job.cancel()
+	}
 	close(b.policyStop)
 	var processes []process
 	for _, e := range b.entries {
@@ -1027,4 +1273,33 @@ func (b *Broker) Close() error {
 		err = errors.Join(err, os.RemoveAll(b.controlDir))
 	}
 	return err
+}
+
+// WithCoordinationSnapshot linearizes coordination admission against session
+// mutations. The callback may persist coordination state, but must not call the
+// broker or perform network/provider/repository subprocess work.
+func (b *Broker) WithCoordinationSnapshot(fn func([]Session) error) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return ErrClosed
+	}
+	return fn(b.coordinationSnapshotLocked())
+}
+func (b *Broker) coordinationSnapshotLocked() []Session {
+	out := make([]Session, 0, len(b.order))
+	for _, id := range b.order {
+		value := b.entries[id].value.clone()
+		if run := b.entries[id].run; run != nil {
+			value.CoordinationRun = run.generation
+		}
+		value.CoordinationLive = b.entries[id].run != nil && (value.State == "connected" || value.State == "connecting")
+		out = append(out, value)
+	}
+	return out
+}
+func (b *Broker) SetCoordinationLaunch(fn func([]Session, Session) (*terminal.CoordinationAccess, error)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.coordinationLaunch = fn
 }

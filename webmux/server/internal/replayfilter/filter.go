@@ -12,20 +12,29 @@ import (
 )
 
 // Filter accepts arbitrary read boundaries and retains at most one UTF-8 rune
-// and a bounded escape sequence. All string controls are omitted, including
-// clipboard/browser/recovery OSC packets and DCS queries. Queries must not be
+// and bounded escape/OSC state. The Xterm profile retains bounded passive
+// hyperlinks and normalized color overrides; other string controls are omitted. Clipboard/browser/
+// recovery OSC and DCS queries never enter replay. Queries must not be
 // replayed: the viewer's replies would become fresh input to the surviving job.
 type Filter struct {
 	// Xterm matches the browser's xterm display profile. Its unsupported DEC
 	// mode 69 must remain off so CSI s saves a cursor, rather than setting
 	// horizontal margins. This affects the mirror only, never live output.
-	Xterm         bool
-	state         byte
-	sequence      []byte
-	partial       []byte
-	osc           bool
-	repeatable    bool
-	beforeControl bool
+	Xterm bool
+
+	// XtermUnderline selects an engine that models SGR59 flag recomputation
+	// itself. The older display-only model still needs the RGB rewrite.
+	XtermUnderline     bool
+	state              byte
+	sequence           []byte
+	partial            []byte
+	osc                bool
+	oscData            []byte
+	oscOverflow        bool
+	unsupportedDisplay bool
+	colors             ColorState
+	repeatable         bool
+	beforeControl      bool
 }
 
 // AtBoundary reports whether a new viewer can begin the following live stream
@@ -50,11 +59,30 @@ func (f *Filter) Feed(data []byte) []byte {
 		r, n := utf8.DecodeRune(data)
 		data = data[n:]
 		if f.state == 's' || f.state == 't' {
-			if r == 0x9c || r == 0x18 || r == 0x1a || (r == 7 && f.osc) || (f.state == 't' && r == '\\') {
-				f.state = 0
+			cancelled := r == 0x18 || r == 0x1a
+			finished := r == 0x9c || (r == 7 && f.osc) || (f.state == 't' && r == '\\')
+			if finished || cancelled {
+				if finished && !cancelled && f.Xterm && f.osc {
+					link, linkUnsupported := hyperlinkOSC(f.oscData, f.oscOverflow)
+					out.WriteString(link)
+					updates, unsupported := renderingOSC(f.oscData, f.oscOverflow)
+					unsupported = unsupported || linkUnsupported
+					for _, update := range updates {
+						f.colors.apply(update)
+					}
+					f.unsupportedDisplay = f.unsupportedDisplay || unsupported
+				}
+				f.state, f.oscData, f.oscOverflow = 0, nil, false
 			} else if r == 0x1b {
+				if f.state == 't' {
+					f.appendOSC(0x1b)
+				}
 				f.state = 't'
 			} else {
+				if f.state == 't' {
+					f.appendOSC(0x1b)
+				}
+				f.appendOSC(r)
 				f.state = 's'
 			}
 			continue
@@ -109,6 +137,10 @@ func (f *Filter) Feed(data []byte) []byte {
 			case r >= 0x20 && r <= 0x2f:
 				f.state, f.sequence = 'i', append(f.sequence, byte(r))
 			default:
+				if r == 'c' {
+					f.unsupportedDisplay = false
+					f.colors = ColorState{}
+				}
 				if strings.ContainsRune("78DEHMc=>", r) {
 					out.Write(f.sequence)
 					out.WriteRune(r)
@@ -129,7 +161,7 @@ func (f *Filter) Feed(data []byte) []byte {
 				if f.state == 'c' && renderingCSI(f.sequence, r) {
 					sequence := f.sequence
 					if f.Xterm {
-						sequence = xtermCSI(sequence, r)
+						sequence = xtermCSI(sequence, r, f.XtermUnderline)
 						if r == 'b' && !f.beforeControl {
 							sequence = nil
 						}
@@ -155,7 +187,10 @@ func (f *Filter) Feed(data []byte) []byte {
 	return out.Bytes()
 }
 
-func xtermCSI(sequence []byte, final rune) []byte {
+func xtermCSI(sequence []byte, final rune, underline bool) []byte {
+	if final == 'm' && !underline {
+		return xtermSGR(sequence)
+	}
 	if final != 'h' && final != 'l' || !bytes.HasPrefix(sequence, []byte("\x1b[?")) {
 		return sequence
 	}
@@ -194,4 +229,67 @@ func renderingCSI(sequence []byte, final rune) bool {
 		return false
 	}
 	return strings.Trim(parameters, "0123456789;:?>") == ""
+}
+
+// The pinned frontend stores SGR 59's -1 underline-color sentinel in a
+// 26-bit extended-color field. While extended attributes are enabled, that
+// renders as RGB white rather than the foreground default. Mirror the actual
+// renderer, including subsequent SGR 4, instead of the generic VT interpretation.
+func xtermSGR(sequence []byte) []byte {
+	params := strings.Split(string(sequence[2:]), ";")
+	var out []string
+	changed := false
+	for i := 0; i < len(params); i++ {
+		p := params[i]
+		code, _, subparams := strings.Cut(p, ":")
+		number, err := strconv.Atoi(code)
+		if err != nil {
+			number = -1
+		}
+		switch number {
+		case 59:
+			out = append(out, "58", "2", "255", "255", "255")
+			changed = true
+		case 38, 48, 58:
+			out = append(out, p)
+			// Semicolon colors consume their numeric payloads, even when one of
+			// the channels is 59. Colon colors are a single entry and pass intact.
+			if !subparams && i+1 < len(params) {
+				n := 0
+				mode, _ := strconv.Atoi(params[i+1])
+				switch mode {
+				case 2:
+					n = 4
+				case 5:
+					n = 2
+				}
+				n = min(n, len(params)-i-1)
+				out = append(out, params[i+1:i+1+n]...)
+				i += n
+			}
+		default:
+			out = append(out, p)
+		}
+	}
+	if !changed {
+		return sequence
+	}
+	return []byte("\x1b[" + strings.Join(out, ";"))
+}
+
+// UnsupportedDisplay reports a display change outside the bounded OSC color
+// profile. Refuse a new screen attachment until RIS repairs the mirror.
+func (f *Filter) UnsupportedDisplay() bool { return f.unsupportedDisplay }
+
+const maxOSCBytes = 8192
+
+func (f *Filter) appendOSC(r rune) {
+	if !f.Xterm || !f.osc || f.oscOverflow {
+		return
+	}
+	if len(f.oscData)+utf8.RuneLen(r) > maxOSCBytes {
+		f.oscOverflow = true
+		return
+	}
+	f.oscData = utf8.AppendRune(f.oscData, r)
 }

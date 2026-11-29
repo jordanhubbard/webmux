@@ -20,14 +20,17 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jordanhubbard/webmux/server/internal/agentdeckattach"
 	"github.com/jordanhubbard/webmux/server/internal/assets"
 	"github.com/jordanhubbard/webmux/server/internal/authhandoff"
 	"github.com/jordanhubbard/webmux/server/internal/browser"
 	"github.com/jordanhubbard/webmux/server/internal/browseropen"
 	appconfig "github.com/jordanhubbard/webmux/server/internal/config"
-	"github.com/jordanhubbard/webmux/server/internal/discovery"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationmcp"
 	"github.com/jordanhubbard/webmux/server/internal/httpapi"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
+	"github.com/jordanhubbard/webmux/server/internal/nativeobserve"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
@@ -36,6 +39,10 @@ import (
 
 func main() {
 	if err := run(); err != nil {
+		if len(os.Args) >= 2 && os.Args[1] == agentdeckattach.Helper {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		var helperExit recovery.ExitStatusError
 		if errors.As(err, &helperExit) {
 			os.Exit(helperExit.ExitCode())
@@ -56,6 +63,23 @@ func main() {
 }
 
 func run() (resultErr error) {
+	if len(os.Args) == 3 && os.Args[1] == "coordinate" && os.Args[2] == "mcp" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return coordinationmcp.Run(ctx)
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "coordinate" {
+		return coordinationclient.Run(os.Args[2:], os.Stdin, os.Stdout)
+	}
+	if len(os.Args) == 2 && os.Args[1] == recovery.CodexFilesHelper {
+		return recovery.RunCodexFilesHelper()
+	}
+	if len(os.Args) >= 2 && os.Args[1] == nativeobserve.Helper {
+		return nativeobserve.Run(os.Args[2:])
+	}
+	if len(os.Args) >= 2 && os.Args[1] == agentdeckattach.Helper {
+		return agentdeckattach.Run(context.Background(), os.Args[2:])
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "--native-provider-bootstrap" || os.Args[1] == "--native-provider-owner") {
 		return terminal.RunNativeProviderHelper(context.Background(), os.Args[1], os.Stdin, os.Stdout)
 	}
@@ -139,6 +163,9 @@ func run() (resultErr error) {
 
 	if len(os.Args) == 2 && os.Args[1] == "--auth-callback" {
 		return authhandoff.Worker(os.Stdin, os.Stdout)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--browser-profile-remove" {
+		return browser.RemoveProfile(os.Stdin, os.Stdout)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--browser-worker" {
 		return browser.Worker(os.Stdin, os.Stdout)
@@ -244,26 +271,49 @@ func run() (resultErr error) {
 		defer listener.Close()
 		listeners = append(listeners, tls.NewListener(listener, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*certificate}}))
 	}
+	// Private/loopback listeners do not participate in network discovery.
 	if *listen == "" && config.App.ListenHost != "127.0.0.1" && config.App.ListenHost != "::1" && config.App.ListenHost != "localhost" {
-		host, hostErr := os.Hostname()
-		if hostErr == nil {
-			advertisement, advertiseErr := discovery.Advertise(host, httpPort, httpsPort, certificate != nil)
-			if advertiseErr == nil {
-				defer advertisement.Close()
-			} else {
-				slog.Warn("WebMux port advertisement unavailable", "error", advertiseErr)
+		if host, err := os.Hostname(); err == nil {
+			tlsPort := 0
+			if certificate != nil {
+				tlsPort = listeners[1].Addr().(*net.TCPAddr).Port
 			}
+			api.StartNodeDiscovery(host, httpListener.Addr().(*net.TCPAddr).Port, tlsPort, httpListener.Addr().(*net.TCPAddr).IP.String())
 		}
 	}
+	// mac browse is receive-only. A missing mac, or no multicast, leaves mac
+	// features disabled and does not stop the server.
+	api.StartMacBridge()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	maintenanceCtx, cancelMaintenance := context.WithCancel(ctx)
 	maintenanceDone := make(chan struct{})
 	go func() { defer close(maintenanceDone); api.MaintainUploads(maintenanceCtx) }()
 	defer func() { cancelMaintenance(); <-maintenanceDone }()
+	var agentServer *http.Server
+	agentListener, agentErr := net.Listen("tcp", "127.0.0.1:0")
+	if agentErr != nil {
+		slog.Warn("local session coordination interface unavailable", "error", agentErr)
+	} else {
+		defer agentListener.Close()
+		api.EnableSessionCoordination("http://" + agentListener.Addr().String())
+		agentServer = &http.Server{Handler: api.CoordinationAgentHandler(), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+		defer agentServer.Close()
+	}
+	// Serve before restoration: an ordinary child may use its interface as soon
+	// as it starts, even while another provider is still restoring. Admission
+	// checks the broker's observed live run, never a saved connected flag.
+	if agentServer != nil {
+		go func() {
+			if err := agentServer.Serve(agentListener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Warn("local coordination interface stopped", "error", err)
+			}
+		}()
+	}
 	if err := api.RestoreSessions(); err != nil {
 		return fmt.Errorf("restore sessions: %w", err)
 	}
+	api.StartSessionCoordination()
 	if slaveHost != "" {
 		if err := api.StartSlave(slaveHost, slavePort); err != nil {
 			return fmt.Errorf("initialize slave session: %w", err)
@@ -285,10 +335,12 @@ func run() (resultErr error) {
 	}
 	var serveErr error
 	restarting := false
+	signaled := false
 	select {
 	case <-restartRequests:
 		restarting = true
 	case <-ctx.Done():
+		signaled = true
 	case serveErr = <-failures:
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -297,6 +349,13 @@ func run() (resultErr error) {
 		if err := server.Shutdown(shutdown); err != nil {
 			_ = server.Close()
 			serveErr = errors.Join(serveErr, err)
+		}
+	}
+	// Interrupt, terminate, ErrServerClosed, and an intentional restart are
+	// clean exits. A panic skips this marker; a kill or reboot never reaches it.
+	if restarting || signaled || errors.Is(serveErr, http.ErrServerClosed) {
+		if err := api.MarkCleanShutdown(); err != nil {
+			slog.Warn("record clean shutdown", "error", err)
 		}
 	}
 	if restarting {

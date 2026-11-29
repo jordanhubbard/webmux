@@ -7,10 +7,20 @@ export type AgentRuntimeStatus = 'waiting' | 'working' | 'unknown' | 'stale';
 export type AgentStatusSource = 'hook' | 'tmux' | 'webmux' | 'none';
 
 export interface RigIdentity {
+  project_id?: string; manager_profile?: string;
+  seat_id?: string; attachment_target?: string;
+  tmux_server_flag?: string; tmux_server_value?: string;
+  rig_host_id?: string;
   provider?: string; target: string; project: string; name: string; host: string; runtime: string; workspace?: string;
 }
 
 export interface Session {
+	local_lifecycle?: {
+	  contract: 'webmux-local-provider-lifecycle/v1';
+	  state: 'running' | 'unavailable' | 'requested' | 'uncertain' | 'stopped';
+	  selection?: string;
+	  operation_id?: string;
+	};
   rig?: RigIdentity;
   companion?: 'openrig';
   openrig_view?: string;
@@ -48,13 +58,15 @@ export interface RecoveryActivity {
   command?: string; cwd?: string; source: string; observed_at: string; running: boolean;
   replayable: boolean; cli?: string; cli_version?: string; native_session_id?: string;
   native_state_file?: string;
-  native_evidence?: 'launch-selector' | 'process-state' | 'native-hook' | 'unavailable';
+  native_evidence?: 'launch-selector' | 'process-state' | 'native-hook' | 'native-selection' | 'unavailable';
   configuration?: { version?: number; roots: Record<string, string>; manual_reason?: string };
 }
 
 export interface SessionRecovery {
+  managed_original_contract?: boolean; managed_original_request?: RecoveryRequest;
   manager_target?: string; manager_directory?: string; manager_profile?: string; manager_snapshot_id?: string;
   manager_native_session?: string; manager_native_state_file?: string; manager_native_source?: string; manager_native_observed_at?: string;
+  can_restart?: boolean; restart_selection?: string; project_label?: string; live?: boolean;
   waiting?: boolean; host_revision?: number; instance?: string; warning?: string;
   session_id: string; hostname: string; transport: string; lifecycle_owner: string;
   history: string; history_available: boolean; shell_ready: boolean; message: string;
@@ -64,8 +76,8 @@ export interface SessionRecovery {
 }
 
 export interface RecoveryRequest {
-  id: string; kind: 'native' | 'replay' | 'shell' | 'managed'; revision: number; host_revision: number;
-  instance: string; confirm: boolean; context?: string;
+  id: string; kind: 'native' | 'replay' | 'shell' | 'managed' | 'restart'; revision: number; host_revision: number;
+  instance: string; confirm: boolean; context?: string; inspect?: boolean;
 }
 
 export interface TerminalTheme {
@@ -138,6 +150,8 @@ export interface AuthUserInfo {
 }
 
 export interface WebSocketMessage {
+  snapshot_profile?: string;
+  snapshot_token?: string;
   type: 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error';
   session_id?: string;
   data?: string;
