@@ -65,7 +65,8 @@ executables used. These checks ran on that component source before its commit:
   reconnect POST. Browser keystrokes reached the native pane both times. The
   [browser receipt](browser-receipt.json), stage JSON, screenshot and exact ad-hoc
   drivers are retained here. Drivers contain execution-specific build paths and
-  are historical evidence, not general installed tooling.
+  are historical evidence, not general installed tooling. The JavaScript driver is
+  archived as `browser-check.mjs.txt`; it is evidence text, not maintained source.
 - Windows AMD64 server tests cross-compiled; native external tmux is unsupported.
 
 To rerun the core native cases from `webmux/server` with Go and tmux on PATH:
