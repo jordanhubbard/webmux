@@ -5,7 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- On macOS, Homebrew's service starts `WebMux.app` directly so a GUI LaunchAgent can hold TCC grants for local PTYs and tmux servers it starts. Terminal, SSH, and ad-hoc rebuilds do not keep those grants. `make check-macos-signature` fails when the app is unsigned or ad-hoc and does not re-sign it (#152).
+
+## [1.4.7] - 2026-11-27
+
+### Fixed
+- Keep surviving terminal processes running when a Linux provider workload is killed for exceeding its memory limit. New provider scopes explicitly use `OOMPolicy=continue`; processes directly killed by the kernel and existing scopes are outside this guarantee.
+
+### Documentation
+- Clarify the qualified Node 24.x and Go toolchains for native helper tests, including Linux ARM64 validation, and align coordinator setup guidance with the maintained installer.
+
+
+## [1.4.6] - 2026-11-27
+
+### Changed
+- Generalize USB forwarding guidance to robots, USB security keys and other
+  peripherals. Accept a simple simulated USB device for roadmap qualification;
+  physical hardware, an iPhone and Xcode are optional (#120).
+
 ### Added
+- Show owner-scoped USB forwarding leases and request Stop from the browser.
+  Pair the foreground helper once, retain control through a dashboard restart,
+  and distinguish requested cleanup from acknowledged remote release (#485, #120).
 - Keep explicit models and other ordinary settings (Codex `--search` and
   `--add-dir`, Cursor `--add-dir`, named OpenCode agents and display options)
   when recovering Codex, Cursor and OpenCode conversations, instead of
@@ -13,6 +35,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Follow in-process Cursor Agent chat switches for session recovery by
   observing the chat store the running agent holds open, limited to the
   recorded project (#318).
+
+### Fixed
+- Build and operate fresh Unix source checkouts through the public Make targets,
+  with qualified Node/Go bootstrapping and consistent client/server installation.
+- Keep browser profiles and transfer files inside private WebMux storage,
+  preserve saved profiles, and wait for owned Linux browser processes before cleanup.
+- Map remote browser input to the displayed image during resize and recover
+  interrupted first frames without replaying navigation.
+- Preserve literal runtime values and OS-selected ports; retain failed release
+  preparation state and require exact-main platform qualification before publication.
+- Honor saved HTTP and HTTPS ports when starting from Make, while preserving explicit overrides, OS-selected ports and existing configuration (#774).
+- Retain guest palette and default colors across Windows screen reattachment,
+  preserving indexed colors when the running job changes its palette. Keep
+  color setters in mixed query/setter batches and block query replies (#355).
+- Preserve live extended underline styles/colors when a Windows terminal screen
+  is restored after another attachment. Refuse unrepresentable snapshots while
+  retaining the running job, and verify real ConPTY snapshots against the
+  frontend renderer in Windows CI (#355).
 
 ### Security
 - Require Go 1.27.4 to address the net/http MaxBytesReader header race

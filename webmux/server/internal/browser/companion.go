@@ -25,6 +25,8 @@ const MaxFileBytes = 10 << 20
 const maxRetainedBytes = 50 << 20
 const MaxMessageBytes = 24 << 20
 
+var errDialogOpen = errors.New("Close the current browser dialog before interacting with the page")
+
 type Upload struct {
 	Name string `json:"name"`
 	Data []byte `json:"data"`
@@ -55,6 +57,9 @@ type SelectControl struct {
 }
 
 type companion struct {
+	navigation      *navigationTrace
+	elements        map[string]pageElement
+	pointers        map[target.ID]Request
 	root, current   context.Context
 	tabs            map[target.ID]context.Context
 	cancels         map[target.ID]context.CancelFunc
@@ -67,11 +72,14 @@ type companion struct {
 	uploaded        int
 	operation       context.CancelFunc
 	operationTarget target.ID
+
+	pendingWidth, pendingHeight int64
+	pendingInputRelease         bool
 }
 
-func newCompanion(ctx context.Context, profile string) (*companion, error) {
+func newCompanion(ctx context.Context, profile string, navigation *navigationTrace) (*companion, error) {
 	id := chromedp.FromContext(ctx).Target.TargetID
-	b := &companion{root: ctx, current: ctx, tabs: map[target.ID]context.Context{id: ctx}, cancels: map[target.ID]context.CancelFunc{}, profile: profile, width: Width, height: Height, dialogs: map[target.ID]*Dialog{}, choosers: map[target.ID]*FileChooser{}, downloads: map[string]*Download{}}
+	b := &companion{navigation: navigation, root: ctx, current: ctx, tabs: map[target.ID]context.Context{id: ctx}, cancels: map[target.ID]context.CancelFunc{}, profile: profile, width: Width, height: Height, dialogs: map[target.ID]*Dialog{}, choosers: map[target.ID]*FileChooser{}, downloads: map[string]*Download{}}
 	b.watchTab(ctx)
 	directory := filepath.Join(profile, "downloads")
 	if err := os.MkdirAll(directory, 0700); err != nil {
@@ -145,6 +153,7 @@ func (b *companion) cancelDownload(id string) {
 }
 
 func (b *companion) watchTab(ctx context.Context) {
+	b.navigation.watch(ctx)
 	id := chromedp.FromContext(ctx).Target.TargetID
 	dialogs := chromedp.Events(ctx, page.JavascriptDialogOpening)
 	choosers := chromedp.Events(ctx, page.FileChooserOpened)
@@ -215,14 +224,49 @@ func (b *companion) selectTab(id target.ID) error {
 }
 
 func (b *companion) step(ctx context.Context, req Request, frame *Frame) error {
+	if req.Action == "navigate" && b.navigation != nil {
+		b.navigation.begin(string(chromedp.FromContext(b.current).Target.TargetID), req.URL)
+		ctx = context.WithValue(ctx, navigationTraceKey{}, b.navigation)
+	}
+	if req.Action != "frame" && req.Action != "resize" && req.Action != "read_page" && req.Action != "focus_element" && req.Action != "activate_element" {
+		b.elements = nil
+	}
 	id := chromedp.FromContext(b.current).Target.TargetID
+	if b.hasDialog(id) && req.Action != "frame" && req.Action != "dialog" && req.Action != "resize" && req.Action != "release_input" {
+		b.elements = nil
+		return errDialogOpen
+	}
 	switch req.Action {
-	case "resize":
-		if req.Width < 320 || req.Width > 2560 || req.Height < 240 || req.Height > 1600 {
-			return errors.New("Browser viewport must be 320–2560 by 240–1600 pixels")
+	case "release_input":
+		b.pendingInputRelease = false
+		for targetID, held := range b.pointers {
+			targetCtx, ok := b.tabs[targetID]
+			if !ok {
+				delete(b.pointers, targetID)
+				continue
+			}
+			if b.hasDialog(targetID) {
+				b.pendingInputRelease = true
+				continue
+			}
+			for i, button := range []string{"left", "right", "middle"} {
+				bit := int64(1 << i)
+				if held.Buttons&bit == 0 {
+					continue
+				}
+				held.Buttons &^= bit
+				releaseCtx, cancel := context.WithTimeout(targetCtx, 2*time.Second)
+				err := perform(releaseCtx, Request{Action: "mouse_up", Button: button, X: held.X, Y: held.Y, Buttons: held.Buttons, ClickCount: 1}, b.width, b.height)
+				cancel()
+				if err != nil {
+					return err
+				}
+			}
+			delete(b.pointers, targetID)
 		}
-		b.width, b.height = req.Width, req.Height
-		return chromedp.Do(ctx, chromedp.EmulateViewport(b.width, b.height))
+		return nil
+	case "resize":
+		return b.resizeViewport(ctx, id, req.Width, req.Height)
 	case "dialog":
 		b.mu.Lock()
 		dialog := b.dialogs[id]
@@ -240,6 +284,11 @@ func (b *companion) step(ctx context.Context, req Request, frame *Frame) error {
 				b.dialogs[id] = dialog
 			}
 			b.mu.Unlock()
+		} else {
+			err = b.applyViewport(ctx, id)
+			if err == nil && b.pendingInputRelease {
+				err = b.step(ctx, Request{Action: "release_input"}, &Frame{})
+			}
 		}
 		return err
 	case "select_option", "cancel_select":
@@ -260,6 +309,10 @@ func (b *companion) step(ctx context.Context, req Request, frame *Frame) error {
 			return errors.New("The page selector has closed or that option is unavailable")
 		}
 		return err
+	case "read_page":
+		return b.readPage(ctx, req, frame)
+	case "focus_element", "activate_element":
+		return b.actOnElement(ctx, req)
 	case "find":
 		if req.Text == "" || len(req.Text) > 4096 {
 			return errors.New("Find a nonempty phrase of at most 4096 bytes")
@@ -358,11 +411,36 @@ func (b *companion) step(ctx context.Context, req Request, frame *Frame) error {
 		}
 		return err
 	default:
-		return perform(ctx, req, b.width, b.height)
+		err := perform(ctx, req, b.width, b.height)
+		if err == nil && (req.Action == "mouse_down" || req.Action == "mouse_up" || req.Action == "mouse_move") {
+			if b.pointers == nil {
+				b.pointers = map[target.ID]Request{}
+			}
+			held := req
+			bit := map[string]int64{"left": 1, "right": 2, "middle": 4}[req.Button]
+			if req.Action == "mouse_down" {
+				held.Buttons |= bit
+			}
+			if req.Action == "mouse_up" {
+				held.Buttons &^= bit
+			}
+			if held.Buttons == 0 {
+				delete(b.pointers, id)
+			} else {
+				b.pointers[id] = held
+			}
+		}
+		return err
 	}
 }
 
 func (b *companion) tabAction(req Request) error {
+	if req.Action == "tab" || req.Action == "new_tab" || req.Action == "close_tab" {
+		b.elements = nil
+		if b.hasDialog(chromedp.FromContext(b.current).Target.TargetID) {
+			return errDialogOpen
+		}
+	}
 	switch req.Action {
 	case "tab":
 		return b.selectTab(target.ID(req.Target))
@@ -420,7 +498,7 @@ func (b *companion) tabAction(req Request) error {
 
 func (b *companion) snapshot(req Request, actionErr error) Frame {
 	id := chromedp.FromContext(b.current).Target.TargetID
-	frame := Frame{Protocol: 2, Target: string(id), Tabs: []Tab{}, Width: b.width, Height: b.height, Downloads: []Download{}}
+	frame := Frame{Protocol: Protocol, Target: string(id), Tabs: []Tab{}, Width: b.width, Height: b.height, Downloads: []Download{}}
 	infos, _ := chromedp.Targets(b.root)
 	for _, info := range infos {
 		if info.Type == "page" {
@@ -464,7 +542,7 @@ func (b *companion) snapshot(req Request, actionErr error) Frame {
 		return err
 	}))
 	switch req.Action {
-	case "frame", "navigate", "tab", "new_tab", "close_tab", "resize", "reload", "back", "forward", "dialog", "upload", "select_option", "cancel_select", "find", "stop":
+	case "frame", "navigate", "tab", "new_tab", "close_tab", "resize", "reload", "back", "forward", "dialog", "upload", "select_option", "cancel_select", "find", "stop", "focus_element", "activate_element":
 		quality := int64(75)
 		err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			result, err := cdp.Call(ctx, t, page.CaptureScreenshot, page.CaptureScreenshotParams{Format: page.CaptureScreenshotFormatJpeg, Quality: &quality})

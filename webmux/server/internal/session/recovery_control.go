@@ -59,9 +59,10 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 		return
 	}
 	recording := r.log.active()
+	browserAck := e.value.LastBrowserAck
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "policy", Recording: &recording})
+	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "policy", Recording: &recording, BrowserAck: browserAck})
 	cancel()
 	b.mu.Lock()
 	var automatic *RecoveryRequest
@@ -73,13 +74,24 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			r.recoveryError = ""
 			b.applyRecoverySnapshotLocked(e, r, response)
 			state, control := e.value.Recovery, r.recoveryControl
-			if recording && response.Recording && state != nil && state.AutoResume && state.Activity != nil && state.Activity.Running && control != nil && control.Mode == "waiting" && r.autoAttempted != control.Instance && state.Activity.CanAutoResumeNative() && (state.Intent == nil || state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested") {
+			// Opt-in auto-resume and an unclean death share one native resume.
+			// A waiting shell is the recovery prompt, not a live coding CLI.
+			// An active provider is left untouched. An uncertain or in-flight
+			// intent is not submitted again; a later death can resume once more.
+			optIn := state != nil && state.AutoResume
+			resumable := state != nil && state.Activity != nil && state.Activity.Running && state.Activity.CanAutoResumeNative()
+			waiting := control != nil && control.Mode == "waiting" && r.autoAttempted != control.Instance
+			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
+			if recording && response.Recording && resumable && waiting && intentOpen && (optIn || b.uncleanExit) {
 				r.autoAttempted = control.Instance
 				if actionID, err := uuid(); err == nil {
 					automatic = &RecoveryRequest{ID: actionID, Revision: state.Revision, HostRevision: r.recoveryRevision, Instance: control.Instance, Kind: "native"}
 				}
 			}
 		}
+	}
+	if automatic != nil && b.uncleanExit {
+		b.logger.Info("resume interrupted session after unclean exit", "session_id", id)
 	}
 	b.mu.Unlock()
 	e.logOperation.Unlock()
@@ -96,6 +108,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		}
 	}
 	r.recoveryReady = true
+	b.applyBrowserControlLocked(e, r, response.BrowserRequest, response.BrowserObservedAt)
 	if response.Revision == r.recoveryRevision {
 		return
 	}
@@ -117,6 +130,9 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		case "control":
 			control = &copy
 		}
+	}
+	if r.restarting.Load() && control != nil && control.Instance != "" && control.Instance != "restart-pending" && control.Instance != r.restartOldInstance {
+		r.restarting.Store(false)
 	}
 	r.recoveryControl = control
 	if provider != nil {
@@ -147,6 +163,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		}
 		if native != nil {
 			a.CLI, a.CLIVersion, a.NativeSessionID, a.NativeStateFile = native.CLI, native.Version, native.SessionID, native.StateFile
+			a.Coordination = native.Coordination
 			a.NativeEvidence = native.NativeEvidence
 			a.Configuration = native.Configuration.Clone()
 			a.Cwd, a.ShellInstance, a.Platform = native.Cwd, native.Instance, native.Platform
@@ -193,6 +210,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 }
 
 type RecoveryRequest struct {
+	Inspect      bool   `json:"inspect,omitempty"`
 	ID           string `json:"id"`
 	Kind         string `json:"kind"`
 	Revision     uint64 `json:"revision"`
@@ -204,9 +222,13 @@ type RecoveryRequest struct {
 
 type RecoveryResult struct {
 	Outcome string `json:"outcome"`
+	Code    string `json:"code,omitempty"`
 }
 
 func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResult, error) {
+	if input.Kind == "restart" {
+		return b.restartTerminal(owner, id, input)
+	}
 	b.mu.Lock()
 	e, err := b.ownedLocked(owner, id)
 	b.mu.Unlock()
@@ -220,6 +242,10 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrClosed
 	}
+	if e.value.LocalStop != nil {
+		b.mu.Unlock()
+		return RecoveryResult{}, ErrLocalStopRequired
+	}
 	r := e.run
 	controller, ok := r.process.(recoveryController)
 	if !ok || e.value.Rig != nil || e.value.Agent() || e.value.Transport == "exec" {
@@ -230,7 +256,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		b.mu.Unlock()
 		return RecoveryResult{}, &config.ValidationError{Message: "Invalid recovery action or oversized context."}
 	}
-	if input.Kind != "native" && input.Kind != "shell" && input.Kind != "replay" || input.Kind == "replay" && !input.Confirm || input.Context != "" && (!input.Confirm || input.Kind != "native") {
+	if input.Inspect || input.Kind != "native" && input.Kind != "shell" && input.Kind != "replay" || input.Kind == "replay" && !input.Confirm || input.Context != "" && (!input.Confirm || input.Kind != "native") {
 		b.mu.Unlock()
 		return RecoveryResult{}, &config.ValidationError{Message: "Command replay and transcript handoff require explicit approval."}
 	}

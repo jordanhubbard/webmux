@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { nativeAbsenceProof, type NativeAbsenceProof } from './rig-native-absence.mts';
 
 test('home gives a fresh 2 by 2 terminal grid the page without coordinator inventory', async ({ page }) => {
   let coordinationRequests = 0;
@@ -16,15 +17,6 @@ test('home gives a fresh 2 by 2 terminal grid the page without coordinator inven
   expect(coordinationRequests).toBe(0);
 });
 
-test.afterAll(() => {
-  if (process.env.WEBMUX_REAL_OPENRIG !== '1') return;
-  const executable = path.resolve(__dirname, '.test-home', 'openrig-bin', 'rig');
-  if (!existsSync(executable)) return;
-  // Stop before Playwright terminates the web-server process group. Waiting for
-  // the server's exit handler alone can leave the detached Rig daemon behind.
-  const stopped = spawnSync(executable, ['daemon', 'stop'], { timeout: 15000, encoding: 'utf8' });
-  expect(stopped.status, stopped.stdout + stopped.stderr).toBe(0);
-});
 
 test('coordination lives in its own tab and leaves the terminal grid intact', async ({ page, request }) => {
   const original = await (await request.get('/api/sessions')).json();
@@ -50,7 +42,7 @@ test('coordination lives in its own tab and leaves the terminal grid intact', as
   expect(await (await request.get('/api/sessions')).json()).toEqual(original);
 });
 
-test('Agent Deck UI queues work and drains remote completion records', async ({ page }) => {
+test('Agent Deck UI queues work and drains remote completion records', async ({ page, request }) => {
   const status = {
     contract: 'webmux-coordination/v1', defaultLaunchProvider: 'agent-deck', defaultView: 'agent-deck', enabledProviders: ['agent-deck'], errors: {}, attentionCount: 1,
     providers: [{ id: 'agent-deck', label: 'Agent Deck', available: true, enabled: true, contract: 'agent-deck-cli/v1', capabilities: ['sessions', 'remote', 'parent-child', 'send', 'queue', 'send-status', 'completion-inbox', 'remote-drain'] }],
@@ -69,7 +61,7 @@ test('Agent Deck UI queues work and drains remote completion records', async ({ 
   await page.route(/\/api\/coordination(?:\?.*)?$/, route => route.fulfill({ json: status }));
   await page.route('**/api/coordination/messages', async route => {
     sent = route.request().postDataJSON();
-    await route.fulfill({ json: { target: 'sparky:worker', sendId: 'send-1', state: 'queued', queued: true, submitted: true } });
+    await route.fulfill({ json: { requestId: route.request().postDataJSON().requestId, requestState: 'completed', target: 'sparky:worker', sendId: 'send-1', state: 'queued', queued: true, submitted: true } });
   });
   await page.route('**/api/coordination/send-status', route => route.fulfill({ json: { state: 'landed', confirmation: 'accepted', submitted: true } }));
   await page.route('**/api/coordination/drain', async route => {
@@ -87,7 +79,7 @@ test('Agent Deck UI queues work and drains remote completion records', async ({ 
   await worker.getByLabel('Instruction for reviewer').fill('Review the authentication changes');
   await worker.getByRole('button', { name: 'Queue instruction' }).click();
   await expect(worker.getByRole('status')).toContainText('queued');
-  expect(sent).toEqual({ provider: 'agent-deck', target: 'sparky:worker', message: 'Review the authentication changes', queue: true });
+  expect(sent).toEqual({ provider: 'agent-deck', target: 'sparky:worker', message: 'Review the authentication changes', queue: true, requestId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/), scope: (await (await request.get('/api/coordination/send-intents')).json()).scope });
   await dialog.getByRole('button', { name: 'Collect completions' }).click();
   await expect(dialog.getByText(/Collected 1 new of 2 records/)).toBeVisible();
   expect(drained).toEqual({ provider: 'agent-deck', remote: 'sparky', target: 'local:conductor' });
@@ -101,9 +93,19 @@ test('managed agents enroll, exchange attributed Rig messages and reuse ordinary
   page.setDefaultTimeout(10_000);
   const home = path.resolve(__dirname, '.test-home');
   const project = 'browser-workload';
+  const rig = path.join(home, 'openrig-bin/rig');
+  const version = spawnSync(rig, ['--version'], { encoding: 'utf8', timeout: 15000 });
+  expect(version.status, version.stderr).toBe(0);
+  const structuredAttachment = version.stdout.trim() === '0.7.18 (3bf87c62)';
+  const socket = spawnSync('tmux', ['display-message', '-p', '-t', 'webmux-fixture-path', '#{socket_path}'], {
+    env: { ...process.env, TMUX_TMPDIR: readFileSync(path.join(home, 'openrig-tmux-directory'), 'utf8') },
+    encoding: 'utf8', timeout: 5000,
+  });
+  expect(socket.status, socket.stderr).toBe(0);
+  expect(path.isAbsolute(socket.stdout.trim())).toBe(true);
   const sessions: string[] = [];
   let workloadCompleted = false;
-  type Agent = { name: string; id: string; state: string; openable: boolean; managerSessionId?: string; nativeSessionId?: string };
+  type Agent = { managerTarget: string; senderAddress?: string; managed: boolean; enrollmentOrigin: string; attachmentTarget: string; name: string; id: string; projectId: string; rigHostId?: string; state: string; openable: boolean; managerSessionId?: string; nativeSessionId?: string };
   type Session = { id: string; row: number; col: number; openrig_view?: string; rig?: { target: string; project: string; name: string; host: string; runtime: string } };
   const status = async () => {
     const value = await (await request.get('/api/coordination')).json() as { seats: (Agent & { provider: string })[]; messages: { provider: string; from: string; to: string; body: string }[] };
@@ -122,7 +124,7 @@ test('managed agents enroll, exchange attributed Rig messages and reuse ordinary
     const dialog = await openDialog();
     const endpoint = reconnect ? '/api/coordination/agents' : '/api/coordination/attach';
     const response = page.waitForResponse(value => value.url().endsWith(endpoint) && value.request().method() === 'POST');
-    await dialog.locator('article').filter({ has: page.getByText(name, { exact: true }) }).getByRole('button', { name: reconnect ? 'Restart provider and open' : 'Open session', exact: true }).click();
+    await dialog.locator('article').filter({ has: page.getByText(name, { exact: true }) }).getByRole('button', { name: reconnect ? 'Reconnect attachment and open' : 'Open session', exact: true }).click();
     const attached = await response;
     expect(attached.status()).toBe(200);
     const body = await attached.json() as Session | { session: Session };
@@ -151,46 +153,74 @@ test('managed agents enroll, exchange attributed Rig messages and reuse ordinary
       await dialog.getByLabel('Run on host', { exact: true }).fill('localhost');
       await dialog.getByLabel('Code folder', { exact: true }).fill(home);
       await dialog.getByRole('combobox', { name: 'Coding agent', exact: true }).selectOption('codex');
-      const response = page.waitForResponse(value => value.url().endsWith('/api/coordination/agents') && value.request().method() === 'POST');
+      const response = page.waitForResponse(value => {
+        if (value.request().method() !== 'POST') return false;
+        const pathname = new URL(value.url()).pathname;
+        return structuredAttachment
+          ? /^\/api\/coordination\/creation-requests\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pathname)
+          : pathname === '/api/coordination/agents';
+      });
       await dialog.getByRole('button', { name: 'Start agent and open terminal', exact: true }).click();
-      expect((await response).status()).toBe(200);
+      const reply = await response;
+      await info.attach('managed-creation-response', { contentType: 'application/json', body: JSON.stringify({
+        role: name, route: structuredAttachment ? 'tracked-native-creation' : 'legacy-agent-creation', status: reply.status(),
+      }) });
+      expect(reply.status(), (await reply.text()).slice(0, 6000)).toBe(200);
       await expect(dialog).toHaveCount(0);
       const agent = (await status()).seats.find(value => value.name === name)!;
+      expect(agent.managed).toBe(true); expect(agent.enrollmentOrigin).toBe('claimed');
       const listing: Session[] = await (await request.get('/api/sessions')).json();
       const session = listing.find(value => value.openrig_view === `managed:${agent.id}`)!;
       if (index === 0) expect([session.row, session.col]).toEqual([0, 0]);
       sessions.push(session.id);
-      expect(session.rig).toEqual({ target: agent.id, project, name, host: 'localhost', runtime: 'codex', workspace: home });
+      expect(agent.projectId).toBeTruthy();
+      expect(session.rig).toEqual({ target: agent.managerTarget, seat_id: agent.id, attachment_target: agent.attachmentTarget,
+        project_id: agent.projectId, ...(agent.rigHostId ? { rig_host_id: agent.rigHostId } : {}),
+        ...(structuredAttachment ? { tmux_server_flag: '-S', tmux_server_value: socket.stdout.trim() } : {}),
+        project, name, host: 'localhost', runtime: 'codex', workspace: home });
       const terminal = page.getByTestId(`tile-cell-${session.id}`);
       await expect(page.getByTestId('workspace-scroll')).toBeVisible();
       await expect(terminal).toBeInViewport({ ratio: 0.1 });
       await expect(terminal.locator('.xterm-helper-textarea')).toBeFocused();
-      await expect(terminal.getByLabel('Rig-managed worker')).toHaveAttribute('title', new RegExp(project));
+      await expect(terminal.getByLabel('Rig viewer')).toHaveAttribute('title', new RegExp(project));
+      await expect(terminal.getByLabel('Rig seat status')).toContainText('Host localhost');
+      await expect(terminal.getByLabel('Rig seat status')).toContainText('Enrollment Adopted by Rig');
+      await expect(terminal.getByLabel('Rig seat status')).toContainText('Attachment available');
       await expect(terminal.getByText(`${project} / ${name}`, { exact: true })).toBeVisible();
       await expect(page).toHaveTitle(new RegExp(project));
       await expect(terminal.locator('.xterm-rows')).toContainText('FIXTURE_READY');
-      await expect(terminal.locator('.xterm-rows')).toContainText(agent.id);
+      await expect(terminal.locator('.xterm-rows')).toContainText(agent.managerTarget);
     }
     const agents = (await status()).seats;
     const coder = agents.find(value => value.name === 'coder')!;
     const reviewer = agents.find(value => value.name === 'reviewer')!;
+    const coderAddress = coder.senderAddress ?? coder.managerTarget;
+    const reviewerAddress = reviewer.senderAddress ?? reviewer.managerTarget;
     expect(agents).toHaveLength(2);
     expect(agents.every(value => value.openable)).toBe(true);
     const tmuxEnv = { ...process.env, TMUX_TMPDIR: readFileSync(path.join(home, 'openrig-tmux-directory'), 'utf8') };
+    const observed = spawnSync('go', ['test', './internal/rigobservation', '-run', '^TestPublishedRigObservation$', '-count=1', '-v'], {
+      cwd: path.resolve(__dirname, '../../webmux/server'),
+      env: { ...tmuxEnv, PATH: `${path.join(home, 'openrig-bin')}${path.delimiter}${process.env.PATH ?? ''}`, WEBMUX_TEST_RIG_TARGET: coder.managerTarget },
+      encoding: 'utf8', timeout: 30_000,
+    });
+    expect(observed.status, observed.stdout + observed.stderr).toBe(0);
+    expect(observed.stdout).toContain('--- PASS: TestPublishedRigObservation');
+
     const tmux = (...args: string[]) => {
       const result = spawnSync('tmux', args, { env: tmuxEnv, encoding: 'utf8', timeout: 5000 });
       expect(result.status, result.stderr).toBe(0);
       return result.stdout.trim();
     };
-    expect(tmux('display-message', '-p', '-t', coder.id, '#{mouse}')).toBe('1');
+    expect(tmux('display-message', '-p', '-t', coder.attachmentTarget, '#{mouse}')).toBe('1');
     expect(tmux('show-option', '-gv', 'mouse')).toBe('off');
     expect(tmux('display-message', '-p', '-t', 'webmux-fixture-path', '#{mouse}')).toBe('0');
-    tmux('set-option', '-t', coder.id, 'mouse', 'off');
+    tmux('set-option', '-t', coder.attachmentTarget, 'mouse', 'off');
     expect((await openAgent('coder')).id).toBe(sessions[0]);
-    expect(tmux('display-message', '-p', '-t', coder.id, '#{mouse}')).toBe('1');
-    tmux('send-keys', '-t', coder.id, 'WM_SCROLL_OLD', 'Enter');
-    for (let index = 0; index < 40; index++) tmux('send-keys', '-t', coder.id, `WM_SCROLL_${index}`, 'Enter');
-    tmux('send-keys', '-t', coder.id, 'WM_SCROLL_NEW', 'Enter');
+    expect(tmux('display-message', '-p', '-t', coder.attachmentTarget, '#{mouse}')).toBe('1');
+    tmux('send-keys', '-t', coder.attachmentTarget, 'WM_SCROLL_OLD', 'Enter');
+    for (let index = 0; index < 40; index++) tmux('send-keys', '-t', coder.attachmentTarget, `WM_SCROLL_${index}`, 'Enter');
+    tmux('send-keys', '-t', coder.attachmentTarget, 'WM_SCROLL_NEW', 'Enter');
     const scrollTile = page.getByTestId(`tile-cell-${sessions[0]}`);
     const rows = scrollTile.locator('.xterm-rows');
     await expect(rows).toContainText('WM_SCROLL_NEW');
@@ -201,18 +231,24 @@ test('managed agents enroll, exchange attributed Rig messages and reuse ordinary
     const box = (await screen.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let index = 0; index < 20; index++) await page.mouse.wheel(0, -120);
-    await expect.poll(() => tmux('display-message', '-p', '-t', coder.id, '#{pane_in_mode}')).toBe('1');
-    await expect(rows).toContainText('WM_SCROLL_OLD');
+    await expect.poll(() => tmux('display-message', '-p', '-t', coder.attachmentTarget, '#{pane_in_mode}')).toBe('1');
+    // Native history depth varies with pane size. Keep using real wheel input
+    // until the marker is visible, within the existing assertion deadline.
+    await expect.poll(async () => {
+      const visible = await rows.textContent() ?? '';
+      if (!visible.includes('WM_SCROLL_OLD')) await page.mouse.wheel(0, -120);
+      return visible;
+    }, { intervals: [50] }).toContain('WM_SCROLL_OLD');
     expect(await workspace.evaluate(el => ({ x: el.scrollLeft, y: el.scrollTop }))).toEqual(beforeWheel);
-    tmux('send-keys', '-t', coder.id, 'q');
+    tmux('send-keys', '-t', coder.attachmentTarget, 'q');
     const nonce = randomBytes(16).toString('hex');
     const terminal = page.getByTestId(`tile-cell-${sessions[0]}`);
     await terminal.locator('.xterm-helper-textarea').focus();
-    await page.keyboard.insertText(`fixture-send ${reviewer.id} WM_CHALLENGE:${coder.id}:${nonce}`);
+    await page.keyboard.insertText(`fixture-send ${reviewerAddress} WM_CHALLENGE:${coderAddress}:${nonce}`);
     await page.keyboard.press('Enter');
     // The ACK is generated by the peer only after receiving Rig's tmux delivery.
     await expect(terminal.locator('.xterm-rows')).toContainText(`WM_ACK:${nonce}`, { timeout: 30_000 });
-    await expect.poll(async () => (await status()).messages.some(value => value.from === reviewer.id && value.to === coder.id && value.body.includes(`WM_ACK:${nonce}`))).toBe(true);
+    await expect.poll(async () => (await status()).messages.some(value => value.from === reviewerAddress && value.to === coderAddress && value.body.includes(`WM_ACK:${nonce}`))).toBe(true);
     const dialog = await openDialog();
     await expect(dialog).toContainText(`WM_ACK:${nonce}`);
     await page.keyboard.press('Escape');
@@ -256,10 +292,35 @@ test('managed agents enroll, exchange attributed Rig messages and reuse ordinary
     expect((await status()).seats).toHaveLength(2);
     let previousId = (await status()).seats.find(value => value.id === coder.id)!.managerSessionId;
     expect(previousId).toBeTruthy();
+    const detachReceipts: { cycle: number; killedAt: string; absence: NativeAbsenceProof; managerSessionId: string; challenge: string }[] = [];
     for (let reconnect = 0; reconnect < 2; reconnect++) {
-      const stopped = spawnSync('tmux', ['kill-session', '-t', `=${coder.id}`], { env: tmuxEnv, timeout: 5000 });
+      const pane = tmux('display-message', '-p', '-t', coder.attachmentTarget, '#{pane_id}');
+      const killedAt = Date.now();
+      const stopped = spawnSync('tmux', ['kill-session', '-t', `=${coder.attachmentTarget}`], { env: tmuxEnv, timeout: 5000 });
       expect(stopped.status).toBe(0);
-      await expect.poll(async () => (await status()).seats.find(value => value.id === coder.id)!.state).toBe('stopped');
+      let absence: NativeAbsenceProof | null = null;
+      try {
+        // Rig 0.6.14 reconciles identity every five seconds. Await a NEW
+        // native absence sample for this exact pane, then apply the existing
+        // WebMux projection deadline. Do not infer lifecycle from tmux alone.
+        await expect.poll(() => {
+          const native = spawnSync(path.join(home, 'openrig-bin', 'rig'), ['ps', '--nodes', '-A', '--no-cleanup', '--full', '--json'], {
+            env: { ...process.env, OPENRIG_HOST_SELECTED: 'local' }, timeout: 10000, encoding: 'utf8', maxBuffer: 1 << 20,
+          });
+          expect(native.status, native.stderr).toBe(0);
+          absence = nativeAbsenceProof(JSON.parse(native.stdout) as unknown, coder.managerTarget, pane, killedAt);
+          return absence !== null;
+        }, { timeout: 15000 }).toBe(true);
+        await expect.poll(async () => (await status()).seats.find(value => value.id === coder.id)!.state).toBe('detached');
+      } catch (error) {
+        const native = spawnSync(path.join(home, 'openrig-bin', 'rig'), ['ps', '--nodes', '-A', '--no-cleanup', '--full', '--json'], {
+          env: { ...process.env, OPENRIG_HOST_SELECTED: 'local' }, timeout: 10000, encoding: 'utf8', maxBuffer: 1 << 20,
+        });
+        const diagnostic = info.outputPath('detached-native-inventory.json');
+        writeFileSync(diagnostic, JSON.stringify({ cycle: reconnect, webmux: await status(), nativeExit: native.status, native: native.stdout, nativeError: native.stderr }));
+        await info.attach('detached-native-inventory', { path: diagnostic, contentType: 'application/json' });
+        throw error;
+      }
       expect((await openAgent('coder', true)).id).toBe(coderSession.id);
       await expect(page.getByTestId(`tile-cell-${coderSession.id}`).locator('.xterm-rows')).toContainText('FIXTURE_READY');
       const current = (await status()).seats.find(value => value.id === coder.id)!;
@@ -269,7 +330,20 @@ test('managed agents enroll, exchange attributed Rig messages and reuse ordinary
       expect(current.managerSessionId).not.toBe(previousId);
       previousId = current.managerSessionId;
       expect((await status()).seats).toHaveLength(2);
+      // FIXTURE_READY can remain in this reused viewer's scrollback. A fresh
+      // peer-generated ACK proves the replacement provider actually responds.
+      const challenge = randomBytes(16).toString('hex');
+      const replacementTerminal = page.getByTestId(`tile-cell-${coderSession.id}`);
+      await replacementTerminal.locator('.xterm-helper-textarea').focus();
+      await page.keyboard.insertText(`fixture-send ${reviewerAddress} WM_CHALLENGE:${coderAddress}:${challenge}`);
+      await page.keyboard.press('Enter');
+      await expect(replacementTerminal.locator('.xterm-rows')).toContainText(`WM_ACK:${challenge}`, { timeout: 30000 });
+      await expect.poll(async () => (await status()).messages.some(value => value.from === reviewerAddress && value.to === coderAddress && value.body.includes(`WM_ACK:${challenge}`))).toBe(true);
+      detachReceipts.push({ cycle: reconnect, killedAt: new Date(killedAt).toISOString(), absence: absence!, managerSessionId: current.managerSessionId!, challenge });
     }
+    const receipt = info.outputPath('rig-detach-receipts.json');
+    writeFileSync(receipt, JSON.stringify(detachReceipts));
+    await info.attach('rig-detach-receipts', { path: receipt, contentType: 'application/json' });
     await page.screenshot({ path: info.outputPath('managed-rig-workload.png') });
     workloadCompleted = true;
   } finally {
@@ -282,7 +356,7 @@ test('managed agents enroll, exchange attributed Rig messages and reuse ordinary
       const file = path.join(state, scope, project, 'project.json');
       if (!existsSync(file)) continue;
       const team = JSON.parse(readFileSync(file, 'utf8')) as { rigId: string };
-      const stopped = spawnSync(path.join(home, 'openrig-bin', 'rig'), ['down', team.rigId], { timeout: 15000, encoding: 'utf8' });
+      const stopped = spawnSync(path.join(home, 'openrig-bin', 'rig'), ['down', team.rigId], { env: { ...process.env, OPENRIG_HOST_SELECTED: 'local' }, timeout: 15000, encoding: 'utf8' });
       if (workloadCompleted && !/already stopped/.test(stopped.stdout + stopped.stderr)) {
         expect(stopped.status, stopped.stdout + stopped.stderr).toBe(0);
       }
@@ -299,14 +373,31 @@ test('real diagnostic dashboard is optional and detaching preserves its daemon',
   const home = path.resolve(__dirname, '.test-home');
   const daemon = readFileSync(path.join(home, 'openrig-daemon-url'), 'utf8');
   let id: string | null = null;
+  // This fixture has no authenticated provider. Retain bounded client input,
+  // including terminal reports, so startup navigation failures can be traced
+  // without replacing the native TUI or changing its readiness deadline.
+  const started = Date.now();
+  let stage = 'connecting';
+  const clientFrames: { ms: number; stage: string; frame: unknown }[] = [];
+  let droppedFrames = 0;
+  page.on('websocket', socket => socket.on('framesent', event => {
+    if (clientFrames.length >= 128) { droppedFrames++; return; }
+    const text = typeof event.payload === 'string' ? event.payload : event.payload.toString('utf8');
+    if (Buffer.byteLength(text) > 2048) { droppedFrames++; return; }
+    try { clientFrames.push({ ms: Date.now() - started, stage, frame: JSON.parse(text) }); }
+    catch { clientFrames.push({ ms: Date.now() - started, stage, frame: { unparsedBytes: Buffer.byteLength(text) } }); }
+  }));
   try {
     await page.goto('/?panel=openrig');
     const terminal = page.getByTestId('openrig-terminal');
     await page.getByRole('button', { name: 'Connect dashboard', exact: true }).click();
     await expect(terminal.locator('.xterm-rows')).toContainText('EXPLORER');
+    expect(readFileSync(path.join(home, 'openrig-tui-url'), 'utf8')).toBe(daemon);
+    stage = 'awaiting-native-live-page';
     // Rig also renders EXPLORER while startup is probing. Input then owns
     // startup navigation and can disable automatic entry into the live page.
     await expect(terminal.locator('.xterm-rows')).toContainText('TOPOLOGY');
+    stage = 'requesting-topology';
     await terminal.locator('.xterm-helper-textarea').focus();
     await page.keyboard.type(':topology');
     await page.keyboard.press('Enter');
@@ -325,10 +416,21 @@ test('real diagnostic dashboard is optional and detaching preserves its daemon',
     expect((await (await request.get('/api/openrig')).json()).session).toBeNull();
     expect((await request.get(`${daemon}/healthz`)).ok()).toBe(true);
   } finally {
+    const terminal = page.getByTestId('openrig-terminal');
+    const screen = await terminal.locator('.xterm-rows').textContent({ timeout: 500 }).catch(() => null);
+    const diagnostic = info.outputPath('native-dashboard-startup.json');
+    writeFileSync(diagnostic, JSON.stringify({
+      scope: 'Unauthenticated isolated Rig fixture; client frames and final rendered text only',
+      stage, elapsedMs: Date.now() - started, clientFrames, droppedFrames,
+      session: await terminal.getAttribute('data-session-id', { timeout: 500 }).catch(() => null),
+      viewport: page.viewportSize(), screen: screen?.slice(-32768) ?? null,
+      expectedDaemon: daemon,
+      selectedDashboardEndpoint: existsSync(path.join(home, 'openrig-tui-url')) ? readFileSync(path.join(home, 'openrig-tui-url'), 'utf8') : null,
+    }, null, 2));
+    await info.attach('native-dashboard-startup', { contentType: 'application/json', path: diagnostic });
     if (id) await request.delete(`/api/sessions/${id}`);
   }
 });
-
 
 test('coordination groups provider-owned sessions in keyboard-expandable projects', async ({ page }) => {
   await page.route(/\/api\/coordination(?:\?.*)?$/, route => route.fulfill({ json: {
@@ -365,7 +467,6 @@ test('coordination groups provider-owned sessions in keyboard-expandable project
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
-
 test('integration enablement, launch owner and inventory view persist independently', async ({ page, request }) => {
   const original = await (await request.get('/api/config')).json();
   let launches = 0;
@@ -392,10 +493,10 @@ test('integration enablement, launch owner and inventory view persist independen
     await expect(panel.getByLabel('Enable Agent Deck')).toBeChecked();
     expect(launches).toBe(0);
   } finally {
-    expect((await request.put('/api/config', { data: { app: { coordination: original.app.coordination } } })).ok()).toBe(true);
+    const restored = await request.put('/api/config', { data: { app: { coordination: original.app.coordination } } });
+    expect(restored.ok(), await restored.text()).toBe(true);
   }
 });
-
 
 test('All sessions keeps overlapping provider IDs separate and fits a narrow screen', async ({ page }, info) => {
   const providers = ['webmux', 'agent-deck', 'rig'];

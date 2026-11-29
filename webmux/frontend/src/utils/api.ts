@@ -1,4 +1,6 @@
 import type { CoordinationDrainResult, CoordinationSendResult, CoordinationStatus, WorkspaceListing } from '../components/CoordinationDialog';
+import type { MacBridgeStatus } from './macSession';
+import type { RigStopPreview, RigStopReceipt } from '../components/RigStopDialog';
 import type {
   AgentTmuxSession,
   AppConfig,
@@ -22,6 +24,16 @@ import type {
 import { signalAuthExpired } from './authSession';
 
 const API_BASE = '/api';
+
+class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly body: unknown) { super(message); }
+}
+export class CoordinationCreationUnconfirmedError extends Error {
+  constructor(message: string) { super(message); }
+}
+export class CoordinationTrustRequiredError extends Error {
+  constructor(readonly requestId: string) { super('Review project trust in native Codex before retrying the saved request.'); }
+}
 
 function getToken(): string | null {
   return localStorage.getItem('webmux_token');
@@ -49,21 +61,36 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     if (res.status === 401 && getToken()) signalAuthExpired();
     const err = await res.json().catch(() => ({ error: `${res.status} ${res.statusText}` }));
-    throw new Error((err as { error?: string }).error || `${res.status} ${res.statusText}`);
+    throw new ApiError((err as { error?: string }).error || `${res.status} ${res.statusText}`, res.status, err);
   }
 
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
+export interface CoordinationSendInput {
+  requestId: string; scope: string; provider: string; target: string; message: string; queue: boolean;
+}
+export function checkedCoordinationSendOutcome(value: CoordinationSendResult, id: string, scope: string): CoordinationSendResult {
+  if (!value || value.requestId !== id || !['unobserved', 'pending', 'uncertain', 'completed', 'refused', 'cancelled'].includes(value.requestState || '')
+    || (value.request && (value.request.requestId !== id || value.request.scope !== scope || value.request.provider !== 'agent-deck' || !value.request.target || typeof value.request.message !== 'string' || typeof value.request.queue !== 'boolean'))) {
+    throw new Error('The original send outcome is unconfirmed. Keep its saved request; do not resend as a new instruction.');
+  }
+  return value;
+}
+
 export interface BrowserAction {
-  action: string; url?: string; text?: string; key?: string; code?: string;
+  action: string; profileId?: string; force?: boolean; url?: string; text?: string; key?: string; code?: string;
   keyCode?: number; modifiers?: number; x?: number; y?: number; deltaY?: number; deltaX?: number; target?: string;
   width?: number; height?: number; button?: string; buttons?: number; clickCount?: number;
-  backward?: boolean; ignoreCache?: boolean; accept?: boolean; files?: { name: string; data: string }[];
+  backward?: boolean; ignoreCache?: boolean; accept?: boolean; element?: string; files?: { name: string; data: string }[];
 }
+export interface BrowserPageText { nodes: { role: string; name: string; depth: number; element?: string; canFocus?: boolean; canActivate?: boolean }[]; truncated: boolean }
 export interface BrowserFrame {
+  pageText?: BrowserPageText;
   protocol?: number;
+  control?: { owned: boolean; available: boolean; expiresAt?: string; token?: string };
+  profileId?: string; profileName?: string;
   image?: string; url: string; target: string; tabs: { id: string; title: string }[]; error?: string;
   width?: number; height?: number; canBack?: boolean; canForward?: boolean;
   dialog?: { type: string; message: string; prompt: string };
@@ -72,6 +99,20 @@ export interface BrowserFrame {
   downloads?: { id: string; name: string; state: string; bytes: number }[];
   file?: { name: string; data: string };
   clipboard?: string; found?: boolean;
+}
+
+export interface BrowserProfile { id: string; name: string }
+let browserViewer = '';
+const browserTokens = new Map<string, string>();
+function browserIdentity(id: string) {
+  if (!browserViewer) browserViewer = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+  return { viewer: browserViewer, controlToken: browserTokens.get(id) ?? '' };
+}
+async function browserAction(id: string, action: BrowserAction) {
+  const result = await request<BrowserFrame>(`/sessions/${id}/browser`, { method: 'POST', body: JSON.stringify({ ...action, ...browserIdentity(id) }) });
+  if (result.control?.owned && result.control.token) browserTokens.set(id, result.control.token);
+  else browserTokens.delete(id);
+  return result;
 }
 
 export interface PermissionResult {
@@ -88,30 +129,142 @@ export interface MacSetup {
 
 export interface ConnectedServer { id: string; name: string }
 
-export interface ManagedServer extends ConnectedServer { url: string; allow_http: boolean; token_env: string; credential_ready: boolean }
-export interface ServerGrant { id: string; owner: string; token_env: string; credential_ready: boolean }
+export interface ManagedServer extends ConnectedServer { coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
+export interface ServerGrant { credential_sharing?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string; coordination?: boolean; id: string; owner: string; token_env: string; credential_ready: boolean }
+export interface DiscoveredNode { instance: string; claimed_id: string; host: string; address: string; port: number; tls: boolean; last_seen: string; expires: string }
+export interface NodeDiscovery { contract: string; started: boolean; error: string; policy: { version: number; id: string; browse: boolean; advertise: boolean; interfaces: string[] | null }; candidates: DiscoveredNode[] }
+export type CredentialConsumer = 'ai.openai' | 'ai.nvidia';
+export interface SharedCredential { id: string; owner: string; name: string; consumer: CredentialConsumer; version: number; enabled: boolean }
+export interface SharedCredentialGrant { active?: boolean; id: string; secret_id: string; enrollment_id: string; source_node: string; source_owner: string; consumer: CredentialConsumer }
+export interface CredentialHubInfo {
+ vault: { enabled: boolean; secrets: SharedCredential[]; grants: SharedCredentialGrant[]; audit: { at: string; operation: string; secret_id?: string; enrollment_id?: string; allowed: boolean }[] };
+ binding: { id: string; peer: string; secret_id: string; consumer: CredentialConsumer } | null;
+ storage_supported: boolean;
+}
 export interface ServerDirectory { servers: ManagedServer[]; grants: ServerGrant[] }
 export interface ServerCredentialInput { token_env: string; credential: string }
 
+export interface USBForwardingSpec { host: string; ssh_port: number; export_port: number; seconds: number }
+export interface USBForwardingLease {
+  id: string; spec: USBForwardingSpec;
+  phase: 'pending' | 'starting' | 'ready' | 'stopping' | 'ended' | 'failed' | 'uncertain' | 'expired';
+  created_at: string; expires_at: string; last_seen: string; remote_port: number;
+  stop_requested: boolean; release_confirmed: boolean; stale: boolean;
+}
+export interface USBForwardingTicket { lease: USBForwardingLease; pair_code: string }
+
+export interface CoordinationCreateRequest {
+  provider: string; mode: 'new' | 'existing'; projectId?: string; projectName: string; context?: string;
+  name: string; host: string; workspace: string; runtime: string; row?: number; col?: number; inspect?: boolean; trustRequest?: string; creationRequestId?: string; continueOriginal?: boolean;
+}
+export type CoordinationCreateResponse = { target: string; session: Session; creation?: never }
+  | { creation: { state: 'uncertain'; stage: 'project' | 'agent'; code: string; operationId: string }; session?: never; target?: never };
+
+async function createCoordinatedAgent(input: CoordinationCreateRequest): Promise<CoordinationCreateResponse> {
+  try {
+    const endpoint = input.creationRequestId
+      ? '/coordination/creation-requests/' + encodeURIComponent(input.creationRequestId) : '/coordination/agents';
+    const result = await request<CoordinationCreateResponse>(endpoint, { method: 'POST', body: JSON.stringify(input) });
+    if (input.creationRequestId) {
+      const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+      if (!object(result)) throw new Error('Creation response was incomplete.');
+      const creation = result.creation;
+      const pending = object(creation) && Object.keys(result).join(',') === 'creation'
+        && Object.keys(creation).sort().join(',') === 'code,operationId,stage,state'
+        && creation.state === 'uncertain' && ['project', 'agent'].includes(String(creation.stage))
+        && typeof creation.code === 'string' && /^[a-z][a-z0-9_]{0,95}$/.test(creation.code)
+        && typeof creation.operationId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(creation.operationId);
+      const attached = !('creation' in result) && !('blocked' in result) && !('refused' in result)
+        && typeof result.target === 'string' && !!result.target && object(result.session)
+        && typeof result.session.id === 'string' && !!result.session.id;
+      if (!pending && !attached) throw new Error('Creation response was incomplete.');
+    }
+    return result;
+  }
+  catch (error) {
+    if (error instanceof ApiError && error.status === 409 && input.provider === 'rig' && input.runtime === 'codex'
+      && (!input.host || input.host === 'localhost') && (input.mode === 'new' || input.mode === 'existing')
+      && error.body && typeof error.body === 'object' && 'blocked' in error.body
+      && !('creation' in error.body) && !('session' in error.body)) {
+      const blocked = error.body.blocked;
+      if (blocked && typeof blocked === 'object' && Object.keys(blocked).sort().join(',') === 'code,requestId,state'
+        && 'state' in blocked && blocked.state === 'blocked'
+        && 'code' in blocked && blocked.code === 'native_project_trust_required' && 'requestId' in blocked
+        && typeof blocked.requestId === 'string' && /^[a-f0-9]{64}$/.test(blocked.requestId)) {
+        throw new CoordinationTrustRequiredError(blocked.requestId);
+      }
+    }
+    if (input.creationRequestId) {
+      // Only an explicit pre-dispatch refusal can clear the first attempt.
+      // A refusal of a continuation says nothing about the ORIGINAL outcome.
+      const refused = error instanceof ApiError && error.body && typeof error.body === 'object'
+        && !('creation' in error.body) && !('session' in error.body) && !('blocked' in error.body)
+        && 'refused' in error.body ? error.body.refused : null;
+      if (error instanceof ApiError && [400, 409].includes(error.status) && !input.continueOriginal && !input.inspect && !input.trustRequest && refused && typeof refused === 'object'
+        && Object.keys(refused).sort().join(',') === 'code,state' && 'state' in refused && refused.state === 'refused'
+        && 'code' in refused && refused.code === 'invalid_creation_request') throw error;
+      throw new CoordinationCreationUnconfirmedError(error instanceof Error ? error.message : 'Creation response was not confirmed.');
+    }
+    throw error;
+  }
+}
+
+export interface SessionCoordinationPolicy { contract: 'webmux-session-coordination-policy/v1'; enabled: boolean }
+async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<SessionCoordinationPolicy> {
+  const value = await request<Partial<SessionCoordinationPolicy> | null>('/session-coordination/policy', { signal, cache: 'no-store' });
+  if (value?.contract !== 'webmux-session-coordination-policy/v1' || typeof value.enabled !== 'boolean') {
+    throw new Error('The server returned an invalid coordination policy');
+  }
+  return { contract: value.contract, enabled: value.enabled };
+}
+
 export const api = {
+  getSessionCoordinationPolicy,
+  setSessionCoordinationPolicy: (enabled: boolean, signal?: AbortSignal) => request<void>('/session-coordination/policy', { method: 'PUT', signal, body: JSON.stringify({ enabled }) }),
+  getUSBForwardings: (signal?: AbortSignal) => request<USBForwardingLease[]>('/usb-forwardings', { signal, cache: 'no-store' }),
+  createUSBForwarding: (spec: USBForwardingSpec) => request<USBForwardingTicket>('/usb-forwardings', { method: 'POST', body: JSON.stringify(spec) }),
+  stopUSBForwarding: (id: string) => request<USBForwardingLease>(`/usb-forwardings/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
+
   getSessionRecovery: (id: string, signal?: AbortSignal) => request<SessionRecovery>(`/session-recovery/${encodeURIComponent(id)}`, { signal, cache: 'no-store' }),
-  recoverSession: (id: string, input: RecoveryRequest) => request<{ outcome: string }>(`/session-recovery/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(input) }),
+  recoverSession: (id: string, input: RecoveryRequest) => request<{ outcome: string; code?: string }>(`/session-recovery/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(input) }),
   setAutoRecovery: (id: string, enabled: boolean) => request<{ auto_resume: boolean }>(`/session-recovery/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ auto_resume: enabled }) }),
+  verifyServerIdentity: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}/verify-identity`, { method: 'POST', body: '{}' }),
+  getDiscoveredNodes: () => request<NodeDiscovery>('/discovered-nodes'),
+  credentialAIChat: (message: string) => request<{ reply: string; model: string; source: string }>('/ai/chat', { method: 'POST', body: JSON.stringify({ message, history: [] }) }),
+  getCredentialHub: () => request<CredentialHubInfo>('/credentials'),
+  enableCredentialHub: () => request<void>('/credentials/setup', { method: 'POST', body: '{}' }),
+  putSharedCredential: (id: string | null, value: { name: string; value: string; consumer: CredentialConsumer; enabled: boolean }) => request<SharedCredential>(id ? `/credentials/secrets/${encodeURIComponent(id)}` : '/credentials/secrets', { method: id ? 'PUT' : 'POST', body: JSON.stringify(value) }),
+  deleteSharedCredential: (id: string) => request<void>(`/credentials/secrets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  grantSharedCredential: (value: { secret_id: string; enrollment_id: string; consumer: CredentialConsumer }) => request<SharedCredentialGrant>('/credentials/grants', { method: 'POST', body: JSON.stringify(value) }),
+  revokeSharedCredential: (id: string) => request<void>(`/credentials/grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getAvailableCredentials: (peer: string, consumer: CredentialConsumer) => request<SharedCredential[]>(`/credentials/peers/${encodeURIComponent(peer)}/available?consumer=${encodeURIComponent(consumer)}`),
+  selectCredentialHub: (value: { peer: string; secret_id: string; consumer: CredentialConsumer }) => request<void>('/credentials/selection', { method: 'PUT', body: JSON.stringify(value) }),
+  clearCredentialHub: () => request<void>('/credentials/selection', { method: 'DELETE' }),
   getServerDirectory: () => request<ServerDirectory>('/server-directory'),
-  saveServer: (id: string, input: ServerCredentialInput & { name: string; url: string; allow_http: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServer: (id: string, input: ServerCredentialInput & { name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServer: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  saveServerGrant: (id: string, input: ServerCredentialInput & { owner: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServerGrant: (id: string, input: ServerCredentialInput & { owner: string; credential_sharing?: boolean; coordination?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServerGrant: (id: string) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getMacBridge: () => request<MacBridgeStatus>('/mac/bridge'),
+  getPeerMacBridge: (server: string) => request<MacBridgeStatus>(`/servers/${encodeURIComponent(server)}/mac/bridge`),
   getServers: () => request<{ version: number; servers: ConnectedServer[] }>('/servers'),
   getServerSessions: (server: string) => request<Session[]>(`/servers/${encodeURIComponent(server)}/sessions`),
   createServerSession: (server: string) => request<Session>(`/servers/${encodeURIComponent(server)}/sessions`, { method: 'POST', body: JSON.stringify({ transport: 'local' }) }),
   reconnectServerSession: (server: string, id: string) => request<Session>(`/servers/${encodeURIComponent(server)}/sessions/${encodeURIComponent(id)}/reconnect`, { method: 'POST', body: '{}' }),
   sendServerMessage: (server: string, id: string, message: string) => request<{ queued: boolean; processed: boolean }>(`/servers/${encodeURIComponent(server)}/sessions/${encodeURIComponent(id)}/messages`, { method: 'POST', body: JSON.stringify({ message }) }),
-  getCoordination: (provider?: string) => request<CoordinationStatus>(`/coordination${provider ? `?provider=${encodeURIComponent(provider)}` : ''}`),
-  createCoordinatedAgent: (input: { provider: string; mode: 'new' | 'existing'; projectId?: string; projectName: string; context?: string; name: string; host: string; workspace: string; runtime: string; row?: number; col?: number }) => request<{ target: string; session: Session }>('/coordination/agents', { method: 'POST', body: JSON.stringify(input) }),
+  getCoordination: (provider?: string, signal?: AbortSignal) => request<CoordinationStatus>(`/coordination${provider ? `?provider=${encodeURIComponent(provider)}` : ''}`, signal ? { signal } : undefined),
+  previewRigStop: (target: string, reason: string) => request<RigStopPreview>('/coordination/stop/preview', { method: 'POST', body: JSON.stringify({ provider: 'rig', target, reason }) }),
+  executeRigStop: (id: string) => request<RigStopReceipt>('/coordination/stop', { method: 'POST', body: JSON.stringify({ id, confirm: true }) }),
+  getRigChanges: (signal?: AbortSignal) => request<{ contract: string; available: boolean; changed: boolean }>('/coordination/changes', { signal }),
+  getRigObservations: (signal?: AbortSignal) => request<CoordinationStatus>('/coordination?provider=rig&observations=rig', { signal }),
+  createCoordinatedAgent,
+  getRigProjectPods: (projectId: string, projectName: string) => request<{ projectId: string; projectName: string; pods: string[]; source: 'native-spec' | 'legacy-seats' }>('/coordination/rig/pods', { method: 'POST', body: JSON.stringify({ projectId, projectName }) }),
   browseCoordinationWorkspaces: (provider: string, host: string, path?: string) => request<WorkspaceListing>('/coordination/workspaces', { method: 'POST', body: JSON.stringify({ provider, host, path }) }),
   attachCoordinatedAgent: (provider: string, target: string, position?: { row: number; col: number }) => request<Session>('/coordination/attach', { method: 'POST', body: JSON.stringify({ provider, target, ...position }) }),
-  sendCoordinationMessage: (provider: string, target: string, message: string, queue: boolean) => request<CoordinationSendResult>('/coordination/messages', { method: 'POST', body: JSON.stringify({ provider, target, message, queue }) }),
+  sendCoordinationMessage: async (input: CoordinationSendInput) => checkedCoordinationSendOutcome(await request<CoordinationSendResult>('/coordination/messages', { method: 'POST', body: JSON.stringify(input) }), input.requestId, input.scope),
+  getCoordinationSendScope: () => request<{ scope: string }>('/coordination/send-intents', { cache: 'no-store' }),
+  inspectCoordinationSend: async (id: string, scope: string) => checkedCoordinationSendOutcome(await request<CoordinationSendResult>(`/coordination/send-intents/${encodeURIComponent(id)}`, { cache: 'no-store', headers: { 'X-WebMux-Send-Scope': scope } }), id, scope),
+  dismissCoordinationSend: async (id: string, scope: string) => checkedCoordinationSendOutcome(await request<CoordinationSendResult>(`/coordination/send-intents/${encodeURIComponent(id)}/dismiss`, { method: 'POST', headers: { 'X-WebMux-Send-Scope': scope } }), id, scope),
   getCoordinationSendStatus: (provider: string, target: string, sendId: string) => request<Record<string, unknown>>('/coordination/send-status', { method: 'POST', body: JSON.stringify({ provider, target, sendId }) }),
   drainCoordinationRemote: (provider: string, remote: string, target: string) => request<CoordinationDrainResult>('/coordination/drain', { method: 'POST', body: JSON.stringify({ provider, remote, target }) }),
   getOpenRig: () => request<{ available: boolean; message: string; session: Session | null; views?: Record<string, Session>; proof?: { phase: string; run_id: string; message: string; nonce_a?: string; nonce_b?: string; digest?: string } | null }>('/openrig'),
@@ -123,8 +276,19 @@ export const api = {
   beginAuthHandoff: (id: string, authorization: string) => request<{ id: string; expires_in: number }>(`/sessions/${id}/auth-handoff`, { method: 'POST', body: JSON.stringify({ authorization }) }),
   deliverAuthHandoff: (id: string, ticket: string, callback: string) => request<{ delivered: boolean }>(`/sessions/${id}/auth-handoff`, { method: 'POST', body: JSON.stringify({ id: ticket, callback }) }),
   endAuthHandoff: (id: string, ticket: string) => request<void>(`/sessions/${id}/auth-handoff`, { method: 'DELETE', body: JSON.stringify({ id: ticket }) }),
-  browserAction: (id: string, action: BrowserAction) => request<BrowserFrame>(`/sessions/${id}/browser`, { method: 'POST', body: JSON.stringify(action) }),
-  endBrowser: (id: string) => request<void>(`/sessions/${id}/browser`, { method: 'DELETE' }),
+  browserAction,
+  endBrowser: async (id: string) => {
+    await request<void>(`/sessions/${id}/browser`, { method: 'DELETE', body: JSON.stringify(browserIdentity(id)) });
+    browserTokens.delete(id);
+  },
+  releaseBrowser: async (id: string) => {
+    if (!browserTokens.has(id)) return;
+    const identity = browserIdentity(id); browserTokens.delete(id);
+    await request<BrowserFrame>(`/sessions/${id}/browser`, { method: 'POST', body: JSON.stringify({ action: 'release', ...identity }) });
+  },
+  getBrowserProfiles: (id: string) => request<BrowserProfile[]>(`/sessions/${id}/browser/profiles`),
+  createBrowserProfile: (id: string, name: string) => request<BrowserProfile>(`/sessions/${id}/browser/profiles`, { method: 'POST', body: JSON.stringify({ name }) }),
+  deleteBrowserProfile: (id: string, profileId: string) => request<void>(`/sessions/${id}/browser/profiles`, { method: 'DELETE', body: JSON.stringify({ profileId }) }),
   // Auth
   getAuthStatus: () => request<AuthStatus>('/auth/status'),
   login: (username: string, password: string) =>
@@ -150,6 +314,9 @@ export const api = {
 
   // Sessions
   getSessions: () => request<Session[]>('/sessions'),
+  getSession: (id: string) => request<Session>(`/sessions/${id}`),
+  stopLocalSession: (id: string, action: { id: string; selection: string; mode: 'stop' | 'inspect' | 'continue'; confirm: boolean }) =>
+    request<{ outcome: 'stopped' | 'uncertain'; message?: string; session: Session }>(`/sessions/${id}/local-stop`, { method: 'POST', body: JSON.stringify(action) }),
   createSession: (req: CreateSessionRequest) =>
     request<Session>('/sessions', { method: 'POST', body: JSON.stringify(req) }),
   deleteSession: (id: string) =>
