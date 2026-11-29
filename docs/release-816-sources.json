@@ -1419,6 +1419,23 @@
       ],
       "remaining": "Diagnostic evidence only; reproduce/attribute original native reply-barrier failure and repair causally without changing its three-second barrier, revocation or uncertainty controls.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 837,
+      "url": "https://github.com/jordanhubbard/webmux/issues/837",
+      "title": "Diagnose native Windows ARM64 descendant ownership refusal",
+      "body_sha256": "b5cac2ca5b01da078bdc608f558ef0baefb5cfe0f652ad499f9914f6a77444c7",
+      "scope": "Native Windows ARM64 process-owned recovery",
+      "state": "Test-only worker failure-phase evidence added; native cause open",
+      "implementation_start": [
+        "webmux/server/internal/recovery/codex_process_windows.go",
+        "webmux/server/internal/recovery/codex_process_windows_test.go"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md"
+      ],
+      "remaining": "Diagnose original native failure without relaxing process/creation/handle ownership, helper budgets, readiness or journal/project selection; retain closed #627 criteria through this follow-up.",
+      "full_original_acceptance_required": true
     }
   ]
 }

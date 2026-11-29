@@ -1,0 +1,12 @@
+{
+  "source": "cb7aa053df71576900ae0858962198277d4a2796",
+  "makeExit": 0,
+  "frontendPassed": 412,
+  "E2E": {
+    "passed": 1416,
+    "failed": 0,
+    "skipped": 13
+  },
+  "lintExit": 0,
+  "scope": "Public Make-managed cache defaults; subsequent Go-default-cache correction is separate and its native Mosh20-case admission remains required. No release/full-roadmap admission."
+}

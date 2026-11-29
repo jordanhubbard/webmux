@@ -1,0 +1,14 @@
+{
+  "source": "7b777f01906bcc760216d347cf5262e0b24c900f",
+  "job": 141536622473,
+  "conclusion": "success",
+  "checks": {
+    "Injected legacy-hash refusal preserved the real running service PID, account and definition.": 3,
+    "Unknown-wrapper refusal and native read-only XML failure preserve the original stopped service, wrapper and account.": 3,
+    "WinSW stop closed the terminal, terminated its child and drained all acknowledged transcript output.": 3,
+    "Native Windows service passed: install, HTTP/UI, stop, start, preserved config and uninstall": 3,
+    "Native MSI passed: installation/upgrade, native runtime, service lifecycle and uninstall.": 2
+  },
+  "rawLogSHA256": "7fd36e2ce73efd5db27687a5f6e749e04d08d49f28173d63400360ad9dc4cdfa",
+  "scope": "Actual native Windows2022 AMD64 system/custom-account and installed-MSI upgrade controls; separate from ARM64, combined cb7aa053 and fullrelease acceptance."
+}

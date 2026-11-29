@@ -1,0 +1,14 @@
+{
+  "base": "49a82205704c1cc963cbfecbb4ce57ade65eefec",
+  "heads": {
+    "827": "d00feb97efdc384ea347cb514056d8909aa92c40",
+    "830": "68e9392732ed97e8ba6d1d044dc4a3e3be17912f",
+    "831": "a227c1519818ccac512f8ef483287b6a9b086fcd",
+    "833": "07b93e00e01171a08c1a17466bf01f1e33256140",
+    "835": "7b777f01906bcc760216d347cf5262e0b24c900f",
+    "836": "de2a1d1277f04a1dd26038b31acbd8abdea06e0a"
+  },
+  "draft682Excluded": true,
+  "allAncestryRetained": true,
+  "scope": "Combined qualification candidate; no release or full roadmap acceptance."
+}

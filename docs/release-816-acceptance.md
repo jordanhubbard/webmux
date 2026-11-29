@@ -354,9 +354,11 @@ public Make qualification before main admission; their original failed runs and
 source-specific receipts remain retained. Draft #682 stays excluded pending its
 recorded authority prerequisites. No release or full-roadmap acceptance follows.
 The source inventory now includes all75 original issues plus #821/#826/#828/
-#832/#834 (80 criterion-body hashes).
+#832/#834/#837 (81 criterion-body hashes).
 
 | New issue | Current evidence and remaining criterion |
 | --- | --- |
 | [#832](https://github.com/jordanhubbard/webmux/issues/832) | Matching WinSW fix and stopped-wrapper migration are implemented; require native system/custom-account, rollback, transcript/child exit, upgrade and cleanup acceptance before closure. |
 | [#834](https://github.com/jordanhubbard/webmux/issues/834) | Failure-only reply phase diagnostics preserve the original three-second barrier; native cause and repair remain open. A passing diagnostic run alone does not close it. |
+
+| [#837](https://github.com/jordanhubbard/webmux/issues/837) | Original native Windows ARM64 descendant-owned journal discovery refuses a positive fixture. Cause and repair remain open; preserve original bounds and ownership guards. |
