@@ -193,6 +193,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerFederation(mux)
 	s.registerNativeBridge(mux)
 	s.registerSessionAccess(mux)
+	s.registerCommonPeers(mux)
 	mux.Handle("GET /api/saved-connections", s.protected(false, s.listSavedConnections))
 	s.registerMacBridge(mux)
 	s.registerCredentialHub(mux)

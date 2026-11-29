@@ -123,3 +123,57 @@ point it at a user's existing agent or production credential.
 
 This source is not deployed. Peer aggregation, native Codex providers and
 client integration remain separate work.
+
+
+## Owner-bound cooperating peers
+
+The read side of the common API now supports fixed one-hop peer requests:
+
+| Method and path | Required scope |
+| --- | --- |
+| GET /session-access/v1/peers | fleet.read |
+| GET /session-access/v1/peers/{peer} | fleet.read |
+| GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions | session.read |
+| GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id} | session.read |
+
+Peer-specific requests require X-Peer-Selection from the owned directory. The
+selection binds the caller grant, exact peer configuration, credential and
+recipient enrollment. A changed owner, runtime audience, credential or target
+invalidates the selection. Late replies are withheld after authority changes.
+
+Each servers.yaml peer explicitly enrolls session_owner (the local account),
+session_principal (the receiving authority_id/subject_id), and
+session_runtimes (exact runtime IDs). A legacy peer gains no common-session
+access automatically. Omitting these fields during an ordinary metadata edit
+preserves an existing enrollment; changing its owner requires deliberate
+reenrollment. Clearing session_owner removes the principal and runtime mapping.
+
+Only the server-owned peer origin/credential is used. Cookies and the incoming
+client credential are not forwarded. Existing pinned-node TLS handling is reused;
+redirects and environment proxies remain disabled. Native root identity is
+verified before reading a runtime catalog. A caller cannot request another
+proxy hop, arbitrary path or endpoint.
+
+The directory reports configured names, enrollment and credential readiness;
+reachability stays unknown. Prefer the verified native runtime's display name
+and stable host identity when presenting a host. A directory entry or successful
+WebMux API read does not establish Codex execution or saved-SSH reachability.
+
+Returned sessions retain their native authority, host, owner, runtime and session
+selection. Peer replies carry the original observation time and controller
+receipt time. Runtime audiences and read capabilities are intersected at both
+ends. Concurrent requests retain independent peer selections, rather than a
+single mutable current-host setting.
+
+This increment advertises read capabilities through peer paths. Native HTTP
+message admission remains available on the owning server's local runtime paths.
+Peer message/receipt forwarding, terminal-stream forwarding, native Codex
+providers and client integration are unfinished and are not advertised as
+available.
+
+Qualification includes concurrent two-peer terminal inventory, owner/audience
+denial, recipient identity mismatch, stale selection, held-reply revocation and
+management preservation. The expanded suite passes 452 HTTP/protocol race tests
+with 10 skips. The owned native MAC fixture additionally verifies a separate
+WebMux controller reads the real MAC catalog through an enrolled WebMux receiver,
+without obtaining the MAC credential or exposing foreign private agents.

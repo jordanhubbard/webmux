@@ -19,24 +19,28 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/auth"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/session"
+	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 )
 
 // Federation configuration is administrator-managed. Read APIs never return
 // credentials. Each inbound credential selects exactly one local session owner.
 type serverPeer struct {
-	SavedConnections         bool         `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
-	CredentialEpoch          string       `yaml:"credential_epoch,omitempty" json:"-"`
-	CoordinationReservations bool         `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
-	CoordinationMessages     bool         `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
-	CoordinationOwner        string       `yaml:"coordination_owner,omitempty" json:"coordination_owner,omitempty"`
-	ID                       string       `yaml:"id" json:"id"`
-	Name                     string       `yaml:"name" json:"name"`
-	URL                      string       `yaml:"url" json:"-"`
-	TokenEnv                 string       `yaml:"token_env,omitempty" json:"-"`
-	Credential               string       `yaml:"credential,omitempty" json:"-"`
-	AllowHTTP                bool         `yaml:"allow_http" json:"-"`
-	Identity                 nodeIdentity `yaml:"identity,omitempty" json:"identity"`
-	DiscoveredAddress        string       `yaml:"discovered_address,omitempty" json:"-"`
+	SessionOwner             string             `yaml:"session_owner,omitempty" json:"session_owner,omitempty"`
+	SessionPrincipal         protocol.Principal `yaml:"session_principal,omitempty" json:"session_principal,omitempty"`
+	SessionRuntimes          sessionGrantSet    `yaml:"session_runtimes,omitempty" json:"session_runtimes,omitempty"`
+	SavedConnections         bool               `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
+	CredentialEpoch          string             `yaml:"credential_epoch,omitempty" json:"-"`
+	CoordinationReservations bool               `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
+	CoordinationMessages     bool               `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
+	CoordinationOwner        string             `yaml:"coordination_owner,omitempty" json:"coordination_owner,omitempty"`
+	ID                       string             `yaml:"id" json:"id"`
+	Name                     string             `yaml:"name" json:"name"`
+	URL                      string             `yaml:"url" json:"-"`
+	TokenEnv                 string             `yaml:"token_env,omitempty" json:"-"`
+	Credential               string             `yaml:"credential,omitempty" json:"-"`
+	AllowHTTP                bool               `yaml:"allow_http" json:"-"`
+	Identity                 nodeIdentity       `yaml:"identity,omitempty" json:"identity"`
+	DiscoveredAddress        string             `yaml:"discovered_address,omitempty" json:"-"`
 }
 type serverGrant struct {
 	Scopes                   sessionGrantSet `yaml:"scopes,omitempty" json:"scopes,omitempty"`
@@ -87,6 +91,9 @@ func validateServerDirectory(d serverDirectory) error {
 	seen := map[string]bool{"local": true, "all": true}
 	identities := map[nodeIdentity]bool{}
 	for _, p := range d.Servers {
+		if !validSessionPeerAccess(p) {
+			return errors.New("invalid owner-bound common session peer enrollment")
+		}
 		u, err := url.Parse(p.URL)
 		if !federationID.MatchString(p.ID) || seen[p.ID] || p.Name == "" || !validServerCredential(p.TokenEnv, p.Credential) || err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "https" && !(u.Scheme == "http" && p.AllowHTTP)) {
 			return errors.New("invalid server directory entry (unique ID, name, origin URL and credential or token_env required; HTTP requires allow_http)")

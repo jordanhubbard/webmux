@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jordanhubbard/webmux/server/internal/credentialhub"
+	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
@@ -41,17 +42,20 @@ func validSavedCredential(value string) bool {
 
 // Explicit response types keep credentials out of every directory read API.
 type managedPeer struct {
-	SavedConnections         bool         `json:"saved_connections,omitempty"`
-	CoordinationReservations bool         `json:"coordination_reservations,omitempty"`
-	CoordinationMessages     bool         `json:"coordination_messages,omitempty"`
-	CoordinationOwner        string       `json:"coordination_owner,omitempty"`
-	ID                       string       `json:"id"`
-	Name                     string       `json:"name"`
-	URL                      string       `json:"url"`
-	AllowHTTP                bool         `json:"allow_http"`
-	TokenEnv                 string       `json:"token_env"`
-	CredentialReady          bool         `json:"credential_ready"`
-	Identity                 nodeIdentity `json:"identity"`
+	SessionOwner             string             `json:"session_owner,omitempty"`
+	SessionPrincipal         protocol.Principal `json:"session_principal,omitempty"`
+	SessionRuntimes          sessionGrantSet    `json:"session_runtimes,omitempty"`
+	SavedConnections         bool               `json:"saved_connections,omitempty"`
+	CoordinationReservations bool               `json:"coordination_reservations,omitempty"`
+	CoordinationMessages     bool               `json:"coordination_messages,omitempty"`
+	CoordinationOwner        string             `json:"coordination_owner,omitempty"`
+	ID                       string             `json:"id"`
+	Name                     string             `json:"name"`
+	URL                      string             `json:"url"`
+	AllowHTTP                bool               `json:"allow_http"`
+	TokenEnv                 string             `json:"token_env"`
+	CredentialReady          bool               `json:"credential_ready"`
+	Identity                 nodeIdentity       `json:"identity"`
 }
 type managedGrant struct {
 	Scopes                   sessionGrantSet `json:"scopes,omitempty"`
@@ -84,7 +88,7 @@ func (s *Server) getServerDirectory(w http.ResponseWriter, r *http.Request, owne
 	peers := []managedPeer{}
 	grants := []managedGrant{}
 	for _, p := range d.Servers {
-		peers = append(peers, managedPeer{SavedConnections: p.SavedConnections, CoordinationReservations: p.CoordinationReservations, CoordinationMessages: p.CoordinationMessages, CoordinationOwner: p.CoordinationOwner, ID: p.ID, Name: p.Name, URL: p.URL, AllowHTTP: p.AllowHTTP, TokenEnv: p.TokenEnv, CredentialReady: validSavedCredential(serverCredential(p.TokenEnv, p.Credential)), Identity: p.Identity})
+		peers = append(peers, managedPeer{SessionOwner: p.SessionOwner, SessionPrincipal: p.SessionPrincipal, SessionRuntimes: p.SessionRuntimes, SavedConnections: p.SavedConnections, CoordinationReservations: p.CoordinationReservations, CoordinationMessages: p.CoordinationMessages, CoordinationOwner: p.CoordinationOwner, ID: p.ID, Name: p.Name, URL: p.URL, AllowHTTP: p.AllowHTTP, TokenEnv: p.TokenEnv, CredentialReady: validSavedCredential(serverCredential(p.TokenEnv, p.Credential)), Identity: p.Identity})
 	}
 	for _, g := range d.Grants {
 		grants = append(grants, managedGrant{Scopes: g.Scopes, Runtimes: g.Runtimes, CredentialSharing: g.CredentialSharing, Kind: g.Kind, NativeBridge: g.NativeBridge, ExpiresAt: g.ExpiresAt, SavedConnections: g.SavedConnections, CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
@@ -135,15 +139,18 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 		return
 	}
 	var body struct {
-		SavedConnections         *bool   `json:"saved_connections"`
-		CoordinationReservations *bool   `json:"coordination_reservations"`
-		CoordinationMessages     *bool   `json:"coordination_messages"`
-		CoordinationOwner        *string `json:"coordination_owner"`
-		Name                     string  `json:"name"`
-		URL                      string  `json:"url"`
-		AllowHTTP                bool    `json:"allow_http"`
-		TokenEnv                 string  `json:"token_env"`
-		Credential               string  `json:"credential"`
+		SessionOwner             *string             `json:"session_owner"`
+		SessionPrincipal         *protocol.Principal `json:"session_principal"`
+		SessionRuntimes          *sessionGrantSet    `json:"session_runtimes"`
+		SavedConnections         *bool               `json:"saved_connections"`
+		CoordinationReservations *bool               `json:"coordination_reservations"`
+		CoordinationMessages     *bool               `json:"coordination_messages"`
+		CoordinationOwner        *string             `json:"coordination_owner"`
+		Name                     string              `json:"name"`
+		URL                      string              `json:"url"`
+		AllowHTTP                bool                `json:"allow_http"`
+		TokenEnv                 string              `json:"token_env"`
+		Credential               string              `json:"credential"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -156,8 +163,21 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 		writeError(w, 400, "Coordination mapping must name an existing local account")
 		return
 	}
+	if body.SessionOwner != nil && *body.SessionOwner != "" && !s.federationOwnerAllowed(*body.SessionOwner) {
+		writeError(w, 400, "Common session mapping must name an existing local account")
+		return
+	}
 	s.changeServerDirectory(w, func(d *serverDirectory) error {
 		p := serverPeer{ID: r.PathValue("server"), Name: strings.TrimSpace(body.Name), URL: strings.TrimSpace(body.URL), AllowHTTP: body.AllowHTTP, TokenEnv: body.TokenEnv, Credential: body.Credential}
+		if body.SessionOwner != nil {
+			p.SessionOwner = *body.SessionOwner
+		}
+		if body.SessionPrincipal != nil {
+			p.SessionPrincipal = *body.SessionPrincipal
+		}
+		if body.SessionRuntimes != nil {
+			p.SessionRuntimes = *body.SessionRuntimes
+		}
 		if body.SavedConnections != nil {
 			p.SavedConnections = *body.SavedConnections
 		}
@@ -172,6 +192,16 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 		}
 		for i, old := range d.Servers {
 			if old.ID == p.ID {
+				if body.SessionOwner == nil {
+					p.SessionOwner = old.SessionOwner
+				}
+				if body.SessionPrincipal == nil && p.SessionOwner == old.SessionOwner {
+					p.SessionPrincipal = old.SessionPrincipal
+				}
+				if body.SessionRuntimes == nil && p.SessionOwner == old.SessionOwner {
+					p.SessionRuntimes = old.SessionRuntimes
+				}
+
 				p.TokenEnv, p.Credential = updateServerCredential(body.TokenEnv, body.Credential, old.TokenEnv, old.Credential)
 				if body.SavedConnections == nil && p.URL == old.URL && p.TokenEnv == old.TokenEnv && p.Credential == old.Credential {
 					p.SavedConnections = old.SavedConnections

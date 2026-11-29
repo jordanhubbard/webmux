@@ -121,7 +121,11 @@ func containsCapability(values []string, cap string) bool {
 	return false
 }
 func (s *Server) runtimeHTTPRequest(ctx context.Context, p sessionRuntimeProfile, token, method, path, cursor string, body []byte) (int, []byte, error) {
-	target, err := url.Parse(p.URL)
+	headers := http.Header{"Authorization": {"Bearer " + token}}
+	return s.commonFixedRequest(ctx, p.URL, headers, nil, method, path, cursor, body)
+}
+func (s *Server) commonFixedRequest(ctx context.Context, origin string, headers http.Header, transport *http.Transport, method, path, cursor string, body []byte) (int, []byte, error) {
+	target, err := url.Parse(origin)
 	if err != nil {
 		return 0, nil, errors.New("provider_unavailable")
 	}
@@ -138,12 +142,14 @@ func (s *Server) runtimeHTTPRequest(ctx context.Context, p sessionRuntimeProfile
 	if err != nil {
 		return 0, nil, errors.New("provider_unavailable")
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header = headers.Clone()
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if transport == nil {
+		transport = http.DefaultTransport.(*http.Transport).Clone()
+	}
 	transport.Proxy = nil
 	transport.ForceAttemptHTTP2 = false
 	defer transport.CloseIdleConnections()
@@ -174,7 +180,7 @@ func (s *Server) runtimeHTTPDescribe(r *http.Request, p sessionRuntimeProfile, t
 		Principal protocol.Principal `json:"authenticated_principal"`
 	}
 	if json.Unmarshal(raw, &description) != nil || description.Contract != protocol.Contract ||
-		description.Principal != p.NativePrincipal || len(description.Runtimes) > 16 {
+		description.Principal != p.NativePrincipal || len(description.Runtimes) > 32 {
 		return commonRuntime{}, errors.New("provider_identity_changed")
 	}
 	var found *commonRuntime

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -76,6 +77,44 @@ func TestCommonHTTPNativeMACFixture(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("own native agent absent")
+	}
+	// A separate controller reads this same native catalog through one
+	// enrolled WebMux hop without acquiring the native MAC credential.
+	receiver := httptest.NewServer(h)
+	defer receiver.Close()
+	controller, controllerHandler := fixture(t, "local")
+	federationAccounts(t, controller)
+	controllerKey := commonTerminalGrant(t, controller)
+	controllerDirectory, _ := controller.serverDirectory()
+	controllerDirectory.Grants[0].Credential = strings.Repeat("native-peer-controller-fixture-", 3)
+	controllerKey = controllerDirectory.Grants[0].Credential
+	controllerDirectory.Grants[0].Scopes = fixtureSessionSet(t, "fleet.read", "session.read")
+	controllerDirectory.Grants[0].Runtimes = fixtureSessionSet(t, "mac")
+	receiverRuntime, err := s.commonTerminalRuntime("owner", directory.Grants[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	controllerDirectory.Servers = []serverPeer{{ID: "receiver", Name: "Owned native receiver", URL: receiver.URL, AllowHTTP: true,
+		Credential: key, SessionOwner: "owner", SessionPrincipal: receiverRuntime.Owner, SessionRuntimes: fixtureSessionSet(t, "mac")}}
+	federationConfig(t, controller, controllerDirectory)
+	peerRevision := peerSelection(t, controllerHandler, controllerKey, "receiver")
+	peerRows := commonPeerReadRequest(controllerHandler, controllerKey, "/session-access/v1/peers/receiver/runtimes/mac/sessions", peerRevision)
+	requireStatus(t, peerRows, 200)
+	if strings.Contains(peerRows.Body.String(), input.ForeignAgent) || strings.Contains(peerRows.Body.String(), input.Token) {
+		t.Fatal("native peer routing exposed a foreign agent or native credential")
+	}
+	var peerInventory struct{ Sessions []commonSession }
+	if json.Unmarshal(peerRows.Body.Bytes(), &peerInventory) != nil {
+		t.Fatal("native peer inventory unavailable")
+	}
+	peerOwn := false
+	for _, row := range peerInventory.Sessions {
+		if row.ID == input.OwnAgent {
+			peerOwn = true
+		}
+	}
+	if !peerOwn {
+		t.Fatal("native peer routing omitted the owned session")
 	}
 	ownPath := "/session-access/v1/runtimes/mac/sessions/" + input.OwnAgent
 	requireStatus(t, request(h, "GET", "/session-access/v1/runtimes/mac/sessions/"+input.ForeignAgent, "", key), 404)
