@@ -1,0 +1,57 @@
+{
+  "schema": "webmux-vt-reserve-main-integration/v1",
+  "issue": 816,
+  "relatedIssues": [
+    450,
+    536
+  ],
+  "baselineMain": "49a41320e0bd706655ee7c02daeed4d2dbd30b8b",
+  "incomingHead": "62e6a0e06b43cf140215a4cf1056e33956163b22",
+  "sourceFilesSHA256": {
+    ".github/workflows/windows-vt-reserve.yml": "dde7fb86be80d48498df9c934c1852b1f9ba293f3da8ee996f74e6345fb2d11f",
+    "scripts/prepare-vt-reserve-overlay.py": "14edb87d3dd4c0b6895d1489ad6008edd834cca19aee7f620763d5569dc3a37e",
+    "scripts/verify-vt-reserve-result.py": "214a0f3f313ab1fd96a4146cf31c7c37eb448827327c5562030cd1a1516db08c",
+    "tests/test_vt_reserve_overlay.py": "d99a7413d1e958285d64ce1ed8015f916a01c1b3ccc47044a277dabd4b37c77d",
+    "tests/test_vt_reserve_inventory.py": "5d3876b5f64561807c22264905a3cc61d114d6ab3ce08a057c14e80975b9a016",
+    "webmux/server/internal/thirdparty/vt/WEBMUX_UPSTREAM.json": "1e000b451d67954332d3a1e8a68c4a7c8d38228a6be09942eb65237e4cafa569",
+    "webmux/server/internal/thirdparty/vt/conform_report_test.go": "1e659884ff15d1d890913df1075ba82ce0e5b46ba8792a6c921218a64124af7f",
+    "webmux/server/internal/thirdparty/vt/kitty_payload_test.go": "befb3d31bbbc4b3ddc2ea29acb9b26143a4d73236f880ba87995fa0cb8a5f7b0"
+  },
+  "localPlatform": "linux/amd64",
+  "toolchain": "go1.27.4",
+  "localControls": {
+    "realSDKOverlayPasses": 5,
+    "inventoryAdmissionPasses": 4,
+    "portableNativeExitPasses": 3,
+    "nativeWin32ExitControl": "not executed; native-only skip"
+  },
+  "fullVT": {
+    "command": "go test -json -count=10 -timeout=10m .",
+    "elapsedSeconds": 205.333,
+    "testPasses": 22110,
+    "passingIdentities": 2211,
+    "eachIdentityPasses": 10,
+    "skips": {
+      "TestDepDiffVT": 10,
+      "TestDepDiffResize": 10,
+      "TestGhosttyParkedCursorJoinsLines": 10
+    },
+    "rawLog": ".build/816-vt/full-vt-linux.jsonl",
+    "rawLogSHA256": "1474c75a08f1873647ee8ab598b97ece8257528f48601faeded427719c280651"
+  },
+  "windowsInventory": {
+    "originalPasses": 21860,
+    "additionalCleanupEvents": 70,
+    "expectedPasses": 21930,
+    "linuxOnlyEvents": 180,
+    "scope": "Inventory admission checked after excluding exactly the identities in the two unix-tagged files. This is not Windows execution."
+  },
+  "nativeCombinedSource": "pending",
+  "historicalNativeCohort": {
+    "source": "62e6a0e06b43cf140215a4cf1056e33956163b22",
+    "url": "https://github.com/jordanhubbard/webmux/actions/runs/44428847105",
+    "scope": "Four workers passed stock/reserve phases; both-passed-no-attribution."
+  },
+  "originalFailureRepairProven": false,
+  "affectedHostDeadlineRepairProven": false
+}
