@@ -1,0 +1,7 @@
+{
+  "source": "56821c5434f386fe53a3a33a435cd8bf7e7136fe",
+  "browser": "/bin/google-chrome",
+  "exit": 0,
+  "privateItems": "ao 1 \"/org/freedesktop/secrets/collection/login/1\"",
+  "scope": "unchanged native first navigation, saved cookies and frame controls under maintained private encrypted fixture"
+}

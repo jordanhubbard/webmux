@@ -1370,6 +1370,23 @@
       ],
       "remaining": "Pass repaired original native workload/deadline on affected hosted Linux and supported native platforms; original failures remain retained.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 828,
+      "url": "https://github.com/jordanhubbard/webmux/issues/828",
+      "title": "Diagnose native browser read_page refusal immediately after navigation",
+      "body_sha256": "f1f7a3669dc3a2cce067f4929c528ded87f7df7b983de907332004e6d6f7ec65",
+      "scope": "Native Linux browser fixture",
+      "state": "Encrypted OS keyring fixture repair under qualification",
+      "implementation_start": [
+        "webmux/scripts/private-browser-keyring.mts",
+        "webmux/scripts/run-playwright.mts"
+      ],
+      "evidence_start": [
+        "docs/validation/linux-browser-keyring-2026-11-29/README.md"
+      ],
+      "remaining": "Admit current-head checks and merge fixture repair. Keep owner-profile authentication, original #282 history, physical input and other-platform/native-provider acceptance separate.",
+      "full_original_acceptance_required": true
     }
   ]
 }

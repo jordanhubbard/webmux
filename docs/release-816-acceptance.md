@@ -214,6 +214,7 @@ Evidence to recheck: [browser-companion.md](browser-companion.md), [roadmap.md](
 | [#110](https://github.com/jordanhubbard/webmux/issues/110) | Qualify remote browser authentication and extend companion UX | Unverified |
 | [#264](https://github.com/jordanhubbard/webmux/issues/264) | Migrate strict source coverage checks before upgrading to TypeScript 7 | Unverified |
 | [#282](https://github.com/jordanhubbard/webmux/issues/282) | Investigate intermittent browser-companion initial navigation timeout | Unverified |
+| [#828](https://github.com/jordanhubbard/webmux/issues/828) | Diagnose native browser read_page refusal immediately after navigation | Linux encrypted-fixture repair passes full Make at56821c54; current-head admission/merge pending. Owner-profile and broader #282 acceptance remain open. |
 | [#661](https://github.com/jordanhubbard/webmux/issues/661) | Route two-finger scrolling to the selected window; Shift pans the grid | Unverified |
 | [#800](https://github.com/jordanhubbard/webmux/issues/800) | Preserve logical line breaks when copying soft-wrapped terminal text | Unverified |
 

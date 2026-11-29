@@ -544,6 +544,18 @@ startup. Custom application configurations own their fixture readiness; the
 standalone `node scripts/browser-companion-preflight.mts` check is available from
 `webmux/` when they use the native companion.
 
+Default Linux application E2E runs also require `dbus-daemon`, `busctl` and
+`gnome-keyring-daemon` (Ubuntu packages `dbus`, `systemd`, `gnome-keyring`).
+Each file gets a separate session bus and encrypted disposable keyring. This
+keeps anonymous fixture cookies independent of the desktop's unlock prompt;
+the browser's normal key storage and sandbox settings stay enabled. The fixture
+checks the Secret Service process owner and unlocked private vault before
+starting the application, then stops its processes and removes the vault.
+Missing prerequisites fail the run. Personal profiles and keyrings are untouched.
+To qualify the native fixture itself on Linux, run
+`node --test scripts/private-browser-keyring.native.test.mts` from `webmux/`.
+These anonymous fixture results do not qualify personal-profile authentication.
+
 Browser test invocations without an explicit `--output` use separate
 `webmux/test-results/run-<id>/` directories, with per-file directories inside a
 full-suite run. This preserves earlier diagnostic receipts when CI later checks
