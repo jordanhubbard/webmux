@@ -13,6 +13,47 @@ until full qualification. #318 remains open. See the current
 below retain their original scope and must not be read as completing the remaining
 native managed-reboot or remote acceptance work.
 
+## SSH helper discovery (#703)
+
+SSH windows need WebMux and tmux installed on the execution host to preserve
+running work across controller restarts. Interactive shell startup files do not
+establish the PATH used by noninteractive SSH capability and recovery requests.
+Recovery requests append `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`
+to that PATH, and also check the user and system `Applications/WebMux.app`
+locations. Capability checks, RPC and provider attachment use the same resolver.
+Existing PATH entries retain precedence; login profiles are never sourced into
+the authenticated RPC stream.
+
+When durable recovery cannot be initialized, the terminal prints an explicit
+warning before opening an ordinary SSH login. Such a login can lose its running
+applications on disconnect or controller restart. Installing the missing helper
+does not protect an already running ordinary SSH login: reconnect that window
+before starting work. A fresh shell prompt does not establish recovered work.
+
+## Restarting an unresponsive local application (#693)
+
+Opening **Recover** displays a history preview. A connected provider proves that
+its terminal exists, not that the application is consuming input. The dialog
+separates the user-assigned window label from the last observed working directory.
+
+For an ordinary local Unix terminal with one verified tmux pane, **Restart
+terminal** is available after explicit confirmation. This ends work in that
+terminal, discards pending input, and starts a fresh PTY in the existing window.
+Retained transcripts and saved native conversations remain available. Automatic
+resume is disabled for this restart. Refresh the dialog once the replacement is
+ready, then choose a verified native conversation or **Start a shell**. If no
+reliable conversation ID was recorded, use the coding tool's session picker.
+Starting a shell or a new CLI is not reported as resuming the old conversation.
+
+Restart binds the owner, broker and host revisions, and the selected tmux server,
+session, window, pane and root process. A final tmux-side comparison refuses a
+changed provider. Repeated requests cannot restart the replacement. Input queued
+in WebMux is invalidated before dispatch; replacing the PTY also discards unread
+input in the old terminal driver. Authentication keys travel over stdin, not
+process arguments. SSH, Mosh, managed seats, Windows native providers and
+multi-pane providers retain their existing lifecycle controls; this action does
+not stop those providers.
+
 ## Recovery evidence
 
 Each terminal owns a persisted recovery descriptor alongside its saved launch
@@ -42,6 +83,34 @@ request returns its receipt. A lost response is retained as an uncertain outcome
 `PATCH` persists the terminal's explicit automatic-native-resume preference.
 Automatic resume requires active logging and a recorded running native
 conversation; it never shares a transcript or replays a shell command.
+
+A kill, panic, crash, or reboot is not that preference and is not a clean
+shutdown. The same session document records a lifecycle marker: phase
+`running` with the process id, process start time, and boot id while WebMux is
+up, rewritten on each session change and about every 30 seconds. Interrupt,
+terminate, and an intentional restart record phase `clean` before exit. The
+next start treats a leftover `running` marker as an unclean exit when that
+process is gone, its start time was reused, or the boot id changed. A process
+that is still alive is not treated as killed.
+
+Only an unclean exit automatically submits the same native resume the Recover
+dialog uses. It runs only for a waiting shell whose last checkpoint has a
+running conversation with `process-state` evidence, active logging, and no
+in-flight or uncertain recovery intent. A surviving tmux session or native
+provider is reattached and left alone. A provider that is already running is
+not launched again. A clean exit keeps the manual Recover dialog, including
+the opt-in preference above.
+
+The checkpoint is the recovery record the manual path already uses, plus the
+provider identity derived from the session id (`webmux-<id>` on Unix, the
+native provider session on Windows): last command, working directory, shell
+instance, coding-CLI name, and native session id. It cannot restore a
+conversation with no resume handle. That includes a launch selector or hook
+observation without process-state evidence, a CLI WebMux cannot address with
+an exact session id, inline OpenCode settings, a finished command, a shell
+command that would have to be replayed, paused logging, and a managed seat
+whose own manager did not reattach. Retained terminal history stays available
+for a manual choice.
 
 The per-terminal logging choice survives restart. Pausing an integrated terminal
 requires host acknowledgement before capture is reported paused. Minimal control
@@ -107,6 +176,113 @@ resume requires process-state evidence; launch selectors, native hook
 observations and older records without provenance remain available only for an
 explicit exact-session choice. Native hooks can stop reporting when settings
 change, so their observations do not acquire automatic execution confidence.
+
+### Daemon-backed Codex selection channel (qualification pending)
+
+A shared Codex execution daemon owns rollout files independently of its terminal
+viewers. A viewer's launch selector is therefore insufficient after an in-process
+conversation switch. The experimental native patch for
+[#706](https://github.com/jordanhubbard/webmux/issues/706) adds
+`--selection-observer-fd` to the TUI. WebMux probes support before supplying an
+anonymous pipe unique to that launched viewer. Released clients without the
+option retain their existing behavior; caller-supplied channels are preserved.
+Only direct native executables qualify. Script launchers remain manual because
+they can advertise a child's help while closing inherited descriptors before
+launching it.
+
+The versioned channel reports only the launched PID, a monotonic sequence and the
+settled selected UUID (or null). It carries no prompts, paths, credentials or
+control requests. The native side closes inheritance before daemon bootstrap,
+uses atomic nonblocking writes, and reports no selection for disconnected,
+transitional, read-only or nonlocal views. The prototype admits embedded execution and the local-daemon target over a
+private same-account Unix socket. Explicit remote targets, WebSocket and cloud
+backends remain manual. A Unix socket can itself be forwarded: managed-process
+verification of the local-daemon classification, including its default-path
+alias, remains an execution-host qualification gate.
+
+The receiving wrapper rejects wrong-process, replayed, oversized or unsupported
+records. It independently checks the selected UUID against the invocation
+account's native store and original project before signing `native-selection`
+evidence for that terminal. Channel loss or an unverified selection removes
+confidence while retaining the previous UUID as a manual choice. While this
+channel is reserved, process-file fallback cannot promote an unrelated file
+before the first report or overwrite a later selected conversation.
+
+The matching native source is retained on the
+[Codex prototype branch](https://github.com/jordanhubbard/codex/tree/fix/tui-selected-thread-observer).
+Native build [`2edf03e`](https://github.com/jordanhubbard/codex/actions/runs/45319456514)
+compiled the full TUI and CLI and passed five observer controls on macOS arm64.
+It passed actual CLI/PTY A → B → A switches and daemon-loss demotion using
+synthetic saved conversations, first over an explicit fixture socket, then on a
+separate managed instance of the installed daemon binary. A further managed run
+passed through the actual WebMux Go launcher, which created the native pipe,
+verified native records and emitted signed recovery events. The qualification
+verified each signature and launch instance and required all owned process
+groups, including startup Git helpers, to settle. No model turn ran.
+
+The subsequent native draft rejects explicit remote targets and direct private
+sockets outside Codex's guarded execution directory. Its full native build and
+positive/negative execution-host qualification are pending. The earlier artifact
+results establish plumbing; they do not qualify this newer host policy.
+
+Reproduce a managed-profile publisher run from the application directory using
+Python 3, `lsof`, the exact native artifact/build receipt, and an independently
+hashed installed daemon executable:
+
+```sh
+python3 scripts/qualify-codex-selection.py \
+  --profile managed \
+  --binary /absolute/path/to/codex-selection-prototype \
+  --expected-sha256 BUILD_RECEIPT_SHA256 \
+  --daemon-binary /absolute/path/to/installed/codex \
+  --daemon-sha256 INSTALLED_DAEMON_SHA256 \
+  --output /absolute/path/to/new-receipt.json
+```
+
+Add `--webmux-binary /absolute/path/to/built/webmux --webmux-sha256 HASH` to
+exercise the actual WebMux launcher and signed consumer channel instead of
+reading the native pipe directly. The helper must be built from this branch.
+Add `--companion` in managed mode to require a second native viewer on that same
+daemon: it must remain on C while the primary switches A → B → A, then switch to
+B without changing the primary's selected A. Both must demote on daemon loss.
+This concurrent-viewer mechanism control passed on the earlier artifact; the
+current native host policy still requires its own rerun. `--reconnect` additionally
+requires the same viewers to recover their selections after replacing only the
+isolated daemon; it records daemon replacement separately from continuity.
+The first reconnect qualification stopped before replacement on interleaved PTY
+metadata ([#717](https://github.com/jordanhubbard/webmux/issues/717)). After aligning
+the qualifier with the product decoder's malformed-frame discard behavior, the
+same-viewer selection reconnect control passed on the earlier artifact. One
+malformed frame was discarded; fresh authenticated loss and selection events
+still met the original deadlines. `framing_integrity_qualified` remains false for
+that receipt and #717 remains open. No malformed frame counts as evidence. This
+harness checks the signed stream unless `--host-cache` is also supplied. That
+option provisions only private recovery state and an unused coordination
+socket directory through the real host RPC, enables fixture capture, rejects a
+wrong key, and requires independently signed host snapshots at A, B, A, loss
+and reconnect. It starts no durable provider or coordination listener. This
+host-state control also passed on the earlier artifact with strictly increasing
+saved revisions. It does not qualify controller or SSH recovery.
+`--profile remote-negative` requires selection to stay unavailable over an
+explicit remote fixture socket. `--profile legacy-remote` retains the original
+positive publication test for the earlier artifact only.
+
+The script creates a private `CODEX_HOME`, synthetic history, configuration and
+execution socket. Managed mode seeds a private package selection pointing to the
+read-only supplied daemon executable, disables its updater before launch, and
+uses the actual lifecycle CLI to start and stop that separate instance. It
+attaches the TUI through the verified managed default-path alias. It checks all
+binary hashes before launch and requires complete owned-process cleanup before
+marking a receipt passed. A detached daemon's absence is recorded separately
+from waitable child exit codes. Startup helpers are signaled only after their
+account and fixture working directory are verified. Existing user sessions are
+not targets. Failure receipts and logs are retained, including cleanup failures.
+
+Reconnect, host-boundary controls and current-head native/consumer qualification
+remain release gates. Automatic native resume
+remains gated.
+Task-management MCP handoff (#707), active coding work and four-session survival
+(#710) require their own complete qualification.
 Codex (direct process) and Cursor now have process-state observers. OpenCode
 1.19.5 exposes no selected conversation outside its interface
 ([details](#opencode-conversation-switches-2026-11-12)), so OpenCode recovery
@@ -171,6 +347,16 @@ systemd user manager when available. It retains the private stdin provisioning
 path. The helper verifies actual provider cgroup ownership and reports a fallback
 warning if jobs remain bound to the service. It does not change the service's
 kill policy or enable lingering on the user's host.
+
+Provider scopes explicitly use `OOMPolicy=continue`. A workload killed by the
+kernel must not cause systemd to stop the shared tmux server and unrelated
+terminals. This preserves surviving processes; it cannot restore a process the
+kernel killed, protect the tmux server from a direct OOM kill, or change an
+already-running provider's scope policy. Native Linux qualification is available
+with `WEBMUX_QUALIFY_PROVIDER_OOM=1 go test ./internal/recovery -run
+TestProviderWorkloadOOMPreservesOtherSessions -count=1` from `webmux/server`.
+It triggers an OOM within a private, swap-disabled 64 MiB cgroup and checks that
+both original unrelated pane processes survive.
 
 The control path has these boundaries:
 
@@ -538,7 +724,8 @@ project's chat directory. Two open chats give no answer. An observed store sets
 `process-state` evidence for that chat; losing it after an observation drops
 current-state confidence (`unavailable`) while keeping the last chat for an
 explicit choice. Before the first observation the launch selector stays.
-Native file descriptors are not observed on Windows.
+Windows Cursor file descriptors are not observed. The Windows Codex observer
+below is separate and does not enable Cursor observation.
 
 `scripts/qualify-recovery-configuration.py --cli cursor --cursor-switch`
 passed on 2026-11-12 with Cursor Agent 2026.11.11-b912975 (which updated
@@ -2082,6 +2269,87 @@ features remain open under #355. Normal Windows recovery remains disabled;
 provider/shell/UI integration and application lifecycle/native-session
 acceptance remain open under #318.
 
+### Saved underline restoration (2026-11-16)
+
+The screen mirror now follows the frontend's split saved-attribute behavior:
+cursor restore reinstates basic attributes while keeping the live extended
+underline style and color. ESC 8, CSI u and DEC 1048/1049, including mode
+batches, share the correction. The mirror also follows the pinned xterm
+renderer’s SGR 59 color-reset behavior; numeric RGB/indexed color payloads are
+not mistaken for reset commands. Generic retained-history filtering is unchanged.
+
+Some xterm states cannot be represented by the dependency's single underline
+field: a restored basic underline flag can contradict the live extended style,
+or hide an extended object that later output can expose again. Those states
+now refuse new snapshot attachments explicitly instead of silently changing
+styles. Refusal preserves the owner/job and existing viewers. Movement, erase,
+SGR reset, resize and DECSTR do not clear the refusal because they cannot repair
+previously affected cells/hidden state. RIS clears both buffers and repairs the
+mirror; previously captured images retain their original acceptance/refusal.
+
+Four of five initial exploratory Chrome controls failed against the previous
+implementation, all on second attachment after continued output. The expanded
+portable suite has 40 initial/live/recaptured comparisons; all pass locally on
+Linux ARM64. Eight portable refusal controls cover ESC/CSI/1048/1049, immutable
+captures, partial input boundaries and reset behavior. Windows wire controls
+cover refusal without owner/job replacement and successful attachment after
+repair. Windows CI additionally collects seven actual ConPTY cases, requires
+zero skipped cases and one job per case, and compares the two attachments and
+continued output with the frontend's real Chrome/xterm renderer. Its retained
+JSON streams and browser receipts establish native interoperability only when
+that exact-head job passes. The first hosted attempt correctly failed because
+GitHub's outer Windows process job skipped the independent-provider capture.
+The collector now uses a temporary, deadline-bounded SYSTEM scheduled task on
+the disposable runner to execute only the synthetic native fixture outside
+that restrictive job, then removes its task registration. Chrome remains under
+the runner account. No user sign-in state is used or copied; zero-skip and
+one-job assertions remain mandatory. The renderer also records the focus
+notifications xterm sends immediately when DECSET 1004 is restored, checking
+them against the production owner-local input policy. They are not device,
+status or color query replies; every such replay reply remains forbidden.
+The seven actual Windows captures from source `7fa692e` also passed the
+corrected renderer locally alongside all 40 portable cases (47 total).
+
+Full local Go race tests passed, as did affected vet and Windows cross-vet,
+and Windows AMD64/ARM64 provider-test compilation. Cross-compilation does not
+establish native execution. Broader underline-state support, the refused
+no-wrap edge and OSC display features remain under #355. Installed-service
+native conversation acceptance and the other #318 platform/CLI requirements
+remain separate; this change does not claim them.
+
+### Guest palette and default colors (2026-11-16)
+
+The mirror now retains OSC 4 palette overrides and OSC 10/11/12 default
+foreground/background/cursor colors, including batches and the corresponding
+104/110/111/112 resets. Values are normalized to the pinned frontend's RGB
+rules and kept as bounded metadata outside the VT dependency. That separation
+preserves palette indices: later palette changes recolor already-drawn cells,
+instead of baking their old RGB value into the snapshot. Captures own their
+color state, and RIS clears it. Snapshot encoding emits only fixed numeric RGB
+setters, never color queries or clipboard/browser/recovery requests.
+
+Streaming OSC storage is limited to 8192 bytes. Oversized or unsupported color
+updates explicitly refuse a new attachment while retaining the job; wire
+controls cover refusal and repair after RIS. Other string controls keep their
+existing filtering behavior. This does not establish hyperlink restoration or
+complete the other display-profile requirements in #355.
+
+The frontend now preserves setters in OSC batches that also contain queries;
+previously its parser swallowed the entire batch. Pure queries are still
+consumed, and any generated OSC replies remain blocked from terminal input.
+The independent renderer compares the actual palette/default colors as well
+as cells, cursor, wraps and modes. All 11 new color cases fail against the
+prior source; all 51 portable initial/live/second-attachment cases pass with
+the correction. Cases include different hexadecimal/RGB precisions, mixed
+queries/setters, indexed cells that recolor later, and color resets. Two new
+ConPTY capture cases extend the native renderer gate to nine actual jobs.
+Native acceptance for this change requires its own exact-head hosted result.
+
+Local validation includes the full Go race suite, affected vet/Windows
+cross-vet, Windows AMD64/ARM64 provider-test compilation, strict TypeScript,
+352 frontend tests, lint and a production build. These do not qualify an
+authenticated coding conversation or ARM64 hardware execution.
+
 ### Windows shell startup and native CLI aliases (2026-11-13)
 
 The Windows browser shell now installs aliases for available native coding CLI
@@ -2390,3 +2658,547 @@ screen-profile limits remain under #355.
 - [Windows job ownership and kill-on-close](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
 
 - [Agent Deck ownership CLI source at the installed revision](https://github.com/asheshgoplani/agent-deck/blob/f36e77d6170b8d8b54f50c960c3f16e8a2c5df19/cmd/agent-deck/session_ownership_cmd.go)
+
+### Windows installed-service security block (2026-11-16)
+
+The Windows 11 Pro AMD64 worker on the ubumeh KubeVirt host ran the official
+ZIP/WinSW installation as LocalSystem. Health checks and an authenticated browser
+login passed. The first local terminal never became shell-ready; no coding CLI
+was launched through that terminal and installed-service recovery remains
+**unqualified**. A separate headless Codex 0.153.0 seed succeeded using existing
+target-local authentication in place; that does not establish service recovery.
+
+The candidate came from PR #380, source
+`0d34ffabdf0f433eea4f9e53049831f2eea73e67`. Its installed executable SHA-256,
+verified before execution, was
+`7c10f7c246bd1ffbdf0050e0e67f3b0df0989478d83af994e844ebc108ab23ef`.
+A later read of that image returned Windows' virus/PUA error. Defender associated
+its path and running controller PID with `Program:Win32/Contebrew.A!ml`, threat
+ID 251873, signature version 1.463.330.0 and product version 4.18.26100.4.
+The earlier unconfirmed-provider timeout does not prove where the block first
+occurred. Artifact provenance and the classification require investigation in
+[#384](https://github.com/jordanhubbard/webmux/issues/384), alongside signing
+[#63](https://github.com/jordanhubbard/webmux/issues/63).
+
+The owned service was stopped and its temporary inbound firewall rule removed.
+Antivirus and real-time protection remained enabled; no exclusions, quarantine
+restores or native authentication copies were used. The private qualification
+state and diagnostic receipts were retained.
+
+Provider startup now retains recognized Windows security-block diagnostics from
+image pinning and both helper launch hops. It still checks the published owner
+until the observation deadline, so a failed helper cannot authorize a duplicate
+job. Only recognized OS codes become child diagnostics; arbitrary child error
+text is discarded. Native tests on the worker passed blocked/unrecognized reply
+controls, credential-text suppression, survivor precedence and the existing
+concurrent-creation/lost-reply/uncertain-cache controls. These are synthetic
+process controls, not acceptance of the blocked product image.
+
+### Re-enabling wrapping at an ambiguous edge (2026-11-17)
+
+Issue #412 reproduces an accepted-but-inaccurate snapshot after disabling
+wrapping, printing in the final column and re-enabling wrapping. On an 80-column
+screen the continuously attached xterm retains column 80, while the mirror has
+clamped it to 79. The next character wraps in the reference but overwrites the
+last cell in both the restored viewer and a second mirror capture. A real Chrome
+comparison reproduces all three differences through a read-only Go overlay.
+This is portable renderer evidence, not a ConPTY reproduction of this sequence.
+
+The xterm profile now refuses this transition when it cannot distinguish an
+addressed final-column cursor from one advanced past it. A captured refusal remains immutable. The continuing mirror refuses new
+attachments until a full terminal reset; later output or a soft reset cannot
+repair cells that may already have diverged. The owner,
+terminal and existing viewers remain alive. A retained pending wrap remains
+representable, as does an explicit movement away from the edge before wrapping
+is enabled. This keeps the existing refusal boundary honest rather than
+implementing full no-wrap restoration.
+
+Eight single/split-feed refusal controls fail against the previous profile and
+pass with the guard. Go race tests and vet pass. The real Chrome suite passes 63
+portable initial/continued/second-attachment comparisons and its additional
+hyperlink lifecycle control, including two positive wrap-toggle controls.
+The Windows owner-wire test adds refusal/reset coverage with a test terminal;
+its native execution and the ordinary ConPTY renderer suite remain hosted gates.
+Broader no-wrap, underline and application/native-session acceptance remain open
+under #355 and #318.
+
+
+The first #412 Windows browser gate failed separately in the saved-profile
+qualification's final temporary-worker navigation: the title stayed
+`about:blank` instead of the synthetic `empty-profile` page. Earlier persistence,
+lease and worker-replacement checks passed. The retained failure does not
+establish a cause. That fixture now attaches a bounded phase/action/frame and
+loopback-document timeline under #282, omitting tokens, internal profile keys,
+images, clipboard and file bodies. Browser behavior, actions and deadlines are
+unchanged; a later pass cannot by itself establish that this historical failure
+was fixed.
+
+
+### Windows ARM64 native component qualification candidate (2026-11-17)
+
+[#456](https://github.com/jordanhubbard/webmux/issues/456) adds an independent
+Windows 11 ARM64 server/UV/VT and real ConPTY renderer gate, with exact source,
+tool/capture PE architecture and raw result receipts. Existing race gates remain
+unchanged. The renderer browser's architecture is recorded separately to avoid
+calling emulation native browser execution. The [candidate scope](validation/windows-arm64-native-2026-11-17/README.md)
+has portable admission controls and strict types passing; native execution is
+pending. This does not establish authenticated ARM64 conversation or
+installed-service recovery, and does not close #318 or the earlier #450 panic.
+
+### Windows installed-service conversation recovery (2026-11-17)
+
+The CI-built main artifact `8f5d3225fac65804554a65bc08381a03a70654fe` passed
+authenticated ZIP/WinSW LocalSystem recovery with Codex 0.153.0 on Windows 11
+AMD64. An actual controller crash preserved the owner/root/CLI identities and a
+fresh native conversation answer. An actual guest reboot preserved native-file
+and transcript prefixes, automatically started the service, and offered explicit
+native recovery without starting a coding process. The browser's Resume action
+continued the original conversation/project/policy; fresh answers and duplicate
+requests were verified through another ordinary service restart.
+
+See [source bindings, controls and limits](validation/windows-installed-recovery-2026-11-17/README.md).
+This newer artifact does not resolve the earlier image's Defender classification
+or qualify other service accounts, every CLI/profile, different-executable
+updates or Windows ARM64 hardware. Broader #318 remains open.
+
+
+## Public native Rig/Codex original-operation recovery (2026-11-18)
+
+The [public qualification](validation/codex-public-recovery-2026-11-18/README.md)
+now covers native-owned local Codex creation and recorded-conversation recovery
+through the actual Go/Chrome application on macOS with Rig 0.7.18, Codex 0.169.0,
+Node 24 and the default native owner policy. Existing adopted seats remain
+adopted. Logging captures the original native generation/file and snapshot;
+a pending operation freezes that reference and approved request.
+
+A surviving original process is verified and reattached without Resume. After
+owned coding-process loss and browser-confirmed Stop of its idle seat, the
+public action prepares the exact original-only request before the broker banks
+its intent. Actual controller SIGKILL during dispatch retains uncertainty.
+Ordinary duplicates post nothing; explicit completion reuses the original UUID,
+body, review and native conversation across reconstruction. The original
+conversation recalls the removed challenge without tools, retains its native
+prefix and owner environment/policy, and appends fresh tool results. The same
+terminal log paths and byte prefixes, viewer and sibling survive; checked Stop
+and cleanup pass.
+
+This qualifies that explicit idle-seat Stop path and controller restart/crash
+scope. It does not qualify automatic cleanup of every orphaned seat, an actual
+different-executable service upgrade or host reboot for this Rig/Codex flow,
+restricted policies, unobserved interactive changes, selected profiles/graphs
+or all platforms. The earlier native Windows and other-manager results above
+keep their separate versioned scopes. Full #318 acceptance remains open.
+
+## Native Rig/Codex installed-service executable upgrade (2026-11-18)
+
+The [installed-service qualification](validation/codex-service-upgrade-2026-11-18/README.md)
+now covers a real macOS launchd service upgraded through the shipped Make
+installer from the retained capture-capable executable to a clean build with
+public original-conversation recovery. Both identify as version 1.4.5; their
+installed executable hashes and server PIDs differ. App signatures verify and
+the executable payloads match their respective inputs after the documented
+signing-metadata normalization. The baseline retains its original dirty-build
+provenance; this is not a released-version or notarized-package migration.
+
+An actual native coding conversation, provider PID, pane and viewer survive
+replacement. The new server captures that same conversation; public survivor
+reattachment sends no native Resume. After owned Codex loss and explicit checked
+Stop of its idle seat, actual service SIGKILL during recovery dispatch causes
+launchd to restart the private service automatically. Ordinary duplicates send
+no native POST; explicit completion retains the original UUID/body/revision.
+The native conversation recalls the removed challenge without tools and fresh
+correlated tools verify its original model, owner environment, default
+full-access/never policy and four allowed writes. Native history and the same
+terminal log paths retain their original byte prefixes and append. Sibling,
+viewer, duplicate and private cleanup checks pass; the user's live service
+retains its PID.
+
+This extends the macOS default-owner service scope. Native Rig/Codex host
+reboot, restricted policies, selected profiles/permission graphs, broader
+startup settings, platforms/service accounts and release-package upgrades
+remain open. Earlier failed probe attempts remain excluded and retained by
+hash. Required review/current-head CI and full #318/#438/release acceptance
+remain separate requirements.
+
+## Native Rig/Codex restricted-policy recovery (2026-11-18)
+
+Additional [never-approval qualification](validation/codex-never-recovery-2026-11-18/README.md)
+passes the same public lifecycle for workspace-write/never and read-only/never
+on clean source d453528, with fresh before/after policy/environment probes and
+32 lifecycle controls. The original failed read-only checker receipt is retained
+alongside its separate corrected offline audit; no extra coding turn was used.
+
+The [restricted-policy qualification](validation/codex-restricted-recovery-2026-11-18/README.md)
+now covers actual public Go/Chrome recovery on macOS with native workspace-write
+and read-only policies, both with on-request approval and network disabled.
+Every native coding turn retains the original policy and model. Fresh correlated
+tool outputs before and after recovery prove owner HOME/tmp/PATH, paired Rig,
+tool discovery and inherited values without manager-only values.
+
+Workspace-write allows the project and configured extra root, while denying
+writes outside those roots, into protected git/configuration directories and
+into the excluded owner TMPDIR. Read-only denies all six write targets. Both
+deny a connection to a fixture endpoint proven available outside the sandbox.
+Denied files remain absent and allowed files contain the expected bytes after
+cleanup. Codex's read-only journal omits the default false network field; the
+verifier requires its exact recorded shape, the resolved network-disabled plan
+and actual EPERM network results. The original failed schema-verification run
+remains retained and excluded; a fresh complete run passes.
+
+Both cases pass original-operation creation uncertainty/duplicates, graceful
+controller restart with the same provider, survivor reattachment without Resume,
+owned CLI loss plus explicit checked Stop of its idle seat, and controller
+SIGKILL during public original-only recovery. Explicit completion retains the
+original native UUID/body/revision. The original conversation recalls the removed
+challenge without tools, retains its native history prefix and appends fresh
+tool results under the same policy. Terminal-log paths/prefixes, viewer, sibling,
+consumed-duplicate and private daemon/tmux cleanup checks pass.
+
+Project trust is reviewed in the native CLI without a model turn. The read-only
+fixture temporarily uses workspace-write only for that private trust setup,
+then restores the final read-only configuration before managed creation; its
+configuration hash and all actual coding policies are checked. A disabled
+project layer still refuses before an owner launch/member POST. Public trust
+refusal guidance is tracked in [#529](https://github.com/jordanhubbard/webmux/issues/529).
+
+This does not extend the installed-service upgrade receipt to restricted
+policies or qualify native Rig/Codex host reboot, other policy variants,
+interactive escalation/permission changes, selected profiles/permission graphs,
+broader startup settings or all platforms. The native account stays in its
+original home; the private browser is loopback auth-none. Full #318/#438,
+review/current-head CI and release acceptance remain open.
+
+The later [interactive-permission guard](validation/codex-interactive-policy-2026-11-19/README.md)
+addresses #539: a native Read Only selection previously became the original
+workspace-write/never policy after recovery. Applied-settings journal records
+now refuse structured Resume when current settings differ, including a change
+without another model turn. Native controller-crash/survivor and later CLI-loss
+cases verify refusal before any Resume POST. A fresh unchanged workspace-write/never
+case still passes public original-conversation recovery and its restart/crash,
+tool, log-prefix and duplicate controls. This preserves manual choices rather
+than adding dynamic permission-profile or graph translation. The qualification
+records both earlier failed harness attempts and bounded-evidence fallback.
+
+## Native Codex project trust and original creation retry (2026-11-18)
+
+[#529](https://github.com/jordanhubbard/webmux/issues/529) now has an implemented,
+[native-qualified public flow](validation/codex-project-trust-2026-11-18/README.md).
+For a disabled project configuration layer encountered before preparing a
+native coding launch, the API returns HTTP 409 with a typed blocked selection.
+Its request ID is a durable selection fingerprint; the member's native operation
+is reserved after the owner policy can be resolved. The original empty Rig
+namespace may already exist. This differs from HTTP 202 for an already uncertain
+native creation.
+
+The browser retains the submitted values, shows a safely quoted native review
+command for the original folder, and requires confirmation before retry. On the
+computer running WebMux, the native owner can use the displayed qualified CLI:
+
+```sh
+codex --no-daemon --sandbox workspace-write --ask-for-approval on-request -C '/path/to/project'
+```
+
+Confirm the exact folder's “Trust and continue” prompt, wait for the main native
+screen, then exit without starting a task. Those flags apply to the temporary
+review CLI. WebMux re-resolves the intended project policy after that CLI exits.
+The application itself never executes the review command or grants trust.
+
+Owner-checked, fsynced private records preserve the selected topology, member,
+folder and environment across controller reconstruction. A retry token is
+checked against the original browser selection before topology allocation and
+against the original native selection before owner resolution. Ordinary
+duplicates and status refresh start no observer and send no creation POST, even
+after native trust becomes enabled. An explicit premature retry still refuses
+the disabled layer. The original empty Rig namespace may already exist; the
+blocked check starts no coding member or viewer.
+
+Actual Go/Chrome/native qualification executes the displayed command for a
+folder containing an apostrophe and a space, confirms native trust without a
+model turn, and preserves the intended read-only configuration byte for byte.
+The test discards an actual public HTTP 202 response after approved creation.
+The UI preserves uncertainty and the original selection; another ordinary
+request posts nothing and starts no observer. Deliberate continuation reaches
+the existing original-operation inspection flow. All member, topology and
+recovery POSTs retain their respective original UUIDs/bodies.
+
+The same run passes read-only/on-request coding, survivor reattachment after
+restart, owned CLI loss plus explicit idle-seat Stop, controller SIGKILL during
+original recovery, exact-conversation no-tool recall, fresh owner environment
+and denied-write/network probes, native/terminal log prefixes, duplicates,
+sibling/viewer retention and private cleanup. Review/merge remains required.
+Loss of the initial public creation response before a trust selection is known
+now has separate [#530 native qualification](validation/codex-initial-response-loss-2026-11-18/README.md). Broader
+#438/#318 startup/profile/platform, service/reboot and release acceptance
+remains open.
+
+
+## Lost initial native creation response (#530)
+
+The browser now assigns a separate public request UUID before a qualified local
+Rig/Codex creation. It posts to the dedicated native creation-request endpoint;
+an older server cannot execute a legacy launch by silently ignoring the new
+identity. Inventory advertises this path only for the pinned Rig 0.7.18 build
+on Node 24. Other provider routes retain their existing behavior.
+
+Before topology allocation, the controller durably binds that UUID in the
+current owner's private namespace to the submitted project, pod, member, host,
+folder, runtime and grid position. A changed selection or a legacy/adopted member
+refuses before a member launch. Both first dispatch and continuation require the
+native path; the public UUID never replaces a native operation UUID.
+
+Transport loss, response JSON failure, an incomplete success response, or an
+unclassified server error retains the submitted selection. The dialog offers
+an explicit continuation using the same UUID and values. If the request never
+arrived, this can perform its first native execution. If native dispatch was
+already consumed, the existing journal returns uncertainty without another
+POST; a returned native operation then uses the existing explicit inspection
+flow. There is no automatic retry or fallback to a legacy endpoint. A refusal
+of a continuation does not prove that the first request had no effect.
+
+Contract, runner-process, API and UI tests cover these boundaries, including
+explicit grid placement and inventory refresh changing suggested names. The
+separate [native qualification](validation/codex-initial-response-loss-2026-11-18/README.md)
+passes 24 actual Go/Chrome/native controls on clean 1c58810 code. With project
+trust already reviewed, the first browser request is not delivered; after a
+controller restart, the same public UUID executes for the first time. The test
+then discards the actual initial native/public creation responses and preserves
+uncertainty. Ordinary duplicates and controller reconstruction send no creation
+POST and start no account observer. Changed selections refuse before topology.
+Explicit continuation and subsequent native inspection retain the original
+request, node, provider and conversation.
+
+The same run proves native coding, restart survivor reattachment, owned CLI loss
+plus explicit idle-seat Stop, controller SIGKILL during original recovery,
+no-tool recall, read-only/on-request restrictions, retained owner environment,
+native/terminal log prefixes, duplicates, sibling/viewer retention and cleanup.
+The live case uses normal initial viewer placement; explicit placement is covered
+by contract tests. The earlier #529 receipt remains a separate trust-retry case.
+[#530](https://github.com/jordanhubbard/webmux/issues/530) awaits review/merge;
+broader #438/#318 and release acceptance remain open.
+
+
+## Linux observer signal delivery follow-up (#533)
+
+Bounded disposable-fixture diagnostics exposed a signal-thread panic and forced
+cleanup even when the earlier policy assertions passed. The policy helper now
+permits only addressless signal-pair send/receive forms with restricted flags;
+endpoint creation, connections, addressed I/O, message/descriptor transfer and
+process/exec/filter replacement remain denied. Strict qualification refuses
+panics, forced cleanup, incomplete diagnostics and unexpected exits.
+
+The [native receipt](validation/codex-observer-signal-2026-11-18/README.md) binds
+646c4ce to actual AMD64/ARM64 kernel controls and twelve native startup cases.
+All 24 subprocesses stop without panic or forced kill, and full/read/workspace
+policy snapshots and late-integration denials remain unchanged. These are
+disposable unauthenticated startup controls, with no model turn. Authenticated
+Linux coding/conversation recovery under #523 and broad #438/#318 acceptance
+remain open. The earlier stdout EOF lacked stderr; the recorded signal defect
+is repaired, while that exact historical exit cause remains unproven.
+
+
+## Windows native active-tool executable upgrade (2026-11-18)
+
+The [native receipt](validation/windows-functional-upgrade-2026-11-18/README.md)
+qualifies a private user-run Windows AMD64/Codex 0.153.0 case with explicit
+cmd.exe tools and read-only/never policy. An actual active Python tool survives
+replacement of main8f by clean 5fad: provider, native CLI and tool PIDs, creation
+times and image hashes stay unchanged. The original native tool session exits
+zero after release without Resume or duplicate launch. Fresh no-tool recall and
+a new tool read follow through the replacement controller.
+
+After owned provider loss, explicit Reconnect opens the wait screen; the public
+Resume action targets the original conversation, project, model, policy and
+profile roots without replaying the initial prompt. Fresh no-tool recall and
+actual tool results verify the new nonce and both filesystem write denials.
+Repeating the same recovery action across another controller crash remains
+consumed, with the provider/native CLI, sibling environment and two persistent
+browser pages retained. All 28 captured transcript/native-journal prefixes match.
+
+This is scoped functional evidence, not complete Windows acceptance. The legacy
+default PowerShell and loopback-denial failures in #538 remain open. On that
+5fad candidate, public local session DELETE detached durable jobs while removing
+saved entries. #541 subsequently adds the qualified Stop/hide workflow below. The first fixture cleanup
+therefore found live owners; verified explicit private-owner termination was
+required. Final checks find all 23 recorded processes gone and no holders for
+ten fixture image/log files. Failed attempts and the initial partial cleanup are
+retained alongside the passing results. Installed-service/MSI upgrades, other
+accounts/policies, authenticated ARM64, additional reboot coverage and the full
+#318 roadmap audit remain separate requirements.
+
+The separate [native stop-confirmation check](validation/windows-stop-confirmation-2026-11-18/README.md)
+repairs a prerequisite for #541: `nativeprovider.Stop` retains the original
+Windows process handle and confirms owner exit after the authenticated stopping
+acknowledgement. Cancellation/unobservable completion remains an error. Actual
+ConPTY root/child teardown, ten repetitions of both new controls, a failing
+acknowledgement-only negative control and the full native-provider package pass.
+That component receipt does not expose the application workflow. The subsequent
+implementation and native application qualification are described below.
+
+### Explicit local Windows close and Stop (#541)
+
+The local Windows Close control now offers **Hide and keep running** or a
+separate **Stop terminal and close** action. Hide persists the existing minimized
+session; it remains in the window list with its authenticated recovery path.
+The server refuses DELETE until the original owned provider's stop is confirmed.
+Controller shutdown remains a viewer detach. Rig, Agent Deck, SSH and other
+manager-owned sessions retain their existing lifecycle routes.
+
+The broker banks a native session/key and execution-host/account scope before
+launch, so a failed post-launch save retains recoverable access. A private owner
+snapshot binds instance, endpoint, image digest, PID and creation time. The
+browser receives only a selection fingerprint. Stop requires a deliberate
+request with a UUID and matching selection; its original target and intent are
+saved before authenticated dispatch. Pending/uncertain stops block automatic
+restore, reconnect and terminal input. Ordinary duplicates only inspect the
+original process; deliberate continuation addresses the same original target.
+Lost replies or failed result saves retain the intent. A different host/account
+or stale owner refuses rather than selecting a replacement. No browser-supplied
+PID or executable is accepted.
+
+Broker/API and browser-component tests cover ownership, pre/post-dispatch save
+failures, reconstruction without a new launch, concurrent requests, original-only
+continuation, stale selections, metadata redaction and lost replies. Native
+application [qualification](validation/windows-local-stop-2026-11-18/README.md)
+now passes Hide/restore, same-process authenticated Codex work across controller
+loss, old-client DELETE refusal, lost Stop replies, durable uncertainty and
+original-only inspection across another crash, unchanged siblings, two live
+viewers and retained logs. The first viewer case exposed stale minimized layout;
+the corrected workspace refresh passes its failing-before integration regression
+and a fresh native two-viewer run. All four private fixture terminals stop via
+the product protocol; final checks find all twenty recorded process objects gone
+and zero file holders. Exact-source review/CI and integration remain required;
+the earlier component receipt alone does not close #541.
+
+
+### Windows Codex owned-journal observation (2026-11-20)
+
+Windows AMD64 and ARM64 now have a Codex-specific process-file observer. The
+wrapper pins the launched process before its waiter starts, then binds each
+observation to that PID and its creation time. A disposable same-executable
+helper verifies the account, process lifetime and current descendant-parent
+relationships. It enumerates at most 32 processes and 2,048 handles per process.
+Only disk-file names below the configured Codex sessions root are returned;
+the existing journal reader still requires a valid native ID, matching physical
+project directory and a unique conversation. No directory recency heuristic is
+used. Cursor and the Unix observers retain their existing implementations.
+
+Duplicated file handles receive at most `FILE_READ_ATTRIBUTES`, intersected with
+the source handle's rights. They cannot read or write file data. Native handle
+layout, process access, file-query and lifetime failures reject the observation;
+partial results are not accepted. The parent kills only its metadata helper
+at the two-second deadline and rejects oversized or malformed responses. The
+native CLI remains attached directly to its original terminal. A failed scan
+drops current-process confidence while retaining the last known conversation
+for an explicit choice, as before.
+
+The native process-handle interface is version dependent. Unsupported Windows
+layouts or permissions leave observation unavailable; they do not trigger a
+privilege increase or a fallback to the newest journal. Windows' documented
+`GetFileType` distinction between a valid unknown device type and a failed call
+is preserved, so crypto-device handles do not turn a complete scan into a
+spurious failure.
+
+Native fixture controls and the narrower live-process check are recorded in
+[the acceptance report](validation/windows-codex-observation-2026-11-20/report.md).
+They qualify conversation discovery only. Authenticated Windows coding and
+recovery remain open: the first ARM64 Codex 0.169.0 tool attempt failed before
+command dispatch with a sandbox runner `pipe-in` connection timeout.
+
+## Isolated four-Codex continuity qualification (#710)
+
+`scripts/qualify-four-codex-sessions.py` owns a private WebMux controller, private
+`TMUX_TMPDIR`, four durable local providers, and one separately managed native
+daemon selected from an independently hash-verified binary. It references only
+the supplied account's `auth.json`; configuration, packages, updater settings,
+projects and conversations are private. The installed controller, daemon and
+user viewers are not targets. A preexisting receipt is refused.
+
+The coordinator allows up to 120 seconds for the lifecycle start command because
+the unoptimized producer fingerprints the entire executable before spawning. A
+525 MB diagnostic artifact took about 50 seconds in that preparation stage; the
+original producer is about 954 MB. This outer fixture allowance does not change
+native readiness, management RPC or production source deadlines. Lifecycle
+elapsed times and failures remain in the receipt.
+
+Coding qualification also requires the producer's matching executable
+`codex-code-mode-host` adjacent to the supplied CLI, with its independent hash.
+Missing or mismatched runtime helpers are refused before fixture creation or
+model dispatch; a CLI-only metadata qualifier does not establish coding ability.
+
+Each actual TUI first loads a distinct synthetic saved conversation and must
+publish its selected ID through the actual WebMux launcher. Every registered
+management listener must belong to the expected native executable. The fixture
+calls each thread's real authenticated `codex_tui/read_thread` before submitting
+any model request. A broken baseline ends qualification before disruption.
+Each completed baseline is journaled with thread/session IDs, viewer/provider
+epochs, management listener port, and project/worktree-read digests before the
+next viewer starts. Login-profile PATH changes cannot select another CLI: the
+fixture uses an absolute private Go alias and an explicit private native lookup.
+
+The fixture then submits one new coding request per thread, asking the model to
+write a small Python program, check assertions, and run a bounded foreground loop.
+Progress counts only when returned as command output by that same thread's
+native management tool. Both plain `commandExecution` output and Code Mode
+`exec`/`wait` delegated command-result JSON are supported. Code Mode summaries,
+arbitrary console dictionaries and command arguments cannot contribute. Each
+actual Python worker must also be found by the kernel in its unique project
+with `proof.py` in its command, and its process epoch and program digest must
+remain unchanged through controller phases and viewer migration. Prompt text, command source, file growth alone, another
+turn and a completed turn cannot establish continuing work. The exact original
+thread and turn IDs, native viewer, durable provider and execution-daemon epochs
+must remain unchanged while all four work counters advance after orderly
+controller restart, controller SIGKILL/restart, and explicit provider reconnect.
+No coding request is replayed, and the native daemon is never restarted to pass.
+
+For example, after the matching native handoff and selection builds pass:
+
+```sh
+python3 scripts/qualify-four-codex-sessions.py \
+  --native /absolute/verified/codex --native-sha256 NATIVE_SHA256 \
+  --webmux /absolute/verified/webmux --webmux-sha256 WEBMUX_SHA256 \
+  --code-mode-host-sha256 MATCHING_HELPER_SHA256 \
+  --node /absolute/node24 --auth-home /original/account/.codex \
+  --model ACCOUNT_MODEL --output /new/private/receipt.json
+```
+
+The default `--profile full` requires every phase below. An explicit
+`--profile controller` qualifies only the four original coding turns across
+controller restart, crash and reconnect, plus their completion and cleanup.
+It never replaces viewers and always leaves `active_viewer_handoff_qualified`
+and `worktree_read_parity_qualified` false. This permits independent controller
+qualification while the separate native handoff build is pending.
+
+After those controller phases preserve the four original viewer epochs, a
+separately recorded migration phase replaces each fixture viewer. The original
+model turn, provider and execution-daemon epochs must persist, work must advance
+through the replacement viewer's actual authenticated management tool, and the
+worktree tool inventory and `list_worktrees` results must retain parity. Worktree
+creation is not qualified by a read-only listing.
+
+The four original model turns must finish after their private STOP files are
+created. Success also requires process settlement; same-account process epochs
+and actual private working directories fence any cleanup signals. Original
+failure receipts and fixture files remain available. The small Python refusal
+controls and TypeScript checks do not qualify native continuity. A native run
+is still required; this fixture covers local durable providers and managed
+native viewers. SSH transports, installed/legacy viewer migration, worktree-tool
+parity and the four current user sessions require their own evidence.
+
+The selection qualifier's `--profile forwarded-default` binds an owned byte relay
+directly at the private fixture's advertised default Codex socket. It requires
+bidirectional native traffic, rendering of the actual synthetic conversation,
+and only unavailable selection events. Socket ownership and permissions must
+not promote that forward into execution-host confidence. The fixture backend,
+relay, viewer and owned helper groups must all settle. This checks default-path
+classification; it does not qualify SSH transport or any model work.
+
+The four-Codex coordinator also accepts `--ssh-host puck.local` to exercise real
+OpenSSH. It first verifies the peer's kernel boot identity and account UID match
+the local execution account used by its process/socket inspectors. The private
+SSH launcher scopes remote helper lookup, HOME, native configuration, tmux and
+recovery caches to the fixture, and disables SSH connection multiplexing. It
+uses the supplied WebMux binary as a private helper without installing it or
+attaching to the user's tmux server. Each viewer explicitly selects the owned
+managed daemon. Other physical execution hosts need their own native binary and
+process-inspection adapter; this profile cannot map their PIDs into the local
+kernel. Source/refusal controls alone do not qualify the SSH coding profile.

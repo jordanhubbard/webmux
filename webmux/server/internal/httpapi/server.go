@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,21 +21,45 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/auth"
 	"github.com/jordanhubbard/webmux/server/internal/authhandoff"
 	"github.com/jordanhubbard/webmux/server/internal/browser"
+	"github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/credentialhub"
 	"github.com/jordanhubbard/webmux/server/internal/desktop"
+	"github.com/jordanhubbard/webmux/server/internal/discovery"
+	"github.com/jordanhubbard/webmux/server/internal/macbridge"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
 	"github.com/jordanhubbard/webmux/server/internal/netguard"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/upload"
+	"github.com/jordanhubbard/webmux/server/internal/usbforward"
 )
 
 type Server struct {
+	credentialVault    *credentialhub.Vault
+	credentialGate     credentialExchangeGate
+	sessionCoord       sessionCoordination
+	nodePeersCancel    context.CancelFunc
+	nodePeersDone      chan struct{}
+	peerRoots          *x509.CertPool // nil uses the OS trust store; isolated embedded clients may supply roots.
+	nodes              *discovery.NodeBrowser
+	nodePolicy         discovery.NodePolicy
+	nodeDiscoveryError string
+	macMu              sync.Mutex
+	macStatus          macbridge.Status
+	macCancel          context.CancelFunc
+	macDone            chan struct{}
+	macClient          *http.Client
+	rigCaptureCursor   int
+	rigChangesMu       sync.Mutex
+	rigChangesOwners   map[string]bool
+	browserProfileMu   sync.Mutex
 	clientMu           sync.Mutex
 	clientSockets      map[string]*clientConnection
 	clientFacts        map[string]clientSnapshot
 	coordinationOnce   sync.Once
 	coordinationCancel context.CancelFunc
 	macSetup           macsetup.Manager
+	usbLeases          usbforward.LeaseManager
 	restart            func() error
 	handoffs           authhandoff.Manager
 	browsers           browser.Manager
@@ -61,13 +86,18 @@ type Server struct {
 }
 
 type Options struct {
-	Restart    func() error
-	Name       string
-	SecureMode bool
-	JWTSecret  string
-	Logger     *slog.Logger
-	WebDir     string
-	WebFS      fs.FS
+	// PeerRoots optionally supplies trust for an embedded private deployment. Nil uses OS roots.
+	PeerRoots *x509.CertPool
+	// Optional embedding hooks; never configured through browser or peer input.
+	AIHTTPClient  *http.Client
+	AIEnvironment func(string) string
+	Restart       func() error
+	Name          string
+	SecureMode    bool
+	JWTSecret     string
+	Logger        *slog.Logger
+	WebDir        string
+	WebFS         fs.FS
 }
 
 func New(store *storage.Store, options Options) (*Server, error) {
@@ -91,7 +121,14 @@ func New(store *storage.Store, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(nil, nil), clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}, nil
+	return &Server{sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}, nil
+}
+
+// MarkCleanShutdown records a deliberate process exit in the session
+// document. A kill, panic, or reboot skips it and the next start resumes
+// interrupted sessions from the last checkpoint.
+func (s *Server) MarkCleanShutdown() error {
+	return s.sessions.MarkCleanShutdown()
 }
 
 func (s *Server) RestoreSessions() error {
@@ -125,15 +162,37 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	if s.sessionCoord.cancel != nil {
+		s.sessionCoord.cancel()
+		<-s.sessionCoord.done
+	}
+	coordinationErr := s.sessionCoord.service.Close()
+	if s.nodePeersCancel != nil {
+		s.nodePeersCancel()
+		<-s.nodePeersDone
+	}
+	if s.nodes != nil {
+		_ = s.nodes.Close()
+	}
 	if s.coordinationCancel != nil {
 		s.coordinationCancel()
 	}
-	return s.closeSocketsAndSessions()
+	s.stopMacBridge()
+	return errors.Join(coordinationErr, s.closeSocketsAndSessions())
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerFederation(mux)
+	s.registerMacBridge(mux)
+	s.registerCredentialHub(mux)
+	mux.Handle("GET /api/session-coordination", s.protected(false, s.getSessionCoordination))
+	mux.Handle("GET /api/session-coordination/policy", s.protected(false, s.getSessionCoordinationPolicy))
+	mux.Handle("PUT /api/session-coordination/policy", s.protected(false, s.setSessionCoordinationPolicy))
+	mux.HandleFunc("POST "+nodeIdentityPath, s.proveNodeIdentity)
+	mux.Handle("POST /api/servers/{server}/verify-identity", s.protected(false, s.enrollNodePeer))
+	mux.Handle("GET /api/discovered-nodes", s.protected(false, s.getDiscoveredNodes))
+	s.registerUSBForwardings(mux)
 	mux.Handle("GET /api/setup/macos", s.protected(false, s.getMacSetup))
 	mux.Handle("POST /api/setup/macos", s.protected(false, s.macSetupAction))
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
@@ -182,16 +241,25 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PATCH /api/sessions/{id}", s.protected(false, s.patchSession))
 	mux.Handle("DELETE /api/sessions/{id}", s.protected(false, s.deleteSession))
 	mux.Handle("POST /api/sessions/{id}/reconnect", s.protected(false, s.reconnectSession))
+	mux.Handle("POST /api/sessions/{id}/local-stop", s.protected(false, s.stopLocalSession))
 	mux.Handle("GET /api/session-recovery/{id}", s.protected(false, s.getSessionRecovery))
 	mux.Handle("POST /api/session-recovery/{id}", s.protected(false, s.recoverSession))
 	mux.Handle("PATCH /api/session-recovery/{id}", s.protected(false, s.patchRecovery))
 	mux.HandleFunc("GET /api/term/{id}", s.terminalSocket)
 	mux.Handle("GET /api/agents/config", s.protected(false, s.getAgentConfig))
+	mux.Handle("GET /api/coordination/changes", s.protected(false, s.getRigChanges))
 	mux.Handle("GET /api/coordination", s.protected(false, s.getCoordination))
 	mux.Handle("POST /api/coordination/agents", s.protected(false, s.createCoordinatedAgent))
+	mux.Handle("POST /api/coordination/creation-requests/{requestId}", s.protected(false, s.createCoordinatedAgent))
 	mux.Handle("POST /api/coordination/workspaces", s.protected(false, s.browseCoordinationWorkspaces))
+	mux.Handle("POST /api/coordination/rig/pods", s.protected(false, s.coordinationRigPods))
 	mux.Handle("POST /api/coordination/attach", s.protected(false, s.attachManagedRig))
+	mux.Handle("POST /api/coordination/stop/preview", s.protected(false, s.previewRigStop))
+	mux.Handle("POST /api/coordination/stop", s.protected(false, s.executeRigStop))
 	mux.Handle("POST /api/coordination/messages", s.protected(false, s.sendCoordinationMessage))
+	mux.Handle("GET /api/coordination/send-intents", s.protected(false, s.coordinationSendScope))
+	mux.Handle("GET /api/coordination/send-intents/{requestId}", s.protected(false, s.inspectCoordinationSend))
+	mux.Handle("POST /api/coordination/send-intents/{requestId}/dismiss", s.protected(false, s.dismissCoordinationSend))
 	mux.Handle("POST /api/coordination/send-status", s.protected(false, s.coordinationSendStatus))
 	mux.Handle("POST /api/coordination/drain", s.protected(false, s.drainCoordinationRemote))
 	mux.Handle("GET /api/openrig", s.protected(false, s.getOpenRig))
@@ -202,6 +270,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/agents/{agentId}/sessions", s.protected(false, s.listAgents))
 	mux.Handle("POST /api/agents/{agentId}/attach", s.protected(false, s.attachAgent))
 	mux.Handle("POST /api/agents/{agentId}/scratch", s.protected(false, s.scratchAgent))
+	mux.Handle("GET /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))
+	mux.Handle("POST /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))
+	mux.Handle("DELETE /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))
 	mux.Handle("POST /api/sessions/{id}/browser", s.protected(false, s.browserAction))
 	mux.Handle("DELETE /api/sessions/{id}/browser", s.protected(false, s.browserAction))
 	mux.Handle("POST /api/sessions/{id}/auth-handoff", s.protected(false, s.authHandoff))
@@ -219,7 +290,7 @@ func (s *Server) Handler() http.Handler {
 	interactive := newLimiter(1800, globalWindow).wrap(mux)
 	return s.cors(apiPaths(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
-		if pattern == "GET /api/servers" || pattern == "GET /api/servers/{server}/sessions" || pattern == "GET /api/federation/sessions" {
+		if pattern == "GET /api/coordination" || pattern == "GET /api/coordination/changes" || pattern == "GET /api/servers" || pattern == "GET /api/servers/{server}/sessions" || pattern == "GET /api/federation/sessions" {
 			discovery.ServeHTTP(w, r)
 			return
 		}

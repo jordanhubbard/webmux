@@ -16,7 +16,7 @@ func managedActionFixture(t *testing.T) (*Broker, *storage.Store, Session, Recov
 	t.Helper()
 	b, store, _ := fixture(t)
 	enableLogging(t, store)
-	identity := RigIdentity{Provider: "agent-deck", Target: "agent-deck:local:seat", Host: "localhost", Runtime: "claude", Workspace: t.TempDir(), NativeSessionID: "08bbfe0e-d31c-4cb6-9d18-546eea56a08c", NativeStateFile: filepath.Join(t.TempDir(), "state.jsonl")}
+	identity := RigIdentity{ProjectID: "local:canonical-project", Provider: "agent-deck", Target: "agent-deck:local:seat", Host: "localhost", Runtime: "claude", Workspace: t.TempDir(), NativeSessionID: "08bbfe0e-d31c-4cb6-9d18-546eea56a08c", NativeStateFile: filepath.Join(t.TempDir(), "state.jsonl")}
 	s, err := b.EnsureRigTerminal("owner", identity.Target, "coder", []string{"attach"}, identity)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +59,9 @@ func TestManagedRecoveryConsumesBeforeAttachmentAndNeverDuplicates(t *testing.T)
 		t.Fatal(err)
 	}
 	defer restored.Close()
+	if value, err := restored.Get("owner", s.ID); err != nil || value.Rig == nil || value.Rig.ProjectID != "local:canonical-project" {
+		t.Fatal("canonical project identity lost on controller reconstruction", value, err)
+	}
 	if _, err := restored.RecoverManaged(context.Background(), "owner", s.ID, input, plan); err != nil || actions != 1 {
 		t.Fatal("consumed receipt lost across restart", actions, err)
 	}
@@ -233,5 +236,43 @@ func TestRigLegacyExecutableRecordRemainsReadableWithoutOfferingNativeStart(t *t
 		if validRigProcessReference(string(data), identity.NativeSessionID) {
 			t.Fatal("Invalid executable path accepted", path)
 		}
+	}
+}
+
+func TestExternalRigHostUncertaintySurvivesViewerReuseAndPersistence(t *testing.T) {
+	b, store, launched := fixture(t)
+	identity := RigIdentity{Target: "external-seat", Name: "worker", Project: "project", Runtime: "claude-code", RigHostID: "opaque-native-host"}
+	// Model the localhost label written by older controllers. Opening the
+	// canonical seat must correct that label without replacing its viewer.
+	legacy := identity
+	legacy.Host = "localhost"
+	first, err := b.EnsureRigTerminal("owner", identity.Target, "worker", []string{"attach"}, legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-launched
+	again, err := b.EnsureRigTerminal("owner", identity.Target, "worker", []string{"attach"}, identity)
+	if err != nil || again.ID != first.ID || again.Rig.Host != "" || len(launched) != 0 {
+		t.Fatal("viewer reuse launched another provider", err)
+	}
+	view, err := b.Recovery("owner", first.ID)
+	if err != nil || view.Hostname != "" || view.CanResumeManaged || view.CanResumeCLI || view.CanReplay {
+		t.Fatal("local viewer inferred an execution host or recovery action", view, err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := newBroker(store, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	saved, err := restored.Get("owner", first.ID)
+	if err != nil || saved.Rig == nil || saved.Rig.Host != "" || saved.Rig.RigHostID != identity.RigHostID {
+		t.Fatal("execution-host uncertainty lost in persistence", saved, err)
+	}
+	view, err = restored.Recovery("owner", first.ID)
+	if err != nil || view.Hostname != "" || view.CanResumeManaged {
+		t.Fatal("restored viewer invented a host", view, err)
 	}
 }

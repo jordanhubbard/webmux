@@ -30,6 +30,7 @@ import (
 	"strconv"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 
 	"tuios.dev/vt"
 	"tuios.dev/vt/snapshot"
@@ -41,25 +42,42 @@ import (
 // The owner supplies only complete filtered states; private strings and mirror
 // replies are never emitted. REP state and filtered OSC display features still
 // need separate qualification. The capture is not modified.
-func replayScreen(st *snapshot.State, main *underlay, repeat bool) ([]byte, error) {
+func replayScreen(st *snapshot.State, main *underlay, repeat bool, profile string) (EncodedSnapshot, error) {
 	if st == nil {
-		return nil, ErrIncomplete
+		return EncodedSnapshot{}, ErrIncomplete
 	}
 	cp := *st
 	if err := cp.Unpack(); err != nil {
-		return nil, err
+		return EncodedSnapshot{}, err
 	}
-	return replay(&cp, main, repeat)
+	return replay(&cp, main, repeat, profile)
 }
 
 // replay is Replay for a state that is not packed.
-func replay(st *snapshot.State, under *underlay, repeat bool) ([]byte, error) {
+func replay(st *snapshot.State, under *underlay, repeat bool, profile string) (EncodedSnapshot, error) {
 	if st == nil {
-		return nil, ErrIncomplete
+		return EncodedSnapshot{}, ErrIncomplete
 	}
 	var b bytes.Buffer
 	b.Grow(st.Width * (st.Height + len(st.Scrollback)) * 2)
-	w := &vtWriter{b: &b, width: st.Width}
+	enhanced := profile == XtermUnderlineRendererProfile
+	if !enhanced && hasIndependentUnderline(st) {
+		return EncodedSnapshot{}, ErrUnsupported
+	}
+	w := &vtWriter{b: &b, width: st.Width, enhanced: enhanced}
+	// Guest colors precede both grids: palette/default changes affect cells
+	// drawn earlier as well as subsequent output. They are normalized RGB
+	// setters, never terminal queries or private application requests.
+	if colors := st.GuestColors; colors != nil {
+		for _, entry := range colors.Palette {
+			if entry.Index >= 0 && entry.Index < 256 {
+				oscColor(&b, 4, strconv.Itoa(entry.Index)+";", entry.Color)
+			}
+		}
+		oscColor(&b, 10, "", colors.Fg)
+		oscColor(&b, 11, "", colors.Bg)
+		oscColor(&b, 12, "", colors.Cursor)
+	}
 
 	// Autowrap on and the pen reset, whatever the client was left at.
 	b.WriteString("\x1b[0m\x1b[?7h\x1b[H")
@@ -113,6 +131,9 @@ func replay(st *snapshot.State, under *underlay, repeat bool) ([]byte, error) {
 		b.WriteString("\x1b[?")
 		b.WriteString(alt)
 		b.WriteString("h\x1b[?6l\x1b[?69l\x1b[r\x1b[0m")
+		// SGR 0 does not close xterm's global OSC 8 pen. Close it after
+		// saving the main cursor, before painting blank alternate cells.
+		w.resetPen()
 		charsets(&b, []int{'B', 'B', 'B', 'B', 0, 0})
 		w.cur, w.set = snapshot.StyleState{}, false
 		w.protect(false)
@@ -155,8 +176,9 @@ func replay(st *snapshot.State, under *underlay, repeat bool) ([]byte, error) {
 	// leaves the cursor where it is with the wrap armed, which no cursor
 	// movement can do.
 	w.cup(cx, cy)
-	if st.PendingWrap {
-		w.reprint(st.Screen, activeProtection, st.CursorX, st.CursorY, cx, cy)
+	if !enhanced && (st.PendingWrap || st.CursorX >= st.Width) {
+		x := min(st.CursorX, st.Width-1)
+		w.reprint(st.Screen, activeProtection, x, st.CursorY, cx+x-st.CursorX, cy)
 		w.resetPen()
 	}
 
@@ -177,7 +199,13 @@ func replay(st *snapshot.State, under *underlay, repeat bool) ([]byte, error) {
 	}
 	w.protect(st.PenProtected)
 	if st.Pen != nil {
-		w.pen(*st.Pen)
+		if enhanced {
+			// The real saved slots are installed. No more scratch saves or
+			// cell repainting: the tail restores flags and logical columns.
+			w.plainPen(*st.Pen)
+		} else {
+			w.pen(*st.Pen)
+		}
 	}
 	if st.TitlesKnown {
 		b.WriteString("\x1b]2;")
@@ -200,16 +228,54 @@ func replay(st *snapshot.State, under *underlay, repeat bool) ([]byte, error) {
 	if len(st.PendingInput) <= vt.MaxPendingInput {
 		b.Write(st.PendingInput)
 	}
+	if enhanced {
+		if w.unsupported {
+			return EncodedSnapshot{}, ErrUnsupported
+		}
+		packet, token, err := underlineTail(st, repeat)
+		if err != nil {
+			return EncodedSnapshot{}, err
+		}
+		b.WriteString(packet)
+		return EncodedSnapshot{Data: b.Bytes(), RequiredRenderer: XtermUnderlineRendererProfile, RendererToken: token}, nil
+	}
 	if repeat {
 		// Xterm clears REP after every control. Reprint the last cluster only
 		// after every mode/pen/cursor sequence, leaving no following control
 		// which could clear it again. This also re-arms a pending wrap.
+		_, printedWidth := ansi.FirstGraphemeCluster(st.LastPrinted, ansi.GraphemeWidth)
+		// Resize can remove the character that set the parser's repeat width.
+		// REP reads the current source cell, not the removed character.
+		logicalX := st.CursorX
+		if st.PendingWrap {
+			logicalX++
+		}
+		sourceX := logicalX - printedWidth
+		if st.CursorY >= 0 && st.CursorY < len(st.Screen) && sourceX >= 0 && sourceX < len(st.Screen[st.CursorY]) && st.Screen[st.CursorY][sourceX].Content == "" {
+			return EncodedSnapshot{Data: b.Bytes()}, nil
+		}
+		if !st.Modes[7] && st.CursorX == st.Width-1 && printedWidth > 1 {
+			w.cup(cx, cy)
+			b.WriteString(st.LastPrinted)
+			return EncodedSnapshot{Data: b.Bytes()}, nil
+		}
 		x, y := st.CursorX-1, st.CursorY
 		if st.PendingWrap {
 			x = st.CursorX
 		}
 		if y < 0 || y >= len(st.Screen) || x < 0 || x >= len(st.Screen[y]) || st.LastPrinted == "" {
-			return nil, ErrIncomplete
+			return EncodedSnapshot{}, ErrIncomplete
+		}
+		if x > 0 && x < st.Width-1 && st.Screen[y][x-1].Width == 2 && st.Screen[y][x].Width == 1 {
+			if profile != XtermRendererProfile {
+				return EncodedSnapshot{}, ErrUnsupported
+			}
+			packet, token, err := repeatStatePacket(st.LastPrinted)
+			if err != nil {
+				return EncodedSnapshot{}, err
+			}
+			b.WriteString(packet)
+			return EncodedSnapshot{Data: b.Bytes(), RequiredRenderer: XtermRendererProfile, RendererToken: token}, nil
 		}
 		if st.Screen[y][x].Width == 0 && x > 0 {
 			x--
@@ -218,6 +284,14 @@ func replay(st *snapshot.State, under *underlay, repeat bool) ([]byte, error) {
 		if st.Modes[6] {
 			addressX -= left
 			addressY -= top
+		}
+		if x == st.Width-1 && x > 0 && st.Screen[y][x-1].Width == 2 && st.Screen[y][x].Width == 1 && !st.Modes[7] {
+			w.mode(7, true)
+			w.reprint(st.Screen, activeProtection, x-1, y, addressX-1, addressY)
+			w.mode(7, false)
+			w.protect(protectedAt(activeProtection, y, x))
+			w.cell(st.Screen[y][x])
+			return EncodedSnapshot{Data: b.Bytes()}, nil
 		}
 		w.cup(addressX, addressY)
 		if st.ANSIModes[4] {
@@ -229,17 +303,21 @@ func replay(st *snapshot.State, under *underlay, repeat bool) ([]byte, error) {
 		}
 		b.WriteString(st.LastPrinted)
 	}
-	return b.Bytes(), nil
+	return EncodedSnapshot{Data: b.Bytes()}, nil
 }
 
 // vtWriter writes rows of cells, keeping track of the pen and the link it
 // last set so a run of cells painted the same way costs one SGR.
 type vtWriter struct {
-	b         *bytes.Buffer
-	width     int
-	cur       snapshot.StyleState
-	set       bool // cur was written; false means the pen is the default
-	protected bool
+	b             *bytes.Buffer
+	width         int
+	cur           snapshot.StyleState
+	set           bool // cur was written; false means the pen is the default
+	protected     bool
+	enhanced      bool
+	unsupported   bool
+	wideLead      bool
+	scratchParams string
 }
 
 // rows writes rows from the cursor down. absolute places each row with a
@@ -273,6 +351,14 @@ func (w *vtWriter) rows(rows [][]snapshot.CellState, wraps []bool, absolute bool
 // otherwise trailing blanks are left out. lead prints at least the first
 // cell, so a row a wrapped row carries on into starts on the next line.
 func (w *vtWriter) row(row []snapshot.CellState, full, lead bool, protection []bool) {
+	filler := w.wideLead
+	w.wideLead = false
+	if w.enhanced && lead {
+		// Consume the preceding row's pending wrap before a scratch RC
+		// could clamp its logical column. The first real cell replaces it.
+		w.b.WriteString(" \b")
+		lead = false
+	}
 	n := min(len(row), w.width)
 	end := n
 	if !full {
@@ -282,6 +368,9 @@ func (w *vtWriter) row(row []snapshot.CellState, full, lead bool, protection []b
 		if lead && end == 0 && n > 0 {
 			end = 1
 		}
+	}
+	if filler {
+		end = max(end, min(2, n))
 	}
 	for x := 0; x < end; x++ {
 		c := row[x]
@@ -294,8 +383,63 @@ func (w *vtWriter) row(row []snapshot.CellState, full, lead bool, protection []b
 			// in its place rather than wrap it onto the next row.
 			c = snapshot.CellState{Content: " ", Width: 1, StyleState: c.StyleState}
 		}
+		if x > 0 && x < w.width-1 && row[x-1].Width == 2 && c.Width == 1 {
+			// Build the overlap at the physical edge, then shift that pair
+			// left. DCH moves the cells without repairing their interior.
+			// This also preserves the prefix already painted on this row.
+			w.b.WriteString("\x1b[" + strconv.Itoa(w.width-1) + "G")
+			w.protect(x-1 < len(protection) && protection[x-1])
+			w.cell(row[x-1])
+			w.mode(7, false)
+			w.protect(x < len(protection) && protection[x])
+			w.cell(c)
+			w.mode(7, true)
+			w.protect(false)
+			w.resetPen()
+			w.b.WriteString("\r\x1b[" + strconv.Itoa(x) + "G\x1b[" + strconv.Itoa(w.width-1-x) + "P\x1b[2C")
+			continue
+		}
+		overlap := x == w.width-1 && x > 0 && row[x-1].Width == 2 && c.Width == 1
+		if overlap {
+			w.mode(7, false)
+		}
 		w.protect(x < len(protection) && protection[x])
+		if c.Width == 0 && c.Content != "" {
+			// A standalone zero-width codepoint consumes a column in xterm
+			// when its parser join state is empty. Reset that state without
+			// changing the pen before painting this cell.
+			w.b.WriteString("\x1b[" + strconv.Itoa(x+1) + "G")
+		}
+		if w.enhanced && c.Content == "" && c.Width == 1 && x == w.width-1 && full {
+			// A wide print at the final column leaves a genuine null cell
+			// there and consumes the wrap. The following row replaces its
+			// temporary wide glyph; printing a space here would lose REP's
+			// distinction between null and an explicitly printed blank.
+			if w.width < 2 {
+				w.unsupported = true
+				return
+			}
+			w.pen(c.StyleState)
+			w.b.WriteString("日\b\b")
+			w.wideLead = true
+			continue
+		}
+		if c.Content == "" && c.Width == 1 && (x < w.width-1 || w.enhanced) {
+			// Keep a null cell distinct from an explicitly printed space:
+			// xterm's REP reads the source cell's literal string.
+			w.pen(c.StyleState)
+			if lead && x == 0 {
+				// Consume the previous row's pending wrap before erasing the
+				// first null cell on this row.
+				w.b.WriteString(" \x1b[D")
+			}
+			w.b.WriteString("\x1b[X\x1b[C")
+			continue
+		}
 		w.cell(c)
+		if overlap {
+			w.mode(7, true)
+		}
 	}
 }
 
@@ -333,12 +477,24 @@ func (w *vtWriter) resetPen() {
 	if w.cur.LinkURL != "" {
 		w.b.WriteString("\x1b]8;;\x1b\\")
 	}
+	if w.protected {
+		w.b.WriteString("\x1b[0\"q")
+		w.protected = false
+	}
 	w.b.WriteString("\x1b[0m")
 	w.cur, w.set = snapshot.StyleState{}, false
 }
 
 // pen sets the pen to s: one SGR from a reset, and the link when it changed.
 func (w *vtWriter) pen(s snapshot.StyleState) {
+	if w.enhanced && s.UnderlineFlags != 0 {
+		w.independentPen(s)
+		return
+	}
+	w.plainPen(s)
+}
+
+func (w *vtWriter) plainPen(s snapshot.StyleState) {
 	if s.LinkURL != w.cur.LinkURL || s.LinkParams != w.cur.LinkParams {
 		w.b.WriteString("\x1b]8;")
 		w.b.WriteString(s.LinkParams)
@@ -372,6 +528,9 @@ func (w *vtWriter) pen(s snapshot.StyleState) {
 	sgrColor(w.b, s.BgColor, 40, 100, "48")
 	sgrColor(w.b, s.UlColor, -1, -1, "58")
 	w.b.WriteByte('m')
+	if w.protected {
+		w.b.WriteString("\x1b[1\"q")
+	}
 	w.cur, w.set = s, true
 }
 
@@ -603,8 +762,9 @@ func (w *vtWriter) savedCursor(c *snapshot.SavedCursorState, grid [][]snapshot.C
 		y -= top
 	}
 	w.cup(max(x, 0), max(y, 0))
-	if c.PendingWrap {
-		w.reprint(grid, protection, c.X, c.Y, x, y)
+	if !w.enhanced && (c.PendingWrap || c.X >= w.width) {
+		column := min(c.X, w.width-1)
+		w.reprint(grid, protection, column, c.Y, x+column-c.X, y)
 	}
 
 	if c.Pen != nil {
@@ -623,6 +783,14 @@ func (w *vtWriter) reprint(grid [][]snapshot.CellState, protection [][]bool, x, 
 	col := x
 	if grid[y][col].Width == 0 && col > 0 && grid[y][col-1].Width == 2 {
 		col--
+	}
+	if col == w.width-1 && col > 0 && grid[y][col-1].Width == 2 && grid[y][col].Width == 1 {
+		w.reprint(grid, protection, col-1, y, addressX-1, addressY)
+		w.mode(7, false)
+		w.protect(protectedAt(protection, y, col))
+		w.cell(grid[y][col])
+		w.mode(7, true)
+		return
 	}
 	w.cup(max(addressX+col-x, 0), max(addressY, 0))
 	charsets(w.b, []int{'B', 'B', 'B', 'B', 0, 0})
@@ -654,4 +822,21 @@ func (w *vtWriter) margins(m []int, horizontal bool) (top, left int) {
 		w.b.WriteByte('s')
 	}
 	return
+}
+
+func oscColor(b *bytes.Buffer, command int, prefix, wire string) {
+	if len(wire) != 7 || wire[0] != '#' {
+		return
+	}
+	for _, c := range []byte(wire[1:]) {
+		if hexNibble(c) < 0 {
+			return
+		}
+	}
+	b.WriteString("\x1b]")
+	b.WriteString(strconv.Itoa(command))
+	b.WriteByte(';')
+	b.WriteString(prefix)
+	b.WriteString(wire)
+	b.WriteString("\x1b\\")
 }

@@ -9,7 +9,8 @@ brew install jordanhubbard/webmux/webmux
 brew services start jordanhubbard/webmux/webmux
 ```
 
-The stable formula builds v1.4.1 with built-in WebMux coordination by default.
+The stable formula builds the [published release selected in the formula](../Formula/webmux.rb)
+with built-in WebMux coordination by default.
 Agent Deck and Rig are optional integrations and can be enabled together.
 Neither is a formula dependency. See the [coordination setup](openrig.md) to
 install and enable an integration.
@@ -77,7 +78,9 @@ WEBMUX_HOME="$HOME/my-webmux" webmux
 
 A service does not inherit environment variables exported in your interactive
 shell. For a custom service environment, use Homebrew's supported service
-configuration or maintain a custom launchd/systemd unit pointing to
+configuration or maintain a custom launchd/systemd unit. On macOS point that
+unit at `$(brew --prefix)/opt/webmux/libexec/WebMux.app/Contents/MacOS/webmux`
+and set `WEBMUX_ROOT` to the libexec directory. On Linux, point it at
 `$(brew --prefix)/opt/webmux/bin/webmux`. Preserve any existing `WEBMUX_HOME`
 override when migrating.
 
@@ -97,7 +100,9 @@ brew install mosh guacamole-server
 ```
 
 These enable mosh transport and the `guacd` dependency
-for RDP respectively; configure and start `guacd` separately. Password-based SSH
+for RDP respectively; configure and start `guacd` separately. RDP requires
+[guacd 1.6.0 or newer](rdp-proxy.md); older distro packages may lose the initial
+desktop size on reconnect. Password-based SSH
 needs `sshpass`; see the platform guide for installation instructions. The WebMux
 launcher includes Homebrew's bin and sbin directories in PATH so service-launched
 sessions can find these tools.
@@ -117,8 +122,14 @@ Agent Deck is not embedded in native archives. On macOS or Linux, install the
 qualified release only if you select the optional Agent Deck coordinator:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/asheshgoplani/agent-deck/v1.16.34/install.sh | bash -s -- --version v1.16.34 --non-interactive
+curl -fsSL https://raw.githubusercontent.com/asheshgoplani/agent-deck/v1.16.39/install.sh | bash -s -- --version v1.16.39 --non-interactive
 ```
+
+Current source requires Agent Deck 1.16.39 or newer for terminal attachments.
+Structured native recovery is qualified only for 1.16.39. Upgrade the optional
+coordinator on the controller and execution hosts before using this WebMux update;
+see the [version and migration boundary](openrig.md#agent-deck-minimum-version)
+and [native qualification](validation/agent-deck-2026-11-17/README.md).
 
 For Agent Deck, ensure `~/.local/bin` is on the server service PATH. Native
 Windows supports built-in WebMux coordination; the optional external coordinator
@@ -171,7 +182,24 @@ To test an extracted bundle:
 node scripts/smoke-native-package.mts /absolute/path/to/extracted/webmux-version-platform-arch-native
 ```
 
-On Windows, install Go 1.26 or newer, Node.js 24 and WiX 5, then build the
+On Windows, first build the disposable smoke-test process owner from the source
+checkout and set its path (Packaging does this automatically):
+
+```powershell
+Push-Location webmux/server
+go build -o "$env:TEMP/webmux-qualification-owner.exe" ./cmd/qualification-owner
+Pop-Location
+$env:WEBMUX_QUALIFICATION_OWNER = "$env:TEMP/webmux-qualification-owner.exe"
+```
+
+The owner assigns the suspended test server to a non-breakaway Job Object
+before it runs. Explicit shutdown must produce a versioned receipt with zero
+active processes. Control-pipe loss or owner exit also closes the job, but is
+not admitted as a successful smoke test. Native controls cover immediate child
+creation, normal stop, lost control and owner crash, including actual root and
+child handle waits. The owner is qualification tooling and is not shipped.
+
+On Windows, install Go 1.27.4 or newer, Node.js 24 and WiX 5, then build the
 native Go ZIP and MSI from PowerShell:
 
 ```powershell
@@ -187,6 +215,36 @@ Windows CI downloads the published v1.3.11 MSI solely as an upgrade fixture,
 verifies its checksum, and checks migration of its saved state to Go.
 
 ## Maintaining releases
+
+Use the Make targets from a clean, up-to-date `main` checkout with authenticated
+GitHub CLI access. They select the qualified Node 24 toolchain:
+
+```bash
+BATCH=yes make release        # patch version and a release PR
+BATCH=yes make release-minor  # minor version and a release PR
+BATCH=yes make release-major  # major version and a release PR
+```
+
+Preparation updates metadata on its release branch and runs `make test` before
+pushing or opening the PR. If tests fail, the helper retains that branch and its
+uncommitted edits for inspection and repair. It does not carry those changes
+onto `main`. Fix the failure and verify the retained release work through the
+normal branch, test, commit, push and PR workflow; do not discard it blindly or
+rerun preparation on a dirty branch.
+
+After the release PR is reviewed and merged, `BATCH=yes make release-publish`
+requires successful completion of the latest exact-main runs of **CI**,
+**Packaging**, and **Windows ARM64 native qualification**. Missing, pending,
+failed, cancelled, timed-out, skipped, foreign-revision or malformed observations
+refuse before a tag is created or pushed. An earlier successful run cannot hide
+a newer cancelled or failed run. These checks only read existing run state; they
+do not start hosted qualification or bypass the owner's worker policy.
+
+The helper rechecks the clean/up-to-date main revision after validation and
+confirmation, and pins its annotated tag to the revision that was checked.
+Roadmap acceptance, release review and post-publication artifact/checksum
+verification remain separate required gates; workflow success does not prove
+all of them.
 
 The packaging workflow tests macOS, Linux, and Windows on pull requests. It
 builds and tests extracted runtime bundles, installs and tests the Homebrew
@@ -219,11 +277,16 @@ tmux terminals and SSH use separate macOS privacy grants. The wizard provides
 the installed app path, local System Settings actions, bounded service-context
 checks, and restart/retest guidance. See [macOS setup and signing](../README-macOS.md#mac-permissions-setup).
 
-macOS archives include `WebMux.app`; Homebrew runs that app's executable.
-Development builds use ad-hoc signing unless Developer ID signing and
-notarization are explicitly configured. Store the app at a stable location and
-verify permissions after upgrades. A service starting successfully does not
-prove access to protected folders.
+macOS archives include `WebMux.app`. Homebrew's launchd job runs that app's
+executable directly. The `webmux` command on `PATH` remains a foreground
+wrapper; starting it from Terminal or SSH does not give the session WebMux's
+TCC grants. Development builds use ad-hoc signing unless
+`WEBMUX_MACOS_SIGN_IDENTITY` is set to a Developer ID Application certificate.
+`make check-macos-signature` fails when the app is missing, unsigned, or
+ad-hoc, and it only displays the signature. CI does not have the Developer ID
+private key (team `ULQA4V44V5`) or the `webmux` notarytool profile. Store the
+app at a stable location and verify permissions after a signature change.
+A service starting successfully does not prove access to protected folders.
 
 ### Windows MSI smoke deadlines and diagnostics
 
@@ -250,3 +313,21 @@ collects them if a deadline interrupts cleanup. XML, credentials, configuration,
 upgrade-state snapshots and session transcripts are excluded. Hard runner loss
 or forced cancellation can prevent GitHub from executing even always-run steps;
 no artifact retention is guaranteed in that case.
+
+### Apache Guacamole browser provenance
+
+The RDP browser uses Apache Guacamole 1.6.0 sources in a deterministic local npm
+package, replacing the third-party 1.5.0 runtime wrapper. Apache's archive digest
+and release signer are pinned; regeneration verifies both before combining the
+unchanged JavaScript sources and adding an ESM export. Normal builds install the
+checked-in package using the workspace lockfile's integrity digest.
+
+Native server bundles include `licenses/guacamole-common-js/LICENSE` and `NOTICE`.
+Their `components.json` records the upstream archive, signer, per-module hashes
+and local package hash, which packaging verifies. See the
+[reproduction instructions](../webmux/vendor/guacamole-common-js/README.md).
+Development-only DefinitelyTyped declarations remain independently versioned.
+The browser change passed a real Linux ARM64 guacd 1.6.0 screen-update, reload
+and keyboard-input case and 352 frontend tests. Hosted/native-platform checks
+remain separate. This does not inventory an operator's guacd plugins or native
+libraries, and does not complete WiX migration review in #91.
