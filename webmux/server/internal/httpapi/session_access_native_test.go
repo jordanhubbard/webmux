@@ -6,12 +6,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -161,46 +163,68 @@ func TestCommonHTTPNativeMACFixture(t *testing.T) {
 		if err != nil || hex.EncodeToString(sum[:]) != input.NodeSHA256 || !filepath.IsAbs(input.NodeBinary) || !filepath.IsAbs(input.ClientModule) {
 			t.Fatal("pinned owned bridge client fixture unavailable")
 		}
-		bridge := httptest.NewServer(controllerHandler)
+
+		var newOperationPosts atomic.Int32
+		bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/messages") {
+				raw, err := io.ReadAll(io.LimitReader(r.Body, protocol.MaxMessageOperationBytes+1))
+				r.Body = io.NopCloser(bytes.NewReader(raw))
+				operation, decodeErr := protocol.DecodeMessageOperation(raw)
+				if err == nil && decodeErr == nil && operation.RequestID != op.RequestID {
+					newOperationPosts.Add(1)
+					response := httptest.NewRecorder()
+					controllerHandler.ServeHTTP(response, r)
+					if response.Code != 202 {
+						t.Error("owned voice message was not admitted")
+						writeError(w, 502, "fixture")
+						return
+					}
+					// Lose the controller reply only after real native admission.
+					connection, _, err := w.(http.Hijacker).Hijack()
+					if err == nil {
+						_ = connection.Close()
+					}
+					return
+				}
+			}
+			controllerHandler.ServeHTTP(w, r)
+		}))
 		defer bridge.Close()
 		terminalID := nativeSessionFixture(t, s, 1)[0]
-		payload, _ := json.Marshal(map[string]any{"terminal": terminalID, "module": input.ClientModule, "origin": bridge.URL, "token": controllerKey, "own": input.OwnAgent, "foreign": input.ForeignAgent, "operation": op})
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		defer cancel()
-		process := exec.CommandContext(ctx, input.NodeBinary, "--input-type=module", "-e", `import {pathToFileURL} from 'node:url';
+		state := t.TempDir()
+		script := `import {pathToFileURL} from 'node:url';
 let raw='';for await(const part of process.stdin)raw+=part;
 const config=JSON.parse(raw);
-try {
+try{
  const {WebMuxControllerClient,WebMuxPortal,WebMuxVoiceRequests}=await import(pathToFileURL(config.module).href);
- const context={ownerId:'owned-phone-fixture',authorize(){}};
+ const context={ownerId:'owned-phone-fixture',authorize(){}},binding='a'.repeat(64);
  const client=new WebMuxControllerClient({origin:config.origin,account:'owner',allowLoopbackHTTP:true,
   credential:()=>({ownerId:context.ownerId,account:'owner',generation:'owned-fixture',token:config.token})});
  const {peers}=await client.listPeers(context),peer=peers.find(v=>v.id==='receiver');
  if(!peer?.enrolled||!peer.credentialReady)throw Error('owned_peer_unavailable');
- const {runtimes}=await client.listRuntimes(peer.id,context,peer.peerSelection);
  const page=await client.listRuntimeSessions(peer.id,'mac',context,peer.peerSelection);
  if(!page.sessions.some(v=>v.id===config.own)||page.sessions.some(v=>v.id===config.foreign))throw Error('native_owner_mismatch');
- const receipt=await client.messageRuntimeSession(peer.id,'mac',context,peer.peerSelection,{
-  requestId:config.operation.request_id,selection:config.operation.selection,message:config.operation.message});
+ if(!config.recover){
+  const receipt=await client.messageRuntimeSession(peer.id,'mac',context,peer.peerSelection,{
+   requestId:config.operation.request_id,selection:config.operation.selection,message:config.operation.message});
+  if(receipt.disposition!=='admitted')throw Error('native_admission_unavailable');
+ }
  const original=await client.readRuntimeReceipt(peer.id,'mac',config.operation.request_id,context,peer.peerSelection);
- if(receipt.disposition!=='admitted'||original.disposition!=='admitted'||original.requestId!==config.operation.request_id)throw Error('native_receipt_unavailable');
- const terminalPage=await client.listRuntimeSessions(peer.id,'webmux',context,peer.peerSelection);
- const terminal=terminalPage.sessions.find(v=>v.id===config.terminal);
- if(!terminal)throw Error('owned_terminal_unavailable');
- const connection=await client.openRuntimeTerminal(peer.id,'webmux',terminal.id,context,peer.peerSelection,terminal.selection);
- connection.close('fixture_complete');
- const portal=new WebMuxPortal({state:'/unused-owned-fixture',readConfiguration:()=>({
+ if(original.disposition!=='admitted'||original.requestId!==config.operation.request_id)throw Error('native_receipt_unavailable');
+ const portal=new WebMuxPortal({state:config.state,readConfiguration:()=>({
   version:1,enabled:true,origin:config.origin,account:'owner',ownerId:context.ownerId,
-  installationBinding:'approved-fixture',allowLoopbackHTTP:true,generation:'native-fixture',
+  installationBinding:binding,allowLoopbackHTTP:true,generation:'native-fixture',
   runtimeAccess:{contract:'cooperating-sessions/v1',token:config.token}})});
  const broker=new WebMuxVoiceRequests({portal});
- const scope={deviceId:context.ownerId,callId:'fixture-call',threadId:'fixture-thread',installationBinding:'approved-fixture',instanceId:'fixture-boot'};
- const foreground={...context,installationBinding:'approved-fixture',leaseAuthorize(){}};
+ const scope={deviceId:context.ownerId,callId:config.recover?'recovered-call':'fixture-call',threadId:'fixture-thread',installationBinding:binding,instanceId:'fixture-boot'};
+ const foreground={...context,installationBinding:binding,leaseAuthorize(){}};
  async function voice(input){
   const pending=broker.request(scope,input,{authorize(){},liveAuthorize(){},inputEpoch:1});
-  const proposal=broker.poll(scope,context.authorize).request;
-  if(proposal.confirmationRequired)throw Error('unexpected_write_proposal');
-  await broker.execute(scope,{requestId:proposal.requestId,confirmed:false},foreground);
+  const proposal=broker.poll(scope,context.authorize).request,write=input.action==='runtimeMessage';
+  if(proposal.confirmationRequired!==write)throw Error('confirmation_boundary_mismatch');
+  if(write&&(proposal.display.title!=='Send native session message'||proposal.display.sessionID!==config.own||
+   proposal.display.authorityID!==page.runtime.authorityId||proposal.display.hostID!==page.runtime.hostId||proposal.display.input!==input.message))throw Error('exact_confirmation_target_mismatch');
+  await broker.execute(scope,{requestId:proposal.requestId,confirmed:write},foreground);
   return pending;
  }
  try{
@@ -210,29 +234,45 @@ try {
   const agents=await voice({action:'runtimeSessions',...base,runtimeId:'mac'});
   if(!agents.sessions.some(v=>v.id===config.own)||agents.sessions.some(v=>v.id===config.foreign))throw Error('voice_owner_mismatch');
   await voice({action:'runtimeStatus',...base,runtimeId:'mac',sessionId:config.own});
-  await voice({action:'runtimeSessions',...base,runtimeId:'webmux'});
-  const viewer=await voice({action:'runtimeAttach',...base,runtimeId:'webmux',sessionId:config.terminal});
-  await voice({action:'poll',portalId:peers.portalId,streamId:viewer.streamId,after:0});
-  await voice({action:'detach',portalId:peers.portalId,streamId:viewer.streamId});
+  if(config.recover){
+   const retained=await voice({action:'runtimeOperations'}),pending=retained.operations.filter(v=>v.disposition==='uncertain');
+   if(pending.length!==1||!portal.unresolvedExternalOperation({deviceId:context.ownerId,installation:binding,threadId:scope.threadId}))throw Error('durable_original_unavailable');
+   const result=await voice({action:'runtimeReceipt',...base,runtimeId:'mac',requestId:pending[0].requestId});
+   if(result.receipt.disposition!=='admitted'||portal.unresolvedExternalOperation({deviceId:context.ownerId,installation:binding,threadId:scope.threadId}))throw Error('original_reconciliation_unavailable');
+  }else{
+   await voice({action:'runtimeSessions',...base,runtimeId:'webmux'});
+   const viewer=await voice({action:'runtimeAttach',...base,runtimeId:'webmux',sessionId:config.terminal});
+   await voice({action:'poll',portalId:peers.portalId,streamId:viewer.streamId,after:0});
+   await voice({action:'detach',portalId:peers.portalId,streamId:viewer.streamId});
+   const result=await voice({action:'runtimeMessage',...base,runtimeId:'mac',sessionId:config.own,message:'one owned voice fixture instruction'});
+   if(result.receipt.disposition!=='uncertain'||!portal.unresolvedExternalOperation({deviceId:context.ownerId,installation:binding,threadId:scope.threadId}))throw Error('uncertain_admission_not_retained');
+  }
  }finally{broker.close();portal.close();}
- process.stdout.write(JSON.stringify({passed:true,peerCount:peers.length,runtimeCount:runtimes.length,ownVisible:true,foreignExcluded:true,originalReceipt:true,terminalAttached:true,voiceCatalogVerified:true}));
-} catch(error) {
+ process.stdout.write(JSON.stringify({passed:true,recovered:config.recover,voiceMutationVerified:true}));
+}catch(error){
  process.stderr.write(/^[A-Za-z0-9_]+$/.test(error?.code??'')?error.code:'common_client_fixture_failed');
  process.exitCode=1;
-}`)
-		process.Stdin = bytes.NewReader(payload)
-		// Retain only a fixed success envelope. A failed native probe must not dump
-		// child stdout/stderr, which could contain private fixture credentials.
-		output, err := process.Output()
-		var result struct {
-			Passed               bool `json:"passed"`
-			OriginalReceipt      bool `json:"originalReceipt"`
-			TerminalAttached     bool `json:"terminalAttached"`
-			VoiceCatalogVerified bool `json:"voiceCatalogVerified"`
+}`
+		for _, recoverOriginal := range []bool{false, true} {
+			payload, _ := json.Marshal(map[string]any{"state": state, "recover": recoverOriginal, "terminal": terminalID, "module": input.ClientModule, "origin": bridge.URL, "token": controllerKey, "own": input.OwnAgent, "foreign": input.ForeignAgent, "operation": op})
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			process := exec.CommandContext(ctx, input.NodeBinary, "--input-type=module", "-e", script)
+			process.Stdin = bytes.NewReader(payload)
+			output, err := process.Output()
+			cancel()
+			var result struct {
+				Passed                bool `json:"passed"`
+				Recovered             bool `json:"recovered"`
+				VoiceMutationVerified bool `json:"voiceMutationVerified"`
+			}
+			if err != nil || json.Unmarshal(output, &result) != nil || !result.Passed || !result.VoiceMutationVerified || result.Recovered != recoverOriginal {
+				t.Fatal("owned native voice mutation and fresh-process recovery fixture failed")
+			}
 		}
-		if err != nil || json.Unmarshal(output, &result) != nil || !result.Passed || !result.OriginalReceipt || !result.TerminalAttached || !result.VoiceCatalogVerified {
-			t.Fatal("owned bridge client/native MAC interoperability fixture failed")
+		if newOperationPosts.Load() != 1 {
+			t.Fatal("original receipt recovery republished the native voice message")
 		}
+
 	}
 
 	op.Message = "conflicting owned native fixture message"

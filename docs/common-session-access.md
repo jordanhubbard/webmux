@@ -254,3 +254,19 @@ non-executing terminal fixture to attach/poll/detach a common viewer. Go and Nod
 duplicate submissions leave one stream/chunk. Fixture services stop and the
 native client credential is revoked. This is not worker consumption, physical
 phone proof, shell execution or a deployed three-host acceptance claim.
+
+## Confirmed native voice recovery qualification
+
+The optional bridge fixture now verifies a second, distinct native operation
+through the foreground voice proposal broker. Confirmation binds the exact
+native identity and message. The HTTP controller reply is deliberately lost
+after real MAC admission. A separate Node process reads the private retained
+operation reference and recovers the original receipt with GET only.
+
+Go/Node duplicates of the first logical request still yield one admission.
+The separately confirmed voice message yields one additional admission:
+two native streams/chunks for two distinct operations, and exactly one POST
+for the new voice request. Registry credentials are revoked and owned fixture
+services stop afterward. This qualifies original admission/readback and private
+process-restart recovery, not real phone proof, worker consumption or power-loss
+durability. The terminal and private API fixtures remain non-production.
