@@ -1,0 +1,4 @@
+--- a/webmux/server/internal/upload/upload_test.go
++++ b/webmux/server/internal/upload/upload_test.go
+@@ -86,0 +87 @@
++	<-live.Done() // Controlled expiry between the two independent assertions.
