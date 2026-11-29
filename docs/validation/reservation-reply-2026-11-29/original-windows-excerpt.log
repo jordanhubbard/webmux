@@ -1,0 +1,12 @@
+2026-11-29T23:15:08.5502635Z ok  	github.com/jordanhubbard/webmux/server/internal/guacamole	0.116s
+2026-11-29T23:17:24.2415000Z --- FAIL: TestCoordinationSharedReservationRevocationDuringRecovery (14.53s)
+2026-11-29T23:17:24.2416312Z     --- FAIL: TestCoordinationSharedReservationRevocationDuringRecovery/new-grant (7.84s)
+2026-11-29T23:17:24.2417713Z         coordination_reservations_test.go:295: held reservation reply did not arrive
+2026-11-29T23:17:24.2419182Z         time=2026-11-29T23:16:44.494Z level=WARN msg="session coordination unavailable" error="session broker is shutting down"
+2026-11-29T23:17:24.2419909Z 2026/11/29 23:16:53 http: TLS handshake error from 127.0.0.1:62546: remote error: tls: bad certificate
+2026-11-29T23:17:24.2420540Z 2026/11/29 23:17:09 http: TLS handshake error from 127.0.0.1:62582: remote error: tls: bad certificate
+2026-11-29T23:17:24.2421171Z 2026/11/29 23:17:10 http: TLS handshake error from 127.0.0.1:62591: remote error: tls: bad certificate
+2026-11-29T23:17:24.2423086Z 2026/11/29 23:17:10 http: TLS handshake error from 127.0.0.1:62593: remote error: tls: bad certificate
+2026-11-29T23:17:24.2423530Z FAIL
+2026-11-29T23:17:24.2424191Z FAIL	github.com/jordanhubbard/webmux/server/internal/httpapi	174.025s
+2026-11-29T23:17:24.2424987Z ok  	github.com/jordanhubbard/webmux/server/internal/macbridge	0.047s
