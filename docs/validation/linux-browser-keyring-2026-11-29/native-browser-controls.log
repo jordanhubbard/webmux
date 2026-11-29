@@ -1,0 +1,105 @@
+=== RUN   TestNativeFirstNavigationComponents
+=== RUN   TestNativeFirstNavigationComponents/direct
+=== RUN   TestNativeFirstNavigationComponents/direct-screenshot
+=== RUN   TestNativeFirstNavigationComponents/direct-home
+=== RUN   TestNativeFirstNavigationComponents/direct-home-screenshot
+=== RUN   TestNativeFirstNavigationComponents/direct-websocket
+=== RUN   TestNativeFirstNavigationComponents/direct-home-websocket
+=== RUN   TestNativeFirstNavigationComponents/direct-child
+=== RUN   TestNativeFirstNavigationComponents/direct-child-original
+=== RUN   TestNativeFirstNavigationComponents/direct-home-child
+=== RUN   TestNativeFirstNavigationComponents/direct-home-child-original
+=== RUN   TestNativeFirstNavigationComponents/direct-netlog
+    navigation_native_test.go:75: Windows-only bounded anonymous NetLog capture; macOS sandbox refuses its scratch directory
+=== RUN   TestNativeFirstNavigationComponents/direct-home-netlog
+    navigation_native_test.go:75: Windows-only bounded anonymous NetLog capture; macOS sandbox refuses its scratch directory
+=== RUN   TestNativeFirstNavigationComponents/direct-trace
+=== RUN   TestNativeFirstNavigationComponents/direct-home-trace
+=== RUN   TestNativeFirstNavigationComponents/direct-trace-late
+=== RUN   TestNativeFirstNavigationComponents/direct-home-trace-late
+=== RUN   TestNativeFirstNavigationComponents/direct-trace-loading-late
+=== RUN   TestNativeFirstNavigationComponents/direct-home-trace-loading-late
+=== RUN   TestNativeFirstNavigationComponents/direct-trace-loading-log-late
+=== RUN   TestNativeFirstNavigationComponents/direct-home-trace-loading-log-late
+=== RUN   TestNativeFirstNavigationComponents/worker-subprocess-temporary
+=== RUN   TestNativeFirstNavigationComponents/worker-subprocess-saved
+--- PASS: TestNativeFirstNavigationComponents (11.68s)
+    --- PASS: TestNativeFirstNavigationComponents/direct (0.50s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-screenshot (0.30s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home (0.37s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home-screenshot (0.34s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-websocket (0.20s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home-websocket (0.32s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-child (0.26s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-child-original (0.26s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home-child (0.34s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home-child-original (0.34s)
+    --- SKIP: TestNativeFirstNavigationComponents/direct-netlog (0.00s)
+    --- SKIP: TestNativeFirstNavigationComponents/direct-home-netlog (0.00s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-trace (0.25s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home-trace (0.36s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-trace-late (0.28s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home-trace-late (0.38s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-trace-loading-late (0.28s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home-trace-loading-late (5.37s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-trace-loading-log-late (0.25s)
+    --- PASS: TestNativeFirstNavigationComponents/direct-home-trace-loading-log-late (0.35s)
+    --- PASS: TestNativeFirstNavigationComponents/worker-subprocess-temporary (0.38s)
+    --- PASS: TestNativeFirstNavigationComponents/worker-subprocess-saved (0.49s)
+=== RUN   TestNativePageFrameControls
+    page_frames_native_test.go:100: native iframe controls: Chrome/158.0.8127.36; production allocator, sandbox and site isolation retained
+=== RUN   TestNativePageFrameControls/root
+=== RUN   TestNativePageFrameControls/same
+=== RUN   TestNativePageFrameControls/nested-same
+=== RUN   TestNativePageFrameControls/cross
+=== RUN   TestNativePageFrameControls/nested-cross
+=== RUN   TestNativePageFrameControls/returned
+=== RUN   TestNativePageFrameControls/shadow
+=== RUN   TestNativePageFrameControls/sandbox
+=== RUN   TestNativePageFrameControls/sandbox-policy
+=== RUN   TestNativePageFrameControls/read-replaces-handles
+=== RUN   TestNativePageFrameControls/cancelled-operations-consume-references-and-preserve-targets
+=== RUN   TestNativePageFrameControls/cancel-after-attachment
+=== RUN   TestNativePageFrameControls/adopt-after-validation
+=== RUN   TestNativePageFrameControls/adopt-root-after-validation
+=== RUN   TestNativePageFrameControls/remove-after-validation
+=== RUN   TestNativePageFrameControls/navigate-after-validation
+=== RUN   TestNativePageFrameControls/adopt-child-to-parent
+=== RUN   TestNativePageFrameControls/adopt-parent-to-child
+=== RUN   TestNativePageFrameControls/child-navigation
+=== RUN   TestNativePageFrameControls/cross-navigation
+=== RUN   TestNativePageFrameControls/ancestor-navigation
+=== RUN   TestNativePageFrameControls/remove-frame
+=== RUN   TestNativePageFrameControls/move-frame
+=== RUN   TestNativePageFrameControls/replace-frame
+=== RUN   TestNativePageFrameControls/renderer-loss-after-validation
+--- PASS: TestNativePageFrameControls (7.01s)
+    --- PASS: TestNativePageFrameControls/root (0.16s)
+    --- PASS: TestNativePageFrameControls/same (0.13s)
+    --- PASS: TestNativePageFrameControls/nested-same (0.11s)
+    --- PASS: TestNativePageFrameControls/cross (0.11s)
+    --- PASS: TestNativePageFrameControls/nested-cross (0.11s)
+    --- PASS: TestNativePageFrameControls/returned (0.12s)
+    --- PASS: TestNativePageFrameControls/shadow (0.12s)
+    --- PASS: TestNativePageFrameControls/sandbox (0.12s)
+    --- PASS: TestNativePageFrameControls/sandbox-policy (0.12s)
+    --- PASS: TestNativePageFrameControls/read-replaces-handles (0.07s)
+    --- PASS: TestNativePageFrameControls/cancelled-operations-consume-references-and-preserve-targets (0.04s)
+    --- PASS: TestNativePageFrameControls/cancel-after-attachment (0.06s)
+    --- PASS: TestNativePageFrameControls/adopt-after-validation (0.12s)
+    --- PASS: TestNativePageFrameControls/adopt-root-after-validation (0.10s)
+    --- PASS: TestNativePageFrameControls/remove-after-validation (0.11s)
+    --- PASS: TestNativePageFrameControls/navigate-after-validation (0.11s)
+    --- PASS: TestNativePageFrameControls/adopt-child-to-parent (0.09s)
+    --- PASS: TestNativePageFrameControls/adopt-parent-to-child (0.10s)
+    --- PASS: TestNativePageFrameControls/child-navigation (0.17s)
+    --- PASS: TestNativePageFrameControls/cross-navigation (0.13s)
+    --- PASS: TestNativePageFrameControls/ancestor-navigation (0.12s)
+    --- PASS: TestNativePageFrameControls/remove-frame (0.10s)
+    --- PASS: TestNativePageFrameControls/move-frame (0.09s)
+    --- PASS: TestNativePageFrameControls/replace-frame (0.11s)
+    --- PASS: TestNativePageFrameControls/renderer-loss-after-validation (4.10s)
+=== RUN   TestSavedProfilePersistsRealChromiumCookies
+--- PASS: TestSavedProfilePersistsRealChromiumCookies (1.36s)
+PASS
+ok  	github.com/jordanhubbard/webmux/server/internal/browser	20.047s
