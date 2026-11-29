@@ -75,7 +75,7 @@ desktop grid, click a VNC or RDP tile to select it; the selected tile has a brig
 outline. Terminal wheel input stays local even when **Type to All** is enabled.
 The same terminal routing is available in connected-server views.
 
-The wheel scrolls a local or Rig-managed terminal's tmux pane history. WebMux enables tmux mouse mode for those sessions when it attaches, without changing other tmux sessions. For tmux reached through SSH or another independently managed connection, enable tmux mouse mode there (`tmux set -g mouse on`) to use wheel scrolling; `Ctrl+B` then `[` enters copy mode from the keyboard.
+The wheel scrolls a local terminal's tmux pane history. WebMux enables tmux mouse mode for those sessions when it attaches, without changing other tmux sessions. For tmux reached through SSH or another independently managed connection, enable tmux mouse mode there (`tmux set -g mouse on`) to use wheel scrolling; `Ctrl+B` then `[` enters copy mode from the keyboard.
 
 The **Pack** button stays above the local terminal grid and compacts visible
 sessions from the top left while preserving the column count. Connected-server

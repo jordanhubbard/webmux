@@ -13,8 +13,7 @@ brew install jordanhubbard/webmux/webmux
 brew services start jordanhubbard/webmux/webmux
 ```
 
-The stable formula builds v1.4.1 with built-in WebMux coordination by default.
-Agent Deck and Rig are optional integrations and can be enabled together.
+The formula includes built-in WebMux coordination and tmux for local terminals.
 
 Run these commands as your normal user. Open http://localhost:8080, or run
 `webmux` for foreground operation. Record formula-specific trust for WebMux
@@ -75,10 +74,8 @@ make status
 This places `~/.local/bin` on the service PATH, installs
 `~/Library/LaunchAgents/com.webmux.server.plist`, and configures launchd to
 start WebMux when the user logs in. It runs as the installing user so it can
-access that user's SSH configuration and keys. Built-in WebMux coordination
-is the default. Use `make install-agent-deck` or
-`make install-server INSTALL_AGENT_DECK=yes` to install the optional Agent Deck
-integration; Rig is installed separately.
+access that user's SSH configuration and keys. WebMux provides built-in
+terminals and coordination.
 
 Service replacement runs in a detached worker so it can finish if restarting
 WebMux closes the terminal running the installer. It waits for launchd to remove
@@ -86,14 +83,6 @@ the old job before registering the replacement, then verifies that the new
 process stays running. Progress and failures are recorded in
 `~/.config/webmux/logs/webmux.log`. `make install-all` installs the client before
 replacing the server.
-
-If you select Agent Deck, install it on every registered remote that will own
-its coordinated sessions. From a WebMux checkout, run `make install-agent-deck`; without a
-checkout, use Agent Deck's checksum-verifying installer:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/asheshgoplani/agent-deck/v1.16.39/install.sh | bash -s -- --version v1.16.39 --non-interactive
-```
 
 Use the repository Makefile for service management:
 
