@@ -78,7 +78,7 @@ func TestCommonHTTPNativeMACFixture(t *testing.T) {
 	if !found {
 		t.Fatal("own native agent absent")
 	}
-	// A separate controller reads this same native catalog through one
+	// A separate controller reads and messages this native catalog through one
 	// enrolled WebMux hop without acquiring the native MAC credential.
 	receiver := httptest.NewServer(h)
 	defer receiver.Close()
@@ -88,7 +88,7 @@ func TestCommonHTTPNativeMACFixture(t *testing.T) {
 	controllerDirectory, _ := controller.serverDirectory()
 	controllerDirectory.Grants[0].Credential = strings.Repeat("native-peer-controller-fixture-", 3)
 	controllerKey = controllerDirectory.Grants[0].Credential
-	controllerDirectory.Grants[0].Scopes = fixtureSessionSet(t, "fleet.read", "session.read")
+	controllerDirectory.Grants[0].Scopes = fixtureSessionSet(t, "fleet.read", "session.read", "session.message")
 	controllerDirectory.Grants[0].Runtimes = fixtureSessionSet(t, "mac")
 	receiverRuntime, err := s.commonTerminalRuntime("owner", directory.Grants[0])
 	if err != nil {
@@ -128,11 +128,11 @@ func TestCommonHTTPNativeMACFixture(t *testing.T) {
 	}
 	op := protocol.MessageOperation{RequestID: "native-owned-message-1", Selection: observed.Session.Selection, Message: "one owned native fixture message"}
 	encoded, _ := json.Marshal(op)
+	peerPath := "/session-access/v1/peers/receiver/runtimes/mac"
 	for i := 0; i < 2; i++ {
-		requireStatus(t, request(h, "POST", ownPath+"/messages", string(encoded), key), 202)
+		requireStatus(t, peerOperationRequest(controllerHandler, controllerKey, "POST", peerPath+"/sessions/"+input.OwnAgent+"/messages", peerRevision, string(encoded)), 202)
 	}
-	receiptPath := "/session-access/v1/runtimes/mac/operations/" + op.RequestID
-	receipt := request(h, "GET", receiptPath, "", key)
+	receipt := peerOperationRequest(controllerHandler, controllerKey, "GET", peerPath+"/operations/"+op.RequestID, peerRevision, "")
 	requireStatus(t, receipt, 200)
 	var original struct {
 		Receipt struct {
@@ -146,8 +146,8 @@ func TestCommonHTTPNativeMACFixture(t *testing.T) {
 	}
 	op.Message = "conflicting owned native fixture message"
 	changed, _ := json.Marshal(op)
-	requireStatus(t, request(h, "POST", ownPath+"/messages", string(changed), key), 409)
-	after := request(h, "GET", receiptPath, "", key)
+	requireStatus(t, peerOperationRequest(controllerHandler, controllerKey, "POST", peerPath+"/sessions/"+input.OwnAgent+"/messages", peerRevision, string(changed)), 409)
+	after := peerOperationRequest(controllerHandler, controllerKey, "GET", peerPath+"/operations/"+op.RequestID, peerRevision, "")
 	requireStatus(t, after, 200)
 	if strings.Contains(after.Body.String(), input.Token) || strings.Contains(after.Body.String(), "fixture message") {
 		t.Fatal("receipt exposed native credential or message body")
@@ -156,5 +156,5 @@ func TestCommonHTTPNativeMACFixture(t *testing.T) {
 	directory.Grants[0].Scopes = fixtureSessionSet(t, "fleet.read", "session.read")
 	federationConfig(t, s, directory)
 	requireStatus(t, request(h, "POST", ownPath+"/messages", string(encoded), key), 403)
-	requireStatus(t, request(h, "GET", receiptPath, "", key), 200)
+	requireStatus(t, peerOperationRequest(controllerHandler, controllerKey, "GET", peerPath+"/operations/"+op.RequestID, peerRevision, ""), 200)
 }

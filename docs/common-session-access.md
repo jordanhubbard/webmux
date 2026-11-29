@@ -165,11 +165,28 @@ receipt time. Runtime audiences and read capabilities are intersected at both
 ends. Concurrent requests retain independent peer selections, rather than a
 single mutable current-host setting.
 
-This increment advertises read capabilities through peer paths. Native HTTP
-message admission remains available on the owning server's local runtime paths.
-Peer message/receipt forwarding, terminal-stream forwarding, native Codex
-providers and client integration are unfinished and are not advertised as
-available.
+Peer paths additionally provide POST
+/session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/messages
+with session.message and GET
+/session-access/v1/peers/{peer}/runtimes/{runtime}/operations/{request_id}
+with session.read. Message capabilities are advertised only when both the
+native runtime and caller permit them. Terminal streams, native Codex providers
+and client integration remain separate unfinished work.
+
+The controller qualifies request IDs with its persistent node identity,
+receiving enrolled principal, native authority/host/runtime, original caller
+owner and grant ID. A receiving WebMux further qualifies the request before
+native admission. Different controllers or callers sharing the receiving
+credential cannot collide. The original caller request ID is restored in
+receipts; credential renewal on the same grant and peer alias changes do not
+invent a new request. A caller's selection remains the native target selection.
+
+Before POST the controller checks current peer/caller authority and exact
+runtime identity. Lost or malformed replies and authority loss after possible
+admission return an uncertain receipt. There is no automatic POST retry.
+Receipt GET reconstructs the original operation identity and never publishes.
+Receiving providers remain responsible for atomic deduplication and conflict
+rejection. Admission is not worker consumption.
 
 Qualification includes concurrent two-peer terminal inventory, owner/audience
 denial, recipient identity mismatch, stale selection, held-reply revocation and
@@ -177,3 +194,14 @@ management preservation. The expanded suite passes 452 HTTP/protocol race tests
 with 10 skips. The owned native MAC fixture additionally verifies a separate
 WebMux controller reads the real MAC catalog through an enrolled WebMux receiver,
 without obtaining the MAC credential or exposing foreign private agents.
+
+Peer message forwarding qualification (2026-11-29): 457 HTTP/protocol race tests
+passed, 10 skipped, zero failed, with stable source and pinned Go/Node tools.
+Focused tests cover post-admission response loss, caller revocation, wrong
+target/scope, conflicting repeat content, independent caller/controller
+namespaces and readback without replay. The separately invoked real MAC API
+fixture now performs its two identical submissions, conflict and original
+receipt reads through the controller-to-receiver hop. PostgreSQL retains one
+AgentBus stream and one chunk. Its credential was revoked and fixture services
+stopped. Disposable database settings do not qualify power-loss durability.
+These changes are not deployed to the fleet or phone.

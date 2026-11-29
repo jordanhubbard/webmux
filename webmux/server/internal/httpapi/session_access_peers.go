@@ -174,10 +174,10 @@ func (s *Server) commonPeerRequest(ctx context.Context, selected commonPeerSelec
 	}
 	return s.commonFixedRequest(ctx, selected.peer.URL, nodeScopeHeaders(selected.peer, selected.token), transport, method, path, cursor, body)
 }
-func commonPeerReadCapabilities(native []string, g serverGrant) []string {
+func commonPeerCapabilities(native []string, g serverGrant) []string {
 	result := []string{}
 	for _, cap := range commonCapabilities(native, g) {
-		if cap == "session.list" || cap == "session.status" {
+		if cap == "session.list" || cap == "session.status" || cap == "session.message" {
 			result = append(result, cap)
 		}
 	}
@@ -247,6 +247,8 @@ func sanitizePeerRuntimeErrors(values []map[string]string, selected commonPeerSe
 	return result
 }
 func (s *Server) registerCommonPeers(mux *http.ServeMux) {
+	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/messages", s.commonPeerInbound(s.commonPeerMessage, "session.message", true))
+	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/operations/{request}", s.commonPeerInbound(s.commonPeerReceipt, "session.read", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonPeerRead(w, r, owner, false) }, "session.read", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonPeerRead(w, r, owner, true) }, "session.read", true))
 
@@ -275,7 +277,7 @@ func decodeCommonPeerDescription(raw []byte, selected commonPeerSelection) (comm
 		if !selected.grant.Runtimes.has(runtime.RuntimeID) || !selected.peer.SessionRuntimes.has(runtime.RuntimeID) {
 			continue
 		}
-		runtime.Capabilities = commonPeerReadCapabilities(runtime.Capabilities, selected.grant)
+		runtime.Capabilities = commonPeerCapabilities(runtime.Capabilities, selected.grant)
 		projected.Runtimes = append(projected.Runtimes, runtime)
 		for _, cap := range runtime.Capabilities {
 			if !caps[cap] {
@@ -365,7 +367,7 @@ func (s *Server) commonPeerRead(w http.ResponseWriter, r *http.Request, owner st
 			writeError(w, 502, "peer_contract_unavailable")
 			return
 		}
-		body.Session.Capabilities = commonPeerReadCapabilities(body.Session.Capabilities, selected.grant)
+		body.Session.Capabilities = commonPeerCapabilities(body.Session.Capabilities, selected.grant)
 		body.ReceivedAtMS = time.Now().UnixMilli()
 		projected = body
 	} else {
@@ -389,7 +391,7 @@ func (s *Server) commonPeerRead(w http.ResponseWriter, r *http.Request, owner st
 				return
 			}
 			seen[row.ID] = true
-			row.Capabilities = commonPeerReadCapabilities(row.Capabilities, selected.grant)
+			row.Capabilities = commonPeerCapabilities(row.Capabilities, selected.grant)
 		}
 		body.ReceivedAtMS = time.Now().UnixMilli()
 		projected = body
