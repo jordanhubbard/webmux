@@ -1,0 +1,13 @@
+✔ Go service preserves special path characters (130.483582ms)
+✔ service renderer rejects line and XML control characters (1.511714ms)
+✔ service rendering normalizes Windows checkout line endings (3.528025ms)
+✔ installer CLI replaces definitions atomically and preserves them on invalid input (154.736767ms)
+✔ macOS service executes the installed app with its associated bundle identity (1.09317ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 407.620961

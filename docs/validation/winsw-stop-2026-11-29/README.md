@@ -32,3 +32,31 @@ installed-wrapper migration, with original SCM account/configuration custody,
 remains required under #832/#816. Do not close those issues from this candidate
 or treat a fresh-install pass as installed-upgrade acceptance. Operator services
 and existing Windows installations were not changed.
+
+## Installed wrapper migration candidate
+
+The follow-up adds a stopped-only migration to `reconfigure`: recognize only
+the previously shipped2.12.0 hash, refuse a running/unknown legacy wrapper,
+download/hash-verify2.14.2 before mutation, recheck stopped state and old bytes,
+then replace the executable with a private rollback copy while updating the
+runtime XML. SCM registration/account and installed environment stay in place.
+A failed XML update restores the old wrapper; a failed rollback retains its
+backup for recovery. A stopped service remains stopped. Normal2.14.2
+reconfiguration keeps its existing running-service behavior.
+
+New native controls inject a legacy-hash observation against a real running
+fixture and require its original PID/account/XML/health to survive refusal.
+They then place the actual digest-verified2.12.0 asset in the stopped service,
+require unknown-byte refusal and rollback after a real read-only XML failure,
+then migrate the stopped old wrapper and legacy launch XML, retain account/home
+and environment, and explicitly start/health-check/uninstall. The actual old
+wrapper is not executed by the stopped-file migration control. Original
+transcript/child-exit assertions and deadlines remain intact.
+
+Both PowerShell sources parse with the official portable PowerShell7.7.0 on
+Linux, whose downloaded archive matches its release API SHA256. Service-render
+controls pass. This is syntax/template inspection, not a native Windows result.
+The new SCM, file-replacement, refusal and rollback controls await native
+Windows qualification before this follow-up can close #832. The first pin-only
+#833 candidate has a separate passing Windows AMD64 package run; it does not
+qualify these additional migration controls.

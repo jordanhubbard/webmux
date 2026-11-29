@@ -73,14 +73,8 @@ $ServiceAccountXml</service>
   Set-Content -LiteralPath $ConfigPath -Value $xml -Encoding UTF8
 }
 
-function Install-WinSW {
-  if (Test-Path -LiteralPath $WrapperPath) {
-    $actualHash = (Get-FileHash -LiteralPath $WrapperPath -Algorithm SHA256).Hash
-    if ($actualHash -eq $WinSWHash) { return }
-    throw "Unexpected checksum for $WrapperPath. Remove it before retrying the install."
-  }
-
-  $downloadPath = "$WrapperPath.download"
+function Save-VerifiedWinSW([string]$Destination) {
+  $downloadPath = "$Destination.download"
   try {
     Write-Host "Downloading WinSW $WinSWVersion..."
     Invoke-WebRequest -UseBasicParsing -Uri $WinSWUrl -OutFile $downloadPath
@@ -88,12 +82,21 @@ function Install-WinSW {
     if ($actualHash -ne $WinSWHash) {
       throw "WinSW checksum verification failed: expected $WinSWHash, received $actualHash"
     }
-    Move-Item -LiteralPath $downloadPath -Destination $WrapperPath
+    Move-Item -LiteralPath $downloadPath -Destination $Destination
   } finally {
     if (Test-Path -LiteralPath $downloadPath) {
       Remove-Item -LiteralPath $downloadPath -Force
     }
   }
+}
+
+function Install-WinSW {
+  if (Test-Path -LiteralPath $WrapperPath) {
+    $actualHash = (Get-FileHash -LiteralPath $WrapperPath -Algorithm SHA256).Hash
+    if ($actualHash -eq $WinSWHash) { return }
+    throw "Unexpected checksum for $WrapperPath. Remove it before retrying the install."
+  }
+  Save-VerifiedWinSW $WrapperPath
 }
 
 function Install-WebMuxService {
@@ -188,14 +191,39 @@ function Reconfigure-WebMuxService {
   $roots[0].SetAttribute('value', $ApplicationDirectory)
   $wasRunning = $service.Status -eq 'Running'
   if ($service.Status -ne 'Stopped' -and -not $wasRunning) { throw "Wait for the service's pending transition before reconfiguring: $($service.Status)" }
+  $installedWrapperHash = (Get-FileHash -LiteralPath $WrapperPath -Algorithm SHA256).Hash
+  $upgradeWrapper = $installedWrapperHash -ne $WinSWHash
+  if ($upgradeWrapper) {
+    # Only the previously shipped, verified wrapper may migrate. Unknown bytes
+    # require owner inspection; do not replace an arbitrary service executable.
+    if ($installedWrapperHash -ne 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F') {
+      throw 'Unrecognized installed WinSW wrapper; reconfigure did not change the service.'
+    }
+    if ($service.Status -ne 'Stopped') {
+      throw 'Stop the legacy WinSW service before reconfiguring its wrapper. No configuration or executable was changed.'
+    }
+  }
   $temporary = Join-Path $ServiceDirectory "WebMux-$([Guid]::NewGuid()).xml.tmp"
+  $wrapperStage = Join-Path $ServiceDirectory "WebMux-$([Guid]::NewGuid()).exe.tmp"
+  $wrapperBackup = Join-Path $ServiceDirectory "WebMux-$([Guid]::NewGuid()).exe.rollback"
   $replaced = $false
+  $wrapperReplaced = $false
+  $completed = $false
   try {
     # Serialize and validate the new runtime before stopping the current service.
     $definition.Save($temporary)
+    if ($upgradeWrapper) { Save-VerifiedWinSW $wrapperStage }
     if ($wasRunning) {
       Stop-Service -Name $ServiceName
       $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
+    }
+    if ($upgradeWrapper) {
+      if ((Get-WebMuxService).Status -ne 'Stopped' -or
+          (Get-FileHash -LiteralPath $WrapperPath -Algorithm SHA256).Hash -ne $installedWrapperHash) {
+        throw 'The stopped legacy wrapper changed during preparation; reconfigure did not replace it.'
+      }
+      [IO.File]::Replace($wrapperStage, $WrapperPath, $wrapperBackup)
+      $wrapperReplaced = $true
     }
     # PowerShell coerces $null to an empty string for this .NET string parameter.
     [IO.File]::Replace($temporary, $ConfigPath, [System.Management.Automation.Language.NullString]::Value)
@@ -204,16 +232,23 @@ function Reconfigure-WebMuxService {
       Start-Service -Name $ServiceName
       (Get-Service -Name $ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
     }
+    $completed = $true
   } catch {
     $failure = $_
-    if ($replaced) {
+    if ($replaced -or $wrapperReplaced) {
       $current = Get-WebMuxService
       if ($current.Status -ne 'Stopped') {
         Stop-Service -Name $ServiceName
         $current.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
       }
-      [IO.File]::WriteAllBytes($temporary, $original)
-      [IO.File]::Replace($temporary, $ConfigPath, [System.Management.Automation.Language.NullString]::Value)
+      if ($replaced) {
+        [IO.File]::WriteAllBytes($temporary, $original)
+        [IO.File]::Replace($temporary, $ConfigPath, [System.Management.Automation.Language.NullString]::Value)
+      }
+      if ($wrapperReplaced) {
+        [IO.File]::Replace($wrapperBackup, $WrapperPath, [System.Management.Automation.Language.NullString]::Value)
+        $wrapperReplaced = $false
+      }
     }
     if ($wasRunning -and (Get-WebMuxService).Status -eq 'Stopped') {
       Start-Service -Name $ServiceName
@@ -222,6 +257,9 @@ function Reconfigure-WebMuxService {
     throw $failure
   } finally {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+    if (Test-Path -LiteralPath $wrapperStage) { Remove-Item -LiteralPath $wrapperStage -Force }
+    # A failed rollback retains its only original executable for recovery.
+    if ($completed -and (Test-Path -LiteralPath $wrapperBackup)) { Remove-Item -LiteralPath $wrapperBackup -Force }
   }
   Write-Host "WebMux service runtime reconfigured to $($runtime.Backend). Existing account and environment were preserved."
 }

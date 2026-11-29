@@ -138,6 +138,18 @@ does not install an MSI or change the service account or writable home.
 
 The installer downloads and checksum-verifies the stable [WinSW 2.14.2 service wrapper](https://github.com/winsw/winsw/releases/tag/v2.14.2) under `%ProgramData%\WebMux`. The first service installation therefore requires access to GitHub. Service output is written under `%WEBMUX_HOME%\logs`; uninstalling preserves runtime data and logs.
 
+For an existing service installed with WebMux's WinSW 2.12.0 wrapper, run
+`windows-service.ps1 stop`, `windows-service.ps1 reconfigure`, then
+`windows-service.ps1 start` from the new installation's `service` directory in
+elevated PowerShell. Reconfigure downloads and verifies the new wrapper before
+replacing the stopped legacy executable. It preserves the registered service
+account, installed home and environment, and restores the old executable if
+updating the service definition fails. A previously stopped service stays
+stopped until the explicit start. Running legacy wrappers, unknown executable
+hashes and changed state during preparation are refused. If the old wrapper
+cannot stop, retain its service/logs for diagnosis; reconfigure does not force
+termination or replace its running executable.
+
 For an isolated test installation that does not need user SSH credentials, use
 `webmux-service install -LocalSystem` (or
 `npm run service:install -- -LocalSystem` from source). LocalSystem cannot use

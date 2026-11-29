@@ -111,6 +111,78 @@ function Test-ReconfigureRollback {
   if (@(Get-ChildItem -LiteralPath $serviceDirectory -Filter 'WebMux-*.xml.tmp').Count -ne 0) { throw 'Rollback retained temporary definitions.' }
   Write-Host 'Reconfigure restored original XML bytes, account and running service after injected startup failure.'
 }
+function Test-RunningLegacyWrapperRefusal {
+  $beforeService = Get-CimInstance Win32_Service -Filter "Name='WebMux'"
+  $beforeDefinition = [IO.File]::ReadAllBytes((Join-Path $serviceDirectory 'WebMux.xml'))
+  # Inject only the observed legacy hash. The installed wrapper, native process,
+  # SCM account and configuration stay real, so premature Stop is observable.
+  function Get-FileHash {
+    param([string]$LiteralPath, [string]$Algorithm)
+    if ($LiteralPath -ne (Join-Path $serviceDirectory 'WebMux.exe') -or $Algorithm -ne 'SHA256') {
+      throw 'Legacy-hash control observed an unexpected file operation.'
+    }
+    return [PSCustomObject]@{ Hash = 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F' }
+  }
+  $rejected = $false
+  try { & $installer reconfigure } catch {
+    if ($_.Exception.Message -notmatch '^Stop the legacy WinSW service before reconfiguring its wrapper\.') { throw }
+    $rejected = $true
+  }
+  if (-not $rejected) { throw 'Reconfigure replaced a running legacy wrapper.' }
+  $afterService = Get-CimInstance Win32_Service -Filter "Name='WebMux'"
+  if ($afterService.State -ne 'Running' -or $afterService.ProcessId -ne $beforeService.ProcessId -or $afterService.StartName -ne $beforeService.StartName) {
+    throw 'Running legacy-wrapper refusal changed the native service or account.'
+  }
+  if ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $serviceDirectory 'WebMux.xml'))) -cne [Convert]::ToBase64String($beforeDefinition)) {
+    throw 'Running legacy-wrapper refusal changed the definition.'
+  }
+  Wait-Healthy
+  Write-Host 'Injected legacy-hash refusal preserved the real running service PID, account and definition.'
+}
+
+function Test-StoppedLegacyWrapperRollback {
+  if ((Get-Service -Name WebMux).Status -ne 'Stopped') { throw 'Legacy migration fixture requires the confirmed stopped service.' }
+  $wrapper = Join-Path $serviceDirectory 'WebMux.exe'
+  $legacy = Join-Path $homeDirectory 'legacy-winsw.exe'
+  $legacyHash = 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F'
+  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET461.exe' -OutFile $legacy
+  if ((Get-FileHash -LiteralPath $legacy -Algorithm SHA256).Hash -ne $legacyHash) { throw 'Legacy wrapper fixture checksum mismatch.' }
+  $bytes = [IO.File]::ReadAllBytes($legacy)
+  $configPath = Join-Path $serviceDirectory 'WebMux.xml'
+  $beforeDefinition = [IO.File]::ReadAllBytes($configPath)
+  # Unknown bytes must not be silently replaced even while stopped.
+  [IO.File]::WriteAllBytes($wrapper, $bytes + [byte[]]@(0))
+  $unknownHash = (Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash
+  $rejected = $false
+  try { & $installer reconfigure } catch {
+    if ($_.Exception.Message -ne 'Unrecognized installed WinSW wrapper; reconfigure did not change the service.') { throw }
+    $rejected = $true
+  }
+  if (-not $rejected -or (Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ne $unknownHash) {
+    throw 'Unknown wrapper refusal changed or accepted the executable.'
+  }
+  [IO.File]::WriteAllBytes($wrapper, $bytes)
+  $attributes = [IO.File]::GetAttributes($configPath)
+  try {
+    # Fail the actual XML replace after native wrapper replacement. Require
+    # restoration of the original executable, without starting the service.
+    [IO.File]::SetAttributes($configPath, $attributes -bor [IO.FileAttributes]::ReadOnly)
+    $rejected = $false
+    try { & $installer reconfigure } catch {
+      if ($_.Exception.InnerException -isnot [UnauthorizedAccessException]) { throw }
+      $rejected = $true
+    }
+    if (-not $rejected) { throw 'Read-only definition did not refuse the migration.' }
+  } finally { [IO.File]::SetAttributes($configPath, $attributes) }
+  if ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ne $legacyHash) { throw 'Failed migration did not restore the legacy wrapper.' }
+  if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($configPath)) -cne [Convert]::ToBase64String($beforeDefinition)) {
+    throw 'Refused legacy migration changed the definition.'
+  }
+  if ((Get-Service -Name WebMux).Status -ne 'Stopped' -or (Get-CimInstance Win32_Service -Filter "Name='WebMux'").StartName -ne $account) {
+    throw 'Refused legacy migration changed service state or account.'
+  }
+  Write-Host 'Unknown-wrapper refusal and native read-only XML failure preserve the original stopped service, wrapper and account.'
+}
 try {
   if ($UserAccount) {
     $name = 'wmx' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
@@ -170,6 +242,7 @@ try {
   if ([IO.File]::ReadAllText((Join-Path $serviceDirectory 'WebMux.xml')) -cne $originalConfig) { throw 'Failed preflight changed the definition.' }
   if ((Get-Service -Name WebMux).Status -ne 'Running') { throw 'Failed preflight stopped the service.' }
   Write-QualificationPhase $serviceEvidence 'reconfigure-rollback' 'starting'
+  Test-RunningLegacyWrapperRefusal
   Test-ReconfigureRollback
   Write-QualificationPhase $serviceEvidence 'reconfigure' 'starting'
   & $installer reconfigure
@@ -185,6 +258,8 @@ try {
   $reachable = $false
   try { $null = Invoke-WebRequest -UseBasicParsing -Uri "$url/api/health" -TimeoutSec 2; $reachable = $true } catch { }
   if ($reachable) { throw 'Service listener survived stop.' }
+  Write-QualificationPhase $serviceEvidence 'legacy-wrapper-rollback' 'starting'
+  Test-StoppedLegacyWrapperRollback
   # Model a stopped service whose XML still references the removed Node backend.
   $configPath = Join-Path $serviceDirectory 'WebMux.xml'
   $stale = [xml][IO.File]::ReadAllText($configPath)
@@ -194,6 +269,10 @@ try {
   Write-QualificationPhase $serviceEvidence 'reconfigure' 'starting'
   & $installer reconfigure
   if ((Get-Service -Name WebMux).Status -ne 'Stopped') { throw 'Reconfigure started a previously stopped service.' }
+  if ((Get-FileHash -LiteralPath (Join-Path $serviceDirectory 'WebMux.exe') -Algorithm SHA256).Hash -ne '362B15AF2F8914E56F79B47F464B3ED3B51E11C7ABA13A3D33CB536E7E0CDB69') {
+    throw 'Stopped legacy migration did not install the verified current wrapper.'
+  }
+  if (@(Get-ChildItem -LiteralPath $serviceDirectory -Filter 'WebMux-*.exe.*').Count -ne 0) { throw 'Completed wrapper migration retained staging/rollback files.' }
   $native = [xml][IO.File]::ReadAllText($configPath)
   if ($native.service.executable -ne (Join-Path $root 'bin/webmux.exe') -or $native.service.arguments) { throw 'Reconfigure did not replace the legacy launch command.' }
   if ((Get-CimInstance Win32_Service -Filter "Name='WebMux'").StartName -ne $account) { throw 'Migration changed the service account.' }
