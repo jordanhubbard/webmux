@@ -1,0 +1,50 @@
+{
+  "schema": "webmux.legacy-tmux-restore.v1",
+  "issue": 821,
+  "release_tracker": 816,
+  "base_main": "77ee72b7e7f34029396598256292b96fb70d442f",
+  "source_sha256": {
+    "webmux/server/internal/session/tmux_attach.go": "93f100295b2143fe338d036321f6bafb93ab949ddf989f0547e43faf26d6054a",
+    "webmux/server/internal/session/broker.go": "65a945cdfb22839b91c5fe7fc379de1fb0ba07defe78298e44b0c9d389e43ecb",
+    "webmux/server/internal/session/tmux_attach_test.go": "b5a057ff76e764be54c1009aee761671b49b56adacbf9bd09607ff24a1a6ff72",
+    "webmux/server/internal/session/tmux_attach_unix_test.go": "32e987b5c6b9c13e432cff5c20b0becf32b1617fedf5a418333e723b0d1851f3"
+  },
+  "native_platform": "linux-amd64",
+  "go": "go1.27.4",
+  "tmux": "tmux 3.6",
+  "native_tests_passed": [
+    "TestExternalTmuxAttachAcceptsOnlyReattach",
+    "TestExternalTmuxAttachRefusesCommandLists",
+    "TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped",
+    "TestNativeLegacyTmuxRestorePreservesExactServerAndProvider"
+  ],
+  "native_tests_skipped": 0,
+  "native_controls": [
+    "two private servers with the same session name",
+    "typed input reaches only the explicitly selected server",
+    "restore, reconnect and viewer close retain both original provider PIDs",
+    "missing exact session refuses before terminal attachment",
+    "missing server is not started",
+    "refused compound reconnect retains the current viewer"
+  ],
+  "negative_control": {
+    "scope": "original preflight predicate overlaid on the changed source; launch guard unchanged",
+    "expected_exit": 1,
+    "observed": "compound tmux command was accepted for automatic restoration"
+  },
+  "other_checks": [
+    "go test -race ./... in server module",
+    "go vet ./... in server module",
+    "Windows AMD64 session-test compilation",
+    "Darwin ARM64 session-test compilation"
+  ],
+  "unqualified": [
+    "native macOS execution",
+    "installed-service upgrades",
+    "host reboot",
+    "authenticated native coding conversations",
+    "full Make/E2E qualification",
+    "release publication"
+  ],
+  "private_logs": ".build/816-execution/"
+}
