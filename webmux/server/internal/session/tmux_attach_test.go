@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 )
@@ -48,6 +49,63 @@ func TestExternalTmuxAttachAcceptsOnlyReattach(t *testing.T) {
 		if ExternalTmuxAttach(argv) {
 			t.Fatalf("accepted %q", argv)
 		}
+	}
+}
+
+func TestExternalTmuxQueuedInputDoesNotCrossReconnect(t *testing.T) {
+	b, _, launched := fixture(t)
+	saved := create(t, b, "owner")
+	<-launched
+	b.mu.Lock()
+	b.entries[saved.ID].value.ExecArgv = []string{"tmux", "attach-session", "-t", "kept"}
+	b.entries[saved.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "kept"}
+	b.mu.Unlock()
+	if _, err := b.Reconnect("owner", saved.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	first := <-launched
+	if err := b.Input("owner", saved.ID, "old-viewer-only"); err != nil {
+		t.Fatal(err)
+	}
+	// Replace the viewer before it produces any native output. Its queued
+	// keystrokes must be cancelled with that run, never replayed into the next.
+	if _, err := b.Reconnect("owner", saved.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	second := <-launched
+	select {
+	case got := <-first.input:
+		t.Fatalf("input escaped before native tmux output: %q", got)
+	default:
+	}
+	second.output(t, "native tmux screen")
+	if err := b.Input("owner", saved.ID, "new-viewer-only"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-second.input:
+		if got != "new-viewer-only" {
+			t.Fatalf("input crossed viewer generations: %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("ready external viewer did not receive its own input")
+	}
+}
+
+func TestOrdinarySilentTerminalReceivesInputWithoutOutput(t *testing.T) {
+	b, _, launched := fixture(t)
+	saved := create(t, b, "owner")
+	p := <-launched
+	if err := b.Input("owner", saved.ID, "silent-terminal-input"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-p.input:
+		if got != "silent-terminal-input" {
+			t.Fatal(got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("ordinary terminal was made dependent on initial output")
 	}
 }
 

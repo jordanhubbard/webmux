@@ -124,7 +124,7 @@ Evidence to recheck: [session-recovery.md](session-recovery.md).
 | [#246](https://github.com/jordanhubbard/webmux/issues/246) | Explore shared-agent identity and event bridging between Rig and Agent Deck | Retirement review; retain native invariants |
 | [#384](https://github.com/jordanhubbard/webmux/issues/384) | Investigate Windows Defender block of native preview and retain provider startup diagnostics | Unverified |
 | [#438](https://github.com/jordanhubbard/webmux/issues/438) | Define conditional Rig Stop and native lifecycle ownership before exposing seat stop | Retirement review; retain native invariants |
-| [#464](https://github.com/jordanhubbard/webmux/issues/464) | Preserve native Rig tmux server identity in viewers and recovery | Retirement review; retain native invariants |
+| [#464](https://github.com/jordanhubbard/webmux/issues/464) | Preserve native Rig tmux server identity in viewers and recovery | Native reused-socket restore failure reproduced; original-provider identity remains open |
 | [#469](https://github.com/jordanhubbard/webmux/issues/469) | Keep OpenRig 0.7 attachment, messaging and dashboard destinations distinct | Retirement review; retain native invariants |
 | [#523](https://github.com/jordanhubbard/webmux/issues/523) | Qualify enforced Linux Codex observation before native-owned creation | Retirement review; retain native invariants |
 | [#533](https://github.com/jordanhubbard/webmux/issues/533) | Diagnose native ARM64 guarded-workspace observer startup exit with retained diagnostics | Unverified |
@@ -302,3 +302,26 @@ all useful unique work with retained evidence; finish exact-final-source Make,
 platform and real-host acceptance; then prepare and review the release PR. The
 exact admitted main revision, signed/notarized artifacts, publisher acceptance,
 checksums, installed upgrades and Homebrew delivery remain separate final gates.
+
+
+## Native external-identity refusal gap
+
+The [current native control](validation/legacy-tmux-incarnation-2026-11-29/README.md)
+reproduces a failure at main `49a41320`: after replacing a private tmux server and
+provider at the same recorded socket and session name, broker restore attaches
+the replacement. #822's bounded-command/exact-name guard remains necessary but
+does not establish server incarnation. Preserve #464's native identity and
+reviewed-rebind criteria through provider retirement; that issue remains open.
+The negative control is retained as a patch and must pass with the repair. This
+is a confirmed release gap, not a qualified migration or completed requirement.
+
+
+## Attributed-input timeout (#826)
+
+[#826](https://github.com/jordanhubbard/webmux/issues/826) joins the original
+acceptance inventory. PR #825 reproduces the immediate post-reconnect input loss
+with a verified tmux3.2a package and repairs it without changing the original
+assertions/deadline. The [source-bound input receipt](validation/legacy-tmux-restore-2026-11-29/input-readiness.json)
+records six targeted race controls, full server race/vet and cross-compilation.
+Current-head hosted/native qualification remains pending. This repair does not
+close #464's original-provider identity or broader #816 recovery acceptance.

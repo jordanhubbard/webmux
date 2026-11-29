@@ -39,6 +39,7 @@ type terminalInput struct {
 }
 
 type run struct {
+	externalInputReady chan struct{}
 	restartOldInstance string
 	inputEpoch         atomic.Uint64
 	restarting         atomic.Bool
@@ -597,6 +598,14 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		e.value.BrowserLocal = source.BrowserOnServer()
 	}
 	r := &run{process: p, log: transcript, initial: initial, first: true, input: make(chan terminalInput, 256), inputGate: make(chan struct{}, 1), stopped: make(chan struct{}), generation: e.generation, replayUntil: time.Now().Add(1500 * time.Millisecond)}
+	if e.value.Rig != nil {
+		// A validated external tmux attach produces its initial terminal output
+		// after configuring the new PTY. Earlier input can be echoed locally and
+		// then discarded by that configuration (notably tmux 3.2a). Keep it in
+		// this run's bounded queue until native output, without replay on a later
+		// viewer. Ordinary terminals may legitimately wait for input silently.
+		r.externalInputReady = make(chan struct{})
+	}
 	e.run = r
 	logging := b.loggingEnabledLocked()
 	if e.value.TranscriptEnabled != nil {
@@ -924,6 +933,13 @@ var ErrRecoveryWaiting = errors.New("This session is waiting for recovery. Open 
 
 func (b *Broker) writeInput(r *run) {
 	defer b.workers.Done()
+	if r.externalInputReady != nil {
+		select {
+		case <-r.externalInputReady:
+		case <-r.stopped:
+			return
+		}
+	}
 	for {
 		select {
 		case <-r.stopped:
@@ -1104,6 +1120,9 @@ func (b *Broker) output(id string, r *run, data string) {
 func (b *Broker) markConnectedLocked(id string, e *entry, r *run) {
 	if r.first {
 		r.first = false
+		if r.externalInputReady != nil {
+			close(r.externalInputReady)
+		}
 		e.value.State = "connected"
 		e.value.UpdatedAt = now()
 		status := Event{"type": "status", "session_id": id, "state": "connected"}
