@@ -311,3 +311,14 @@ does not establish server incarnation. Preserve #464's native identity and
 reviewed-rebind criteria through provider retirement; that issue remains open.
 The negative control is retained as a patch and must pass with the repair. This
 is a confirmed release gap, not a qualified migration or completed requirement.
+
+
+## Attributed-input timeout (#826)
+
+[#826](https://github.com/jordanhubbard/webmux/issues/826) joins the original
+acceptance inventory. PR #825 reproduces the immediate post-reconnect input loss
+with a verified tmux3.2a package and repairs it without changing the original
+assertions/deadline. The [source-bound input receipt](validation/legacy-tmux-restore-2026-11-29/input-readiness.json)
+records six targeted race controls, full server race/vet and cross-compilation.
+Current-head hosted/native qualification remains pending. This repair does not
+close #464's original-provider identity or broader #816 recovery acceptance.

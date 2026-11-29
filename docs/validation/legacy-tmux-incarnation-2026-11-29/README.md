@@ -57,3 +57,10 @@ control. This change adds failure-only phase, state, native-client, pane and
 bounded viewer-tail diagnostics to that existing control. It changes no success
 condition, deadline, input, retry or skip. Four local targeted race controls pass;
 that local pass does not resolve or attribute the original hosted timeout.
+
+
+The #826 repair subsequently reproduced the early-input failure with a verified
+Jammy tmux3.2a package and passed the original native control by queuing only
+external tmux input until first native output. Queue-cancellation and ordinary
+silent-terminal controls also pass. This separate input fix retains the reused
+server-incarnation refusal failure; see the [input receipt](../legacy-tmux-restore-2026-11-29/input-readiness.json).
