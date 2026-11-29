@@ -159,6 +159,15 @@ func (s *Server) refreshCoordinationBindings(ctx context.Context, snapshots []se
 			continue
 		}
 		directory := coordinationDirectory(snapshot)
+		if directory == "" && coordinationLocal(snapshot) && snapshot.CoordinationLive {
+			probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+			observed, err := s.sessions.ObserveCoordinationDirectory(probe, snapshot)
+			cancel()
+			if err == nil {
+				snapshot, snapshots[i] = observed, observed
+				directory = coordinationDirectory(snapshot)
+			}
+		}
 		if directory == "" {
 			continue
 		}
@@ -599,7 +608,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		if !decodeJSON(w, r, &operation) {
 			return
 		}
-		if (operation.Action == "reserve" || operation.Action == "renew-reservation" || operation.Action == "release-reservation") && r.Header.Get(coordinationclient.LeaseProtocolHeader) != "1" {
+		if plane.IsReservationAction(operation.Action) && r.Header.Get(coordinationclient.LeaseProtocolHeader) != "1" {
 			writeError(w, 428, "Update the coordination client: lease protocol 1 and current-lease checks are required")
 			return
 		}

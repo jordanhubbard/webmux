@@ -97,7 +97,27 @@ managed/existing-agent onboarding and full workflow acceptance remain open. The
 announcements untrusted and retains manual enrollment. Authenticated HTTPS node/
 account identity and address migration now have a native macOS/Linux component
 result; complete discovered two-host acceptance and automatic coordination remain
-open; this checkpoint does not complete any of the requirements above. The
+open; this checkpoint does not complete any of the requirements above. A
+[native Linux x86_64/ARM64 application follow-up](validation/discovery-linux-x64-arm64-2026-11-27/README.md)
+now passes protected browser enrollment, port migration, controller restart,
+departure/rejoin, disabled-discovery fallback and changed-node refusal within its
+recorded IPv4 fixture scope. The
+[explicit IPv6 endpoint follow-up](validation/discovery-ipv6-linux-2026-11-28/README.md)
+fixes advertisements for concrete Linux listener bindings and passes the same
+protected application lifecycle and changed-identity refusal for native IPv6
+endpoints on a dual-stack LAN, with default IPv4 regression coverage. IPv6-only
+networks, scoped link-local behavior, other native platforms and the complete
+workflow remain open. A
+[manual-peer fallback follow-up](validation/manual-discovery-fallback-2026-11-28/README.md)
+passes explicit HTTPS configuration and retained identity through both controller
+and receiver restarts with native IPv4/IPv6 discovery initialization failures,
+including independent zero-UDP-socket checks. This is an absent-interface failure
+on a working LAN; isolated-network and complete workflow acceptance remain open. The
+[duplicate-host follow-up](validation/duplicate-host-discovery-2026-11-28/README.md)
+qualifies distinct untrusted receiver instances sharing one hostname, explicit
+primary-only enrollment and independent stale-duplicate expiry on native Linux
+IPv4/IPv6. It retains the remaining platform, forged-announcement and complete
+workflow requirements. The
 [built-in coordination checkpoint](session-coordination.md) adds a durable
 node-local ledger and scoped ordinary-session CLI. Real-agent onboarding,
 managed/SSH interfaces and cross-node coordination still require implementation
@@ -134,6 +154,13 @@ review/publication → [#678](https://github.com/jordanhubbard/webmux/issues/678
 three-host acceptance. These issues remain open; this sequence does not dispatch
 parallel fleet work.
 
+The [canonical MAC registration reader](validation/mac-registration-2026-11-27/README.md)
+adds the supported project-record boundary for #673, with controlled refusal
+checks and actual loopback reads on Darwin ARM64, including read/generic-write
+refusal and revocation controls with a temporary read-only client. It does not
+enroll WebMux, verify the repository relation or complete a least-privilege audit,
+shared human/agent observation or the later authority stages.
+
 The [private SSH channel checkpoint](validation/coordination-ssh-channel-2026-11-22/README.md)
 adds automatic scoped startup through an authenticated private socket forward.
 Native ordinary SSH shell/CLI startup, first-use trust, same-provider reconnect,
@@ -156,6 +183,49 @@ restart/durable-work lifecycle remain open under #664 (historical #630); this do
 roadmap checkbox.
 
 ## Current reliability work
+
+The [Make workflow acceptance reconciliation](validation/make-target-acceptance-2026-11-28/README.md)
+completes the scoped #762 configuration/delegation audit with current controls and
+retained native evidence. Platform, installed-service and broader roadmap
+requirements remain open at their recorded boundaries.
+
+The [2026-11-26 Make target and roadmap audit](validation/make-target-audit-2026-11-26.md)
+tracks #762's source build/install/lifecycle qualification and #763's browser
+storage correction. At source `2cc3a26d`, private native macOS service and
+combined installer checks pass, as do saved-cookie restart and the complete
+unmodified GUI `make test`: 500 frontend, 297 helpers and 1,418 E2E passes, with
+22 existing opt-in/platform skips. #769 fixes screenshot-resize input mapping;
+#770 diagnoses and corrects the private GUI qualifier's launchd resource role,
+with original tests and deadlines unchanged. Source prevention entered main through
+PR #766 and the published v1.4.6 release. At `169dc3da`, native Linux ARM64 strict Snap storage/shutdown
+qualification also passes the browser race package and ten original UI tests;
+#771 adds verified process exit waits before removing temporary files. #764's
+macOS cookie investigation and #765's frontend timing qualification are complete.
+Other native-platform acceptance and the recovery/coordination requirements
+below remain open. These checks do not complete the roadmap or release.
+Release-control follow-ups #767/#768 add retained preparation failure state and
+exact-main CI admission before tagging. Their isolated controls are now backed by
+[published v1.4.6](https://github.com/jordanhubbard/webmux/releases/tag/v1.4.6):
+release main `7f51cea9` passed exact-source CI, packaging and native Windows ARM64
+before publication; all 28 asset files and 14 payload checksums were verified.
+Homebrew #777 and its final main `15d035a0` also passed their applicable gates.
+This release does not complete the open roadmap requirements.
+
+The [native creation toolchain qualification](validation/native-create-toolchain-2026-11-27/README.md)
+under #780 reproduces the unsupported Node-major refusal on Linux x64/ARM64 and
+passes the unchanged owner/dependency fixture with qualified Node 24. Both native
+package race/vet checks pass. Direct Go commands need Make's qualified runtime
+and writable cache selection; this does not complete authenticated recovery
+or native-creation acceptance under #438/#523.
+
+The [Linux native owner configuration investigation](validation/linux-native-owner-config-2026-11-27/README.md)
+adds an authenticated native Codex 0.169.0 headless exact-conversation baseline.
+It also reproduces #787: the qualified native manager changes a disposable owner
+configuration before its custom launch wrapper, including with an empty profile
+and disabled hooks. Its default preservation control fails. A supported owner
+configuration boundary remains required before authenticated manager-owned
+creation/helper-loss/recovery acceptance under #523/#438; neither the headless
+baseline nor successful defect reproduction completes that requirement.
 
 **Retained recovery priority: the original [#318](https://github.com/jordanhubbard/webmux/issues/318)
 requirements and the remaining acceptance below.** The tracker records #318 as
@@ -613,6 +683,11 @@ updates. The dependency-audit gate remains enabled and passed for this release.
   controls now support bounded DOM interaction with native stale-reference,
   identity and once-only dispatch controls under [#419](https://github.com/jordanhubbard/webmux/issues/419).
   Broader DOM/iframe, mobile and assistive-technology acceptance remain open.
+  Linux E2E startup now preflights the separately selected companion with its
+  sandbox enabled before fixture allocation ([#784](https://github.com/jordanhubbard/webmux/issues/784));
+  [native A/B controls](validation/browser-preflight-2026-11-27/README.md) distinguish
+  host sandbox refusal from driver readiness. Full application assertions and
+  the broader native/mobile qualification scope remain unchanged.
   Automatic launch for new Mosh shells is implemented under
   [#468](https://github.com/jordanhubbard/webmux/issues/468), using the existing
   authenticated host control channel with sealed, expiring requests and durable
@@ -629,7 +704,13 @@ updates. The dependency-audit gate remains enabled and passed for this release.
   Owner-scoped browser lease status and Stop controls are implemented under
   [#485](https://github.com/jordanhubbard/webmux/issues/485), with one-use helper
   pairing, durable stop requests and separate confirmed/uncertain cleanup states.
-  Exact-source native simulation and normal merge gates remain required.
+  [#120 is closed](https://github.com/jordanhubbard/webmux/issues/120#issuecomment-7020339498):
+  main `84a331a8aa0848a247543b6c3abb7b8b23c1a871` completed the simulated-device,
+  actual CLI/SSH stream-isolation and browser status/control acceptance with
+  successful post-merge CI, packaging and Windows ARM64 qualification. This is
+  evidence for that source and scope; later candidates retain their own
+  regression and release gates, and other peripherals/backends/OS pairs require
+  separate qualification.
 
 ## External distribution and qualification
 

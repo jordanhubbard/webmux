@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"sort"
 	"strings"
 	"sync"
@@ -26,14 +27,15 @@ const maxCandidates = 256
 // NodeOptions is server-wide startup policy. Empty Interfaces selects all
 // suitable multicast interfaces. Explicit names fail closed if unavailable.
 type NodeOptions struct {
-	ID         string
-	Browse     bool
-	Advertise  bool
-	Interfaces []string
-	Host       string // Raw mDNS host hint. macOS uses the OS-authoritative Bonjour hostname.
-	HTTPPort   int    // Optional legacy HTTP listener advertisement, under the same policy.
-	Port       int
-	TLS        bool
+	ListenAddress string // Actual bound listener IP; wildcard addresses retain interface selection.
+	ID            string
+	Browse        bool
+	Advertise     bool
+	Interfaces    []string
+	Host          string // SRV target. The system mDNS responder owns this hostname and its address records.
+	HTTPPort      int    // Optional legacy HTTP listener advertisement, under the same policy.
+	Port          int
+	TLS           bool
 }
 
 // Candidate is untrusted network input. These fields must never automatically
@@ -98,6 +100,23 @@ func nodeService(o NodeOptions) (mdns.ServiceInstance, error) {
 	return mdns.ServiceInstance{Instance: "WebMux-" + o.ID, Service: NodeService, Host: host + ".", Port: uint16(o.Port), Text: []mdns.TXTEntry{{Key: "v", Value: []byte("1")}, {Key: "id", Value: []byte(o.ID)}, {Key: "tls", Value: []byte(tls)}}}, nil
 }
 
+// nodeListenAddress preserves automatic interface selection for wildcard
+// listeners and pins explicit bindings to the address actually served.
+func nodeListenAddress(value string) (net.IP, error) {
+	if value == "" {
+		return nil, nil
+	}
+	address, err := netip.ParseAddr(value)
+	if err != nil || address.Zone() != "" || address.IsMulticast() || address.IsLoopback() || address.IsLinkLocalUnicast() {
+		return nil, errors.New("invalid explicit discovery listener address")
+	}
+	address = address.Unmap()
+	if address.IsUnspecified() {
+		return nil, nil
+	}
+	return net.IP(address.AsSlice()), nil
+}
+
 // StartNodes makes no HTTP requests and sends no credentials. Short browse
 // rounds compensate for library deduplication and absent departure events.
 func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
@@ -113,7 +132,10 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 		cancel()
 		return nil, err
 	}
-	options := []mdns.ServerOption{mdns.WithCacheRefresh(false)}
+	if _, err := nodeListenAddress(o.ListenAddress); err != nil {
+		cancel()
+		return nil, err
+	}
 	var interfaces []net.Interface
 	if len(o.Interfaces) != 0 {
 		interfaces = make([]net.Interface, 0, len(o.Interfaces))
@@ -125,7 +147,6 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 			}
 			interfaces = append(interfaces, *iface)
 		}
-		options = append(options, mdns.WithInterfaces(interfaces...))
 	}
 	var services []mdns.ServiceInstance
 	if o.Advertise {
@@ -141,13 +162,26 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 			}
 		}
 	}
-	if o.Advertise && !nativeNodeAnnouncements {
-		options = append(options, mdns.WithLocalNames(svc.Host), mdns.WithResponseTTL(60))
-		for _, service := range services {
-			options = append(options, mdns.WithService(service))
+	// macOS hands the service to Bonjour and leaves the hostname alone. Other
+	// platforms publish PTR/SRV/TXT only, so Avahi is not asked to yield the host name.
+	if !nativeNodeAnnouncements {
+		var browse []string
+		if o.Browse {
+			browse = []string{NodeService}
+		}
+		b.advertiser, err = startServiceMDNS(ctx, services, interfaces, browse, 30*time.Second, func(e mdns.ServiceEvent) {
+			b.observe(e, o.ID, time.Now())
+		}, b.fail)
+		if err != nil {
+			cancel()
+			return nil, err
 		}
 	}
-	if o.Browse || !nativeNodeAnnouncements {
+	if o.Browse && nativeNodeAnnouncements {
+		options := []mdns.ServerOption{mdns.WithCacheRefresh(false)}
+		if len(interfaces) > 0 {
+			options = append(options, mdns.WithInterfaces(interfaces...))
+		}
 		v4, v6, err := multicastSockets()
 		if err != nil {
 			cancel()
@@ -174,7 +208,7 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 	go func() {
 		defer close(b.done)
 		defer b.closeTransports()
-		if !o.Browse {
+		if !o.Browse || b.conn == nil {
 			<-ctx.Done()
 			return
 		}

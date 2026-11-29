@@ -278,9 +278,12 @@ func run() (resultErr error) {
 			if certificate != nil {
 				tlsPort = listeners[1].Addr().(*net.TCPAddr).Port
 			}
-			api.StartNodeDiscovery(host, httpListener.Addr().(*net.TCPAddr).Port, tlsPort)
+			api.StartNodeDiscovery(host, httpListener.Addr().(*net.TCPAddr).Port, tlsPort, httpListener.Addr().(*net.TCPAddr).IP.String())
 		}
 	}
+	// mac browse is receive-only. A missing mac, or no multicast, leaves mac
+	// features disabled and does not stop the server.
+	api.StartMacBridge()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	maintenanceCtx, cancelMaintenance := context.WithCancel(ctx)
@@ -332,10 +335,12 @@ func run() (resultErr error) {
 	}
 	var serveErr error
 	restarting := false
+	signaled := false
 	select {
 	case <-restartRequests:
 		restarting = true
 	case <-ctx.Done():
+		signaled = true
 	case serveErr = <-failures:
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -344,6 +349,13 @@ func run() (resultErr error) {
 		if err := server.Shutdown(shutdown); err != nil {
 			_ = server.Close()
 			serveErr = errors.Join(serveErr, err)
+		}
+	}
+	// Interrupt, terminate, ErrServerClosed, and an intentional restart are
+	// clean exits. A panic skips this marker; a kill or reboot never reaches it.
+	if restarting || signaled || errors.Is(serveErr, http.ErrServerClosed) {
+		if err := api.MarkCleanShutdown(); err != nil {
+			slog.Warn("record clean shutdown", "error", err)
 		}
 	}
 	if restarting {
