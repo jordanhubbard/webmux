@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -26,6 +27,8 @@ import (
 	"testing"
 	"time"
 
+	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
 )
 
@@ -64,8 +67,16 @@ func TestNodeIdentityNativeNetworkServer(t *testing.T) {
 		t.Fatal("explicit non-loopback fixture bind address and directory required")
 	}
 	secret := nodeNetworkSecret(t, dir)
-	b, bh := fixture(t, "local")
-	federationAccounts(t, b)
+	var b *Server
+	var bh http.Handler
+	var nativeAccess []coordinationclient.Access
+	if os.Getenv("WEBMUX_COORDINATION_PEER_NETWORK") == "1" {
+		deterministicCoordinationGit(t)
+		b, bh, _, _, nativeAccess = coordinationAPI(t)
+	} else {
+		b, bh = fixture(t, "local")
+		federationAccounts(t, b)
+	}
 	federationConfig(t, b, serverDirectory{Version: 1, Grants: []serverGrant{{ID: "qualification", Owner: "owner", Credential: secret}}})
 	policy, err := discovery.LoadNodePolicy(b.store)
 	if err != nil {
@@ -80,6 +91,13 @@ func TestNodeIdentityNativeNetworkServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	template := x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "WebMux isolated node qualification"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(10 * time.Minute), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, DNSNames: []string{"webmux-node-qualification.local"}, IPAddresses: []net.IP{address}}
+	if os.Getenv("WEBMUX_NODE_NETWORK_DISCOVERY") == "1" {
+		hostname, err := os.Hostname()
+		if err != nil {
+			t.Fatal(err)
+		}
+		template.DNSNames = append(template.DNSNames, strings.TrimSuffix(hostname, ".local")+".local")
+	}
 	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
@@ -96,11 +114,21 @@ func TestNodeIdentityNativeNetworkServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer moved.Close()
+	if os.Getenv("WEBMUX_NODE_NETWORK_DISCOVERY") == "1" && os.Getenv("WEBMUX_NODE_NETWORK_DISCOVERY_SILENT") != "1" {
+		if err := startNetworkDiscoveryAdvertiser(b, original.Addr().(*net.TCPAddr).Port); err != nil {
+			t.Fatal(err)
+		}
+	}
 	stopped := make(chan struct{})
 	var stop sync.Once
 	var mu sync.Mutex
 	proofs := map[net.Conn]bool{}
 	proofCount, bearerCount := 0, 0
+	messageAdmits, messageStatuses := 0, 0
+	overlapAdmits, overlapStatuses := 0, 0
+	reservationAdmits, reservationStatuses := 0, 0
+	lostReservationReply := false
+	lostMessageReply := false
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		connection, ok := r.Context().Value(nodeNetworkConnectionKey{}).(net.Conn)
 		if !ok {
@@ -146,6 +174,171 @@ func TestNodeIdentityNativeNetworkServer(t *testing.T) {
 			switch r.URL.Path {
 			case "/_qualification/move":
 				_ = original.Close()
+				if os.Getenv("WEBMUX_NODE_NETWORK_DISCOVERY") == "1" {
+					if err := b.nodes.Close(); err != nil {
+						t.Error(err)
+						w.WriteHeader(500)
+						return
+					}
+					if err := startNetworkDiscoveryAdvertiser(b, moved.Addr().(*net.TCPAddr).Port); err != nil {
+						t.Error(err)
+						w.WriteHeader(500)
+						return
+					}
+				}
+			case "/_qualification/share-coordination", "/_qualification/revoke-coordination":
+				if os.Getenv("WEBMUX_COORDINATION_PEER_NETWORK") != "1" {
+					w.WriteHeader(404)
+					return
+				}
+				directory, err := b.serverDirectory()
+				if err != nil {
+					w.WriteHeader(500)
+					return
+				}
+				directory.Grants[0].Coordination = r.URL.Path == "/_qualification/share-coordination"
+				if !directory.Grants[0].Coordination {
+					directory.Grants[0].CoordinationMessages = false
+					directory.Grants[0].CoordinationReservations = false
+				}
+				if err = b.store.WriteConfig("servers.yaml", directory); err != nil {
+					w.WriteHeader(500)
+					return
+				}
+			case "/_qualification/allow-messages":
+				if os.Getenv("WEBMUX_COORDINATION_MESSAGE_NETWORK") != "1" || !plane.ValidSenderScope(r.URL.Query().Get("source_node"), "owner") {
+					w.WriteHeader(400)
+					return
+				}
+				directory, err := b.serverDirectory()
+				if err != nil {
+					t.Error(err)
+					w.WriteHeader(500)
+					return
+				}
+				directory.Grants[0].Coordination = true
+				directory.Grants[0].CoordinationMessages = true
+				directory.Grants[0].SourceNode = r.URL.Query().Get("source_node")
+				directory.Grants[0].SourceOwner = "owner"
+				if err = b.store.WriteConfig("servers.yaml", directory); err != nil {
+					t.Error(err)
+					w.WriteHeader(500)
+					return
+				}
+			case "/_qualification/complete-message":
+				if os.Getenv("WEBMUX_COORDINATION_MESSAGE_NETWORK") != "1" {
+					w.WriteHeader(404)
+					return
+				}
+				id, target := r.URL.Query().Get("record"), r.URL.Query().Get("session")
+				found := false
+				for _, access := range nativeAccess {
+					if access.Subject.Session == target && access.Subject.Owner == "owner" {
+						viewResponse := request(b.CoordinationAgentHandler(), "GET", "/view", "", access.Capability)
+						var view plane.View
+						if json.Unmarshal(viewResponse.Body.Bytes(), &view) != nil {
+							t.Error("invalid recipient view")
+							w.WriteHeader(500)
+							return
+						}
+						count := 0
+						for _, message := range view.Inbox {
+							if message.ID == id {
+								count++
+								text, err := b.sessions.Scrollback("owner", target)
+								if err != nil || strings.Contains(text, message.Text) {
+									t.Error("remote message entered terminal")
+									w.WriteHeader(500)
+									return
+								}
+							}
+						}
+						if count != 1 {
+							t.Error("remote inbox admission not unique", count)
+							w.WriteHeader(500)
+							return
+						}
+						for _, action := range []string{"delivered", "acknowledge", "complete"} {
+							result := request(b.CoordinationAgentHandler(), "POST", "/act", directoryJSON(plane.Request{ID: "native-remote-" + id + "-" + action, Action: action, Record: id}), access.Capability)
+							if result.Code != 200 || !strings.Contains(result.Body.String(), "recorded") {
+								t.Error("explicit recipient receipt failed")
+								w.WriteHeader(500)
+								return
+							}
+						}
+						found = true
+						break
+					}
+				}
+				if !found {
+					w.WriteHeader(404)
+					return
+				}
+			case "/_qualification/claim-overlap":
+				if os.Getenv("WEBMUX_COORDINATION_CLAIM_NETWORK") != "1" {
+					w.WriteHeader(404)
+					return
+				}
+				found := false
+				for _, access := range nativeAccess {
+					if access.Subject.Owner == "owner" && access.Subject.Session == r.URL.Query().Get("session") {
+						result := request(b.CoordinationAgentHandler(), "POST", "/act", directoryJSON(plane.Request{ID: "native-overlap-directory", Action: "claim", Kind: "directory", Resource: "native-overlap"}), access.Capability)
+						if result.Code != 200 || !strings.Contains(result.Body.String(), "claimed") {
+							t.Error("native remote claim failed")
+							w.WriteHeader(500)
+							return
+						}
+						found = true
+						break
+					}
+				}
+				if !found {
+					w.WriteHeader(404)
+					return
+				}
+			case "/_qualification/allow-reservations":
+				if os.Getenv("WEBMUX_COORDINATION_RESERVATION_NETWORK") != "1" || !plane.ValidSenderScope(r.URL.Query().Get("source_node"), "owner") {
+					w.WriteHeader(400)
+					return
+				}
+				directory, err := b.serverDirectory()
+				if err != nil {
+					t.Error(err)
+					w.WriteHeader(500)
+					return
+				}
+				directory.Grants[0].Coordination = true
+				directory.Grants[0].CoordinationReservations = true
+				directory.Grants[0].SourceNode = r.URL.Query().Get("source_node")
+				directory.Grants[0].SourceOwner = "owner"
+				if err = b.store.WriteConfig("servers.yaml", directory); err != nil {
+					t.Error(err)
+					w.WriteHeader(500)
+					return
+				}
+			case "/_qualification/local-worker":
+				if os.Getenv("WEBMUX_COORDINATION_RESERVATION_NETWORK") != "1" {
+					w.WriteHeader(404)
+					return
+				}
+				phase := r.URL.Query().Get("phase")
+				if phase != "contend" && phase != "after" {
+					w.WriteHeader(400)
+					return
+				}
+				response := request(b.CoordinationAgentHandler(), "POST", "/act", directoryJSON(plane.Request{ID: "native-local-worker-" + phase, Action: "reserve", Resource: "node:" + policy.ID + ":heavy"}), nativeAccess[0].Capability)
+				var result plane.Result
+				if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &result) != nil {
+					t.Error("native local worker response failed")
+					w.WriteHeader(500)
+					return
+				}
+				if phase == "contend" && (result.Status != "busy" || result.Fence != 1) || phase == "after" && (result.Status != "reserved" || result.Fence != 2 || result.Lease == nil || !result.Lease.Current) {
+					t.Error("native local/remote authority did not contend", result.Status, result.Fence)
+					w.WriteHeader(500)
+					return
+				}
+				t.Logf("native local worker %s: %s fence %d", phase, result.Status, result.Fence)
 			case "/_qualification/stop":
 				defer stop.Do(func() { close(stopped) })
 			default:
@@ -158,6 +351,96 @@ func TestNodeIdentityNativeNetworkServer(t *testing.T) {
 				flusher.Flush()
 			}
 			return
+		}
+		if os.Getenv("WEBMUX_COORDINATION_MESSAGE_NETWORK") == "1" && r.URL.Path == coordinationMessagesPath {
+			data, err := io.ReadAll(io.LimitReader(r.Body, (16<<10)+1))
+			if err != nil {
+				t.Error(err)
+				w.WriteHeader(500)
+				return
+			}
+			var exchange coordinationMessageExchange
+			if json.Unmarshal(data, &exchange) != nil {
+				w.WriteHeader(400)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(data))
+			mu.Lock()
+			drop := false
+			if exchange.Envelope.Kind == "overlap" {
+				if exchange.Operation == "admit" {
+					overlapAdmits++
+				} else {
+					overlapStatuses++
+				}
+			} else if exchange.Operation == "admit" {
+				messageAdmits++
+				if !lostMessageReply {
+					lostMessageReply = true
+					drop = true
+				}
+			} else {
+				messageStatuses++
+			}
+			mu.Unlock()
+			if drop {
+				recorded := httptest.NewRecorder()
+				bh.ServeHTTP(recorded, r)
+				if recorded.Code != 200 {
+					t.Error("native message admission failed", recorded.Code)
+					w.WriteHeader(500)
+					return
+				}
+				connection, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				_ = connection.Close()
+				return
+			}
+		}
+		if os.Getenv("WEBMUX_COORDINATION_RESERVATION_NETWORK") == "1" && r.URL.Path == coordinationReservationsPath {
+			data, err := io.ReadAll(io.LimitReader(r.Body, (32<<10)+1))
+			if err != nil {
+				t.Error(err)
+				w.WriteHeader(500)
+				return
+			}
+			var exchange reservationExchange
+			if json.Unmarshal(data, &exchange) != nil {
+				w.WriteHeader(400)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(data))
+			mu.Lock()
+			drop := false
+			if exchange.Operation == "admit" {
+				reservationAdmits++
+				if !lostReservationReply {
+					lostReservationReply = true
+					drop = true
+				}
+			} else {
+				reservationStatuses++
+			}
+			mu.Unlock()
+			if drop {
+				captured := httptest.NewRecorder()
+				bh.ServeHTTP(captured, r)
+				if captured.Code != 200 {
+					t.Error("native reservation did not commit", captured.Code)
+					w.WriteHeader(500)
+					return
+				}
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				_ = conn.Close()
+				return
+			}
 		}
 		bh.ServeHTTP(w, r)
 	})
@@ -188,6 +471,24 @@ func TestNodeIdentityNativeNetworkServer(t *testing.T) {
 	if proofCount < 4 || bearerCount < 4 {
 		t.Fatal("incomplete wire workload", proofCount, bearerCount)
 	}
+	if os.Getenv("WEBMUX_COORDINATION_MESSAGE_NETWORK") == "1" {
+		if messageAdmits != 1 || messageStatuses < 1 || !lostMessageReply {
+			t.Fatal("lost message reply did not reconcile through status", messageAdmits, messageStatuses)
+		}
+		if os.Getenv("WEBMUX_COORDINATION_CLAIM_NETWORK") == "1" {
+			if overlapAdmits != 1 || overlapStatuses < 1 {
+				t.Fatal("native overlap notice workload incomplete", overlapAdmits, overlapStatuses)
+			}
+			t.Logf("native overlap: %d admit and %d status requests; original claim-cycle identity and explicit completion", overlapAdmits, overlapStatuses)
+		}
+		t.Logf("native remote messaging: one admit request, %d receipt status requests, deliberately dropped first committed reply, one recipient inbox record, explicit delivered/acknowledged/completed and no terminal input", messageStatuses)
+	}
+	if os.Getenv("WEBMUX_COORDINATION_RESERVATION_NETWORK") == "1" {
+		if reservationAdmits != 4 || reservationStatuses < 2 || !lostReservationReply {
+			t.Fatal("incomplete native reservation wire workload", reservationAdmits, reservationStatuses)
+		}
+		t.Logf("native shared reservation: %d admit and %d status requests, deliberately lost committed grant reply, remote fence 1, local busy, same-fence renewal, release, old receipt not current, local fence 2 and stale remote renewal refused", reservationAdmits, reservationStatuses)
+	}
 	t.Logf("native receiver observed %d proofs and %d requests with bearer credentials, all on proven TLS connections", proofCount, bearerCount)
 }
 
@@ -207,6 +508,10 @@ func TestNodeIdentityNativeNetworkClient(t *testing.T) {
 	var manifest nodeNetworkManifest
 	if err = json.Unmarshal(data, &manifest); err != nil {
 		t.Fatal(err)
+	}
+	if os.Getenv("WEBMUX_NODE_NETWORK_DISCOVERY") == "1" {
+		qualifyDiscoveredEnrollment(t, secret, manifest)
+		return
 	}
 	a, h := fixture(t, "local")
 	federationAccounts(t, a)

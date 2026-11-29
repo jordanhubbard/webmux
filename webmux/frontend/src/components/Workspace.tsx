@@ -1,3 +1,4 @@
+import { installGridWheel, panGridWheel } from '../utils/gridWheel';
 import { movePair } from '../utils/movePair';
 import { AddSessionCell } from './AddSessionCell';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -210,6 +211,10 @@ export function Workspace({
   const [dropTarget, setDropTarget] = useState<{ row: number; col: number } | null>(null);
   const [ghostPos, setGhostPos] = useState({ x: 0, y: 0 });
   const outerRef = useRef<HTMLDivElement>(null);
+  const onBrowserGridWheel = useCallback((event: WheelEvent) => {
+    const root = outerRef.current;
+    return root ? panGridWheel(root, event) : false;
+  }, []);
   const gridRef = useRef<HTMLDivElement>(null);
   const outerSize = useElementSize(outerRef);
   const touchLikeViewport = useTouchLikeViewport();
@@ -220,6 +225,11 @@ export function Workspace({
   const dragPointerRef = useRef({ x: 0, y: 0 });
   const dropTargetRef = useRef<{ row: number; col: number } | null>(null);
   const tileElementRefs = useRef(new Map<string, HTMLDivElement>());
+  useEffect(() => {
+    const root = outerRef.current;
+    if (root) return installGridWheel(root, () => focusedSessionId && !collapsedSessions.has(focusedSessionId) ? focusedSessionId : null);
+  }, [focusedSessionId, collapsedSessions, loading]);
+
   const collapsedSessionsRef = useRef<Set<string>>(new Set());
   useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
   useEffect(() => { draggingIdRef.current = draggingId; }, [draggingId]);
@@ -743,7 +753,7 @@ export function Workspace({
         </div>
       )}
       <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
-        <div style={styles.hint}>Hold Shift to scroll</div>
+        <div style={styles.hint}>Two fingers: selected window · Shift: pan grid</div>
         <div
           ref={gridRef}
           style={{
@@ -781,6 +791,7 @@ export function Workspace({
               >
                 <Tile
                   session={session}
+                  onGridWheel={onBrowserGridWheel}
                   rigObservations={rigObservations}
                   canManageHosts={canManageHosts}
                   managedClient={savedHosts.some(host => host.id === session.host_id && host.hostname === session.hostname && host.username === session.username && (host.port || 22) === (session.port || 22))

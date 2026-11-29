@@ -9,8 +9,8 @@ import (
 )
 
 // StartNodeDiscovery must be called after binding listeners and before serving
-// requests. It uses the actual bound port, never an advertised default.
-func (s *Server) StartNodeDiscovery(host string, httpPort, httpsPort int) {
+// requests. It uses the actual bound address and ports, never advertised defaults.
+func (s *Server) StartNodeDiscovery(host string, httpPort, httpsPort int, listenAddress string) {
 	port := httpPort
 	if httpsPort > 0 {
 		port = httpsPort
@@ -18,7 +18,7 @@ func (s *Server) StartNodeDiscovery(host string, httpPort, httpsPort int) {
 	p, err := discovery.LoadNodePolicy(s.store)
 	s.nodePolicy = p
 	if err == nil {
-		s.nodes, err = discovery.StartNodes(context.Background(), discovery.NodeOptions{ID: p.ID, Browse: p.Browse, Advertise: p.Advertise, Interfaces: p.Interfaces, Host: host, HTTPPort: httpPort, Port: port, TLS: httpsPort > 0})
+		s.nodes, err = discovery.StartNodes(context.Background(), discovery.NodeOptions{ListenAddress: listenAddress, ID: p.ID, Browse: p.Browse, Advertise: p.Advertise, Interfaces: p.Interfaces, Host: host, HTTPPort: httpPort, Port: port, TLS: httpsPort > 0})
 	}
 	if err == nil && p.Browse && s.nodes != nil {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -37,9 +37,14 @@ func (s *Server) getDiscoveredNodes(w http.ResponseWriter, r *http.Request, owne
 		return
 	}
 	candidates := []discovery.Candidate{}
-	if s.nodes != nil {
+	started, discoveryError := s.nodes != nil, s.nodeDiscoveryError
+	if started && s.nodes.Err() != nil {
+		started = false
+		discoveryError = "Network discovery unavailable; manually configured peers remain available"
+	}
+	if started {
 		candidates = s.nodes.Snapshot(time.Now())
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"contract": "webmux-node-discovery/v1", "policy": s.nodePolicy, "started": s.nodes != nil, "error": s.nodeDiscoveryError, "candidates": candidates})
+	writeJSON(w, 200, map[string]any{"contract": "webmux-node-discovery/v1", "policy": s.nodePolicy, "started": started, "error": discoveryError, "candidates": candidates})
 }

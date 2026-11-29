@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { startOpenRigFixture } from './openrig-fixture.mts';
 import { prepareBrowserTestHome } from '../../webmux/scripts/browser-test-home.mts';
+import { selectBrowserCompanion } from '../../webmux/scripts/browser-companion-preflight.mts';
 import { prebuiltBrowserFixture } from '../../webmux/scripts/prebuilt-browser-fixture.mts';
 
 const prebuilt = prebuiltBrowserFixture(process.env, process.platform);
@@ -52,10 +52,11 @@ fs.writeFileSync(path.join(testHome, 'config', 'macos-setup.yaml'), 'skipped: tr
 process.env.WEBMUX_E2E_FEDERATION_TOKEN = randomBytes(32).toString('hex');
 fs.writeFileSync(path.join(testHome, 'federation-token'), process.env.WEBMUX_E2E_FEDERATION_TOKEN, { mode: 0o600 });
 process.env.WEBMUX_HOME = testHome;
-// Use Playwright's supported executable lookup rather than its private registry.
-const testRequire = createRequire(path.resolve(import.meta.dirname, '../../webmux/package.json'));
-const { chromium } = testRequire('playwright-core') as { chromium: { executablePath(): string } };
-process.env.WEBMUX_BROWSER_EXECUTABLE ||= process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || chromium.executablePath();
+// The companion and Playwright driver have independent launch lifecycles. On
+// macOS use the installed companion browser, as production does, when available.
+// A working managed headless-shell driver does not qualify managed full Chrome
+// for the companion's native CDP and saved-profile operations (#282, #764).
+process.env.WEBMUX_BROWSER_EXECUTABLE = selectBrowserCompanion().executablePath;
 if (process.env.WEBMUX_REAL_SSH === '1' || process.env.WEBMUX_REAL_MOSH === '1') {
   if (process.platform !== 'linux' && !(process.env.WEBMUX_REAL_MOSH === '1' && process.platform === 'darwin')) throw new Error('The real SSH/Mosh fixture requires Linux, or macOS for Mosh');
   const directory = path.join(testHome, 'ssh-bin');

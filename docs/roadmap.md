@@ -2,6 +2,23 @@
 
 Reviewed 2026-11-19 against the implementation, qualification receipts and GitHub
 issue states. GitHub issues track implementation and remaining acceptance work.
+The #318 and #630 tracker dispositions below were reconciled on 2026-11-23;
+historical qualification dates and limits remain attached to their own evidence.
+
+## Trackpad scrolling
+
+- [ ] **Scroll the selected window with two fingers** under
+  [#661](https://github.com/jordanhubbard/webmux/issues/661). On a gesture-capable
+  trackpad, two-finger scrolling with no modifiers applies to the selected
+  window. Holding **Shift** while two-finger scrolling pans the entire 2D grid.
+  A gesture must scroll its intended target without also scrolling the other.
+
+The [terminal and desktop implementation checkpoint](validation/trackpad-scroll-2026-11-22/README.md)
+passes automated browser wheel, mouse, tmux and keyboard-broadcast isolation
+controls, plus selected VNC/RDP protocol-input isolation and Shift grid panning. Physical trackpad and remaining platform/surface acceptance are still
+open; this does not complete #661. The [browser pane follow-up](validation/browser-wheel-2026-11-23/README.md)
+also qualifies Shift ownership across the browser portal and ordinary vertical
+and horizontal scrolling through native Chromium.
 
 ## Automatic session coordination and network discovery
 
@@ -12,17 +29,30 @@ per-session opt-in, including agents independently started on different WebMux
 nodes. WebMux should discover other WebMux nodes on the local network through
 mDNS/DNS-SD rather than requiring their addresses to be entered individually.
 
-Agent Deck and Rig were selected without verified evidence that they satisfy
-this goal. Their selection is open for reconsideration: retain, replace or
-remove either integration according to demonstrated requirements and native
-acceptance results. Neither tool, nor their proposed bridge under
-[#246](https://github.com/jordanhubbard/webmux/issues/246), is a prerequisite by
-definition. Existing provider documentation records current behavior, not a
-commitment to use those providers for this work.
+The [provider comparison](coordination-architecture.md) records Agent Deck/Rig
+interfaces and deployment costs. The #664 authority amendment converges the
+interactive surface with MAC's existing worker pool: projects retain roadmap and
+Literate AI delivery authority; MAC-connected projects use MAC for execution;
+WebMux provides human/agent access to that same authority. Standalone WebMux
+remains explicit. The [convergence contract](mac-project-coordination.md) records
+required bindings, limits and ordered acceptance. This integration is unfinished.
+Issue #630 is closed in the tracker; its historical component evidence does not
+complete the unchecked workflow requirements below. #664 tracks the clarified
+project-authority outcome and reconciliation of those remaining requirements.
 
 Ordered implementation and acceptance:
 
-- [ ] **Evaluate the coordination architecture** under
+- [ ] **Converge project coordination with MAC** under
+  [#664](https://github.com/jordanhubbard/webmux/issues/664). Bind source roadmap
+  items and revisions to canonical MAC projects, tasks, attempts, leases and
+  WebMux sessions. Show local and remote activity, duplicate/conflicting scopes
+  and priority/dependency reasons through the same authority. Deliver read-only
+  visibility, interactive participant admission, authority-side scope/priority
+  gates and project-native review/publication integration in that order. Qualify
+  real agents and a human view across three hosts, including stale/offline
+  participants and lost-lease publication refusal. Preserve conversations and
+  lifecycle owners; do not create another independently editable backlog.
+- [x] **Compare provider coordination interfaces** under
   [#630](https://github.com/jordanhubbard/webmux/issues/630). Explain what Agent
   Deck and Rig actually contribute, inspect and test their relevant interfaces,
   and compare them with a built-in approach. Record capabilities, gaps,
@@ -39,7 +69,8 @@ Ordered implementation and acceptance:
   in advertisements. This is separate from known `.local` hostname resolution
   completed under #208.
 - [ ] **Coordinate sessions automatically** under
-  [#630](https://github.com/jordanhubbard/webmux/issues/630). Provision agent
+  [#664](https://github.com/jordanhubbard/webmux/issues/664), retaining the
+  historical requirements from closed [#630](https://github.com/jordanhubbard/webmux/issues/630). Provision agent
   awareness and an agent-facing coordination interface for ordinary and managed
   sessions across authorized nodes, without special launch forms or manual
   session setup. Support project/peer discovery, task/branch/file ownership,
@@ -49,7 +80,7 @@ Ordered implementation and acceptance:
   coordination active without an open browser, retain state through reconnects
   and restart, and distinguish message admission, delivery, acknowledgment and
   completion. Do not inject unsolicited text into arbitrary terminal prompts.
-- [ ] **Qualify the complete workflow** under #630/#631 with independently
+- [ ] **Qualify the complete workflow** under #664/#631 with independently
   started real agents on two real WebMux hosts: discover nodes, authenticate
   enrollment, discover project peers without per-session opt-in, detect an
   overlapping claim, acknowledge a handoff and honor a shared worker reservation.
@@ -58,27 +89,158 @@ Ordered implementation and acceptance:
   multicast/peers and duplicate or uncertain delivery. Publish supported
   boundaries and evidence before marking either requirement complete.
 
-The [architecture decision](coordination-architecture.md) selects a built-in
-coordination plane with optional existing provider lifecycle adapters; real
-agent-facing channel evaluation remains open. The
+The [architecture decision](coordination-architecture.md) includes source-bound
+native provider-interface comparison and lifecycle-preservation rules. Architecture
+comparison is complete within its original scope; MAC convergence,
+managed/existing-agent onboarding and full workflow acceptance remain open. The
 [node discovery implementation checkpoint](network-discovery.md) adds a server-owned DNS-SD candidate browser and server-management visibility. It keeps
 announcements untrusted and retains manual enrollment. Authenticated HTTPS node/
 account identity and address migration now have a native macOS/Linux component
 result; complete discovered two-host acceptance and automatic coordination remain
-open; this checkpoint does not complete any of the requirements above. The
+open; this checkpoint does not complete any of the requirements above. A
+[native Linux x86_64/ARM64 application follow-up](validation/discovery-linux-x64-arm64-2026-11-27/README.md)
+now passes protected browser enrollment, port migration, controller restart,
+departure/rejoin, disabled-discovery fallback and changed-node refusal within its
+recorded IPv4 fixture scope. The
+[explicit IPv6 endpoint follow-up](validation/discovery-ipv6-linux-2026-11-28/README.md)
+fixes advertisements for concrete Linux listener bindings and passes the same
+protected application lifecycle and changed-identity refusal for native IPv6
+endpoints on a dual-stack LAN, with default IPv4 regression coverage. IPv6-only
+networks, scoped link-local behavior, other native platforms and the complete
+workflow remain open. A
+[manual-peer fallback follow-up](validation/manual-discovery-fallback-2026-11-28/README.md)
+passes explicit HTTPS configuration and retained identity through both controller
+and receiver restarts with native IPv4/IPv6 discovery initialization failures,
+including independent zero-UDP-socket checks. This is an absent-interface failure
+on a working LAN; isolated-network and complete workflow acceptance remain open. The
+[duplicate-host follow-up](validation/duplicate-host-discovery-2026-11-28/README.md)
+qualifies distinct untrusted receiver instances sharing one hostname, explicit
+primary-only enrollment and independent stale-duplicate expiry on native Linux
+IPv4/IPv6. It retains the remaining platform, forged-announcement and complete
+workflow requirements. The
 [built-in coordination checkpoint](session-coordination.md) adds a durable
 node-local ledger and scoped ordinary-session CLI. Real-agent onboarding,
 managed/SSH interfaces and cross-node coordination still require implementation
-and acceptance.
+and acceptance. The native MCP extension now attaches startup guidance through
+qualified ordinary Codex/Claude aliases; [single-host native startup evidence](validation/agent-coordination-2026-11-21/README.md)
+does not complete the cross-host or managed-agent workflow. The
+[authorized peer-context extension](session-coordination.md#authorized-peer-discovery)
+now has native macOS/Linux background project-discovery and revocation evidence.
+The [durable inbox and claim extensions](session-coordination.md#durable-messages-across-nodes)
+add separate message permissions, explicit receipts, cross-node advisory conflicts
+and stable overlap events, with ordinary PTY protocol qualification. The [shared reservation extension](session-coordination.md#shared-heavy-worker-reservations)
+adds single-node authority and explicit remote permissions. A
+[two-host native Claude workflow](validation/coordination-native-pair-2026-11-22/README.md)
+now proves discovery, overlap/busy behavior, acknowledged handoff and an actual
+guarded fixture job on configured macOS/Linux nodes with explicit scoped-tool
+permissions. Its failed policy/capture attempts remain separate. Managed/SSH,
+existing-agent onboarding, native discovery/enrollment, restart/reconnect and the
+complete workflow gates remain open.
+
+The [SSH project-context extension](validation/coordination-ssh-project-2026-11-22/README.md)
+now verifies ordinary SSH/mosh repository context through the authenticated
+execution-host RPC, with destination/run revalidation and expiring observations.
+Native macOS-to-Linux production RPC qualification passes. Remote agent access
+and managed-provider onboarding remain open; verified project context does not
+establish those capabilities.
+
+MAC convergence retains its own ordered prerequisites:
+[#673](https://github.com/jordanhubbard/webmux/issues/673) authority/identity
+boundary → [#674](https://github.com/jordanhubbard/webmux/issues/674) shared
+human/agent observation → [#675](https://github.com/jordanhubbard/webmux/issues/675)
+interactive participation → [#676](https://github.com/jordanhubbard/webmux/issues/676)
+scope/roadmap admission → [#677](https://github.com/jordanhubbard/webmux/issues/677)
+review/publication → [#678](https://github.com/jordanhubbard/webmux/issues/678)
+three-host acceptance. These issues remain open; this sequence does not dispatch
+parallel fleet work.
+
+The [canonical MAC registration reader](validation/mac-registration-2026-11-27/README.md)
+adds the supported project-record boundary for #673, with controlled refusal
+checks and actual loopback reads on Darwin ARM64, including read/generic-write
+refusal and revocation controls with a temporary read-only client. It does not
+enroll WebMux, verify the repository relation or complete a least-privilege audit,
+shared human/agent observation or the later authority stages.
+
+The [private SSH channel checkpoint](validation/coordination-ssh-channel-2026-11-22/README.md)
+adds automatic scoped startup through an authenticated private socket forward.
+Native ordinary SSH shell/CLI startup, first-use trust, same-provider reconnect,
+refused forwarding and owned-master shutdown pass between macOS and Linux.
+The [native SSH agent checkpoint](validation/coordination-ssh-agent-2026-11-22/README.md)
+adds independently audited real Claude view/work calls through the ordinary SSH
+alias under an explicit two-tool native approval profile. A
+[persistent native SSH reconnect](validation/coordination-ssh-native-reconnect-2026-11-22/README.md)
+now preserves the actual Claude/MCP processes and conversation across planned
+reconnect, stops the old master and verifies new scoped calls. The
+[corrected-stack reconnect result](validation/coordination-ssh-reconnect-integration-2026-11-22/README.md)
+adds completed-turn process evidence and stale project-cache regression controls. A
+[production controller restart](validation/coordination-controller-restart-2026-11-22/README.md)
+also retains the same native processes, task, claim ID/expiry and history epoch;
+the native agent releases its retained claim after startup restore. The
+[corrected-stack restart result](validation/coordination-controller-restart-integration-2026-11-22/README.md)
+extends that evidence through completion of the post-restart turn. Broader coding-agent
+adoption, managed/password/Mosh/Windows paths and the complete
+restart/durable-work lifecycle remain open under #664 (historical #630); this does not complete a
+roadmap checkbox.
 
 ## Current reliability work
 
-**First priority: [#318](https://github.com/jordanhubbard/webmux/issues/318).**
-Session-state recovery has an implementation checkpoint in
-[#322](https://github.com/jordanhubbard/webmux/pull/322). The owner requested that
-this checkpoint enter `main` for fix-forward work in a Claude session. This is
-an integration handoff, not completed acceptance: #318 remains open and first
-priority ahead of the other reliability and integration follow-ups.
+The [Make workflow acceptance reconciliation](validation/make-target-acceptance-2026-11-28/README.md)
+completes the scoped #762 configuration/delegation audit with current controls and
+retained native evidence. Platform, installed-service and broader roadmap
+requirements remain open at their recorded boundaries.
+
+The [2026-11-26 Make target and roadmap audit](validation/make-target-audit-2026-11-26.md)
+tracks #762's source build/install/lifecycle qualification and #763's browser
+storage correction. At source `2cc3a26d`, private native macOS service and
+combined installer checks pass, as do saved-cookie restart and the complete
+unmodified GUI `make test`: 500 frontend, 297 helpers and 1,418 E2E passes, with
+22 existing opt-in/platform skips. #769 fixes screenshot-resize input mapping;
+#770 diagnoses and corrects the private GUI qualifier's launchd resource role,
+with original tests and deadlines unchanged. Source prevention entered main through
+PR #766 and the published v1.4.6 release. At `169dc3da`, native Linux ARM64 strict Snap storage/shutdown
+qualification also passes the browser race package and ten original UI tests;
+#771 adds verified process exit waits before removing temporary files. #764's
+macOS cookie investigation and #765's frontend timing qualification are complete.
+Other native-platform acceptance and the recovery/coordination requirements
+below remain open. These checks do not complete the roadmap or release.
+Release-control follow-ups #767/#768 add retained preparation failure state and
+exact-main CI admission before tagging. Their isolated controls are now backed by
+[published v1.4.6](https://github.com/jordanhubbard/webmux/releases/tag/v1.4.6):
+release main `7f51cea9` passed exact-source CI, packaging and native Windows ARM64
+before publication; all 28 asset files and 14 payload checksums were verified.
+Homebrew #777 and its final main `15d035a0` also passed their applicable gates.
+This release does not complete the open roadmap requirements.
+
+The [native creation toolchain qualification](validation/native-create-toolchain-2026-11-27/README.md)
+under #780 reproduces the unsupported Node-major refusal on Linux x64/ARM64 and
+passes the unchanged owner/dependency fixture with qualified Node 24. Both native
+package race/vet checks pass. Direct Go commands need Make's qualified runtime
+and writable cache selection; this does not complete authenticated recovery
+or native-creation acceptance under #438/#523.
+
+The [Linux native owner configuration investigation](validation/linux-native-owner-config-2026-11-27/README.md)
+adds an authenticated native Codex 0.169.0 headless exact-conversation baseline.
+It also reproduces #787: the qualified native manager changes a disposable owner
+configuration before its custom launch wrapper, including with an empty profile
+and disabled hooks. Its default preservation control fails. A supported owner
+configuration boundary remains required before authenticated manager-owned
+creation/helper-loss/recovery acceptance under #523/#438; neither the headless
+baseline nor successful defect reproduction completes that requirement.
+
+**Retained recovery priority: the original [#318](https://github.com/jordanhubbard/webmux/issues/318)
+requirements and the remaining acceptance below.** The tracker records #318 as
+closed on 2026-11-20. Its earlier [#322](https://github.com/jordanhubbard/webmux/pull/322)
+integration was an owner-approved fix-forward handoff; neither that merge nor
+tracker closure supplies the missing native acceptance evidence. Do not treat
+the closed issue as dispatchable work or reopen it from this document alone.
+Continue its explicit remaining requirements through the active scoped
+follow-ups, including [#438](https://github.com/jordanhubbard/webmux/issues/438),
+[#523](https://github.com/jordanhubbard/webmux/issues/523),
+[#538](https://github.com/jordanhubbard/webmux/issues/538) and
+[#603](https://github.com/jordanhubbard/webmux/issues/603), retaining their
+individual lifecycle/platform/policy limits. Recovery acceptance was recorded
+as the first reliability priority; the closed tracker state does not establish
+that the remaining requirements have passed or remove them from this roadmap.
 
 ### Integrated implementation and remaining qualification
 
@@ -236,7 +398,7 @@ Consult #322 for the checks on its final handoff commit. Full receipts, hashes,
 supported versions and historical limits are in [session recovery](session-recovery.md).
 The next session's working context is in [MEMORY.md](../MEMORY.md).
 
-Remaining #318 work, in order:
+Retained recovery acceptance from #318, in order (tracker issue closed):
 
 1. Finish additional native active-session, policy/profile and platform
    coverage. Remote managed-host failure fallback is qualified
@@ -327,8 +489,9 @@ Remaining #318 work, in order:
    minimum 1.16.39 contains the upstream fix; old-record migration, native reboot,
    local/SSH/remote lifecycle and production attach-worker early-input controls
    passed ([scope and evidence](validation/agent-deck-2026-11-17/README.md)).
-4. Audit #318 against its complete acceptance criteria before closing it. The
-   owner-approved merge of #322 does not close this requirement or cut a release.
+4. Audit the original #318 requirements against their complete acceptance
+   criteria. The tracker is closed; its closure and the owner-approved #322
+   merge do not supply missing acceptance evidence or cut a release.
    The [seven-criterion audit](validation/recovery-acceptance-audit-2026-11-19/README.md)
    maps the implementation and retained native evidence to every requirement;
    it records outstanding coverage and integration, not completed acceptance.
@@ -520,6 +683,11 @@ updates. The dependency-audit gate remains enabled and passed for this release.
   controls now support bounded DOM interaction with native stale-reference,
   identity and once-only dispatch controls under [#419](https://github.com/jordanhubbard/webmux/issues/419).
   Broader DOM/iframe, mobile and assistive-technology acceptance remain open.
+  Linux E2E startup now preflights the separately selected companion with its
+  sandbox enabled before fixture allocation ([#784](https://github.com/jordanhubbard/webmux/issues/784));
+  [native A/B controls](validation/browser-preflight-2026-11-27/README.md) distinguish
+  host sandbox refusal from driver readiness. Full application assertions and
+  the broader native/mobile qualification scope remain unchanged.
   Automatic launch for new Mosh shells is implemented under
   [#468](https://github.com/jordanhubbard/webmux/issues/468), using the existing
   authenticated host control channel with sealed, expiring requests and durable
@@ -536,7 +704,13 @@ updates. The dependency-audit gate remains enabled and passed for this release.
   Owner-scoped browser lease status and Stop controls are implemented under
   [#485](https://github.com/jordanhubbard/webmux/issues/485), with one-use helper
   pairing, durable stop requests and separate confirmed/uncertain cleanup states.
-  Exact-source native simulation and normal merge gates remain required.
+  [#120 is closed](https://github.com/jordanhubbard/webmux/issues/120#issuecomment-7020339498):
+  main `84a331a8aa0848a247543b6c3abb7b8b23c1a871` completed the simulated-device,
+  actual CLI/SSH stream-isolation and browser status/control acceptance with
+  successful post-merge CI, packaging and Windows ARM64 qualification. This is
+  evidence for that source and scope; later candidates retain their own
+  regression and release gates, and other peripherals/backends/OS pairs require
+  separate qualification.
 
 ## External distribution and qualification
 

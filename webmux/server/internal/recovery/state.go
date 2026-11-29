@@ -3,6 +3,7 @@ package recovery
 // Activity describes one observed command, not a reconstructed process image.
 // NativeEvidence distinguishes the original selector from observed native state.
 type Activity struct {
+	Coordination    string               `json:"coordination,omitempty" yaml:"coordination,omitempty"`
 	Configuration   *NativeConfiguration `json:"configuration,omitempty" yaml:"configuration,omitempty"`
 	Platform        string               `json:"platform,omitempty" yaml:"platform,omitempty"`
 	Replayable      bool                 `json:"replayable" yaml:"replayable"`
@@ -32,15 +33,16 @@ func (a *Activity) CanAutoResumeNative() bool {
 }
 
 type State struct {
-	ManagerMessage string    `json:"manager_message,omitempty" yaml:"manager_message,omitempty"`
-	Intent         *Intent   `json:"intent,omitempty" yaml:"intent,omitempty"`
-	AutoResume     bool      `json:"auto_resume" yaml:"auto_resume"`
-	Version        int       `json:"version" yaml:"version"`
-	Revision       uint64    `json:"revision" yaml:"revision"`
-	Activity       *Activity `json:"activity,omitempty" yaml:"activity,omitempty"`
-	Transcripts    []string  `json:"transcripts,omitempty" yaml:"transcripts,omitempty"`
-	Pending        bool      `json:"pending" yaml:"pending"`
-	Disposition    string    `json:"disposition,omitempty" yaml:"disposition,omitempty"`
+	ManagerMessage  string    `json:"manager_message,omitempty" yaml:"manager_message,omitempty"`
+	Intent          *Intent   `json:"intent,omitempty" yaml:"intent,omitempty"`
+	AutoResume      bool      `json:"auto_resume" yaml:"auto_resume"`
+	Version         int       `json:"version" yaml:"version"`
+	Revision        uint64    `json:"revision" yaml:"revision"`
+	Activity        *Activity `json:"activity,omitempty" yaml:"activity,omitempty"`
+	Transcripts     []string  `json:"transcripts,omitempty" yaml:"transcripts,omitempty"`
+	Pending         bool      `json:"pending" yaml:"pending"`
+	Disposition     string    `json:"disposition,omitempty" yaml:"disposition,omitempty"`
+	ProviderSession string    `json:"provider_session,omitempty" yaml:"provider_session,omitempty"`
 }
 
 type Intent struct {

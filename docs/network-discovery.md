@@ -38,6 +38,15 @@ nodes, accounts or TLS keys fail closed. Requests also name the original node an
 account at admission, so reassignment between proof and use cannot expose a
 foreign account. The proof grants no additional configuration/coordinator access.
 
+When ordinary DNS cannot resolve a configured discovered hostname, initial
+identity verification may use fresh address hints from active, healthy browsing.
+The hint must match the configured HTTPS hostname and port. WebMux preserves
+that hostname for certificate verification and requires the existing TLS-bound
+grant proof and a matching proven node ID before retaining the address. It tries
+the existing endpoint first, then at most four distinct address/node hints within
+an eight-second operation bound. An announcement never supplies a trusted pin or
+changes the configured hostname.
+
 With network browsing enabled, the server reconciles enrolled HTTPS peers in the
 background. It prefers a reachable existing endpoint. When that endpoint is lost,
 it can try matching candidates and persist a new origin/address only after proof
@@ -89,6 +98,38 @@ Manual peers remain the fallback on isolated networks. Discovery does not bypass
 HTTPS certificate verification, and choosing an HTTP candidate does not check the
 connection form's explicit HTTP permission on the operator's behalf.
 
+On macOS, the server registers node and legacy listener services directly with
+the system Bonjour API. Bonjour owns the current hostname and its address
+records. Registration passes a null host, so this process does not claim the
+hostname or create an alias for it. Explicit interface policy becomes native
+interface indexes. Stable instance names are not automatically renamed on
+collision. Startup waits up to three seconds for registration acknowledgments
+after submitting the requests; rejection or a later daemon/socket failure
+reports discovery unavailable. Cancellation releases only this server's
+registrations. The standalone build remains `CGO_ENABLED=0` using pinned
+PureGo bindings; no `dns-sd` helper process is launched. Browsing continues
+through Pion.
+
+On Linux and Windows, WebMux publishes DNS-SD PTR, SRV, and TXT records only.
+It does not register the host name and does not answer or announce A or AAAA
+records. Avahi, or the platform mDNS responder, remains the hostname authority.
+SRV targets still name that host. Browsers use an address record when the
+system responder supplies one, and otherwise the source address of the service
+response. Publishing an address record for the hostname is what made Avahi
+treat the name as contested and rename the host, for example from
+`sparky.local` to `sparky-2.local`.
+
+## Host-only listener selection
+
+A bare `.local` host observes listener advertisements for up to three seconds.
+If multiple instances advertise different ports for the preferred protocol,
+lookup refuses the ambiguity and requests an explicit URL with a port. Equal-port
+duplicates remain usable; updates replace the same instance. HTTP still requires
+explicit permission. A bounded inventory overflow also refuses selection.
+Explicit URL/port inputs bypass this lookup. These untrusted observations never
+authorize a node. The [native ambiguity controls](validation/discovery-ambiguity-2026-11-22/README.md)
+verify both HTTPS and HTTP refusal separately from exact per-instance discovery.
+
 ## Expiry and bounds
 
 The current Pion dependency reports additions/changes, deduplicates identical
@@ -102,6 +143,68 @@ preserves scoped IPv6 link-local addresses. It does not assert complete network
 inventory or protection against advertisement flooding/spoofing.
 
 ## Validation and remaining acceptance
+
+The [native Bonjour adapter qualification](validation/discovery-bonjour-2026-11-22/README.md)
+adds production-component discovery in both directions and simultaneously between
+macOS ARM64 and Linux ARM64. The browsers also find each fresh peer's exact legacy
+HTTP/HTTPS instance records. Actual local registration conflict and cancellation
+controls pass. This does not complete authenticated discovery/enrollment or the
+remaining platform and lifecycle gates below. The integrated
+[listener-ambiguity controls](validation/discovery-ambiguity-2026-11-22/integration-2026-11-23.json)
+now verify typed refusal for competing host-only listeners under both protocol
+policies; #660 is closed. Original failed receipts retain their outcomes. Exact
+node candidates keep their own instance, ID and port.
+
+The [discovery-driven enrollment qualification](validation/discovered-enrollment-2026-11-23/README.md)
+connects actual native mDNS/API observations to authenticated enrollment and the
+production background migration timer on macOS ARM64/Linux ARM64. A race-enabled
+controller retains the enrolled peer/account/key identity after listener movement
+and controller reconstruction; the independent receiver witnesses same-connection
+proof before every bearer use. A fresh silent-advertiser control fails at the
+discovery gate. These are isolated API components with explicit fixture trust,
+not installed-service, OS trust-store, browser or real-agent
+acceptance. Full #631 remains open.
+The [reverse-role follow-up](validation/discovered-enrollment-2026-11-23/README.md#reverse-roles-and-polling-budget-control)
+also qualifies the Linux ARM64 controller/macOS ARM64 receiver direction, with
+an independent proof/bearer witness and an explicit silent-advertiser refusal.
+Other platform and complete application/workflow acceptance remain open.
+
+The [actual application follow-up](validation/discovered-application-2026-11-23/README.md)
+qualifies standalone Linux ARM64-controller/macOS ARM64-receiver startup,
+browser-driven discovered HTTPS enrollment, background port migration with the
+browser closed, and identity retention through a real controller restart. The
+paired changed-node proof is refused without enrollment. It uses isolated
+protected homes and process-local Linux fixture certificate trust. Installed
+services, OS trust, other native platforms, and real-agent/MAC acceptance remain
+separate requirements; #631/#664 remain open.
+
+The [native Linux x86_64/ARM64 application follow-up](validation/discovery-linux-x64-arm64-2026-11-27/README.md)
+passes the same protected browser enrollment, background port migration,
+controller restart, departure/rejoin and disabled-discovery fallback on two real
+Linux hosts. A separate changed-node proof refuses verification without a pin.
+The receipt records actual platforms, role-specific image hashes and unchanged
+sources. It extends native coverage within those IPv4 fixture boundaries;
+remaining platform/network variants and the complete agent workflow stay open.
+
+The [explicit IPv6 endpoint qualification](validation/discovery-ipv6-linux-2026-11-28/README.md)
+adds concrete Linux listener-address propagation and the same protected lifecycle
+and changed-node refusal on native IPv6 endpoints, with default IPv4 regression
+coverage. This is a dual-stack LAN result, not IPv6-only multicast qualification.
+The [manual-peer fallback qualification](validation/manual-discovery-fallback-2026-11-28/README.md)
+passes explicit browser-driven HTTPS configuration and identity retention through
+controller and receiver restarts while requested discovery cannot initialize.
+Native IPv4 and IPv6 cases independently verify the absent controller interface,
+reported error, empty candidate set and zero owned UDP sockets. This is a real
+initialization failure on a working LAN, not multicast filtering or isolated-network
+acceptance. Both follow-ups retain the full #631/#664 scope and platform limits.
+
+The [duplicate-host native qualification](validation/duplicate-host-discovery-2026-11-28/README.md)
+adds two actual receiver instances with one shared hostname and distinct node IDs,
+observed by an independent Linux ARM64 controller. IPv4/IPv6 cases preserve
+untrusted candidate separation, empty credential prefill, explicit primary
+identity enrollment and independent duplicate expiry while the primary remains
+available. Conflicting same-name hosts, forged DNS packets and complete workflow
+acceptance remain separate.
 
 Deterministic tests cover malformed/foreign/self announcements, duplicate TXT
 keys, unrelated service/domain, credential metadata refusal, invalid endpoints,
@@ -119,6 +222,16 @@ private output is retained in `_build/discovery631/native-debug.log`. No test
 assertion, deadline or multicast requirement was relaxed. This is failed local
 network evidence, not a native success or an established cause. The same-host
 fixture would not establish two-host acceptance even if it passed.
+
+The [2026-11-22 transport diagnosis](validation/discovery-transport-2026-11-22/README.md)
+reproduces both failures and adds a bounded, opt-in control using the production
+socket setup. This Mac receives IPv4 loopback traffic but times out receiving
+its own multicast questions on both physical interfaces and both address
+families, despite successful joins/sends. The same Linux binary's physical
+interface controls pass on IPv4 and IPv6; IPv6 loopback has a separate send
+failure. The complete commands' failed outcomes remain retained. This narrows
+investigation below candidate parsing without establishing a cause or changing
+network policy. No product binding patch was justified.
 
 A cross-compiled source-bound Linux ARM64 test binary passed on the existing
 Sparky worker, including the original listener advertisement and the new node
@@ -155,4 +268,5 @@ supported Windows/Linux/macOS boundaries, policy/interface changes, isolated
 multicast, departure and address changes, duplicate/spoofed announcements and
 background reconciliation with actual discovery events. Automatic session
 participation and agent-aware delivery are separate unfinished requirements
-under #630.
+under [#664](https://github.com/jordanhubbard/webmux/issues/664), which retains the
+historical requirements from closed #630.

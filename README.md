@@ -68,6 +68,13 @@ In **Connect to Host**, choose **Localhost · tmux** under **Quick Connect** to 
 
 Local terminals use the same terminal emulator and workspace as remote SSH sessions. They run as the OS user running WebMux (not the browser's login name). Each terminal has its own `webmux-<session-id>` tmux session; reconnecting or restarting WebMux reattaches to that shell. A machine reboot ends the running shell, and recovery creates a new one.
 
+Two-finger or wheel scrolling without modifiers goes to the selected window,
+including while the pointer is over another tile or an empty add-session cell.
+Hold **Shift** to pan the grid horizontally and vertically instead. In the
+desktop grid, click a VNC or RDP tile to select it; the selected tile has a bright
+outline. Terminal wheel input stays local even when **Type to All** is enabled.
+The same terminal routing is available in connected-server views.
+
 The wheel scrolls a local or Rig-managed terminal's tmux pane history. WebMux enables tmux mouse mode for those sessions when it attaches, without changing other tmux sessions. For tmux reached through SSH or another independently managed connection, enable tmux mouse mode there (`tmux set -g mouse on`) to use wheel scrolling; `Ctrl+B` then `[` enters copy mode from the keyboard.
 
 The **Pack** button stays above the local terminal grid and compacts visible
@@ -121,6 +128,11 @@ Ctrl+C copies a selection or sends an interrupt when no text is selected.
 Mac Ctrl+V also supports CLI-style image paste through the browser clipboard API.
 Native browser paste events work without granting background clipboard access;
 toolbar clipboard access requires HTTPS or localhost and browser permission.
+
+For commands displayed by Codex, use its **`/copy`** menu to copy the response
+or code block, or **`/raw on`** for copy-friendly terminal selection. A coding
+app can insert hard line breaks while formatting its output; these are different
+from terminal soft wrapping. See the [copy/wrapping investigation](docs/investigations/copy-wrapped-coding-tool-output-2026-11-28.md).
 
 Terminal applications can copy and read UTF-8 text through OSC 52, using the
 pasteboard of the browser displaying that session. Copies happen immediately,
@@ -178,8 +190,17 @@ prerequisites, upgrades, and current signing information.
 
 ### Prerequisites (source builds)
 
-- Go >= 1.26 for native source builds
-- Node.js >= 24 for frontend and tooling builds
+- Make, a POSIX shell, tar, curl or wget, and sha256sum or shasum for Unix source builds
+- Go >= 1.27.4 and Node.js 24.x; `make` downloads checksum-verified toolchains
+  into the checkout's ignored `.build/toolchains/` when these are missing or
+  incompatible (Linux/macOS, x64/ARM64). Native coordination helpers require the
+  qualified Node 24 series, so newer Node majors also select the private toolchain.
+  Existing compatible tools are reused. No sudo or shell
+  profile changes are needed. Explicit `GO` and `NODE` overrides must already work.
+- Browser tests provision Playwright Chromium below `.build/playwright/` by
+  default; `PLAYWRIGHT_BROWSERS_PATH` selects another cache. Explicit browser
+  executable overrides must pass rendering and context-reuse checks before the
+  suite starts.
 - OpenSSH client (`ssh` on macOS/Linux, `ssh.exe` on `PATH` on Windows)
 - tmux on macOS/Linux for built-in local terminals; source server install/start commands check for it on `PATH`
 - (Optional) `sshpass` for password-based SSH auth
@@ -201,6 +222,13 @@ WebMux runs natively on all three major desktop/server platforms. Each platform 
 make            # install deps + build
 make start      # start in background
 ```
+
+The build installs JavaScript build dependencies with `npm ci --include=dev` from the committed
+lockfile. Bootstrapped tools are selected only inside Make recipes; direct npm
+commands still require a compatible Node.js on your shell's `PATH`. An initial
+build needs network access for the toolchains, npm packages and Go modules.
+Go module and compiler caches default to `.build/go-mod/` and `.build/go-cache/`;
+set `GOMODCACHE` and `GOCACHE` to reuse another writable cache.
 
 Open `http://localhost:8080`. On first run with local auth, you'll be prompted to create the first administrator account.
 
@@ -516,11 +544,47 @@ npm run test:e2e
 
 If Playwright does not publish a bundled Chromium build for the host OS, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to a compatible installed Chrome or Chromium executable before running `npm run test:e2e`.
 
+The native browser companion is selected separately from the test driver.
+`WEBMUX_BROWSER_EXECUTABLE` takes precedence; otherwise macOS prefers installed
+Chromium/Chrome, followed by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and Playwright's
+managed Chromium. Default Linux application E2E test runs check the selected companion with its sandbox
+enabled, renders and reopens two private contexts, and reports its executable and
+version before discovering tests or allocating server fixtures. An unusable
+selection fails immediately without choosing a replacement. If host sandbox
+policy refuses managed Chromium, explicitly select a compatible installed browser,
+for example `WEBMUX_BROWSER_EXECUTABLE=/usr/bin/google-chrome make test-e2e`.
+This readiness check does not replace the application's browser/profile tests.
+Browser-free custom configurations and `--list`/`--help` keep their browser-free
+startup. Custom application configurations own their fixture readiness; the
+standalone `node scripts/browser-companion-preflight.mts` check is available from
+`webmux/` when they use the native companion.
+
 Browser test invocations without an explicit `--output` use separate
 `webmux/test-results/run-<id>/` directories, with per-file directories inside a
 full-suite run. This preserves earlier diagnostic receipts when CI later checks
 screenshot repeatability. Use `npm run test:e2e -- --output=chosen-directory`
 to select a fixed directory; Playwright clears that directory when the run starts.
+
+### Targeted Go tests
+
+Direct Go commands do not inherit Make's private Node toolchain or writable Go
+caches. Native coordination helpers require Node **24.x**; selecting Node 22 or
+26 can refuse native creation before its owner request directory is created.
+For targeted helper checks on Linux/macOS, run from the repository root:
+
+```bash
+make toolchain-node toolchain-go
+PATH="$PWD/.build/toolchains/node/bin:$PWD/.build/toolchains/go/bin:$PATH" \
+GOMODCACHE="$PWD/.build/go-mod" GOCACHE="$PWD/.build/go-cache" \
+CGO_ENABLED=1 GOMAXPROCS=2 \
+  go -C webmux/server test -race -p 2 ./internal/openrigcoord ./internal/nativeobserve -count=1
+```
+
+Race execution requires a native C compiler. These cache settings avoid a
+read-only shared module cache; they do not modify the caller's shell profile.
+The [native x64/ARM64 toolchain qualification](docs/validation/native-create-toolchain-2026-11-27/README.md)
+retains unsupported-runtime failures alongside the unchanged Node 24 controls.
+This targeted command does not replace the full `make test` gate.
 
 ## Contributing
 

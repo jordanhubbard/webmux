@@ -18,7 +18,8 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-var buckets = []string{"meta", "members", "claims", "messages", "inboxes", "outboxes", "receipts", "reservations", "fences"}
+var legacyBuckets = []string{"meta", "members", "claims", "messages", "inboxes", "outboxes", "receipts", "reservations", "fences"}
+var buckets = append(append([]string{}, legacyBuckets...), "remote_outbox", "remote_inbox", "remote_active")
 
 // Service has one owner per WEBMUX_HOME, like the session broker. All persistent
 // transitions use one serializable transaction; no network/provider work occurs
@@ -101,10 +102,14 @@ func initialize(tx *bolt.Tx, node string, now time.Time) error {
 		if string(meta.Get([]byte("node"))) != node {
 			return ErrIdentity
 		}
-		if string(meta.Get([]byte("version"))) != "1" || len(meta.Get([]byte("key"))) != 32 || (string(meta.Get([]byte("enabled"))) != "1" && string(meta.Get([]byte("enabled"))) != "0") {
+		if (string(meta.Get([]byte("version"))) != "1" && string(meta.Get([]byte("version"))) != "2" && string(meta.Get([]byte("version"))) != "3" && string(meta.Get([]byte("version"))) != "4") || len(meta.Get([]byte("key"))) != 32 || (string(meta.Get([]byte("enabled"))) != "1" && string(meta.Get([]byte("enabled"))) != "0") {
 			return errors.New("invalid coordination database metadata")
 		}
-		for _, name := range buckets {
+		required := buckets
+		if string(meta.Get([]byte("version"))) == "1" {
+			required = legacyBuckets
+		}
+		for _, name := range required {
 			if bucket(tx, name) == nil {
 				return errors.New("missing coordination database bucket")
 			}
@@ -112,6 +117,34 @@ func initialize(tx *bolt.Tx, node string, now time.Time) error {
 		clock, exists, err := get[time.Time](meta, "clock")
 		if err != nil || !exists || clock.IsZero() {
 			return errors.New("invalid coordination authority clock")
+		}
+		if string(meta.Get([]byte("version"))) == "1" {
+			for _, name := range []string{"remote_outbox", "remote_inbox", "remote_active"} {
+				if _, err := tx.CreateBucket([]byte(name)); err != nil {
+					return err
+				}
+			}
+			epoch := make([]byte, 16)
+			if _, err := rand.Read(epoch); err != nil {
+				return err
+			}
+			if err := meta.Put([]byte("history_epoch"), []byte(hex.EncodeToString(epoch))); err != nil {
+				return err
+			}
+			if err := meta.Put([]byte("version"), []byte("2")); err != nil {
+				return err
+			}
+		}
+		if !validHex(string(meta.Get([]byte("history_epoch"))), 16) {
+			return errors.New("invalid coordination history epoch")
+		}
+		if string(meta.Get([]byte("version"))) == "2" {
+			if err := meta.Put([]byte("version"), []byte("3")); err != nil {
+				return err
+			}
+		}
+		if string(meta.Get([]byte("version"))) == "4" && bucket(tx, "worker_queue") == nil {
+			return errors.New("missing worker queue bucket")
 		}
 		return nil
 	}
@@ -125,10 +158,17 @@ func initialize(tx *bolt.Tx, node string, now time.Time) error {
 	if _, err := rand.Read(key); err != nil {
 		return err
 	}
-	for name, value := range map[string][]byte{"node": []byte(node), "version": []byte("1"), "key": key, "enabled": []byte("1")} {
+	for name, value := range map[string][]byte{"node": []byte(node), "version": []byte("3"), "key": key, "enabled": []byte("1")} {
 		if err := meta.Put([]byte(name), value); err != nil {
 			return err
 		}
+	}
+	epoch := make([]byte, 16)
+	if _, err := rand.Read(epoch); err != nil {
+		return err
+	}
+	if err := meta.Put([]byte("history_epoch"), []byte(hex.EncodeToString(epoch))); err != nil {
+		return err
 	}
 	return put(meta, "clock", now)
 }
@@ -155,6 +195,16 @@ func capability(tx *bolt.Tx, ref Ref) string {
 	return "wmc1." + payload + "." + sign(bucket(tx, "meta").Get([]byte("key")), payload)
 }
 func authenticate(tx *bolt.Tx, token string) (Member, error) {
+	member, err := authenticateIdentity(tx, token)
+	if err == nil && !member.Active {
+		return member, ErrUnauthorized
+	}
+	return member, err
+}
+
+// authenticateIdentity verifies provenance and revocation, not live authority.
+// Only broker-bound admission may use it before checking the current live run.
+func authenticateIdentity(tx *bolt.Tx, token string) (Member, error) {
 	var member Member
 	if len(token) > 2048 {
 		return member, ErrUnauthorized
@@ -175,7 +225,7 @@ func authenticate(tx *bolt.Tx, token string) (Member, error) {
 	if err != nil {
 		return member, err
 	}
-	if !exists || member.Ref != ref || !member.Present || !member.Active || member.Revoked != nil {
+	if !exists || member.Ref != ref || !member.Present || member.Revoked != nil {
 		return member, ErrUnauthorized
 	}
 	return member, nil
@@ -193,6 +243,17 @@ func sequence(n uint64) []byte {
 }
 
 func (s *Service) Subject(node, token string) (Ref, error) {
+	return s.subject(node, token, true)
+}
+
+// ResolveCapabilitySubject authenticates identity for broker-bound admission.
+// It grants no read/action authority: the caller must revalidate the live broker
+// incarnation through AgentView/Execute with an authoritative session snapshot.
+func (s *Service) ResolveCapabilitySubject(node, token string) (Ref, error) {
+	return s.subject(node, token, false)
+}
+
+func (s *Service) subject(node, token string, requireActive bool) (Ref, error) {
 	db, err := s.database()
 	if err != nil {
 		return Ref{}, err
@@ -206,7 +267,10 @@ func (s *Service) Subject(node, token string) (Ref, error) {
 		if !enabled(tx) {
 			return ErrDisabled
 		}
-		member, err := authenticate(tx, token)
+		member, err := authenticateIdentity(tx, token)
+		if err == nil && requireActive && !member.Active {
+			err = ErrUnauthorized
+		}
 		if err != nil {
 			return err
 		}

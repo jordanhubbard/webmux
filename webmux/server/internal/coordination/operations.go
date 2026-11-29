@@ -28,6 +28,11 @@ func validateRequest(r Request) bool {
 		return r.Target != nil && validRef(*r.Target) && (r.Kind == "message" || r.Kind == "handoff") && strings.TrimSpace(r.Text) != "" && len(r.Text) <= 8192 && utf8.ValidString(r.Text) && !strings.ContainsFunc(r.Text, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\t' })
 	case "delivered", "acknowledge", "complete":
 		return validHex(r.Record, 32)
+	case "enqueue-reservation":
+		_, ok := leaseDuration(r.LeaseSeconds)
+		return validText(r.Resource, 256) && ok && (r.WaitSeconds == 0 || r.WaitSeconds >= 15 && r.WaitSeconds <= 86400)
+	case "acquire-reservation", "cancel-reservation", "inspect-reservation":
+		return validText(r.Resource, 256) && validHex(r.Record, 32) && r.Fence == 0 && r.LeaseSeconds == 0 && r.WaitSeconds == 0
 	case "reserve":
 		_, ok := leaseDuration(r.LeaseSeconds)
 		return validText(r.Resource, 256) && ok
@@ -44,6 +49,12 @@ func validateRequest(r Request) bool {
 // denials. A lost response can be retried without duplicating a message or
 // acquiring a worker later under an old request. No external work is executed.
 func (s *Service) Execute(node, token string, inputs []MemberInput, request Request) (Result, error) {
+	return s.ExecuteRouted(node, token, inputs, request, nil)
+}
+func (s *Service) ExecuteRouted(node, token string, inputs []MemberInput, request Request, route *RemoteRoute) (Result, error) {
+	return s.ExecuteWithPeers(node, token, inputs, request, route, nil)
+}
+func (s *Service) ExecuteWithPeers(node, token string, inputs []MemberInput, request Request, route *RemoteRoute, peers []ClaimPeer) (Result, error) {
 	if !validateRequest(request) {
 		return Result{}, ErrInvalid
 	}
@@ -86,18 +97,52 @@ func (s *Service) Execute(node, token string, inputs []MemberInput, request Requ
 				admitted = ErrInvalid
 				return nil
 			}
+			if saved.Reservation != nil {
+				result = sharedResult(tx, saved, now)
+				return nil
+			}
 			result = saved.Result
-			return nil
+			return decorateLease(tx, node, member.Ref, request, &result, now)
 		}
 		member.Awareness = "interface-confirmed"
 		if err = put(bucket(tx, "members"), member.Ref.Key(), member); err != nil {
 			return err
 		}
-		result, err = apply(tx, member, request, now)
+		if target, shared := ReservationTarget(request); shared && target != node {
+			var intent *ReservationIntent
+			result, intent, err = queueReservation(tx, member, request, route, now)
+			if err != nil {
+				return err
+			}
+			saved := receipt{Hash: hash, Result: result, Reservation: intent}
+			if err = put(bucket(tx, "receipts"), key, saved); err != nil {
+				return err
+			}
+			result = sharedResult(tx, saved, now)
+			return nil
+		}
+		if request.Action == "message" && request.Target != nil && request.Target.Node != node {
+			result, err = queueRemote(tx, member, request, route, now)
+		} else {
+			result, err = apply(tx, member, request, now)
+		}
 		if err != nil {
 			return err
 		}
-		return put(bucket(tx, "receipts"), key, receipt{Hash: hash, Result: result})
+		if request.Action == "claim" && result.Status == "claimed" {
+			claim, _, e := get[Claim](bucket(tx, "claims"), result.Record)
+			if e != nil {
+				return e
+			}
+			result.PeerClaims, result.Conflicts, e = observeClaim(tx, member, claim, peers, result.Conflicts, now)
+			if e != nil {
+				return e
+			}
+		}
+		if err = put(bucket(tx, "receipts"), key, receipt{Hash: hash, Result: result}); err != nil {
+			return err
+		}
+		return decorateLease(tx, node, member.Ref, request, &result, now)
 	})
 	if err != nil {
 		return result, err
@@ -109,7 +154,7 @@ func apply(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result, error) 
 		actor.Task = r.Text
 		return Result{Status: "updated"}, put(bucket(tx, "members"), actor.Ref.Key(), actor)
 	}
-	if r.Action != "release-claim" && r.Action != "release-reservation" && projectID(actor) == "" {
+	if r.Action != "release-claim" && r.Action != "release-reservation" && r.Action != "cancel-reservation" && projectID(actor) == "" {
 		return Result{Status: "project-unavailable"}, nil
 	}
 	switch r.Action {
@@ -137,7 +182,7 @@ func apply(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result, error) 
 		return Result{Status: "admitted", Record: message.ID, State: "admitted"}, err
 	case "delivered", "acknowledge", "complete":
 		return receiptMessage(tx, actor, r, now)
-	case "reserve", "renew-reservation", "release-reservation":
+	case "reserve", "renew-reservation", "release-reservation", "enqueue-reservation", "acquire-reservation", "cancel-reservation", "inspect-reservation":
 		return reserveWorker(tx, actor, r, now)
 	}
 	return Result{}, ErrInvalid
@@ -250,18 +295,33 @@ func claimWork(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result, err
 	return Result{Status: "claimed", Record: claim.ID, Expires: &claim.Expires, Conflicts: conflicts}, nil
 }
 func reserveWorker(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result, error) {
-	resource := "node:" + actor.Ref.Node + ":heavy"
+	return reserveWorkerAt(tx, actor.Ref.Node, actor.Ref.Owner, actor, r, now)
+}
+func reserveWorkerAt(tx *bolt.Tx, node, owner string, actor Member, r Request, now time.Time) (Result, error) {
+	resource := "node:" + node + ":heavy"
 	if r.Resource != resource {
 		return Result{Status: "unknown-resource"}, nil
+	}
+	if r.Action == "enqueue-reservation" || r.Action == "acquire-reservation" || r.Action == "cancel-reservation" || r.Action == "inspect-reservation" {
+		return queueWorker(tx, node, owner, actor, r, now)
 	}
 	held, exists, err := get[Reservation](bucket(tx, "reservations"), resource)
 	if err != nil {
 		return Result{}, err
 	}
 	active := exists && now.Before(held.Expires)
-	if r.Action == "reserve" {
+	if r.Action == "reserve" || r.Action == "grant-queued" {
 		if active {
 			return Result{Status: "busy", Fence: held.Fence, Expires: &held.Expires}, nil
+		}
+		if r.Action == "reserve" {
+			waiting, err := waitingWorkers(tx, node, resource, now)
+			if err != nil {
+				return Result{}, err
+			}
+			if len(waiting) > 0 {
+				return Result{Status: "busy"}, nil
+			}
 		}
 		var fence uint64
 		if raw := bucket(tx, "fences").Get([]byte(resource)); len(raw) == 8 {
@@ -274,7 +334,10 @@ func reserveWorker(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result,
 		}
 		fence++
 		duration, _ := leaseDuration(r.LeaseSeconds)
-		held = Reservation{ID: digest([]byte("reserve\n" + actor.Ref.Key() + "\n" + r.ID)), Resource: resource, Actor: actor.Ref, Project: projectID(actor), Fence: fence, Expires: now.Add(duration)}
+		held = Reservation{Custodian: owner, ID: digest([]byte("reserve\n" + actor.Ref.Key() + "\n" + r.ID)), Resource: resource, Actor: actor.Ref, Project: projectID(actor), Fence: fence, Expires: now.Add(duration)}
+		if r.Action == "grant-queued" {
+			held.ID = r.Record
+		}
 		if err = bucket(tx, "fences").Put([]byte(resource), sequence(fence)); err != nil {
 			return Result{}, err
 		}
@@ -283,10 +346,13 @@ func reserveWorker(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result,
 		}
 		return Result{Status: "reserved", Record: held.ID, Fence: held.Fence, Expires: &held.Expires}, nil
 	}
-	if !active || held.ID != r.Record || held.Actor != actor.Ref || held.Fence != r.Fence {
+	if !active || held.ID != r.Record || held.Actor != actor.Ref || reservationOwner(held) != owner || held.Fence != r.Fence {
 		return Result{Status: "lease-lost"}, nil
 	}
 	if r.Action == "release-reservation" {
+		if err := finishQueuedWorker(tx, held.ID, "completed"); err != nil {
+			return Result{}, err
+		}
 		return Result{Status: "released", Record: held.ID, Fence: held.Fence}, bucket(tx, "reservations").Delete([]byte(resource))
 	}
 	if held.Project != projectID(actor) {

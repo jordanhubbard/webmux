@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ServersDialog } from '@frontend/components/ServersDialog';
 
-const mocks = vi.hoisted(() => ({ verifyIdentity: vi.fn(), discovery: vi.fn(), directory: vi.fn(), save: vi.fn(), remove: vi.fn(), sessions: vi.fn(), grant: vi.fn(), removeGrant: vi.fn() }));
-vi.mock('@frontend/utils/api', () => ({ api: { verifyServerIdentity: mocks.verifyIdentity, getDiscoveredNodes: mocks.discovery, getServerDirectory: mocks.directory, saveServer: mocks.save, deleteServer: mocks.remove, getServerSessions: mocks.sessions, saveServerGrant: mocks.grant, deleteServerGrant: mocks.removeGrant } }));
+const mocks = vi.hoisted(() => ({ policy: vi.fn(), setPolicy: vi.fn(), verifyIdentity: vi.fn(), discovery: vi.fn(), directory: vi.fn(), save: vi.fn(), remove: vi.fn(), sessions: vi.fn(), grant: vi.fn(), removeGrant: vi.fn() }));
+vi.mock('@frontend/utils/api', () => ({ api: { getSessionCoordinationPolicy: mocks.policy, setSessionCoordinationPolicy: mocks.setPolicy, verifyServerIdentity: mocks.verifyIdentity, getDiscoveredNodes: mocks.discovery, getServerDirectory: mocks.directory, saveServer: mocks.save, deleteServer: mocks.remove, getServerSessions: mocks.sessions, saveServerGrant: mocks.grant, deleteServerGrant: mocks.removeGrant } }));
 const peer = { id: 'remote', name: 'Builder', url: 'https://builder', allow_http: false, token_env: 'BUILDER_TOKEN', credential_ready: false };
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.policy.mockResolvedValue({ contract: 'webmux-session-coordination-policy/v1', enabled: true });
+  mocks.setPolicy.mockResolvedValue(undefined);
   mocks.verifyIdentity.mockResolvedValue(undefined);
   mocks.discovery.mockResolvedValue({ started: true, error: '', policy: { browse: true }, candidates: [] });
   mocks.directory.mockResolvedValue({ servers: [peer], grants: [] });
@@ -24,7 +26,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Server URL'), { target: { value: 'https://new' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'a'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { name: 'New host', url: 'https://new', allow_http: false, token_env: '', credential: 'a'.repeat(40) }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(screen.queryByDisplayValue('a'.repeat(40))).not.toBeInTheDocument();
   });
@@ -52,7 +54,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'controller' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'c'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
-    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { owner: 'owner', credential: 'c'.repeat(40), token_env: '' }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
   });
 });
 
@@ -143,4 +145,59 @@ it('keeps the original identity visible when verification fails', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Original identity no longer matches');
   expect(screen.getByText(/Verified node: a+ · Account: owner/)).toBeVisible();
   expect(mocks.save).not.toHaveBeenCalled();
+});
+
+
+describe('coordination sharing authorization', () => {
+  it('requires a verified node before showing the local account mapping', async () => {
+    render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Builder' }));
+    expect(screen.queryByLabelText('Coordination account on this server')).not.toBeInTheDocument();
+    expect(screen.getByText(/Verify the HTTPS node identity after saving/)).toBeVisible();
+  });
+  it('saves an explicit local-account mapping for an enrolled peer', async () => {
+    mocks.directory.mockResolvedValue({ servers: [{ ...peer, identity: { node_id: 'a'.repeat(32), owner: 'remote-owner', tls_key_sha256: 'b'.repeat(64) } }], grants: [] });
+    render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Builder' }));
+    expect(screen.getByLabelText('Coordination account on this server')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Coordination account on this server'), { target: { value: 'owner' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('remote', expect.objectContaining({ coordination_owner: 'owner' })));
+  });
+  it('keeps existing incoming grants terminal-only until sharing is selected', async () => {
+    mocks.directory.mockResolvedValue({ servers: [], grants: [{ id: 'incoming', owner: 'owner', token_env: 'TOKEN', credential_ready: true }] });
+    render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit grant incoming' }));
+    expect(screen.getByLabelText('Allow project coordination summaries')).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText('Allow project coordination summaries'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('incoming', expect.objectContaining({ owner: 'owner', coordination: true })));
+  });
+});
+
+it('requires explicit message scope in the incoming grant editor', async () => {
+  mocks.directory.mockResolvedValue({ servers: [], grants: [{ id: 'incoming', owner: 'owner', token_env: 'TOKEN', credential_ready: true }] });
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit grant incoming' }));
+  expect(screen.getByLabelText('Allow incoming coordination messages')).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Allow project coordination summaries'));
+  fireEvent.click(screen.getByLabelText('Allow incoming coordination messages'));
+  fireEvent.change(screen.getByLabelText('Sending node ID'), { target: { value: 'a'.repeat(32) } });
+  fireEvent.change(screen.getByLabelText('Sending account'), { target: { value: 'sender-account' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
+  await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('incoming', expect.objectContaining({ coordination: true, coordination_messages: true, source_node_id: 'a'.repeat(32), source_owner: 'sender-account' })));
+});
+
+it('binds worker permission separately from inbox messages', async () => {
+ mocks.directory.mockResolvedValue({servers:[],grants:[{id:'incoming',owner:'owner',token_env:'TOKEN',credential_ready:true}]});
+ render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+ fireEvent.click(await screen.findByRole('button',{name:'Edit grant incoming'}));
+ expect(screen.getByLabelText('Allow incoming shared worker reservations')).toBeDisabled();
+ fireEvent.click(screen.getByLabelText('Allow project coordination summaries'));
+ fireEvent.click(screen.getByLabelText('Allow incoming shared worker reservations'));
+ expect(screen.getByLabelText('Allow incoming coordination messages')).not.toBeChecked();
+ fireEvent.change(screen.getByLabelText('Sending node ID'),{target:{value:'a'.repeat(32)}});
+ fireEvent.change(screen.getByLabelText('Sending account'),{target:{value:'source-owner'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save grant'}));
+ await waitFor(()=>expect(mocks.grant).toHaveBeenCalledWith('incoming',expect.objectContaining({coordination:true,coordination_reservations:true,coordination_messages:false,source_node_id:'a'.repeat(32),source_owner:'source-owner'})));
 });

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -56,18 +58,24 @@ func coordinationGit(t *testing.T, dir string, args ...string) {
 	}
 }
 func coordinationAPI(t *testing.T) (*Server, http.Handler, http.Handler, []session.Session, []coordinationclient.Access) {
+	return coordinationAPIRepository(t, "")
+}
+func coordinationAPIRepository(t *testing.T, repo string) (*Server, http.Handler, http.Handler, []session.Session, []coordinationclient.Access) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("Git required for verified project control")
 	}
 	t.Setenv("WEBMUX_COORDINATION_CACHE_HOME", t.TempDir())
 	t.Setenv("WEBMUX_TEST_COORDINATION_CHILD", "1")
-	repo := t.TempDir()
-	coordinationGit(t, repo, "init")
-	coordinationGit(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "root")
-	coordinationGit(t, repo, "remote", "add", "origin", "https://example.test/team/shared.git")
+	if repo == "" {
+		repo = t.TempDir()
+		coordinationGit(t, repo, "init")
+		coordinationGit(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "root")
+		coordinationGit(t, repo, "remote", "add", "origin", "https://example.test/team/shared.git")
+		linked := filepath.Join(repo, ".worktrees", "peer")
+		coordinationGit(t, repo, "worktree", "add", "-b", "peer", linked, "HEAD")
+	}
 	linked := filepath.Join(repo, ".worktrees", "peer")
-	coordinationGit(t, repo, "worktree", "add", "-b", "peer", linked, "HEAD")
 	old, _ := fixture(t, "local")
 	federationAccounts(t, old)
 	if err := old.store.WriteConfig("app.yaml", map[string]any{"app": map[string]any{"session_logging": map[string]any{"enabled": false}}}); err != nil {
@@ -93,7 +101,7 @@ func coordinationAPI(t *testing.T) (*Server, http.Handler, http.Handler, []sessi
 	}{records}); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(old.store, Options{Name: "coordination-fixture"})
+	s, err := New(old.store, Options{Name: "coordination-fixture", Logger: slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +251,7 @@ func TestCoordinationSessionChild(t *testing.T) {
 		t.Skip("explicit native ordinary-session child")
 	}
 	if os.Getenv("WEBMUX_COORDINATION_FILE") == "" || os.Getenv("WEBMUX_COORDINATION_CLI") == "" {
-		t.Fatal("ordinary session lacked automatically provisioned interface")
+		t.Fatalf("ordinary session lacked automatically provisioned interface (file=%v cli=%v)", os.Getenv("WEBMUX_COORDINATION_FILE") != "", os.Getenv("WEBMUX_COORDINATION_CLI") != "")
 	}
 	var out bytes.Buffer
 	if err := coordinationclient.Run([]string{"view"}, strings.NewReader(""), &out); err != nil {
@@ -253,7 +261,7 @@ func TestCoordinationSessionChild(t *testing.T) {
 		t.Fatal("scoped client returned invalid/public secret metadata")
 	}
 	_, _ = io.WriteString(os.Stdout, "COORDINATION_CHILD_READY\n")
-	time.Sleep(60 * time.Second)
+	time.Sleep(180 * time.Second)
 }
 
 func TestCoordinationRestoredFlagsDoNotReauthorizeStaleCapability(t *testing.T) {
@@ -278,4 +286,45 @@ func TestCoordinationRestoredFlagsDoNotReauthorizeStaleCapability(t *testing.T) 
 	}
 	defer restored.Close()
 	requireStatus(t, request(restored.CoordinationAgentHandler(), "GET", "/view", "", access[0].Capability), 401)
+}
+
+func TestCoordinationAgentRefreshesPeersBeforeMaintenance(t *testing.T) {
+	s, _, agent, _, access := coordinationAPI(t)
+	s.sessionCoord.bindingsMu.Lock()
+	clear(s.sessionCoord.bindings)
+	s.sessionCoord.bindingsMu.Unlock()
+	response := request(agent, "GET", "/view", "", access[0].Capability)
+	requireStatus(t, response, 200)
+	var view plane.View
+	if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Members) != 2 || view.Self == nil || view.Self.ProjectStatus != "verified-git" {
+		t.Fatal("cold agent view did not discover linked-worktree peer", len(view.Members))
+	}
+}
+
+func TestCoordinationLiveBrokerRevalidatesStaleInactiveMembership(t *testing.T) {
+	s, _, handler, _, access := coordinationAPI(t)
+	node, err := s.coordinationNode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := s.coordinationSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := s.coordinationInputs(node, snapshots)
+	// Maintenance can observe a provider before it has been published. That
+	// cached inactive bit is not the authority once its broker run is live.
+	for i := range inputs {
+		inputs[i].Active = false
+	}
+	if err := s.sessionCoord.service.Sync(node, inputs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.sessionCoord.service.Subject(node, access[0].Capability); !errors.Is(err, plane.ErrUnauthorized) {
+		t.Fatalf("inactive ledger granted authority: %v", err)
+	}
+	requireStatus(t, request(handler, "GET", "/view", "", access[0].Capability), 200)
 }

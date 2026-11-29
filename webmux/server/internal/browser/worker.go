@@ -88,17 +88,14 @@ func ValidURL(raw string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
 }
 
-// Packaged browsers can have a private /tmp mount: a matching path there
-// names different files in the worker and browser. The account's home is
-// shared, so uploads, downloads and profile cleanup all address the same
-// private directory. This remains a fresh, ephemeral profile, never the
-// account's everyday browser profile.
+// Keep temporary profiles and transfers in WebMux's private data tree, shared
+// with the browser even when a packaged browser has a private /tmp mount.
 func temporaryProfile() (string, error) {
-	home, err := os.UserHomeDir()
+	root, err := browserDirectory("tmp")
 	if err != nil {
 		return "", err
 	}
-	return os.MkdirTemp(home, "webmux-browser-")
+	return os.MkdirTemp(root, "webmux-browser-")
 }
 
 // Worker is also run on SSH hosts. It exposes no listener and exits on stdin EOF.
@@ -140,15 +137,18 @@ func Worker(in io.Reader, out io.Writer) (result error) {
 	if err != nil {
 		message := "Cannot open the private saved browser profile; it may be in use or unavailable on the terminal host."
 		if key == "" {
-			message = "Cannot create a private temporary browser profile in the worker account's home directory."
+			message = "Cannot create a private temporary browser profile in the worker account's WebMux data directory."
 		}
 		_ = json.NewEncoder(out).Encode(Frame{Error: message})
 		return err
 	}
 	files := profile
 	if key != "" {
-		home, _ := os.UserHomeDir()
-		files, err = os.MkdirTemp(home, "webmux-transfer-")
+		root, rootErr := browserDirectory("tmp")
+		if rootErr != nil {
+			return rootErr
+		}
+		files, err = os.MkdirTemp(root, "webmux-transfer-")
 		if err != nil {
 			return err
 		}
@@ -261,6 +261,19 @@ func protocolAction[P, R any](command cdp.Command[P, R], params P) chromedp.Acti
 	})
 }
 
+// Chromium requires both delta fields for mouseWheel, even when an axis is
+// zero. The SDK's optional/omitzero fields omit that required wire value.
+type mouseWheelParams struct {
+	Type      input.DispatchMouseEventType `json:"type"`
+	X         float64                      `json:"x"`
+	Y         float64                      `json:"y"`
+	DeltaX    float64                      `json:"deltaX"`
+	DeltaY    float64                      `json:"deltaY"`
+	Modifiers int64                        `json:"modifiers,omitempty"`
+}
+
+var dispatchMouseWheel = cdp.Command[mouseWheelParams, cdp.Empty]{Method: input.DispatchMouseEvent.Method}
+
 func perform(ctx context.Context, req Request, width, height int64) error {
 	var actions []chromedp.Action[chromedp.Void]
 	switch req.Action {
@@ -344,7 +357,7 @@ func perform(ctx context.Context, req Request, width, height int64) error {
 			return errors.New("invalid pointer")
 		}
 		if req.Action == "scroll" {
-			actions = append(actions, protocolAction(input.DispatchMouseEvent, input.DispatchMouseEventParams{Type: input.DispatchMouseEventTypeMouseWheel, X: req.X, Y: req.Y, DeltaY: req.DeltaY, DeltaX: req.DeltaX, Modifiers: req.Modifiers}))
+			actions = append(actions, protocolAction(dispatchMouseWheel, mouseWheelParams{Type: input.DispatchMouseEventTypeMouseWheel, X: req.X, Y: req.Y, DeltaY: req.DeltaY, DeltaX: req.DeltaX, Modifiers: req.Modifiers}))
 		} else if req.Action != "click" {
 			button := input.MouseButton(req.Button)
 			if button != "left" && button != "right" && button != "middle" && button != "none" {
