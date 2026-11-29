@@ -15,9 +15,9 @@ if (-not $WebMuxHome) {
   else { $WebMuxHome = Join-Path $env:USERPROFILE '.config\webmux' }
 }
 $ServiceName = 'WebMux'
-$WinSWVersion = '2.12.0'
-$WinSWHash = 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F'
-$WinSWUrl = "https://github.com/winsw/winsw/releases/download/v$WinSWVersion/WinSW.NET461.exe"
+$WinSWVersion = '2.14.2'
+$WinSWHash = '362B15AF2F8914E56F79B47F464B3ED3B51E11C7ABA13A3D33CB536E7E0CDB69'
+$WinSWUrl = "https://github.com/winsw/winsw/releases/download/v$WinSWVersion/WinSW.NET462.exe"
 $ServiceDirectory = Join-Path $env:ProgramData 'WebMux'
 $WrapperPath = Join-Path $ServiceDirectory 'WebMux.exe'
 $ConfigPath = Join-Path $ServiceDirectory 'WebMux.xml'

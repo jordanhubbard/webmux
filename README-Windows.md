@@ -10,7 +10,7 @@ upstream acceptance.
 
 ## Prerequisites
 
-1. A current Windows release with ConPTY support, on x64 or ARM64. Published MSIs are available for both architectures. Installing the Windows service also requires .NET Framework 4.6.1 or newer, included with supported Windows releases.
+1. A current Windows release with ConPTY support, on x64 or ARM64. Published MSIs are available for both architectures. Installing the Windows service also requires .NET Framework 4.6.2 or newer, included with supported Windows releases.
 2. Node.js 24 for source UI/tooling builds. Go installers do not require Node.js at runtime.
 3. Microsoft OpenSSH Client, with `ssh.exe` available through `PATH`.
 4. Git only when installing from a source checkout.
@@ -136,7 +136,7 @@ password again. A stopped service stays stopped; a running service is stopped
 and restarted. The selected runtime must already be installed. This command
 does not install an MSI or change the service account or writable home.
 
-The installer downloads and checksum-verifies the stable [WinSW 2.12.0 service wrapper](https://github.com/winsw/winsw/releases/tag/v2.12.0) under `%ProgramData%\WebMux`. The first service installation therefore requires access to GitHub. Service output is written under `%WEBMUX_HOME%\logs`; uninstalling preserves runtime data and logs.
+The installer downloads and checksum-verifies the stable [WinSW 2.14.2 service wrapper](https://github.com/winsw/winsw/releases/tag/v2.14.2) under `%ProgramData%\WebMux`. The first service installation therefore requires access to GitHub. Service output is written under `%WEBMUX_HOME%\logs`; uninstalling preserves runtime data and logs.
 
 For an isolated test installation that does not need user SSH credentials, use
 `webmux-service install -LocalSystem` (or
