@@ -281,6 +281,9 @@ func run() (resultErr error) {
 			api.StartNodeDiscovery(host, httpListener.Addr().(*net.TCPAddr).Port, tlsPort, httpListener.Addr().(*net.TCPAddr).IP.String())
 		}
 	}
+	// mac browse is receive-only. A missing mac, or no multicast, leaves mac
+	// features disabled and does not stop the server.
+	api.StartMacBridge()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	maintenanceCtx, cancelMaintenance := context.WithCancel(ctx)

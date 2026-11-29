@@ -13,6 +13,13 @@ const renderView = (selected = 'all') => render(<InputBroadcastProvider><ServerW
 beforeEach(() => { sessionStorage.clear(); vi.clearAllMocks(); mocks.list.mockResolvedValue([session]); mocks.message.mockResolvedValue({ queued: true, processed: false }); });
 
 describe('connected server workspace', () => {
+  it('opens a peer webmux session as a remote window', async () => {
+    renderView('remote');
+    const terminal = await screen.findByTestId('remote-terminal');
+    expect(terminal).toHaveTextContent('@remote/same-id');
+    expect(terminal.textContent).not.toMatch(/persona-instances/);
+    expect(screen.getByTestId('server-terminal-remote-same-id')).toBeInTheDocument();
+  });
   it('namespaces identical session IDs and hides only the chosen viewer', async () => {
     renderView();
     await waitFor(() => expect(screen.getAllByTestId('remote-terminal')).toHaveLength(2));

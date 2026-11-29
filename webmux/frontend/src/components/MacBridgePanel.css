@@ -1,0 +1,48 @@
+.mac-bridge {
+  flex: 0 0 auto;
+  border-bottom: 1px solid #2a2a4a;
+  background: #12122a;
+  color: #e6e6f0;
+  padding: 8px 12px;
+}
+.mac-bridge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mac-bridge-row p {
+  margin: 0;
+}
+.mac-bridge-row button:disabled {
+  opacity: 0.45;
+}
+.mac-bridge-windows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.remote-session-window {
+  display: flex;
+  flex-direction: column;
+  min-height: 180px;
+  border: 1px solid #3a3a6a;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0d0d1a;
+}
+.remote-session-window header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: #1a1a3a;
+}
+.remote-session-window header strong {
+  flex: 1;
+}
+.remote-session-body {
+  flex: 1;
+  min-height: 120px;
+}
