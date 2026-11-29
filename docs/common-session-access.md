@@ -170,8 +170,7 @@ Peer paths additionally provide POST
 with session.message and GET
 /session-access/v1/peers/{peer}/runtimes/{runtime}/operations/{request_id}
 with session.read. Message capabilities are advertised only when both the
-native runtime and caller permit them. Terminal streams, native Codex providers
-and client integration remain separate unfinished work.
+native runtime and caller permit them. Native Codex providers and client integration remain separate unfinished work.
 
 The controller qualifies request IDs with its persistent node identity,
 receiving enrolled principal, native authority/host/runtime, original caller
@@ -205,3 +204,28 @@ receipt reads through the controller-to-receiver hop. PostgreSQL retains one
 AgentBus stream and one chunk. Its credential was revoked and fixture services
 stopped. Disposable database settings do not qualify power-loss durability.
 These changes are not deployed to the fleet or phone.
+
+## Peer terminal streams
+
+GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/terminal
+requires terminal.observe, X-Peer-Selection and X-Session-Selection. The
+receiving native terminal broker checks the exact session incarnation/revision
+before upgrading. The controller validates enrolled runtime/host/owner and
+checks caller and peer authority again after the upstream handshake.
+
+Forwarding reuses the existing federation WebSocket lifecycle, pinned-node
+transport, read/write deadlines and shutdown tracking. It forwards only the
+enrolled peer credential, exact native selection and bounded snapshot_profile
+option. Input, resize and focus additionally require terminal.input at both
+ends; arbitrary configuration and binary input frames are rejected. Authority
+is checked before every forwarded frame and during heartbeat. The shared
+four-per-grant/32-global capacity includes these streams. No input is replayed.
+
+This source boundary passes 467 HTTP/protocol race checks, with 10 skips and
+zero failures. Focused fixtures cover observer frame rejection, caller/peer
+changes after attach, stale/foreign selections, native broker revision
+rejection, shared quota and a WebSocket wire check of the enrolled credential,
+native selection and exact allowed input bytes. The latter uses an owned wire
+fixture, not a user's shell. The real MAC HTTP/PostgreSQL admission fixture
+also passes against the same source. Phone, real terminal interaction and
+three-host deployment remain unverified for this source.

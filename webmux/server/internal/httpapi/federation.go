@@ -402,7 +402,20 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "Invalid session ID")
 		return
 	}
-	peer, token, err := s.nativeAwarePeer(r, r.PathValue("server"))
+	plan, commonStream := r.Context().Value(commonPeerTerminalKey{}).(commonPeerTerminalPlan)
+	var peer serverPeer
+	var token string
+	var err error
+	if commonStream {
+		selected := r.Context().Value(commonPeerSelectionKey{}).(commonPeerSelection)
+		peer, token = selected.peer, selected.token
+		if !s.commonPeerCurrent(r) {
+			writeError(w, 409, "peer_authority_changed")
+			return
+		}
+	} else {
+		peer, token, err = s.nativeAwarePeer(r, r.PathValue("server"))
+	}
 	if err != nil {
 		writeError(w, 503, err.Error())
 		return
@@ -416,6 +429,9 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	target.Path = "/api/federation/term/" + id
 	if r.Context().Value(nativeBridgeRouteKey{}) == true {
 		target.Path = "/api/federation/native-term/" + id
+	}
+	if commonStream {
+		target.Path = plan.path
 	}
 	// Renderer selection belongs to the viewer, while the destination and
 	// credential belong to this controller. Match terminalSocket's first-value
@@ -431,12 +447,26 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	if r.Context().Value(nativeBridgeRouteKey{}) == true {
 		headers.Set("X-WebMux-Session-Revision", r.Header.Get("X-WebMux-Session-Revision"))
 	}
-	upstream, _, err := dialer.DialContext(r.Context(), target.String(), headers)
+	if commonStream {
+		headers.Set("X-Session-Selection", plan.selection)
+	}
+	upstream, handshakeResponse, err := dialer.DialContext(r.Context(), target.String(), headers)
 	if err != nil {
+		if commonStream && handshakeResponse != nil {
+			switch handshakeResponse.StatusCode {
+			case 400, 401, 403, 404, 409, 428, 501:
+				writeError(w, handshakeResponse.StatusCode, "peer_terminal_rejected")
+				return
+			}
+		}
 		writeError(w, 502, "Connected server terminal is unavailable")
 		return
 	}
 	defer upstream.Close()
+	if commonStream && !s.commonPeerCurrent(r) {
+		writeError(w, 409, "peer_authority_changed")
+		return
+	}
 	s.socketMu.Lock()
 	if s.closing {
 		s.socketMu.Unlock()
@@ -463,6 +493,9 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	s.socketMu.Unlock()
 	defer func() { s.socketMu.Lock(); delete(s.sockets, downstream); s.socketMu.Unlock() }()
 	authorized := func() bool {
+		if commonStream {
+			return s.commonPeerCurrent(r)
+		}
 		if expected, exists := r.Context().Value(federationContextKey{}).(serverGrant); exists && serverGrantKind(expected) == nativeBridgeGrantKind && !s.nativeBridgeCurrent(r, expected) {
 			return false
 		}
@@ -484,6 +517,14 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 			if !authorized() {
 				done <- errors.New("server access revoked")
 				return
+			}
+			if src == downstream && commonStream {
+				selected := r.Context().Value(commonPeerSelectionKey{}).(commonPeerSelection)
+				if kind != websocket.TextMessage || !nativeTerminalInputAllowed(data) || !selected.grant.Scopes.has("terminal.input") {
+					closeSocket(downstream, 1008, "Unsupported common terminal input")
+					done <- errors.New("unsupported common terminal input")
+					return
+				}
 			}
 			if src == downstream && r.Context().Value(nativeBridgeRouteKey{}) == true && (kind != websocket.TextMessage || !nativeTerminalInputAllowed(data)) {
 				closeSocket(downstream, 1008, "Unsupported native terminal input")

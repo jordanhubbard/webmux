@@ -122,9 +122,6 @@ func TestCommonPeerReadsNativeRuntimeAndSessionMetadataThroughOnePinnedHop(t *te
 	if json.Unmarshal(root.Body.Bytes(), &description) != nil || len(description.Runtimes) != 2 {
 		t.Fatal("native runtime inventory missing")
 	}
-	if strings.Contains(root.Body.String(), "terminal.input") {
-		t.Fatal("peer advertised an unimplemented control route")
-	}
 	for _, runtime := range description.Runtimes {
 		if runtime.RuntimeID == "webmux" && runtime.AuthorityID == "" {
 			t.Fatal("native authority omitted")

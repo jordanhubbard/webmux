@@ -181,6 +181,11 @@ func commonPeerCapabilities(native []string, g serverGrant) []string {
 			result = append(result, cap)
 		}
 	}
+	for _, cap := range terminalCapabilities(g) {
+		if (cap == "terminal.observe" || cap == "terminal.input") && containsCapability(native, cap) {
+			result = append(result, cap)
+		}
+	}
 	return result
 }
 func validCommonRuntime(runtime commonRuntime) bool {
@@ -247,6 +252,7 @@ func sanitizePeerRuntimeErrors(values []map[string]string, selected commonPeerSe
 	return result
 }
 func (s *Server) registerCommonPeers(mux *http.ServeMux) {
+	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/terminal", s.commonPeerInbound(s.commonPeerTerminal, "terminal.observe", true))
 	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/messages", s.commonPeerInbound(s.commonPeerMessage, "session.message", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/operations/{request}", s.commonPeerInbound(s.commonPeerReceipt, "session.read", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonPeerRead(w, r, owner, false) }, "session.read", true))
@@ -363,11 +369,10 @@ func (s *Server) commonPeerRead(w http.ResponseWriter, r *http.Request, owner st
 			ReceivedAtMS int64         `json:"received_at_ms"`
 		}
 		if json.Unmarshal(raw, &body) != nil || body.Contract != protocol.Contract || body.Session.ID != r.PathValue("id") ||
-			!commonHTTPRow(&body.Session, *runtime, selected.grant) {
+			!commonPeerRow(&body.Session, *runtime, selected.grant) {
 			writeError(w, 502, "peer_contract_unavailable")
 			return
 		}
-		body.Session.Capabilities = commonPeerCapabilities(body.Session.Capabilities, selected.grant)
 		body.ReceivedAtMS = time.Now().UnixMilli()
 		projected = body
 	} else {
@@ -386,12 +391,11 @@ func (s *Server) commonPeerRead(w http.ResponseWriter, r *http.Request, owner st
 		seen := map[string]bool{}
 		for i := range body.Sessions {
 			row := &body.Sessions[i]
-			if seen[row.ID] || !commonHTTPRow(row, *runtime, selected.grant) {
+			if seen[row.ID] || !commonPeerRow(row, *runtime, selected.grant) {
 				writeError(w, 502, "peer_contract_unavailable")
 				return
 			}
 			seen[row.ID] = true
-			row.Capabilities = commonPeerCapabilities(row.Capabilities, selected.grant)
 		}
 		body.ReceivedAtMS = time.Now().UnixMilli()
 		projected = body
