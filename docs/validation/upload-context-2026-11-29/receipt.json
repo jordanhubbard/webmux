@@ -1,0 +1,20 @@
+{
+  "issue": 813,
+  "base": "9aa3c7019fa23eeed0c4670dd9aa94c908932145",
+  "originalWindowsJob": "https://github.com/jordanhubbard/webmux/actions/runs/46175517697/job/141073175644",
+  "originalSource": "2372726df123c6de453178493f13dc2c5a16129e",
+  "originalFullJobSHA256": "dbd4dcd8d88844255f8426ea2aa8b45696e7115eb89829996a97d9beadfba29a",
+  "testSHA256": "d43560f6e6d688f83b189417c072d3c0f560c616e287814f598711408b1d21ff",
+  "productionSourceChanged": false,
+  "originalAcquisitionDeadlineChanged": false,
+  "assertionsWeakened": false,
+  "controls": {
+    "original": "fails at post-Close assertion with context deadline exceeded when original one-second context is expired at that boundary",
+    "fixed": "passes with identical controlled expiry; closed service is checked by a fresh request",
+    "newRegression": "expired request still returns DeadlineExceeded and a subsequent live request still returns os.ErrClosed",
+    "packageRace": "10 repetitions pass",
+    "vet": "pass",
+    "windowsAMD64": "cross-compilation only; native hosted qualification pending"
+  },
+  "causalBounds": "Original failure is line88 after valid Store and Close both succeeded. The one-second context expired between the final context check in Store and the closed-service request, a window including Sync, Close and scheduling. No individual Windows disk or scheduling delay is measured; this does not establish an upload cleanup or leaked-gate defect."
+}

@@ -84,7 +84,24 @@ func TestUploadFailureCleanupAndCancelledGate(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Store(live, "closed", strings.NewReader("x")); !errors.Is(err, os.ErrClosed) {
+	// The bounded acquisition above has completed. Closing the service must be
+	// checked with a fresh request, independent of time spent syncing its file.
+	if _, err := s.Store(context.Background(), "closed", strings.NewReader("x")); !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
+	}
+}
+
+func TestClosedUploadRefusesExpiredRequestWithoutOccupyingGate(t *testing.T) {
+	s := fixture(t)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	if _, err := s.Store(expired, "expired", strings.NewReader("x")); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if _, err := s.Store(context.Background(), "closed", strings.NewReader("x")); !errors.Is(err, os.ErrClosed) {
 		t.Fatal(err)
 	}
 }

@@ -1,0 +1,4 @@
+=== RUN   TestUploadFailureCleanupAndCancelledGate
+--- PASS: TestUploadFailureCleanupAndCancelledGate (1.00s)
+PASS
+ok  	github.com/jordanhubbard/webmux/server/internal/upload	1.004s
