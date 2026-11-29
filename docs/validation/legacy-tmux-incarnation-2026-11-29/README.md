@@ -13,7 +13,7 @@ retained native identity requirement can be closed from that positive control.
 
 The [receipt](receipt.json) binds the unchanged application sources, test source,
 patch and raw failed output. The [control patch](refusal-control.patch) adds a
-single native negative test without changing the passing #821 controls or the
+single native negative test without changing the #821 assertions or the
 product. It uses only owned disposable tmux servers and native test-child
 providers; cleanup verifies owned server PIDs. No authenticated model work runs.
 
@@ -47,3 +47,13 @@ with a new server, same server with a replacement session, changed metadata,
 missing identity, explicit reviewed rebind, foreign owner, and replacement after
 preview/before attach. The old-configuration, installed-upgrade, authenticated
 native and supported-platform acceptance in #816 remain required.
+
+
+## Separate input-timeout diagnostics
+
+[#826](https://github.com/jordanhubbard/webmux/issues/826) retains a different
+Ubuntu CI failure: an attributed input reply timed out in the positive #821
+control. This change adds failure-only phase, state, native-client, pane and
+bounded viewer-tail diagnostics to that existing control. It changes no success
+condition, deadline, input, retry or skip. Four local targeted race controls pass;
+that local pass does not resolve or attribute the original hosted timeout.
