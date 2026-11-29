@@ -25,6 +25,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/credentialhub"
 	"github.com/jordanhubbard/webmux/server/internal/desktop"
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
+	"github.com/jordanhubbard/webmux/server/internal/macbridge"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
 	"github.com/jordanhubbard/webmux/server/internal/netguard"
 	"github.com/jordanhubbard/webmux/server/internal/session"
@@ -43,6 +44,11 @@ type Server struct {
 	nodes              *discovery.NodeBrowser
 	nodePolicy         discovery.NodePolicy
 	nodeDiscoveryError string
+	macMu              sync.Mutex
+	macStatus          macbridge.Status
+	macCancel          context.CancelFunc
+	macDone            chan struct{}
+	macClient          *http.Client
 	rigCaptureCursor   int
 	rigChangesMu       sync.Mutex
 	rigChangesOwners   map[string]bool
@@ -164,12 +170,14 @@ func (s *Server) Close() error {
 	if s.coordinationCancel != nil {
 		s.coordinationCancel()
 	}
+	s.stopMacBridge()
 	return errors.Join(coordinationErr, s.closeSocketsAndSessions())
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerFederation(mux)
+	s.registerMacBridge(mux)
 	s.registerCredentialHub(mux)
 	mux.Handle("GET /api/session-coordination", s.protected(false, s.getSessionCoordination))
 	mux.Handle("GET /api/session-coordination/policy", s.protected(false, s.getSessionCoordinationPolicy))
