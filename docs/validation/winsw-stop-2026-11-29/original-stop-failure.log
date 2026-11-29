@@ -1,0 +1,96 @@
+2026-11-29T23:11:22.2588881Z {"time":"2026-11-29T23:11:22.2580660Z","phase":"service-smoke","status":"starting","pid":0,"exitCode":null}
+2026-11-29T23:11:22.4598781Z {"time":"2026-11-29T23:11:22.4589959Z","phase":"install-custom-account","status":"starting","pid":0,"exitCode":null}
+2026-11-29T23:11:22.4687126Z Downloading WinSW 2.12.0...
+2026-11-29T23:11:22.7881077Z 2026-11-29 23:11:22,779 INFO  - Installing service 'WebMux (WebMux)'...
+2026-11-29T23:11:22.8152439Z 2026-11-29 23:11:22,810 INFO  - Service 'WebMux (WebMux)' was installed successfully.
+2026-11-29T23:11:37.4896683Z WebMux service installed and running.
+2026-11-29T23:11:37.4899579Z Configuration: C:\ProgramData\webmux-service-smoke-08b24f49-ca47-4c93-ad9f-457f4d92ef80
+2026-11-29T23:11:37.4907334Z Service logs: C:\ProgramData\webmux-service-smoke-08b24f49-ca47-4c93-ad9f-457f4d92ef80\logs
+2026-11-29T23:11:37.6336947Z {"time":"2026-11-29T23:11:37.6327195Z","phase":"reconfigure-rollback","status":"starting","pid":0,"exitCode":null}
+2026-11-29T23:11:38.9090375Z Reconfigure restored original XML bytes, account and running service after injected startup failure.
+2026-11-29T23:11:38.9101752Z {"time":"2026-11-29T23:11:38.9092038Z","phase":"reconfigure","status":"starting","pid":0,"exitCode":null}
+2026-11-29T23:11:40.0876281Z WebMux service runtime reconfigured to go. Existing account and environment were preserved.
+2026-11-29T23:11:40.1752579Z {"time":"2026-11-29T23:11:40.1741396Z","phase":"terminal-transcript-shutdown","status":"starting","pid":0,"exitCode":null}
+2026-11-29T23:11:43.0231486Z node:internal/modules/run_main:107
+2026-11-29T23:11:43.0232009Z     triggerUncaughtException(
+2026-11-29T23:11:43.0232330Z     ^
+2026-11-29T23:11:43.0232463Z 
+2026-11-29T23:11:43.0232833Z AssertionError [ERR_ASSERTION]: Stop-Service : Service 'WebMux (WebMux)' stop failed.
+2026-11-29T23:11:43.0233172Z 
+2026-11-29T23:11:43.0233526Z At C:\Users\runneradmin\AppData\Local\Programs\WebMux\service\windows-service.ps1:246 char:5
+2026-11-29T23:11:43.0233867Z 
+2026-11-29T23:11:43.0234068Z +     Stop-Service -Name $ServiceName
+2026-11-29T23:11:43.0234285Z 
+2026-11-29T23:11:43.0234441Z +     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-11-29T23:11:43.0234598Z 
+2026-11-29T23:11:43.0235038Z     + CategoryInfo          : OpenError: (System.ServiceProcess.ServiceController:ServiceController) [Stop-Service], S 
+2026-11-29T23:11:43.0235454Z 
+2026-11-29T23:11:43.0235606Z    erviceCommandException
+2026-11-29T23:11:43.0235783Z 
+2026-11-29T23:11:43.0236165Z     + FullyQualifiedErrorId : StopServiceFailed,Microsoft.PowerShell.Commands.StopServiceCommand
+2026-11-29T23:11:43.0236585Z 
+2026-11-29T23:11:43.0236673Z  
+2026-11-29T23:11:43.0236814Z 
+2026-11-29T23:11:43.0236819Z 
+2026-11-29T23:11:43.0236823Z 
+2026-11-29T23:11:43.0236951Z 1 !== 0
+2026-11-29T23:11:43.0237083Z 
+2026-11-29T23:11:43.0237422Z     at file:///D:/a/webmux/webmux/scripts/smoke-windows-service-shutdown.mts:60:41 {
+2026-11-29T23:11:43.0237842Z   generatedMessage: false,
+2026-11-29T23:11:43.0238156Z   code: 'ERR_ASSERTION',
+2026-11-29T23:11:43.0238454Z   actual: 1,
+2026-11-29T23:11:43.0238689Z   expected: 0,
+2026-11-29T23:11:43.0238976Z   operator: 'strictEqual',
+2026-11-29T23:11:43.0239230Z   diff: 'simple'
+2026-11-29T23:11:43.0239510Z }
+2026-11-29T23:11:43.0239645Z 
+2026-11-29T23:11:43.0239755Z Node.js v24.22.3
+2026-11-29T23:11:43.2143006Z 
+2026-11-29T23:11:43.2182370Z [32;1mName                    : [0mWebMux
+2026-11-29T23:11:43.2183141Z [32;1mState                   : [0mRunning
+2026-11-29T23:11:43.2183873Z [32;1mStartName               : [0m.\wmx302f805dbced
+2026-11-29T23:11:43.2184885Z [32;1mExitCode                : [0m0
+2026-11-29T23:11:43.2185284Z [32;1mServiceSpecificExitCode : [0m0
+2026-11-29T23:11:43.2185509Z 
+2026-11-29T23:11:43.2210386Z Service fixture log: WebMux.err.log
+2026-11-29T23:11:43.2223950Z 2026/11/29 23:11:39 INFO listening url=http://127.0.0.1:58645
+2026-11-29T23:11:43.2230395Z Service fixture log: WebMux.out.log
+2026-11-29T23:11:43.2242749Z Service fixture log: WebMux.wrapper.log
+2026-11-29T23:11:43.2254490Z 2026-11-29 23:11:22,763 DEBUG - Starting WinSW in console mode
+2026-11-29T23:11:43.2255344Z 2026-11-29 23:11:22,779 INFO  - Installing service 'WebMux (WebMux)'...
+2026-11-29T23:11:43.2256729Z 2026-11-29 23:11:22,810 INFO  - Service 'WebMux (WebMux)' was installed successfully.
+2026-11-29T23:11:43.2257381Z 2026-11-29 23:11:37,221 DEBUG - Starting WinSW in service mode
+2026-11-29T23:11:43.2259087Z 2026-11-29 23:11:37,236 INFO  - Starting C:\Users\runneradmin\AppData\Local\Programs\WebMux\bin\webmux.exe 
+2026-11-29T23:11:43.2260652Z 2026-11-29 23:11:37,236 INFO  - Started process 2884
+2026-11-29T23:11:43.2262912Z 2026-11-29 23:11:37,236 DEBUG - Forwarding logs of the process System.Diagnostics.Process (webmux) to WinSW.RollingLogAppender
+2026-11-29T23:11:43.2264043Z 2026-11-29 23:11:37,628 INFO  - Stopping WebMux
+2026-11-29T23:11:43.2265249Z 2026-11-29 23:11:37,628 DEBUG - ProcessKill 2884
+2026-11-29T23:11:43.2267516Z 2026-11-29 23:11:37,643 DEBUG - Stopping process 2884...
+2026-11-29T23:11:43.2268535Z 2026-11-29 23:11:37,680 DEBUG - Process 2884 canceled with code 0.
+2026-11-29T23:11:43.2269002Z 2026-11-29 23:11:37,680 INFO  - Finished WebMux
+2026-11-29T23:11:43.2269427Z 2026-11-29 23:11:38,551 DEBUG - Starting WinSW in service mode
+2026-11-29T23:11:43.2270186Z 2026-11-29 23:11:38,567 INFO  - Starting C:\Users\runneradmin\AppData\Local\Programs\WebMux\bin\webmux.exe 
+2026-11-29T23:11:43.2271243Z 2026-11-29 23:11:38,567 INFO  - Started process 3112
+2026-11-29T23:11:43.2272089Z 2026-11-29 23:11:38,567 DEBUG - Forwarding logs of the process System.Diagnostics.Process (webmux) to WinSW.RollingLogAppender
+2026-11-29T23:11:43.2272870Z 2026-11-29 23:11:38,913 INFO  - Stopping WebMux
+2026-11-29T23:11:43.2273339Z 2026-11-29 23:11:38,913 DEBUG - ProcessKill 3112
+2026-11-29T23:11:43.2273816Z 2026-11-29 23:11:38,913 DEBUG - Stopping process 3112...
+2026-11-29T23:11:43.2275368Z 2026-11-29 23:11:38,957 DEBUG - Process 3112 canceled with code 0.
+2026-11-29T23:11:43.2276068Z 2026-11-29 23:11:38,960 INFO  - Finished WebMux
+2026-11-29T23:11:43.2276586Z 2026-11-29 23:11:39,804 DEBUG - Starting WinSW in service mode
+2026-11-29T23:11:43.2277290Z 2026-11-29 23:11:39,824 INFO  - Starting C:\Users\runneradmin\AppData\Local\Programs\WebMux\bin\webmux.exe 
+2026-11-29T23:11:43.2278482Z 2026-11-29 23:11:39,836 INFO  - Started process 6816
+2026-11-29T23:11:43.2279728Z 2026-11-29 23:11:39,836 DEBUG - Forwarding logs of the process System.Diagnostics.Process (webmux) to WinSW.RollingLogAppender
+2026-11-29T23:11:43.2280542Z 2026-11-29 23:11:40,774 INFO  - Stopping WebMux
+2026-11-29T23:11:43.2280966Z 2026-11-29 23:11:40,774 DEBUG - ProcessKill 6816
+2026-11-29T23:11:43.2281359Z 2026-11-29 23:11:40,774 DEBUG - Stopping process 6816...
+2026-11-29T23:11:43.2281800Z 2026-11-29 23:11:41,011 DEBUG - Process 6816 canceled with code 0.
+2026-11-29T23:11:43.2282609Z 2026-11-29 23:11:41,011 ERROR - Failed to stop service.
+2026-11-29T23:11:43.2283384Z System.NullReferenceException: Object reference not set to an instance of an object.
+2026-11-29T23:11:43.2284004Z    at System.Diagnostics.Process.GetProcessTimes()
+2026-11-29T23:11:43.2284814Z    at System.Diagnostics.Process.get_StartTime()
+2026-11-29T23:11:43.2285354Z    at WinSW.Util.ProcessHelper.GetChildren(Process process)
+2026-11-29T23:11:43.2286181Z    at WinSW.Util.ProcessHelper.StopProcessTree(Process process, TimeSpan stopTimeout, Boolean stopParentProcessFirst)
+2026-11-29T23:11:43.2287019Z    at WinSW.WrapperService.DoStop()
+2026-11-29T23:11:43.2287592Z    at WinSW.WrapperService.OnStop()
+2026-11-29T23:11:43.3948425Z 
