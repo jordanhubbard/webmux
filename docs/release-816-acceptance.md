@@ -42,10 +42,12 @@ explicit supersession names the retained native requirements.
 
 - Baseline main CI, Packaging and Windows ARM64 qualification passed on this
   exact revision. Those results do not qualify subsequent source or a release.
-- The installed Literate AI 1.0.1 CLI lacks worktree placement. The current local
-  Literate AI source resolves the canonical root successfully with
-  `PYTHONPATH=/home/jkh/Src/literate-ai/src litai project worktree location . --json`.
-  The execution worktrees are below the returned canonical `.worktrees/` root.
+- The initially installed Literate AI 1.0.1 lacked worktree placement. The
+  supported installer has now installed clean source 307b0f0b as a non-editable
+  1.4.0 runtime (publication unverified); installed dependency checks pass and
+  `litai project worktree location . --json` resolves canonical `.worktrees/`
+  without PYTHONPATH. The previous runtime and source-bound receipt are retained;
+  see the [custody checkpoint](validation/branch-custody-2026-11-29/README.md).
 - All three hosts returned healthy WebMux endpoints. Puck's MAC hub is healthy;
   Sparky can reach it over the configured network. Bullwinkle initially had an
   offline worker and `NeedsLogin` on Madmax's Tailscale client. On November 29 at
@@ -197,7 +199,7 @@ Evidence to recheck: [roadmap.md](roadmap.md), [packaging.md](packaging.md).
 | [#450](https://github.com/jordanhubbard/webmux/issues/450) | Investigate native Windows VT grid mismatch and invalid string panic | Unverified |
 | [#536](https://github.com/jordanhubbard/webmux/issues/536) | Investigate full native Windows VT qualification deadline on Ice Lake | Unverified |
 | [#572](https://github.com/jordanhubbard/webmux/issues/572) | Retain Windows package inputs and investigate cancelled MSI qualification | Unverified |
-| [#813](https://github.com/jordanhubbard/webmux/issues/813) | Diagnose Windows upload cleanup test deadline failure | Unverified |
+| [#813](https://github.com/jordanhubbard/webmux/issues/813) | Diagnose Windows upload cleanup test deadline failure | Closed through #829; fresh closed-service request preserves the original one-second acquisition deadline and expired-request precedence. All 18 source-head checks passed, including native Windows ARM64. |
 
 ### Interaction / source coverage
 
@@ -325,3 +327,13 @@ assertions/deadline. The [source-bound input receipt](validation/legacy-tmux-res
 records six targeted race controls, full server race/vet and cross-compilation.
 Current-head hosted/native qualification remains pending. This repair does not
 close #464's original-provider identity or broader #816 recovery acceptance.
+
+
+## Partial custody refresh
+
+The [2026-11-29 origin-ref audit](validation/branch-custody-2026-11-29/README.md)
+records 32 refs outside main49a82205, including 12 whose whole net patches are
+already reflected in that main. Selected controls have newer main implementations;
+two missing historical APT receipts are restored unchanged. These findings do
+not complete ancestry/native acceptance or local/fleet custody. The separate
+native-bridge owner branch and open #682/#827 work remain preserved.
