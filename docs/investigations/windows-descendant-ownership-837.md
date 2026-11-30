@@ -94,3 +94,26 @@ removes `SeDebugPrivilege` from its own process token and verifies its absence
 before starting fixture/observer children. This isolates the ordinary DACL
 boundary even on administrative hosted runners; it changes no production code,
 runner account policy or service token. The kernel permission assertions remain.
+
+## Preserve the original driver context (#863)
+
+Fresh aggregate source `8500fa7d` failed the repeated AMD64/race inventory in
+`TestWindowsCodexOwnedJournal`: its direct scan refused `open-descendant-query`
+with Win32 access denied. The original failed log is retained. This does not
+identify that descendant or retroactively attribute every historical refusal.
+
+The tagged fixture's TestMain callback used the workflow-wide test-account marker
+to remove debug privilege in every process, including the test driver and all
+original controls. That global side effect changed their original conditions.
+The isolation candidate removes privilege only in explicitly selected disposable
+foreign-fixture/observer child modes. The driver and ordinary fixtures retain
+their initial token, without enabling any privilege. The foreign-account ACL
+proof and unreadable-owner refusal still execute under reduced privilege.
+
+A separate tagged control samples driver privilege before TestMain and checks it
+during qualification and around each foreign-account subcase. The native workflow
+first overlays the exact old harness from8500fa7d and requires that control to
+report its driver mutation. The original frozen production permission-order
+counterexample remains independent. All ten current root controls must then pass
+ten times on each native architecture, with original deadlines and no fail/skip.
+Passing samples cannot close historical #837 or substitute for full platform CI.

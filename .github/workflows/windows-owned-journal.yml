@@ -7,6 +7,7 @@ on:
       - '.github/workflows/windows-owned-journal.yml'
       - 'webmux/server/internal/recovery/codex_process_windows*.go'
       - 'webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go'
+      - 'webmux/server/internal/recovery/codex_process_foreign_driver_native_windows_test.go'
 
 permissions:
   contents: read
@@ -56,7 +57,7 @@ jobs:
           "OWNED_JOURNAL_RECEIPTS=$root" >> $env:GITHUB_ENV
           @{ source = $source; architecture = $native; goVersion = (go version); repetitions = 10; race = ($env:EXPECTED_ARCH -eq 'amd64'); drives = $drives; freeMemoryKiB = $memory.FreePhysicalMemory } |
             ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$root/source.json"
-          Get-FileHash webmux/server/internal/recovery/codex_process_windows.go, webmux/server/internal/recovery/codex_process_windows_test.go, webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go -Algorithm SHA256 |
+          Get-FileHash webmux/server/internal/recovery/codex_process_windows.go, webmux/server/internal/recovery/codex_process_windows_test.go, webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go, webmux/server/internal/recovery/codex_process_foreign_driver_native_windows_test.go -Algorithm SHA256 |
             Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$root/source-files.json"
       - name: Create a disposable local permission fixture
         shell: pwsh
@@ -71,6 +72,41 @@ jobs:
           New-LocalUser -Name $name -Password (ConvertTo-SecureString $password -AsPlainText -Force) -AccountExpires (Get-Date).AddHours(1) -Description $description -UserMayNotChangePassword -ErrorAction Stop | Out-Null
           $group = Get-LocalGroup -SID 'S-1-5-32-545' -ErrorAction Stop
           Add-LocalGroupMember -Group $group -Member $name -ErrorAction Stop
+      - name: Prove the frozen harness changes driver privilege
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $frozen = '8500fa7d27e33c88211d4621a57148591e688652'
+          git fetch --no-tags --depth=1 origin $frozen
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen harness unavailable' }
+          $old = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'frozen-foreign-harness.go'
+          $start = [Diagnostics.ProcessStartInfo]::new('git')
+          $start.ArgumentList.Add('show')
+          $start.ArgumentList.Add("${frozen}:webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go")
+          $start.RedirectStandardOutput = $true
+          $process = [Diagnostics.Process]::Start($start)
+          $stream = [IO.File]::Create($old)
+          try { $process.StandardOutput.BaseStream.CopyTo($stream) } finally { $stream.Dispose() }
+          $process.WaitForExit()
+          if ($process.ExitCode -ne 0) { throw 'Frozen harness read failed' }
+          $blob = (git hash-object --no-filters $old).Trim()
+          $expected = (git rev-parse "${frozen}:webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go").Trim()
+          if ($blob -ne $expected) { throw 'Frozen harness bytes changed' }
+          $fixture = (Resolve-Path 'internal/recovery/codex_process_foreign_native_windows_test.go').Path
+          $overlay = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'driver-negative-overlay.json'
+          @{ Replace = @{ $fixture = $old } } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
+          $test = 'TestWindowsCodexForeignFixturePreservesDriverPrivilege'
+          $arguments = @('test', '-json', '-overlay', $overlay, '-tags=webmux_native_foreign_process', './internal/recovery', '-run', "^${test}$", '-count=1', '-failfast', '-timeout=3m')
+          if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
+          go @arguments | Tee-Object -FilePath "$env:OWNED_JOURNAL_RECEIPTS/driver-negative-tests.jsonl"
+          if ($LASTEXITCODE -eq 0) { throw 'Frozen driver mutation unexpectedly passed' }
+          $events = @(Get-Content "$env:OWNED_JOURNAL_RECEIPTS/driver-negative-tests.jsonl" | ForEach-Object { $_ | ConvertFrom-Json })
+          $failed = @($events | Where-Object { $_.Action -eq 'fail' -and $_.Test -eq $test })
+          $output = ($events | Where-Object { $_.Test -eq $test -and $_.Action -eq 'output' } | ForEach-Object { $_.Output }) -join ''
+          if ($failed.Count -ne 1 -or $output -notmatch 'foreign fixture changed test-driver debug privilege: initialPresent=true') { throw 'Expected driver mutation was not reproduced' }
+          @{ frozenSource = $frozen; sourceBlob = $blob; expectedDriverMutation = $true } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:OWNED_JOURNAL_RECEIPTS/driver-negative-verification.json"
+          $global:LASTEXITCODE = 0 # The precise frozen failure was verified.
       - name: Prove the frozen permission-order counterexample
         shell: pwsh
         working-directory: webmux/server
@@ -119,7 +155,8 @@ jobs:
             'TestWindowsCodexDescendantAndHandleBound',
             'TestWindowsCodexInvalidFileHandleFailsClosed',
             'TestCodexObservationErrorPreservesNativeIdentity',
-            'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal'
+            'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal',
+            'TestWindowsCodexForeignFixturePreservesDriverPrivilege'
           )
           $pattern = '^(' + ($tests -join '|') + ')$'
           $arguments = @('test', '-json', '-tags=webmux_native_foreign_process', './internal/recovery', '-run', $pattern, '-count=10', '-failfast', '-timeout=8m')
@@ -134,7 +171,7 @@ jobs:
             if ($count -ne 10) { throw "Expected ten native passes for $test; observed $count" }
             $counts[$test] = $count
           }
-          @{ source = $env:EXPECTED_HEAD; counts = $counts; scope = 'native permission-order candidate with frozen negative control; not full release acceptance' } |
+          @{ source = $env:EXPECTED_HEAD; counts = $counts; scope = 'native permission and fixture-isolation candidates with independent frozen controls; not full release acceptance' } |
             ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$env:OWNED_JOURNAL_RECEIPTS/verification.json"
       - name: Remove only the owned disposable account
         if: always()
