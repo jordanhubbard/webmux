@@ -1468,7 +1468,7 @@
       "title": "Preserve saved listener ports across public Make restart",
       "body_sha256": "51a5408ddf704286e1bc198158d018b8704d7ecf95dfc23adfdd518386b61c23",
       "scope": "Public Make listener restart",
-      "state": "Repair qualified on native Linux workflow and Linux/macOS Go controls; current-head native checks and merge pending",
+      "state": "Repair merged through PR841 at dddee3ae801d262401251d9606ff25fd4e2359b4",
       "implementation_start": [
         "Makefile",
         "webmux/server/cmd/find-free-port"
@@ -1476,7 +1476,7 @@
       "evidence_start": [
         "docs/validation/make-listener-restart-2026-11-30/README.md"
       ],
-      "remaining": "Admit the current source on native Windows and all applicable hosted checks before merging the fix. Complete final-source Mac/Linux/Windows public workflows, authenticated recovery and full release/distribution separately.",
+      "remaining": "Repair-source native Windows and applicable checks passed before merge. Complete final-source Mac/Linux/Windows public workflows, authenticated recovery and full release/distribution separately.",
       "full_original_acceptance_required": true
     },
     {
@@ -1485,7 +1485,7 @@
       "title": "Refuse unsupported APT configuration paths before writing generated files",
       "body_sha256": "dae791c0adc9f7e3f27599bf00be632d4daede29cbb5d7cc98d479148304f900",
       "scope": "CI APT path serialization",
-      "state": "Repair PR843 under current-head qualification",
+      "state": "Repair merged through PR843 at df3c9d8174ade78f71f0998707251ea90300f825",
       "implementation_start": [
         "scripts/configure-ci-apt.py",
         "tests/test_ci_apt.py"
@@ -1493,7 +1493,7 @@
       "evidence_start": [
         "https://github.com/jordanhubbard/webmux/pull/843"
       ],
-      "remaining": "Admit all applicable current-head checks and reviewed merge; preserve refused-path input/existing outputs and native space-path parsing. Shared source-index update pending integration with PR841; no original requirement removed.",
+      "remaining": "Applicable repair-source checks passed before merge. Preserve refused-path input/existing outputs and native space-path parsing; qualify final composed release source separately.",
       "full_original_acceptance_required": true
     },
     {

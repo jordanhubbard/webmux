@@ -363,7 +363,7 @@ The source inventory now includes all75 original issues plus #821/#826/#828/
 | [#832](https://github.com/jordanhubbard/webmux/issues/832) | Closed through #838 after native AMD64/ARM64 service, wrapper rollback and MSI acceptance; original #572 and release signing remain open. |
 | [#834](https://github.com/jordanhubbard/webmux/issues/834) | Failure-only reply phase diagnostics preserve the original three-second barrier; native cause and repair remain open. A passing diagnostic run alone does not close it. |
 | [#837](https://github.com/jordanhubbard/webmux/issues/837) | Original native Windows ARM64 descendant-owned journal discovery refuses a positive fixture. Cause and repair remain open; preserve original bounds and ownership guards. |
-| [#839](https://github.com/jordanhubbard/webmux/issues/839) | Public Make restart moved a stopped server off its saved port. [Native Go ownership controls and Linux public workflows](validation/make-listener-restart-2026-11-30/README.md) pass at the repair source; require current-head admission and merge. Full platform/release workflows stay separate. |
+| [#839](https://github.com/jordanhubbard/webmux/issues/839) | Public Make restart moved a stopped server off its saved port. [Native Go ownership controls and Linux public workflows](validation/make-listener-restart-2026-11-30/README.md) pass at the repair source; repair merged through #841 after applicable checks passed. Full platform/release workflows stay separate. |
 
 
 ## Owner-directed coordination retirement (#846)
@@ -387,8 +387,8 @@ assert new native workflow acceptance. Existing native processes, conversations,
 profiles, policy, host/account/worktree identity, uncertainty handling and
 restart/reboot/upgrade requirements remain in force.
 
-- #839: saved Make port repair remains subject to integration and current checks.
-- #842: APT path refusal repair remains subject to integration and current checks.
+- #839: saved Make port repair merged through #841 after applicable repair-source checks passed; final release qualification remains open.
+- #842: APT path refusal repair merged through #843 after applicable repair-source checks passed; final release qualification remains open.
 - #844: coordination timeout cause remains open; diagnostics and later passes do not attribute a repair.
 - #845: current native dependency audit fails its new advisory gate; compatible repair and full qualification remain required.
 - #846: complete cleanup, migration/privacy controls, native/browser validation and reviewed merge remain required.

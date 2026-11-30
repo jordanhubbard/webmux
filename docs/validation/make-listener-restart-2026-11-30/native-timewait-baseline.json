@@ -1,10 +1,9 @@
 {
-  "source": "6d44f082e771436a645b8cf0952239f7152957c2",
-  "helperSHA256": "02ebd6270a4bc46f75b7522265e968d81197ac2710ef6694ad1d0c96da3615cf",
-  "kernelTIME_WAIT": true,
-  "port": 36385,
-  "originalHelperReportsFree": false,
-  "unchangedNativeGoListenerHTTP": 200,
-  "nativePID": 2552362,
-  "scope": "Controlled causal Linux witness: old Python probe refuses a port that the actual unchanged Go WebMux server successfully binds and serves."
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "dc204bdda7c56a1752db4cbb195b7b9cadc0e855",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show dc204bdda7c56a1752db4cbb195b7b9cadc0e855",
+  "archive_index": "docs/validation/history-index.json"
 }

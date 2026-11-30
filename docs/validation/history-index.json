@@ -1254,6 +1254,186 @@
       "reference_path": "docs/validation/mac-webmux-integration-2026-11-22/sources.json"
     },
     {
+      "git_blob": "860b5271e707a962ae81b69c40f8e43a22a2b88e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 860b5271e707a962ae81b69c40f8e43a22a2b88e",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/README.md"
+    },
+    {
+      "git_blob": "7eb490e738676e30a776c0fb5ccf2d1b432ad2b6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 7eb490e738676e30a776c0fb5ccf2d1b432ad2b6 | gzip -dc"
+    },
+    {
+      "git_blob": "e7dafd893e8dcc96099ecdb3569319d388fe3bdd",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show e7dafd893e8dcc96099ecdb3569319d388fe3bdd | gzip -dc"
+    },
+    {
+      "git_blob": "e0b1eef377d673dbd02469ba89eb89db44e69c88",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show e0b1eef377d673dbd02469ba89eb89db44e69c88",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/manifest.json"
+    },
+    {
+      "git_blob": "1df0b0163b2b4225a85f0fd50c663340acb38ff6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "txt",
+      "read_command": "git show 1df0b0163b2b4225a85f0fd50c663340acb38ff6"
+    },
+    {
+      "git_blob": "6e54463de7f374511182a056e3f5ca415128bc3d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6e54463de7f374511182a056e3f5ca415128bc3d",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/manual-workflow.json"
+    },
+    {
+      "git_blob": "2a1087d96527d9cee791f121d5919376dadba690",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 2a1087d96527d9cee791f121d5919376dadba690 | gzip -dc"
+    },
+    {
+      "git_blob": "1e0aa612839508cfd4f5e7c360ab0b4d51983895",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 1e0aa612839508cfd4f5e7c360ab0b4d51983895",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/native-go-darwin.json"
+    },
+    {
+      "git_blob": "1c2cd6455c1c359dab45978c27148d621823e90a",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 1c2cd6455c1c359dab45978c27148d621823e90a | gzip -dc"
+    },
+    {
+      "git_blob": "dc204bdda7c56a1752db4cbb195b7b9cadc0e855",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show dc204bdda7c56a1752db4cbb195b7b9cadc0e855",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/native-timewait-baseline.json"
+    },
+    {
+      "git_blob": "02e0348250d0872a5505ae2a9a53d4ae5655d4fd",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "txt",
+      "read_command": "git show 02e0348250d0872a5505ae2a9a53d4ae5655d4fd"
+    },
+    {
+      "git_blob": "216e41eed017c350bdda53fa35fe681c068d6e84",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 216e41eed017c350bdda53fa35fe681c068d6e84 | gzip -dc"
+    },
+    {
+      "git_blob": "280f30e805131faf59ed76d963a8633be8866a42",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 280f30e805131faf59ed76d963a8633be8866a42",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/original-workflow.json"
+    },
+    {
+      "git_blob": "97b93fb9f804dce76372dc506054ddf0ccaf6f62",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 97b93fb9f804dce76372dc506054ddf0ccaf6f62",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/pr840-darwin-counterexample.json"
+    },
+    {
+      "git_blob": "4bb6c2f0ebb4456cf54d0ed8466f9e4fc94240ee",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 4bb6c2f0ebb4456cf54d0ed8466f9e4fc94240ee",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/rejected-go-traffic-darwin.json"
+    },
+    {
+      "git_blob": "3ec8a14aa8fb4696a421943adf8cfcf52b815560",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 3ec8a14aa8fb4696a421943adf8cfcf52b815560",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/rejected-python-darwin.json"
+    },
+    {
+      "git_blob": "99b99985be3a1fd2dab545268a93b2d43ebceacc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 99b99985be3a1fd2dab545268a93b2d43ebceacc",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/rejected-python-listen-darwin.json"
+    },
+    {
+      "git_blob": "75673bf6b1a871e6788dd31bbce296b2c26aa76f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 75673bf6b1a871e6788dd31bbce296b2c26aa76f | gzip -dc"
+    },
+    {
+      "git_blob": "6186f589242648e05efe75eb48fb4717d83560bd",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "txt",
+      "read_command": "git show 6186f589242648e05efe75eb48fb4717d83560bd"
+    },
+    {
+      "git_blob": "7455f7cc0d5e4a60178f26c3b1f102ea2b125053",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 7455f7cc0d5e4a60178f26c3b1f102ea2b125053",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/service-workflow.json"
+    },
+    {
+      "git_blob": "00d2354670ae628bcb5cf088d6a13e5c799e60dc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 00d2354670ae628bcb5cf088d6a13e5c799e60dc",
+      "reference_path": "docs/validation/make-listener-restart-2026-11-30/source.json"
+    },
+    {
+      "git_blob": "b6b400bbc867c34a18bb0cc610c47c1a89ddfb98",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show b6b400bbc867c34a18bb0cc610c47c1a89ddfb98 | gzip -dc"
+    },
+    {
+      "git_blob": "f2d07d021011bebf85f9ab7292be6423ec0919ce",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show f2d07d021011bebf85f9ab7292be6423ec0919ce | gzip -dc"
+    },
+    {
+      "git_blob": "36b627734820a4ed50f1b16d0755526558eb489e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "txt",
+      "read_command": "git show 36b627734820a4ed50f1b16d0755526558eb489e"
+    },
+    {
       "git_blob": "f409d7ea245e8b035743845d5822130bb99d1146",
       "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
       "kind": "historical validation cohort artifact",
