@@ -867,3 +867,36 @@ holds. This inventory is not dispatch or permission to bypass those boundaries.
 
 No implementation or acceptance is inferred from adding this source. All 16
 ordered gates and every retained original requirement remain open and required.
+
+
+## Source reconciliation and USB shutdown finding (#895, #900)
+
+The current index contains 110 issue sources. Every original requirement remains
+required and all 16 ordered gates remain open. Relative to the preceding
+109-entry checkpoint, 108 rows and all non-issue metadata are byte-for-byte
+unchanged. The #895 row now captures its amended body hash and retains its
+original body hash in `previous_body_sha256`: the original five acceptance
+clauses are a verbatim prefix of the current source, which appends the #898
+cluster-continuity cross-link. This reconciles the detected source drift without
+removing the original local recovery prerequisites or the full cluster scope.
+
+[#900](https://github.com/jordanhubbard/webmux/issues/900) adds an original
+native Linux ARM64 server race failure: `TestDuplexHalfCloseAndRelease` finishes
+both relay calls, then its unchanged 100ms probe connects to the released address.
+The existing cancellation closer was not joined. Candidate
+[PR #901](https://github.com/jordanhubbard/webmux/pull/901) joins it before return.
+A controlled real owned socket remains reachable while its first Close is held;
+the original implementation returns too early and fails the ordering assertion.
+The repair waits for that Close to complete. The old native log lacks socket
+identity, so its exact historical schedule and a port-reuse alternative remain
+unproven rather than silently attributed.
+
+All 398 original server test files are unchanged. The main-based candidate passes
+all 37 relay race tests and 1306 complete server race cases, with 29 existing
+server skips; vet and both Windows cross-compiles pass. Original binary duplex,
+half-close, stream isolation/limits, expiry, protocol/truncation errors and
+three-second cancellation waits remain required. The current-source original
+native targets, review, canonical integration and full release acceptance are
+still pending; the larger #803 feature tree has separate qualification. The
+failed native log and failing-before control remain retained. This source row
+adds the defect to #816 and does not check off a release or native-platform gate.
