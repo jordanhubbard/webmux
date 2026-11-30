@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/windows-owned-journal.yml'
       - 'webmux/server/internal/recovery/codex_process_windows*.go'
+      - 'webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go'
 
 permissions:
   contents: read
@@ -55,8 +56,56 @@ jobs:
           "OWNED_JOURNAL_RECEIPTS=$root" >> $env:GITHUB_ENV
           @{ source = $source; architecture = $native; goVersion = (go version); repetitions = 10; race = ($env:EXPECTED_ARCH -eq 'amd64'); drives = $drives; freeMemoryKiB = $memory.FreePhysicalMemory } |
             ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$root/source.json"
-          Get-FileHash webmux/server/internal/recovery/codex_process_windows.go, webmux/server/internal/recovery/codex_process_windows_test.go -Algorithm SHA256 |
+          Get-FileHash webmux/server/internal/recovery/codex_process_windows.go, webmux/server/internal/recovery/codex_process_windows_test.go, webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go -Algorithm SHA256 |
             Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$root/source-files.json"
+      - name: Create a disposable local permission fixture
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Account fixture is restricted to disposable hosted VMs' }
+          $name = 'wmq' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
+          $password = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) + 'Aa1!'
+          Write-Output "::add-mask::$password"
+          "WEBMUX_TEST_FOREIGN_USERNAME=$name" >> $env:GITHUB_ENV
+          "WEBMUX_TEST_FOREIGN_PASSWORD=$password" >> $env:GITHUB_ENV
+          $description = "webmux-owned-journal:$env:GITHUB_RUN_ID`:$env:EXPECTED_ARCH"
+          New-LocalUser -Name $name -Password (ConvertTo-SecureString $password -AsPlainText -Force) -AccountExpires (Get-Date).AddHours(1) -Description $description -UserMayNotChangePassword -ErrorAction Stop | Out-Null
+          $group = Get-LocalGroup -SID 'S-1-5-32-545' -ErrorAction Stop
+          Add-LocalGroupMember -Group $group -Member $name -ErrorAction Stop
+      - name: Prove the frozen permission-order counterexample
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $frozen = 'd7bb0d0074635c29b81cea9642e9372c79cba1f2'
+          git fetch --no-tags --depth=1 origin $frozen
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen source unavailable' }
+          $old = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'frozen-codex-process.go'
+          $start = [Diagnostics.ProcessStartInfo]::new('git')
+          $start.ArgumentList.Add('show')
+          $start.ArgumentList.Add("${frozen}:webmux/server/internal/recovery/codex_process_windows.go")
+          $start.RedirectStandardOutput = $true
+          $process = [Diagnostics.Process]::Start($start)
+          $stream = [IO.File]::Create($old)
+          try { $process.StandardOutput.BaseStream.CopyTo($stream) } finally { $stream.Dispose() }
+          $process.WaitForExit()
+          if ($process.ExitCode -ne 0) { throw 'Frozen source read failed' }
+          $blob = (git hash-object --no-filters $old).Trim()
+          $expected = (git rev-parse "${frozen}:webmux/server/internal/recovery/codex_process_windows.go").Trim()
+          if ($blob -ne $expected) { throw 'Frozen source bytes changed' }
+          $production = (Resolve-Path 'internal/recovery/codex_process_windows.go').Path
+          $overlay = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'negative-overlay.json'
+          @{ Replace = @{ $production = $old } } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
+          $test = 'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal'
+          $arguments = @('test', '-json', '-overlay', $overlay, '-tags=webmux_native_foreign_process', './internal/recovery', '-run', "^${test}$/^readable-owner$", '-count=1', '-failfast', '-timeout=3m')
+          if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
+          go @arguments | Tee-Object -FilePath "$env:OWNED_JOURNAL_RECEIPTS/negative-tests.jsonl"
+          if ($LASTEXITCODE -eq 0) { throw 'Frozen counterexample unexpectedly passed' }
+          $events = @(Get-Content "$env:OWNED_JOURNAL_RECEIPTS/negative-tests.jsonl" | ForEach-Object { $_ | ConvertFrom-Json })
+          $failed = @($events | Where-Object { $_.Action -eq 'fail' -and $_.Test -eq $test })
+          $output = ($events | Where-Object { $_.Test -like "$test*" -and $_.Action -eq 'output' } | ForEach-Object { $_.Output }) -join ''
+          if ($failed.Count -ne 1 -or $output -notmatch 'verified foreign descendant poisoned owned journal: candidatePresent=false rootAlive=true rootCreationMatches=true worker=refused operation=open-descendant-process win32=5') { throw 'Expected native permission refusal was not reproduced' }
+          @{ frozenSource = $frozen; sourceBlob = $blob; expectedPermissionRefusal = $true } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:OWNED_JOURNAL_RECEIPTS/negative-verification.json"
+          $global:LASTEXITCODE = 0 # The expected failure was verified above.
       - name: Repeat the complete process-owned journal inventory
         shell: pwsh
         working-directory: webmux/server
@@ -69,10 +118,11 @@ jobs:
             'TestWindowsCodexWorkerDeadlineAndInvalidResults',
             'TestWindowsCodexDescendantAndHandleBound',
             'TestWindowsCodexInvalidFileHandleFailsClosed',
-            'TestCodexObservationErrorPreservesNativeIdentity'
+            'TestCodexObservationErrorPreservesNativeIdentity',
+            'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal'
           )
           $pattern = '^(' + ($tests -join '|') + ')$'
-          $arguments = @('test', '-json', './internal/recovery', '-run', $pattern, '-count=10', '-failfast', '-timeout=8m')
+          $arguments = @('test', '-json', '-tags=webmux_native_foreign_process', './internal/recovery', '-run', $pattern, '-count=10', '-failfast', '-timeout=8m')
           if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
           go @arguments | Tee-Object -FilePath "$env:OWNED_JOURNAL_RECEIPTS/tests.jsonl"
           if ($LASTEXITCODE -ne 0) { throw 'Native ownership refusal retained; do not retry or waive it' }
@@ -84,8 +134,21 @@ jobs:
             if ($count -ne 10) { throw "Expected ten native passes for $test; observed $count" }
             $counts[$test] = $count
           }
-          @{ source = $env:EXPECTED_HEAD; counts = $counts; scope = 'diagnostic repetition, not causal repair or full release acceptance' } |
+          @{ source = $env:EXPECTED_HEAD; counts = $counts; scope = 'native permission-order candidate with frozen negative control; not full release acceptance' } |
             ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$env:OWNED_JOURNAL_RECEIPTS/verification.json"
+      - name: Remove only the owned disposable account
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:WEBMUX_TEST_FOREIGN_USERNAME) {
+            $user = Get-LocalUser -Name $env:WEBMUX_TEST_FOREIGN_USERNAME -ErrorAction SilentlyContinue
+            if ($user) {
+              $expected = "webmux-owned-journal:$env:GITHUB_RUN_ID`:$env:EXPECTED_ARCH"
+              if ($user.Description -ne $expected) { throw 'Account ownership marker mismatch; no account removed' }
+              Remove-LocalUser -Name $user.Name -ErrorAction Stop
+            }
+            @{ ownedAccountRemoved = $true } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:OWNED_JOURNAL_RECEIPTS/cleanup.json"
+          }
       - name: Retain source-bound native observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

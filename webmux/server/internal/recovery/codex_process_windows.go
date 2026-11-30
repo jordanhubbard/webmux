@@ -363,13 +363,45 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 		if i == 0 {
 			scope = "root"
 		}
+		// Determine ownership with query-only rights before requesting handle
+		// duplication. A foreign child can expose its owner while correctly
+		// denying PROCESS_DUP_HANDLE; it must not poison the owned scan.
+		probe, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.SYNCHRONIZE, false, selected.pid)
+		if err != nil {
+			return nil, codexObservationFailure("open-"+scope+"-query", err)
+		}
+		probeCreated, err := processCreated(probe)
+		if err != nil || !processAlive(probe) || probeCreated < selected.parentCreated || (i == 0 && probeCreated != root.Created) {
+			windows.CloseHandle(probe)
+			return nil, codexObservationFailure(scope+"-query-identity", err)
+		}
+		var probeBasic windows.PROCESS_BASIC_INFORMATION
+		var probeSize uint32
+		err = windows.NtQueryInformationProcess(probe, windows.ProcessBasicInformation, unsafe.Pointer(&probeBasic), uint32(unsafe.Sizeof(probeBasic)), &probeSize)
+		if err != nil || probeSize != uint32(unsafe.Sizeof(probeBasic)) || probeBasic.UniqueProcessId != uintptr(selected.pid) || (i != 0 && probeBasic.InheritedFromUniqueProcessId != uintptr(selected.parentPID)) {
+			windows.CloseHandle(probe)
+			return nil, codexObservationFailure(scope+"-query-parent", err)
+		}
+		probeOwner, err := codexProcessUser(probe)
+		if err != nil {
+			windows.CloseHandle(probe)
+			return nil, codexObservationFailure(scope+"-query-owner", err)
+		}
+		if probeOwner != user {
+			windows.CloseHandle(probe)
+			if i == 0 {
+				return nil, errCodexObservation
+			}
+			continue
+		}
+		handles = append(handles, probe)
 		h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_DUP_HANDLE|windows.SYNCHRONIZE, false, selected.pid)
 		if err != nil {
 			return nil, codexObservationFailure("open-"+scope+"-process", err)
 		}
 		handles = append(handles, h)
 		created, err := processCreated(h)
-		if err != nil || !processAlive(h) || created < selected.parentCreated || (i == 0 && created != root.Created) {
+		if err != nil || !processAlive(h) || created != probeCreated || created < selected.parentCreated || (i == 0 && created != root.Created) {
 			return nil, errCodexObservation
 		}
 		// Toolhelp is a snapshot: a descendant PID could have been reused

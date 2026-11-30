@@ -57,3 +57,32 @@ architecture. It fails at the first refusal, preserves complete logs/source
 hashes and verifies the exact pass inventory without new skips. The production
 two-second worker deadline and every original test assertion remain unchanged;
 passing repetitions alone cannot close this investigation.
+
+## Permission-order candidate and controlled counterexample
+
+The current scan requests `PROCESS_DUP_HANDLE` before checking a descendant's
+account. That can reject an otherwise readable foreign descendant before the
+existing foreign-account exclusion runs. The candidate checks creation time,
+liveness, current PID/parent and owner using query-only rights first. Only a
+verified foreign descendant is excluded. Unreadable ownership still refuses the
+entire observation. Owned processes must subsequently pass the original full
+handle checks and match the creation time pinned by the query handle.
+
+A separately tagged native fixture creates a disposable local test account only
+on GitHub-hosted Windows runners. Its foreign child remains suspended under the
+fixture's inherited kill-on-close job. The fixture proves that querying its
+identity is permitted and duplicating its handles is denied. An independent
+unreadable-owner case must still refuse. No debug privilege is enabled.
+
+The workflow overlays the exact production file from frozen commit
+`d7bb0d0074635c29b81cea9642e9372c79cba1f2`, verifies its Git blob, and requires
+the readable-owner case to fail with `open-descendant-process` / Win32 5 while
+the original root remains alive and creation-matched. It then runs the candidate
+against all original ownership controls plus the new cases ten times on native
+AMD64/race and ARM64. Fixture setup failures cannot count as counterexamples.
+Ephemeral account removal and source-bound receipts are retained.
+
+Local Linux full unit/lint and both Windows tagged cross-compilations pass.
+Native counterexample/candidate execution is pending. This candidate demonstrates
+a specific path to test; it does not yet attribute the historical intermittent
+refusal or complete #837, #848 or release acceptance.

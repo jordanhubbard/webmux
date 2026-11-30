@@ -20,7 +20,15 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Set only by the explicitly tagged disposable native permission fixture.
+var codexForeignFixtureHook func() int
+
 func TestMain(m *testing.M) {
+	if codexForeignFixtureHook != nil {
+		if code := codexForeignFixtureHook(); code >= 0 {
+			os.Exit(code)
+		}
+	}
 	if len(os.Args) == 2 && os.Args[1] == CodexFilesHelper {
 		trace := func(stage string, err error) {
 			// Test-only, owned metadata receipt. Never include file paths,
@@ -343,7 +351,7 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 					switch candidate.Stage {
 					case "started", "refused", "returned":
 						switch candidate.Operation {
-						case "", "sessions-root", "file-object-type", "current-process-user", "process-snapshot", "process-enumeration", "open-root-process", "open-descendant-process", "root-process-user", "descendant-process-user", "root-handle-table", "descendant-handle-table", "duplicate-file-metadata", "file-handle-type", "disk-handle-name":
+						case "root-query-parent", "descendant-query-parent", "open-root-query", "open-descendant-query", "root-query-identity", "descendant-query-identity", "root-query-owner", "descendant-query-owner", "", "sessions-root", "file-object-type", "current-process-user", "process-snapshot", "process-enumeration", "open-root-process", "open-descendant-process", "root-process-user", "descendant-process-user", "root-handle-table", "descendant-handle-table", "duplicate-file-metadata", "file-handle-type", "disk-handle-name":
 							phase = candidate
 						}
 					}
