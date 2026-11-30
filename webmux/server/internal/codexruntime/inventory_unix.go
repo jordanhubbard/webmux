@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"sort"
 	"time"
 )
 
@@ -20,6 +21,7 @@ const maxInventoryPages = 1024
 // InventorySnapshot is a complete bounded union of the daemon's ordinary and
 // indexed catalogs. No native cursor is exposed as a common membership snapshot.
 type InventorySnapshot struct {
+	Partial             bool
 	Pages               [][]Thread
 	Membership          string
 	ReservationRevision string
@@ -48,6 +50,7 @@ func inventoryMembership(pages [][]Thread) string {
 func (c *AuthorizedCatalog) collectInventory(ctx context.Context, owner string, before reservationSnapshot, assert func() error) (InventorySnapshot, error) {
 	records := map[string]Thread{}
 	hidden := map[string]bool{}
+	unverified := map[string][]inventoryMember{}
 	conflicts := map[string]bool{}
 	legacyParts := [][]string{}
 	indexedOrder := []string{}
@@ -85,7 +88,8 @@ func (c *AuthorizedCatalog) collectInventory(ctx context.Context, owner string, 
 				}
 				exclude, err := c.excluded(thread, before)
 				if err != nil {
-					return InventorySnapshot{}, err
+					unverified[thread.ID] = append(unverified[thread.ID], inventoryMember{thread.ID, thread.Cwd, thread.ThreadSource, thread.CreatedAt})
+					continue
 				}
 				if exclude {
 					hidden[thread.ID] = true
@@ -130,7 +134,8 @@ func (c *AuthorizedCatalog) collectInventory(ctx context.Context, owner string, 
 		}
 		exclude, err := c.excluded(current, before)
 		if err != nil {
-			return InventorySnapshot{}, err
+			unverified[id] = append(unverified[id], inventoryMember{current.ID, current.Cwd, current.ThreadSource, current.CreatedAt})
+			continue
 		}
 		if exclude {
 			hidden[id] = true
@@ -143,7 +148,7 @@ func (c *AuthorizedCatalog) collectInventory(ctx context.Context, owner string, 
 	for _, part := range legacyParts {
 		values := []Thread{}
 		for _, id := range part {
-			if hidden[id] || published[id] {
+			if hidden[id] || len(unverified[id]) > 0 || published[id] {
 				continue
 			}
 			values = append(values, records[id])
@@ -155,7 +160,7 @@ func (c *AuthorizedCatalog) collectInventory(ctx context.Context, owner string, 
 	}
 	tail := []Thread{}
 	for _, id := range indexedOrder {
-		if hidden[id] || published[id] {
+		if hidden[id] || len(unverified[id]) > 0 || published[id] {
 			continue
 		}
 		published[id] = true
@@ -171,7 +176,27 @@ func (c *AuthorizedCatalog) collectInventory(ctx context.Context, owner string, 
 	if len(pages) == 0 {
 		pages = append(pages, []Thread{})
 	}
-	return InventorySnapshot{Pages: pages, Membership: inventoryMembership(pages), ReservationRevision: before.fingerprint}, nil
+	membership := inventoryMembership(pages)
+	identities := []string{}
+	for id := range unverified {
+		if !hidden[id] {
+			identities = append(identities, id)
+		}
+	}
+	sort.Strings(identities)
+	unknown := [][]inventoryMember{}
+	for _, id := range identities {
+		unknown = append(unknown, unverified[id])
+	}
+	if len(unknown) > 0 {
+		raw, _ := json.Marshal(struct {
+			Visible    string
+			Unverified [][]inventoryMember
+		}{membership, unknown})
+		sum := sha256.Sum256(raw)
+		membership = hex.EncodeToString(sum[:])
+	}
+	return InventorySnapshot{Pages: pages, Membership: membership, Partial: len(unknown) > 0, ReservationRevision: before.fingerprint}, nil
 }
 func (c *AuthorizedCatalog) Inventory(ctx context.Context, owner string, assert func() error) (InventorySnapshot, error) {
 	if err := c.authorize(owner, assert); err != nil {

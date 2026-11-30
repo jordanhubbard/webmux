@@ -162,6 +162,10 @@ func (s *Server) commonFixedRequestQuery(ctx context.Context, origin string, hea
 		return 0, nil, errors.New("provider_unavailable")
 	}
 	req.Header = headers.Clone()
+	if ctx.Value(catalogCoverageContextKey{}) == true && method == "GET" && strings.HasSuffix(decodedPath, "/sessions") {
+		req.Header.Set(catalogCoverageHeader, "v1")
+	}
+
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -254,6 +258,7 @@ func (s *Server) nativeOperationID(p sessionRuntimeProfile, grant serverGrant, r
 }
 func runtimeBasePath(id string) string { return "/session-access/v1/runtimes/" + url.PathEscape(id) }
 func (s *Server) commonHTTPRead(w http.ResponseWriter, r *http.Request, owner string, status bool) {
+	r = withCatalogCoverage(r)
 	g := r.Context().Value(federationContextKey{}).(serverGrant)
 	p, token, err := s.runtimeProfile(owner, r.PathValue("runtime"))
 	if err != nil {
@@ -304,13 +309,14 @@ func (s *Server) commonHTTPRead(w http.ResponseWriter, r *http.Request, owner st
 		result = body
 	} else {
 		var body struct {
-			Contract     string          `json:"contract"`
-			Sessions     []commonSession `json:"sessions"`
-			NextCursor   *string         `json:"next_cursor"`
-			ObservedAtMS int64           `json:"observed_at_ms"`
+			Contract     string           `json:"contract"`
+			Sessions     []commonSession  `json:"sessions"`
+			Coverage     *catalogCoverage `json:"coverage,omitempty"`
+			NextCursor   *string          `json:"next_cursor"`
+			ObservedAtMS int64            `json:"observed_at_ms"`
 		}
 		if json.Unmarshal(raw, &body) != nil || body.Contract != protocol.Contract || body.Sessions == nil ||
-			len(body.Sessions) > 100 || body.NextCursor != nil && len(*body.NextCursor) > 512 {
+			!catalogCoverageAllowed(r, body.Coverage) || len(body.Sessions) > 100 || body.NextCursor != nil && len(*body.NextCursor) > 512 {
 			writeError(w, 502, "provider_contract_unavailable")
 			return
 		}

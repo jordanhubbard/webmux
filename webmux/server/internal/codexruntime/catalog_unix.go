@@ -110,6 +110,22 @@ func (c *AuthorizedCatalog) snapshot() (reservationSnapshot, error) {
 		}
 		encoded, _ := json.Marshal([]any{source.ApplicationID, source.Path, string(raw)})
 		hash.Write(encoded)
+		for _, root := range r.PrivateRoots {
+			resolved, err := filepath.EvalSymlinks(root)
+			if err != nil {
+				return reservationSnapshot{}, ErrUnavailable
+			}
+			info, err := os.Stat(resolved)
+			if err != nil || !info.IsDir() {
+				return reservationSnapshot{}, ErrUnavailable
+			}
+			stat, ok := info.Sys().(*syscall.Stat_t)
+			if !ok {
+				return reservationSnapshot{}, ErrUnavailable
+			}
+			anchor, _ := json.Marshal([]any{"private_root", root, resolved, stat.Dev, stat.Ino})
+			hash.Write(anchor)
+		}
 		value.values = append(value.values, r)
 	}
 	value.fingerprint = hex.EncodeToString(hash.Sum(nil))

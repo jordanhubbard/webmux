@@ -313,6 +313,7 @@ func decodeCommonPeerDescription(raw []byte, selected commonPeerSelection) (comm
 }
 
 func (s *Server) commonPeerRead(w http.ResponseWriter, r *http.Request, owner string, status bool) {
+	r = withCatalogCoverage(r)
 	selected := r.Context().Value(commonPeerSelectionKey{}).(commonPeerSelection)
 	if selected.peer.ID == "local" {
 		if status {
@@ -393,14 +394,15 @@ func (s *Server) commonPeerRead(w http.ResponseWriter, r *http.Request, owner st
 		projected = body
 	} else {
 		var body struct {
-			Contract     string          `json:"contract"`
-			Sessions     []commonSession `json:"sessions"`
-			NextCursor   *string         `json:"next_cursor"`
-			ObservedAtMS int64           `json:"observed_at_ms"`
-			ReceivedAtMS int64           `json:"received_at_ms"`
+			Contract     string           `json:"contract"`
+			Sessions     []commonSession  `json:"sessions"`
+			Coverage     *catalogCoverage `json:"coverage,omitempty"`
+			NextCursor   *string          `json:"next_cursor"`
+			ObservedAtMS int64            `json:"observed_at_ms"`
+			ReceivedAtMS int64            `json:"received_at_ms"`
 		}
 		if json.Unmarshal(raw, &body) != nil || body.Contract != protocol.Contract || body.Sessions == nil ||
-			len(body.Sessions) > 100 || body.NextCursor != nil && len(*body.NextCursor) > 512 {
+			!catalogCoverageAllowed(r, body.Coverage) || len(body.Sessions) > 100 || body.NextCursor != nil && len(*body.NextCursor) > 512 {
 			writeError(w, 502, "peer_contract_unavailable")
 			return
 		}

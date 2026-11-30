@@ -57,6 +57,7 @@ type codexQueueEvidence struct {
 	TextSHA256      string
 }
 type codexNativeInventory struct {
+	Partial             bool
 	Pages               [][]codexNativeThread
 	Membership          string
 	ReservationRevision string
@@ -377,6 +378,10 @@ func (s *Server) commonCodexRead(w http.ResponseWriter, r *http.Request, owner s
 		writeError(w, 503, "codex_inventory_unavailable")
 		return
 	}
+	if snapshot.Partial && !acceptsCatalogCoverage(r) {
+		writeError(w, 503, "catalog_coverage_unavailable")
+		return
+	}
 	if snapshot.ReservationRevision != v.revision || position.Index >= len(snapshot.Pages) ||
 		position.Membership != "" && position.Membership != snapshot.Membership {
 		writeError(w, 409, "selection_changed")
@@ -403,5 +408,9 @@ func (s *Server) commonCodexRead(w http.ResponseWriter, r *http.Request, owner s
 		writeError(w, 403, "session_authority_changed")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "sessions": rows, "next_cursor": next, "observed_at_ms": snapshot.ObservedAtMS})
+	coverage := catalogCoverage{State: "complete"}
+	if snapshot.Partial {
+		coverage = catalogCoverage{State: "partial", Reason: "identity_unavailable"}
+	}
+	writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "sessions": rows, "next_cursor": next, "observed_at_ms": snapshot.ObservedAtMS, "coverage": coverage})
 }

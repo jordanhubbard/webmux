@@ -26,24 +26,26 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
-	indexedExtra   atomic.Bool
-	queuedMu       sync.Mutex
-	queued         []map[string]any
-	loseQueueReply atomic.Bool
-	holdQueue      atomic.Bool
-	queueStarted   chan struct{}
-	queueRelease   chan struct{}
-	s              *Server
-	handler        http.Handler
-	key            string
-	profile        codexRuntimeProfile
-	producer       string
-	mu             sync.Mutex
-	calls          []string
-	listStarted    chan struct{}
-	listRelease    chan struct{}
-	nextHold       atomic.Bool
-	createdAt      atomic.Int64
+	indexedExtra    atomic.Bool
+	partialCatalog  atomic.Bool
+	allUnverifiable atomic.Bool
+	queuedMu        sync.Mutex
+	queued          []map[string]any
+	loseQueueReply  atomic.Bool
+	holdQueue       atomic.Bool
+	queueStarted    chan struct{}
+	queueRelease    chan struct{}
+	s               *Server
+	handler         http.Handler
+	key             string
+	profile         codexRuntimeProfile
+	producer        string
+	mu              sync.Mutex
+	calls           []string
+	listStarted     chan struct{}
+	listRelease     chan struct{}
+	nextHold        atomic.Bool
+	createdAt       atomic.Int64
 }
 
 func (f *nativeCodexHTTPFixture) methods() []string {
@@ -60,7 +62,14 @@ func (f *nativeCodexHTTPFixture) thread(id string) map[string]any {
 	if id == "native-ephemeral" {
 		ephemeral = true
 	}
-	return map[string]any{"id": id, "sessionId": "different-tree-id", "cwd": "/owned", "createdAt": f.createdAt.Load(),
+	cwd := "/owned"
+	if f.partialCatalog.Load() {
+		cwd = filepath.Dir(f.producer)
+		if id == "unverifiable-native" || f.allUnverifiable.Load() {
+			cwd = filepath.Join(cwd, "missing-private-catalog")
+		}
+	}
+	return map[string]any{"id": id, "sessionId": "different-tree-id", "cwd": cwd, "createdAt": f.createdAt.Load(),
 		"name": "Native fixture", "threadSource": source, "ephemeral": ephemeral, "status": map[string]any{"type": "active"}}
 }
 func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
@@ -140,6 +149,9 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				if request.Params["cursor"] == nil {
 					rows = append(rows, f.thread("public-one"), f.thread("native-private"), f.thread("native-legacy"), f.thread("native-ephemeral"))
 					next = "native-private-continuation"
+					if f.partialCatalog.Load() {
+						rows = append(rows, f.thread("unverifiable-native"))
+					}
 				} else if request.Params["cursor"] == "native-private-continuation" {
 					rows = append(rows, f.thread("public-two"))
 				} else {
@@ -214,7 +226,11 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 }
 func (f *nativeCodexHTTPFixture) writeProducer(t *testing.T, ids []string) {
 	t.Helper()
-	raw, _ := json.Marshal(protocol.Reservations{Contract: protocol.ReservationsContract, ApplicationID: "omni-codex", Catalog: "codex", Complete: true, ExcludedSessionIDs: ids, PrivateRoots: []string{}})
+	roots := []string{}
+	if f.partialCatalog.Load() {
+		roots = append(roots, filepath.Join(filepath.Dir(f.producer), "private"))
+	}
+	raw, _ := json.Marshal(protocol.Reservations{Contract: protocol.ReservationsContract, ApplicationID: "omni-codex", Catalog: "codex", Complete: true, ExcludedSessionIDs: ids, PrivateRoots: roots})
 	if e := os.WriteFile(f.producer, raw, 0600); e != nil {
 		t.Fatal(e)
 	}
@@ -566,4 +582,77 @@ func TestCommonCodexContinuationBindsCompleteNativeUnionMembership(t *testing.T)
 	if strings.Join(ids, ",") != "public-one,public-two,indexed-only" {
 		t.Fatal("fresh snapshot omitted indexed-only member", ids)
 	}
+}
+
+func TestCommonCodexPartialCatalogRequiresNegotiationAndSurvivesPeerProjection(t *testing.T) {
+	target := newNativeCodexHTTPFixture(t)
+	privateRoot := filepath.Join(filepath.Dir(target.producer), "private")
+	if err := os.Mkdir(privateRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	target.partialCatalog.Store(true)
+	target.writeProducer(t, []string{"native-legacy"})
+	modern := func(h http.Handler, path, key, selected string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Authorization", "Bearer "+key)
+		r.Header.Set(catalogCoverageHeader, "v1")
+		if selected != "" {
+			r.Header.Set("X-Peer-Selection", selected)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	path := "/session-access/v1/runtimes/codex/sessions"
+	requireStatus(t, request(target.handler, "GET", path, "", target.key), 503)
+	first := modern(target.handler, path, target.key, "")
+	rows, cursor := codexHTTPPage(t, first)
+	if len(rows) != 1 || rows[0].ID != "public-one" || cursor == "" {
+		t.Fatal("safe catalog lost alongside unverifiable record")
+	}
+	var body struct {
+		Coverage catalogCoverage `json:"coverage"`
+	}
+	if json.Unmarshal(first.Body.Bytes(), &body) != nil || body.Coverage.State != "partial" {
+		t.Fatal("partial coverage not explicit")
+	}
+	for _, secret := range []string{"unverifiable-native", "missing-private-catalog", "native-private", "private_roots"} {
+		if strings.Contains(first.Body.String(), secret) {
+			t.Fatal("unverifiable/private metadata disclosed")
+		}
+	}
+	requireStatus(t, request(target.handler, "GET", path+"/unverifiable-native", "", target.key), 404)
+	remote := httptest.NewServer(target.handler)
+	t.Cleanup(remote.Close)
+	source, h := fixture(t, "local")
+	federationAccounts(t, source)
+	key := commonTerminalGrant(t, source)
+	td, _ := target.s.serverDirectory()
+	runtime, err := target.s.commonTerminalRuntime("owner", td.Grants[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := source.serverDirectory()
+	d.Grants[0].Runtimes = fixtureSessionSet(t, "webmux", "codex")
+	d.Servers = []serverPeer{{ID: "remote", Name: "Peer fixture", URL: remote.URL, AllowHTTP: true, Credential: target.key, SessionOwner: "owner", SessionPrincipal: runtime.Owner, SessionRuntimes: fixtureSessionSet(t, "webmux", "codex")}}
+	federationConfig(t, source, d)
+	selection := peerSelection(t, h, key, "remote")
+	peerPath := "/session-access/v1/peers/remote/runtimes/codex/sessions"
+	requireStatus(t, commonPeerReadRequest(h, key, peerPath, selection), 502)
+	page := modern(h, peerPath, key, selection)
+	peerRows, _ := codexHTTPPage(t, page)
+	if len(peerRows) != 1 || json.Unmarshal(page.Body.Bytes(), &body) != nil || body.Coverage.State != "partial" {
+		t.Fatal("peer dropped negotiated coverage")
+	}
+	target.allUnverifiable.Store(true)
+	empty := modern(target.handler, path, target.key, "")
+	emptyRows, next := codexHTTPPage(t, empty)
+	if len(emptyRows) != 0 || next != "" || json.Unmarshal(empty.Body.Bytes(), &body) != nil || body.Coverage.State != "partial" {
+		t.Fatal("unverifiable catalog became empty success")
+	}
+	requireStatus(t, modern(target.handler, path+"?cursor="+cursor, target.key, ""), 409)
+	if err := os.RemoveAll(privateRoot); err != nil {
+		t.Fatal(err)
+	}
+	requireStatus(t, modern(target.handler, path, target.key, ""), 503)
 }

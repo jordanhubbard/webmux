@@ -15,6 +15,8 @@ import (
 
 type httpRuntimeFixture struct {
 	originalOperations map[string]protocol.MessageOperation
+	coverage           *catalogCoverage
+	coverageOptInSeen  bool
 	afterEffect        func()
 	s                  *Server
 	handler            http.Handler
@@ -79,7 +81,12 @@ func newHTTPRuntimeFixture(t *testing.T) *httpRuntimeFixture {
 			if strings.HasSuffix(r.URL.Path, "/agent-fixture") {
 				writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "session": row, "observed_at_ms": time.Now().UnixMilli()})
 			} else {
-				writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "sessions": []any{row}, "next_cursor": nil, "observed_at_ms": time.Now().UnixMilli()})
+				page := map[string]any{"contract": protocol.Contract, "sessions": []any{row}, "next_cursor": nil, "observed_at_ms": time.Now().UnixMilli()}
+				if f.coverage != nil {
+					page["coverage"] = f.coverage
+				}
+				f.coverageOptInSeen = acceptsCatalogCoverage(r)
+				writeJSON(w, 200, page)
 			}
 		case r.Method == "POST" && r.URL.Path == "/session-access/v1/runtimes/mac/sessions/agent-fixture/messages":
 			f.posts.Add(1)
@@ -342,5 +349,33 @@ func TestCommonHTTPOperationIdentityIncludesForwardingHostAndSurvivesCredentialR
 	foreign, err := a.nativeOperationID(p, grant, "same-request-id")
 	if err != nil || foreign == first {
 		t.Fatal("native operation lost the original actor boundary", err)
+	}
+}
+
+func TestCommonHTTPProviderPreservesNegotiatedCoverage(t *testing.T) {
+	f := newHTTPRuntimeFixture(t)
+	f.mu.Lock()
+	f.coverage = &catalogCoverage{State: "partial", Reason: "identity_unavailable"}
+	f.mu.Unlock()
+	path := "/session-access/v1/runtimes/mac/sessions"
+	requireStatus(t, request(f.handler, "GET", path, "", f.key), 502)
+	r := httptest.NewRequest("GET", path, nil)
+	r.Header.Set("Authorization", "Bearer "+f.key)
+	r.Header.Set(catalogCoverageHeader, "v1")
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	requireStatus(t, w, 200)
+	var body struct {
+		Coverage catalogCoverage `json:"coverage"`
+		Sessions []commonSession `json:"sessions"`
+	}
+	if json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Coverage.State != "partial" || len(body.Sessions) != 1 {
+		t.Fatal("HTTP provider lost negotiated partial coverage")
+	}
+	f.mu.Lock()
+	seen := f.coverageOptInSeen
+	f.mu.Unlock()
+	if !seen {
+		t.Fatal("fixed coverage opt-in did not reach native provider")
 	}
 }

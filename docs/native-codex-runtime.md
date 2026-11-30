@@ -285,3 +285,33 @@ This closes the missing native membership-fence implementation in source.
 Production producer coverage, architecture-specific native acceptance, fleet
 enrollment/deployment and phone acceptance remain open. The execution-state
 observer is still proposal-only.
+
+
+## Explicit partial classification source boundary
+
+Real Puck producer evidence passed validation, but the previous implementation
+refused the whole catalog for historical sessions whose working directories no
+longer exist. Aggregate first-page diagnostics found one ordinary-view and
+66 indexed-view path resolution errors. No native identity was exported.
+
+The source now implements the negotiated common catalog-coverage convention in
+common-fleet-session-contract.md. Complete bounded native views can return only
+independently verified sessions with an explicit partial warning. Unverifiable
+IDs/paths/names/counts remain withheld; private evidence in either view hides
+that identity entirely. Internal membership anchors also cover unverifiable
+records, so changes still invalidate continuations. Old clients receive
+unavailable instead of an unlabelled subset. Missing private producer roots
+remain a whole-catalog failure, with resolved root paths and directory identity
+included in the producer revision and rechecked around reads and messages.
+
+This source boundary passes 694 full HTTP/native/storage/protocol race checks,
+15 gated skips, vet and Darwin/Windows arm64 compilation. The bridge's 93 focused
+checks, 365 native value checks and production SwiftUI SDK typecheck pass.
+These are scoped source checks, not a full new bridge regression/app release.
+
+The repeated real Puck complete-catalog probe still reaches its five-second
+deadline. Successful first pages do not establish whole-catalog performance.
+Investigate native pagination and classification timing before enrollment;
+do not claim this source is production-ready or widen the deadline silently.
+Peer reservation evidence remains absent at the checked standard locations.
+No production runtime, enrollment, permission, daemon or phone was changed.

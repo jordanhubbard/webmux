@@ -111,5 +111,5 @@ func (c *codexCatalogAdapter) Inventory(ctx context.Context, owner string, asser
 		}
 		pages = append(pages, values)
 	}
-	return codexNativeInventory{Pages: pages, Membership: snapshot.Membership, ReservationRevision: snapshot.ReservationRevision, ObservedAtMS: snapshot.ObservedAtMS}, nil
+	return codexNativeInventory{Partial: snapshot.Partial, Pages: pages, Membership: snapshot.Membership, ReservationRevision: snapshot.ReservationRevision, ObservedAtMS: snapshot.ObservedAtMS}, nil
 }

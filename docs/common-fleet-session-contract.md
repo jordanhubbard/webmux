@@ -167,3 +167,44 @@ principal registry; a WebMux grant does not impersonate a MAC principal.
 This is the credential foundation. Provider routing and end-to-end fleet
 acceptance must be qualified separately; grant declarations alone enable no
 provider access. See common-session-access.md for the implemented routes.
+
+
+## Negotiated catalog coverage
+
+A session-list client can opt in with
+X-Cooperating-Catalog-Coverage: v1. An explicit coverage object distinguishes
+complete classification from partial identity availability independently of
+pagination:
+
+- coverage.state complete: the bounded source observations were classified;
+  a next_cursor can still indicate further pages.
+- coverage.state partial with reason identity_unavailable: some native
+  identities could not be safely classified. Their IDs, names, paths and counts
+  are withheld. An empty final partial page never establishes an empty runtime.
+
+A provider must return unavailable instead of partial rows unless the request
+explicitly opted in. Every intermediary must preserve and validate the coverage
+object, propagate only the fixed negotiated feature header, and refuse partial
+rows for a non-negotiating client. Older intermediaries cannot silently remove
+the warning because they do not forward the opt-in. This header grants no
+additional authority. Missing coverage on legacy complete-only providers is
+not evidence that the provider implements partial catalogs.
+
+The native Codex adapter permits partial coverage only after complete bounded
+native scans and trustworthy producer evidence. Per-record private-path
+resolution failures remain unprojected; a private projection in either view
+excludes that ID completely. Missing/invalid producers or private roots, failed
+scans, overflow, timeout and authority loss still withhold the whole result.
+Continuation binds private anchors for unverified identities as well as visible
+membership. Private root resolution and directory identity are included in the
+producer revision. Message/receipt authority and native selection checks are
+unchanged.
+
+MAC's current agent-channel catalog remains complete-only; the optional coverage
+representation does not require MAC to adopt Codex filesystem semantics or
+depend on another product. Capability negotiation remains per operation:
+session.list/status plus separately authorized session.message are implemented
+for the native Codex and MAC adapters. The broader capability vocabulary does
+not imply item, steer, interrupt or event support where it is not advertised.
+Those operations remain unsupported rather than being emulated through terminal
+input or new permissions.

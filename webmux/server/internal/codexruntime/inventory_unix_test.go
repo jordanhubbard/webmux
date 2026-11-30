@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -122,5 +124,77 @@ func TestInventoryFailsClosedWhenIndexedViewUnavailable(t *testing.T) {
 	snapshot, err := c.Inventory(context.Background(), "owner", allow)
 	if err == nil || len(snapshot.Pages) != 0 {
 		t.Fatal("unavailable view silently narrowed native inventory")
+	}
+}
+
+func TestInventoryKeepsUnverifiableIdentityPrivateWithExplicitPartialCoverage(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	private := filepath.Join(root, "private")
+	public := filepath.Join(root, "public")
+	for _, p := range []string{private, public} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	missing := filepath.Join(root, "removed-worktree")
+	var changed atomic.Bool
+	f := inventoryDaemon(t, func(indexed bool) []map[string]any {
+		cwd := missing
+		if changed.Load() {
+			cwd = missing + "-replacement"
+		}
+		rows := []map[string]any{nativeThread("public", "user", public, false), nativeThread("unverifiable-id", "user", cwd, false)}
+		if indexed {
+			rows = append(rows, nativeThread("private-cross-view", "cooperating.private.future:hidden", cwd, false))
+		}
+		return rows
+	})
+	c := enrolled(t, f, producer(t, "omni-codex", []string{}, []string{private}))
+	first, err := c.Inventory(context.Background(), "owner", allow)
+	if err != nil || !first.Partial || len(first.Pages) != 1 || len(first.Pages[0]) != 1 || first.Pages[0][0].ID != "public" {
+		t.Fatal("unverified session blocked safe catalog or leaked", err)
+	}
+	changed.Store(true)
+	second, err := c.Inventory(context.Background(), "owner", allow)
+	if err != nil || !second.Partial || first.Membership == second.Membership {
+		t.Fatal("unverifiable identity absent from private membership fence", err)
+	}
+
+}
+func TestInventoryPrivateProjectionDoesNotBecomePartialDisclosure(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	private := filepath.Join(root, "private")
+	if err := os.Mkdir(private, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f := inventoryDaemon(t, func(indexed bool) []map[string]any {
+		source := "user"
+		if indexed {
+			source = "cooperating.private.future:hidden"
+		}
+		return []map[string]any{nativeThread("private-unknown-in-other-view", source, filepath.Join(root, "missing"), false)}
+	})
+	c := enrolled(t, f, producer(t, "omni-codex", []string{}, []string{private}))
+	snapshot, err := c.Inventory(context.Background(), "owner", allow)
+	if err != nil || snapshot.Partial || len(snapshot.Pages) != 1 || len(snapshot.Pages[0]) != 0 {
+		t.Fatal("private projection disclosed incomplete identity", err)
+	}
+}
+func TestInventoryCannotUsePartialCoverageForMissingPrivateRoots(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := inventoryDaemon(t, func(bool) []map[string]any { return []map[string]any{nativeThread("public", "user", root, false)} })
+	c := enrolled(t, f, producer(t, "omni-codex", []string{}, []string{filepath.Join(root, "missing-private-root")}))
+	snapshot, err := c.Inventory(context.Background(), "owner", allow)
+	if err == nil || len(snapshot.Pages) != 0 {
+		t.Fatal("unavailable producer root became partial permission")
 	}
 }
