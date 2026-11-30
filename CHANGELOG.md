@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- Source UI/tooling builds require Node.js 24.x >= 24.15.0 for jsdom31 compatibility. `make` selects its existing private, checksum-verified 24.22.3 toolchain for older default runtimes; explicit incompatible overrides fail. Direct npm installs enforce the same build policy. Installed Go-only applications gain no Node dependency (#905).
+
 ### Removed
 - External coordination integration code, options and historical setup documentation; WebMux is the sole coordinator (#846). Unrecognized saved session metadata remains private and cannot become an ordinary automatic launch.
 

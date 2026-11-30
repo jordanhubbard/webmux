@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { inspectBuildNode } from './node-build-runtime.mts';
 
 function record(value: unknown): Record<string, unknown> {
   assert(value && typeof value === 'object' && !Array.isArray(value), 'Expected a JSON object');
@@ -19,7 +20,7 @@ function first(value: unknown): unknown {
 const repo = path.resolve(import.meta.dirname, '..');
 switch (process.argv[2]) {
   case 'node-runtime': {
-    console.log(JSON.stringify({ major: Number(process.versions.node.split('.')[0]), arch: process.arch }));
+    console.log(JSON.stringify(inspectBuildNode()));
     break;
   }
   case 'release-version': {

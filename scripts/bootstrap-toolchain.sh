@@ -7,7 +7,7 @@ tool=$1
 command=$2
 root=$3
 case "$tool" in
-  node) version=24.22.3; minimum=24.0.0 ;;
+  node) version=24.22.3; minimum=24.15.0 ;;
   go) version=1.27.4; minimum=$(awk '$1 == "go" { print $2; exit }' "$4") ;;
   *) echo "Unknown build tool: $tool" >&2; exit 1 ;;
 esac

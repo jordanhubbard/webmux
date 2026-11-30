@@ -11,7 +11,7 @@ upstream acceptance.
 ## Prerequisites
 
 1. A current Windows release with ConPTY support, on x64 or ARM64. Published MSIs are available for both architectures. Installing the Windows service also requires .NET Framework 4.6.2 or newer, included with supported Windows releases.
-2. Node.js 24 for source UI/tooling builds. Go installers do not require Node.js at runtime.
+2. Node.js 24.x (>= 24.15.0) for source UI/tooling builds. Go installers do not require Node.js at runtime.
 3. Microsoft OpenSSH Client, with `ssh.exe` available through `PATH`.
 4. Git only when installing from a source checkout.
 
