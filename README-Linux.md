@@ -26,7 +26,7 @@ source checkout.
 
 - A supported 64-bit or ARM64 Linux distribution
 - Make, tar, curl or wget, and sha256sum
-- Go 1.27.4 or newer and Node.js 24.x (automatically provisioned by `make`
+- Go 1.27.4 or newer and Node.js 24.x (>= 24.15.0) (automatically provisioned by `make`
   on x64/ARM64 when missing or incompatible)
 - Git and OpenSSH Client
 - A C/C++ toolchain and Python if npm must compile a native dependency
