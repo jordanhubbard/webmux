@@ -2,8 +2,8 @@
   "files": [
     {
       "file": "README.md",
-      "bytes": 4375,
-      "sha256": "6eabdeff65e99781426ae095d21f1b457c103c8cb4467709a04d0930296f49ed"
+      "bytes": 4971,
+      "sha256": "58ad783987793de0a1548e689157d2e49f05696632b6c91ff801eda30e152813"
     },
     {
       "file": "full-lint.log.gz",
@@ -66,6 +66,11 @@
       "sha256": "37186794f4d98dbf72153e781b369846432552fc223faa5995917050a0e6aa15"
     },
     {
+      "file": "pr840-darwin-counterexample.json",
+      "bytes": 2490,
+      "sha256": "8bada15552add3c01179f51f16d3e2c020ba64161f20540f8621c459dc02d5cc"
+    },
+    {
       "file": "rejected-go-traffic-darwin.json",
       "bytes": 3298,
       "sha256": "44c16d507ed50b0943bc1d06d8d80edb220a1d30037eef55ecb79f8f67042ba9"
@@ -112,6 +117,11 @@
       "bytes": 182,
       "sha256": "9b4453005b1c6eec3e898c45e7eeb27baf4030b10e9f977567f18d4d0aca7b50",
       "uncompressedSHA256": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3"
+    },
+    {
+      "file": "wildcard-owner-control.py.txt",
+      "bytes": 3285,
+      "sha256": "e955febfe565f15c5c39d99260d1cd613c111b71a5e6539417d878db9bd94314"
     }
   ]
 }

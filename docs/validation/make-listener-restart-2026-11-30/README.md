@@ -41,6 +41,16 @@ The existing 16 Make controls pass without skips. Windows AMD64/ARM64 test
 binaries compile; native Windows execution remains required. File hashes in the
 Darwin receipt match both candidate Go files.
 
+## Parallel Python proposal
+
+Exact PR #840 source `4cc91018` was also checked natively on macOS. Its four
+provided controls pass, but the [wildcard counterexample](pr840-darwin-counterexample.json)
+fails both library and CLI ownership assertions. Those controls use the same
+wildcard default as public Make; the proposal's own busy-port case passes an
+explicit loopback host. The [archived control](wildcard-owner-control.py.txt)
+records the missing case. Both source branches and original results are retained;
+that proposal must be reconciled before merge, independently of its hosted checks.
+
 ## Public workflows at the repair source
 
 The [manual workflow](manual-workflow.json) passes 14 actual public Make calls:
