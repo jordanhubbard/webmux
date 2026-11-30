@@ -1566,6 +1566,38 @@
       ],
       "remaining": "Retain matching private fixture subjects/expected sessions, foreign-session refusal, original assertions and the unchanged production identity guard. Require complete current-source server regression and reviewed merge. Preserve original inherited-environment failures without exposing or borrowing live credentials.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 850,
+      "url": "https://github.com/jordanhubbard/webmux/issues/850",
+      "title": "Diagnose native Linux sandbox metadata-discovery read-only mkdir failure",
+      "body_sha256": "92354d474e726ed6586f3c3bc89b2a2ccdaab8ed0b84547f7df5dfa4c77b29c4",
+      "scope": "Current-source native Linux sandbox qualification",
+      "state": "Original complete integration target failed on frozen native CDF; causal diagnosis and compatible repair open",
+      "implementation_start": [
+        "https://github.com/jordanhubbard/codex/tree/cdf75ab609e0a82fad4b6622dbcd746349f63672/codex-rs/linux-sandbox"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/issues/850"
+      ],
+      "remaining": "Attribute and repair the exact original failure without weakening production denial/ownership semantics, fixture positive/refusal assertions or deadlines. Pass original full native integration/unit and applicable platform gates; local unrelated passes cannot close it.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 851,
+      "url": "https://github.com/jordanhubbard/webmux/issues/851",
+      "title": "Diagnose native Linux managed-proxy descriptor-pressure timeout",
+      "body_sha256": "864679ded741fc97777af4c269794987fceea12f321678a5843189302dcb97c7",
+      "scope": "Current-source native Linux sandbox qualification",
+      "state": "Original complete integration target failed on frozen native CDF; causal diagnosis and compatible repair open",
+      "implementation_start": [
+        "https://github.com/jordanhubbard/codex/tree/cdf75ab609e0a82fad4b6622dbcd746349f63672/codex-rs/linux-sandbox"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/issues/851"
+      ],
+      "remaining": "Attribute and repair the exact original failure without weakening production denial/ownership semantics, fixture positive/refusal assertions or deadlines. Pass original full native integration/unit and applicable platform gates; local unrelated passes cannot close it.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

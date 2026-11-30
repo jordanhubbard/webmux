@@ -29,3 +29,21 @@ all 345 indexed Git blobs exist. Native cross-platform checks, authenticated
 recovery, actual reboot/upgrade, physical interaction, signing and final release
 acceptance remain separate gates under #816. No live service was deployed or
 restarted during this qualification.
+
+## Saved-attachment evidence correction
+
+The [follow-up receipt](recovery-label-update.json) qualifies the recovery label
+correction on its own source commit. An unverified saved record now reports
+“Saved attachment” and explicitly says its process/protocol have not been
+verified. It does not assert a currently running tmux process. Both current and
+earlier lifecycle labels retain read-only recovery even if stale flags offer
+restart/resume actions. The new assertions fail on the previous source and pass
+with the correction: 410 frontend tests, all five strict TypeScript projects,
+frontend lint, standalone build, full Go race (1,281 passes, 29 explicit skips)
+and Go vet. The three maintained native agent/project/local-recovery browser
+checks also pass on this revision. The earlier raw receipts above retain their
+original source scope.
+
+The release source inventory additionally retains the newly exposed native
+Linux sandbox findings #850 and #851, bringing it to 89 issue sources. Their
+original complete-target failures remain open; they are not cleanup acceptance.

@@ -374,8 +374,8 @@ files and source. This supersedes retaining their optional features or named
 historical setup instructions in the current tree. It does not implement those
 withdrawn features, close retained native requirements, or qualify current source.
 
-The acceptance source inventory now contains **87** unique issues, retaining every
-previous issue-body hash plus #839, #842, #844, #845, #846 and #847. Display labels for
+The acceptance source inventory now contains **89** unique issues, retaining every
+previous issue-body hash plus #839, #842, #844, #845, #846, #847, #850 and #851. Display labels for
 withdrawn integration requests are neutral; their original criteria remain
 identified by the unchanged hashes and the explicit owner amendment. Full
 clause/symbol/native-receipt mapping and the ordered release gates remain open.
@@ -394,3 +394,23 @@ restart/reboot/upgrade requirements remain in force.
 - #846: complete cleanup, migration/privacy controls, native/browser validation and reviewed merge remain required.
 
 - #847: private coordination-client fixtures must select their own matching expected session; full local server race passes, and reviewed integration remains required. Production identity checks remain unchanged.
+
+
+## Current-source Linux sandbox findings (#850, #851)
+
+The unchanged native CDF source completed the full original exec-process target
+with 59 passes, three failures and 12 platform ignores on madmax. The blocked
+descriptor and remote-sandbox profile cases pass; three original capture-retry
+cases still fail with journald permission messages. This is Ubuntu 26 host
+evidence, separate from Ubuntu 24 workflow acceptance. The full Linux sandbox
+unit target passes 183 tests; its integration target has 71 passes, six failures
+and three explicit ignores. Complete original assertions and deadlines remain.
+
+- #850: metadata-discovery fixture fails a sandboxed mkdir on a read-only filesystem; causal attribution and a compatible repair remain open.
+- #851: managed-proxy descriptor-pressure coverage times out under its original 60-second limit; the blocked phase and repair remain open.
+
+Namespace/network prerequisites and the remaining original sandbox failures
+stay required under #730/#731/#732. Narrow passing controls do not close those
+issues or the full native matrix. All 89 source issue bodies retain their exact
+original hashes and full acceptance flags. The full clause/symbol/native-receipt
+mapping, reviewed integration and ordered release gates remain open.
