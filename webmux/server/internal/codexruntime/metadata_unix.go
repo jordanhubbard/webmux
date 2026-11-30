@@ -29,11 +29,13 @@ var ErrUnavailable = errors.New("codex_runtime_unavailable")
 var ErrProtocol = errors.New("codex_runtime_protocol_invalid")
 
 const maxMessage = 1 << 20
+const metadataPageSize = 10
 const maxNotifications = 32
 
 // Thread intentionally omits execution status and transcript/turn fields.
 // Native Thread.id is the RPC identity; sessionId is never substituted for it.
 type Thread struct {
+	Ephemeral    bool    `json:"ephemeral"`
 	ID           string  `json:"id"`
 	Name         *string `json:"name"`
 	Cwd          string  `json:"cwd"`
@@ -48,8 +50,8 @@ func (t *Thread) UnmarshalJSON(raw []byte) error {
 	if !uniqueJSON(raw) || json.Unmarshal(raw, &fields) != nil {
 		return ErrProtocol
 	}
-	for _, key := range []string{"id", "cwd", "createdAt", "threadSource"} {
-		if fields[key] == nil || bytes.Equal(bytes.TrimSpace(fields[key]), []byte("null")) {
+	for _, key := range []string{"id", "cwd", "createdAt", "threadSource", "ephemeral"} {
+		if fields[key] == nil || (key != "threadSource" && bytes.Equal(bytes.TrimSpace(fields[key]), []byte("null"))) {
 			return ErrProtocol
 		}
 	}
@@ -385,7 +387,7 @@ func (c *Client) List(ctx context.Context, cursor string) (Page, error) {
 	if cursor != "" && !safeText(cursor, 4096) {
 		return Page{}, ErrProtocol
 	}
-	params := map[string]any{"limit": 100, "archived": false}
+	params := map[string]any{"limit": metadataPageSize, "archived": false}
 	if cursor != "" {
 		params["cursor"] = cursor
 	}
@@ -393,7 +395,7 @@ func (c *Client) List(ctx context.Context, cursor string) (Page, error) {
 	if err := c.call(ctx, 2, "thread/list", params, &page); err != nil {
 		return Page{}, err
 	}
-	if page.Data == nil || len(page.Data) > 100 || (page.NextCursor != nil && !safeText(*page.NextCursor, 4096)) {
+	if page.Data == nil || len(page.Data) > metadataPageSize || (page.NextCursor != nil && !safeText(*page.NextCursor, 4096)) {
 		c.Close()
 		return Page{}, ErrProtocol
 	}

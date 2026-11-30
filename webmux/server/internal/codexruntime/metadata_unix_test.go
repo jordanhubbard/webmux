@@ -118,7 +118,7 @@ func dial(t *testing.T, f *fixture) *Client {
 	return c
 }
 
-const threadJSON = `{"id":"thread-1","sessionId":"tree-other","cwd":"/owned","createdAt":12,"threadSource":"user","name":"Fixture","status":{"type":"active"},"turns":[{"private":"ignored"}]}`
+const threadJSON = `{"id":"thread-1","sessionId":"tree-other","cwd":"/owned","createdAt":12,"threadSource":"user","ephemeral":false,"name":"Fixture","status":{"type":"active"},"turns":[{"private":"ignored"}]}`
 
 func TestMetadataWireIsBoundedAndDoesNotResume(t *testing.T) {
 	f := daemon(t, func(method string, r map[string]json.RawMessage) string {
@@ -126,7 +126,7 @@ func TestMetadataWireIsBoundedAndDoesNotResume(t *testing.T) {
 		json.Unmarshal(r["params"], &params)
 		switch method {
 		case "thread/list":
-			if params["limit"] != float64(100) || params["archived"] != false || params["cursor"] != "next" {
+			if params["limit"] != float64(metadataPageSize) || params["archived"] != false || params["cursor"] != "next" {
 				t.Errorf("unexpected list params: %v", params)
 			}
 			return `{"id":2,"result":{"data":[` + threadJSON + `],"nextCursor":null}}`
@@ -325,4 +325,29 @@ func TestNativeUnicodeIdentity(t *testing.T) {
 	if !uniqueJSON([]byte(`{"id":"\ud83d\ude00"}`)) {
 		t.Fatal("rejected valid surrogate pair")
 	}
+}
+
+// TestNativeMetadataReadOnlyCompatibility is explicitly opt-in: it reads at most
+// one metadata page from this OS owner's existing daemon. It never creates,
+// resumes, attaches, mutates or restarts a session, and emits no native records.
+func TestNativeMetadataReadOnlyCompatibility(t *testing.T) {
+	path := os.Getenv("OMNI_CODEX_METADATA_PROBE_SOCKET")
+	if os.Getenv("OMNI_CODEX_METADATA_PROBE") != "owner-read-only" || path == "" {
+		t.Skip("explicit owned read-only daemon probe not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client, err := Dial(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	page, err := client.List(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Data) > metadataPageSize {
+		t.Fatal("native metadata bound exceeded")
+	}
+	t.Logf("metadata compatibility verified; page_records=%d; no execution-state projection", len(page.Data))
 }
