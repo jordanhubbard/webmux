@@ -1754,6 +1754,27 @@
       "full_original_acceptance_required": true
     },
     {
+      "number": 870,
+      "url": "https://github.com/jordanhubbard/webmux/issues/870",
+      "title": "Qualify and publish Linux ARM64 native bundles",
+      "body_sha256": "629f7b0a24a38297a405bebb287a0c11d05bdf028bb269ac2745d0df9d75540c",
+      "scope": "Native Linux ARM64 packaging and release artifact qualification",
+      "state": "Qualification in progress",
+      "implementation_start": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/packaging.yml",
+        "scripts/check-linux-arm64.sh",
+        "scripts/verify-native-artifacts.mts",
+        "scripts/verify_linux_arm64_archives.py"
+      ],
+      "evidence_start": [
+        "docs/packaging.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Current exact-head hosted server/browser/desktop/SSH/RDP, archive architecture checks and normal integration/review remain required. Earlier ARM64 packaging and actual-binary observations are source-bound and do not qualify subsequent changes, release publication or fleet activation.",
+      "full_original_acceptance_required": true
+    },
+    {
       "number": 872,
       "url": "https://github.com/jordanhubbard/webmux/issues/872",
       "title": "Attribute native TUI thread-close exit refusal failure",
@@ -1801,25 +1822,6 @@
         "docs/release-816-acceptance.md"
       ],
       "remaining": "Attribute original first-attempt deadline elapsed while releasing blank cloud-task page before unsubscribe. Preserve original selection, release/unsubscribe order, cleanup, events, deadlines and full target/platform qualification.",
-      "full_original_acceptance_required": true
-    },
-    {
-      "number": 870,
-      "url": "https://github.com/jordanhubbard/webmux/issues/870",
-      "title": "Qualify and publish Linux ARM64 native bundles",
-      "body_sha256": "629f7b0a24a38297a405bebb287a0c11d05bdf028bb269ac2745d0df9d75540c",
-      "scope": "Native Linux ARM64 source/package/release qualification",
-      "state": "Unverified",
-      "implementation_start": [
-        ".github/workflows/ci.yml",
-        ".github/workflows/packaging.yml",
-        "scripts/check-linux-arm64.sh",
-        "scripts/verify-native-artifacts.mts"
-      ],
-      "evidence_start": [
-        "docs/release-816-acceptance.md"
-      ],
-      "remaining": "Require actual hosted native ARM64 host/target identity, original server/race/terminal and extracted/source/service/install controls, fifth combined/server/client release archive set and checksums, all existing targets and full original acceptance. Owner PR871 remains draft pending current hosted/review acceptance; no worker rollout or release is inferred.",
       "full_original_acceptance_required": true
     },
     {

@@ -669,15 +669,46 @@ conditional skips), Go vet and server/client binary builds. Current-head native
 CI and review remain required. Real native/mobile, multi-server/SSH and original
 #803 acceptance remain open; no installed runtime or live conversation changed.
 
-[#870](https://github.com/jordanhubbard/webmux/issues/870) separately requires
-native Linux ARM64 source/package/installation qualification and the fifth
-combined/server/client archive set alongside every existing target. The owner's
-[PR871](https://github.com/jordanhubbard/webmux/pull/871) remains a separate draft
-pending actual hosted qualification and normal checks/review; a cross-build or
-manual worker installation cannot substitute for that evidence.
-
-The derived inventory now has 103 entries, preserving all 98 prior entries and
+The derived inventory now has 103 entries, preserving all 99 current-main entries and
 metadata unchanged. Every original acceptance criterion and all 16 ordered gates
 remain required. These source-bound GNU, Clippy, audit and component results do
 not qualify other native platforms, conditional hardware paths, physical inputs,
 authenticated recovery, signing, authority, final-source integration or release.
+
+## Linux ARM64 release artifacts (#870)
+
+[#870](https://github.com/jordanhubbard/webmux/issues/870) preserves the full
+native Linux ARM64 server and package acceptance needed by the four-host rollout.
+It adds a fifth native release target; all existing targets remain required.
+The original issue body and its source hash in the inventory remain authoritative.
+
+The source at `b1b1a37e51b777cf69669afe02b691ca5ca7c290` passed hosted
+[Packaging](https://github.com/jordanhubbard/webmux/actions/runs/46417914912),
+including actual ARM64 combined/server/client bundle, source/service, installation
+and Homebrew controls. The downloaded ARM64 artifact's GitHub digest, inner
+checksums, manifests and AArch64 ELF headers were independently inspected.
+These observations qualify that packaging source only; its full application CI
+was still running when this entry was prepared.
+
+A subsequent negative control showed that correct filenames and checksums alone
+could admit an x64 binary under an ARM64 archive name. The added archive inspector
+checks each combined/server/client manifest and each executable's ELF class, byte
+order and machine identity before upload, after download, and before publication.
+Synthetic archive tests prove rejection logic only.
+
+Final source `b84281fad135a765b4123c5302d9457db2865f9c` subsequently passed
+[full application CI](https://github.com/jordanhubbard/webmux/actions/runs/46421653817),
+[five-target Packaging](https://github.com/jordanhubbard/webmux/actions/runs/46421654942)
+and [Windows ARM64 native qualification](https://github.com/jordanhubbard/webmux/actions/runs/46421653831).
+The native Linux ARM64 server/race and retained terminal controls, extracted
+bundle/source/service/installation controls and downloaded archive inspector all
+passed without changing their original assertions or budgets. The qualified tree
+`a2fae2dcae8f7acc8c2f8345979cdaf031efa8c8` matches normal
+[PR871](https://github.com/jordanhubbard/webmux/pull/871) merge
+`4ae6f3b79df45a32ddd0b5badcbffd6331086399`; issue #870 closed with that merge.
+The earlier `b1b1a37e` observations above remain historical source evidence.
+The retained inventory row is an acceptance snapshot; it does not supersede
+these later source-bound results or waive its original criteria.
+
+Post-merge qualification, release publication and installed fleet acceptance
+remain separate obligations. No ordered #816 gate is completed by this entry.

@@ -58,10 +58,11 @@ test('publication requires all native targets and rejects mixed or tampered down
     ['ubuntu-22.04', 'linux-x64', ['tar.gz']],
     ['windows-2022', 'windows-x64', ['zip', 'msi']],
     ['windows-11-arm', 'windows-arm64', ['zip', 'msi']],
+    ['ubuntu-22.04-arm', 'linux-arm64', ['tar.gz']],
   ] as const;
   try {
     for (const [runner, target, extensions] of targets) {
-      assert.throws(verify, /all four/);
+      assert.throws(verify, /platform artifact directories/);
       const root = path.join(directory, `native-preview-${runner}`);
       fs.mkdirSync(root);
       for (const extension of extensions) {
@@ -75,6 +76,17 @@ test('publication requires all native targets and rejects mixed or tampered down
         fs.writeFileSync(path.join(root, `${name}.sha256`), `${createHash('sha256').update(name).digest('hex')}  ${name}\n`);
       }
     }
+    verify();
+    const armRoot = path.join(directory, 'native-preview-ubuntu-22.04-arm');
+    const armArchive = path.join(armRoot, 'webmux-server-1.2.3-linux-arm64-native.tar.gz');
+    const armBytes = fs.readFileSync(armArchive);
+    fs.writeFileSync(armArchive, 'corrupted ARM64 server');
+    assert.throws(verify, /Checksum mismatch/);
+    fs.writeFileSync(armArchive, armBytes);
+    const foreign = armArchive.replace('linux-arm64', 'linux-x64');
+    fs.renameSync(armArchive, foreign);
+    assert.throws(verify, /upload set/);
+    fs.renameSync(foreign, armArchive);
     verify();
     const root = path.join(directory, 'native-preview-windows-2022');
     const extra = path.join(root, 'legacy.zip');
