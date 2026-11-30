@@ -59,7 +59,7 @@ func TestNativeLegacyTmuxRestorePreservesExactServerAndProvider(t *testing.T) {
 		}
 	})
 	start := func(name, target string) string {
-		socket := filepath.Join(root, name+".sock")
+		socket := filepath.Join(root, name+".sock ") // Preserve literal endpoint whitespace.
 		if output, err := run(socket, "-f", "/dev/null", "new-session", "-d", "-s", target, executable, "-test.run=^TestSessionChild$"); err != nil {
 			t.Fatalf("start private tmux: %s %v", output, err)
 		}
@@ -79,10 +79,22 @@ func TestNativeLegacyTmuxRestorePreservesExactServerAndProvider(t *testing.T) {
 		return pid
 	}
 	firstPID, siblingPID := pane(first), pane(sibling)
+	quotedDirectory := filepath.Join(root, "owner's workspace")
+	if err := os.Mkdir(quotedDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relativeSocket, err := filepath.Rel(home, first)
+	if err != nil {
+		t.Fatal(err)
+	}
 	unused, store, _ := fixture(t)
 	saved := create(t, unused, "owner")
 	unused.mu.Lock()
-	unused.entries[saved.ID].value.ExecArgv = []string{tmux, "-S", first, "attach-session", "-t", "kept"}
+	unused.entries[saved.ID].value.ExecArgv = []string{tmux, "-S", relativeSocket, "attach-session", "-t", "kept", "-c", quotedDirectory}
 	unused.entries[saved.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "kept", Project: "fixture", Name: "kept", Host: "localhost", Runtime: "shell"}
 	if err := unused.persistLocked(); err != nil {
 		unused.mu.Unlock()
@@ -117,6 +129,29 @@ func TestNativeLegacyTmuxRestorePreservesExactServerAndProvider(t *testing.T) {
 	if err := broker.Restore(); err != nil {
 		t.Fatal(err)
 	}
+	broker.mu.Lock()
+	unverified := broker.entries[saved.ID].run == nil
+	broker.mu.Unlock()
+	if !unverified {
+		t.Fatal("unverified historical name became original identity")
+	}
+	if _, err := broker.Reconnect("owner", saved.ID, ""); err == nil {
+		t.Fatal("unreviewed old destination was attached")
+	}
+	reviewExternal(t, broker, "owner", saved.ID)
+	// Persisted approval must support automatic same-provider controller restore.
+	if err := broker.Close(); err != nil {
+		t.Fatal(err)
+	}
+	broker, err = newBroker(store, slog.New(slog.NewTextHandler(io.Discard, nil)), func(request terminal.LaunchRequest, password string) (process, error) {
+		return launcher.Launch(request, password)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := broker.Restore(); err != nil {
+		t.Fatal(err)
+	}
 	eventually(t, func() bool {
 		text, _ := broker.Scrollback("owner", saved.ID)
 		return strings.Contains(text, "session-ready:")
@@ -140,11 +175,125 @@ func TestNativeLegacyTmuxRestorePreservesExactServerAndProvider(t *testing.T) {
 			t.Fatalf("input reached a different server: %q %v", other, err)
 		}
 	}
+	// A reviewed default server is persisted as an explicit endpoint. Changing
+	// the controller's inherited tmux context must not select the same-name sibling.
+	broker.mu.Lock()
+	broker.entries[saved.ID].value.ExecArgv = []string{tmux, "attach-session", "-t", "kept"}
+	broker.mu.Unlock()
+	t.Setenv("TMUX", first+","+servers[0].pid+",0")
+	reviewExternal(t, broker, "owner", saved.ID)
+	t.Setenv("TMUX", sibling+","+servers[1].pid+",0")
+	if _, err := broker.Reconnect("owner", saved.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := broker.Input("owner", saved.ID, "pinned-default-context\r"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool {
+		v, _ := broker.Scrollback("owner", saved.ID)
+		return strings.Contains(v, "session-reply:pinned-default-context:")
+	})
+	if other, err := run(sibling, "capture-pane", "-p", "-t", "kept:0.0"); err != nil || strings.Contains(other, "pinned-default-context") {
+		t.Fatal("default-context change selected sibling", err)
+	}
+	// Replace the socket endpoint after native inspection, before attachment.
+	// The original server/viewer stays live on its moved socket throughout.
+	moved := filepath.Join(root, "original.sock")
+	var replacementPID string
+	changed := false
+	broker.externalProbe = func(ctx context.Context, value Session) (externalTmuxSnapshot, error) {
+		observed, err := inspectExternalTmux(ctx, value)
+		if err == nil && !changed {
+			changed = true
+			if err := os.Rename(first, moved); err != nil {
+				t.Fatal(err)
+			}
+			servers[0].socket = moved
+			start("first", "kept")
+			if _, err := run(first, "set-option", "-g", "@webmux-attach-observed", "no"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := run(first, "set-hook", "-g", "client-attached", "set-option -g @webmux-attach-observed yes"); err != nil {
+				t.Fatal(err)
+			}
+			replacementPID = pane(first)
+			if replacementPID == firstPID {
+				t.Fatal("fixture did not replace provider")
+			}
+		}
+		return observed, err
+	}
+	broker.mu.Lock()
+	prior := broker.entries[saved.ID].run
+	broker.mu.Unlock()
+	if _, err := broker.Reconnect("owner", saved.ID, ""); err == nil {
+		t.Fatal("socket replacement after inspection was attached")
+	}
+	broker.externalProbe = nil
+	broker.mu.Lock()
+	unchanged := broker.entries[saved.ID].run == prior
+	broker.mu.Unlock()
+	if !unchanged {
+		t.Fatal("refused atomic attachment replaced the live viewer")
+	}
+	if output, err := run(first, "show-option", "-gv", "@webmux-attach-observed"); err != nil || output != "no" {
+		t.Fatalf("unreviewed replacement server was attached before refusal: %q %v", output, err)
+	}
+	if err := broker.Input("owner", saved.ID, "survives-refusal\r"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool {
+		v, _ := broker.Scrollback("owner", saved.ID)
+		return strings.Contains(v, "session-reply:survives-refusal:")
+	})
+	preview, err := broker.ExternalTmuxPreview(context.Background(), "owner", saved.ID)
+	if err != nil || preview.Status != "changed" {
+		t.Fatalf("changed destination not explicit: %+v %v", preview, err)
+	}
+	before, _ := broker.Scrollback("owner", saved.ID)
+	if _, err := broker.Reconnect("owner", saved.ID, "", preview.Selection); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := run(first, "show-option", "-gv", "@webmux-attach-observed"); err != nil || output != "yes" {
+		t.Fatal("attachment hook did not observe the approved positive control")
+	}
+	if err := broker.Input("owner", saved.ID, "reviewed-rebind\r"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool {
+		v, _ := broker.Scrollback("owner", saved.ID)
+		return strings.HasPrefix(v, before) && strings.Contains(v, "session-reply:reviewed-rebind:")
+	})
+	original, err := run(moved, "capture-pane", "-p", "-t", "kept:0.0")
+	if err != nil || strings.Contains(original, "reviewed-rebind") {
+		t.Fatalf("new input reached old provider: %q %v", original, err)
+	}
+	// Same server, same name, different session incarnation must also refuse.
+	if _, err := run(first, "new-session", "-d", "-s", "keeper", executable, "-test.run=^TestSessionChild$"); err != nil {
+		t.Fatal(err)
+	}
+	if pane(first) != replacementPID {
+		t.Fatal("reviewed provider changed unexpectedly")
+	}
+	if _, err := run(first, "kill-session", "-t", "=kept"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(first, "new-session", "-d", "-s", "kept", executable, "-test.run=^TestSessionChild$"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := broker.Reconnect("owner", saved.ID, ""); err == nil {
+		t.Fatal("same-name replacement session was automatically attached")
+	}
 	if err := broker.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if pane(first) != firstPID || pane(sibling) != siblingPID {
-		t.Fatal("viewer restore/reconnect/close replaced an original provider")
+	if pane(sibling) != siblingPID {
+		t.Fatal("sibling provider changed")
+	}
+	// The original moved server and its original provider still survive.
+	oldPID, err := run(moved, "display-message", "-p", "-t", "kept:0.0", "#{pane_pid}")
+	if err != nil || oldPID != firstPID {
+		t.Fatal("original provider did not survive reviewed rebind")
 	}
 
 	// Missing identity must not attach a similarly named session or start a server.

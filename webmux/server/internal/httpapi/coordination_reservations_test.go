@@ -213,6 +213,8 @@ func TestCoordinationSharedReservationRevocationDuringRecovery(t *testing.T) {
 		t.Run(control.name, func(t *testing.T) {
 			var delayed atomic.Bool
 			var admits atomic.Int64
+			var statusCalls atomic.Int64
+			var heldEntered, heldReturned atomic.Bool
 			replyReady, release := make(chan struct{}), make(chan struct{})
 			var once sync.Once
 			defer once.Do(func() { close(release) })
@@ -228,9 +230,14 @@ func TestCoordinationSharedReservationRevocationDuringRecovery(t *testing.T) {
 					if input.Operation == "admit" {
 						admits.Add(1)
 					}
+					if input.Operation == "status" {
+						statusCalls.Add(1)
+					}
 					if input.Operation == control.operation && delayed.CompareAndSwap(false, true) {
+						heldEntered.Store(true)
 						captured := httptest.NewRecorder()
 						next.ServeHTTP(captured, r)
+						heldReturned.Store(true)
 						var reply plane.ReservationReply
 						if captured.Code != 200 || json.Unmarshal(captured.Body.Bytes(), &reply) != nil || reply.State != control.state {
 							t.Error("reply did not return the expected authenticated reservation state")
@@ -292,7 +299,26 @@ func TestCoordinationSharedReservationRevocationDuringRecovery(t *testing.T) {
 			select {
 			case <-replyReady:
 			case <-time.After(3 * time.Second):
-				t.Fatal("held reservation reply did not arrive")
+				// Failure-only evidence distinguishes an early local refusal from
+				// an unentered or blocked remote handler. Never print capabilities,
+				// request/response bodies, peer configuration or account material.
+				earlyCode, resultStatus := 0, "not-completed"
+				select {
+				case early := <-done:
+					earlyCode = early.Code
+					var result struct{ Status string }
+					if json.Unmarshal(early.Body.Bytes(), &result) == nil {
+						switch result.Status {
+						case "reserved", "reservation-pending", "reservation-uncertain", "refused", "unavailable":
+							resultStatus = result.Status
+						default:
+							resultStatus = "other"
+						}
+					}
+				default:
+				}
+				t.Fatalf("held reservation reply did not arrive: statusRPCs=%d admitRPCs=%d heldEntered=%t heldReturned=%t earlyHTTP=%d result=%s",
+					statusCalls.Load(), admits.Load(), heldEntered.Load(), heldReturned.Load(), earlyCode, resultStatus)
 			}
 			setOutgoing := func(enabled bool) {
 				t.Helper()

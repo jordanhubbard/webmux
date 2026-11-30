@@ -42,10 +42,12 @@ explicit supersession names the retained native requirements.
 
 - Baseline main CI, Packaging and Windows ARM64 qualification passed on this
   exact revision. Those results do not qualify subsequent source or a release.
-- The installed Literate AI 1.0.1 CLI lacks worktree placement. The current local
-  Literate AI source resolves the canonical root successfully with
-  `PYTHONPATH=/home/jkh/Src/literate-ai/src litai project worktree location . --json`.
-  The execution worktrees are below the returned canonical `.worktrees/` root.
+- The initially installed Literate AI 1.0.1 lacked worktree placement. The
+  supported installer has now installed clean source 307b0f0b as a non-editable
+  1.4.0 runtime (publication unverified); installed dependency checks pass and
+  `litai project worktree location . --json` resolves canonical `.worktrees/`
+  without PYTHONPATH. The previous runtime and source-bound receipt are retained;
+  see the [custody checkpoint](validation/branch-custody-2026-11-29/README.md).
 - All three hosts returned healthy WebMux endpoints. Puck's MAC hub is healthy;
   Sparky can reach it over the configured network. Bullwinkle initially had an
   offline worker and `NeedsLogin` on Madmax's Tailscale client. On November 29 at
@@ -124,7 +126,7 @@ Evidence to recheck: [session-recovery.md](session-recovery.md).
 | [#246](https://github.com/jordanhubbard/webmux/issues/246) | Explore shared-agent identity and event bridging between Rig and Agent Deck | Retirement review; retain native invariants |
 | [#384](https://github.com/jordanhubbard/webmux/issues/384) | Investigate Windows Defender block of native preview and retain provider startup diagnostics | Unverified |
 | [#438](https://github.com/jordanhubbard/webmux/issues/438) | Define conditional Rig Stop and native lifecycle ownership before exposing seat stop | Retirement review; retain native invariants |
-| [#464](https://github.com/jordanhubbard/webmux/issues/464) | Preserve native Rig tmux server identity in viewers and recovery | Native reused-socket restore failure reproduced; original-provider identity remains open |
+| [#464](https://github.com/jordanhubbard/webmux/issues/464) | Preserve native Rig tmux server identity in viewers and recovery | Local incarnation guard and owner-reviewed rebind qualified; integration and broader identity acceptance remain open |
 | [#469](https://github.com/jordanhubbard/webmux/issues/469) | Keep OpenRig 0.7 attachment, messaging and dashboard destinations distinct | Retirement review; retain native invariants |
 | [#523](https://github.com/jordanhubbard/webmux/issues/523) | Qualify enforced Linux Codex observation before native-owned creation | Retirement review; retain native invariants |
 | [#533](https://github.com/jordanhubbard/webmux/issues/533) | Diagnose native ARM64 guarded-workspace observer startup exit with retained diagnostics | Unverified |
@@ -197,7 +199,7 @@ Evidence to recheck: [roadmap.md](roadmap.md), [packaging.md](packaging.md).
 | [#450](https://github.com/jordanhubbard/webmux/issues/450) | Investigate native Windows VT grid mismatch and invalid string panic | Unverified |
 | [#536](https://github.com/jordanhubbard/webmux/issues/536) | Investigate full native Windows VT qualification deadline on Ice Lake | Unverified |
 | [#572](https://github.com/jordanhubbard/webmux/issues/572) | Retain Windows package inputs and investigate cancelled MSI qualification | Unverified |
-| [#813](https://github.com/jordanhubbard/webmux/issues/813) | Diagnose Windows upload cleanup test deadline failure | Unverified |
+| [#813](https://github.com/jordanhubbard/webmux/issues/813) | Diagnose Windows upload cleanup test deadline failure | Closed through #829; fresh closed-service request preserves the original one-second acquisition deadline and expired-request precedence. All 18 source-head checks passed, including native Windows ARM64. |
 
 ### Interaction / source coverage
 
@@ -212,6 +214,7 @@ Evidence to recheck: [browser-companion.md](browser-companion.md), [roadmap.md](
 | [#110](https://github.com/jordanhubbard/webmux/issues/110) | Qualify remote browser authentication and extend companion UX | Unverified |
 | [#264](https://github.com/jordanhubbard/webmux/issues/264) | Migrate strict source coverage checks before upgrading to TypeScript 7 | Unverified |
 | [#282](https://github.com/jordanhubbard/webmux/issues/282) | Investigate intermittent browser-companion initial navigation timeout | Unverified |
+| [#828](https://github.com/jordanhubbard/webmux/issues/828) | Diagnose native browser read_page refusal immediately after navigation | Linux encrypted-fixture repair passes full Make at56821c54; current-head admission/merge pending. Owner-profile and broader #282 acceptance remain open. |
 | [#661](https://github.com/jordanhubbard/webmux/issues/661) | Route two-finger scrolling to the selected window; Shift pans the grid | Unverified |
 | [#800](https://github.com/jordanhubbard/webmux/issues/800) | Preserve logical line breaks when copying soft-wrapped terminal text | Unverified |
 
@@ -313,7 +316,13 @@ the replacement. #822's bounded-command/exact-name guard remains necessary but
 does not establish server incarnation. Preserve #464's native identity and
 reviewed-rebind criteria through provider retirement; that issue remains open.
 The negative control is retained as a patch and must pass with the repair. This
-is a confirmed release gap, not a qualified migration or completed requirement.
+was a confirmed release gap. The [binding repair qualification](validation/legacy-tmux-binding-2026-11-29/README.md)
+now refuses the native replacement before attachment, preserves the old viewer,
+and supports owner-reviewed rebind. Linux/macOS native tests and Chrome controller
+restart pass on the component source; disabling its server guard reproduces a
+wrong attachment. Integration, exact-final-source release and broader native
+provider recovery acceptance remain open. Removed Rig version-specific features
+are not being reported as implemented.
 
 
 ## Attributed-input timeout (#826)
@@ -323,5 +332,33 @@ acceptance inventory. PR #825 reproduces the immediate post-reconnect input loss
 with a verified tmux3.2a package and repairs it without changing the original
 assertions/deadline. The [source-bound input receipt](validation/legacy-tmux-restore-2026-11-29/input-readiness.json)
 records six targeted race controls, full server race/vet and cross-compilation.
-Current-head hosted/native qualification remains pending. This repair does not
+PR #825 merged after all current-head checks passed, including Windows ARM64. This repair does not
 close #464's original-provider identity or broader #816 recovery acceptance.
+
+
+## Partial custody refresh
+
+The [2026-11-29 origin-ref audit](validation/branch-custody-2026-11-29/README.md)
+records 32 refs outside main49a82205, including 12 whose whole net patches are
+already reflected in that main. Selected controls have newer main implementations;
+two missing historical APT receipts are restored unchanged. These findings do
+not complete ancestry/native acceptance or local/fleet custody. The separate
+native-bridge owner branch and open #682/#827 work remain preserved.
+
+
+## Current combined merge candidate
+
+The current integration retains all heads from #827/#830/#831/#833/#835/#836.
+#833 is already an ancestor of #835. These are combined for original native and
+public Make qualification before main admission; their original failed runs and
+source-specific receipts remain retained. Draft #682 stays excluded pending its
+recorded authority prerequisites. No release or full-roadmap acceptance follows.
+The source inventory now includes all75 original issues plus #821/#826/#828/
+#832/#834/#837 (81 criterion-body hashes).
+
+| New issue | Current evidence and remaining criterion |
+| --- | --- |
+| [#832](https://github.com/jordanhubbard/webmux/issues/832) | Matching WinSW fix and stopped-wrapper migration are implemented; require native system/custom-account, rollback, transcript/child exit, upgrade and cleanup acceptance before closure. |
+| [#834](https://github.com/jordanhubbard/webmux/issues/834) | Failure-only reply phase diagnostics preserve the original three-second barrier; native cause and repair remain open. A passing diagnostic run alone does not close it. |
+
+| [#837](https://github.com/jordanhubbard/webmux/issues/837) | Original native Windows ARM64 descendant-owned journal discovery refuses a positive fixture. Cause and repair remain open; preserve original bounds and ownership guards. |

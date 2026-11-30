@@ -1,0 +1,10 @@
+
+> webmux@1.4.7 typecheck
+> node scripts/check-typescript.mts
+
+Checking webmux/frontend/tsconfig.json
+Checking webmux/tsconfig.tools.json
+Checking webmux/tsconfig.helpers.json
+Checking webmux/tsconfig.e2e.json
+Checking webmux/tsconfig.frontend-tests.json
+All maintained TypeScript sources are covered by strict compiler checks.

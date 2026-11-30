@@ -1,0 +1,28 @@
+{
+  "source": "9aa3c7019fa23eeed0c4670dd9aa94c908932145",
+  "root": "/tmp/wm-keyring-5ivw2gao",
+  "browser": "/bin/google-chrome",
+  "scope": "Anonymous native fixture with a separate real encrypted Secret Service; no personal keyring/profile or credential copied, unlocked or altered. Browser protection flags unchanged.",
+  "busPID": 1135664,
+  "keyringPID": 1135665,
+  "initialLocked": "b false",
+  "checks": [
+    {
+      "name": "first-navigation",
+      "exit": 0,
+      "seconds": 1.667
+    },
+    {
+      "name": "saved-cookie",
+      "exit": 0,
+      "seconds": 1.72
+    }
+  ],
+  "privateItemCount": 1,
+  "encryptedVaultFile": {
+    "bytes": 418,
+    "SHA256": "824ec01b1d643bce6f5d70a9bcc00b0bfe13341211c46d1fc5aee302ae8dc1f9"
+  },
+  "passed": true,
+  "childProcessesExited": true
+}

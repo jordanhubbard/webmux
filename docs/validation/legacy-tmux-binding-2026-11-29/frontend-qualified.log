@@ -1,0 +1,17 @@
+
+> webmux-frontend@1.4.7 test
+> node ../scripts/run-vitest.mts --run
+
+
+ RUN  v5.1.0 /home/jkh/Src/webmux/.worktrees/816-tmux-binding/webmux/frontend
+
+
+ Test Files  42 passed (42)
+      Tests  412 passed (412)
+   Start at  13:36:48
+   Duration  20.50s (tests 55%, environment 34%, setup 9%, import 2%, transform 1%, worker 1%)
+
+Environment  jsdom was created 42 times · 6.10s total, 34% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

@@ -6,12 +6,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -20,9 +22,24 @@ import (
 
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == CodexFilesHelper {
-		if RunCodexFilesHelper() != nil {
+		trace := func(stage string, err error) {
+			// Test-only, owned metadata receipt. Never include file paths,
+			// contents, arguments, environment or an arbitrary error message.
+			if target := os.Getenv("WEBMUX_TEST_CODEX_WORKER_TRACE"); target != "" {
+				var win32 syscall.Errno
+				var status windows.NTStatus
+				errors.As(err, &win32)
+				errors.As(err, &status)
+				data, _ := json.Marshal(codexWorkerPhase{stage, uint64(win32), uint32(status)})
+				_ = os.WriteFile(target, data, 0600)
+			}
+		}
+		trace("started", nil)
+		if err := RunCodexFilesHelper(); err != nil {
+			trace("refused", err)
 			os.Exit(1)
 		}
+		trace("returned", nil)
 		os.Exit(0)
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--codex-file-worker-fixture" {
@@ -90,6 +107,12 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+type codexWorkerPhase struct {
+	Stage    string `json:"stage"`
+	Win32    uint64 `json:"win32"`
+	NTStatus uint32 `json:"ntstatus"`
 }
 
 func codexHolder(t *testing.T, paths ...string) (*exec.Cmd, func()) {
@@ -297,13 +320,35 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 	file := codexFixture(t, root, project, id)
 	t.Run("descendant", func(t *testing.T) {
 		cmd, _ := codexHolderMode(t, "--codex-file-tree", file)
+		traceFile := filepath.Join(t.TempDir(), "worker-phase.json")
+		t.Setenv("WEBMUX_TEST_CODEX_WORKER_TRACE", traceFile)
 		observe, closer := newCodexProcessObserver(cmd.Process.Pid)
 		if closer == nil {
 			t.Fatal("could not pin tree")
 		}
 		defer closer.Close()
 		if got, _ := observe(project); got != id {
-			t.Fatal("descendant ownership unavailable", got)
+			phase := codexWorkerPhase{Stage: "no-receipt"}
+			if input, err := os.Open(traceFile); err == nil {
+				data, readErr := io.ReadAll(io.LimitReader(input, 1025))
+				input.Close()
+				var candidate codexWorkerPhase
+				if readErr == nil && len(data) <= 1024 && json.Unmarshal(data, &candidate) == nil {
+					switch candidate.Stage {
+					case "started", "refused", "returned":
+						phase = candidate
+					}
+				}
+			}
+			pinned, ok := closer.(*codexProcessPin)
+			alive, sameCreation := false, false
+			if ok {
+				alive = processAlive(pinned.handle)
+				created, err := processCreated(pinned.handle)
+				sameCreation = err == nil && created == pinned.identity.Created
+			}
+			t.Fatalf("descendant ownership unavailable: candidatePresent=%t rootAlive=%t rootCreationMatches=%t worker=%s win32=%d ntstatus=%#x",
+				got != "", alive, sameCreation, phase.Stage, phase.Win32, phase.NTStatus)
 		}
 	})
 	t.Run("handle-bound", func(t *testing.T) {

@@ -1,0 +1,467 @@
+{
+  "main": "49a82205704c1cc963cbfecbb4ce57ade65eefec",
+  "observedAt": "2026-11-29T23:05:02.168220+00:00",
+  "scope": "Origin tracking refs only. Native acceptance, host-local and fleet branch/worktree/stash custody remain open. No ref or worktree deleted or rewritten. Reverse-check success does not assert merged ancestry.",
+  "rows": [
+    {
+      "ref": "refs/remotes/origin/archive/mac-authority-664-22dd196",
+      "head": "22dd1965b8bc88ece69ed8e6f15360aa0be9b5a9",
+      "base": "86911d0828ca35f27bd4f108ad6ee6ca26265970",
+      "commitsOutsideMain": 2,
+      "netPatchSHA256": "255fab5a7c6d3ffffb447460ac012f4e559777801d731e09573d0419cef46caa",
+      "reversePatchPresent": false,
+      "disposition": "Unresolved semantic review; original ref retained.",
+      "fileCounts": {
+        "branchTouched": 5,
+        "identicalToMain": 0,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/cursor/mac-hermes-windows-1aa7",
+      "head": "15f84328dc7379864548943d93b43d8852e197d0",
+      "base": "37493b3cb48a8219e6a1ecf5c1636fa7dcc70078",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "84866a0b47e022e534c6d97f9d34265924f00bfe6f9d2daeebef388495f5671e",
+      "reversePatchPresent": false,
+      "disposition": "Unresolved semantic review; original ref retained.",
+      "fileCounts": {
+        "branchTouched": 17,
+        "identicalToMain": 12,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/diagnostics/original-source-failures",
+      "head": "74a50381e069913d1fe630e2d234bcc9aee3a745",
+      "base": "63e040bc7ca693e806b9b93fdbd6b676fe76b0cb",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "233ab89a859913c2a004acfee8554746590593a8803705f83d74f2b6b3b03caa",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 1,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/diagnostics/repository-witness-timings",
+      "head": "922e115878d058d3b4d792339ef306fc424ca708",
+      "base": "6fc4ae4e0caaed64ab14d1df9936180038f0048c",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "6bbe6958c5c63f3000f4d7f3b734994728da0b8e87f14beb1794c1e91a54481b",
+      "reversePatchPresent": false,
+      "disposition": "Current witness trace control retains repository identity/deadline/cancellation assertions, with newer batched layout/config/roots phases and executable-resolution assertions. Workflow requires all current witness phases. Historical six-command trace is not restored.",
+      "fileCounts": {
+        "branchTouched": 2,
+        "identicalToMain": 0,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/diagnostics/windows-source-sampling",
+      "head": "777b81ba1be0d3060c6a85678310d840f7263ec3",
+      "base": "7786e3129d018e52ea28c39c58b6633c85248646",
+      "commitsOutsideMain": 2,
+      "netPatchSHA256": "f2b10279ac70c19fc6a20c9fa9789c57d145fc5e368ab7eda63b3e63c27979c3",
+      "reversePatchPresent": false,
+      "disposition": "Current workflow retains original sampling gate and additionally requires inherited-routing and batched witness/executable-reuse evidence. Historical workflow is not restored.",
+      "fileCounts": {
+        "branchTouched": 1,
+        "identicalToMain": 0,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/docs/780-qualified-native-toolchain",
+      "head": "9b4d836e93fda59e55632479b23000c84717e9d5",
+      "base": "15d035a0ddfe7ee5edf57d2fe3cb8d21fa5463af",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "aa062a80b1233fdfa28869bff3fb6c95013e61a58ebab94206beaf62e1234e01",
+      "reversePatchPresent": false,
+      "disposition": "Unresolved semantic review; original ref retained.",
+      "fileCounts": {
+        "branchTouched": 7,
+        "identicalToMain": 2,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/docs/make-acceptance-762-20261128",
+      "head": "c74f76c4d9ba4d405ed6e43d61eb2c24b399cabe",
+      "base": "f02f158c437b09a9b02d747ff2753d9ca087cbc9",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "c85b88b05a370ea4b3c3899a46a43091019ef2efc1b9598ed7774c09526efd42",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 4,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/docs/usb-acceptance-120-20261128",
+      "head": "7c4603d74a990a4f68c695671a8177a3c8a8b9bc",
+      "base": "175ae6fd831fbffc2df4b18feaacf43c3e8bef82",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "1e2b27e8b5276a159f8f9b63d0b9b7022f7c1c9ec7eb45bea223be4ed7dd403e",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 2,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/feat/mac-project-view-674",
+      "head": "58a8bc233f7e7dde0d4b7a61dbd0e59922fd3507",
+      "base": "77ee72b7e7f34029396598256292b96fb70d442f",
+      "commitsOutsideMain": 19,
+      "netPatchSHA256": "c82f4fbec0920bdb1469f638ae641faa54a0c5f3f89312a04f5f6d4ea2ff3531",
+      "reversePatchPresent": false,
+      "disposition": "Open draft PR #682; authority prerequisites remain open. Do not merge as accepted phase.",
+      "fileCounts": {
+        "branchTouched": 55,
+        "identicalToMain": 0,
+        "missingFromMain": 34
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/feat/mac-registration-673-20261128",
+      "head": "410d2acf1df21fc110e968fc9c65dd58162cc1c4",
+      "base": "f55db3440369ed5d6b38de5e3590f6555b71e11b",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "b1a35ab07744d4ccb6a354a9d11313c86530917117efb10be8bc19a44046a639",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 8,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/feat/native-credential-hub-802-20261128",
+      "head": "7381d01e73350fe09ded6f4018197e27985ab82d",
+      "base": "13e46e0d8ab2549f385c54429cfcaef152d70225",
+      "commitsOutsideMain": 7,
+      "netPatchSHA256": "07114ab4318660bf4bee137471883de0f950811f6f7f9b6abe6dcd241e5890a1",
+      "reversePatchPresent": false,
+      "disposition": "41 of 43 touched files exactly match pinned main. API route/import files require semantic review; #802 real consumer acceptance remains open.",
+      "fileCounts": {
+        "branchTouched": 43,
+        "identicalToMain": 41,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/464-external-binding",
+      "head": "d00feb97efdc384ea347cb514056d8909aa92c40",
+      "base": "493c7505fac12e8b174d0ac87c70325f50668135",
+      "commitsOutsideMain": 3,
+      "netPatchSHA256": "20a6521649efa446315017c8800550915a46b99f537479f50287f6bbb68f37ed",
+      "reversePatchPresent": false,
+      "disposition": "Open PR #827; current-head hosted gates pending. Retain broader #464 acceptance.",
+      "fileCounts": {
+        "branchTouched": 55,
+        "identicalToMain": 0,
+        "missingFromMain": 39
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/778-provider-oom",
+      "head": "b7f02eeb684a3127097759cdc40e42c8dbea90ee",
+      "base": "15d035a0ddfe7ee5edf57d2fe3cb8d21fa5463af",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "9021713d6330942f1f54b2acacfd4ba72164dda1c945fc9283535447fce75103",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 3,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/828-browser-identity",
+      "head": "56821c5434f386fe53a3a33a435cd8bf7e7136fe",
+      "base": "49a82205704c1cc963cbfecbb4ce57ade65eefec",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "551e3b39061e0f68c7ab18356b8f18f9b6d649a1a25dbc5538fa8c0fc814ec74",
+      "reversePatchPresent": false,
+      "disposition": "Pushed #828 fixture repair; complete public Make run in progress, review PR pending.",
+      "fileCounts": {
+        "branchTouched": 8,
+        "identicalToMain": 0,
+        "missingFromMain": 3
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/ci-ubuntu-sources-487",
+      "head": "cc41a63e96418fba7e2e6310b243989e4d25dda0",
+      "base": "29e1f02a2b6f34e383f15281dd2228428e9b8185",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "ef3caa8bd5ea3d115569e58b6aba231c2a5c2bc33590835b216916e1734cb411",
+      "reversePatchPresent": false,
+      "disposition": "Two historical qualification documents absent from main are imported byte-for-byte in this documentation change. Existing implementation differs and is not declared equivalent by this audit.",
+      "fileCounts": {
+        "branchTouched": 7,
+        "identicalToMain": 1,
+        "missingFromMain": 2
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/clipboard-soft-wrap-800-20261128",
+      "head": "2f7db04732d5efd093e055af2aa7a1ffdcaa3a90",
+      "base": "5c38c2ce877b11783d439cfe420694a85b9908c8",
+      "commitsOutsideMain": 2,
+      "netPatchSHA256": "7a696ef5751bc05a066a6286d2d91a5a2d26f9891f91e8c7d704e0dbc195ae31",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 5,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/coordination-cwd-restore-20261128",
+      "head": "2372726df123c6de453178493f13dc2c5a16129e",
+      "base": "13e46e0d8ab2549f385c54429cfcaef152d70225",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "e2661900309292047fc43e0145cd10c0cbdd06f029617cc3e7ba1d6b16ffd948",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 3,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/make-target-audit",
+      "head": "fc75e0cb6b32f5bc6a761e91656036d2186890d9",
+      "base": "7420061436fa914f463a3e5573fdd0af7d212413",
+      "commitsOutsideMain": 11,
+      "netPatchSHA256": "fd6c424b23445509f396ab3a946006bed614ea26097dc8bd71f8bcdd95236066",
+      "reversePatchPresent": false,
+      "disposition": "Contains removed Rig qualification source. Preserve original refs and original-platform evidence; retained native recovery/remote/lifecycle acceptance under #816 remains open. Other changed files are unresolved by this audit.",
+      "fileCounts": {
+        "branchTouched": 48,
+        "identicalToMain": 34,
+        "missingFromMain": 1
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/native-federation-profile-484",
+      "head": "95f25424de17967b67338b6eb6f74f0cf508b9dd",
+      "base": "a9ef93de501e8f584eeffb2253eb981e0cb6d8bb",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "12a528f0fab24ed7965db973bc02f054781434870dc31e646daa02bb50abf48f",
+      "reversePatchPresent": false,
+      "disposition": "Current test already negotiates XtermUnderlineRendererProfile/replay.v2 and refuses empty/unknown/v1 profiles. Remaining current-vs-branch differences are local variable/comment changes plus viewer_join event naming. Historical branch preserved; no native qualification inferred.",
+      "fileCounts": {
+        "branchTouched": 1,
+        "identicalToMain": 0,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/relay-system-ca-549",
+      "head": "ade44230fb25724261380ca3dac8f99b1e5a9d78",
+      "base": "2618d8de244b86780a4dbec2b091a34679a245e1",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "0cf80d3af9f0b9a4882c81e0c0029f40a63b3e37ca2e91037758c7cb560bd332",
+      "reversePatchPresent": false,
+      "disposition": "Contains removed Rig qualification source. Preserve original refs and original-platform evidence; retained native recovery/remote/lifecycle acceptance under #816 remains open. Other changed files are unresolved by this audit.",
+      "fileCounts": {
+        "branchTouched": 4,
+        "identicalToMain": 0,
+        "missingFromMain": 4
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/fix/rig-change-pid-publication-633",
+      "head": "a85a52cddb3197094c9ba23a51b178cb562d40b0",
+      "base": "bf4dd2de1392409849d89fbe1dc7583cdc1f28a3",
+      "commitsOutsideMain": 4,
+      "netPatchSHA256": "1b90de7a941eeb21cb7cacae81254dd95ab35a037b3d1283db3f69c6f85dfeb3",
+      "reversePatchPresent": false,
+      "disposition": "Four retained evidence files match main. The missing openrigcoord test belongs to the provider removed by #809; keep native identity and ownership acceptance under #464 and #816. No reinstatement or feature completion claimed.",
+      "fileCounts": {
+        "branchTouched": 5,
+        "identicalToMain": 4,
+        "missingFromMain": 1
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/integrate/browser-qualification-452",
+      "head": "cbd5ac47ba771ee0c45578b789a586f91e7470a8",
+      "base": "62e6a0e06b43cf140215a4cf1056e33956163b22",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 0,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/integrate/roadmap-preservation-561",
+      "head": "26e393ca1e6a55ad34922966f44c05efc9ae7931",
+      "base": "8b4aafb7553bdc2c2844be91d160fc1993a5bfc0",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "8125236e4abeadc0b51e44b754a4da2c324994716888ea4494e3adcbd29cf3f3",
+      "reversePatchPresent": false,
+      "disposition": "Unresolved semantic review; original ref retained.",
+      "fileCounts": {
+        "branchTouched": 23,
+        "identicalToMain": 22,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/integrate/roadmap-qualification-452",
+      "head": "c2bcae7684cbe18643e80181d1ce650b1ddaf9c7",
+      "base": "b0b3f3545203e461fd4ef79d5059c9d6c597b46c",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "316f2c1ba3ea3ad4119a35ab59efe1146b7115769b563f2b69016a7d6d011177",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 1,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/qualify/combined699702",
+      "head": "d2d305ae4c4aad7d43c547911097c6b9264636a0",
+      "base": "6fd01f5f8f07e19d34f6ba70ea96fa00abaebb2a",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "6bbe0e0ac9a7c2f8d36fb0b8fc8b16b6a5b3b2789b8c89586c455b13eb4a4923",
+      "reversePatchPresent": false,
+      "disposition": "Unresolved semantic review; original ref retained.",
+      "fileCounts": {
+        "branchTouched": 10,
+        "identicalToMain": 3,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/qualify/native802-cwd807-20261128",
+      "head": "a59a08aa4a1bc576293d22b560f3db1c6328efb5",
+      "base": "032dbc06332ce6034b66a2497ad512b55c83f77f",
+      "commitsOutsideMain": 2,
+      "netPatchSHA256": "e2661900309292047fc43e0145cd10c0cbdd06f029617cc3e7ba1d6b16ffd948",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 3,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/release/homebrew-1.4.6",
+      "head": "33423da69dbe3c8e34be26e51a8875da8b31ab72",
+      "base": "7f51cea9af1e3d74de1aa12b2789e713b1b832e9",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "a390a71c6500877d4ad27e22107e87119ea44bb02b02d4c322678415b23e9bcd",
+      "reversePatchPresent": false,
+      "disposition": "Historical release version/package metadata; current main is later. Retain source history; final release/version/distribution acceptance is separate.",
+      "fileCounts": {
+        "branchTouched": 1,
+        "identicalToMain": 0,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/release/homebrew-1.4.7",
+      "head": "38bf832a4825cf9e55ee60998ccef64bafd9b345",
+      "base": "4b8c59a140fd9dddbc3401fc45706c86880d5b9f",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "321a13de5ad5bf0f1946d24a536d0830b5fe96d89dc9a08e574e7f29c31c1c5f",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 1,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/release/v1.4.7",
+      "head": "871c1c929a1773ad14d44462c10c860a3743902f",
+      "base": "c5327750952cd4d16386eeeacf7faf1403cf3bc2",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "aa24bd1ee63728a9b9efa5d778ead1f768a9265fb4ff2742325a4dc0fd5e0019",
+      "reversePatchPresent": false,
+      "disposition": "Historical release version/package metadata; current main is later. Retain source history; final release/version/distribution acceptance is separate.",
+      "fileCounts": {
+        "branchTouched": 4,
+        "identicalToMain": 0,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/test/discovery-duplicate-host-631-20261128",
+      "head": "a02f61b3205d1439e2634d89cd0b746e4256e8d0",
+      "base": "b479e063c85e3c402fe02d7947f6121dedce1a1d",
+      "commitsOutsideMain": 3,
+      "netPatchSHA256": "31e27fe401bf3f861ccd441945019d464013b93b9e0a19622c5d6a8403e64d72",
+      "reversePatchPresent": true,
+      "disposition": "Entire net patch reflected in pinned main; retained ancestry and native acceptance remain separate.",
+      "fileCounts": {
+        "branchTouched": 5,
+        "identicalToMain": null,
+        "missingFromMain": null
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/test/linux-discovered-application-631-20261128",
+      "head": "78bf9d55d04bfb2f978d78d8de86a33c62915269",
+      "base": "175ae6fd831fbffc2df4b18feaacf43c3e8bef82",
+      "commitsOutsideMain": 2,
+      "netPatchSHA256": "dfead36bd28f5977d61e083aee606ead89135ecfd57bbaa41081b76c12aa5d15",
+      "reversePatchPresent": false,
+      "disposition": "Unresolved semantic review; original ref retained.",
+      "fileCounts": {
+        "branchTouched": 6,
+        "identicalToMain": 3,
+        "missingFromMain": 0
+      }
+    },
+    {
+      "ref": "refs/remotes/origin/test/linux-native-recovery-523-20261128",
+      "head": "74d6a1ff3acc5e4d4eaf5bede3d1a0836c092a17",
+      "base": "f55db3440369ed5d6b38de5e3590f6555b71e11b",
+      "commitsOutsideMain": 1,
+      "netPatchSHA256": "d963c6f887eb36344e68e33ab0f952119abd52b54016181e058fe50f1f98df29",
+      "reversePatchPresent": false,
+      "disposition": "Contains removed Rig qualification source. Preserve original refs and original-platform evidence; retained native recovery/remote/lifecycle acceptance under #816 remains open. Other changed files are unresolved by this audit.",
+      "fileCounts": {
+        "branchTouched": 6,
+        "identicalToMain": 4,
+        "missingFromMain": 1
+      }
+    }
+  ],
+  "restoredHistoricalFiles": [
+    {
+      "path": "docs/validation/ci-apt-2026-11-18/README.md",
+      "source": "cc41a63e9641",
+      "SHA256": "882e8e102df66bf745b41d28190bc311ea1f3675ba9839d299dfc8b33aa5e58a"
+    },
+    {
+      "path": "docs/validation/ci-apt-2026-11-18/results.json",
+      "source": "cc41a63e9641",
+      "SHA256": "d00c8b484bd7ae2acc6dc6d6665523d193e769114b8d808fd5dbee7565464261"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+✔ native encrypted fixture owns its service, isolates parallel buses and removes both on callback failure (143.976321ms)
+✔ real Playwright resolves the same installed engine before and inside the private credential fixture (432.44722ms)
+✔ native Go keeps its implicit compiled-package cache across private credential fixtures (73.216752ms)
+✔ private browser credentials cannot inherit desktop bus routing or vault directories (0.494066ms)
+✔ private vault retains an explicitly selected Go cache (0.104452ms)
+✔ private vault preserves explicit and hermetic Playwright registries (0.100906ms)
+✔ missing native service tools refuse the fixture before application launch (3.733753ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 710.029235

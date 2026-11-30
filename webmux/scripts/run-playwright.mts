@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { selectBrowserCompanion, preflightBrowserCompanion, needsCompanionPreflight } from './browser-companion-preflight.mts';
 import { runWithPrivateTmux } from './private-test-tmux.mts';
+import { withPrivateBrowserKeyring } from './private-browser-keyring.mts';
 import { isolatedPlaywrightRuns, withPlaywrightOutput } from './playwright-runs.mts';
 
 const require = createRequire(import.meta.url);
@@ -41,11 +42,13 @@ if (!args.length) {
 }
 let exitCode = 0;
 for (const runArgs of runs) {
-  const status = await runWithPrivateTmux(
+  const run = (env: NodeJS.ProcessEnv) => runWithPrivateTmux(
     process.execPath,
     [playwrightCli, 'test', ...runArgs],
-    { cwd: webmuxDir, env: childEnv },
+    { cwd: webmuxDir, env },
   );
+  const status = process.platform === 'linux' && needsCompanionPreflight(runArgs, webmuxDir)
+    ? await withPrivateBrowserKeyring(childEnv, run) : await run(childEnv);
   if (status !== 0) exitCode = status;
   if (status === 130 || status === 143) break;
 }

@@ -1,0 +1,37 @@
+
+> webmux@1.4.7 test:e2e
+> node scripts/run-playwright.mts browser-accessible-actions.spec.ts --output=/home/jkh/Src/webmux/.worktrees/813-upload-context/.build/813/e2e-baseline-828
+
+Browser companion preflight: {"executablePath":"/bin/google-chrome","source":"WEBMUX_BROWSER_EXECUTABLE","version":"158.0.8127.36","sandbox":true}
+[WebServer] (node:692169) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] 2026/11/29 13:59:02 INFO listening url=http://[::]:59985
+
+Running 1 test using 1 worker
+
+(node:692578) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  ✘  1 [chromium] › ../tests/e2e/browser-accessible-actions.spec.ts:6:1 › accessible controls retain live identity, refuse stale references and dispatch once (25.5s)
+
+
+  1) [chromium] › ../tests/e2e/browser-accessible-actions.spec.ts:6:1 › accessible controls retain live identity, refuse stale references and dispatch once 
+
+    Error: expect(received).toBeUndefined()
+
+    Received: "Browser action failed: The page or control changed; read the current page again"
+
+      70 |   const frame = await call({ action: 'frame' });
+      71 |   const text = await call({ action: 'read_page', target: frame.target });
+    > 72 |   expect(text.error).toBeUndefined();
+         |                      ^
+      73 |   expect(JSON.stringify(text.pageText)).not.toContain('private-native-value');
+      74 |   return { target: text.target as string, nodes: text.pageText.nodes as Control[] };
+      75 |  };
+        at read (/home/jkh/Src/webmux/.worktrees/813-upload-context/tests/e2e/browser-accessible-actions.spec.ts:72:22)
+        at /home/jkh/Src/webmux/.worktrees/813-upload-context/tests/e2e/browser-accessible-actions.spec.ts:80:18
+
+    Error Context: ../.build/813/e2e-baseline-828/browser-accessible-actions-0ae10-eferences-and-dispatch-once-chromium/error-context.md
+
+  1 failed
+    [chromium] › ../tests/e2e/browser-accessible-actions.spec.ts:6:1 › accessible controls retain live identity, refuse stale references and dispatch once 
