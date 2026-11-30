@@ -98,6 +98,8 @@ jobs:
         include:
           - os: ubuntu-22.04
             runner: ubuntu-22.04
+          - os: ubuntu-24.04-arm
+            runner: ubuntu-24.04-arm
           - os: macos-arm64
             runner: macos-26
           - os: windows-2022
@@ -140,6 +142,12 @@ jobs:
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
           cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: webmux/package-lock.json
+      - name: Admit native Linux ARM64 kernel and toolchains
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: sh scripts/check-linux-arm64.sh
+      - name: Test Linux ARM64 runner admission refusals
+        if: runner.os != 'Windows'
+        run: python3 -m unittest discover -s scripts -p test_linux_arm64_runner.py
       - name: Test native server with race detector
         working-directory: webmux/server
         run: go test -race ./...

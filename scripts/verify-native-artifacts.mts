@@ -37,9 +37,10 @@ export function verifyNativeReleaseArtifacts(directory: string, version: string)
     ['ubuntu-22.04', 'linux', 'x64'],
     ['windows-2022', 'win32', 'x64'],
     ['windows-11-arm', 'win32', 'arm64'],
+    ['ubuntu-24.04-arm', 'linux', 'arm64'],
   ] as const;
   assert.deepEqual(fs.readdirSync(directory).sort(), targets.map(([runner]) => `native-preview-${runner}`).sort(),
-    'Native release must contain exactly all four platform artifact directories');
+    'Native release must contain exactly all five platform artifact directories');
   for (const [runner, platform, arch] of targets) {
     const root = path.join(directory, `native-preview-${runner}`);
     assert(fs.lstatSync(root).isDirectory(), `Not a regular artifact directory: ${runner}`);
