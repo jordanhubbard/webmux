@@ -1,7 +1,7 @@
 import datetime,hashlib,json,os,re,signal,socket,subprocess,time,urllib.request
 from pathlib import Path
-ROOT=Path('/home/jkh/Src/webmux');WT=ROOT/'.worktrees/816-merge-current';OUT=ROOT/'.build/839-make-aa15091f';HOME=OUT/'home';STATE=HOME/'.config/webmux';UNIT=OUT/'not-installed/webmux-816-manual.service';CLIENT=HOME/'.local/bin'
-SOURCE='aa15091f576c1e4bd5b1d00412a02bec59e9664a'
+ROOT=Path('/home/jkh/Src/webmux');WT=ROOT/'.worktrees/816-merge-current';OUT=ROOT/'.build/839-make-79e82c58';HOME=OUT/'home';STATE=HOME/'.config/webmux';UNIT=OUT/'not-installed/webmux-816-manual.service';CLIENT=HOME/'.local/bin'
+SOURCE='79e82c58237dd5bd3b950d366c856b46bb9cde36'
 def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def command(a):return subprocess.check_output(a,text=True).strip()
 def identity():

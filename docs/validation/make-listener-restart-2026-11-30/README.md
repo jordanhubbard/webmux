@@ -15,7 +15,7 @@ uses strict bind semantics, which do not match Go server restart semantics.
 
 ## Repair and ownership controls
 
-Source `aa15091f` replaces only the Make availability probe with a small Go
+Source `79e82c58` replaces only the Make availability probe with a small Go
 command. It uses native Go listeners, checks local interface addresses and
 wildcards independently, retains the20-port fallback range and bypasses the
 probe for port zero. The standalone Python helper remains unchanged.
@@ -24,16 +24,22 @@ The initially proposed Python reuse flag repaired Linux but failed native macOS
 live-owner controls. Adding listen() alone also failed: BSD allows overlapping
 wildcard and specific-address listeners. Both rejected candidates remain
 retained in the Darwin receipts and patch. They are not accepted qualifications.
-The Go command checks specific addresses as well as wildcards, avoiding that
-overlap and preserving Windows' native socket ownership behavior.
+The Go command checks the default dual-stack wildcard first, then family
+wildcards, then specific addresses. Checking specific addresses first can
+briefly intercept an existing wildcard owner's traffic on BSD. The synchronized
+[native negative control](rejected-go-traffic-darwin.json) holds each successful
+probe open while the original owner must serve a token, and rejects that order.
+The [negative overlay](specific-first-negative.patch.gz) restores the failed order
+with identical tests and deadlines. The corrected order passes those same
+controls and preserves Windows' native socket ownership behavior.
 
-The identical Go files pass all three native test functions, including four cases with active
-listeners on Linux x86_64 with the race detector and on macOS ARM64 with Go 1.27.4:
-IPv4 loopback/wildcard and IPv6 loopback/wildcard owners remain reachable;
-closed endpoints retain their preferred port; invalid inputs produce no port.
-No native case was ignored. The existing 16 Make controls pass without skips.
-Windows AMD64/ARM64 test binaries compile; native Windows execution remains
-required. File hashes in the Darwin receipt bind it to the candidate source.
+The identical Go files pass the native controls on Linux x86_64 with the race
+detector and macOS ARM64 with Go 1.27.4: active IPv4/IPv6 loopback and wildcard
+listeners, Go's default dual-stack listeners, closed-port reuse, invalid inputs
+and traffic preservation while probes are open. No native case was ignored.
+The existing 16 Make controls pass without skips. Windows AMD64/ARM64 test
+binaries compile; native Windows execution remains required. File hashes in the
+Darwin receipt match both candidate Go files.
 
 ## Public workflows at the repair source
 

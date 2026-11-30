@@ -1,8 +1,8 @@
 import datetime,hashlib,json,os,re,signal,socket,subprocess,time,urllib.request
 from pathlib import Path
-ROOT=Path('/home/jkh/Src/webmux');WT=ROOT/'.worktrees/816-merge-current';OUT=ROOT/'.build/839-make-aa15091f';STATE=OUT/'home/.config/webmux';CLIENT=OUT/'home/.local/bin';UNIT=Path.home()/'.config/systemd/user/webmux-816-aa15091f.service';NAME=UNIT.name
+ROOT=Path('/home/jkh/Src/webmux');WT=ROOT/'.worktrees/816-merge-current';OUT=ROOT/'.build/839-make-79e82c58';STATE=OUT/'home/.config/webmux';CLIENT=OUT/'home/.local/bin';UNIT=Path.home()/'.config/systemd/user/webmux-816-79e82c58.service';NAME=UNIT.name
 previous=json.loads((OUT/'manual-receipt.json').read_text());assert previous['status']=='passed'
-SOURCE='aa15091f576c1e4bd5b1d00412a02bec59e9664a'
+SOURCE='79e82c58237dd5bd3b950d366c856b46bb9cde36'
 def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def command(a):return subprocess.check_output(a,text=True).strip()
 def identity():
@@ -22,7 +22,7 @@ def guard():
  assert identity()==original,'Protected service identity changed'
  assert hashlib.sha256(operatorUnit.read_bytes()).hexdigest()==operatorHash,'Operator unit changed'
 def unitOwned():
- assert UNIT.name=='webmux-816-aa15091f.service' and not UNIT.is_symlink()
+ assert UNIT.name=='webmux-816-79e82c58.service' and not UNIT.is_symlink()
  text=UNIT.read_text();assert str(STATE) in text and str(WT/'webmux/bin/webmux')in text
 
 def make(label,target,extra=()):

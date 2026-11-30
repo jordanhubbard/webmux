@@ -2,8 +2,8 @@
   "files": [
     {
       "file": "README.md",
-      "bytes": 3954,
-      "sha256": "e0218572447c1c454190830fa4888d810af2f82e5994572b2b6663b1241fad9e"
+      "bytes": 4375,
+      "sha256": "6eabdeff65e99781426ae095d21f1b457c103c8cb4467709a04d0930296f49ed"
     },
     {
       "file": "full-lint.log.gz",
@@ -13,19 +13,19 @@
     },
     {
       "file": "make-controls.log.gz",
-      "bytes": 915,
-      "sha256": "8d753029b37598a6fcf1bc8eaa804f34f26802c0d35dfea7f38a3a482ea8fb4b",
-      "uncompressedSHA256": "8d919520c97e430c63532084332007853cdd4302a526fbdb9ab093536bd991f3"
+      "bytes": 913,
+      "sha256": "f83e88a028843cc67d4c48da9e94c2850c1234122db0c33a4a1fea0326cb1242",
+      "uncompressedSHA256": "91c2b38f26d36bb43479bd3b8f8a43931fd6338d0ec6f1cb0a3ce56c45d519c6"
     },
     {
       "file": "manual-controller.py.txt",
       "bytes": 6702,
-      "sha256": "c3dfc8c4f396b8d470f5f7b315f62e09dabf10db5438f1b8d88fa232399debd1"
+      "sha256": "a84d5948622e3789b35252ebd1444740657b8d0a1621936e99e8b5f23d7b164a"
     },
     {
       "file": "manual-workflow.json",
       "bytes": 11125,
-      "sha256": "35751afa784e1f19f23c5bfb7a29aff835b72298a12254294c2ed46ac8d271a0"
+      "sha256": "85b5bbd9816aad5f4839fb5b3ab32236714a967ddfeffedf2adfc45b0e576d98"
     },
     {
       "file": "native-go-baseline.log.gz",
@@ -35,14 +35,14 @@
     },
     {
       "file": "native-go-darwin.json",
-      "bytes": 1397,
-      "sha256": "29705a0a3d42d56e712ec2d1e3ffc7d35c0615d5b3109a79b960a8e55099485d"
+      "bytes": 2899,
+      "sha256": "070113666d0847f2f7d1dcf65f9891d0654d4882a7a1579b5dfe2a83c415424f"
     },
     {
       "file": "native-go-linux.log.gz",
-      "bytes": 255,
-      "sha256": "e554a714cbd2a140784a2baa3dfe13889ddb7916c02b57e1bccc88592fa9e2b3",
-      "uncompressedSHA256": "a72ac0f822d0c76ef3122e39f996b498d28a768688206b5c8475b3d749dad496"
+      "bytes": 369,
+      "sha256": "2bac220b9da107920738e0dac9596801a5e1c9aaac74169bf69b962dfeda141b",
+      "uncompressedSHA256": "680cc79a8ec316167e49d49d1cee51b0600ad87ff0519195f7fb5603fced9e64"
     },
     {
       "file": "native-timewait-baseline.json",
@@ -66,6 +66,11 @@
       "sha256": "37186794f4d98dbf72153e781b369846432552fc223faa5995917050a0e6aa15"
     },
     {
+      "file": "rejected-go-traffic-darwin.json",
+      "bytes": 3298,
+      "sha256": "44c16d507ed50b0943bc1d06d8d80edb220a1d30037eef55ecb79f8f67042ba9"
+    },
+    {
       "file": "rejected-python-darwin.json",
       "bytes": 3104,
       "sha256": "3078b10f688b1f6cee358c551c45c186947f3e78a950ed14ca80e910babb3045"
@@ -84,17 +89,23 @@
     {
       "file": "service-controller.py.txt",
       "bytes": 6960,
-      "sha256": "bef6c148b19bf40af099d2e50da38f88fbca7cec066122334a98f65d19372043"
+      "sha256": "8274276d0d4d3d9bd2b8001f56bda836343cf10cf36ea7aa05a0580336aca092"
     },
     {
       "file": "service-workflow.json",
       "bytes": 8810,
-      "sha256": "75a96b5445b79fb046ecec2012028ccfcd0848980d1d49a10a2e8192e62bcbee"
+      "sha256": "b75535350133cdc77dc157aac211fb97968deb968876c569541b2523f8b86337"
     },
     {
       "file": "source.json",
-      "bytes": 538,
-      "sha256": "a54548cda75ddb65707d421be7d3a658e71118abf7179a38708c2fee0f3af245"
+      "bytes": 973,
+      "sha256": "24a588f5b7c09a40ab1bf9c7e240335b8fe5f9e596d795aa4bdcfe13acefa62d"
+    },
+    {
+      "file": "specific-first-negative.patch.gz",
+      "bytes": 372,
+      "sha256": "75b0a2c46e01bcd32226f011d856c123ee0954ee73a160419b45b70cdd9f1f16",
+      "uncompressedSHA256": "b026b867c78dab5fc39ccd306e529b0f07e899d91649a5977ef71c5459f5d054"
     },
     {
       "file": "strict-types.log.gz",

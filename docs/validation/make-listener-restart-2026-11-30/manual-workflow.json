@@ -1,228 +1,228 @@
 {
-  "source": "aa15091f576c1e4bd5b1d00412a02bec59e9664a",
-  "started": "2026-11-30T01:28:02.897131+00:00",
+  "source": "79e82c58237dd5bd3b950d366c856b46bb9cde36",
+  "started": "2026-11-30T01:44:07.430068+00:00",
   "scope": "Native Linux public Make manual lifecycle, isolated runtime/client home; normal Make worktree-local caches and previously provisioned compiler tools. No authenticated provider or release acceptance.",
   "steps": [
     {
       "label": "01-configure",
       "target": "configure",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes",
-        "HTTP_PORT=50345",
+        "HTTP_PORT=35839",
         "HTTPS_PORT=0",
         "LISTEN_HOST=127.0.0.1",
         "AUTH_MODE=none",
         "SECURE_MODE=false"
       ],
-      "started": "2026-11-30T01:28:02.929919+00:00",
+      "started": "2026-11-30T01:44:07.453593+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:07.609747+00:00",
-      "logSHA256": "74fbf44db65f965a2d12a21088132865b4c71239ca4020d645a7131588e79168"
+      "finished": "2026-11-30T01:44:09.571304+00:00",
+      "logSHA256": "5342bec00d701a3ae4a77dbd6f1cc720a31626d55cdc836eec83619df51a461e"
     },
     {
       "label": "02-build",
       "target": "build",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:07.626597+00:00",
+      "started": "2026-11-30T01:44:09.588352+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:13.559418+00:00",
-      "logSHA256": "860d25d91975a99c36303e7eb5a36fc4287fec8ebc133a586b091e34a6ae24cb"
+      "finished": "2026-11-30T01:44:13.810036+00:00",
+      "logSHA256": "57f94ad3b41b4a0bb50c679953141aac7a2067a37a8959ca96d9ee807c521dee"
     },
     {
       "label": "03-install-client",
       "target": "install",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:13.583147+00:00",
+      "started": "2026-11-30T01:44:13.825669+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:13.698908+00:00",
-      "logSHA256": "ec3bc0e8b2f39f52b836fa86c84f444178f7355aefec0ac72f54c5b3b8749c08"
+      "finished": "2026-11-30T01:44:13.939609+00:00",
+      "logSHA256": "b87e164ea0d9e7bf0aaa43a526ca987c46ca1395f1d824b3018ba00f1273ac19"
     },
     {
       "label": "04-start-saved",
       "target": "start",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:13.719968+00:00",
+      "started": "2026-11-30T01:44:13.956728+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:19.202338+00:00",
-      "logSHA256": "c9c0048947fdcaa7526e0b2554300329a6a5c56621f6150b60892f15ce717272"
+      "finished": "2026-11-30T01:44:18.229379+00:00",
+      "logSHA256": "8cde9d45566519720f8f6221140c003151717fa1bd114d730095b6b9e72afb17"
     },
     {
       "label": "05-status",
       "target": "status",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:19.224954+00:00",
+      "started": "2026-11-30T01:44:18.247802+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:19.241016+00:00",
-      "logSHA256": "c8419b6018419672940c7aacad89cffa92aedf3909c5a368f3ee7db8ec73ac92"
+      "finished": "2026-11-30T01:44:18.264107+00:00",
+      "logSHA256": "387380cb6ee9a75a3e6e1da1d3ac4f638c1a877700ac8e4743eb7302e504b91f"
     },
     {
       "label": "06-restart-saved",
       "target": "restart",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:19.257956+00:00",
+      "started": "2026-11-30T01:44:18.278007+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:25.350647+00:00",
-      "logSHA256": "24a08e6582b697fb7185357c1b293192e84fe7a5a2905b5a33364367864d96a3"
+      "finished": "2026-11-30T01:44:23.151328+00:00",
+      "logSHA256": "34e144fb92cf07640582b637b4060edf0e6e1c955ad949fa8417d82628f6f237"
     },
     {
       "label": "07-stop-saved",
       "target": "stop",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:25.373291+00:00",
+      "started": "2026-11-30T01:44:23.168846+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:25.941555+00:00",
-      "logSHA256": "ca9e2e2d0ce767a81880dffb04c89cab1189dbb7e6278dfa3775d4b42bfda440"
+      "finished": "2026-11-30T01:44:23.733620+00:00",
+      "logSHA256": "a60a572c32afe52e6cbf582e2ddc7b459f93c838b399a60046226be3bb21a78f"
     },
     {
       "label": "08-start-override",
       "target": "start",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes",
-        "HTTP_PORT=52611",
+        "HTTP_PORT=51133",
         "HTTPS_PORT=0"
       ],
-      "started": "2026-11-30T01:28:25.959760+00:00",
+      "started": "2026-11-30T01:44:23.749099+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:31.697458+00:00",
-      "logSHA256": "e9fbfaa6a73b51f45141fa723c93b68bd5e30e6c2f9f43ccaf230cc1ecee180c"
+      "finished": "2026-11-30T01:44:27.820797+00:00",
+      "logSHA256": "d10d27c4e894928ad72c53dd2029f3c9729dfefa369a2be1cc635a791318b2a5"
     },
     {
       "label": "09-stop-override",
       "target": "stop",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:31.721982+00:00",
+      "started": "2026-11-30T01:44:27.835734+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:32.288368+00:00",
-      "logSHA256": "47c16e03c003c4a7f0007eb2f8a6ccef79f004b9249bdaf6e5405b1e6994cc0d"
+      "finished": "2026-11-30T01:44:28.400956+00:00",
+      "logSHA256": "b039a13bd2dcf98f0d8ea92d28f7c49ffdec37f9078de5110f4fba14ceb92196"
     },
     {
       "label": "10a-start-live-conflict",
       "target": "start",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes",
-        "HTTP_PORT=40997",
+        "HTTP_PORT=45383",
         "HTTPS_PORT=0"
       ],
-      "started": "2026-11-30T01:28:32.317521+00:00",
+      "started": "2026-11-30T01:44:28.417476+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:37.500284+00:00",
-      "logSHA256": "6898111acd202b21bc8549ef8141967d333e54cd24d808da49253528b5a74b0d"
+      "finished": "2026-11-30T01:44:32.438464+00:00",
+      "logSHA256": "7ee2a6fccff3e745a8498737d3d62b0a70362cf6bac35a95b41b425e64cac374"
     },
     {
       "label": "10b-stop-live-conflict",
       "target": "stop",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:37.528813+00:00",
+      "started": "2026-11-30T01:44:32.456126+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:38.094935+00:00",
-      "logSHA256": "93c3c9884d18fa0aaa1adf36496d22f8b9ed6172ad909eb76d70a0b9778aa3d8"
+      "finished": "2026-11-30T01:44:33.020759+00:00",
+      "logSHA256": "bec55c4a14f353b76848d000f232ba926b62a037f031cbbadd353b8b1e30bb46"
     },
     {
       "label": "10-start-zero",
       "target": "start",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes",
         "HTTP_PORT=0",
         "HTTPS_PORT=0"
       ],
-      "started": "2026-11-30T01:28:38.114120+00:00",
+      "started": "2026-11-30T01:44:33.038362+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:42.335632+00:00",
-      "logSHA256": "04cb33ac57f058eae9ced61004316380d0ae0cfe9527e7a4473c43e13ca60b0a"
+      "finished": "2026-11-30T01:44:37.059596+00:00",
+      "logSHA256": "68f4e2a2bbee21549b12756f6970fb6cb746229a5d38960e57b35e45852dbbee"
     },
     {
       "label": "11-stop-zero",
       "target": "stop",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:42.355567+00:00",
+      "started": "2026-11-30T01:44:37.075801+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:42.920521+00:00",
-      "logSHA256": "021dfbcec4d096f5da21751ca764be67205d0d96adc0df8fff97cbdff85676f0"
+      "finished": "2026-11-30T01:44:37.641186+00:00",
+      "logSHA256": "7d9bca2e9b43f21b70c4d20558bfb5095501c606babeac0871c70f05ac48f0c5"
     },
     {
       "label": "12-uninstall-client",
       "target": "uninstall",
       "arguments": [
-        "HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home",
-        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
-        "UNIT=/home/jkh/Src/webmux/.build/839-make-aa15091f/not-installed/webmux-816-manual.service",
-        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home",
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.config/webmux",
+        "UNIT=/home/jkh/Src/webmux/.build/839-make-79e82c58/not-installed/webmux-816-manual.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-79e82c58/home/.local/bin",
         "BATCH=yes"
       ],
-      "started": "2026-11-30T01:28:42.940606+00:00",
+      "started": "2026-11-30T01:44:37.658543+00:00",
       "exit": 0,
-      "finished": "2026-11-30T01:28:42.957660+00:00",
-      "logSHA256": "6aa4845988e6254fbc1b45a06fc447f657411e5e688596fe2cf93abbd24e0dbb"
+      "finished": "2026-11-30T01:44:37.674374+00:00",
+      "logSHA256": "eed5ac0dc05fe4e133836bec988c336d4c34969fe72e5eb42ee71e0dd0579c10"
     }
   ],
   "protectedServices": {
@@ -239,34 +239,34 @@
       "MainPID": "3627515"
     }
   },
-  "savedPort": 50345,
+  "savedPort": 35839,
   "savedStart": {
-    "port": 50345,
+    "port": 35839,
     "HTTP": 200,
-    "pid": 2723563
+    "pid": 2883671
   },
   "savedRestart": {
-    "port": 50345,
+    "port": 35839,
     "HTTP": 200,
-    "pid": 2725019
+    "pid": 2884950
   },
   "explicitOverride": {
-    "port": 52611,
+    "port": 51133,
     "HTTP": 200,
-    "pid": 2726480
+    "pid": 2886631
   },
   "liveConflictFallback": {
-    "port": 40998,
+    "port": 45384,
     "HTTP": 200,
-    "pid": 2727840,
-    "originalPort": 40997,
+    "pid": 2887523,
+    "originalPort": 45383,
     "originalListenerStillAccepts": true
   },
   "zeroOverride": {
-    "port": 41621,
+    "port": 43199,
     "HTTP": 200,
-    "pid": 2729428
+    "pid": 2888572
   },
   "status": "passed",
-  "finished": "2026-11-30T01:28:42.975494+00:00"
+  "finished": "2026-11-30T01:44:37.689590+00:00"
 }
