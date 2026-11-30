@@ -81,6 +81,8 @@ def network_settings(source_parts: Path) -> str:
 
 def configure(root: Path) -> None:
     root = root.resolve()
+    if any(character in str(root) for character in '\\"\r\n'):
+        raise ValueError("Unsupported APT configuration path")
     if not root.is_dir():
         raise ValueError(f"APT configuration directory not found: {root}")
     sources = [root / "sources.list"]

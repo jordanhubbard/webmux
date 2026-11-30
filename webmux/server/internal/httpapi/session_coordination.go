@@ -552,12 +552,20 @@ func (s *Server) CoordinationAgentHandler() http.Handler {
 	return newLimiter(1200, globalWindow).wrap(mux)
 }
 func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
+	started := time.Now()
+	phase := func(name string) {
+		s.logger.Debug("coordination request phase", "request", started.UnixNano(), "phase", name,
+			"elapsed_ms", time.Since(started).Milliseconds(), "canceled", r.Context().Err() != nil)
+	}
+	phase("entered")
+	defer phase("returned")
 	w.Header().Set("Cache-Control", "no-store")
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if token == r.Header.Get("Authorization") || !strings.HasPrefix(token, "wmc1.") || len(token) > 2048 {
 		writeError(w, 401, "A session coordination capability is required")
 		return
 	}
+	phase("resolve-begin")
 	node, err := s.coordinationNode()
 	if err != nil {
 		s.coordinationError(w, err)
@@ -572,6 +580,8 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		s.coordinationError(w, plane.ErrUnauthorized)
 		return
 	}
+	phase("resolve-end")
+	phase("launch-wait-begin")
 	if err := s.sessions.WaitCoordinationLaunch(r.Context(), ref.Owner, ref.Session); err != nil {
 		if errors.Is(err, session.ErrNotFound) {
 			err = plane.ErrUnauthorized
@@ -579,11 +589,14 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		s.coordinationError(w, err)
 		return
 	}
+	phase("launch-wait-end")
+	phase("snapshot-begin")
 	snapshots, err := s.coordinationSnapshots()
 	if err != nil {
 		s.coordinationError(w, err)
 		return
 	}
+	phase("snapshot-end")
 	// Resolve the caller first, then its same-account peers. Two ordinary
 	// agents can discover each other before the first background maintenance tick.
 	own := []session.Session{}
@@ -599,8 +612,10 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	inspect, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	phase("bindings-begin")
 	s.refreshCoordinationBindings(inspect, own)
 	cancel()
+	phase("bindings-end")
 	var operation plane.Request
 	after := uint64(0)
 	if r.Method == "POST" {
@@ -631,6 +646,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		peers = s.coordinationClaimPeers(ref.Owner, s.coordinationInputs(node, snapshots))
 	}
 	var response any
+	phase("admission-begin")
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
 		inputs := s.coordinationInputs(node, all)
 		if r.Method == "GET" {
@@ -642,12 +658,15 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		response = result
 		return e
 	})
+	phase("admission-end")
 	if err != nil {
 		s.coordinationError(w, err)
 		return
 	}
 	if result, ok := response.(plane.Result); ok && result.Shared != nil {
+		phase("shared-resolution-begin")
 		result, err = s.resolveCoordinationReservation(r.Context(), node, token, operation)
+		phase("shared-resolution-end")
 		if err != nil {
 			s.coordinationError(w, err)
 			return
@@ -655,11 +674,15 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		response = result
 	}
 	if view, ok := response.(plane.View); ok {
+		phase("peer-projection-begin")
 		s.attachCoordinationPeers(&view, ref.Owner)
 		response = view
+		phase("peer-projection-end")
 	}
 	if result, ok := response.(plane.Result); ok && (result.Transport == "pending" || operation.Action == "claim" && result.Status == "claimed") {
 		s.wakeCoordinationMessages()
 	}
+	phase("response-begin")
 	writeJSON(w, 200, response)
+	phase("response-end")
 }

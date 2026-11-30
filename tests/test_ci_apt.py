@@ -105,10 +105,34 @@ class AptConfigurationTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("restricted to ephemeral GitHub CI", result.stderr)
 
+    def test_unsupported_configuration_paths_refuse_before_output_writes(self):
+        for character in ['"', '\\', '\r', '\n']:
+            for existing in [False, True]:
+                with self.subTest(character=repr(character), existing=existing):
+                    root = self.fixture() / f"unsupported{character}path"
+                    root.mkdir()
+                    (root / "sources.list").write_text("deb https://archive.ubuntu.com/ubuntu jammy main\n")
+                    if existing:
+                        (root / "webmux-ci-sources").mkdir()
+                        (root / "webmux-ci-sources/ubuntu.list").write_text("retained legacy snapshot\n")
+                        (root / "webmux-ci-sources/ubuntu.sources").write_text("retained modern snapshot\n")
+                        (root / "apt.conf.d").mkdir()
+                        (root / "apt.conf.d/99-webmux-ci-network").write_text("retained network settings\n")
+
+                    def snapshot():
+                        return {p.relative_to(root): None if p.is_dir() else p.read_bytes()
+                                for p in root.rglob("*")}
+
+                    before = snapshot()
+                    with self.assertRaisesRegex(ValueError, "Unsupported APT configuration path"):
+                        module.configure(root)
+                    self.assertEqual(snapshot(), before)
+
     def test_effective_apt_selection_preserves_signed_ubuntu_and_ignores_dead_feed(self):
         if not shutil.which("apt-get"):
             self.skipTest("APT executable unavailable on this platform")
-        root = self.fixture()
+        root = self.fixture() / "APT state with spaces"
+        (root / "sources.list.d").mkdir(parents=True)
         (root / "sources.list").write_text("deb [signed-by=/keys/ubuntu.gpg] https://archive.ubuntu.com/ubuntu jammy main\n")
         (root / "sources.list.d/vendor.list").write_text("deb http://127.0.0.1:9/unavailable stable main\n")
         (root / "sources.list.d/security.sources").write_text("Types: deb\nURIs: https://security.ubuntu.com/ubuntu\nSuites: jammy-security\nComponents: main\nSigned-By: /keys/ubuntu.gpg\n")
