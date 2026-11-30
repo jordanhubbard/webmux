@@ -18,6 +18,8 @@ import (
 )
 
 func TestLocalClientScopesCapabilityAndRefusesRedirects(t *testing.T) {
+	session := "10000000-0000-4000-8000-000000000002"
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", session)
 	token := "wmc1.fixture.capability"
 	arrived := false
 	foreign := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { arrived = true }))
@@ -33,7 +35,7 @@ func TestLocalClientScopesCapabilityAndRefusesRedirects(t *testing.T) {
 		_, _ = io.WriteString(w, "{\"contract\":\""+coordination.Contract+"\"}\n")
 	}))
 	defer local.Close()
-	access := Access{Contract: coordination.Contract, Endpoint: local.URL, Capability: token}
+	access := Access{Contract: coordination.Contract, Endpoint: local.URL, Capability: token, Subject: coordination.Ref{Session: session}}
 	file := filepath.Join(t.TempDir(), "access.json")
 	if err := WriteAccess(file, access); err != nil {
 		t.Fatal(err)
@@ -56,6 +58,7 @@ func TestLegacySessionLocatorAndPrivateGuide(t *testing.T) {
 	t.Setenv("WEBMUX_COORDINATION_FILE", "")
 	id := "10000000-0000-4000-8000-000000000001"
 	key := strings.Repeat("a", 32)
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", id)
 	t.Setenv("WEBMUX_RECOVERY_SESSION", id)
 	t.Setenv("WEBMUX_RECOVERY_KEY", key)
 	locator, err := Locator(id, key)
@@ -92,6 +95,8 @@ func TestLegacySessionLocatorAndPrivateGuide(t *testing.T) {
 }
 
 func TestActRejectsBusyExpiredAndOverlappingAdmissions(t *testing.T) {
+	session := "10000000-0000-4000-8000-000000000003"
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", session)
 	result := `{"status":"busy"}`
 	var mu sync.Mutex
 	setResult := func(value string) { mu.Lock(); result = value; mu.Unlock() }
@@ -103,7 +108,7 @@ func TestActRejectsBusyExpiredAndOverlappingAdmissions(t *testing.T) {
 	}))
 	defer local.Close()
 	file := filepath.Join(t.TempDir(), "access.json")
-	if err := WriteAccess(file, Access{Contract: coordination.Contract, Endpoint: local.URL, Capability: "wmc1.fixture.capability"}); err != nil {
+	if err := WriteAccess(file, Access{Contract: coordination.Contract, Endpoint: local.URL, Capability: "wmc1.fixture.capability", Subject: coordination.Ref{Session: session}}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("WEBMUX_COORDINATION_FILE", file)
@@ -157,5 +162,22 @@ func TestAdmissionErrorRefusesHistoricalAndUncertainLease(t *testing.T) {
 func TestAdmissionErrorRefusesUnverifiedLegacyLease(t *testing.T) {
 	if err := AdmissionError(coordination.Result{Status: "reserved"}); err == nil {
 		t.Fatal("legacy result granted work without current lease evidence")
+	}
+}
+
+func TestLoadRefusesForeignSessionBeforeHTTP(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "access.json")
+	access := Access{Contract: coordination.Contract, Endpoint: "http://127.0.0.1:1", Capability: "wmc1.fixture.private", Subject: coordination.Ref{Session: "10000000-0000-4000-8000-000000000004"}}
+	if err := WriteAccess(file, access); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEBMUX_COORDINATION_FILE", file)
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "10000000-0000-4000-8000-000000000005")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "another session") {
+		t.Fatalf("foreign session accepted: %v", err)
+	}
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", access.Subject.Session)
+	if _, err := Load(); err != nil {
+		t.Fatalf("matching fixture session refused: %v", err)
 	}
 }
