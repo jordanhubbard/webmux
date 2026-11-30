@@ -46,6 +46,11 @@ def main():
         choices=["paused", "blocked"],
         help="With --goal, stop an unfinished owned goal and prove zero-launch idle",
     )
+    p.add_argument(
+        "--refresh-race",
+        action="store_true",
+        help="With --goal, coordinate the isolated pre-consumption qualification overlay",
+    )
     a = p.parse_args()
     if a.goal_stop_status and not a.goal:
         p.error("--goal-stop-status requires --goal")
@@ -53,6 +58,8 @@ def main():
         p.error(
             "this owned /proc/tmux fixture requires Linux; other native platforms remain separate"
         )
+    if a.refresh_race and (not a.goal or a.goal_stop_status):
+        p.error("--refresh-race requires --goal and no stop control")
     repo = a.repo.resolve()
     binary = a.binary.resolve()
     root = a.output.resolve()
@@ -102,6 +109,8 @@ def main():
     )
     if "CODEX_HOME" in os.environ:
         env["CODEX_HOME"] = os.environ["CODEX_HOME"]
+    if a.refresh_race:
+        env["WM_REFRESH_FAULT_ROOT"] = str(root)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -559,6 +568,19 @@ print('PHASE_TWO_DURABLE',flush=True)
                 ),
                 flush=True,
             )
+            if a.refresh_race:
+                wait(
+                    lambda: (root / "refresh-preflight-ready").exists(),
+                    "owned pre-consumption race barrier",
+                    10,
+                )
+                original_intent = (root / "refresh-preflight-ready").read_text()
+                updated = owned_goal_rpc(
+                    "thread/goal/set", {"status": "active", "origin": "automatic"}
+                )
+                assert updated["status"] == "active"
+                (root / "refresh-source-updated").write_text("native source committed")
+                result["controlledRejectedIntent"] = original_intent
             wait(
                 lambda: (project / "phase-two.json").exists(),
                 "actual model continued tool effect after planned restart",
@@ -573,6 +595,13 @@ print('PHASE_TWO_DURABLE',flush=True)
                 60,
             )
             after = save_state("after-planned-continuation")
+            if a.refresh_race:
+                assert (
+                    after["state"]["intent"]["id"] != result["controlledRejectedIntent"]
+                )
+                assert after["state"]["intent"]["outcome"] == "consumed"
+                result["freshConsumedIntent"] = after["state"]["intent"]["id"]
+
             assert after["state"]["activity"].get("native_session_id") == native_id
             assert (
                 after["state"]["activity"]["cli_version"] == result["originalVersion"]
