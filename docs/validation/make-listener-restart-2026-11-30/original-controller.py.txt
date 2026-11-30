@@ -1,0 +1,83 @@
+import datetime,hashlib,json,os,re,signal,socket,subprocess,time,urllib.request
+from pathlib import Path
+ROOT=Path('/home/jkh/Src/webmux');WT=ROOT/'.worktrees/816-merge-current';OUT=ROOT/'.build/816-public-make-6d44';HOME=OUT/'home';STATE=HOME/'.config/webmux';UNIT=OUT/'not-installed/webmux-816-manual.service';CLIENT=HOME/'.local/bin'
+SOURCE='6d44f082e771436a645b8cf0952239f7152957c2'
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def command(a):return subprocess.check_output(a,text=True).strip()
+def identity():
+ r={}
+ for label,args in [('webmux',['systemctl','--user','show','webmux.service']),('mac',['systemctl','show','mac-agent.service'])]:
+  s=command(args+['--property=MainPID','--property=InvocationID','--property=ActiveState','--property=FragmentPath']);r[label]=dict(x.split('=',1) for x in s.splitlines())
+ return r
+ENV=os.environ.copy()
+for k in ['WEBMUX_COORDINATION_EXPECTED_SESSION','WEBMUX_RECOVERY_SESSION','TMUX','HTTP_PORT','HTTPS_PORT','JWT_SECRET','LISTEN_HOST','AUTH_MODE','SECURE_MODE','WEBMUX_HOME','WEBMUX_ROOT','GOCACHE','GOMODCACHE','GOPATH']:ENV.pop(k,None)
+ENV['HOME']=str(HOME);ENV['PATH']=str(ROOT/'.build/toolchains/go/bin')+':'+str(ROOT/'.build/toolchains/node/bin')+':'+ENV['PATH']
+BASE=['HOME='+str(HOME),'WEBMUX_HOME='+str(STATE),'UNIT='+str(UNIT),'CLIENT_BINDIR='+str(CLIENT),'BATCH=yes']
+receipt={'source':SOURCE,'started':now(),'scope':'Native Linux public Make manual lifecycle, isolated runtime/client home; fresh Go caches, previously provisioned compiler tools. No authenticated provider or release acceptance.','steps':[]}
+original=identity()
+def save():
+ (OUT/'manual-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+def guard():assert identity()==original,'Protected operator service identity changed'
+def make(label,target,extra=()):
+ guard();a=['make','--no-print-directory',target,*BASE,*extra];step={'label':label,'target':target,'arguments':a[3:],'started':now()};receipt['steps'].append(step);save();print('START',label,flush=True)
+ p=None
+ try:
+  with (OUT/(label+'.log')).open('w') as f:
+   p=subprocess.Popen(a,cwd=WT,env=ENV,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
+   try:rc=p.wait(timeout=600)
+   except subprocess.TimeoutExpired:
+    os.killpg(p.pid,signal.SIGTERM)
+    try:p.wait(timeout=10)
+    except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+    raise
+  step['exit']=rc;step['finished']=now();step['logSHA256']=hashlib.sha256((OUT/(label+'.log')).read_bytes()).hexdigest();save();assert rc==0,(label,rc);guard();print('PASS',label,flush=True)
+ except BaseException as e:step['errorType']=type(e).__name__;save();raise
+
+def pid():
+ p=int((STATE/'.webmux.pid').read_text());exe=os.readlink(f'/proc/{p}/exe').removesuffix(' (deleted)');assert exe==str(WT/'webmux/bin/webmux'),(p,exe);return p
+
+def health(port):
+ until=time.monotonic()+10;last=None
+ while time.monotonic()<until:
+  try:
+   with urllib.request.urlopen(f'http://127.0.0.1:{port}/api/health',timeout=1) as r:
+    assert r.status==200;return {'port':port,'HTTP':r.status,'pid':pid()}
+  except (OSError,AssertionError) as e:last=type(e).__name__;time.sleep(.1)
+ raise AssertionError(('health unavailable',port,last))
+def stopped(p):
+ assert not (STATE/'.webmux.pid').exists()
+ try:s=Path(f'/proc/{p}/stat').read_text();assert s.split(') ',1)[1].split()[0]=='Z',('fixture process still active',p)
+ except FileNotFoundError:pass
+
+def freeport():
+ with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
+
+assert command(['git','-C',str(WT),'rev-parse','HEAD'])==SOURCE
+assert not command(['git','-C',str(WT),'status','--porcelain'])
+assert not STATE.exists() and not UNIT.exists() and not (OUT/'manual-receipt.json').exists(),'Preserve existing fixture attempt'
+OUT.chmod(0o700);HOME.mkdir(mode=0o700);receipt['protectedServices']=original;save()
+try:
+ saved=freeport();receipt['savedPort']=saved;save()
+ make('01-configure','configure',[f'HTTP_PORT={saved}','HTTPS_PORT=0','LISTEN_HOST=127.0.0.1','AUTH_MODE=none','SECURE_MODE=false'])
+ config=hashlib.sha256((STATE/'config/app.yaml').read_bytes()).hexdigest()
+ make('02-build','build')
+ make('03-install-client','install')
+ assert (CLIENT/'webmux-client').is_file()
+ make('04-start-saved','start');a=health(saved);receipt['savedStart']=a;save()
+ make('05-status','status')
+ make('06-restart-saved','restart');b=health(saved);assert b['pid']!=a['pid'];receipt['savedRestart']=b;save()
+ make('07-stop-saved','stop');stopped(b['pid'])
+ override=freeport();make('08-start-override','start',[f'HTTP_PORT={override}','HTTPS_PORT=0']);receipt['explicitOverride']=health(override);save()
+ make('09-stop-override','stop');stopped(receipt['explicitOverride']['pid'])
+ log=STATE/'logs/webmux.log';offset=log.stat().st_size
+ make('10-start-zero','start',['HTTP_PORT=0','HTTPS_PORT=0']);new=log.read_bytes()[offset:].decode();ports=re.findall(r'http://127\.0\.0\.1:(\d+)',new);assert ports,('No actual HTTP listener URL in fresh startup log',new[-2000:]);actual=int(ports[-1]);assert actual>0;receipt['zeroOverride']=health(actual);save()
+ make('11-stop-zero','stop');stopped(receipt['zeroOverride']['pid'])
+ assert hashlib.sha256((STATE/'config/app.yaml').read_bytes()).hexdigest()==config,'Runtime override rewrote saved config'
+ make('12-uninstall-client','uninstall');assert not (CLIENT/'webmux-client').exists()
+ guard();receipt['status']='passed';receipt['finished']=now();save();print('MANUAL WORKFLOW PASSED',flush=True)
+except BaseException as e:
+ receipt['status']='failed';receipt['failureType']=type(e).__name__;receipt['finished']=now();save()
+ try:
+  if (STATE/'.webmux.pid').exists():pid();make('cleanup-stop','stop')
+ except BaseException as cleanup:receipt['cleanupFailureType']=type(cleanup).__name__;save()
+ raise

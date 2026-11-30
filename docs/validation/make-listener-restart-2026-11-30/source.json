@@ -1,0 +1,14 @@
+{
+  "recordedAt": "2026-11-30T01:33:45.914133+00:00",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "source": "79e82c58237dd5bd3b950d366c856b46bb9cde36",
+  "go": "go version go1.27.4 linux/amd64",
+  "node": "v24.22.3",
+  "cacheScope": "Fresh private runtime/config home. Normal Make worktree-local Go/Playwright defaults; no empty-cache qualification is claimed.",
+  "scopeCorrection": "The original failed workflow receipt says fresh Go caches; absence was not recorded and that wording is not admitted as evidence.",
+  "nativeGoFileSHA256": {
+    "main.go": "b7b976ad02d542bbe39339146e41f3686a0f74febcfcf27ec4156417334c72ee",
+    "main_test.go": "f91b3a10c95d77f37a8f79f36866e0ff88dcabaf1ad15d457e82ed823c4607fe"
+  },
+  "supersededRuntimeCandidate": "aa15091f passed ordinary controls; synchronized macOS traffic controls rejected its specific-address-first order. Raw receipts retained in history/private evidence and the explicit negative overlay."
+}
