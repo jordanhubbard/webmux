@@ -20,29 +20,54 @@ permissions:
 
 jobs:
   source:
-    name: Native Windows Git phase timings
-    runs-on: windows-2022
+    name: Native Windows Git phase timings (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            arch: amd64
+            setup_arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+            setup_arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      EXPECTED_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: webmux/server/go.mod
+          architecture: ${{ matrix.setup_arch }}
           cache-dependency-path: webmux/server/go.sum
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
+          architecture: ${{ matrix.setup_arch }}
       - name: Record native worker and exact source
         shell: pwsh
         run: |
           if (-not [Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
             throw 'Requires native Windows.'
           }
+          $source = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $source -ne $env:EXPECTED_HEAD) { throw 'Source mismatch.' }
+          $native = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          $expected = if ($env:EXPECTED_ARCH -eq 'amd64') { 'x64' } else { 'arm64' }
+          $nodeExpected = if ($env:EXPECTED_ARCH -eq 'amd64') { 'x64' } else { 'arm64' }
+          if ($native -ne $expected -or (go env GOOS).Trim() -ne 'windows' -or (go env GOARCH).Trim() -ne $env:EXPECTED_ARCH -or (node -p 'process.arch').Trim() -ne $nodeExpected) { throw 'Native architecture mismatch.' }
           $receipts = Join-Path $env:RUNNER_TEMP 'webmux-source-observation'
           New-Item -ItemType Directory -Path $receipts -ErrorAction Stop | Out-Null
           "SOURCE_RECEIPTS=$receipts" >> $env:GITHUB_ENV
           @{
-            source = (git rev-parse HEAD).Trim()
+            source = $source
+            architecture = $native
+            race = ($env:EXPECTED_ARCH -eq 'amd64')
             head = '${{ github.event.pull_request.head.sha || github.sha }}'
             run = $env:GITHUB_RUN_ID
             go = (go version)
@@ -51,7 +76,9 @@ jobs:
             os = Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, FreePhysicalMemory, TotalVisibleMemorySize
             disk = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, Size, FreeSpace
           } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$receipts/worker.json"
-      - name: Observe original tests under full race package concurrency
+          Get-FileHash webmux/server/internal/coordination/repository.go, webmux/server/internal/coordination/repository_test.go, webmux/server/internal/maccoord/source.go, webmux/server/internal/maccoord/source_test.go, webmux/server/internal/gitobserve/trace.go -Algorithm SHA256 |
+            Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$receipts/source-files.json"
+      - name: Observe original tests under full native package concurrency
         shell: pwsh
         working-directory: webmux/server
         env:
@@ -62,17 +89,20 @@ jobs:
           if ($sampleCount -notin @(1, 2)) { throw 'Unsupported qualification sample count.' }
           # One invocation, original per-observation deadlines and package concurrency.
           # This is diagnostic sampling, never an automatic retry after a failure.
-          go test -race "-count=$sampleCount" -json ./... | Tee-Object -FilePath "$env:SOURCE_RECEIPTS/tests.jsonl"
+          $arguments = @('test', "-count=$sampleCount", '-json', './...')
+          if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
+          go @arguments | Tee-Object -FilePath "$env:SOURCE_RECEIPTS/tests.jsonl"
           $testExit = $LASTEXITCODE
           $timings = @()
           $passes = @{
+            TestRepositoryIdentityUsesMetadataAndRootsAcrossWorktrees = 0
             TestSourceExactCommitDirtyAndDetached = 0
             TestSourceUsesActualRepositoryAndAccount = 0
             TestSourceDoesNotFollowInheritedGitRouting = 0
           }
           Get-Content "$env:SOURCE_RECEIPTS/tests.jsonl" | ForEach-Object {
             $event = $_ | ConvertFrom-Json
-            if ($event.Output -match 'SOURCE_GIT_TIMING (\{.*\})') {
+            if ($event.Output -match '(?:SOURCE|REPOSITORY)_GIT_TIMING (\{.*\})') {
               $timing = $Matches[1] | ConvertFrom-Json
               $timings += @{ test = $event.Test; timing = $timing }
             }
@@ -82,7 +112,7 @@ jobs:
           }
           @{ testExit = $testExit; sampleCount = $sampleCount; originalTestPassCounts = $passes; timings = $timings } |
             ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$env:SOURCE_RECEIPTS/phases.json"
-          # All three original tests construct and validate real repositories.
+          # All four original tests construct and validate real repositories.
           # Require all three batched witness commands, including independent roots.
           foreach ($test in $passes.Keys) {
             $phases = @($timings | Where-Object { $_.test -eq $test } | ForEach-Object { $_.timing.phase })
@@ -100,5 +130,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: windows-source-observation
+          name: windows-source-observation-${{ matrix.arch }}
           path: ${{ runner.temp }}/webmux-source-observation
