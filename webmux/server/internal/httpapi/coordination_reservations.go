@@ -195,12 +195,16 @@ func (s *Server) reservationIntent(node, token string, r plane.Request) (plane.R
 	})
 	return intent, result, err
 }
-func (s *Server) resolveCoordinationReservation(parent context.Context, node, token string, r plane.Request) (plane.Result, error) {
+func (s *Server) resolveCoordinationReservation(parent context.Context, node, token string, r plane.Request, phase func(string)) (plane.Result, error) {
+	phase("reservation-intent-begin")
 	intent, result, err := s.reservationIntent(node, token, r)
+	phase("reservation-intent-end")
 	if err != nil || intent.Terminal {
 		return result, err
 	}
+	phase("reservation-peer-begin")
 	peer, credential, ok := s.reservationPeer(intent)
+	phase("reservation-peer-end")
 	if !ok {
 		err = s.sessionCoord.service.MarkSharedUnavailable(node, intent.Envelope, "authorization-unavailable")
 		if err != nil {
@@ -232,7 +236,9 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 		return current, e
 	}
 	if intent.Attempted || intent.Resolved {
+		phase("reservation-status-rpc-begin")
 		reply, started, e := s.fetchReservationReply(ctx, peer, credential, "status", intent.Envelope)
+		phase("reservation-status-rpc-end")
 		if e != nil {
 			return unavailable(e)
 		}
@@ -245,7 +251,9 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 	}
 	// Inspect Git outside locks, then authorize the immutable source immediately
 	// before mutation. A request can never silently switch node/account/history.
+	phase("reservation-snapshot-begin")
 	snapshots, err := s.coordinationSnapshots()
+	phase("reservation-snapshot-end")
 	if err != nil {
 		return result, err
 	}
@@ -256,14 +264,18 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 		}
 	}
 	inspect, stop := context.WithTimeout(ctx, 2*time.Second)
+	phase("reservation-bindings-begin")
 	s.refreshCoordinationBindings(inspect, own)
+	phase("reservation-bindings-end")
 	stop()
 	allowed := false
+	phase("reservation-attempt-begin")
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
 		var e error
 		allowed, e = s.sessionCoord.service.BeginSharedAttempt(node, token, s.coordinationInputs(node, all), r)
 		return e
 	})
+	phase("reservation-attempt-end")
 	if err != nil {
 		return result, err
 	}
@@ -273,11 +285,15 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 	}
 	// Status recovery and Git inspection can wait while permissions, mappings,
 	// credentials or endpoints change. Resolve them again before a new mutation.
+	phase("reservation-peer-recheck-begin")
 	peer, credential, ok = s.reservationPeer(intent)
+	phase("reservation-peer-recheck-end")
 	if !ok {
 		return unavailable(errReservationScope)
 	}
+	phase("reservation-admit-rpc-begin")
 	reply, started, err := s.fetchReservationReply(ctx, peer, credential, "admit", intent.Envelope)
+	phase("reservation-admit-rpc-end")
 	if err != nil {
 		return unavailable(err)
 	}
