@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -28,6 +27,23 @@ const (
 )
 
 var errCodexObservation = errors.New("Codex process file observation unavailable")
+
+// codexObservationFailure keeps a bounded operation label while preserving
+// native error identity. The worker protocol never serializes arbitrary errors.
+type codexObservationError struct {
+	operation string
+	cause     error
+}
+
+func (e *codexObservationError) Error() string { return e.operation + ": " + e.cause.Error() }
+func (e *codexObservationError) Unwrap() error { return e.cause }
+func codexObservationFailure(operation string, cause error) error {
+	if cause == nil {
+		cause = errCodexObservation
+	}
+	return &codexObservationError{operation, cause}
+}
+
 var queryCodexFileType = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetFileType")
 var queryCodexProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationProcess")
 
@@ -174,7 +190,10 @@ func codexHandles(h windows.Handle) ([]codexHandleEntry, error) {
 			size = needed
 			continue
 		}
-		if uint32(status) != 0 || needed < 16 || needed > size {
+		if uint32(status) != 0 {
+			return nil, windows.NTStatus(uint32(status))
+		}
+		if needed < 16 || needed > size {
 			return nil, errCodexObservation
 		}
 		count := *(*uintptr)(unsafe.Pointer(&data[0]))
@@ -266,12 +285,12 @@ func duplicateCodexMetadataHandle(process windows.Handle, row codexHandleEntry) 
 func codexHandlePath(process windows.Handle, row codexHandleEntry) (string, error) {
 	duplicate, err := duplicateCodexMetadataHandle(process, row)
 	if err != nil {
-		return "", fmt.Errorf("duplicate file metadata handle: %w", err)
+		return "", codexObservationFailure("duplicate-file-metadata", err)
 	}
 	defer windows.CloseHandle(duplicate)
 	kind, err := codexFileType(duplicate)
 	if err != nil {
-		return "", fmt.Errorf("query file handle kind: %w", err)
+		return "", codexObservationFailure("file-handle-type", err)
 	}
 	if kind != windows.FILE_TYPE_DISK {
 		return "", nil
@@ -279,7 +298,7 @@ func codexHandlePath(process windows.Handle, row codexHandleEntry) (string, erro
 	buffer := make([]uint16, 32768)
 	n, err := windows.GetFinalPathNameByHandle(duplicate, &buffer[0], uint32(len(buffer)), 0)
 	if err != nil || n == 0 || n >= uint32(len(buffer)) {
-		return "", fmt.Errorf("query disk handle name: %v: %w", err, errCodexObservation)
+		return "", codexObservationFailure("disk-handle-name", errors.Join(err, errCodexObservation))
 	}
 	return ordinaryWindowsPath(windows.UTF16ToString(buffer[:n])), nil
 }
@@ -287,19 +306,19 @@ func codexHandlePath(process windows.Handle, row codexHandleEntry) (string, erro
 func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 	sessions, err := codexSessionsRoot()
 	if err != nil {
-		return nil, err
+		return nil, codexObservationFailure("sessions-root", err)
 	}
 	fileType, err := codexFileObjectType()
 	if err != nil {
-		return nil, err
+		return nil, codexObservationFailure("file-object-type", err)
 	}
 	user, err := codexProcessUser(windows.CurrentProcess())
 	if err != nil {
-		return nil, err
+		return nil, codexObservationFailure("current-process-user", err)
 	}
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return nil, err
+		return nil, codexObservationFailure("process-snapshot", err)
 	}
 	defer windows.CloseHandle(snapshot)
 	children := map[uint32][]uint32{}
@@ -313,7 +332,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 		err = windows.Process32Next(snapshot, &entry)
 	}
 	if err != windows.ERROR_NO_MORE_FILES {
-		return nil, fmt.Errorf("enumerate processes: %w", err)
+		return nil, codexObservationFailure("process-enumeration", err)
 	}
 	// Parent handles stay pinned until the entire scan finishes. Check creation
 	// order as well, since Toolhelp's parent PID can refer to an exited process.
@@ -340,9 +359,13 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 			return nil, errCodexObservation
 		}
 		seen[selected.pid] = true
+		scope := "descendant"
+		if i == 0 {
+			scope = "root"
+		}
 		h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_DUP_HANDLE|windows.SYNCHRONIZE, false, selected.pid)
 		if err != nil {
-			return nil, fmt.Errorf("open owned process: %w", err)
+			return nil, codexObservationFailure("open-"+scope+"-process", err)
 		}
 		handles = append(handles, h)
 		created, err := processCreated(h)
@@ -360,7 +383,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 		}
 		owner, err := codexProcessUser(h)
 		if err != nil {
-			return nil, err
+			return nil, codexObservationFailure(scope+"-process-user", err)
 		}
 		if owner != user {
 			if i == 0 {
@@ -375,7 +398,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 		}
 		rows, err := codexHandles(h)
 		if err != nil {
-			return nil, err
+			return nil, codexObservationFailure(scope+"-handle-table", err)
 		}
 		for _, row := range rows {
 			if row.TypeIndex != fileType {
