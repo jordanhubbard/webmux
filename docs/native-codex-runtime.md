@@ -245,9 +245,11 @@ A changed native membership returns 409 selection_changed and requires a new
 inventory. Native cursors stay inside the adapter.
 
 Both native thread/list views are required: ordinary and useStateDbOnly:true.
-Every request explicitly includes empty modelProviders/sourceKinds filters and
-created_at ordering, so native default provider/source filters cannot silently
-omit cooperating sessions. The adapter unions the views by exact native ID and
+Every request currently includes empty modelProviders/sourceKinds filters and
+created_at ordering. Query-shape fixtures verify these fields, but do not prove
+complete source-kind coverage: the installed Madmax schema describes an empty
+sourceKinds list as the interactive default. Explicit source-kind selection must
+be investigated and qualified before any all-source completeness claim. The adapter unions the views by exact native ID and
 includes indexed-only entries after the ordinary native pages. It retains native
 page boundaries for the ordinary view and bounds added pages to ten records.
 
@@ -315,3 +317,22 @@ Investigate native pagination and classification timing before enrollment;
 do not claim this source is production-ready or widen the deadline silently.
 Peer reservation evidence remains absent at the checked standard locations.
 No production runtime, enrollment, permission, daemon or phone was changed.
+
+
+### Native pagination and filter audit
+
+A separate bounded read-only Puck probe collected ten ordinary pages/100 records
+before its six-second observation bound expired. A fresh independent indexed
+read completed two pages/198 records in 157 ms. It emitted no native IDs, titles,
+paths or execution state. This is a timed-out read, not a terminal daemon failure
+or authority to restart Codex. No timed-out mutation was retried.
+
+The generated schema from installed Madmax binary 399ff69 describes
+useStateDbOnly as returning indexed metadata without JSONL scan-and-repair.
+It also describes empty/omitted sourceKinds as defaulting to interactive sources.
+The nearby native source is newer than that installed binary, so its behavior
+cannot establish installed Puck semantics. Do not silently switch to a narrower
+catalog or call the current queries an all-source native snapshot.
+Explicit source filters, native view coverage and bounded full-catalog timing
+remain delivery gates. The partial-classification feature and successful
+disposable native message/receipt fixture do not close those gates.
