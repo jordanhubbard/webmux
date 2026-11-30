@@ -94,3 +94,22 @@ func (c *codexCatalogAdapter) Evidence(ctx context.Context, owner, id, cursor st
 	}
 	return result, page.NextCursor, nil
 }
+
+func (c *codexCatalogAdapter) Inventory(ctx context.Context, owner string, assert func() error) (codexNativeInventory, error) {
+	snapshot, err := c.catalog.Inventory(ctx, owner, assert)
+	if errors.Is(err, native.ErrInventoryChanged) {
+		return codexNativeInventory{}, errCodexInventoryChanged
+	}
+	if err != nil {
+		return codexNativeInventory{}, err
+	}
+	pages := make([][]codexNativeThread, 0, len(snapshot.Pages))
+	for _, page := range snapshot.Pages {
+		values := []codexNativeThread{}
+		for _, thread := range page {
+			values = append(values, projectCodexThread(thread))
+		}
+		pages = append(pages, values)
+	}
+	return codexNativeInventory{Pages: pages, Membership: snapshot.Membership, ReservationRevision: snapshot.ReservationRevision, ObservedAtMS: snapshot.ObservedAtMS}, nil
+}

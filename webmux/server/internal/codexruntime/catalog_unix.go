@@ -34,8 +34,9 @@ type Enrollment struct {
 // socket. The operator explicitly maps an authenticated WebMux owner to the
 // service OS account, and each request supplies a fresh grant assertion.
 type AuthorizedCatalog struct {
-	client     *Client
-	enrollment Enrollment
+	client        *Client
+	enrollment    Enrollment
+	inventoryGate chan struct{}
 }
 
 func NewAuthorizedCatalog(client *Client, enrollment Enrollment) (*AuthorizedCatalog, error) {
@@ -54,7 +55,7 @@ func NewAuthorizedCatalog(client *Client, enrollment Enrollment) (*AuthorizedCat
 		seen[source.ApplicationID] = true
 		paths[source.Path] = true
 	}
-	return &AuthorizedCatalog{client: client, enrollment: enrollment}, nil
+	return &AuthorizedCatalog{client: client, enrollment: enrollment, inventoryGate: make(chan struct{}, 1)}, nil
 }
 
 type reservationSnapshot struct {

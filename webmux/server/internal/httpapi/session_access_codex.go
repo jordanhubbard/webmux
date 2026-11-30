@@ -26,6 +26,7 @@ const codexRuntimeID = "codex"
 
 var errCodexNotEnrolled = errors.New("codex_runtime_not_enrolled")
 var errCodexUnavailable = errors.New("codex_runtime_unavailable")
+var errCodexInventoryChanged = errors.New("codex_inventory_changed")
 
 type codexReservationProfile struct {
 	Path          string `yaml:"path"`
@@ -55,7 +56,14 @@ type codexQueueEvidence struct {
 	ClientMessageID string
 	TextSHA256      string
 }
+type codexNativeInventory struct {
+	Pages               [][]codexNativeThread
+	Membership          string
+	ReservationRevision string
+	ObservedAtMS        int64
+}
 type codexCatalog interface {
+	Inventory(context.Context, string, func() error) (codexNativeInventory, error)
 	Queue(context.Context, string, codexNativeThread, string, string, func() error) error
 	Evidence(context.Context, string, string, string, func() error) ([]codexQueueEvidence, *string, error)
 	Current() error
@@ -274,12 +282,13 @@ func (s *Server) codexCursorCipher(v commonCodexView, g serverGrant) (cipher.AEA
 }
 
 type codexPageCursor struct {
-	Native  string `json:"n"`
-	Expires int64  `json:"e"`
+	Index      int    `json:"i"`
+	Membership string `json:"m"`
+	Expires    int64  `json:"e"`
 }
 
-func (s *Server) sealCodexCursor(v commonCodexView, g serverGrant, native string) (string, error) {
-	if native == "" || len(native) > 4096 {
+func (s *Server) sealCodexCursor(v commonCodexView, g serverGrant, index int, membership string) (string, error) {
+	if index < 1 || len(membership) != 64 {
 		return "", errCodexUnavailable
 	}
 	aead, err := s.codexCursorCipher(v, g)
@@ -290,40 +299,39 @@ func (s *Server) sealCodexCursor(v commonCodexView, g serverGrant, native string
 	if _, err = rand.Read(nonce); err != nil {
 		return "", err
 	}
-	raw, _ := json.Marshal(codexPageCursor{native, time.Now().Add(30 * time.Second).UnixMilli()})
-	sealed := aead.Seal(nonce, nonce, raw, []byte("cooperating-codex-cursor/v1"))
+	raw, _ := json.Marshal(codexPageCursor{index, membership, time.Now().Add(30 * time.Second).UnixMilli()})
+	sealed := aead.Seal(nonce, nonce, raw, []byte("cooperating-codex-snapshot-cursor/v1"))
 	token := base64.RawURLEncoding.EncodeToString(sealed)
-	// Common peer and client contracts bound all continuation tokens to 512 bytes.
 	if len(token) > 512 {
 		return "", errCodexUnavailable
 	}
 	return token, nil
 }
-func (s *Server) openCodexCursor(v commonCodexView, g serverGrant, token string) (string, error) {
+func (s *Server) openCodexCursor(v commonCodexView, g serverGrant, token string) (codexPageCursor, error) {
 	if token == "" {
-		return "", nil
+		return codexPageCursor{}, nil
 	}
 	if len(token) > 512 {
-		return "", errCodexUnavailable
+		return codexPageCursor{}, errCodexUnavailable
 	}
 	aead, err := s.codexCursorCipher(v, g)
 	if err != nil {
-		return "", err
+		return codexPageCursor{}, err
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(raw) < aead.NonceSize()+aead.Overhead() {
-		return "", errCodexUnavailable
+		return codexPageCursor{}, errCodexUnavailable
 	}
-	raw, err = aead.Open(nil, raw[:aead.NonceSize()], raw[aead.NonceSize():], []byte("cooperating-codex-cursor/v1"))
+	raw, err = aead.Open(nil, raw[:aead.NonceSize()], raw[aead.NonceSize():], []byte("cooperating-codex-snapshot-cursor/v1"))
 	if err != nil {
-		return "", errCodexUnavailable
+		return codexPageCursor{}, errCodexUnavailable
 	}
 	var cursor codexPageCursor
-	if json.Unmarshal(raw, &cursor) != nil || cursor.Native == "" || len(cursor.Native) > 4096 || cursor.Expires <= time.Now().UnixMilli() ||
-		cursor.Expires > time.Now().Add(30*time.Second).UnixMilli() {
-		return "", errCodexUnavailable
+	if json.Unmarshal(raw, &cursor) != nil || cursor.Index < 1 || cursor.Index > 4096 || len(cursor.Membership) != 64 ||
+		cursor.Expires <= time.Now().UnixMilli() || cursor.Expires > time.Now().Add(30*time.Second).UnixMilli() {
+		return codexPageCursor{}, errCodexUnavailable
 	}
-	return cursor.Native, nil
+	return cursor, nil
 }
 func (s *Server) commonCodexRead(w http.ResponseWriter, r *http.Request, owner string, status bool) {
 	cursor, ok := nativeSessionQuery(r)
@@ -355,23 +363,28 @@ func (s *Server) commonCodexRead(w http.ResponseWriter, r *http.Request, owner s
 		writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "session": row, "observed_at_ms": time.Now().UnixMilli()})
 		return
 	}
-	native, err := s.openCodexCursor(v, g, cursor)
+	position, err := s.openCodexCursor(v, g, cursor)
 	if err != nil {
 		writeError(w, 409, "cursor_changed_or_unavailable")
 		return
 	}
-	page, err := v.catalog.List(ctx, owner, native, assert)
+	snapshot, err := v.catalog.Inventory(ctx, owner, assert)
+	if errors.Is(err, errCodexInventoryChanged) {
+		writeError(w, 409, "selection_changed")
+		return
+	}
 	if err != nil {
 		writeError(w, 503, "codex_inventory_unavailable")
 		return
 	}
-	if page.ReservationRevision != v.revision {
-		writeError(w, 409, "selection_changed_or_unavailable")
+	if snapshot.ReservationRevision != v.revision || position.Index >= len(snapshot.Pages) ||
+		position.Membership != "" && position.Membership != snapshot.Membership {
+		writeError(w, 409, "selection_changed")
 		return
 	}
 	rows := []commonSession{}
-	for _, thread := range page.Threads {
-		row, err := s.commonCodexRow(thread, v, g, page.ReservationRevision)
+	for _, thread := range snapshot.Pages[position.Index] {
+		row, err := s.commonCodexRow(thread, v, g, snapshot.ReservationRevision)
 		if err != nil {
 			writeError(w, 503, "codex_identity_unavailable")
 			return
@@ -379,8 +392,8 @@ func (s *Server) commonCodexRead(w http.ResponseWriter, r *http.Request, owner s
 		rows = append(rows, row)
 	}
 	var next any
-	if page.NextCursor != nil {
-		next, err = s.sealCodexCursor(v, g, *page.NextCursor)
+	if position.Index+1 < len(snapshot.Pages) {
+		next, err = s.sealCodexCursor(v, g, position.Index+1, snapshot.Membership)
 		if err != nil {
 			writeError(w, 503, "codex_continuation_unavailable")
 			return
@@ -390,5 +403,5 @@ func (s *Server) commonCodexRead(w http.ResponseWriter, r *http.Request, owner s
 		writeError(w, 403, "session_authority_changed")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "sessions": rows, "next_cursor": next, "observed_at_ms": page.ObservedAtMS})
+	writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "sessions": rows, "next_cursor": next, "observed_at_ms": snapshot.ObservedAtMS})
 }

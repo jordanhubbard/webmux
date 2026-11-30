@@ -233,3 +233,55 @@ fleet enrollment, a production deployment, native acceptance on the other
 architectures, worker execution proof or phone acceptance. Complete applicable
 private-producer coverage and explicit runtime/control grants remain enrollment
 prerequisites. The separate execution-status observer remains proposal-only.
+
+## Complete native inventory membership fence
+
+The native continuation token is an anchor rather than a membership revision.
+The common adapter now collects complete bounded native catalogs before serving
+a page and validates that membership again on continuation. Encrypted common
+tokens carry a page index and complete visible-membership digest, still bound
+to the grant, credential, profile, connection and private-producer revision.
+A changed native membership returns 409 selection_changed and requires a new
+inventory. Native cursors stay inside the adapter.
+
+Both native thread/list views are required: ordinary and useStateDbOnly:true.
+Every request explicitly includes empty modelProviders/sourceKinds filters and
+created_at ordering, so native default provider/source filters cannot silently
+omit cooperating sessions. The adapter unions the views by exact native ID and
+includes indexed-only entries after the ordinary native pages. It retains native
+page boundaries for the ordinary view and bounds added pages to ten records.
+
+A private projection in either view excludes the ID from the result. Conflicting
+creation/cwd identities require an exact metadata-only thread/read; its returned
+ID and current private eligibility are validated. Failure to resolve a conflict
+makes the inventory unavailable. Titles or paths do not identify another session.
+
+Two complete collections must agree on the ordered visible membership and
+identity anchors. These are bounded native observations, not an atomic daemon
+transaction. Actions still check a fresh native selection independently.
+The shared inventory gate limits materialization concurrency; each collection
+allows at most 1,024 pages per native view, 20,000 combined raw records and 8 MiB
+of decoded metadata. The five-second request deadline and private-authority
+checks remain in force. An incomplete, cyclic, conflicting or over-capacity scan
+returns unavailable/selection_changed instead of issuing a partial continuation.
+
+Read-only operator observations against the existing Madmax daemon found
+41 ordinary entries and 109 indexed entries, with a 109-ID union. Two bounded
+collections had stable membership and three identity disagreements. These are
+aggregate capability observations only, without exported native records or an
+owner/private acceptance claim. The implemented conflict resolver obtains
+authoritative per-ID metadata rather than choosing one view's identity.
+
+The source boundary passes 688 full HTTP/native/storage/protocol race checks,
+15 gated skips, vet and Darwin/Windows arm64 compilation. Fixtures cover
+indexed-only inclusion, all-provider/source query fields, private projections
+across views, membership change during collection, exact-ID conflict resolution,
+unavailable indexed views and old-cursor rejection after indexed-only additions.
+The actual installed native two-process writer/sender plus two WebMux services
+and unchanged C3832 bridge message/receipt test passes again with this snapshot
+path. All owned fixture processes stop afterward.
+
+This closes the missing native membership-fence implementation in source.
+Production producer coverage, architecture-specific native acceptance, fleet
+enrollment/deployment and phone acceptance remain open. The execution-state
+observer is still proposal-only.

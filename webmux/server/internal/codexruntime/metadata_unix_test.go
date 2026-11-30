@@ -349,5 +349,9 @@ func TestNativeMetadataReadOnlyCompatibility(t *testing.T) {
 	if len(page.Data) > metadataPageSize {
 		t.Fatal("native metadata bound exceeded")
 	}
-	t.Logf("metadata compatibility verified; page_records=%d; no execution-state projection", len(page.Data))
+	indexed, err := client.ListIndexed(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("metadata compatibility verified; ordinary_page_records=%d indexed_page_records=%d; no execution-state projection", len(page.Data), len(indexed.Data))
 }

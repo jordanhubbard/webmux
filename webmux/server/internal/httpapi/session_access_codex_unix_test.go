@@ -26,6 +26,7 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
+	indexedExtra   atomic.Bool
 	queuedMu       sync.Mutex
 	queued         []map[string]any
 	loseQueueReply atomic.Bool
@@ -119,7 +120,11 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 			case "initialized":
 				continue
 			case "thread/list":
-				if request.Params["limit"] != float64(10) || request.Params["archived"] != false {
+				expectedLimit := float64(10)
+				if request.Params["useStateDbOnly"] == true {
+					expectedLimit = 100
+				}
+				if request.Params["limit"] != expectedLimit || request.Params["archived"] != false {
 					t.Error("native catalog lost fixed bounds")
 				}
 				if f.nextHold.CompareAndSwap(true, false) {
@@ -140,6 +145,9 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				} else {
 					t.Error("foreign native cursor forwarded")
 					return
+				}
+				if request.Params["useStateDbOnly"] == true && request.Params["cursor"] == nil && f.indexedExtra.Load() {
+					rows = append(rows, f.thread("indexed-only"))
 				}
 				result = map[string]any{"data": rows, "nextCursor": next}
 			case "thread/read":
@@ -426,6 +434,12 @@ func TestCommonCodexThroughExplicitOneHopPeer(t *testing.T) {
 func TestCommonCodexReconnectChangesIncarnationAndNeverReplaysOriginalRead(t *testing.T) {
 	f := newNativeCodexHTTPFixture(t)
 	rows, _ := codexHTTPPage(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", f.key))
+	priorLists := 0
+	for _, m := range f.methods() {
+		if m == "thread/list" {
+			priorLists++
+		}
+	}
 	f.s.commonCodex.mu.Lock()
 	f.s.commonCodex.catalog.Close()
 	f.s.commonCodex.mu.Unlock()
@@ -450,7 +464,7 @@ func TestCommonCodexReconnectChangesIncarnationAndNeverReplaysOriginalRead(t *te
 			initializations++
 		}
 	}
-	if lists != 1 || reads != 1 || initializations != 2 {
+	if lists != priorLists || reads != 1 || initializations != 2 {
 		t.Fatal("replayed old native operation")
 	}
 }
@@ -526,4 +540,30 @@ func TestCommonCodexActualBridgeClientInterop(t *testing.T) {
 		t.Fatal("unexpected bridge probe response")
 	}
 	t.Log("actual bridge common client read two native private-filtered pages and exact status through an enrolled WebMux peer")
+}
+
+func TestCommonCodexContinuationBindsCompleteNativeUnionMembership(t *testing.T) {
+	f := newNativeCodexHTTPFixture(t)
+	_, cursor := codexHTTPPage(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", f.key))
+	f.indexedExtra.Store(true)
+	requireStatus(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions?cursor="+cursor, "", f.key), 409)
+	ids := []string{}
+	cursor = ""
+	for {
+		path := "/session-access/v1/runtimes/codex/sessions"
+		if cursor != "" {
+			path += "?cursor=" + cursor
+		}
+		rows, next := codexHTTPPage(t, request(f.handler, "GET", path, "", f.key))
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	if strings.Join(ids, ",") != "public-one,public-two,indexed-only" {
+		t.Fatal("fresh snapshot omitted indexed-only member", ids)
+	}
 }

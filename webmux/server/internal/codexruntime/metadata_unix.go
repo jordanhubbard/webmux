@@ -397,10 +397,23 @@ func validThread(t Thread) bool {
 		(t.Name == nil || (*t.Name == "" || safeText(*t.Name, 512)))
 }
 func (c *Client) List(ctx context.Context, cursor string, assertions ...func() error) (Page, error) {
+	return c.listView(ctx, cursor, false, assertions...)
+}
+func (c *Client) ListIndexed(ctx context.Context, cursor string, assertions ...func() error) (Page, error) {
+	return c.listView(ctx, cursor, true, assertions...)
+}
+func (c *Client) listView(ctx context.Context, cursor string, indexed bool, assertions ...func() error) (Page, error) {
 	if cursor != "" && !safeText(cursor, 4096) {
 		return Page{}, ErrProtocol
 	}
-	params := map[string]any{"limit": metadataPageSize, "archived": false}
+	limit := metadataPageSize
+	if indexed {
+		limit = 100
+	}
+	params := map[string]any{"limit": limit, "archived": false, "modelProviders": []string{}, "sourceKinds": []string{}, "sortKey": "created_at"}
+	if indexed {
+		params["useStateDbOnly"] = true
+	}
 	if cursor != "" {
 		params["cursor"] = cursor
 	}
@@ -408,7 +421,7 @@ func (c *Client) List(ctx context.Context, cursor string, assertions ...func() e
 	if err := c.call(ctx, 2, "thread/list", params, &page, assertions...); err != nil {
 		return Page{}, err
 	}
-	if page.Data == nil || len(page.Data) > metadataPageSize || (page.NextCursor != nil && !safeText(*page.NextCursor, 4096)) {
+	if page.Data == nil || len(page.Data) > limit || page.NextCursor != nil && !safeText(*page.NextCursor, 4096) {
 		c.Close()
 		return Page{}, ErrProtocol
 	}
