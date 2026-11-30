@@ -17,9 +17,15 @@ import (
 	"time"
 )
 
-// This opt-in contract test uses owned in-process WebMux stores and real Node
-// transport/voice consumers. It never opens SSH or contacts a live daemon.
-func TestCommonConnectionsNodeConsumerInterop(t *testing.T) {
+type commonOwnedNodeFixture struct {
+	Owned  bool   `json:"owned_fixture"`
+	Node   string `json:"node_binary"`
+	SHA    string `json:"node_sha256"`
+	Module string `json:"client_module"`
+}
+
+func loadCommonOwnedNodeFixture(t *testing.T) commonOwnedNodeFixture {
+	t.Helper()
 	path := os.Getenv("OMNI_COMMON_CLIENT_FIXTURE_FILE")
 	if path == "" {
 		t.Skip("requires an explicitly pinned owned Node common-client fixture")
@@ -32,12 +38,7 @@ func TestCommonConnectionsNodeConsumerInterop(t *testing.T) {
 	if err != nil {
 		t.Fatal("owned common-client fixture metadata unreadable")
 	}
-	var input struct {
-		Owned  bool   `json:"owned_fixture"`
-		Node   string `json:"node_binary"`
-		SHA    string `json:"node_sha256"`
-		Module string `json:"client_module"`
-	}
+	var input commonOwnedNodeFixture
 	if json.Unmarshal(raw, &input) != nil || !input.Owned || !filepath.IsAbs(input.Node) || !filepath.IsAbs(input.Module) {
 		t.Fatal("invalid common-client fixture")
 	}
@@ -49,6 +50,13 @@ func TestCommonConnectionsNodeConsumerInterop(t *testing.T) {
 	if hex.EncodeToString(digest[:]) != input.SHA {
 		t.Fatal("pinned Node changed")
 	}
+	return input
+}
+
+// This opt-in contract test uses owned in-process WebMux stores and real Node
+// transport/voice consumers. It never opens SSH or contacts a live daemon.
+func TestCommonConnectionsNodeConsumerInterop(t *testing.T) {
+	input := loadCommonOwnedNodeFixture(t)
 	first, second := newCommonPeerFixture(t), newCommonPeerFixture(t)
 	for _, f := range []*commonPeerFixture{first, second} {
 		enableCommonConnectionRead(t, f.target.s)
