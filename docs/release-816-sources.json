@@ -2048,6 +2048,25 @@
       ],
       "remaining": "Preserve868/00456 first full Windows CI failure46511416536/job142175429920, runner communication-loss annotation, Lint in-progress and unavailable/pending evidence; attribute the actual cause and qualify justified diagnostics or repair without unchanged green retries, deadline extensions or skipped gates. Complete original803/816 current-head, exact-main, platform/release/fleet acceptance.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 909,
+      "url": "https://github.com/jordanhubbard/webmux/issues/909",
+      "title": "Observe persistent native goals when Codex omits journal lifecycle events",
+      "body_sha256": "799224a9913981ceaf62060a586714b13cc8e9f9076975edc34b714ab1c75cec",
+      "scope": "Persistent native goal authority outside journal lifecycle events",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery/codex_goal.go",
+        "webmux/server/internal/recovery/task.go",
+        "webmux/server/internal/recovery/wait.go"
+      ],
+      "evidence_start": [
+        "docs/task-checkpoints-895.md",
+        "webmux/server/internal/recovery/codex_goal_test.go"
+      ],
+      "remaining": "Retain installed0.172 native-goal first failure and actual durable-store/API source boundary. Bind native goal lifecycle/identity/revision to exact profile/thread/runtime/project and journal history without objectives or provider launch for completed idle. Re-read at consumption; preserve native revision/CAS/unknown/uncertainty and stopped-goal/later-user-turn ordering. Prove actual native goal continuation and idle/refusal controls, complete source/review/exact-main/platform/upgrade/release/fleet under895/816;706/898 remain separate.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

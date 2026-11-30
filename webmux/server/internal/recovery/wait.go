@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"reflect"
 	"runtime"
 	"strings"
 	"time"
@@ -254,6 +255,9 @@ func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAct
 	}
 	if !fresh.AllowsAutomaticNative(&activity) || fresh.TaskID != proof.TaskID || fresh.Scope != proof.Scope || fresh.SourceFile != proof.SourceFile || fresh.BoundaryOffset != proof.BoundaryOffset || fresh.Sequence != proof.Sequence {
 		return nil, errors.New("native task changed or is no longer unfinished; refresh recovery")
+	}
+	if !reflect.DeepEqual(fresh.NativeGoal, proof.NativeGoal) {
+		return nil, errors.New("native goal revision changed; refresh recovery")
 	}
 	return fresh, nil
 }

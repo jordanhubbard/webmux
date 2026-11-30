@@ -242,3 +242,41 @@ run passed; the original result remains failed. All owned test controllers and
 recorded native tracees were verified terminal. Normal shared-daemon/native-goal,
 other-provider, actual reboot/upgrade, review/exact-main and release/fleet gates
 remain required under #895, #907, #898 and #816.
+
+
+## Versioned native goal store candidate (#909)
+
+The installed Codex 0.172.0 TUI keeps native goals in `goals_1.sqlite` under its
+original `CODEX_HOME` (or captured original home), and can emit a native
+`goal_objective` projection without journal lifecycle events. The first real
+goal canary confirmed active state through `thread/goal/get` but never reached
+the required goal checkpoint. Its failed receipt remains retained and its owned
+goal was paused through the supported API. Synthetic event-schema tests did not
+qualify this installed TUI behavior.
+
+This candidate uses an embedded, CGO-free SQLite reader. A native goal projection
+is only a verification hint, bound to its structured turn ID. The reader queries
+exactly the selected thread's goal ID, status and millisecond creation/update
+revision; it does not select or retain objectives. It requires the captured
+0.172.0 version, original executable binding and expected versioned table schema.
+A future runtime cannot borrow an obsolete `goals_1` store merely because its
+columns still match. Unknown versions/schema, missing/foreign/corrupt rows and
+unavailable evidence stay manual. No coding CLI, daemon, model or plugin starts
+to read goal state, including completed-idle reconciliation.
+
+The URI uses SQLite `mode=ro` plus connection `query_only` and bounded busy/context
+waits, with an atomic read transaction that respects committed WAL state. It
+rejects non-regular database/sidecar paths and a missing WAL shared-memory file.
+SQLite may update shared-memory read marks while locking; it does not change
+goal/configuration data. Immutable mode is not used because it could ignore WAL.
+The pinned driver is [modernc.org/sqlite v1.63.0](https://pkg.go.dev/modernc.org/sqlite@v1.63.0);
+complete dependency/license/security/provenance review remains required under #91.
+No external SQLite installation or CGO runtime dependency is introduced.
+
+Goal identity/revision travels in the existing signed checkpoint and history
+fence. An older goal or active revision cannot revive a later stop; same-revision
+reactivation is ambiguous. Consumption re-reads and compares the complete native
+goal revision. Explicit turn interruption/errors remain stopped. A later distinct
+structured user turn can supersede a completed/stopped goal; ambiguous attribution
+stays unknown. Actual native-goal and supported-platform/review/release acceptance
+is still required; this candidate does not close #909 or #895.

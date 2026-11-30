@@ -972,3 +972,19 @@ steps/cleanup. Attribute the cause and qualify justified diagnostics/repair on
 Windows before full current-head/exact-main/release acceptance. A later pass
 cannot relabel the original outcome. All113 prior source rows remain unchanged;
 the inventory now contains114 rows and all16 ordered gates remain open.
+
+
+## Native goal lifecycle outside journal events (#909)
+
+[#909](https://github.com/jordanhubbard/webmux/issues/909) retains the first actual
+installed Codex 0.172.0 goal-canary failure: native API state was active while the
+journal omitted goal lifecycle events and WebMux observed only an ordinary turn.
+The finite test goal was paused through the supported native API and its owned
+processes stopped; no continuation success is inferred.
+
+The candidate adds a schema/version-bound read-only goal-row adapter, composed
+with journal history and signed task checkpoints. Actual native-goal continuation,
+completed/paused/blocked idle and revision/foreign/stale/missing controls, source
+and dependency review, exact-main/native-platform/upgrade/release/fleet acceptance
+remain required. All114 prior rows are unchanged; the source index now has115
+rows and all16 ordered gates stay open.

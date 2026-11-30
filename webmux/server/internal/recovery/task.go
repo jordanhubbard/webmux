@@ -24,19 +24,20 @@ import (
 // tool output. Byte positions order records within the exact native journal;
 // wall-clock times and terminal repaint cannot establish a new task.
 type TaskCheckpoint struct {
-	Signature       string `json:"signature,omitempty" yaml:"signature,omitempty"`
-	Provider        string `json:"provider" yaml:"provider"`
-	NativeSessionID string `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
-	TaskID          string `json:"task_id,omitempty" yaml:"task_id,omitempty"`
-	Scope           string `json:"scope,omitempty" yaml:"scope,omitempty"`
-	Status          string `json:"status" yaml:"status"`
-	Reason          string `json:"reason,omitempty" yaml:"reason,omitempty"`
-	SourceFile      string `json:"source_file,omitempty" yaml:"source_file,omitempty"`
-	SourceBytes     int64  `json:"source_bytes,omitempty" yaml:"source_bytes,omitempty"`
-	SourceModified  int64  `json:"source_modified,omitempty" yaml:"source_modified,omitempty"`
-	SourceDigest    string `json:"source_digest,omitempty" yaml:"source_digest,omitempty"`
-	BoundaryOffset  int64  `json:"boundary_offset,omitempty" yaml:"boundary_offset,omitempty"`
-	Sequence        uint64 `json:"sequence,omitempty" yaml:"sequence,omitempty"`
+	NativeGoal      *NativeGoalState `json:"native_goal,omitempty" yaml:"native_goal,omitempty"`
+	Signature       string           `json:"signature,omitempty" yaml:"signature,omitempty"`
+	Provider        string           `json:"provider" yaml:"provider"`
+	NativeSessionID string           `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
+	TaskID          string           `json:"task_id,omitempty" yaml:"task_id,omitempty"`
+	Scope           string           `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Status          string           `json:"status" yaml:"status"`
+	Reason          string           `json:"reason,omitempty" yaml:"reason,omitempty"`
+	SourceFile      string           `json:"source_file,omitempty" yaml:"source_file,omitempty"`
+	SourceBytes     int64            `json:"source_bytes,omitempty" yaml:"source_bytes,omitempty"`
+	SourceModified  int64            `json:"source_modified,omitempty" yaml:"source_modified,omitempty"`
+	SourceDigest    string           `json:"source_digest,omitempty" yaml:"source_digest,omitempty"`
+	BoundaryOffset  int64            `json:"boundary_offset,omitempty" yaml:"boundary_offset,omitempty"`
+	Sequence        uint64           `json:"sequence,omitempty" yaml:"sequence,omitempty"`
 }
 
 func sealTaskCheckpoint(checkpoint *TaskCheckpoint, key string) *TaskCheckpoint {
@@ -62,6 +63,10 @@ func (t *TaskCheckpoint) Clone() *TaskCheckpoint {
 		return nil
 	}
 	copy := *t
+	if t.NativeGoal != nil {
+		goal := *t.NativeGoal
+		copy.NativeGoal = &goal
+	}
 	return &copy
 }
 
@@ -86,6 +91,9 @@ func (t *TaskCheckpoint) Validate() error {
 	}
 	if t.Scope != "" && t.Scope != "turn" && t.Scope != "goal" {
 		return errors.New("invalid task checkpoint scope")
+	}
+	if t.NativeGoal != nil && (t.Provider != "codex" || !ValidNativeID("codex", t.NativeSessionID) || t.NativeGoal.validate(t.NativeSessionID) != nil) {
+		return errors.New("invalid native goal checkpoint")
 	}
 	if t.Status != "unknown" {
 		digest, err := hex.DecodeString(t.SourceDigest)
@@ -201,6 +209,10 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		previous = nil
 	}
 	checkpoint := unknownTask(a, "no-structured-task-boundary")
+	if previous != nil && previous.NativeGoal != nil {
+		goal := *previous.NativeGoal
+		checkpoint.NativeGoal = &goal
+	}
 	checkpoint.SourceFile, checkpoint.SourceBytes, checkpoint.SourceModified = real, before.Size(), before.ModTime().UnixNano()
 	hash := sha256.New()
 	_, _ = hash.Write(header)
@@ -209,6 +221,9 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	var goalID, goalStatus string
 	var goalOffset int64
 	var goalSequence uint64
+	var hintOffset int64
+	var hintSequence uint64
+	var hintTurn, lastTurn, turnTrigger string
 	for {
 		line, committed, readErr := taskRecord(ctx, reader)
 		if len(line) == 0 && readErr == io.EOF {
@@ -227,6 +242,15 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		var record struct {
 			Type    string `json:"type"`
 			Payload struct {
+				Name      string `json:"name"`
+				Namespace string `json:"namespace"`
+				Metadata  struct {
+					TurnID string `json:"turn_id"`
+				} `json:"internal_chat_message_metadata_passthrough"`
+				Attribution struct {
+					TurnID  string `json:"turn_id"`
+					Trigger string `json:"turn_trigger"`
+				} `json:"turn_attribution"`
 				Type     string          `json:"type"`
 				TurnID   string          `json:"turn_id"`
 				Error    json.RawMessage `json:"error"`
@@ -244,6 +268,9 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			continue
 		}
 		if record.Type != "event_msg" {
+			if record.Type == "response_item" && record.Payload.Type == "function_call_output" && record.Payload.Name == "goal_objective" && record.Payload.Namespace == "agent" && validTaskID(lastTurn) && record.Payload.Metadata.TurnID == lastTurn {
+				hintOffset, hintSequence, hintTurn = offset, sequence, lastTurn
+			}
 			continue
 		}
 		switch record.Payload.Type {
@@ -285,6 +312,10 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			switch record.Payload.Type {
 			case "task_started", "turn_started":
 				checkpoint.Status = "in-progress"
+				lastTurn, turnTrigger = record.Payload.TurnID, ""
+				if record.Payload.Attribution.TurnID == lastTurn {
+					turnTrigger = record.Payload.Attribution.Trigger
+				}
 			case "turn_aborted":
 				checkpoint.Status, checkpoint.Reason = "paused", "provider-task-aborted"
 			default:
@@ -327,6 +358,9 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	}
 	if !trustedIdentity && checkpoint.Status != "unknown" && checkpoint.Reason == "" {
 		checkpoint.Reason = "native-journal-continuity-only"
+	}
+	if hintOffset != 0 && checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
+		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, home)
 	}
 	return checkpoint
 }
