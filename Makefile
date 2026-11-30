@@ -201,18 +201,9 @@ _start_manual: check-tmux
 	fi
 	@PORTS="$$($(NODE) "$(CURDIR)/scripts/runtime-ports.mts")" || exit 1; \
 	set -- $$PORTS; WANT_HTTP=$$1; WANT_HTTPS=$$2; \
-	if command -v python3 >/dev/null 2>&1; then PYTHON=python3; \
-	elif command -v python >/dev/null 2>&1; then PYTHON=python; \
-	else PYTHON=""; fi; \
-	if [ -n "$$PYTHON" ]; then \
-		ACTUAL_HTTP=$$WANT_HTTP; \
-		if [ "$$WANT_HTTP" != 0 ]; then ACTUAL_HTTP=$$($$PYTHON "$(CURDIR)/scripts/find_free_port.py" "$$WANT_HTTP") || exit 1; fi; \
-		ACTUAL_HTTPS=$$WANT_HTTPS; \
-		if [ "$$WANT_HTTPS" != 0 ]; then ACTUAL_HTTPS=$$($$PYTHON "$(CURDIR)/scripts/find_free_port.py" "$$WANT_HTTPS") || exit 1; fi; \
-	else \
-		printf "$(C_YLW)!$(C_RST) python3/python not found — skipping port availability check\n"; \
-		ACTUAL_HTTP=$$WANT_HTTP; ACTUAL_HTTPS=$$WANT_HTTPS; \
-	fi; \
+	ACTUAL_HTTP=$$WANT_HTTP; ACTUAL_HTTPS=$$WANT_HTTPS; \
+	if [ "$$WANT_HTTP" != 0 ]; then ACTUAL_HTTP=$$(cd "$(WEBMUX_DIR)/server" && $(GO) run ./cmd/find-free-port "$$WANT_HTTP") || exit 1; fi; \
+	if [ "$$WANT_HTTPS" != 0 ]; then ACTUAL_HTTPS=$$(cd "$(WEBMUX_DIR)/server" && $(GO) run ./cmd/find-free-port "$$WANT_HTTPS") || exit 1; fi; \
 	LOG_START=0; \
 	if [ -f "$(LOGFILE)" ]; then LOG_START=$$(wc -l < "$(LOGFILE)") || exit 1; fi; \
 	cd "$(WEBMUX_DIR)" && HTTP_PORT=$$ACTUAL_HTTP HTTPS_PORT=$$ACTUAL_HTTPS \
