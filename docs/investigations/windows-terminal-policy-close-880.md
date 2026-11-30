@@ -63,3 +63,31 @@ Complete original Windows unit and retained/native terminal gates on the final
 source, original-failure attribution, review, and canonical integration remain
 required. No production service, profile, credential or native account was
 changed for this investigation. This candidate does not close #880 or #816.
+
+## Native frozen-handler control
+
+`terminal-close-native.yml` runs a source-bound control on native Windows AMD64
+and ARM64. The driver checks the OS, Node/Go host and target, and actual PE
+images, then compiles two explicit test binaries. A temporary Go overlay uses
+the exact `861fc4ac` socket-handler bytes in the negative binary; the checkout
+stays unchanged. An otherwise unused compatibility definition lets the current
+helper compile alongside the frozen handler. Its original immediate-close path
+does not call that new helper.
+
+Both binaries use identical extra diagnostics in the added ordering test's
+failure branch: read the actual peer error under its existing three-second
+deadline, log it, and retain the original unconditional ordering failure. The
+original `session_access_test.go` is not overlaid. The negative must fail exactly
+the named ordering case with its known reason and peer observation; compilation,
+startup failures, skips or another failed case cannot qualify it. The positive
+must pass every inventoried common/native terminal control once, including
+original grant revocation, close1008, input fencing, unchanged-grant streaming
+and bounded unresponsive-peer cleanup. Raw outcomes, overlays, binary hashes and
+source/runtime metadata are retained for both architectures.
+
+The portable Linux controller integration demonstrates why these observations
+are separate: its frozen handler fails the ordering assertion while the peer
+still receives close1008. That is not a Windows reset reproduction. Native
+outcomes must be inspected before attributing the historical transport error.
+This additional control does not replace the original unfiltered Windows units,
+server race, retained-terminal, ConPTY/browser or final-source integration gates.
