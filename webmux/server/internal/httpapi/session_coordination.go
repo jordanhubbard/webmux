@@ -569,11 +569,13 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	phase("resolve-begin")
 	node, err := s.coordinationNode()
+	phase("resolve-node-end")
 	if err != nil {
 		s.coordinationError(w, err)
 		return
 	}
 	ref, err := s.sessionCoord.service.ResolveCapabilitySubject(node, token)
+	phase("resolve-capability-end")
 	if err != nil {
 		s.coordinationError(w, err)
 		return
@@ -584,7 +586,11 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	phase("resolve-end")
 	phase("launch-wait-begin")
-	if err := s.sessions.WaitCoordinationLaunch(r.Context(), ref.Owner, ref.Session); err != nil {
+	wait, err := s.sessions.WaitCoordinationLaunchReport(r.Context(), ref.Owner, ref.Session)
+	s.logger.Debug("coordination launch wait", "trace", trace,
+		"broker_lock_ns", wait.BrokerLock.Nanoseconds(), "publication_ns", wait.Publication.Nanoseconds(),
+		"lock_acquisitions", wait.LockAcquisitions, "publication_waits", wait.PublicationWaits)
+	if err != nil {
 		if errors.Is(err, session.ErrNotFound) {
 			err = plane.ErrUnauthorized
 		}
@@ -649,17 +655,31 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	var response any
 	phase("admission-begin")
+	admissionStarted := time.Now()
+	var snapshotAcquired, inputsReady, ledgerReturned time.Time
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
+		snapshotAcquired = time.Now()
 		inputs := s.coordinationInputs(node, all)
+		inputsReady = time.Now()
 		if r.Method == "GET" {
 			view, e := s.sessionCoord.service.AgentView(node, token, inputs, after)
+			ledgerReturned = time.Now()
 			response = view
 			return e
 		}
 		result, e := s.sessionCoord.service.ExecuteWithPeers(node, token, inputs, operation, route, peers)
+		ledgerReturned = time.Now()
 		response = result
 		return e
 	})
+	// Emit only after WithCoordinationSnapshot releases the broker lock. A
+	// diagnostic writer must not add blocking I/O to the admission critical section.
+	if !snapshotAcquired.IsZero() {
+		s.logger.Debug("coordination admission waits", "trace", trace,
+			"snapshot_wait_ns", snapshotAcquired.Sub(admissionStarted).Nanoseconds(),
+			"inputs_ns", inputsReady.Sub(snapshotAcquired).Nanoseconds(),
+			"ledger_ns", ledgerReturned.Sub(inputsReady).Nanoseconds())
+	}
 	phase("admission-end")
 	if err != nil {
 		s.coordinationError(w, err)
