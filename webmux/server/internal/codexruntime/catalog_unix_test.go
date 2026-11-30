@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 )
@@ -262,5 +263,57 @@ func TestLegacyNullSourceStillAppliesPrivateIDs(t *testing.T) {
 	page, err := c.List(context.Background(), "owner", "", allow)
 	if err != nil || len(page.Data) != 1 || page.Data[0].ID != "public" {
 		t.Fatal("legacy private exclusion failed", err)
+	}
+}
+
+func TestCatalogRootReplacementWithholdsPendingMetadata(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	private := filepath.Join(root, "private")
+	public := filepath.Join(root, "public")
+	for _, p := range []string{private, public} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	f := daemon(t, func(method string, r map[string]json.RawMessage) string {
+		if method != "thread/read" {
+			t.Error("unexpected native RPC")
+			return ""
+		}
+		close(started)
+		<-release
+		raw, _ := json.Marshal(map[string]any{"id": json.RawMessage(r["id"]), "result": map[string]any{"thread": nativeThread("public", "user", public, false)}})
+		return string(raw)
+	})
+	c := enrolled(t, f, producer(t, "omni-codex", []string{}, []string{private}))
+	result := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		thread, _, err := c.ReadThread(ctx, "owner", "public", allow)
+		if thread.ID != "" {
+			result <- errors.New("metadata escaped replaced private authority")
+			return
+		}
+		result <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("native metadata not started")
+	}
+	if err := os.Rename(private, private+"-retained"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(private, 0700); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-result; !errors.Is(err, ErrUnavailable) {
+		t.Fatal("root replacement failed to fence pending metadata", err)
 	}
 }

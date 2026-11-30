@@ -245,11 +245,13 @@ A changed native membership returns 409 selection_changed and requires a new
 inventory. Native cursors stay inside the adapter.
 
 Both native thread/list views are required: ordinary and useStateDbOnly:true.
-Every request currently includes empty modelProviders/sourceKinds filters and
-created_at ordering. Query-shape fixtures verify these fields, but do not prove
-complete source-kind coverage: the installed Madmax schema describes an empty
-sourceKinds list as the interactive default. Explicit source-kind selection must
-be investigated and qualified before any all-source completeness claim. The adapter unions the views by exact native ID and
+Every request includes empty modelProviders, explicit known sourceKinds and
+created_at ordering. The source kinds are cli, vscode, exec, appServer, subAgent,
+subAgentReview, subAgentCompact, subAgentThreadSpawn, subAgentOther and unknown,
+matching the installed Madmax schema. An empty sourceKinds list was previously
+assumed to mean all sources, but that schema describes the interactive default.
+The adapter no longer relies on that default. This is a query for the supported
+known protocol kinds, not a guarantee about future native enum extensions. The adapter unions the views by exact native ID and
 includes indexed-only entries after the ordinary native pages. It retains native
 page boundaries for the ordinary view and bounds added pages to ten records.
 
@@ -336,3 +338,22 @@ catalog or call the current queries an all-source native snapshot.
 Explicit source filters, native view coverage and bounded full-catalog timing
 remain delivery gates. The partial-classification feature and successful
 disposable native message/receipt fixture do not close those gates.
+
+
+### Explicit source-kind selection qualification
+
+The fixed ten-kind source filter passes the same 694 full HTTP/native/storage/
+protocol race checks, 15 gated skips, vet and Darwin/Windows arm64 compilation.
+Actual native Puck and Sparky ordinary/indexed first-page compatibility probes
+also pass with this filter. A separate race-enabled root-replacement test passes:
+replacing a private root while native metadata is pending withholds the reply.
+Production source is unchanged from the 694-check boundary except for the
+already-qualified explicit source filter; that extra root test adds no runtime
+behavior.
+
+A final Puck probe removes all diagnostic pre-reads and performs just one
+owner-operated complete catalog request with the real producer and a five-second
+budget. It still returns unavailable at 4,998 ms. The ordinary pagination
+bottleneck therefore remains a release gate; do not label the complete native
+Puck catalog qualified or silently omit that source. This is not an execution-
+state observer, production enrollment or deployment.

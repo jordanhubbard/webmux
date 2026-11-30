@@ -410,7 +410,7 @@ func (c *Client) listView(ctx context.Context, cursor string, indexed bool, asse
 	if indexed {
 		limit = 100
 	}
-	params := map[string]any{"limit": limit, "archived": false, "modelProviders": []string{}, "sourceKinds": []string{}, "sortKey": "created_at"}
+	params := map[string]any{"limit": limit, "archived": false, "modelProviders": []string{}, "sourceKinds": []string{"cli", "vscode", "exec", "appServer", "subAgent", "subAgentReview", "subAgentCompact", "subAgentThreadSpawn", "subAgentOther", "unknown"}, "sortKey": "created_at"}
 	if indexed {
 		params["useStateDbOnly"] = true
 	}

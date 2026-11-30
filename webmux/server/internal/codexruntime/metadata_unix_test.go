@@ -328,7 +328,7 @@ func TestNativeUnicodeIdentity(t *testing.T) {
 }
 
 // TestNativeMetadataReadOnlyCompatibility is explicitly opt-in: it reads at most
-// one metadata page from this OS owner's existing daemon. It never creates,
+// one ordinary and one indexed metadata page from this OS owner's daemon. It never creates,
 // resumes, attaches, mutates or restarts a session, and emits no native records.
 func TestNativeMetadataReadOnlyCompatibility(t *testing.T) {
 	path := os.Getenv("OMNI_CODEX_METADATA_PROBE_SOCKET")

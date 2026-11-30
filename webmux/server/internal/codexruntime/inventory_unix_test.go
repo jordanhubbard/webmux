@@ -30,11 +30,13 @@ func inventoryDaemon(t *testing.T, rows func(bool) []map[string]any) *fixture {
 		if params["limit"] != limit || params["archived"] != false || params["sortKey"] != "created_at" {
 			t.Error("inventory query not fixed and bounded")
 		}
-		for _, field := range []string{"modelProviders", "sourceKinds"} {
-			value, ok := params[field].([]any)
-			if !ok || len(value) != 0 {
-				t.Error("native default filter could hide other sessions")
-			}
+		providers, ok := params["modelProviders"].([]any)
+		if !ok || len(providers) != 0 {
+			t.Error("native default provider filter could hide other sessions")
+		}
+		expectedSources := []any{"cli", "vscode", "exec", "appServer", "subAgent", "subAgentReview", "subAgentCompact", "subAgentThreadSpawn", "subAgentOther", "unknown"}
+		if !reflect.DeepEqual(params["sourceKinds"], expectedSources) {
+			t.Error("native source filter does not include every installed protocol kind")
 		}
 		raw, _ := json.Marshal(map[string]any{"id": json.RawMessage(request["id"]), "result": map[string]any{"data": rows(indexed), "nextCursor": nil}})
 		return string(raw)
