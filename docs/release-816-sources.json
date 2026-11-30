@@ -1718,6 +1718,23 @@
       ],
       "remaining": "PR854 is merged but its tagged harness globally altered driver privilege. PR862 isolates selected child modes and adds a frozen-old-harness counterexample; current native/component integration and original837 causation remain required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 865,
+      "url": "https://github.com/jordanhubbard/webmux/issues/865",
+      "title": "Attribute native Core committed-handoff hosted-clock event timeout",
+      "body_sha256": "088512916a05b9dc50e9a2972b9195c26a1b42ac67b89fed6d8c50998c704e92",
+      "scope": "Native Core committed-handoff hosted-clock event wait",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/core/tests/suite/realtime_conversation.rs (native fork)",
+        "codex-rs/core/tests/common/lib.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Original native Core shard10first attempt fails209pass1fail4ignore on hosted-clock recovery event wait; exact blocked phase and tracing panic causation remain unattributed. Preserve failed/current complete inventories and original assertions/deadlines.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
