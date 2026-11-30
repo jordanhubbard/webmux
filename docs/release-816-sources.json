@@ -1618,6 +1618,22 @@
       ],
       "remaining": "Preserve the original complete worker-only, unreachable hub, unregistered/ambiguous identity, denied scope and local-hub controls. Do not infer WebMux principal, enrollment, task lease, Hermes/session access or broader authority from the read projection. Require real Boris browser/API acceptance and admitted-source deployment with exact identity/custody/scope and existing authority/lifecycle prerequisites. Preserve draft682 and current MAC no_dispatch holds; do not duplicate the active owner implementation.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 853,
+      "url": "https://github.com/jordanhubbard/webmux/issues/853",
+      "title": "Fix SIGPIPE in native Linux namespace prerequisite detection",
+      "body_sha256": "8823722919921e7de0cf1d7d5fdeb534f4efb33c4f9bcbb55e75edba80b1f178",
+      "scope": "Original native Linux namespace prerequisite execution under pipefail",
+      "state": "Actual original probe reproduces SIGPIPE141/grep0; compatible bounded-key repair under local qualification",
+      "implementation_start": [
+        "https://github.com/jordanhubbard/codex/blob/cdf75ab609e0a82fad4b6622dbcd746349f63672/.github/actions/setup-ci/action.yml"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/issues/853"
+      ],
+      "remaining": "Qualify the bounded-key prerequisite repair with actual original SIGPIPE negative control, present/absent key and failure controls, and unchanged complete native exec-server/sandbox targets. Preserve production denial semantics, original assertions/deadlines and native platform/release gates. Provision only the disposable qualification guest; never change operator host policy or waive failures from setup exit0.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

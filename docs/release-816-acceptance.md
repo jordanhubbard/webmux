@@ -374,8 +374,8 @@ files and source. This supersedes retaining their optional features or named
 historical setup instructions in the current tree. It does not implement those
 withdrawn features, close retained native requirements, or qualify current source.
 
-The acceptance source inventory now contains **90** unique issues, retaining every
-previous issue-body hash plus #839, #842, #844, #845, #846, #847, #848, #850 and #851. Display labels for
+The acceptance source inventory now contains **91** unique issues, retaining every
+previous issue-body hash plus #839, #842, #844, #845, #846, #847, #848, #850, #851 and #853. Display labels for
 withdrawn integration requests are neutral; their original criteria remain
 identified by the unchanged hashes and the explicit owner amendment. Full
 clause/symbol/native-receipt mapping and the ordered release gates remain open.
@@ -411,7 +411,7 @@ and three explicit ignores. Complete original assertions and deadlines remain.
 
 Namespace/network prerequisites and the remaining original sandbox failures
 stay required under #730/#731/#732. Narrow passing controls do not close those
-issues or the full native matrix. All 90 source issue bodies retain their exact
+issues or the full native matrix. All 91 source issue bodies retain their exact
 original hashes and full acceptance flags. The full clause/symbol/native-receipt
 mapping, reviewed integration and ordered release gates remain open.
 
@@ -429,3 +429,11 @@ MAC authority and no_dispatch holds remain unchanged; #682 remains a draft.
 Earlier component receipts retain their own source scope. The composed candidate
 requires current-head native, platform, security and artifact admission before
 merge. No live service deployment or authority dispatch is part of this merge.
+
+
+#853 preserves the original native namespace prerequisite failure under Bash
+pipefail: sysctl exits 141 after grep succeeds, setup exits zero and the intended
+setting remains unapplied. A setup exit code is insufficient acceptance. Its
+bounded-key repair, original negative controls and complete native replay remain
+under qualification in an isolated Ubuntu 24 guest. Operator host policy and
+all original sandbox denial, assertion and deadline requirements remain in force.

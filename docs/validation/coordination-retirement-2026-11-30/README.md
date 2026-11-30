@@ -47,3 +47,20 @@ original source scope.
 The release source inventory additionally retains the newly exposed native
 Linux sandbox findings #850 and #851, bringing it to 89 issue sources. Their
 original complete-target failures remain open; they are not cleanup acceptance.
+
+## Composed worker-observation candidate
+
+The [composed receipt](composed-receipt.json) binds both component heads and the
+sole manual code conflict resolution. Both independent foreign-session refusal
+controls remain, with production coordination-client enforcement unchanged.
+The server-module race suite passes 1,305 test events with 29 explicit skips;
+all five strict TypeScript projects, 415 frontend tests, frontend lint, 110 helper
+tests (two explicit skips), standalone build and six maintained browser checks
+pass on the composed source. Earlier component receipts retain their own scopes.
+
+The release inventory now retains 91 source issues, including concurrent worker
+acceptance #848 and native prerequisite finding #853. The worker read projection
+grants no principal, enrollment, lease or Hermes/session authority. No real Boris
+service deployment, broader authority or release acceptance is inferred. Existing
+MAC dispatch holds and draft #682 remain unchanged. Require current-head native,
+platform, security and artifact checks before merging the composed candidate.
