@@ -40,9 +40,9 @@ def regular_file(path):
         yield source
 
 
-def command(argv, timeout=5):
+def command(argv, timeout=5, env=None):
     try:
-        result = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=timeout)
+        result = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=timeout, env=env)
         output = result.stdout + result.stderr
         return {"state": "ok" if result.returncode == 0 else "error", "exit": result.returncode,
                 "output": output[:16384], "truncated": len(output) > 16384}
@@ -173,6 +173,126 @@ class DebianPackages:
                 "scope": "Package database attribution; does not prove unmodified package bytes"}
 
 
+
+def homebrew_sbom(keg, selected, formula):
+    """Record declarations from this keg's SBOM, never an arbitrary metadata path."""
+    if not isinstance(selected, str):
+        return {"state": "unavailable", "reason": "Installed keg has no SBOM path"}
+    expected = keg / "sbom.spdx.json"
+    try:
+        if Path(selected) != expected or expected.resolve(strict=True).parent != keg:
+            return {"state": "unavailable", "reason": "SBOM path does not select this keg"}
+        with regular_file(expected) as source:
+            before = os.fstat(source.fileno())
+            if before.st_size > 2 << 20:
+                return {"state": "unavailable", "reason": "SBOM exceeds bounds"}
+            data = source.read((2 << 20) + 1)
+            after = os.fstat(source.fileno())
+        key = lambda item: (item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns, item.st_ctime_ns)
+        if len(data) > 2 << 20 or key(before) != key(after) or key(after) != key(expected.stat()):
+            return {"state": "unavailable", "reason": "SBOM exceeds bounds or changed"}
+        identity = {"path": str(expected), "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+        value = json.loads(data)
+        if not isinstance(value, dict) or value.get("spdxVersion") not in ("SPDX-2.2", "SPDX-2.3"):
+            raise ValueError("Unsupported SBOM")
+        packages = value.get("packages")
+        if not isinstance(packages, list) or len(packages) > 1000:
+            raise ValueError("Invalid package inventory")
+        matches = [p for p in packages if isinstance(p, dict) and p.get("name") == formula]
+        if not matches or len(matches) > 16:
+            raise ValueError("Missing or excessive SBOM declarations")
+        declarations, identifiers = [], set()
+        # A Homebrew SBOM can identify both source archive and bottle with the
+        # same name. Retain both declarations by SPDX ID, without guessing
+        # that one is the installed binary or collapsing differing licenses.
+        for package in matches:
+            fields = {key: package.get(key) for key in ("SPDXID", "name", "versionInfo", "licenseDeclared", "licenseConcluded")}
+            if any(not isinstance(v, str) or not v or len(v) > 4096 for v in fields.values()):
+                raise ValueError("Invalid SBOM declarations")
+            identifier = fields["SPDXID"]
+            if not re.fullmatch(r"SPDXRef-[A-Za-z0-9.-]{1,256}", identifier) or identifier in identifiers:
+                raise ValueError("Ambiguous SBOM identity")
+            identifiers.add(identifier)
+            fields["packageVersionMatchesKeg"] = fields["versionInfo"] == keg.name
+            declarations.append(fields)
+        return {"state": "recorded", "file": identity, "packageDeclarations": declarations,
+                "scope": "Installed keg SBOM declarations only; not a legal determination, file attestation or current linked-library inventory"}
+    except (OSError, RuntimeError, ValueError, RecursionError):
+        return {"state": "unavailable", "reason": "Installed SBOM could not be verified"}
+
+
+class HomebrewPackages:
+    """Attribute only an exact installed version inside the selected brew Cellar."""
+    def __init__(self):
+        self.tool = shutil.which("brew")
+        self.cellar = None
+        self.cache = {}
+        self.deadline = time.monotonic() + 60
+        self.env = {**os.environ, "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}
+
+    def lookup(self, path):
+        if not self.tool:
+            return {"state": "unsupported", "reason": "No Homebrew executable selected"}
+        if time.monotonic() > self.deadline:
+            return {"state": "unavailable", "reason": "Package inventory deadline reached"}
+        try:
+            if self.cellar is None:
+                result = command([self.tool, "--cellar"], env=self.env)
+                selected = result.get("output", "").strip()
+                if result["state"] != "ok" or result.get("truncated") or not Path(selected).is_absolute():
+                    raise ValueError("Cellar unavailable")
+                self.cellar = Path(selected).resolve(strict=True)
+            try:
+                parts = Path(path).resolve(strict=True).relative_to(self.cellar).parts
+            except ValueError:
+                return {"state": "unowned", "reason": "Path is outside the selected Homebrew Cellar"}
+            if len(parts) < 3 or any(not re.fullmatch(r"[A-Za-z0-9@+_.-]{1,128}", p) or p.startswith("-") for p in parts[:2]):
+                raise ValueError("Invalid keg selection")
+            formula, version = parts[:2]
+            key = (formula, version)
+            if key not in self.cache:
+                # --installed selects ALL formulae even with a name argument.
+                # Query one formula, then require its exact installed keg below.
+                result = command([self.tool, "info", "--json=v2", "--formula", formula], env=self.env)
+                if result["state"] != "ok" or result.get("truncated"):
+                    raise ValueError("Formula query incomplete")
+                document = json.loads(result["output"])
+                formulae = document.get("formulae") if isinstance(document, dict) else None
+                if not isinstance(formulae, list) or len(formulae) != 1:
+                    raise ValueError("Ambiguous formula metadata")
+                metadata = formulae[0]
+                if not isinstance(metadata, dict) or metadata.get("name") != formula or not isinstance(metadata.get("installed"), list):
+                    raise ValueError("Wrong formula")
+                installed = [v for v in metadata["installed"] if isinstance(v, dict) and v.get("version") == version]
+                if len(installed) != 1:
+                    raise ValueError("Exact installed version unavailable")
+                license_value = metadata.get("license")
+                if license_value is not None and (not isinstance(license_value, str) or len(license_value) > 4096):
+                    raise ValueError("Invalid license declaration")
+                self.cache[key] = {"state": "recorded", "manager": "homebrew", "packages": [{
+                    "name": formula, "version": version,
+                    "currentFormulaLicense": {"state": "declared" if license_value else "unknown", "expression": license_value,
+                        "scope": "Current formula declaration, which may differ from the installed version"},
+                    "installedSBOM": homebrew_sbom(self.cellar / formula / version, installed[0].get("sbom"), formula)}],
+                    "scope": "Exact installed Cellar version from Homebrew metadata; not proof of unmodified package bytes or license approval"}
+            return self.cache[key]
+        except (OSError, RuntimeError, ValueError, RecursionError):
+            return {"state": "unavailable", "reason": "Homebrew package attribution could not be verified"}
+
+
+class NativePackages:
+    def __init__(self):
+        self.debian, self.homebrew = DebianPackages(), HomebrewPackages()
+
+    def lookup(self, path):
+        result = self.debian.lookup(path)
+        if result["state"] in ("unsupported", "unowned"):
+            brew = self.homebrew.lookup(path)
+            if brew["state"] not in ("unsupported", "unowned"):
+                return brew
+        return result
+
+
 def observe_guacd(pid, packages, proc_root=Path("/proc")):
     proc = proc_root / str(pid)
     before = process_identity(proc)
@@ -230,7 +350,7 @@ def main():
         if not separator or name not in TOOLS or not path or name in overrides:
             parser.error("--tool requires one NAME=PATH per known tool")
         overrides[name] = path
-    packages = DebianPackages()
+    packages = NativePackages()
     result = {"schema": 1, "observedUTC": datetime.now(timezone.utc).isoformat(), "system": platform.system(),
               "architecture": platform.machine(), "tools": {}, "guacdProcess": {"state": "not_observed"},
               "scope": "Local native inventory only; not a vulnerability verdict, license approval or complete deployment SBOM. Does not change services or install tools."}

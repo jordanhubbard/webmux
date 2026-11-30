@@ -1,0 +1,37 @@
+{
+  "schema": "webmux.native-components.homebrew-qualification.v1",
+  "source_files": {
+    "scripts/native-components.py": "82098cd674cc5469fe91a478765e32be5d95b9cd0be093429d80b706f8a8bcfc",
+    "scripts/test_native_components.py": "ce493d2f4b5e0dfabd7ed9874362806000dd666dfd55cc5f3222ad1b7c59be1b"
+  },
+  "native_tests": [
+    {
+      "system": "Darwin",
+      "architecture": "arm64",
+      "passes": 16,
+      "skips": 0
+    },
+    {
+      "system": "Linux",
+      "architecture": "aarch64",
+      "passes": 16,
+      "skips": 0
+    }
+  ],
+  "private_receipt_sha256": {
+    "91-homebrew-puck-inventory.json": "fd9e1796cbd5d74dfa81b78f804ba84fca29492ff344d4ecee3d55f67c26deb0",
+    "91-homebrew-puck-declared-audit.json": "011ddd0dfc2be937033967e3c4198667a97cd7308521832835d47de28e14039e",
+    "91-homebrew-puck-corrected-audit.json": "86a54979f3f70d659a5ab47f163209f69c89deae852479927e5027ee4cb6f067",
+    "91-homebrew-natasha-inventory.json": "3b529ddc26d0a7c3e5696282786800c3d59572b9908776e0036c9b65b5948aa6"
+  },
+  "qualification": {
+    "Darwin": "Explicit Homebrew tmux3.8 and PATH-selected Mosh1.4.0_43: exact installed version and distinct source/bottle SBOM declarations recorded. System SSH and other non-Cellar tools have no inferred Homebrew ownership.",
+    "Linux": "PATH-selected Mosh client/server1.4.0_43: Homebrew version and source/bottle SBOM declarations recorded. SSH/tmux retain Debian attribution. Initial Mosh wrapper metadata query remains unavailable; no cause or retry-as-repair claimed."
+  },
+  "limits": [
+    "Distributor declarations only, not license approval or vulnerability assessment",
+    "No byte-to-package attestation, linked-library completeness or full deployment SBOM",
+    "No installed software, service, profile, credential, network policy or user session changed",
+    "Issue91 remains open for complete deployment/security/license and WiX eligibility requirements"
+  ]
+}
