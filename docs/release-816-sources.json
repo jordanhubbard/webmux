@@ -1842,6 +1842,74 @@
       ],
       "remaining": "Candidate33e14398inPR868 revalidates coherent/versioned host/key selections and fences pending/denied first launches from restoration. Four grant-only changed/ABA failures and two unchanged-Broker restart/checkpoint failures are retained; final1709case server race/vet/binary builds pass. Current-source native CI/review and all original grant/owner/TLS/no-replay acceptance remain required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 877,
+      "url": "https://github.com/jordanhubbard/webmux/issues/877",
+      "title": "Attribute native TUI statusline experimental-feature save timeout",
+      "body_sha256": "02a7af4de893e58c717c507b58529bc2137397016947b678e94771933971c572",
+      "scope": "Native TUI startup-statusline experimental-feature save timeout",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/experimental_features.rs (native fork)",
+        "codex-rs/tui/src/app/experimental_features_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Preserve startup-only statusline flag and selected provider across save and new-thread transitions; attribute the original five-second discovery timeout with causal controls, repair it without changing original assertions/deadlines/shards/threads/retries, and complete original native qualification.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 878,
+      "url": "https://github.com/jordanhubbard/webmux/issues/878",
+      "title": "Attribute native TUI selected-profile experimental-feature discovery timeout",
+      "body_sha256": "2a90a5c2a05c7a9955c864a80f7487dbf404c8fc8a18572614581cf980862fd3",
+      "scope": "Native TUI selected-profile experimental-feature discovery timeout",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/experimental_features.rs (native fork)",
+        "codex-rs/tui/src/app/experimental_features_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Preserve selected server profile, managed override, catalog/save, task settings and unselected configuration; attribute the original discovery timeout with causal controls, repair it without changing original assertions/deadlines/shards/threads/retries, and complete original native qualification.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 880,
+      "url": "https://github.com/jordanhubbard/webmux/issues/880",
+      "title": "Diagnose native Windows terminal revocation close-frame failure",
+      "body_sha256": "1b87919fc5e9d460fa341377322a79e4aadbcee6a61a0af4ea6248e29b9bd0c8",
+      "scope": "Native Windows terminal revocation policy-close delivery",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/httpapi/websocket.go",
+        "webmux/server/internal/httpapi/session_access_test.go"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute the original Windows TCP reset after grant/role revocation; retain close1008, forbidden-input refusal, unchanged-grant streaming, generation/role/grant controls, original three-second deadline and complete original Windows/native target. A Linux or predecessor pass is not causal repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 881,
+      "url": "https://github.com/jordanhubbard/webmux/issues/881",
+      "title": "Attribute native Core web-search deprecation-notice timeout",
+      "body_sha256": "db3f9a5f0307e0ae8536f1a4fa2fe55539ae2104b0729ad99cd63f099ebc5125",
+      "scope": "Native Core web-search deprecation-notice shard timeout",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/core/tests/suite/deprecation_notice.rs (native fork)",
+        "codex-rs/core (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute the original Core shard16 first-attempt timeout while the web-search deprecation-notice case remains pending. Preserve original feature values, configuration/provider inputs, notice/event assertions, original deadlines and full Core/native targets; inherited retry success is not repair.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
