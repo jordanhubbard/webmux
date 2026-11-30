@@ -258,6 +258,19 @@ func foreignFixtureRoot() (code int) {
 
 func init() {
 	codexForeignFixtureHook = func() int {
+
+		// Hosted administrative runners may inherit enabled debug privilege.
+		// Remove it from this test process before starting fixture/observer
+		// children so the DACL boundary models an ordinary process scan.
+		if os.Getenv("WEBMUX_TEST_FOREIGN_USERNAME") != "" {
+			if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
+				return 2
+			}
+			if err := removeFixtureDebugPrivilege(); err != nil {
+				fmt.Fprintln(os.Stderr, "fixture debug boundary:", err)
+				return 2
+			}
+		}
 		if len(os.Args) == 3 && os.Args[1] == "--codex-file-tree-foreign" {
 			return foreignFixtureRoot()
 		}
@@ -365,4 +378,42 @@ func readForeignPhase(t *testing.T, path string) []byte {
 		t.Fatal("invalid worker phase")
 	}
 	return data
+}
+
+// This changes only the tagged test process token. It never enables a privilege
+// or modifies the runner service, account policy, or production observer.
+func removeFixtureDebugPrivilege() error {
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &token); err != nil {
+		return err
+	}
+	defer token.Close()
+	name, _ := windows.UTF16PtrFromString("SeDebugPrivilege")
+	var luid windows.LUID
+	if err := windows.LookupPrivilegeValue(nil, name, &luid); err != nil {
+		return err
+	}
+	privileges := windows.Tokenprivileges{PrivilegeCount: 1, Privileges: [1]windows.LUIDAndAttributes{{Luid: luid, Attributes: windows.SE_PRIVILEGE_REMOVED}}}
+	if err := windows.AdjustTokenPrivileges(token, false, &privileges, 0, nil, nil); err != nil && !errors.Is(err, windows.ERROR_NOT_ALL_ASSIGNED) {
+		return err
+	}
+	data := make([]byte, 4096)
+	var size uint32
+	if err := windows.GetTokenInformation(token, windows.TokenPrivileges, &data[0], uint32(len(data)), &size); err != nil {
+		return err
+	}
+	offset := uint32(unsafe.Offsetof(windows.Tokenprivileges{}.Privileges))
+	if size < offset || size > uint32(len(data)) {
+		return errors.New("invalid fixture privilege inventory")
+	}
+	actual := (*windows.Tokenprivileges)(unsafe.Pointer(&data[0]))
+	if actual.PrivilegeCount > (size-offset)/uint32(unsafe.Sizeof(windows.LUIDAndAttributes{})) {
+		return errors.New("invalid fixture privilege count")
+	}
+	for _, value := range actual.AllPrivileges() {
+		if value.Luid == luid {
+			return errors.New("fixture retained debug privilege")
+		}
+	}
+	return nil
 }

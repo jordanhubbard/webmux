@@ -86,3 +86,11 @@ Local Linux full unit/lint and both Windows tagged cross-compilations pass.
 Native counterexample/candidate execution is pending. This candidate demonstrates
 a specific path to test; it does not yet attribute the historical intermittent
 refusal or complete #837, #848 or release acceptance.
+
+The first permission workflow at `790701f1` refused fixture setup on both native
+architectures: duplication was still allowed despite the test ACL. No negative
+control or candidate pass is claimed from that run. The tagged harness now
+removes `SeDebugPrivilege` from its own process token and verifies its absence
+before starting fixture/observer children. This isolates the ordinary DACL
+boundary even on administrative hosted runners; it changes no production code,
+runner account policy or service token. The kernel permission assertions remain.
