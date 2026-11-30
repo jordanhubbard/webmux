@@ -812,3 +812,133 @@ new combined head. PR868 remains draft; #844 remains independently open.
 
 Both failures add to the complete release scope. Every original acceptance criterion remains required, and all 16 ordered
 gates remain open.
+
+
+## Task-aware recovery added to this release (#895)
+
+The owner's [#895](https://github.com/jordanhubbard/webmux/issues/895) adds
+startup continuation of unfinished tasks after crash, host reboot, update and
+deliberate service restart. Completed tasks with no later authoritative task
+activity must stay idle; existing manual UI recovery remains available. This
+extends retained #318 recovery acceptance, rather than replacing any existing
+criterion. The source index now contains 108 issue entries: all 107 previous entries
+are unchanged and the original #895 body is captured by its SHA256.
+
+| Acceptance clause | Required final evidence |
+| --- | --- |
+| Ordered task/checkpoint state | Durable structured provider task-start/activity/completion/checkpoint evidence with stable native/session identity and continuation context; later task evidence supersedes completion. Tool output, heartbeats, repaint and recovery bookkeeping cannot revive completed work. Preserve privacy, pause policy and explicit unsupported/unknown outcomes. |
+| Automatic continuation | Real persisted native tasks continue from their latest supported checkpoint on every specified restart path without a browser visit. Preserve committed work, intent deduplication, stale-revision refusal and uncertain external outcomes; opening an idle CLI prompt does not pass. |
+| Completed sessions remain idle | A last valid completion with no later task evidence spawns no native CLI/provider. CLI process liveness and clean/unclean server markers cannot substitute for task state. Preserve manual restore and other lifecycle owners' exclusions. |
+| Crash durability and bounded state | Exercise hard process death between checkpoint/log writes, partial trailing records, corrupt/missing state, repeated/concurrent recovery and surviving providers. Explain recovery/skipped/unknown decisions and ordering without secrets, with bounded retention and no unnecessary transcript duplication. |
+| Complete acceptance | Persisted restart cases cover unfinished, complete, completion-then-new-task, planned restart, crash-after-completion, duplicate intent, surviving provider, newer logs, partial/corrupt and unsupported evidence. Require supported-OS/native integration, full repository gates, pushed reviewed PR, exact-main CI, release and managed fleet verification. |
+
+Implementation starts at `recovery_control.go`, `recovery.go` and `lifetime.go`
+under `webmux/server/internal/session`; these are inspection pointers, not a
+claim that the task-aware behavior is implemented. All 16 ordered gates stay open.
+No native session, provider, credential, task owner or live service is changed by
+this inventory update.
+
+
+## Cluster continuity and authority availability added to this release (#898)
+
+The owner's [#898](https://github.com/jordanhubbard/webmux/issues/898) adds
+fenced cross-host task continuation and return reconciliation, including its
+explicit amendment requiring survival of **any one enrolled host's loss**, even
+the active authority or checkpoint-storage host. All original #895 and release
+criteria remain required. The source index now has 109 entries; all 108 preceding
+entries, including #895, and all non-issue metadata are preserved exactly.
+
+Implementation order is explicit: #895 durable task-aware recovery first; then
+MAC authority, checkpoint and transfer support in its owning repository; then
+WebMux production adapters, background reconciliation, native providers, UI and
+agent controls. Preserve the existing #673–#678 authority prerequisites and owner
+holds. This inventory is not dispatch or permission to bypass those boundaries.
+
+| Required boundary | Final evidence still required |
+| --- | --- |
+| Shared identity and backlog | Stable node/account/session/provider/repository/project/issue/PR/task/attempt/lease joins. Human and agent views agree on authoritative ownership, freshness, recovery and reservations. GitHub remains the public source backlog/publication surface through idempotent mappings. |
+| Canonical authority and execution fencing | MAC remains the one logical authority for connected projects; standalone reports unavailable cluster authority truthfully. Heartbeat suspicion differs from lease expiry. Atomically fence the old attempt before admitting one compatible reserved replacement; partitions, authority outage and concurrent contenders cannot produce two owners or unfenced mutations/publication. Unsupported provider fencing stays explicitly unresolved. |
+| Portable continuation and idle policy | Reuse #895 ordered task/checkpoint evidence. Verify durable continuation bundles off the source host, including source/branch/worktree and retained uncommitted/untracked task files, original provider conversation or qualified context, task/log order, integrity and old/new attempts. Authenticate/encrypt project/account access, exclude credentials/unrelated data, reconcile pushed commits/open PRs, and continue actual unfinished work. Complete idle work stays idle/manual-only. |
+| Return and negotiated hand-back | Reconcile returning boot/incarnation, checkpoints and current attempt before work. Preserve divergent WIP; refuse obsolete resume, overwrites and duplicate PRs. Keep the admitted recovered owner until a checkpointed transfer is authorized; reattach surviving providers safely and support hand-back without aborting successful recovery. |
+| Production integration | Fixed authenticated APIs, startup/background callers, provider adapters, UI/agent context and controls use existing grants, approvals, secret stores, managed services and intent deduplication. Bound retention and explain waiting/refusal/unknown decisions. Structs, simulation and unused libraries do not pass. |
+| Any-one-host authority and storage availability | Implement authenticated replicated/quorum membership and leader discovery with durable term/epoch/fence, preserving PostgreSQL durability/migration/backup contracts. A healthy majority must continue safe takeover with the old authority down. A minority cannot admit or publish; an obsolete leader cannot replay. Checkpoints survive any enrolled single host loss. A single hub/database/checkpoint host or authority-unavailable waiting does not satisfy this clause. |
+| Native multi-host acceptance | Three real enrolled hosts continue actual coding-agent tasks with original issue/PR/WIP through hard worker/authority/storage-host death, planned update, idle/new-task transitions, old-worker partition, authority outage, competing contenders, resource-owner loss, old-owner return, negotiated hand-back, duplicate/uncertain writes, corrupt/missing/stale checkpoints, foreign project/account, unsupported provider, unhealthy/full source, leader transition, quorum loss/recovery and stale leader. Verify actual mutation/publication fencing. Deterministic controls supplement this evidence. |
+| Review, delivery and fleet verification | Pass repository gates, independent review, pushed branches/PRs and exact-main CI. Deploy supported managed services only after green, preserving host configuration, identity, memory, unrelated sessions and holds. Verify loaded revision/health and actual failover/return across every enrolled release-fleet host. Missing topology/membership/replicas must be implemented and deployed before acceptance. |
+
+No implementation or acceptance is inferred from adding this source. All 16
+ordered gates and every retained original requirement remain open and required.
+
+
+## Source reconciliation and USB shutdown finding (#895, #900)
+
+The current index contains 110 issue sources. Every original requirement remains
+required and all 16 ordered gates remain open. Relative to the preceding
+109-entry checkpoint, 108 rows and all non-issue metadata are byte-for-byte
+unchanged. The #895 row now captures its amended body hash and retains its
+original body hash in `previous_body_sha256`: the original five acceptance
+clauses are a verbatim prefix of the current source, which appends the #898
+cluster-continuity cross-link. This reconciles the detected source drift without
+removing the original local recovery prerequisites or the full cluster scope.
+
+[#900](https://github.com/jordanhubbard/webmux/issues/900) adds an original
+native Linux ARM64 server race failure: `TestDuplexHalfCloseAndRelease` finishes
+both relay calls, then its unchanged 100ms probe connects to the released address.
+The existing cancellation closer was not joined. Candidate
+[PR #901](https://github.com/jordanhubbard/webmux/pull/901) joins it before return.
+A controlled real owned socket remains reachable while its first Close is held;
+the original implementation returns too early and fails the ordering assertion.
+The repair waits for that Close to complete. The old native log lacks socket
+identity, so its exact historical schedule and a port-reuse alternative remain
+unproven rather than silently attributed.
+
+All 398 original server test files are unchanged. The main-based candidate passes
+all 37 relay race tests and 1306 complete server race cases, with 29 existing
+server skips; vet and both Windows cross-compiles pass. Original binary duplex,
+half-close, stream isolation/limits, expiry, protocol/truncation errors and
+three-second cancellation waits remain required. The current-source original
+native targets, review, canonical integration and full release acceptance are
+still pending; the larger #803 feature tree has separate qualification. The
+failed native log and failing-before control remain retained. This source row
+adds the defect to #816 and does not check off a release or native-platform gate.
+
+
+## Exact receiving-window presentation added to this release (#902)
+
+The owner's [#902](https://github.com/jordanhubbard/webmux/issues/902) adds
+authorized remote requests to open an additional visible session tab. This
+checkpoint contains 111 issue sources; all 110 preceding rows and all non-issue
+metadata are unchanged. Original #895/#898 recovery, any-one-host quorum and
+common-session requirements remain required. This inventory does not establish
+implementation, deployment, runtime admission or native-phone acceptance.
+
+| Required boundary | Final evidence still required |
+| --- | --- |
+| Exact presentation target and intent | Bind the observed existing owner/runtime/session to an exact receiving browser/native surface and window incarnation, with explicit new-tab intent. Retrying an original receipt cannot create extra tabs or silently choose another tab/window. |
+| Separate effect and authority | Presentation cannot inherit observation, input, message or connection authority, create a Codex/SSH session, restart a provider or inject terminal input. Saved-connection presentation composes separately authorized/reviewed connection opening with presentation of that exact result. Preserve all grants, freshness, revocation, both-hop owner/target checks and phone/native review; agents cannot approve their own proposals. |
+| Explicit automation prerequisite | Design and review a new owner-configured presentation-only grant, disabled by default, bound to owner/account, runtime/session or saved-resource allowlist, receiving surface/window, expiration/revocation and effect/rate limits. Existing phone-required voice requests remain phone reviewed. No unattended bypass or automatic migration of existing grants; capability naming is still proposed. |
+| Durable identity, deduplication and visibility | Bind the exact payload/request, target/window incarnation and reviewed authority. Reuse original-operation journals, uncertain receipts and recipient deduplication. Distinguish admission, delivery and actual visible render acknowledgment. Closed, disconnected, stale or foreign windows cannot trigger fallback or visible-success claims. Resolve lost/uncertain outcomes through the original receipt without blind replay. |
+| Production integration | Wire authenticated browser/native lifecycle, the MAC common adapter where needed, and Omni agent/native review. Preserve active sessions and review policy; expose no arbitrary command, URL, RPC or general terminal-control mechanism. Source candidates named in the original issue are observations, not deployment evidence. |
+| Complete acceptance | Exercise the correct real receiving window and separate real native-phone path; denied, wrong and revoked grants; foreign owner/runtime/window; changed incarnation; conflicting and concurrent duplicates; lost admission/render receipt; disconnected UI; exact saved-connection result; no unintended terminal input or Codex/SSH/provider creation; default-denied automation and explicit allowlist. Require repository gates, independent review, pushed PRs, exact-source CI and actual implementation/deployment evidence. |
+| Owning-repository admission | Use correctly registered repository/runtime contracts and isolated owning-repository worktrees. Missing admission never permits shared-root edits, unrelated executors or gate bypass. |
+
+All 16 ordered #816 gates remain open. Inspection pointers in the source index
+are not a new editable task authority or permission to duplicate an active owner.
+
+
+## Node24 source-build compatibility prerequisite (#905)
+
+[#905](https://github.com/jordanhubbard/webmux/issues/905) retains the build
+compatibility prerequisite for the jsdom31 dependency update in #894. The source
+index now contains 112 entries; all 111 prior rows and all non-issue metadata are
+unchanged. This adds to all original #91/#816 acceptance.
+
+| Required boundary | Final evidence still required |
+| --- | --- |
+| Honest build contract | Node24.x >=24.15.0 across source package/lock, bootstrap, npm/Windows entry checks and active documentation, preserving the existing qualified major and checksum-pinned24.22.3 bootstrap. Installed Go-only runtimes acquire no Node dependency. |
+| Safe tool selection | An older default Node selects the existing private pinned toolchain. Explicit incompatible overrides fail without substitution or host PATH mutation; preserve original atomic/checksum/lock and Go-toolchain controls. |
+| Boundary and source integration | Retain original24.0 and below-floor24.14 negative controls,24.15/pinned24.22 positives, newer-major refusal and explicit override behavior. Distinguish simulated version checks from actual runtime/native results. Reconcile894/current main without dropping dependency, lockfile, workflow, source or acceptance work. |
+| Complete validation | Run applicable bootstrap/build-entry, strict types and full frontend/helper/server/browser gates, independent review, pushed PR and final-head native/CI/packaging. Original release and native-provenance acceptance remains open. |
+
+All 16 ordered release gates remain open. The installed worktree-location CLI
+now returns an enforced canonical `.worktrees` root; that specific prerequisite
+is observed working, without claiming complete branch/fleet custody or admission.

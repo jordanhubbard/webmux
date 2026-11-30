@@ -1910,6 +1910,109 @@
       ],
       "remaining": "Attribute the original Core shard16 first-attempt timeout while the web-search deprecation-notice case remains pending. Preserve original feature values, configuration/provider inputs, notice/event assertions, original deadlines and full Core/native targets; inherited retry success is not repair.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 895,
+      "url": "https://github.com/jordanhubbard/webmux/issues/895",
+      "title": "Recover unfinished tasks automatically after host restarts while leaving completed sessions idle",
+      "body_sha256": "e34c8e0a8a508fffbb3a2fc9657f9ab92fe893da0490921e4b24efb54b3916ea",
+      "scope": "Task-aware automatic continuation after crash, reboot, update and deliberate restart",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/session/recovery_control.go",
+        "webmux/server/internal/session/recovery.go",
+        "webmux/server/internal/session/lifetime.go"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Persist authoritative ordered task/checkpoint evidence and continuation context; automatically continue unfinished tasks after every supported restart path while complete idle sessions never spawn. Preserve manual restore, privacy, pause/lifecycle ownership, idempotency and uncertain outcomes. Prove durable crash/partial/corrupt/concurrent/surviving-provider handling, real native persisted restart continuation, original full gates, reviewed integration, exact-main release and managed fleet verification. CLI liveness or opening an idle resume prompt is not task continuation.",
+      "full_original_acceptance_required": true,
+      "previous_body_sha256": [
+        "9b5e55111207d6ff95d33033402c126be8af70bbcc429d3e60ee74e598e3113f"
+      ]
+    },
+    {
+      "number": 898,
+      "url": "https://github.com/jordanhubbard/webmux/issues/898",
+      "title": "Clustered session continuity: fenced cross-host takeover and return reconciliation integrated with #895",
+      "body_sha256": "a763f0a59bbc36913089db6d70d2cbfc9473ca4b0314612952da462a247db2cb",
+      "scope": "Fenced cross-host task continuity, return reconciliation and any-one-host authority/checkpoint availability",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/session/recovery_control.go",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/maccoord",
+        "MAC authority and durable checkpoint transfer (owning repository)"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md",
+        "docs/mac-project-coordination.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "First complete #895 durable task recovery, then canonical MAC ownership/checkpoint/transfer authority, then production WebMux/native/UI integration. Require stable project/issue/PR/task/attempt identity, atomic fenced takeover with partitioned old workers, portable encrypted account-scoped WIP/checkpoints, preserved idle/manual and lifecycle boundaries, safe returning-owner reconciliation and negotiated hand-back. Implement one logical replicated/quorum authority and checkpoint availability surviving ANY enrolled single worker/authority/storage-host loss, preserving PostgreSQL durability/migration/backup contracts; minority and stale leaders cannot admit or publish. Real three-host native continuation/fencing/quorum/return and all original negative controls, repository gates, independent review, pushed PRs, exact-main CI, supported managed deployment and verified fleet revisions/health/failover remain required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 900,
+      "url": "https://github.com/jordanhubbard/webmux/issues/900",
+      "title": "Join the USB relay cancellation closer before reporting listener release",
+      "body_sha256": "2a645bd9476f1e27d6b30d84cf6cdb112ac0c8f91f6b49986c47d138701b4adc",
+      "scope": "USB relay cancellation listener/closer completion before shutdown returns",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/usbforward/relay.go",
+        "webmux/server/internal/usbforward/relay_test.go",
+        "webmux/server/internal/usbforward/relay_close_order_test.go"
+      ],
+      "evidence_start": [
+        "docs/investigations/usb-relay-release-900.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Native Linux ARM64 first failure reports a listener surviving cancellation. Candidate PR901 joins the existing cancellation closer; a real owned socket control fails before and passes after, with all398original server test files/deadlines unchanged. Full37relay and1306server race cases pass locally, with29existing server skips; vet and Windows cross-compiles pass. Preserve original half-close/binary/stream/expiry/protocol/error controls, actual native targets, reviewed current-source integration and complete release acceptance. Historical exact socket/schedule identity remains unobserved; do not equate a later unexplained pass with repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 902,
+      "url": "https://github.com/jordanhubbard/webmux/issues/902",
+      "title": "Authorize exact-target remote requests to open a visible session tab",
+      "body_sha256": "26fb2f11295b81c6718231548f8923f06a4a305b4aa84840385a1ed57e1aa93b",
+      "scope": "Exact owner/window/session visible presentation with separately authorized default-denied automation",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/frontend/src/components/Workspace.tsx",
+        "webmux/server/internal/httpapi",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/native-bridge-integration.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Implement exact observed owner/runtime/session and receiving surface/window incarnation with explicit new-tab intent, durable request/payload/authority binding, original uncertain-operation receipts, recipient dedup and actual visible render acknowledgment. Presentation authority is separate from creation, connection opening, terminal input and observation; saved-connection presentation composes separately authorized connection.open with its exact result. Preserve grants, both-hop checks, freshness/revocation and native phone-reviewed voice flow; presentation-only automation requires new explicit owner configuration, disabled by default, account/resource/window allowlists, expiry/revocation and effect/rate limits with no automatic scope migration. Missing/disconnected/stale/foreign windows never fall back or claim visible success. Wire authenticated production browser/native lifecycle, MAC adapter and Omni review without arbitrary command/URL/RPC. Require all original success/denial/duplicate/conflict/lost-receipt/disconnect/incarnation/creation-isolation/automation controls, real correct-window and separate native-phone evidence, repository gates/review/pushed PR/exact-source CI and actual deployment evidence. Use registered repository/runtime contracts and isolated owning-repository worktrees; missing admission cannot authorize shared-root or unrelated-executor work. Preserve all #895/#898 and common-session acceptance.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 905,
+      "url": "https://github.com/jordanhubbard/webmux/issues/905",
+      "title": "Align the Node24 build floor with jsdom31 before dependency admission",
+      "body_sha256": "811522ba1cc62a1e2d8017efd59fd09b58c7877fe44e6bc9055b987420e6fdfb",
+      "scope": "Node24 source-build floor alignment for jsdom31 dependency admission",
+      "state": "Unverified",
+      "implementation_start": [
+        "scripts/bootstrap-toolchain.sh",
+        "scripts/node-build-runtime.mts",
+        "scripts/package-windows.ps1",
+        "scripts/packaging-checks.mts",
+        "webmux/package.json",
+        "webmux/package-lock.json"
+      ],
+      "evidence_start": [
+        "docs/investigations/node-build-floor-905.md",
+        "docs/packaging.md"
+      ],
+      "remaining": "Align source-build metadata, lock, bootstrap, npm/Windows entry checks and active documentation to Node24.x >=24.15.0, preserving qualified major24, checksum-pinned24.22.3, atomic acquisition and Go-only installed runtime independence. Older default runtimes select the private toolchain; incompatible explicit overrides refuse without substitution or host PATH mutation. Preserve all existing source/dependency/workflow/acceptance work when integrating894. Retain negative24.0/24.14 and positive24.15/pinned24.22 boundaries, newer-major refusal, explicit overrides and unchanged original controls; distinguish simulated version-admission checks from actual runtime/native execution. Require appropriate full build/type/frontend/helper/server/browser gates, independent review, pushed PR and final-head native/CI/packaging, with original91/816 acceptance still required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
