@@ -81,3 +81,16 @@ selectors and catalog reads in the Node/Python/Swift consumers remains work.
 General connection.open admission/receipts and actual three-host credential use
 also remain required for the broader integration goal. No secret-export or
 control permission was added by this read-only increment.
+
+
+## Node consumer interoperability
+
+A subsequent opt-in owned Node/Go contract fixture exercises the actual bridge
+client, foreground portal and voice broker through a WebMux controller, two
+isolated receiving peer handlers and a generic HTTP connection provider. The
+complete Go race run including that fixture passes 1,647 tests with zero failures
+and 32 gated skips. Metadata reads preserve distinct native hosts for identical
+resource names, exact connection/credential selections and safe projection;
+only GET requests occur and no terminal is created. The matching bridge scope
+passes 658 focused tests. This is isolated source interoperability, not native
+MAC connection support, live fleet/phone acceptance or SSH authentication.
