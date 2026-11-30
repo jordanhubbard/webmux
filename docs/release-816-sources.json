@@ -1929,6 +1929,27 @@
       ],
       "remaining": "Persist authoritative ordered task/checkpoint evidence and continuation context; automatically continue unfinished tasks after every supported restart path while complete idle sessions never spawn. Preserve manual restore, privacy, pause/lifecycle ownership, idempotency and uncertain outcomes. Prove durable crash/partial/corrupt/concurrent/surviving-provider handling, real native persisted restart continuation, original full gates, reviewed integration, exact-main release and managed fleet verification. CLI liveness or opening an idle resume prompt is not task continuation.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 898,
+      "url": "https://github.com/jordanhubbard/webmux/issues/898",
+      "title": "Clustered session continuity: fenced cross-host takeover and return reconciliation integrated with #895",
+      "body_sha256": "a763f0a59bbc36913089db6d70d2cbfc9473ca4b0314612952da462a247db2cb",
+      "scope": "Fenced cross-host task continuity, return reconciliation and any-one-host authority/checkpoint availability",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/session/recovery_control.go",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/maccoord",
+        "MAC authority and durable checkpoint transfer (owning repository)"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md",
+        "docs/mac-project-coordination.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "First complete #895 durable task recovery, then canonical MAC ownership/checkpoint/transfer authority, then production WebMux/native/UI integration. Require stable project/issue/PR/task/attempt identity, atomic fenced takeover with partitioned old workers, portable encrypted account-scoped WIP/checkpoints, preserved idle/manual and lifecycle boundaries, safe returning-owner reconciliation and negotiated hand-back. Implement one logical replicated/quorum authority and checkpoint availability surviving ANY enrolled single worker/authority/storage-host loss, preserving PostgreSQL durability/migration/backup contracts; minority and stale leaders cannot admit or publish. Real three-host native continuation/fencing/quorum/return and all original negative controls, repository gates, independent review, pushed PRs, exact-main CI, supported managed deployment and verified fleet revisions/health/failover remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

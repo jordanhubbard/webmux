@@ -837,3 +837,33 @@ under `webmux/server/internal/session`; these are inspection pointers, not a
 claim that the task-aware behavior is implemented. All 16 ordered gates stay open.
 No native session, provider, credential, task owner or live service is changed by
 this inventory update.
+
+
+## Cluster continuity and authority availability added to this release (#898)
+
+The owner's [#898](https://github.com/jordanhubbard/webmux/issues/898) adds
+fenced cross-host task continuation and return reconciliation, including its
+explicit amendment requiring survival of **any one enrolled host's loss**, even
+the active authority or checkpoint-storage host. All original #895 and release
+criteria remain required. The source index now has 109 entries; all 108 preceding
+entries, including #895, and all non-issue metadata are preserved exactly.
+
+Implementation order is explicit: #895 durable task-aware recovery first; then
+MAC authority, checkpoint and transfer support in its owning repository; then
+WebMux production adapters, background reconciliation, native providers, UI and
+agent controls. Preserve the existing #673–#678 authority prerequisites and owner
+holds. This inventory is not dispatch or permission to bypass those boundaries.
+
+| Required boundary | Final evidence still required |
+| --- | --- |
+| Shared identity and backlog | Stable node/account/session/provider/repository/project/issue/PR/task/attempt/lease joins. Human and agent views agree on authoritative ownership, freshness, recovery and reservations. GitHub remains the public source backlog/publication surface through idempotent mappings. |
+| Canonical authority and execution fencing | MAC remains the one logical authority for connected projects; standalone reports unavailable cluster authority truthfully. Heartbeat suspicion differs from lease expiry. Atomically fence the old attempt before admitting one compatible reserved replacement; partitions, authority outage and concurrent contenders cannot produce two owners or unfenced mutations/publication. Unsupported provider fencing stays explicitly unresolved. |
+| Portable continuation and idle policy | Reuse #895 ordered task/checkpoint evidence. Verify durable continuation bundles off the source host, including source/branch/worktree and retained uncommitted/untracked task files, original provider conversation or qualified context, task/log order, integrity and old/new attempts. Authenticate/encrypt project/account access, exclude credentials/unrelated data, reconcile pushed commits/open PRs, and continue actual unfinished work. Complete idle work stays idle/manual-only. |
+| Return and negotiated hand-back | Reconcile returning boot/incarnation, checkpoints and current attempt before work. Preserve divergent WIP; refuse obsolete resume, overwrites and duplicate PRs. Keep the admitted recovered owner until a checkpointed transfer is authorized; reattach surviving providers safely and support hand-back without aborting successful recovery. |
+| Production integration | Fixed authenticated APIs, startup/background callers, provider adapters, UI/agent context and controls use existing grants, approvals, secret stores, managed services and intent deduplication. Bound retention and explain waiting/refusal/unknown decisions. Structs, simulation and unused libraries do not pass. |
+| Any-one-host authority and storage availability | Implement authenticated replicated/quorum membership and leader discovery with durable term/epoch/fence, preserving PostgreSQL durability/migration/backup contracts. A healthy majority must continue safe takeover with the old authority down. A minority cannot admit or publish; an obsolete leader cannot replay. Checkpoints survive any enrolled single host loss. A single hub/database/checkpoint host or authority-unavailable waiting does not satisfy this clause. |
+| Native multi-host acceptance | Three real enrolled hosts continue actual coding-agent tasks with original issue/PR/WIP through hard worker/authority/storage-host death, planned update, idle/new-task transitions, old-worker partition, authority outage, competing contenders, resource-owner loss, old-owner return, negotiated hand-back, duplicate/uncertain writes, corrupt/missing/stale checkpoints, foreign project/account, unsupported provider, unhealthy/full source, leader transition, quorum loss/recovery and stale leader. Verify actual mutation/publication fencing. Deterministic controls supplement this evidence. |
+| Review, delivery and fleet verification | Pass repository gates, independent review, pushed branches/PRs and exact-main CI. Deploy supported managed services only after green, preserving host configuration, identity, memory, unrelated sessions and holds. Verify loaded revision/health and actual failover/return across every enrolled release-fleet host. Missing topology/membership/replicas must be implemented and deployed before acceptance. |
+
+No implementation or acceptance is inferred from adding this source. All 16
+ordered gates and every retained original requirement remain open and required.
