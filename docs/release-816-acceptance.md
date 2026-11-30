@@ -959,3 +959,16 @@ explicit missing/replaced/unknown disposition and legacy/intentional-upgrade
 semantics, real same-runtime continuation and completed-idle no-spawn controls,
 source checks/review/exact-main and complete platform/release/fleet acceptance.
 Do not use this entry to close shared-daemon706, model/catalog761 or owner-config787.
+
+
+## Hosted Windows CI runner loss (#908)
+
+[#908](https://github.com/jordanhubbard/webmux/issues/908) retains the first full
+Windows CI failure for868/00456: run46511416536/job142175429920 stopped reporting
+during Lint. The check annotation says the hosted runner lost communication; it
+does not establish a lint assertion failure or its cause. Preserve the complete
+available logs/artifacts, unavailable direct logs, original bounds and pending
+steps/cleanup. Attribute the cause and qualify justified diagnostics/repair on
+Windows before full current-head/exact-main/release acceptance. A later pass
+cannot relabel the original outcome. All113 prior source rows remain unchanged;
+the inventory now contains114 rows and all16 ordered gates remain open.

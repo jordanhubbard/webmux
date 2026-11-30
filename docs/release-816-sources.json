@@ -2032,6 +2032,22 @@
       ],
       "remaining": "Retain original authenticated 0.172.0-to-0.163.0 PATH drift evidence. Bind and recheck the actual original executable in new observations, qualify same-runtime continued work and completed idle through real restart, define missing/replaced and legacy/intentional-upgrade behavior without silent substitution, and retain full native/account/policy/daemon/platform/source/review/release/fleet acceptance under907/895/816. No original acceptance is waived.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 908,
+      "url": "https://github.com/jordanhubbard/webmux/issues/908",
+      "title": "Diagnose hosted Windows CI runner loss during lint",
+      "body_sha256": "0cbfdfa978b26b1eb5149d687dfde7efce8375a0b085ec99d2a5aef8927c6698",
+      "scope": "Hosted Windows CI runner communication loss",
+      "state": "Unverified",
+      "implementation_start": [
+        ".github/workflows/ci.yml"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Preserve868/00456 first full Windows CI failure46511416536/job142175429920, runner communication-loss annotation, Lint in-progress and unavailable/pending evidence; attribute the actual cause and qualify justified diagnostics or repair without unchanged green retries, deadline extensions or skipped gates. Complete original803/816 current-head, exact-main, platform/release/fleet acceptance.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

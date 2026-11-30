@@ -478,6 +478,9 @@ print('PHASE_TWO_DURABLE',flush=True)
             "Do not finish before phase-two-next.json exists and is valid."
         )
         tmux("send-keys", "-t", target, "-l", next_prompt)
+        # Let the native TUI finish its paste burst before submitting Enter.
+        # An immediate Enter can become a newline inside the unsent composer.
+        time.sleep(0.5)
         tmux("send-keys", "-t", target, "Enter")
         wait(
             lambda: (project / "phase-one-next.json").exists(),
