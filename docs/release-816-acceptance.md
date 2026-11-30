@@ -669,7 +669,7 @@ conditional skips), Go vet and server/client binary builds. Current-head native
 CI and review remain required. Real native/mobile, multi-server/SSH and original
 #803 acceptance remain open; no installed runtime or live conversation changed.
 
-The derived inventory now has 105 entries, preserving all 103 preceding entries and
+The derived inventory now has 107 entries, preserving all 103 preceding entries and
 all non-issue metadata unchanged. Every original acceptance criterion and all 16 ordered gates
 remain required. These source-bound GNU, Clippy, audit and component results do
 not qualify other native platforms, conditional hardware paths, physical inputs,
@@ -769,5 +769,46 @@ it changes no authorization, retry or original deadline and does not repair
 [#844](https://github.com/jordanhubbard/webmux/issues/844). Fresh combined
 five-target CI and native/mobile acceptance remain separate obligations.
 
-The two new source rows add to every prior criterion. No ordered #816 gate is
+The added source rows retain every prior criterion. No ordered #816 gate is
 completed, and no live runtime, profile, conversation or service is changed.
+
+
+## Current GNU retry and Windows policy-close findings
+
+The complete GNU command on native watch-repair source
+`a65eb5e4f79069ef8a9304c2d3d00aaf5e047a33` finished in 2112.293 seconds with
+387 passing targets, one inherited-retry target and 167 original Windows
+constraints. The first Core shard 16/16 attempt timed out while
+`suite::deprecation_notice::emits_deprecation_notice_for_web_search_feature_flag_values`
+remained pending. [#881](https://github.com/jordanhubbard/webmux/issues/881)
+retains that failure and every original feature/configuration/provider, notice,
+event and deadline requirement. The later passing retry and command exit zero
+do not establish a repair or clean GNU qualification.
+
+All eight TUI shards passed their first attempts in this guest cohort, with
+6400 passing aggregate statuses and four original ignores. The root-metadata
+final assertion witness is present with no root runtime skip. These results do
+not attribute the independently retained host TUI failures. The complete
+1621-file testlog, state and execution archive was independently verified on the
+host before any further guest build or source change, SHA256
+`c5f4488f5676cdc89d2a45e791c39825922ade3735f1ae8d1af792b5aa45788c`.
+The failed Core attempt has raw SHA256
+`ca7e3499520b9a90d78f93c41d0793cb887ced466da57831e04e5f695bec8521`.
+The original four-hour guest guard stopped the machine at 14:19:23 UTC without
+restart or extension, after the complete archive was verified at 14:16:25 UTC.
+The current-source 1179-target host Clippy result remains a separate component
+result; no additional guest Clippy run is claimed.
+
+[#880](https://github.com/jordanhubbard/webmux/issues/880) records a separate
+native Windows unit failure on bridge source
+`861fc4ac7be1b69f421fe025e01e444e65cf68b9`: the attached terminal's grant was
+revoked, and the original test expected policy-close 1008 under its unchanged
+three-second deadline but observed a TCP reset. That transport outcome alone
+does not identify the cause or prove whether forbidden input was dispatched.
+The original role/grant/generation, unchanged-stream and forbidden-input
+assertions remain required. The passing predecessor Windows server run on
+`8e95a9133080a584e711c55b8bc530146efd28d2` does not qualify this failure or the
+new combined head. PR868 remains draft; #844 remains independently open.
+
+Both failures add to the complete release scope. Every original acceptance criterion remains required, and all 16 ordered
+gates remain open.

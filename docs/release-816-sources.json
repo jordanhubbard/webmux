@@ -1876,6 +1876,40 @@
       ],
       "remaining": "Preserve selected server profile, managed override, catalog/save, task settings and unselected configuration; attribute the original discovery timeout with causal controls, repair it without changing original assertions/deadlines/shards/threads/retries, and complete original native qualification.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 880,
+      "url": "https://github.com/jordanhubbard/webmux/issues/880",
+      "title": "Diagnose native Windows terminal revocation close-frame failure",
+      "body_sha256": "1b87919fc5e9d460fa341377322a79e4aadbcee6a61a0af4ea6248e29b9bd0c8",
+      "scope": "Native Windows terminal revocation policy-close delivery",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/httpapi/websocket.go",
+        "webmux/server/internal/httpapi/session_access_test.go"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute the original Windows TCP reset after grant/role revocation; retain close1008, forbidden-input refusal, unchanged-grant streaming, generation/role/grant controls, original three-second deadline and complete original Windows/native target. A Linux or predecessor pass is not causal repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 881,
+      "url": "https://github.com/jordanhubbard/webmux/issues/881",
+      "title": "Attribute native Core web-search deprecation-notice timeout",
+      "body_sha256": "db3f9a5f0307e0ae8536f1a4fa2fe55539ae2104b0729ad99cd63f099ebc5125",
+      "scope": "Native Core web-search deprecation-notice shard timeout",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/core/tests/suite/deprecation_notice.rs (native fork)",
+        "codex-rs/core (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute the original Core shard16 first-attempt timeout while the web-search deprecation-notice case remains pending. Preserve original feature values, configuration/provider inputs, notice/event assertions, original deadlines and full Core/native targets; inherited retry success is not repair.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
