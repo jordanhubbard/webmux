@@ -391,9 +391,9 @@ restart/reboot/upgrade requirements remain in force.
 - #842: APT path refusal repair merged through #843 after applicable repair-source checks passed; final release qualification remains open.
 - #844: coordination timeout cause remains open; diagnostics and later passes do not attribute a repair.
 - #845: current native dependency audit fails its new advisory gate; compatible repair and full qualification remain required.
-- #846: complete cleanup, migration/privacy controls, native/browser validation and reviewed merge remain required.
+- #846: complete cleanup and migration/privacy controls merged through #849 after current-source admission. Retained native identity, recovery, authority and release criteria remain open.
 
-- #847: private coordination-client fixtures must select their own matching expected session; full local server race passes, and reviewed integration remains required. Production identity checks remain unchanged.
+- #847: matching private fixture session identities and independent foreign-session refusal controls merged through #849 after full server race and current-source checks. Production identity checks remain unchanged.
 
 
 ## Current-source Linux sandbox findings (#850, #851)
@@ -441,7 +441,79 @@ all original sandbox denial, assertion and deadline requirements remain in force
 
 ## Additional current native findings
 
-- [#855](https://github.com/jordanhubbard/webmux/issues/855) retains the original native Windows ARM64 verified-repository witness refusals and shared two-second budget. Diagnostic draft #856 does not establish causal repair; this remains distinct from #844.
-- [#857](https://github.com/jordanhubbard/webmux/issues/857) records the current parallel screen-replay setup race. Both workers copied native captures to one truncating output file. The unchanged fixture I/O fails under a forced competing-writer truncation; per-worker capture/log paths pass the same control. The original 1384-case native Windows ARM64 comparison, two fully parallel workers, assertions and budgets remain required. Current checks are pending.
+- [#855](https://github.com/jordanhubbard/webmux/issues/855) retains the original native Windows ARM64 verified-repository witness refusals and shared two-second budget. Diagnostic PR #856 is merged; its passing receipts do not establish causal repair; this remains distinct from #844.
+- [#857](https://github.com/jordanhubbard/webmux/issues/857) records the current parallel screen-replay setup race. Both workers copied native captures to one truncating output file. The unchanged fixture I/O fails under a forced competing-writer truncation; per-worker capture/log paths pass the same control. The original 1384-case native Windows ARM64 comparison, two fully parallel workers, assertions and budgets remain required. Current-source checks passed before #849 merged; broader release acceptance remains open.
 
-The original source inventory now contains 93 complete issue-body hashes. No broader native, authority, recovery or release criterion is accepted by these findings.
+The source inventory now contains 96 complete issue-body hashes, preserving all 93 previously published criterion hashes. No broader native, authority, recovery or release criterion is accepted by these findings.
+
+
+## Current integration and native qualification checkpoint (2026-11-30 UTC)
+
+PR #849 is merged at `9b00f667c0023f36ce799db61e1cbe5e3087e39c`.
+Its admitted source `4921d4bc4b57213ddc97e17546ef8d791cf0c04d` passed
+21 applicable checks, with only the release attachment job intentionally skipped.
+The current tree removes the retired external coordinator names. #846, #847 and
+#857 are closed; their retained native recovery and authority requirements remain
+in this inventory. #852 is closed without a GitHub merge record, while its
+original source is an ancestor of #849. #848 deployment/browser acceptance and
+#682 authority prerequisites remain open.
+
+The source-bound Windows ARM64 run
+[46368348592](https://github.com/jordanhubbard/webmux/actions/runs/46368348592)
+passed 28 native ConPTY producer controls and all 1384 browser cases using two
+fully parallel workers. The 1381 direct replay snapshots each passed all three
+phase comparisons with independent parser references. The application ran as
+SYSTEM in the hosted fixture. The browser executable was AMD64 on ARM64 Windows;
+this is not native ARM64 browser, physical interaction or authenticated user
+conversation/recovery acceptance. Official artifact ZIP digests and control
+contents were independently verified.
+
+PR #854 merged at `90c0f1c8f364c8ecddca4315ea5ce95151049ba2`, and
+PR #856 merged at `1437d1e4c47e8a1e2fcd1c25325f957c63f3af9a`, after
+current-source checks and independent artifact review. Their original source
+receipts remain bounded to their test conditions. #837 and #855 remain open.
+New [#863](https://github.com/jordanhubbard/webmux/issues/863) records that the
+Windows foreign-account harness globally reduced the original driver privilege.
+PR #862 isolates the change to selected child modes and adds a frozen old-harness
+counterexample. Its complete current checks and combined-source admission remain
+required. This defect prevents interpreting the earlier altered harness as
+unchanged original-driver conditions. A later passing run does not explain the
+historical inaccessible descendant or close #837.
+
+Native fork source `87d4267a4626a917ba62369dd077eb8e1e499b7e` completed the
+original exec-process inventory (62 passes, 12 explicit platform ignores), sandbox
+unit inventory (183 passes), and sandbox integration inventory (77 passing
+statuses, three explicit platform ignores) in a disposable Ubuntu 24/kernel 6.8
+guest. The final root-metadata completion witness proves that all original attack
+and denial assertions executed. Full original Clippy discovery retained all 216
+entries and passed. [#859](https://github.com/jordanhubbard/webmux/issues/859)
+remains open pending reviewed integration and remaining qualification. WSLg still
+returns at its runtime prerequisite. This does not qualify the operator host,
+hosted Azure image, other native platforms or authenticated recovery.
+
+The subsequent original complete Linux GNU job selected 555 labels and executed
+388 runnable targets: 385 passed, three failed, and 167 labels were excluded by
+existing Windows platform constraints. Those exclusions are not added skips or
+passes. The three failures were the migration unit inventory and native and
+Wine-exec AppServer CUR inventories covered by #748. A Core Wine-exec shard also
+failed its first inherited-policy attempt before passing a later attempt; new
+[#861](https://github.com/jordanhubbard/webmux/issues/861) retains that unexplained
+missing protected `.aws` binding. Do not omit that root, relax sandbox policy,
+serialize/retry tests or increase deadlines to manufacture acceptance. All 990
+original test-log files and their hashes are archived before changing source.
+
+The #748 test-fixture-only candidate
+`853439d152437bad6b8f2f7491b44e86ac50c37c` preserves the production parser and
+original assertions and deadlines. Its complete migration target passed all 171
+cases, including a new child-only punctuated-parent control. Both complete
+16-shard AppServer inventories passed 1827 cases with two existing explicit
+ignores each (1829 total). Diagnostic JSON embeds child libtest summaries; an
+initial private evidence parser therefore miscounted two shards. That failed
+audit remains preserved beside a separate corrected audit anchored to outer
+summary lines. No passed test was rerun to correct the evidence parser. Complete
+current Clippy, complete GNU replay and native macOS/Windows qualification remain
+required. #861 and the #845 advisory failure remain independently open.
+
+All original 16 ordered gates remain open. No deployment, native activation,
+operator security-policy change, signing, tag or release publication is admitted
+by this checkpoint.

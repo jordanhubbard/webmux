@@ -1548,7 +1548,7 @@
         "https://github.com/jordanhubbard/webmux/issues/846",
         "docs/validation/history-index.json"
       ],
-      "remaining": "Remove all retired integration references from current UI, documentation, build files and source. Preserve historical raw source/evidence in Git and retain native WebMux session, conversation, policy, identity, recovery, coordination, authority, platform and release requirements. Require current-source migration/native/browser/full quality gates and a reviewed merge. Retirement is not implementation of withdrawn features or acceptance of retained requirements.",
+      "remaining": "Cleanup merged through849 after current-source checks, migration/privacy controls and parallel native replay. Retired names are absent from the current tree; retained native/authority/recovery requirements and final combined-main acceptance remain open.",
       "full_original_acceptance_required": true
     },
     {
@@ -1564,7 +1564,7 @@
       "evidence_start": [
         "https://github.com/jordanhubbard/webmux/issues/847"
       ],
-      "remaining": "Retain matching private fixture subjects/expected sessions, foreign-session refusal, original assertions and the unchanged production identity guard. Require complete current-source server regression and reviewed merge. Preserve original inherited-environment failures without exposing or borrowing live credentials.",
+      "remaining": "Fixture identity isolation merged through849 after full server race checks and independent foreign-session refusal controls. Production identity guards unchanged; full release remains open.",
       "full_original_acceptance_required": true
     },
     {
@@ -1649,7 +1649,7 @@
       "evidence_start": [
         "docs/release-816-acceptance.md"
       ],
-      "remaining": "Native Windows ARM64 repository identity witness failures remain unattributed; diagnostics and later passing jobs do not establish repair.",
+      "remaining": "Diagnostics merged through856 after native ARM64 and AMD64/race receipts. Original repository refusal causation and unchanged two-second original acceptance remain open.",
       "full_original_acceptance_required": true
     },
     {
@@ -1667,7 +1667,56 @@
       "evidence_start": [
         "docs/release-816-acceptance.md"
       ],
-      "remaining": "Worker output isolation has a failing-before/passing-after race control. Complete current-source native Windows ARM64 qualification and all required checks remain pending.",
+      "remaining": "Per-worker output isolation merged through849. Exact4921 native Windows ARM64 producer/application passed with1384 browser cases on two workers;1381 replay snapshots each retain all three equalities. Browser image is AMD64 on ARM64 Windows; physical/native ARM64-browser and broader release acceptance remain separate.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 859,
+      "url": "https://github.com/jordanhubbard/webmux/issues/859",
+      "title": "Exercise native root-metadata sandbox test beyond UID-map refusal",
+      "body_sha256": "05e2b0c38a33b7bc355ee7b1ee0cced0e1e04fc5c4e450f581609e78d00b195f",
+      "scope": "Native root metadata fixture coverage",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/linux-sandbox/tests/suite/root_metadata_tests.rs (native fork PR24)"
+      ],
+      "evidence_start": [
+        ".build/816-native-linux-noble/root-metadata-diagnostic-results.json"
+      ],
+      "remaining": "Exact87d disposable Ubuntu24 guest completed original exec62pass12platformignores, sandboxunit183pass and sandboxintegration77pass3platformignores with final root assertion witness/no root early return. Original complete216-entry Clippy passed. WSLg runtime prerequisite, full GNU/native platform/release gates remain open.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 861,
+      "url": "https://github.com/jordanhubbard/webmux/issues/861",
+      "title": "Diagnose missing protected .aws root in Wine-exec permission initialization",
+      "body_sha256": "36d5f4329062f36a5448775899128b9b6cbd22851040e2173cf2759e5b750a42",
+      "scope": "Native Core protected-root fixture lifetime",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/core/tests/suite/permissions_messages.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Original first Core Wine-exec attempt fails before permission assertions while a later inherited-policy attempt passes. Protected .aws binding causation and complete corrected Core native/Wine-exec qualification remain open.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 863,
+      "url": "https://github.com/jordanhubbard/webmux/issues/863",
+      "title": "Isolate native permission fixture privilege changes from the original test driver",
+      "body_sha256": "d53095bb378f891bf33c3f2deef7d8a8319cbbe067baaa21178192a1617459d8",
+      "scope": "Native Windows ownership fixture privilege isolation",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go",
+        ".github/workflows/windows-owned-journal.yml"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "PR854 is merged but its tagged harness globally altered driver privilege. PR862 isolates selected child modes and adds a frozen-old-harness counterexample; current native/component integration and original837 causation remain required.",
       "full_original_acceptance_required": true
     }
   ],
