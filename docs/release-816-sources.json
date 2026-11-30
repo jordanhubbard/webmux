@@ -1752,6 +1752,94 @@
       ],
       "remaining": "Original complete GNU qualification on9329 records first inherited TUI shard2 attempt797pass1fail at cancelled preview timer: Empty. Attribute and repair the actual cause while retaining all original timing, stale-generation, cancellation, rescheduling and event/UI assertions; complete original TUI/GNU/platform qualification remains required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 872,
+      "url": "https://github.com/jordanhubbard/webmux/issues/872",
+      "title": "Attribute native TUI thread-close exit refusal failure",
+      "body_sha256": "4f9eb4cfa2aea8b6c40d4968e98ab1706a254d83ea6bcf31ea682b1689034067",
+      "scope": "Native TUI displayed-thread close refusal",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/app/app_server_events.rs (native fork)",
+        "codex-rs/tui/src/app/tests/resume_shutdown_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute original first-attempt unexpected Exit while displayed thread should remain loaded; preserve genuine-close exit, original identities, event assertions and deadlines, and complete native TUI/platform acceptance.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 873,
+      "url": "https://github.com/jordanhubbard/webmux/issues/873",
+      "title": "Attribute native TUI updated document preview failure",
+      "body_sha256": "40cb30f916eb7402c7deba370497784b7139b4e03d14f4a6c75c51b100f827c6",
+      "scope": "Native TUI updated read-only document preview",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/app/sidebar_document/watch.rs (native fork)",
+        "codex-rs/tui/src/app/sidebar_document_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute original first-attempt missing Updated ending preview, retain workspace authority, atomic replacement, watcher/update/read-only rendering controls and original deadlines; inherited later pass is not repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 874,
+      "url": "https://github.com/jordanhubbard/webmux/issues/874",
+      "title": "Attribute native TUI blank cloud-task page release timeout",
+      "body_sha256": "bdba917b04893271be8015a6e3c433214d0e38b87391b3563e38b47ba66e9089",
+      "scope": "Native TUI blank cloud-task page release",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/app/agents_overview (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute original first-attempt deadline elapsed while releasing blank cloud-task page before unsubscribe. Preserve original selection, release/unsubscribe order, cleanup, events, deadlines and full target/platform qualification.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 870,
+      "url": "https://github.com/jordanhubbard/webmux/issues/870",
+      "title": "Qualify and publish Linux ARM64 native bundles",
+      "body_sha256": "629f7b0a24a38297a405bebb287a0c11d05bdf028bb269ac2745d0df9d75540c",
+      "scope": "Native Linux ARM64 source/package/release qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/packaging.yml",
+        "scripts/check-linux-arm64.sh",
+        "scripts/verify-native-artifacts.mts"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Require actual hosted native ARM64 host/target identity, original server/race/terminal and extracted/source/service/install controls, fifth combined/server/client release archive set and checksums, all existing targets and full original acceptance. Owner PR871 remains draft pending current hosted/review acceptance; no worker rollout or release is inferred.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 875,
+      "url": "https://github.com/jordanhubbard/webmux/issues/875",
+      "title": "Revalidate saved SSH selection at the final launch boundary",
+      "body_sha256": "62f1dd7777f0a740277a9aa783d5cbd777d37fe6e0191c9dcb7f77ebf648cff6",
+      "scope": "Saved SSH first-launch connection/configuration freshness",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/httpapi/saved_connections.go",
+        "webmux/server/internal/httpapi/saved_ssh.go",
+        "webmux/server/internal/storage/snapshot.go"
+      ],
+      "evidence_start": [
+        "docs/native-bridge-integration.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Candidate33e14398inPR868 revalidates coherent/versioned host/key selections and fences pending/denied first launches from restoration. Four grant-only changed/ABA failures and two unchanged-Broker restart/checkpoint failures are retained; final1709case server race/vet/binary builds pass. Current-source native CI/review and all original grant/owner/TLS/no-replay acceptance remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
