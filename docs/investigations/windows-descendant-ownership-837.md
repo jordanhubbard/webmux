@@ -1,0 +1,96 @@
+# Windows descendant ownership refusal (#837)
+
+The original Windows ARM64 failure is retained in issue #837. A second native
+observation occurs on Windows x64 at PR #852 head
+`6d1e4084924e494807cb9eb019abc0beb6d02f14`,
+[CI job 141650604378](https://github.com/jordanhubbard/webmux/actions/runs/46359305097/job/141650604378).
+The recovery production/test files are unchanged from main
+`df3c9d8174ade78f71f0998707251ea90300f825`:
+
+```text
+TestWindowsCodexDescendantAndHandleBound/descendant
+candidatePresent=false rootAlive=true rootCreationMatches=true
+worker=refused win32=5 ntstatus=0x0
+```
+
+This proves an observed worker refusal, not its cause. It does not identify
+which API denied access or establish a missing-readiness race. The fixture
+already waits for the child file holder's ready notification.
+
+## Diagnostic change
+
+Keep the failed scan failed and preserve native error identity while attaching
+one bounded operation label. Distinguish root/descendant process opens, owner
+queries, handle enumeration and file-metadata duplication/type/name queries.
+The test worker receipt contains only the label, stage and numeric Win32/NTSTATUS
+codes; it does not include process IDs, users, paths, handles, contents or raw
+error text. Receipt parsing accepts only the fixed operation labels.
+
+An unsuccessful native handle-table query now retains its actual NTSTATUS
+instead of reducing every failure to a generic error. No failed call is retried,
+ignored or reclassified as successful. The existing pinning, creation/parent
+checks, same-user boundary, process/file/handle limits, metadata-only duplicate
+rights, all assertions and the original two-second worker deadline remain.
+
+Microsoft documents that [OpenProcess](https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocess)
+checks requested rights against the process security descriptor, and
+[DuplicateHandle](https://learn.microsoft.com/windows/win32/api/handleapi/nf-handleapi-duplicatehandle)
+requires process duplication rights. A returned access-denied code alone cannot
+distinguish those operations. No additional process rights or debug privilege
+are requested by this diagnostic change.
+
+## Qualification boundary
+
+Linux full unit suite and lint pass. Recovery tests compile for Windows AMD64
+and ARM64. Native Windows CI on this changed source is required to attribute the
+original failure; compilation, unrelated passing platforms or an unchanged
+rerun cannot close #837. This investigation remains open until a causal repair
+passes the original native recovery inventory and its refusal controls.
+
+The first changed-source full native server phases passed on both Windows AMD64
+(race detector) and ARM64, in CI run `46360953011` and ARM run `46360953032`.
+This is diagnostic qualification, not attribution or a repair of the original
+refusal. The full jobs were still running renderer checks at that observation.
+A dedicated native diagnostic workflow now runs all seven original Windows
+owned-journal root tests plus the error-identity control ten times on each native
+architecture. It fails at the first refusal, preserves complete logs/source
+hashes and verifies the exact pass inventory without new skips. The production
+two-second worker deadline and every original test assertion remain unchanged;
+passing repetitions alone cannot close this investigation.
+
+## Permission-order candidate and controlled counterexample
+
+The current scan requests `PROCESS_DUP_HANDLE` before checking a descendant's
+account. That can reject an otherwise readable foreign descendant before the
+existing foreign-account exclusion runs. The candidate checks creation time,
+liveness, current PID/parent and owner using query-only rights first. Only a
+verified foreign descendant is excluded. Unreadable ownership still refuses the
+entire observation. Owned processes must subsequently pass the original full
+handle checks and match the creation time pinned by the query handle.
+
+A separately tagged native fixture creates a disposable local test account only
+on GitHub-hosted Windows runners. Its foreign child remains suspended under the
+fixture's inherited kill-on-close job. The fixture proves that querying its
+identity is permitted and duplicating its handles is denied. An independent
+unreadable-owner case must still refuse. No debug privilege is enabled.
+
+The workflow overlays the exact production file from frozen commit
+`d7bb0d0074635c29b81cea9642e9372c79cba1f2`, verifies its Git blob, and requires
+the readable-owner case to fail with `open-descendant-process` / Win32 5 while
+the original root remains alive and creation-matched. It then runs the candidate
+against all original ownership controls plus the new cases ten times on native
+AMD64/race and ARM64. Fixture setup failures cannot count as counterexamples.
+Ephemeral account removal and source-bound receipts are retained.
+
+Local Linux full unit/lint and both Windows tagged cross-compilations pass.
+Native counterexample/candidate execution is pending. This candidate demonstrates
+a specific path to test; it does not yet attribute the historical intermittent
+refusal or complete #837, #848 or release acceptance.
+
+The first permission workflow at `790701f1` refused fixture setup on both native
+architectures: duplication was still allowed despite the test ACL. No negative
+control or candidate pass is claimed from that run. The tagged harness now
+removes `SeDebugPrivilege` from its own process token and verifies its absence
+before starting fixture/observer children. This isolates the ordinary DACL
+boundary even on administrative hosted runners; it changes no production code,
+runner account policy or service token. The kernel permission assertions remain.
