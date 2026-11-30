@@ -76,7 +76,7 @@ func (s *Server) socketAuthorized(owner, mode string) bool {
 	return err == nil && config.Auth.Mode == mode && (mode == "none" || config.HasUser(owner))
 }
 
-func closeSocket(connection *websocket.Conn, code int, reason string) {
+func writeSocketClose(connection *websocket.Conn, code int, reason string) error {
 	// RFC 6455 leaves 123 bytes for the reason after the status code.
 	if len(reason) > 123 {
 		reason = reason[:123]
@@ -84,7 +84,10 @@ func closeSocket(connection *websocket.Conn, code int, reason string) {
 			reason = reason[:len(reason)-1]
 		}
 	}
-	_ = connection.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))
+	return connection.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))
+}
+func closeSocket(connection *websocket.Conn, code int, reason string) {
+	_ = writeSocketClose(connection, code, reason)
 	_ = connection.Close()
 }
 func rejectSocket(connection *websocket.Conn, message string) {
@@ -135,9 +138,11 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	s.sockets[connection] = struct{}{}
 	s.socketMu.Unlock()
 	defer func() { s.socketMu.Lock(); delete(s.sockets, connection); s.socketMu.Unlock() }()
+	connection.SetReadLimit(1 << 20)
+	closing := newTerminalSocketClose(connection)
 	owner, mode, ok := s.socketIdentity(r)
 	if !ok {
-		rejectSocket(connection, "Unauthorized")
+		closing.Reject("Unauthorized")
 		return
 	}
 	id := r.PathValue("id")
@@ -160,7 +165,7 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		return s.socketAuthorized(owner, mode)
 	}
 	if !authorized() {
-		rejectSocket(connection, "Unauthorized")
+		closing.Reject("Unauthorized")
 		return
 	}
 	var viewer *session.Viewer
@@ -173,7 +178,7 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var access *agent.AccessError
 		if errors.As(err, &access) {
-			rejectSocket(connection, access.Message)
+			closing.Reject(access.Message)
 			if access.Status != 500 {
 				if cleanupErr := s.sessions.EnforceAgentAccess(); cleanupErr != nil {
 					s.logger.Warn("clean up denied agent session", "error", cleanupErr)
@@ -182,50 +187,61 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, session.ErrRendererUnsupported) {
-			rejectSocket(connection, err.Error())
+			closing.Reject(err.Error())
 			return
 		}
 		message := "Session not found"
 		if !errors.Is(err, session.ErrNotFound) {
 			message = "Session unavailable"
 		}
-		rejectSocket(connection, message)
+		closing.Reject(message)
 		return
 	}
 	var toggles sync.WaitGroup
 	var lastInputNotice time.Time
 	toggleSlots := make(chan struct{}, 16)
-	connection.SetReadLimit(1 << 20)
 	writerDone := make(chan struct{})
 	stopWriter := make(chan struct{})
 	go func() {
 		defer close(writerDone)
-		defer connection.Close()
+		defer func() {
+			if !closing.Active() {
+				_ = connection.Close()
+			}
+		}()
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
+			if closing.Active() {
+				return
+			}
 			select {
 			case <-viewer.Done():
 				code, reason := viewer.CloseReason()
-				closeSocket(connection, code, reason)
+				closing.Begin(code, reason)
 				return
 			default:
 			}
 			select {
+			case <-closing.started:
+				return
 			case <-stopWriter:
 				return
 			case <-viewer.Done():
 				code, reason := viewer.CloseReason()
-				closeSocket(connection, code, reason)
+				closing.Begin(code, reason)
 				return
 			case <-ticker.C:
 				if !authorized() {
-					closeSocket(connection, 1008, "Unauthorized")
+					closing.Begin(1008, "Unauthorized")
 					return
 				}
 			case <-viewer.Ready():
+				if closing.Active() {
+					return
+				}
 				if nativeSelected && !authorized() {
-					closeSocket(connection, 1008, "Terminal execution changed")
+					closing.Begin(1008, "Terminal execution changed")
 					return
 				}
 				event := viewer.Take()
@@ -256,22 +272,27 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
+		// This goroutine remains the sole reader during closing. Consume only
+		// to receive the peer's Close response; never dispatch trailing input.
+		if closing.Active() {
+			continue
+		}
 		if kind == websocket.TextMessage && !utf8.Valid(payload) {
-			closeSocket(connection, 1007, "Invalid UTF-8")
-			return
+			closing.Begin(1007, "Invalid UTF-8")
+			continue
 		}
 		if !authorized() {
-			closeSocket(connection, 1008, "Unauthorized")
-			return
+			closing.Begin(1008, "Unauthorized")
+			continue
 		}
 		if r.Context().Value(nativeBridgeRouteKey{}) == true && (kind != websocket.TextMessage || !nativeTerminalInputAllowed(payload)) {
-			closeSocket(connection, 1008, "Unsupported native terminal input")
-			return
+			closing.Begin(1008, "Unsupported native terminal input")
+			continue
 		}
 		if r.Context().Value(sessionClientRouteKey{}) == true && (kind != websocket.TextMessage ||
 			!nativeTerminalInputAllowed(payload) || !nativeGrant.Scopes.has("terminal.input")) {
-			closeSocket(connection, 1008, "Terminal input is not granted or supported")
-			return
+			closing.Begin(1008, "Terminal input is not granted or supported")
+			continue
 		}
 		var message struct {
 			Type      string `json:"type"`
@@ -299,8 +320,8 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 					err = s.sessions.InputIfConnected(owner, id, message.Data)
 				}
 				if errors.Is(err, session.ErrInputBusy) {
-					closeSocket(connection, 1013, "Terminal input is busy")
-					return
+					closing.Begin(1013, "Terminal input is busy")
+					continue
 				}
 				// Undeliverable input is reported to this viewer rather than
 				// discarded silently. Bounded so held-down keys stay quiet.
@@ -327,8 +348,8 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			select {
 			case toggleSlots <- struct{}{}:
 			default:
-				closeSocket(connection, 1013, "Transcript control is busy")
-				return
+				closing.Begin(1013, "Transcript control is busy")
+				continue
 			}
 			toggles.Add(1)
 			go func() {
