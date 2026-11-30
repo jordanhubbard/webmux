@@ -1013,3 +1013,15 @@ unchanged, stopped, unrelated and manually superseded outcomes do not gain retry
 permission. Actual native race/source/platform/review/release acceptance remains
 required. All116 prior rows are unchanged; the index now contains117 entries and
 all16 ordered gates remain open.
+
+
+## Recovery state directory durability (#912)
+
+[#912](https://github.com/jordanhubbard/webmux/issues/912) retains an unmodified
+978122db syscall observation: six recovery state publications each synced a
+temporary file and renamed it, with no containing-directory sync. This proves a
+missing durability barrier; it is not an observed power-loss data-loss failure.
+Native rooted publication, fresh-directory persistence and sync-failure
+uncertainty require implementation and supported-platform/reboot qualification.
+The index now contains118 entries, all117 prior rows unchanged; all16 ordered
+gates remain open.

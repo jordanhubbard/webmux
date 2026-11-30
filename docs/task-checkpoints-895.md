@@ -372,3 +372,22 @@ identify the exact binaries, harness and terminal outcomes.
 Complete original 895/909/911 lifecycle, normal shared-daemon behavior, other
 providers/platforms, actual reboot/upgrade and source/dependency/review/exact-main/
 release/fleet acceptance remain required. These scoped passes close no issue.
+
+
+## Publication durability finding (#912)
+
+An unmodified 978122db recovery test under Linux syscall tracing completed six
+state updates. Each synced its temporary state file before rooted rename, but
+none synced the containing directory after publication. New cache directories
+also lacked a durability barrier. Linux's [fsync contract](https://man7.org/linux/man-pages/man2/fsync.2.html)
+requires a separate containing-directory sync to establish directory-entry
+persistence. This is a missing barrier, not an observed power-loss reproduction.
+The bounded trace contains syscalls/paths only and is retained with SHA256
+`cbb7a75ab4d7086d58d29a74fbec4d63904f868e38943188da43705a1e694fe9`.
+
+#912 requires rooted atomic publication and fresh-directory durability, safe
+post-rename failure/uncertainty handling, native Linux/macOS/Windows API evidence
+and disposable actual process-death/reboot qualification. Windows rooted rename
+uses a different kernel operation; Unix directory-sync evidence cannot qualify
+it. Existing task-intent fences and ownership boundaries remain required. This
+finding leaves complete reboot acceptance open; no user host was rebooted.

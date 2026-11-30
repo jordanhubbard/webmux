@@ -2104,6 +2104,24 @@
       ],
       "remaining": "Retain original same-task stale-refusal stranding failure, distinguish explicit before-consumption refresh from permanent/legacy/uncertain/consumed outcomes, bind original subject/worker/intent lineage and fresh progress, preserve stop/policy/manual/CAS/dedup boundaries, and qualify actual persisted native races plus full895/909/816 source/native/review/exact-main/release/fleet acceptance.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 912,
+      "url": "https://github.com/jordanhubbard/webmux/issues/912",
+      "title": "Persist recovery checkpoint directory publication before acknowledging durable state",
+      "body_sha256": "808a51ef290b247188da4536a590c0adb46b59e6a2d9db2dce4a2d0eeddd3df1",
+      "scope": "Native recovery and provider lifecycle",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery/cache.go",
+        "webmux/server/internal/recovery/process_unix.go",
+        "webmux/server/internal/recovery/process_windows.go"
+      ],
+      "evidence_start": [
+        "docs/task-checkpoints-895.md"
+      ],
+      "remaining": "Implement durable rooted publication including newly created directories and post-rename failure uncertainty; qualify original syscall negative control, native supported-platform APIs and actual persisted process-death/reboot behavior without disrupting user services. All original895/909/911/816 criteria remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
