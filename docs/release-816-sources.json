@@ -1842,6 +1842,40 @@
       ],
       "remaining": "Candidate33e14398inPR868 revalidates coherent/versioned host/key selections and fences pending/denied first launches from restoration. Four grant-only changed/ABA failures and two unchanged-Broker restart/checkpoint failures are retained; final1709case server race/vet/binary builds pass. Current-source native CI/review and all original grant/owner/TLS/no-replay acceptance remain required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 877,
+      "url": "https://github.com/jordanhubbard/webmux/issues/877",
+      "title": "Attribute native TUI statusline experimental-feature save timeout",
+      "body_sha256": "02a7af4de893e58c717c507b58529bc2137397016947b678e94771933971c572",
+      "scope": "Native TUI startup-statusline experimental-feature save timeout",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/experimental_features.rs (native fork)",
+        "codex-rs/tui/src/app/experimental_features_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Preserve startup-only statusline flag and selected provider across save and new-thread transitions; attribute the original five-second discovery timeout with causal controls, repair it without changing original assertions/deadlines/shards/threads/retries, and complete original native qualification.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 878,
+      "url": "https://github.com/jordanhubbard/webmux/issues/878",
+      "title": "Attribute native TUI selected-profile experimental-feature discovery timeout",
+      "body_sha256": "2a90a5c2a05c7a9955c864a80f7487dbf404c8fc8a18572614581cf980862fd3",
+      "scope": "Native TUI selected-profile experimental-feature discovery timeout",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/experimental_features.rs (native fork)",
+        "codex-rs/tui/src/app/experimental_features_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Preserve selected server profile, managed override, catalog/save, task settings and unselected configuration; attribute the original discovery timeout with causal controls, repair it without changing original assertions/deadlines/shards/threads/retries, and complete original native qualification.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

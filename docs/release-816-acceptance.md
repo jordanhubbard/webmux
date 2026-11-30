@@ -656,7 +656,7 @@ those bytes. Complete verified host archive SHA256:
 `33558ff8471eb121d3464fc2195e866fff8b2e94cc8916a70abf04135387a952`.
 
 Draft [PR868](https://github.com/jordanhubbard/webmux/pull/868) reconciles the
-preserved native-bridge branch with main. Its latest candidate
+preserved native-bridge branch with main. Its earlier candidate
 `33e143982544517291f43056505538acadb4824f` also repairs [#875](https://github.com/jordanhubbard/webmux/issues/875):
 saved-SSH first launch revalidates both grant and coherent/versioned host/key
 selection. Four changed/ABA cases fail the prior grant-only predicate, while the
@@ -669,8 +669,8 @@ conditional skips), Go vet and server/client binary builds. Current-head native
 CI and review remain required. Real native/mobile, multi-server/SSH and original
 #803 acceptance remain open; no installed runtime or live conversation changed.
 
-The derived inventory now has 103 entries, preserving all 99 current-main entries and
-metadata unchanged. Every original acceptance criterion and all 16 ordered gates
+The derived inventory now has 105 entries, preserving all 103 preceding entries and
+all non-issue metadata unchanged. Every original acceptance criterion and all 16 ordered gates
 remain required. These source-bound GNU, Clippy, audit and component results do
 not qualify other native platforms, conditional hardware paths, physical inputs,
 authenticated recovery, signing, authority, final-source integration or release.
@@ -712,3 +712,62 @@ these later source-bound results or waive its original criteria.
 
 Post-merge qualification, release publication and installed fleet acceptance
 remain separate obligations. No ordered #816 gate is completed by this entry.
+
+
+## Additional native watch and experimental-feature findings
+
+Native [PR29](https://github.com/jordanhubbard/codex/pull/29), source
+`a65eb5e4f79069ef8a9304c2d3d00aaf5e047a33`, repairs a concrete unavailable-watch
+false success: the server acknowledged a registration even when its OS watcher
+was inert. The client then stopped its existing three-second polling fallback.
+The candidate refuses that registration before storing a watch entry. The
+original four ownership, duplicate-ID and cleanup assertions use real watchers
+for their positive controls; the new unavailable-registration control uses the
+same inert backend as the production initialization-failure fallback. No TUI
+implementation, original TUI test, interval or deadline changed.
+
+Regression-only source `483ec62be2f9060ad0f359abc1786cbae5b01d19` preserves the
+production prefix byte-for-byte and fails the new refusal assertion on all eight
+original shards and three inherited attempts. The independently verified 64-file
+counterexample archive has SHA256
+`3f027473ad1f1c07165ca117253a379584f95b4b4728e255faffb0c183047e6a`.
+This filtered counterexample demonstrates that false-success path; it does not
+prove an OS watch was unavailable during the historical preview failure in
+[#873](https://github.com/jordanhubbard/webmux/issues/873).
+
+On the repair source, the complete app-server unit target passes all 449 cases.
+The complete host Clippy job retains all 216 discovery entries and 1179 targets
+with the original lint denies; its eight-file archive is independently verified,
+SHA256 `681f3be2ca9def0782be25bc2951a1f3c93897be37906ef36f72f3f283caaa84`.
+The unfiltered TUI target reaches 6400 passing aggregate statuses and four
+original ignores, but three first-attempt shards fail before inherited retries
+pass. The blank cloud-task page-release timeout recurs under
+[#874](https://github.com/jordanhubbard/webmux/issues/874). The two new findings
+are [#877](https://github.com/jordanhubbard/webmux/issues/877), startup-statusline
+feature save discovery, and [#878](https://github.com/jordanhubbard/webmux/issues/878),
+selected-profile feature discovery. Both retain the original five-second
+discovery budget, profile/provider/configuration assertions and complete native
+qualification requirements.
+
+The complete 70-file host test/state archive is independently verified, SHA256
+`91c680815261d65706036d2ac77a7f48cb6fbb746a64b66d2f45c81c09d318d8`.
+One individual final TUI name header and eight status strings remain obscured or
+unparsed in concurrent terminal output; the original bytes and aggregate counts
+are retained without reconstructing individual results. This is not a clean TUI
+qualification. The historical #872/#873 failures remain unattributed even though
+their cases pass in this cohort. Complete current-source GNU, other native
+platform, integration and original acceptance remain required.
+
+WebMux bridge source `861fc4ac7be1b69f421fe025e01e444e65cf68b9` includes the
+qualified Linux ARM64 main through a preserved merge. Its Go server tree is
+byte-identical to `8e95a9133080a584e711c55b8bc530146efd28d2`, whose complete
+Linux race suite passes 1717 named cases with 37 original conditional skips.
+The merge also passes eight Python archive/runner controls and eleven Node
+24.22.3 artifact/readiness/release-workflow controls. The added bounded request
+nonce correlates client transport errors with validated server debug phases;
+it changes no authorization, retry or original deadline and does not repair
+[#844](https://github.com/jordanhubbard/webmux/issues/844). Fresh combined
+five-target CI and native/mobile acceptance remain separate obligations.
+
+The two new source rows add to every prior criterion. No ordered #816 gate is
+completed, and no live runtime, profile, conversation or service is changed.
