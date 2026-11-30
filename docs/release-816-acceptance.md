@@ -942,3 +942,20 @@ unchanged. This adds to all original #91/#816 acceptance.
 All 16 ordered release gates remain open. The installed worktree-location CLI
 now returns an enforced canonical `.worktrees` root; that specific prerequisite
 is observed working, without claiming complete branch/fleet custody or admission.
+
+
+## Native executable identity during task recovery (#907)
+
+[#907](https://github.com/jordanhubbard/webmux/issues/907) adds an original-runtime
+selection defect discovered by actual native continuation under #895. The first
+model turn used installed Codex0.172.0; the resumed turn completed real work in
+the same conversation using PATH's0.163.0. That is scoped continuation evidence,
+not executable parity. All112 prior source rows remain unchanged; the inventory
+now has113 rows. All16 ordered gates remain open.
+
+Required evidence includes the original resolved executable/digest in new native
+observations, preflight and execution binding despite shell PATH/alias changes,
+explicit missing/replaced/unknown disposition and legacy/intentional-upgrade
+semantics, real same-runtime continuation and completed-idle no-spawn controls,
+source checks/review/exact-main and complete platform/release/fleet acceptance.
+Do not use this entry to close shared-daemon706, model/catalog761 or owner-config787.

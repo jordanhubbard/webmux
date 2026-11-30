@@ -86,8 +86,8 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if err != nil || !info.IsDir() {
 		return nil, errors.New("the original working directory is unavailable; recover this session manually")
 	}
-	binary, err := OriginalCLI(args[0])
-	if a.CLI == "cursor" {
+	binary, err := configuredNativeCLI(ctx, args[0], a.Configuration)
+	if a.CLI == "cursor" && (a.Configuration == nil || a.Configuration.Executable == nil) {
 		args[0], binary, err = cursorCLIContext(ctx)
 	}
 	if err != nil {

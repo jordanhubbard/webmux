@@ -159,3 +159,34 @@ This exercises application persistence and execution paths using synthetic
 provider records. It does not satisfy actual authenticated coding-agent, native
 shared-daemon, host reboot, other-provider, supported-platform, release or fleet
 acceptance. Those original #895 requirements remain open.
+
+
+## Original executable binding (#907)
+
+A fresh authenticated Linux canary on dfa8d9c2 actually continued its interrupted
+tool work after a planned controller restart and owned-provider loss. It also
+exposed PATH drift: the original installed Codex0.172.0 resumed with the replacement
+login shell's0.163.0. Both actual turns used the same native conversation,
+gpt-6.1-sol at medium effort, workspace-write sandbox and never-ask policy. This
+result proves only scoped continuation; it does not prove runtime parity.
+
+New CLI observations now use native configuration version2 to retain a resolved
+absolute entrypoint path and SHA256, alongside the original roots and invocation
+restrictions. Both preflight and execution re-read that original file rather than
+selecting another CLI from a replacement PATH or changed symlink alias. Digest
+reads are bounded and cancellable; unavailable, non-regular, changed or oversized
+entrypoints refuse. Capture failure records a manual reason. The binding is
+covered by existing signed event/cache metadata and cloned with the configuration.
+This identifies the entrypoint, not every interpreter, dependency or mutable
+provider configuration; filesystem replacement is rechecked, not atomically
+prevented across portable process creation.
+
+Legacy configuration versions0/1 retain their previous PATH semantics and cannot
+prove original executable parity. Older workers reject version2 instead of
+silently ignoring it. A provider replacement at a recorded entrypoint requires
+a separately qualified migration or manual recovery; automatic substitution does
+not establish intentional-upgrade acceptance. WebMux package/controller upgrades
+with an unchanged provider entrypoint are separate from provider replacement.
+Normal shared-daemon/native-goal, legacy migration, provider upgrades and other
+platform/release requirements remain open. No installed tool, owner config or
+production service is changed by this source candidate.
