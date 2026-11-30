@@ -551,9 +551,13 @@ func (s *Server) CoordinationAgentHandler() http.Handler {
 }
 func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
+	trace := r.Header.Get(coordinationclient.RequestTraceHeader)
+	if !coordinationclient.ValidRequestTrace(trace) {
+		trace = ""
+	}
 	phase := func(name string) {
 		s.logger.Debug("coordination request phase", "request", started.UnixNano(), "phase", name,
-			"elapsed_ms", time.Since(started).Milliseconds(), "canceled", r.Context().Err() != nil)
+			"elapsed_ms", time.Since(started).Milliseconds(), "canceled", r.Context().Err() != nil, "trace", trace)
 	}
 	phase("entered")
 	defer phase("returned")
