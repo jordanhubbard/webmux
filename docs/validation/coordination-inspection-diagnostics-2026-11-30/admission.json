@@ -1,0 +1,96 @@
+{
+  "diagnosticProductionCommit": "19887c4c0f5db5f84ea39208a5763a4e5e107033",
+  "scope": "Bounded debug diagnostics, Linux/native macOS identity/cancellation/privacy controls and full local gates. Original Windows913 cause/repair and complete native/release acceptance remain unproven.",
+  "originalWindowsFailure": {
+    "number": 913,
+    "url": "https://github.com/jordanhubbard/webmux/issues/913",
+    "bodySHA256": "e2e5cddbb51c7a869757af8d3f6fffa3ce65766844f29c55aced9a67a096c1fd",
+    "sourceHead": "978122dbcb6cf20f95063a6063d1b61f739d8658",
+    "run": 46533240439,
+    "job": 142252385687,
+    "fullLogZIPBytes": 1093200,
+    "fullLogZIPSHA256": "4423305ea0bcfdb9c02256b6369d9a33574a39ff7cafa38e25230d7a9a23be24",
+    "zipMembers": 210,
+    "zipCRCVerified": true,
+    "failedStepLogSHA256": "5a2c2fd758244f43ad4a436dec746e51467d18560329e398a028c4a49a1607c7"
+  },
+  "localControls": {
+    "command": "go test -race -v ./internal/gitobserve ./internal/httpapi -run 'TestCoordinationInspectionDiagnostics|TestTracePreserves|TestExpiredDeadline|TestCoordinationPeerClaimImmediateConflictAndDurableNotices' -count=1",
+    "exit": 0,
+    "logSHA256": "f6df848d9935be5bc89d23d05389154bbfe82de320c33ccf3452868e879618cf",
+    "assertions": [
+      "Unchanged original claim/isolation/notice/renewal assertions pass on Linux",
+      "Same repository identity with diagnostics enabled",
+      "Existing early and late cancellation callbacks still refuse authority",
+      "Original two-second witness deadline and caller deadline retained",
+      "No path/remote/project/output values in the diagnostic schema",
+      "No log-handler I/O inside the repository witness deadline",
+      "Info-level context receives no added observer"
+    ]
+  },
+  "crossCompilation": {
+    "head": "19887c4c0f5db5f84ea39208a5763a4e5e107033",
+    "scope": "Compile only; not original native Windows attribution or full target acceptance.",
+    "results": [
+      {
+        "os": "windows",
+        "arch": "amd64",
+        "exit": 0,
+        "elapsed": 2.830011896963697,
+        "binarySHA256": "2f7b07975105e7331708bba121247c4b1ee2aa6930c140d3f346dbc9528c6821"
+      },
+      {
+        "os": "windows",
+        "arch": "arm64",
+        "exit": 0,
+        "elapsed": 2.9280002979794517,
+        "binarySHA256": "2ab1c2c41a55f4e9af6ba94997783738ff8b708545f399a08b14a3d0e8a61d76"
+      },
+      {
+        "os": "darwin",
+        "arch": "arm64",
+        "exit": 0,
+        "elapsed": 3.130797338031698,
+        "binarySHA256": "7c6eb30d6aba93d09ad3d24a3aa2e875e400de02014dc76c2db119c4d5cb85a3"
+      }
+    ]
+  },
+  "nativeMacControls": {
+    "kernel": "macOS-27.2.1-arm64-arm-64bit",
+    "binarySHA256": "7c6eb30d6aba93d09ad3d24a3aa2e875e400de02014dc76c2db119c4d5cb85a3",
+    "exit": 0,
+    "logSHA256": "d842310c1381430b0c27979d28ccc0ea74c3ae7f06bfbe93c9cfe8ad49da88f7",
+    "scope": "Native macOS ARM64 execution of the unchanged original peer-claim case and identity/early-late-cancellation/privacy/buffered-I/O controls. No attribution of original Windows failure; no source build or installed-service change on puck."
+  },
+  "localFullMake": {
+    "head": "19887c4c0f5db5f84ea39208a5763a4e5e107033",
+    "tree": "91cbeb21f000101e75be24a8eaca63d5def8e848",
+    "command": [
+      "make",
+      "test",
+      "TOOLCHAIN_DIR=/home/jkh/Src/webmux/.build/toolchains",
+      "WEBMUX_HOME=/home/jkh/Src/webmux/.build/895-task-checkpoint/private-runtime-19887c4c"
+    ],
+    "startedAt": "2026-11-30T23:43:30.548548+00:00",
+    "scope": "Full original composed Make tests with bounded value-free repository witness diagnostics for913. Private runtime; no installed user service or native fork activation.",
+    "exit": 0,
+    "elapsed": 551.2111787829781,
+    "logSha256": "f384890b474593467cb7bb58c7c04bcd8677fd201c1791fe8e242e7c058c6422"
+  },
+  "localLint": {
+    "head": "19887c4c0f5db5f84ea39208a5763a4e5e107033",
+    "exit": 0
+  },
+  "vulnerabilityCheck": {
+    "head": "19887c4c0f5db5f84ea39208a5763a4e5e107033",
+    "command": [
+      "/home/jkh/Src/webmux/.build/toolchains/go/bin/go",
+      "run",
+      "golang.org/x/vuln/cmd/govulncheck@v1.9.0",
+      "./..."
+    ],
+    "exit": 0,
+    "elapsed": 3.2497854249668308,
+    "logSHA256": "3016e51e4eac0d421674d2128bbbdefb2924b4646e0c14a1ab034977ad73fae5"
+  }
+}

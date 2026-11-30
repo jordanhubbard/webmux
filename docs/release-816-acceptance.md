@@ -1048,3 +1048,25 @@ concurrency/isolation/durable-notice invariants remain required. This is distinc
 from reservation-revocation #834 and terminal-close #880. No unchanged retry or
 later success repairs it. The inventory now has119 rows, every118 prior row
 retained, and all16 ordered gates remain open.
+
+
+### #913 inspection diagnostics candidate
+
+Debug-level coordination requests now retain up to64 value-free Git witness
+events, correlated with the existing request ID. Fixed phase/outcome, executable
+resolution mode, preparation/start/wait/remaining timing and exit code are
+collected synchronously; log-handler I/O is deferred until repository inspection
+finishes, outside its original two-second budget. Excess events are counted.
+The post-inspection caller-presence/active/project-status snapshot helps separate
+observation refusal from subsequent projection/admission changes; it grants no
+authority and logs no actor/account/path/remote/command/output/capability values.
+Info-level requests receive no new observer. Existing trace/cancellation hooks
+remain installed alongside the diagnostic collector.
+
+[Scoped controls](validation/coordination-inspection-diagnostics-2026-11-30/admission.json)
+retain the original Windows failure and demonstrate Linux and native macOS
+identity, early/late cancellation, privacy and unchanged claim/isolation/notice
+invariants. They do not
+reproduce or attribute the Windows failure. Complete current-source native
+qualification and causal diagnosis/repair remain required; #913 and all119 rows/
+16 ordered gates remain open.
