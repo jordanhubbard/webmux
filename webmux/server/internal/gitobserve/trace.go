@@ -33,6 +33,22 @@ func WithTrace(ctx context.Context, observe func(Event)) context.Context {
 	return context.WithValue(ctx, traceKey{}, observe)
 }
 
+// WithAdditionalTrace retains an existing qualification observer as well as
+// the additional observer. The adapter does not change command setup or deadlines.
+// Like WithTrace, observers must be concurrency safe and must not block.
+func WithAdditionalTrace(ctx context.Context, observe func(Event)) context.Context {
+	if observe == nil {
+		return ctx
+	}
+	previous, _ := ctx.Value(traceKey{}).(func(Event))
+	return WithTrace(ctx, func(event Event) {
+		if previous != nil {
+			previous(event)
+		}
+		observe(event)
+	})
+}
+
 // Run is equivalent to command.Run, with timing only when explicitly requested.
 // Phase must be a fixed label selected by the caller, never repository data.
 // Capture preparedAt immediately before exec.CommandContext, which may look up
