@@ -812,3 +812,28 @@ new combined head. PR868 remains draft; #844 remains independently open.
 
 Both failures add to the complete release scope. Every original acceptance criterion remains required, and all 16 ordered
 gates remain open.
+
+
+## Task-aware recovery added to this release (#895)
+
+The owner's [#895](https://github.com/jordanhubbard/webmux/issues/895) adds
+startup continuation of unfinished tasks after crash, host reboot, update and
+deliberate service restart. Completed tasks with no later authoritative task
+activity must stay idle; existing manual UI recovery remains available. This
+extends retained #318 recovery acceptance, rather than replacing any existing
+criterion. The source index now contains 108 issue entries: all 107 previous entries
+are unchanged and the original #895 body is captured by its SHA256.
+
+| Acceptance clause | Required final evidence |
+| --- | --- |
+| Ordered task/checkpoint state | Durable structured provider task-start/activity/completion/checkpoint evidence with stable native/session identity and continuation context; later task evidence supersedes completion. Tool output, heartbeats, repaint and recovery bookkeeping cannot revive completed work. Preserve privacy, pause policy and explicit unsupported/unknown outcomes. |
+| Automatic continuation | Real persisted native tasks continue from their latest supported checkpoint on every specified restart path without a browser visit. Preserve committed work, intent deduplication, stale-revision refusal and uncertain external outcomes; opening an idle CLI prompt does not pass. |
+| Completed sessions remain idle | A last valid completion with no later task evidence spawns no native CLI/provider. CLI process liveness and clean/unclean server markers cannot substitute for task state. Preserve manual restore and other lifecycle owners' exclusions. |
+| Crash durability and bounded state | Exercise hard process death between checkpoint/log writes, partial trailing records, corrupt/missing state, repeated/concurrent recovery and surviving providers. Explain recovery/skipped/unknown decisions and ordering without secrets, with bounded retention and no unnecessary transcript duplication. |
+| Complete acceptance | Persisted restart cases cover unfinished, complete, completion-then-new-task, planned restart, crash-after-completion, duplicate intent, surviving provider, newer logs, partial/corrupt and unsupported evidence. Require supported-OS/native integration, full repository gates, pushed reviewed PR, exact-main CI, release and managed fleet verification. |
+
+Implementation starts at `recovery_control.go`, `recovery.go` and `lifetime.go`
+under `webmux/server/internal/session`; these are inspection pointers, not a
+claim that the task-aware behavior is implemented. All 16 ordered gates stay open.
+No native session, provider, credential, task owner or live service is changed by
+this inventory update.

@@ -23,7 +23,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@testing-library/dom": "^10.4.1",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.0.0",
     "@types/guacamole-common-js": "^1.5.5",
     "@types/novnc__novnc": "^1.6.0",
@@ -37,6 +37,6 @@
     "jiti": "^2.7.0",
     "jsdom": "^24.0.0",
     "typescript": "^5.4.0",
-    "vite": "^8.3.5"
+    "vite": "^8.4.0"
   }
 }
