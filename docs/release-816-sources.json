@@ -1735,6 +1735,44 @@
       ],
       "remaining": "Original native Core shard10first attempt fails209pass1fail4ignore on hosted-clock recovery event wait; exact blocked phase and tracing panic causation remain unattributed. Preserve failed/current complete inventories and original assertions/deadlines.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 867,
+      "url": "https://github.com/jordanhubbard/webmux/issues/867",
+      "title": "Native TUI notification preview timer loses cancellation event in original GNU qualification",
+      "body_sha256": "00b6815a4c86e908b182cdb5fe5a0fb0589b5d6fe8ead8f39ad83b9cbff3ba35",
+      "scope": "Native TUI notification preview cancellation and rescheduling",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/app/config_panel.rs (native fork)",
+        "codex-rs/tui/src/app/config_panel_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Original complete GNU qualification on9329 records first inherited TUI shard2 attempt797pass1fail at cancelled preview timer: Empty. Attribute and repair the actual cause while retaining all original timing, stale-generation, cancellation, rescheduling and event/UI assertions; complete original TUI/GNU/platform qualification remains required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 870,
+      "url": "https://github.com/jordanhubbard/webmux/issues/870",
+      "title": "Qualify and publish Linux ARM64 native bundles",
+      "body_sha256": "629f7b0a24a38297a405bebb287a0c11d05bdf028bb269ac2745d0df9d75540c",
+      "scope": "Native Linux ARM64 packaging and release artifact qualification",
+      "state": "Qualification in progress",
+      "implementation_start": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/packaging.yml",
+        "scripts/check-linux-arm64.sh",
+        "scripts/verify-native-artifacts.mts",
+        "scripts/verify_linux_arm64_archives.py"
+      ],
+      "evidence_start": [
+        "docs/packaging.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Current exact-head hosted server/browser/desktop/SSH/RDP, archive architecture checks and normal integration/review remain required. Earlier ARM64 packaging and actual-binary observations are source-bound and do not qualify subsequent changes, release publication or fleet activation.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

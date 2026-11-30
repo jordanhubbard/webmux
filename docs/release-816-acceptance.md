@@ -583,3 +583,64 @@ Complete Clippy has not run on `1c2c1c8ade9b68a9345bf3e2674ecd00a1ba180d`.
 The historical #861 missing-root attribution and #865 causal acceptance remain
 open, as do #845 and the complete native/platform/recovery release requirements.
 These source-bound component results do not close any of the 16 ordered gates.
+
+
+### Current native dependency repair and qualification findings
+
+Native candidate `9329129958acb3454d6f7c90524ad8c9159c129b` has passed
+its complete original cargo-deny policy (all features and categories), the
+complete Linux host Clippy job (216 original discovery entries, 1179 targets),
+and five complete dependency-consumer targets (563 passing cases and one
+original ignore). Complete Clippy also passed on the earlier `1c2c1c8` source.
+These are source-bound component results; the earlier statement above that
+Clippy had not run on `1c2c1c8` is superseded by this checkpoint.
+
+The original complete GNU test job on `9329129` is still running in a fresh,
+signed-stock Ubuntu 24.04.5/kernel 6.8.0-147 guest. Its source, assertions,
+selectors, inherited retry policy and original time limits remain unchanged.
+Its first TUI shard 2 attempt records 797 passes and one failure:
+`notification_test_delay_rejects_cancelled_and_rescheduled_timers`, reporting
+`cancelled preview timer: Empty`. [#867](https://github.com/jordanhubbard/webmux/issues/867)
+retains the original five-second value and all cancellation, rescheduling,
+stale-generation, event and UI assertions. Later inherited outcomes cannot
+attribute or repair the first failure. The copied first-attempt log SHA256 is
+`c9e3a118528317cec03261970ebacf88dcfc58cb95626d0f267a790e63451d83`.
+
+Four sandbox integration cases also failed before their proc-denial assertions
+because this fresh qualification guest omitted the system bubblewrap package.
+Read-only recovery of the prior, stopped guest proves that it had Ubuntu
+`bubblewrap 0.9.0-1ubuntu0.3`; the fresh guest has no system `bwrap`. The same
+missing prerequisite skipped the root-metadata case, so its final assertion
+witness is absent. This is a qualification setup discrepancy, not an attributed
+sandbox product defect or root-policy pass. The running cohort must first finish
+and its original logs be archived before restoring that prerequisite and running
+a separately identified corrected cohort within the existing guest lifetime.
+The sandbox failure log SHA256 is
+`2e69091c6d9ed8af9ba0bf4ca44c10d9af6c5785e52d6f8ff0bf9f07f34adbba`.
+
+The derived inventory now has 98 entries, preserving all 97 prior entries and
+metadata unchanged. Every original acceptance criterion and all 16 ordered gates
+remain open; these findings do not reduce the release scope.
+
+## Linux ARM64 release artifacts (#870)
+
+[#870](https://github.com/jordanhubbard/webmux/issues/870) preserves the full
+native Linux ARM64 server and package acceptance needed by the four-host rollout.
+It adds a fifth native release target; all existing targets remain required.
+The original issue body and its source hash in the inventory remain authoritative.
+
+The source at `b1b1a37e51b777cf69669afe02b691ca5ca7c290` passed hosted
+[Packaging](https://github.com/jordanhubbard/webmux/actions/runs/46417914912),
+including actual ARM64 combined/server/client bundle, source/service, installation
+and Homebrew controls. The downloaded ARM64 artifact's GitHub digest, inner
+checksums, manifests and AArch64 ELF headers were independently inspected.
+These observations qualify that packaging source only; its full application CI
+was still running when this entry was prepared.
+
+A subsequent negative control showed that correct filenames and checksums alone
+could admit an x64 binary under an ARM64 archive name. The added archive inspector
+checks each combined/server/client manifest and each executable's ELF class, byte
+order and machine identity before upload, after download, and before publication.
+Synthetic archive tests prove rejection logic only. Full hosted qualification of
+the final source, normal integration/review, release publication, and installed
+fleet acceptance remain open. No ordered gate is completed by this entry.
