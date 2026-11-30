@@ -52,6 +52,7 @@ func (s Session) CoordinationRemote() bool {
 }
 
 type Session struct {
+	OriginalAdmission    string                     `json:"-" yaml:"original_admission,omitempty"` // Private provenance for one explicitly admitted creation.
 	CoordinationChannel  string                     `json:"-" yaml:"-"`
 	CoordinationActivity *CoordinationObservation   `json:"-" yaml:"-"`
 	CoordinationRun      uint64                     `json:"-" yaml:"-"` // Live broker generation, never persisted as authority.

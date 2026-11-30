@@ -196,6 +196,12 @@ func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*B
 			return nil, errors.New("invalid or duplicate persisted session ID")
 		}
 		s = s.clone()
+		if s.OriginalAdmission != "" {
+			s.Persistent = false
+			if s.State == "connected" || s.State == "connecting" {
+				s.State = "disconnected"
+			}
+		}
 		if s.Recovery != nil && (s.Recovery.Activity != nil || len(s.Recovery.Transcripts) > 0) {
 			s.Recovery.Pending = true
 			if s.Recovery.Disposition == "requested" || s.Recovery.Disposition == "continuing" {
@@ -336,6 +342,10 @@ func uuid() (string, error) {
 func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.createLocked(owner, request, "", "")
+}
+
+func (b *Broker) createLocked(owner string, request CreateRequest, id, originalAdmission string) (Session, error) {
 	if b.closed {
 		return Session{}, ErrClosed
 	}
@@ -348,9 +358,15 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	if request.Username == "" && request.Transport != "local" {
 		return Session{}, invalid("username is required")
 	}
-	id, err := uuid()
-	if err != nil {
-		return Session{}, err
+	if id == "" {
+		var err error
+		id, err = uuid()
+		if err != nil {
+			return Session{}, err
+		}
+	}
+	if b.entries[id] != nil {
+		return Session{}, ErrRecoveryConflict
 	}
 	if request.Port == 0 {
 		request.Port = 22
@@ -405,7 +421,7 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	if request.Transport == "exec" {
 		title = fmt.Sprintf("%s:%d", request.Hostname, request.Port)
 	}
-	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: true}
+	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: originalAdmission == "", OriginalAdmission: originalAdmission}
 	e := &entry{value: s, initialKeyPath: request.ResolvedKeyPath, authorizeFirstLaunch: request.AuthorizeFirstLaunch}
 	b.entries[id] = e
 	b.order = append(b.order, id)

@@ -94,3 +94,8 @@ resource names, exact connection/credential selections and safe projection;
 only GET requests occur and no terminal is created. The matching bridge scope
 passes 658 focused tests. This is isolated source interoperability, not native
 MAC connection support, live fleet/phone acceptance or SSH authentication.
+
+The subsequent [native original-admission foundation](common-connection-opening.md)
+reserves durable creation identities before launching. General connection.open
+HTTP/provider/peer routing, explicit client consent and actual SSH authentication
+remain unfinished; no common opening capability is advertised yet.
