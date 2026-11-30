@@ -144,3 +144,109 @@ func TestSavedSSHIncomingLegacyGrantMustExplicitlyAllowSavedConnections(t *testi
 		t.Fatal("ordinary peer credential acquired saved SSH use", r.StatusCode)
 	}
 }
+
+func TestSavedSSHFirstLaunchRefusesChangedOrRestoredConnectionConfiguration(t *testing.T) {
+	for _, mode := range []string{"host", "key", "host-restored", "key-restored"} {
+		t.Run(mode, func(t *testing.T) {
+			s, _ := fixture(t, "local")
+			federationAccounts(t, s)
+			savedCatalogFixture(t, s)
+			key := nativeBridgeGrantFixture(t, s, "owner")
+			r := httptest.NewRequest("POST", "/api/native-bridge/servers/local/saved-sessions", nil)
+			r.Header.Set("Authorization", "Bearer "+key)
+			grant, valid := s.federationGrant(r)
+			if !valid {
+				t.Fatal("fixture grant unavailable")
+			}
+			catalog, err := s.savedConnectionCatalog("owner")
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := savedSSHRequest{CatalogRevision: catalog.Revision, HostID: "ssh-host", Cols: 80, Rows: 24}
+			captured, err := s.selectSavedSSH("owner", input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.authorizeSavedSSHFirstLaunch(r, grant, "owner", input, captured); err != nil {
+				t.Fatal("unchanged selection refused", err)
+			}
+			if strings.HasPrefix(mode, "host") {
+				var config hostsConfig
+				if err = s.store.ReadConfig("hosts.yaml", &config); err != nil {
+					t.Fatal(err)
+				}
+				before := config.Hosts[0]["hostname"]
+				config.Hosts[0]["hostname"] = "changed.invalid"
+				if err = s.store.WriteConfig("hosts.yaml", config); err != nil {
+					t.Fatal(err)
+				}
+				if strings.HasSuffix(mode, "restored") {
+					config.Hosts[0]["hostname"] = before
+					if err = s.store.WriteConfig("hosts.yaml", config); err != nil {
+						t.Fatal(err)
+					}
+				}
+			} else {
+				var config keysConfig
+				if err = s.store.ReadConfig("keys.yaml", &config); err != nil {
+					t.Fatal(err)
+				}
+				before := config.Keys[0]["private_key_path"]
+				config.Keys[0]["private_key_path"] = "/do/not/open/changed-fixture-key"
+				if err = s.store.WriteConfig("keys.yaml", config); err != nil {
+					t.Fatal(err)
+				}
+				if strings.HasSuffix(mode, "restored") {
+					config.Keys[0]["private_key_path"] = before
+					if err = s.store.WriteConfig("keys.yaml", config); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err = s.authorizeSavedSSHFirstLaunch(r, grant, "owner", input, captured); err == nil {
+				t.Fatal("stale saved SSH selection authorized at first launch")
+			}
+			if captured.Hostname != "owned.example" || captured.ResolvedKeyPath == nil || *captured.ResolvedKeyPath != "/do/not/open/fixture-private-key" {
+				t.Fatal("captured selection was retargeted")
+			}
+		})
+	}
+}
+
+func TestSavedSSHFirstLaunchRefusesRevokedIncomingGrant(t *testing.T) {
+	s, _ := fixture(t, "local")
+	federationAccounts(t, s)
+	savedCatalogFixture(t, s)
+	key := nativeBridgeGrantFixture(t, s, "owner")
+	r := httptest.NewRequest("POST", "/api/native-bridge/servers/local/saved-sessions", nil)
+	r.Header.Set("Authorization", "Bearer "+key)
+	grant, valid := s.federationGrant(r)
+	if !valid {
+		t.Fatal("fixture grant unavailable")
+	}
+	catalog, err := s.savedConnectionCatalog("owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := savedSSHRequest{CatalogRevision: catalog.Revision, HostID: "ssh-host", Cols: 80, Rows: 24}
+	captured, err := s.selectSavedSSH("owner", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.authorizeSavedSSHFirstLaunch(r, grant, "owner", input, captured); err != nil {
+		t.Fatal(err)
+	}
+	directory, err := s.serverDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range directory.Grants {
+		if directory.Grants[i].ID == grant.ID {
+			directory.Grants[i].NativeBridge = false
+		}
+	}
+	federationConfig(t, s, directory)
+	if err = s.authorizeSavedSSHFirstLaunch(r, grant, "owner", input, captured); err == nil {
+		t.Fatal("revoked grant authorized a saved SSH launch")
+	}
+}

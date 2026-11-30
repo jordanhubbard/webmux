@@ -56,22 +56,21 @@ func savedString(record catalogRecord, key string, maximum int) (string, error) 
 func (s *Server) savedConnectionCatalog(owner string) (savedConnectionCatalog, error) {
 	var hosts hostsConfig
 	var keys keysConfig
-	if err := s.store.ReadConfig("hosts.yaml", &hosts); err != nil {
+	version, err := s.store.ReadConfigSnapshot(map[string]any{"hosts.yaml": &hosts, "keys.yaml": &keys})
+	if err != nil {
 		return savedConnectionCatalog{}, err
 	}
-	if err := s.store.ReadConfig("keys.yaml", &keys); err != nil {
-		return savedConnectionCatalog{}, err
-	}
-	return s.savedConnectionCatalogFrom(owner, hosts, keys)
+	return s.savedConnectionCatalogFrom(owner, hosts, keys, version)
 }
-func (s *Server) savedConnectionCatalogFrom(owner string, hosts hostsConfig, keys keysConfig) (savedConnectionCatalog, error) {
+func (s *Server) savedConnectionCatalogFrom(owner string, hosts hostsConfig, keys keysConfig, version string) (savedConnectionCatalog, error) {
 	if hosts.Hosts == nil || keys.Keys == nil || len(hosts.Hosts) > 512 || len(keys.Keys) > 512 {
 		return savedConnectionCatalog{}, errors.New("saved connection inventory limit")
 	}
 	// The opaque revision binds all stored connection/key selection metadata and
-	// the receiving owner. It is not a bearer capability or a credential digest.
-	raw, err := json.Marshal([]any{"webmux-saved-connections/v1", owner, hosts, keys})
-	if err != nil || len(raw) > savedConnectionsLimit || s.nativeBridgeSecret == ([32]byte{}) {
+	// the receiving owner and observed snapshot version, including in-process ABA
+	// writes. It is not a bearer capability or a credential digest.
+	raw, err := json.Marshal([]any{"webmux-saved-connections/v1", owner, version, hosts, keys})
+	if err != nil || len(version) != 64 || len(raw) > savedConnectionsLimit || s.nativeBridgeSecret == ([32]byte{}) {
 		return savedConnectionCatalog{}, errors.New("saved connection revision unavailable")
 	}
 	mac := hmac.New(sha256.New, s.nativeBridgeSecret[:])

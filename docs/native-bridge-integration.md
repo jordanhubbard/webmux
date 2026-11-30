@@ -186,6 +186,11 @@ host ID, optional stored key ID and terminal dimensions. It rejects address,
 password, command and other overrides. The owning server captures host fields
 and the selected key path from the validated snapshot for the first launch;
 the broker does not reread a changed host/key ID while dispatching that launch.
+Immediately before the first launch, the server revalidates both the incoming
+grant and the captured connection/key selection. Catalog revisions bind the
+coherent configuration snapshot and observed write history, so an in-process
+edit followed by restoration also requires a fresh selection. This does not
+claim to detect external edits wholly restored between observations.
 Creation may return `connecting` or `error`; it does not prove authentication.
 
 Native terminal inventory uses the `webmux-native-sessions/v1` envelope with

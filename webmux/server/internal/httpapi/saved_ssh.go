@@ -46,10 +46,11 @@ func decodeSavedSSH(w http.ResponseWriter, r *http.Request) (savedSSHRequest, bo
 func (s *Server) selectSavedSSH(owner string, input savedSSHRequest) (session.CreateRequest, error) {
 	var hosts hostsConfig
 	var keys keysConfig
-	if s.store.ReadConfig("hosts.yaml", &hosts) != nil || s.store.ReadConfig("keys.yaml", &keys) != nil {
+	version, err := s.store.ReadConfigSnapshot(map[string]any{"hosts.yaml": &hosts, "keys.yaml": &keys})
+	if err != nil {
 		return session.CreateRequest{}, errors.New("saved SSH catalog unavailable")
 	}
-	catalog, err := s.savedConnectionCatalogFrom(owner, hosts, keys)
+	catalog, err := s.savedConnectionCatalogFrom(owner, hosts, keys, version)
 	if err != nil || !hmac.Equal([]byte(catalog.Revision), []byte(input.CatalogRevision)) {
 		return session.CreateRequest{}, errors.New("saved SSH selection changed")
 	}
@@ -91,6 +92,18 @@ func (s *Server) selectSavedSSH(owner string, input savedSSHRequest) (session.Cr
 	return session.CreateRequest{Hostname: selected.Hostname, Port: selected.Port, Username: selected.Username,
 		Transport: "ssh", KeyID: keyID, ResolvedKeyPath: &keyPath, Cols: input.Cols, Rows: input.Rows}, nil
 }
+func (s *Server) authorizeSavedSSHFirstLaunch(r *http.Request, expected serverGrant, owner string, input savedSSHRequest, captured session.CreateRequest) error {
+	current, valid := s.federationGrant(r)
+	if r.Context().Err() != nil || !valid || current != expected || serverGrantKind(expected) == nativeBridgeGrantKind && !s.nativeBridgeCurrent(r, expected) {
+		return errors.New("saved SSH authority changed")
+	}
+	selected, err := s.selectSavedSSH(owner, input)
+	if err != nil || !sameCapturedConnection(captured, selected) {
+		return errors.New("saved SSH selection changed")
+	}
+	return nil
+}
+
 func (s *Server) createSavedSSH(w http.ResponseWriter, r *http.Request, owner string) {
 	expected, ok := r.Context().Value(federationContextKey{}).(serverGrant)
 	if !ok || !expected.SavedConnections {
@@ -111,12 +124,9 @@ func (s *Server) createSavedSSH(w http.ResponseWriter, r *http.Request, owner st
 		writeError(w, 403, "Saved SSH authority changed")
 		return
 	}
+	captured := selection
 	selection.AuthorizeFirstLaunch = func() error {
-		current, valid := s.federationGrant(r)
-		if r.Context().Err() != nil || !valid || current != expected || serverGrantKind(expected) == nativeBridgeGrantKind && !s.nativeBridgeCurrent(r, expected) {
-			return errors.New("saved SSH authority changed")
-		}
-		return nil
+		return s.authorizeSavedSSHFirstLaunch(r, expected, owner, input, captured)
 	}
 	value, err := s.sessions.Create(owner, selection)
 	if err != nil {

@@ -85,7 +85,7 @@ func (s *Server) commonConnectionsSnapshot(owner string, g serverGrant) ([]commo
 	return s.commonConnectionsSnapshotFrom(owner, g, hosts, keys, version)
 }
 func (s *Server) commonConnectionsSnapshotFrom(owner string, g serverGrant, hosts hostsConfig, keys keysConfig, version string) ([]commonConnection, []commonCredentialReference, string, error) {
-	catalog, err := s.savedConnectionCatalogFrom(owner, hosts, keys)
+	catalog, err := s.savedConnectionCatalogFrom(owner, hosts, keys, version)
 	if err != nil {
 		return nil, nil, "", errors.New("connection_catalog_unavailable")
 	}
