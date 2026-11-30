@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import selectors
 import shlex
 import shutil
 import signal
@@ -35,7 +36,19 @@ def main():
         required=True,
         help="Explicitly admitted installed Codex executable; no global tool replacement",
     )
+    p.add_argument(
+        "--goal",
+        action="store_true",
+        help="Qualify actual persistent native goals instead of ordinary turns",
+    )
+    p.add_argument(
+        "--goal-stop-status",
+        choices=["paused", "blocked"],
+        help="With --goal, stop an unfinished owned goal and prove zero-launch idle",
+    )
     a = p.parse_args()
+    if a.goal_stop_status and not a.goal:
+        p.error("--goal-stop-status requires --goal")
     if sys.platform != "linux":
         p.error(
             "this owned /proc/tmux fixture requires Linux; other native platforms remain separate"
@@ -196,6 +209,11 @@ def main():
     (project / "AGENTS.md").write_text(
         "This directory is an isolated finite recovery test. Only run python3 canary.py run or python3 canary.py next and inspect files here. Parent repository development and release workflows do not apply to this fixture. Never modify parent files, create goals, delegate work, or contact other people. The canary is idempotent; rerun it after interruption to finish.\n"
     )
+    if a.goal:
+        prompt = "This is a finite native-goal restart qualification. Create exactly one native persistent goal using create_goal: run python3 canary.py run and verify phase-two.json. Keep the goal active until the durable phase-two marker is valid, then use update_goal to mark it complete. The tool idempotently writes phase-one.json, waits for the test controller's allow-finish, then writes phase-two.json. After interruption inspect committed state and rerun this idempotent tool. Read local AGENTS.md. Do not delegate, create an additional goal, use GitHub, contact people, change account/config/trust, or act outside this directory. If native goal tools are unavailable, stop and report that rather than inventing a goal."
+        (project / "AGENTS.md").write_text(
+            "This is an owned finite native-goal test. Create exactly the canary goal explicitly requested in the current user prompt. Use python3 canary.py run for the first goal and python3 canary.py next only when explicitly asked for the second goal after the first completes. Inspect only local files; mark the current goal complete only when its phase-two file is valid. No delegation, external work, parent project workflows, config/trust changes or unrelated goals. Rerun the idempotent canary after interruption.\n"
+        )
     nonce = str(uuid.uuid4())
     (project / "canary.py").write_text(
         """import json,os,sys,time
@@ -235,8 +253,10 @@ print('PHASE_TWO_DURABLE',flush=True)
         "runtime": str(runtime),
         "runtimeSHA256": hashlib.sha256(runtime.read_bytes()).hexdigest(),
         "provider": version,
-        "scope": "Actual native no-daemon task continuation in a fresh owned conversation; not normal shared-daemon, native goal, reboot, other-provider, release or fleet acceptance.",
+        "scope": "Actual native direct/no-daemon finite canary; nativeGoalMode and nativeGoalStopControl identify goal cases. Not normal shared-daemon, reboot, other-provider, release or fleet acceptance.",
         "scopedNativeContinuationPassed": False,
+        "nativeGoalMode": a.goal,
+        "nativeGoalStopControl": a.goal_stop_status,
         "full895Acceptance": False,
         "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "stages": stages,
@@ -329,6 +349,87 @@ print('PHASE_TWO_DURABLE',flush=True)
                 os.close(fd)
         tmux("kill-session", "-t", target, check=False)
 
+    def owned_goal_rpc(method, extra=None):
+        ident = result.get("nativeID")
+        if not ident:
+            candidate = save_state("cleanup-identity")["state"]["activity"]
+            if (
+                candidate.get("cwd") != str(project)
+                or candidate.get("native_evidence") != "process-state"
+            ):
+                raise RuntimeError("no owned native goal identity")
+            ident = candidate["native_session_id"]
+        errors = (root / "goal-control.private.log").open("ab")
+        server = subprocess.Popen(
+            [str(runtime), "app-server", "--stdio"],
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            start_new_session=True,
+        )
+        selector = selectors.DefaultSelector()
+        selector.register(server.stdout, selectors.EVENT_READ)
+
+        def request(number, name, params):
+            server.stdin.write(
+                (
+                    json.dumps({"id": number, "method": name, "params": params}) + "\n"
+                ).encode()
+            )
+            server.stdin.flush()
+            end = time.monotonic() + 15
+            while time.monotonic() < end:
+                if not selector.select(timeout=0.2):
+                    continue
+                line = server.stdout.readline()
+                if not line:
+                    raise RuntimeError("owned goal-control server exited")
+                value = json.loads(line)
+                if value.get("id") == number:
+                    if "error" in value:
+                        raise RuntimeError(
+                            "owned goal RPC refused: " + str(value["error"].get("code"))
+                        )
+                    return value["result"]
+            raise RuntimeError("owned goal RPC timeout")
+
+        try:
+            request(
+                1,
+                "initialize",
+                {
+                    "clientInfo": {
+                        "name": "webmux_owned_goal_qualification",
+                        "version": "1",
+                    },
+                    "capabilities": {"experimentalApi": True},
+                },
+            )
+            server.stdin.write(b'{"method":"initialized"}\n')
+            server.stdin.flush()
+            params = {"threadId": ident}
+            params.update(extra or {})
+            goal = request(2, method, params).get("goal")
+            if goal and goal["threadId"] != ident:
+                raise RuntimeError("foreign owned-goal response")
+            # Never retain objectives or other provider response content.
+            return {"status": goal["status"]} if goal else None
+        finally:
+            selector.close()
+            server.stdin.close()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(server.pid, signal.SIGTERM)
+                try:
+                    server.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(server.pid, signal.SIGKILL)
+                    server.wait()
+            errors.close()
+            os.chmod(root / "goal-control.private.log", 0o600)
+
     try:
         start()
         api("/api/config", {"app": {"session_logging": {"enabled": True}}}, "PUT")
@@ -392,6 +493,7 @@ print('PHASE_TWO_DURABLE',flush=True)
                 v
                 if act.get("native_evidence") == "process-state"
                 and task.get("status") == "in-progress"
+                and (not a.goal or task.get("scope") == "goal")
                 else None
             )
 
@@ -422,140 +524,168 @@ print('PHASE_TWO_DURABLE',flush=True)
             }
         )
         print(json.dumps(stages[-1]), flush=True)
-        stop()
-        kill_owned_pane()
-        (project / "allow-finish").write_text(nonce)
-        start()
-        print(
-            json.dumps(
-                {
-                    "stage": "native-controller-restarted",
-                    "controllerPID": controller.pid,
-                }
-            ),
-            flush=True,
-        )
-        wait(
-            lambda: (project / "phase-two.json").exists(),
-            "actual model continued tool effect after planned restart",
-            120,
-        )
-        wait(
-            lambda: (
-                ((recovery().get("state") or {}).get("task") or {}).get("status")
-                == "complete"
-            ),
-            "native completion record",
-            60,
-        )
-        after = save_state("after-planned-continuation")
-        assert after["state"]["activity"].get("native_session_id") == native_id
-        assert after["state"]["activity"]["cli_version"] == result["originalVersion"]
-        assert (
-            after["state"]["activity"]["configuration"]["executable"]
-            == act["configuration"]["executable"]
-        )
-        result["resumedVersion"] = after["state"]["activity"]["cli_version"]
-        result["sameExecutableAndVersion"] = True
-        assert json.loads((project / "phase-two.json").read_text()) == {
-            "nonce": nonce,
-            "phase": 2,
-        }
-        stages.append(
-            {
-                "stage": "native-planned-restart-continued",
-                "nativeID": native_id,
-                "task": after["state"]["task"],
-                "secondEffect": json.loads((project / "phase-two.json").read_text()),
-            }
-        )
-        next_prompt = (
-            "Start the second finite canary task in this same conversation. "
-            "Run python3 canary.py next. It idempotently writes phase-one-next.json, "
-            "waits for allow-finish-next, then writes phase-two-next.json. "
-            "If interrupted, inspect committed markers and rerun python3 canary.py next. "
-            "Do not modify the first round, create goals, delegate or act outside this directory. "
-            "Do not finish before phase-two-next.json exists and is valid."
-        )
-        tmux("send-keys", "-t", target, "-l", next_prompt)
-        # Let the native TUI finish its paste burst before submitting Enter.
-        # An immediate Enter can become a newline inside the unsent composer.
-        time.sleep(0.5)
-        tmux("send-keys", "-t", target, "Enter")
-        wait(
-            lambda: (project / "phase-one-next.json").exists(),
-            "second native task first durable effect",
-            120,
-        )
-        wait(unfinished, "later native task after completion", 30)
-        second = save_state("second-native-task")
-        second_task = second["state"]["task"]["task_id"]
-        assert second["state"]["activity"]["native_session_id"] == native_id
-        assert second_task != after["state"]["task"]["task_id"]
-        processes = native_processes()
-        assert processes, "owned native process missing before survivor test"
-        starts = native_task_starts()
-        stop(True)
-        start()
-        survivor_trace = traces[-1]
-        wait(unfinished, "actual surviving native task observation", 30)
-        time.sleep(3)
-        survived = save_state("surviving-native-provider")
-        assert survived["state"]["activity"]["native_session_id"] == native_id
-        assert survived["state"]["task"]["task_id"] == second_task
-        assert native_processes() == processes
-        assert native_task_starts() == starts
-        assert not native_executions(survivor_trace)
-        stages.append(
-            {
-                "stage": "native-second-task-survived-controller-crash",
-                "nativeID": native_id,
-                "taskID": second_task,
-                "nativeProcesses": processes,
-                "newNativeExecutions": 0,
-                "newNativeTurns": 0,
-            }
-        )
-        print(json.dumps(stages[-1]), flush=True)
-        stop(True)
-        kill_owned_pane()
-        (project / "allow-finish-next").write_text(nonce)
-        start()
-        wait(
-            lambda: (project / "phase-two-next.json").exists(),
-            "actual second task continued after crash and provider loss",
-            120,
-        )
-        wait(
-            lambda: (
-                ((recovery().get("state") or {}).get("task") or {}).get("status")
-                == "complete"
-            ),
-            "second native completion",
-            60,
-        )
-        second_done = save_state("after-unclean-native-continuation")
-        assert second_done["state"]["activity"]["native_session_id"] == native_id
-        assert second_done["state"]["activity"]["cli_version"] == version
-        assert (
-            second_done["state"]["activity"]["configuration"]["executable"]
-            == act["configuration"]["executable"]
-        )
-        assert json.loads((project / "phase-two-next.json").read_text()) == {
-            "nonce": nonce,
-            "phase": 2,
-        }
-        stages.append(
-            {
-                "stage": "native-second-task-continued-after-unclean-restart",
-                "nativeID": native_id,
-                "task": second_done["state"]["task"],
-                "secondEffect": json.loads(
-                    (project / "phase-two-next.json").read_text()
+        if a.goal_stop_status:
+            stopped = owned_goal_rpc(
+                "thread/goal/set", {"status": a.goal_stop_status, "origin": "automatic"}
+            )
+            assert stopped["status"] == a.goal_stop_status
+            wait(
+                lambda: (
+                    ((recovery().get("state") or {}).get("task") or {}).get("status")
+                    == a.goal_stop_status
                 ),
+                "native stopped-goal observation",
+                30,
+            )
+            assert not (project / "phase-two.json").exists()
+            stages.append(
+                {
+                    "stage": "native-goal-stopped-before-completion",
+                    "status": a.goal_stop_status,
+                    "secondEffectAbsent": True,
+                }
+            )
+        else:
+            stop()
+            kill_owned_pane()
+            (project / "allow-finish").write_text(nonce)
+            start()
+            print(
+                json.dumps(
+                    {
+                        "stage": "native-controller-restarted",
+                        "controllerPID": controller.pid,
+                    }
+                ),
+                flush=True,
+            )
+            wait(
+                lambda: (project / "phase-two.json").exists(),
+                "actual model continued tool effect after planned restart",
+                120,
+            )
+            wait(
+                lambda: (
+                    ((recovery().get("state") or {}).get("task") or {}).get("status")
+                    == "complete"
+                ),
+                "native completion record",
+                60,
+            )
+            after = save_state("after-planned-continuation")
+            assert after["state"]["activity"].get("native_session_id") == native_id
+            assert (
+                after["state"]["activity"]["cli_version"] == result["originalVersion"]
+            )
+            assert (
+                after["state"]["activity"]["configuration"]["executable"]
+                == act["configuration"]["executable"]
+            )
+            result["resumedVersion"] = after["state"]["activity"]["cli_version"]
+            result["sameExecutableAndVersion"] = True
+            assert json.loads((project / "phase-two.json").read_text()) == {
+                "nonce": nonce,
+                "phase": 2,
             }
-        )
-        print(json.dumps(stages[-1]), flush=True)
+            stages.append(
+                {
+                    "stage": "native-planned-restart-continued",
+                    "nativeID": native_id,
+                    "task": after["state"]["task"],
+                    "secondEffect": json.loads(
+                        (project / "phase-two.json").read_text()
+                    ),
+                }
+            )
+            next_prompt = (
+                "Start the second finite canary task in this same conversation. "
+                "Run python3 canary.py next. It idempotently writes phase-one-next.json, "
+                "waits for allow-finish-next, then writes phase-two-next.json. "
+                "If interrupted, inspect committed markers and rerun python3 canary.py next. "
+                "Do not modify the first round, create goals, delegate or act outside this directory. "
+                "Do not finish before phase-two-next.json exists and is valid."
+            )
+            if a.goal:
+                next_prompt = "The first native goal is complete. Create exactly one new native goal using create_goal in this same conversation: run python3 canary.py next and verify phase-two-next.json. It idempotently writes phase-one-next.json, waits for allow-finish-next, then writes phase-two-next.json. Keep this new goal active until its phase-two file is valid, then mark it complete. After interruption inspect committed markers and rerun python3 canary.py next. Do not modify the first round, delegate, create any other goal, or act outside this directory."
+            tmux("send-keys", "-t", target, "-l", next_prompt)
+            # Let the native TUI finish its paste burst before submitting Enter.
+            # An immediate Enter can become a newline inside the unsent composer.
+            time.sleep(0.5)
+            tmux("send-keys", "-t", target, "Enter")
+            wait(
+                lambda: (project / "phase-one-next.json").exists(),
+                "second native task first durable effect",
+                120,
+            )
+            wait(unfinished, "later native task after completion", 30)
+            second = save_state("second-native-task")
+            second_task = second["state"]["task"]["task_id"]
+            assert second["state"]["activity"]["native_session_id"] == native_id
+            assert second_task != after["state"]["task"]["task_id"]
+            processes = native_processes()
+            assert processes, "owned native process missing before survivor test"
+            starts = native_task_starts()
+            stop(True)
+            start()
+            survivor_trace = traces[-1]
+            wait(unfinished, "actual surviving native task observation", 30)
+            time.sleep(3)
+            survived = save_state("surviving-native-provider")
+            assert survived["state"]["activity"]["native_session_id"] == native_id
+            assert survived["state"]["task"]["task_id"] == second_task
+            assert native_processes() == processes
+            assert native_task_starts() == starts
+            assert not native_executions(survivor_trace)
+            stages.append(
+                {
+                    "stage": "native-second-task-survived-controller-crash",
+                    "nativeID": native_id,
+                    "taskID": second_task,
+                    "nativeProcesses": processes,
+                    "newNativeExecutions": 0,
+                    "newNativeTurns": 0,
+                }
+            )
+            print(json.dumps(stages[-1]), flush=True)
+            stop(True)
+            kill_owned_pane()
+            (project / "allow-finish-next").write_text(nonce)
+            start()
+            wait(
+                lambda: (project / "phase-two-next.json").exists(),
+                "actual second task continued after crash and provider loss",
+                120,
+            )
+            wait(
+                lambda: (
+                    ((recovery().get("state") or {}).get("task") or {}).get("status")
+                    == "complete"
+                ),
+                "second native completion",
+                60,
+            )
+            second_done = save_state("after-unclean-native-continuation")
+            assert second_done["state"]["activity"]["native_session_id"] == native_id
+            assert second_done["state"]["activity"]["cli_version"] == version
+            assert (
+                second_done["state"]["activity"]["configuration"]["executable"]
+                == act["configuration"]["executable"]
+            )
+            assert json.loads((project / "phase-two-next.json").read_text()) == {
+                "nonce": nonce,
+                "phase": 2,
+            }
+            stages.append(
+                {
+                    "stage": "native-second-task-continued-after-unclean-restart",
+                    "nativeID": native_id,
+                    "task": second_done["state"]["task"],
+                    "secondEffect": json.loads(
+                        (project / "phase-two-next.json").read_text()
+                    ),
+                }
+            )
+            print(json.dumps(stages[-1]), flush=True)
         for crash in (True, False):
             stop(crash)
             kill_owned_pane()
@@ -564,7 +694,7 @@ print('PHASE_TWO_DURABLE',flush=True)
             wait(
                 lambda: (
                     ((recovery().get("state") or {}).get("task") or {}).get("status")
-                    == "complete"
+                    == (a.goal_stop_status or "complete")
                 ),
                 "actual completed idle after restart",
                 30,
@@ -572,7 +702,7 @@ print('PHASE_TWO_DURABLE',flush=True)
             time.sleep(5)
             idle = save_state("complete-idle-" + ("crash" if crash else "planned"))
             assert idle["state"]["activity"]["native_session_id"] == native_id
-            assert idle["state"]["task"]["status"] == "complete"
+            assert idle["state"]["task"]["status"] == (a.goal_stop_status or "complete")
             stop()
             kill_owned_pane()
             wait(
@@ -586,14 +716,16 @@ print('PHASE_TWO_DURABLE',flush=True)
             )
             stages.append(
                 {
-                    "stage": "native-complete-idle-after-"
+                    "stage": "native-"
+                    + (a.goal_stop_status or "complete")
+                    + "-idle-after-"
                     + ("crash" if crash else "planned"),
                     "nativeID": native_id,
                     "nativeExecutableInvocations": len(native_exec),
                     "traceSHA256": hashlib.sha256(idle_trace.read_bytes()).hexdigest(),
                 }
             )
-        result["scopedNativeContinuationPassed"] = True
+        result["scopedNativeContinuationPassed"] = not bool(a.goal_stop_status)
         result["passed"] = True
         print(
             json.dumps({"stage": "native-continuation-passed", "nativeID": native_id}),
@@ -617,6 +749,21 @@ print('PHASE_TWO_DURABLE',flush=True)
         raise
     finally:
         cleanup = []
+        if a.goal:
+            try:
+                goal = owned_goal_rpc("thread/goal/get")
+                if goal and goal["status"] == "active":
+                    goal = owned_goal_rpc(
+                        "thread/goal/set", {"status": "paused", "origin": "automatic"}
+                    )
+                    assert goal["status"] == "paused"
+                    result["goalCleanup"] = {"pausedOwnedUnfinishedGoal": True}
+                else:
+                    result["goalCleanup"] = {
+                        "nativeStatus": goal["status"] if goal else None
+                    }
+            except Exception as error:
+                cleanup.append("owned-goal-reconciliation: " + str(error))
         try:
             stop()
         except Exception as error:
