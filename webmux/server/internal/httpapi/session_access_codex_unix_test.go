@@ -129,7 +129,7 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 			case "initialized":
 				continue
 			case "thread/list":
-				expectedLimit := float64(10)
+				expectedLimit := float64(100)
 				if request.Params["useStateDbOnly"] == true {
 					expectedLimit = 100
 				}

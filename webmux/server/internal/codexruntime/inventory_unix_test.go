@@ -23,7 +23,7 @@ func inventoryDaemon(t *testing.T, rows func(bool) []map[string]any) *fixture {
 		var params map[string]any
 		json.Unmarshal(request["params"], &params)
 		indexed := params["useStateDbOnly"] == true
-		limit := float64(10)
+		limit := float64(100)
 		if indexed {
 			limit = 100
 		}

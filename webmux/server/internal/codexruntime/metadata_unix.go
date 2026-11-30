@@ -30,7 +30,7 @@ var ErrUnavailable = errors.New("codex_runtime_unavailable")
 var ErrProtocol = errors.New("codex_runtime_protocol_invalid")
 
 const maxMessage = 1 << 20
-const metadataPageSize = 10
+const metadataPageSize = 100
 const maxNotifications = 32
 
 // Thread intentionally omits execution status and transcript/turn fields.

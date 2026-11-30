@@ -45,7 +45,7 @@ The built-in runtime ID remains reserved from generic HTTP profiles.
 
 ## Native metadata and privacy
 
-The Unix WebSocket transport supports initialization, thread/list with ten
+The Unix WebSocket transport supports initialization, thread/list with at most 100
 records per native page, and thread/read with includeTurns:false. It never
 starts a daemon, resumes/attaches a thread, requests history, answers approvals,
 starts a turn or replays a request. There is no TCP or proxy fallback.
@@ -392,3 +392,30 @@ cover malformed/duplicate/unsupported prefix documents, lexical and resolved
 aliases, component-boundary neighbors, unresolved cwd, exact profile forwarding
 and refusal when a pinned v2 producer publishes v1. These are source/fixture
 checks only; real migrated producer publication and fleet enrollment are pending.
+
+
+### Native page batching
+
+Ordinary and indexed native reads now request at most 100 records per page, within
+the existing daemon maximum. The one-MiB reply cap, eight-MiB/20,000-row catalog
+bounds, full ordinary/indexed union, double collection, private/owner fences and
+five-second request/RPC limits remain unchanged. Larger batches reduce repeated
+native scans; incomplete scans and timeouts still withhold the entire result.
+
+A controlled 10/100/10 comparison against real owner catalogs made35 Madmax
+records available in 229/110/197 ms. Sparky's 100-record read completed 197 verified
+records in 3,122 ms while both 10-record controls reached5s. Puck still timed out
+in that comparison. A separate longer diagnostic allowance then completed
+Puck's 85-record read in 1,455 ms, demonstrating variable latency rather than a need
+to consume the larger allowance. The product deadline is not increased. These
+operator metadata observations do not prove fleet routing, execution state or
+physical phone acceptance.
+
+
+The page100 source passes684 full changed-package race checks (17 gated skips)
+and vet, including accepting exactly100 native rows and refusing101 without
+replay. Uninstrumented real catalog reads pass on Sparky in3,688ms and Madmax
+in398ms; Puck still reaches5s. All results retain explicit partial coverage.
+Increasing only correlation IDs in a diagnostic did not cure Puck's timeout;
+that experiment is not a production change. Complete Puck/fleet/phone acceptance
+remains unverified.
