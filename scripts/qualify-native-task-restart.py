@@ -3,7 +3,7 @@
 
 Uses the explicitly selected installed runtime and the current account in place.
 Runs finite model turns and writes only a fresh canary project. Direct/no-daemon
-scope only; shared-daemon, native goals, provider upgrades and fleet remain open.
+scope only; --goal selects native goals. Shared-daemon, upgrades and fleet remain open.
 """
 
 import argparse
@@ -735,7 +735,7 @@ print('PHASE_TWO_DURABLE',flush=True)
             stop()
             kill_owned_pane()
             wait(
-                lambda: "+++ exited with" in idle_trace.read_text(),
+                lambda trace=idle_trace: "+++ exited with" in trace.read_text(),
                 "idle trace flushed",
                 5,
             )
@@ -772,16 +772,20 @@ print('PHASE_TWO_DURABLE',flush=True)
         if controller and controller.poll() is None and session:
             try:
                 save_state("failure-state")
-            except Exception:
-                pass
+            except Exception as diagnostic_error:  # noqa: BLE001 - preserve original failure
+                result.setdefault("diagnosticErrors", []).append(
+                    type(diagnostic_error).__name__
+                )
         if target:
             try:
                 (root / "failure-pane.private.txt").write_text(
                     tmux("capture-pane", "-p", "-S", "-250", "-t", target).stdout
                 )
                 os.chmod(root / "failure-pane.private.txt", 0o600)
-            except Exception:
-                pass
+            except Exception as diagnostic_error:  # noqa: BLE001 - preserve original failure
+                result.setdefault("diagnosticErrors", []).append(
+                    type(diagnostic_error).__name__
+                )
         raise
     finally:
         cleanup = []
@@ -798,20 +802,20 @@ print('PHASE_TWO_DURABLE',flush=True)
                     result["goalCleanup"] = {
                         "nativeStatus": goal["status"] if goal else None
                     }
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - settle remaining owned actors
                 cleanup.append("owned-goal-reconciliation: " + str(error))
         try:
             stop()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - settle remaining owned actors
             cleanup.append("controller: " + str(error))
         if target:
             try:
                 kill_owned_pane()
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - settle remaining owned actors
                 cleanup.append("pane: " + str(error))
         try:
             tmux("kill-server", check=False)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - settle remaining owned actors
             cleanup.append("tmux: " + str(error))
         for trace in traces:
             if trace.exists():

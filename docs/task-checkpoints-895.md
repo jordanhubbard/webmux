@@ -346,6 +346,29 @@ durable intent state and ordinary startup admission, without persisting new
 transcript or objective data.
 
 This preserves uncertain-outcome refusal and does not promise exactly-once
-external effects. Actual persisted native race qualification, complete original
-895/909/911 lifecycle and source/native/review/exact-main/release/fleet acceptance
-remain required; synthetic broker/socket checks alone do not close these issues.
+external effects. On Linux with installed Codex 0.172.0, an owned native goal
+race reproduced the original broker failure: the supported native goal API
+advanced the same active goal revision between preflight and final consumption,
+the worker rejected the old request before consumption, and the original broker
+left the goal unfinished until the original continuation deadline expired. The
+candidate selected a different intent for that same goal and completed real
+phase-two work. All finite canary processes settled; the failed control's owned
+goal was paused through the supported API.
+
+The race uses a qualification-only timing overlay, retaining original production
+checks and deadlines. `scripts/recovery-refresh-overlay.py` emits that overlay
+without editing source. Build with its `overlay.json` and invoke
+`scripts/qualify-native-task-restart.py --goal --refresh-race` with the explicit
+binary, repository, installed runtime and a fresh private output path. The
+optional `--old-broker-ref efa7462e` overlay reproduces the retained negative
+control. The committed public generator/harness passed the full six-stage native
+goal lifecycle after the controlled refusal. An independently built unmodified
+candidate also passed planned/crash goal continuation, surviving-process
+identity and completed-idle zero-execution controls. Its ordinary lifecycle pass
+does not claim to force the race. Raw native journals, goal databases and traces
+remain private; [bounded admissions and digests](validation/task-refresh-2026-11-30/admission.json)
+identify the exact binaries, harness and terminal outcomes.
+
+Complete original 895/909/911 lifecycle, normal shared-daemon behavior, other
+providers/platforms, actual reboot/upgrade and source/dependency/review/exact-main/
+release/fleet acceptance remain required. These scoped passes close no issue.

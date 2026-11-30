@@ -1,0 +1,133 @@
+{
+  "issue": 911,
+  "productionCommit": "b7643b1898c37d97e814548d795ac986455d206b",
+  "scope": "Linux installed Codex 0.172.0, owned finite native goals with direct/no-daemon launch. Timing overlay controls force a supported native goal revision before consumption. No shared-daemon, reboot, other-provider/platform, full lifecycle, review or release acceptance.",
+  "controlledOldAndNew": [
+    {
+      "sourceHead": "b7643b1898c37d97e814548d795ac986455d206b",
+      "binarySHA256": "fb7002bb56d290f6c45750629bf52687a5040fdaa2ba6da7b7e89f97efd0fc56",
+      "passed": false,
+      "error": "RuntimeError: timed out: actual model continued tool effect after planned restart; None",
+      "controlledRejectedIntent": "9ceae11f-c719-4ad9-803e-67db7ec24d8c",
+      "freshConsumedIntent": null,
+      "goalCleanup": {
+        "status": "paused-owned-unfinished-goal",
+        "before": "active",
+        "after": "paused"
+      },
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "case": "native-911-original-controlled-20261130T2320Z",
+      "receiptSHA256": "7071433af91d7a334aa276646b7cfb8c80ec6ebe4d4bb37a0192c99fedd6e6cb",
+      "brokerOverlayRef": "efa7462ed6c6ab2bf02933230560602d13231aa8",
+      "qualificationOverlay": "pre-consumption timing barrier plus original broker"
+    },
+    {
+      "sourceHead": "b7643b1898c37d97e814548d795ac986455d206b",
+      "binarySHA256": "4e6dc0e5456d5e1dedddb33b64f7ecb2415d7d03411b1dfb09ce353e3e8888d9",
+      "passed": true,
+      "error": null,
+      "controlledRejectedIntent": "889e2182-a431-4e2e-a11a-657ccc163eb3",
+      "freshConsumedIntent": "3a8b0d91-4606-4456-9a96-1c8c3d2c4f77",
+      "goalCleanup": {
+        "status": "owned-goal-already-stopped",
+        "nativeStatus": "complete"
+      },
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "case": "native-911-current-controlled-20261130T2320Z",
+      "receiptSHA256": "9d9d089bd2b166143093c51e141f52e6bfe9555eeecf7319d22a6b1a54b1afa2",
+      "qualificationOverlay": "pre-consumption timing barrier only"
+    }
+  ],
+  "publicCases": [
+    {
+      "sourceHead": "2c3d0fd7017488185fa48bfcde62051f58edba25",
+      "binarySHA256": "707e52a83938a0c96067e1de1fc9651b0978eeac3c4f03be10690ccfba1660ca",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "49251c0c83076dcbabd4da6cc7aca4b6d2570114069809b2c38071a7dff24beb",
+      "passed": true,
+      "originalVersion": "codex-cli 0.172.0",
+      "resumedVersion": "codex-cli 0.172.0",
+      "sameExecutableAndVersion": true,
+      "controlledRejectedIntent": "8bce40d0-19b8-45f9-85dc-5f882a4050f3",
+      "freshConsumedIntent": "66fc6c29-50ab-4fe4-9339-0bfea4a453f7",
+      "goalCleanup": {
+        "nativeStatus": "complete"
+      },
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "case": "native-911-public-controlled-20261130T2325Z",
+      "timingOverlay": true,
+      "receiptSHA256": "ab2dad357f49b418e61932ea6883a40a6006461b2808af98ae678149fe5c5708",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued"
+        },
+        {
+          "stage": "native-second-task-survived-controller-crash",
+          "newNativeExecutions": 0,
+          "newNativeTurns": 0
+        },
+        {
+          "stage": "native-second-task-continued-after-unclean-restart"
+        },
+        {
+          "stage": "native-complete-idle-after-crash",
+          "nativeExecutableInvocations": 0
+        },
+        {
+          "stage": "native-complete-idle-after-planned",
+          "nativeExecutableInvocations": 0
+        }
+      ]
+    },
+    {
+      "sourceHead": "2c3d0fd7017488185fa48bfcde62051f58edba25",
+      "binarySHA256": "f5d694b11c1983b2637467ee85eb9a791a6289737b7aa425a542b1b4dcdc22e5",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "49251c0c83076dcbabd4da6cc7aca4b6d2570114069809b2c38071a7dff24beb",
+      "passed": true,
+      "originalVersion": "codex-cli 0.172.0",
+      "resumedVersion": "codex-cli 0.172.0",
+      "sameExecutableAndVersion": true,
+      "goalCleanup": {
+        "nativeStatus": "complete"
+      },
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "case": "native-911-unmodified-20261130T2330Z",
+      "timingOverlay": false,
+      "receiptSHA256": "d1295300f8941ffed848df76895e722aaad98202aca895026596fbbb388a0b81",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued"
+        },
+        {
+          "stage": "native-second-task-survived-controller-crash",
+          "newNativeExecutions": 0,
+          "newNativeTurns": 0
+        },
+        {
+          "stage": "native-second-task-continued-after-unclean-restart"
+        },
+        {
+          "stage": "native-complete-idle-after-crash",
+          "nativeExecutableInvocations": 0
+        },
+        {
+          "stage": "native-complete-idle-after-planned",
+          "nativeExecutableInvocations": 0
+        }
+      ]
+    }
+  ]
+}
