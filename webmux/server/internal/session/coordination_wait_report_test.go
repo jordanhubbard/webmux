@@ -69,8 +69,10 @@ func TestCoordinationLaunchReportSeparatesCallerPublicationFromOtherLaunch(t *te
 	cancel()
 	select {
 	case got := <-finished:
-		if !errors.Is(got.err, context.Canceled) || got.report.LockAcquisitions != 1 || got.report.PublicationWaits != 1 || got.report.Publication <= 0 {
-			t.Fatal("lost caller publication wait or cancellation", got)
+		// The Done barrier proves the select was reached; counts prove which
+		// wait occurred. Native Windows can measure zero within one clock tick.
+		if !errors.Is(got.err, context.Canceled) || got.report.LockAcquisitions != 1 || got.report.PublicationWaits != 1 || got.report.Publication < 0 {
+			t.Fatalf("lost caller publication wait or cancellation: report=%+v err=%v", got.report, got.err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("publication diagnostics changed caller cancellation")

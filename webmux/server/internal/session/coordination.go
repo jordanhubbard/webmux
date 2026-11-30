@@ -152,6 +152,7 @@ func (b *Broker) WaitCoordinationLaunch(ctx context.Context, owner, id string) e
 
 // CoordinationLaunchWait separates broker contention from waiting for this
 // caller's unpublished provider. It contains timings and counts, not identities.
+// A wait may measure zero at the platform clock's resolution; counts record it.
 type CoordinationLaunchWait struct {
 	BrokerLock       time.Duration
 	Publication      time.Duration

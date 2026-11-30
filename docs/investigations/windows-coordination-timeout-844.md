@@ -83,3 +83,11 @@ tests exercise a controlled unpublished provider, a separate live caller,
 cancellation/foreign-owner refusals, and a log writer that acquires a broker
 snapshot to prove admission logging is outside its lock. Original native fixtures,
 assertions, five-/twelve-second deadlines and runner policies remain unchanged.
+
+The first internal-wait candidate (`d1865674`) exposed an invalid timing
+assumption in its new test on both Windows AMD64 and ARM64: the observed
+publication-wait count is one and cancellation is delivered, but the measured
+duration can be zero within a clock tick. The control now uses its existing
+barrier and exact counters to establish that the wait occurred, accepting a
+nonnegative measured duration. It adds no sleep or timing allowance. The failed
+native logs are retained; no original test or production decision changed.
