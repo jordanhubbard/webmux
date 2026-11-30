@@ -17,7 +17,7 @@ foreground instead, use `webmux`. Linux background services require systemd and 
 available user service manager; foreground operation does not.
 
 The stable formula builds the released native Go server and browser UI from the
-tagged source using the npm lockfile. Go and Node.js 24 are build dependencies;
+tagged source using the npm lockfile. Go and Node.js 24.x (>= 24.15.0) are build dependencies;
 the installed runtime requires OpenSSH and tmux for built-in local terminals,
 but does not require Node.js or Python. Homebrew installs these runtime tools
 directly, independently of the optional coordinators.
@@ -136,7 +136,7 @@ and defaults override for custom installations and source development.
 
 Already-published v1.3.12 bundles predate asset embedding and still require their
 adjacent UI and defaults directories. Earlier Node bundles additionally require
-Node.js 24. Current stable Homebrew and HEAD builds both use the standalone
+Node.js 24.x (>= 24.15.0). Current stable Homebrew and HEAD builds both use the standalone
 executable.
 
 On Windows, verify a checksum with `Get-FileHash`, then install the MSI by
@@ -145,7 +145,7 @@ double-clicking it or running `msiexec.exe /i <installer>.msi`. It installs unde
 user `PATH`. The MSI is currently unsigned, so verify its checksum before
 accepting the unknown-publisher warning.
 
-To build the native bundle locally using Go and Node.js 24:
+To build the native bundle locally using Go and Node.js 24.x (>= 24.15.0):
 
 ```bash
 make package
@@ -182,7 +182,7 @@ not admitted as a successful smoke test. Native controls cover immediate child
 creation, normal stop, lost control and owner crash, including actual root and
 child handle waits. The owner is qualification tooling and is not shipped.
 
-On Windows, install Go 1.27.4 or newer, Node.js 24 and WiX 5, then build the
+On Windows, install Go 1.27.4 or newer, Node.js 24.x (>= 24.15.0) and WiX 5, then build the
 native Go ZIP and MSI from PowerShell:
 
 ```powershell

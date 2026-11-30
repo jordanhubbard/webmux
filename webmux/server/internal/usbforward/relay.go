@@ -260,7 +260,9 @@ func (r *relay) receive() error {
 func (r *relay) run(listener net.Listener) error {
 	// Closing the dedicated transport unblocks both protocol IO and all pumps.
 	done := make(chan struct{})
+	closerDone := make(chan struct{})
 	go func() {
+		defer close(closerDone)
 		select {
 		case <-r.ctx.Done():
 			r.w.Close()
@@ -317,6 +319,9 @@ func (r *relay) run(listener net.Listener) error {
 	r.mu.Unlock()
 	r.readers.Wait()
 	close(done)
+	// Another Close can report already closed while the cancellation closer
+	// is still releasing the underlying socket. Join it before reporting release.
+	<-closerDone
 	// A canceled peer can close the pipe before cancellation reaches this
 	// relay context. Treat that transport closure like EOF, but retain malformed
 	// frame and truncated-payload errors.

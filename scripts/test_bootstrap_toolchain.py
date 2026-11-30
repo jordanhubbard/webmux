@@ -82,6 +82,33 @@ class BootstrapTests(unittest.TestCase):
         self.assertFalse(self.cache.exists())
         self.assertFalse((self.root / "download").exists())
 
+    def test_explicit_node24_below_jsdom_floor_is_refused(self):
+        for version in ["24.0.0", "24.14.99"]:
+            with self.subTest(version=version):
+                command = self.executable("custom-node", f"echo v{version}\n")
+                r = self.run_tool("node", command)
+                self.assertNotEqual(r.returncode, 0, "Unsupported minor was admitted")
+                self.assertIn("24.15.0", r.stderr)
+                self.assertFalse(self.cache.exists())
+                self.assertFalse((self.root / "download").exists())
+
+    def test_node24_build_floor_is_accepted_without_download(self):
+        for version in ["24.15.0", "24.15.1", "24.22.3"]:
+            with self.subTest(version=version):
+                self.executable("node", f"echo v{version}\n")
+                r = self.run_tool("node")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertFalse(self.cache.exists())
+                self.assertFalse((self.root / "download").exists())
+
+    def test_default_below_floor_node24_selects_pinned_toolchain(self):
+        self.executable("node", "echo v24.14.99\n")
+        r = self.run_tool("node")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Checksum mismatch", r.stderr)
+        self.assertIn("node-v24.22.3-", (self.root / "download").read_text())
+        self.assertEqual(list(self.cache.iterdir()), [])
+
     def test_go_pin_cannot_silently_lag_module_requirement(self):
         self.mod.write_text("module fixture\n\ngo 1.28.0\n")
         self.executable("go", "echo 'go version go1.27.4 linux/amd64'\n")
