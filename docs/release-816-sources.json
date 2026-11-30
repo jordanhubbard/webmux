@@ -1991,6 +1991,28 @@
       ],
       "remaining": "Implement exact observed owner/runtime/session and receiving surface/window incarnation with explicit new-tab intent, durable request/payload/authority binding, original uncertain-operation receipts, recipient dedup and actual visible render acknowledgment. Presentation authority is separate from creation, connection opening, terminal input and observation; saved-connection presentation composes separately authorized connection.open with its exact result. Preserve grants, both-hop checks, freshness/revocation and native phone-reviewed voice flow; presentation-only automation requires new explicit owner configuration, disabled by default, account/resource/window allowlists, expiry/revocation and effect/rate limits with no automatic scope migration. Missing/disconnected/stale/foreign windows never fall back or claim visible success. Wire authenticated production browser/native lifecycle, MAC adapter and Omni review without arbitrary command/URL/RPC. Require all original success/denial/duplicate/conflict/lost-receipt/disconnect/incarnation/creation-isolation/automation controls, real correct-window and separate native-phone evidence, repository gates/review/pushed PR/exact-source CI and actual deployment evidence. Use registered repository/runtime contracts and isolated owning-repository worktrees; missing admission cannot authorize shared-root or unrelated-executor work. Preserve all #895/#898 and common-session acceptance.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 905,
+      "url": "https://github.com/jordanhubbard/webmux/issues/905",
+      "title": "Align the Node24 build floor with jsdom31 before dependency admission",
+      "body_sha256": "811522ba1cc62a1e2d8017efd59fd09b58c7877fe44e6bc9055b987420e6fdfb",
+      "scope": "Node24 source-build floor alignment for jsdom31 dependency admission",
+      "state": "Unverified",
+      "implementation_start": [
+        "scripts/bootstrap-toolchain.sh",
+        "scripts/node-build-runtime.mts",
+        "scripts/package-windows.ps1",
+        "scripts/packaging-checks.mts",
+        "webmux/package.json",
+        "webmux/package-lock.json"
+      ],
+      "evidence_start": [
+        "docs/investigations/node-build-floor-905.md",
+        "docs/packaging.md"
+      ],
+      "remaining": "Align source-build metadata, lock, bootstrap, npm/Windows entry checks and active documentation to Node24.x >=24.15.0, preserving qualified major24, checksum-pinned24.22.3, atomic acquisition and Go-only installed runtime independence. Older default runtimes select the private toolchain; incompatible explicit overrides refuse without substitution or host PATH mutation. Preserve all existing source/dependency/workflow/acceptance work when integrating894. Retain negative24.0/24.14 and positive24.15/pinned24.22 boundaries, newer-major refusal, explicit overrides and unchanged original controls; distinguish simulated version-admission checks from actual runtime/native execution. Require appropriate full build/type/frontend/helper/server/browser gates, independent review, pushed PR and final-head native/CI/packaging, with original91/816 acceptance still required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

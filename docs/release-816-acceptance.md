@@ -923,3 +923,22 @@ implementation, deployment, runtime admission or native-phone acceptance.
 
 All 16 ordered #816 gates remain open. Inspection pointers in the source index
 are not a new editable task authority or permission to duplicate an active owner.
+
+
+## Node24 source-build compatibility prerequisite (#905)
+
+[#905](https://github.com/jordanhubbard/webmux/issues/905) retains the build
+compatibility prerequisite for the jsdom31 dependency update in #894. The source
+index now contains 112 entries; all 111 prior rows and all non-issue metadata are
+unchanged. This adds to all original #91/#816 acceptance.
+
+| Required boundary | Final evidence still required |
+| --- | --- |
+| Honest build contract | Node24.x >=24.15.0 across source package/lock, bootstrap, npm/Windows entry checks and active documentation, preserving the existing qualified major and checksum-pinned24.22.3 bootstrap. Installed Go-only runtimes acquire no Node dependency. |
+| Safe tool selection | An older default Node selects the existing private pinned toolchain. Explicit incompatible overrides fail without substitution or host PATH mutation; preserve original atomic/checksum/lock and Go-toolchain controls. |
+| Boundary and source integration | Retain original24.0 and below-floor24.14 negative controls,24.15/pinned24.22 positives, newer-major refusal and explicit override behavior. Distinguish simulated version checks from actual runtime/native results. Reconcile894/current main without dropping dependency, lockfile, workflow, source or acceptance work. |
+| Complete validation | Run applicable bootstrap/build-entry, strict types and full frontend/helper/server/browser gates, independent review, pushed PR and final-head native/CI/packaging. Original release and native-provenance acceptance remains open. |
+
+All 16 ordered release gates remain open. The installed worktree-location CLI
+now returns an enforced canonical `.worktrees` root; that specific prerequisite
+is observed working, without claiming complete branch/fleet custody or admission.
