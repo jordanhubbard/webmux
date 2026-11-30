@@ -444,7 +444,7 @@ all original sandbox denial, assertion and deadline requirements remain in force
 - [#855](https://github.com/jordanhubbard/webmux/issues/855) retains the original native Windows ARM64 verified-repository witness refusals and shared two-second budget. Diagnostic PR #856 is merged; its passing receipts do not establish causal repair; this remains distinct from #844.
 - [#857](https://github.com/jordanhubbard/webmux/issues/857) records the current parallel screen-replay setup race. Both workers copied native captures to one truncating output file. The unchanged fixture I/O fails under a forced competing-writer truncation; per-worker capture/log paths pass the same control. The original 1384-case native Windows ARM64 comparison, two fully parallel workers, assertions and budgets remain required. Current-source checks passed before #849 merged; broader release acceptance remains open.
 
-The source inventory now contains 96 complete issue-body hashes, preserving all 93 previously published criterion hashes. No broader native, authority, recovery or release criterion is accepted by these findings.
+The source inventory now contains 97 complete issue-body hashes, preserving all 96 previously published criterion hashes. No broader native, authority, recovery or release criterion is accepted by these findings.
 
 
 ## Current integration and native qualification checkpoint (2026-11-30 UTC)
@@ -517,3 +517,69 @@ required. #861 and the #845 advisory failure remain independently open.
 All original 16 ordered gates remain open. No deployment, native activation,
 operator security-policy change, signing, tag or release publication is admitted
 by this checkpoint.
+
+## Recovered native evidence and integration update (2026-11-30 UTC)
+
+Documentation PR #864 merged at
+`310fb7962c2fb18a088dcfad5300e07113c8ad55`. PR #862 then merged at
+`bd8237afe30e7a22740c531a13f0c4deb3009d16`, with admitted source
+`1aa5d9d2554dc7a8a9b269df03123285a09801fd`. Its current checks and
+merge parents/tree were independently verified. Native run
+[46379512229](https://github.com/jordanhubbard/webmux/actions/runs/46379512229)
+passed 200 owned-journal root trials across AMD64 and ARM64, including both
+frozen negative controls and owned-account cleanup. #863 is closed. These
+controls preserve the original driver's privileges; they do not attribute the
+historical #837 or #855 failures, which remain open. Draft #682 remains open
+with its authority prerequisites unmet.
+
+The #748 candidate `853439d152437bad6b8f2f7491b44e86ac50c37c`
+subsequently passed the original complete 216-entry Clippy invocation (1179
+targets) and completed the original GNU job with exit zero: 388 runnable targets
+passed finally, with 167 existing Windows-platform exclusions. This is not a
+clean first-attempt pass: Core native shard 10 failed twice on the hosted-clock
+committed-handoff event wait before its inherited-policy third attempt passed.
+[#865](https://github.com/jordanhubbard/webmux/issues/865) preserves those
+failures and all original event deadlines, receiving-turn identity and
+exactly-once assertions. The complete 1586-file test-log archive and every
+file hash were independently verified. Native macOS/Windows and broader
+recovery acceptance remain required.
+
+Native follow-up source `1c2c1c8ade9b68a9345bf3e2674ecd00a1ba180d`
+contains a protected-metadata mount snapshot repair and two additional sandbox
+unit tests, plus a local change to the original hosted-clock test's WebSocket
+fixtures. Those two sockets remain open until fixture teardown; the original
+assertions and deadlines are preserved, and an additional assertion requires
+the observed close reason to be `requested`. The once-only, correctly configured
+old-source case probe also passed, so the historical timeout is not causally
+attributed by the candidate's pass.
+
+The original five complete follow-up targets completed with exit zero:
+exec-process (62 passing statuses, 12 existing explicit ignores), sandbox unit
+(185 passes), sandbox integration (77 passing statuses, three existing explicit
+ignores), and all 16 shards of each Core native and Core Wine-exec inventory.
+Each Core variant recorded 3330 `ok` and eight explicit ignored named outcomes.
+The same compiled binary's metadata-only listing and original exact shard
+dispatch independently establish 3338 distinct eligible names. Its unfiltered
+listing contains 3461 rows, including 123 duplicate names; that row count must
+not be presented as 3461 distinct executed cases. Every eligible name, status
+and outer shard summary was checked against the recovered logs. Existing
+runtime prerequisite returns remain: passing status counts are not proof that
+every platform-specific assertion ran. The root-metadata completion witness is
+present; WSLg remains unqualified.
+
+The private evidence collector failed after the actual test command passed:
+it expected the unfiltered row count and reused a receipt-path variable,
+overwriting Core Wine shard 16's text log with its terminal JSON receipt. The
+original failure and JSON are retained. That shard's complete output was
+reconstructed from its preserved XML `system-out`, explicitly as reconstructed
+output rather than a byte-identical original log. The other logs and XML files
+were recovered read-only after the guest's original four-hour guard stopped it;
+the guest and qualification job were not restarted. A separate collector fix
+freezes the receipt destination and rejects writes outside the state directory.
+Separate evidence-parser corrections handle interleaved trace output without
+rerunning tests or waiving name/status/summary mismatches.
+
+Complete Clippy has not run on `1c2c1c8ade9b68a9345bf3e2674ecd00a1ba180d`.
+The historical #861 missing-root attribution and #865 causal acceptance remain
+open, as do #845 and the complete native/platform/recovery release requirements.
+These source-bound component results do not close any of the 16 ordered gates.
