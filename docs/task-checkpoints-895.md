@@ -133,3 +133,29 @@ adapters; complete durable-write/reboot/upgrade and supported-platform evidence;
 actual authenticated native task continuation; complete repository gates,
 independent review, exact-main CI, release and managed fleet verification.
 No original requirement is removed or closed by this candidate.
+
+
+## Isolated application restart qualification
+
+`scripts/qualify-task-restart.py` runs a real private WebMux controller, tmux
+server, waiting worker and durable cache with an explicitly synthetic Codex
+provider. Build WebMux first, then pass `--repo`, `--binary` and a fresh private
+`--output` directory under `~/.local/share/webmux/recovery-qualification/`.
+The Linux-only harness uses its own HOME, config, source journal, credential-free
+provider fixture and short tmux socket root; it never controls installed services
+or operator sessions. It supports a development-root binary, so it does not
+qualify installed package assets or service lifecycle.
+
+The checks cover automatic continuation after a clean controller restart without
+a browser request; a later task after completion; surviving native PID/start time
+and pane PID with no additional CLI calls after SIGKILL; continuation after loss
+of that owned provider; and completed idle sessions across repeated planned/crash
+restarts with zero additional CLI invocations. All earlier failed setup and
+observation attempts are retained separately. A short-lived completion regression
+was reproduced before the journal-continuity fix and reconciled afterward without
+promoting launch-selector confidence.
+
+This exercises application persistence and execution paths using synthetic
+provider records. It does not satisfy actual authenticated coding-agent, native
+shared-daemon, host reboot, other-provider, supported-platform, release or fleet
+acceptance. Those original #895 requirements remain open.
