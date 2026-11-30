@@ -346,19 +346,21 @@ not complete ancestry/native acceptance or local/fleet custody. The separate
 native-bridge owner branch and open #682/#827 work remain preserved.
 
 
-## Current combined merge candidate
+## Accepted combined integration checkpoint
 
-The current integration retains all heads from #827/#830/#831/#833/#835/#836.
-#833 is already an ancestor of #835. These are combined for original native and
-public Make qualification before main admission; their original failed runs and
-source-specific receipts remain retained. Draft #682 stays excluded pending its
-recorded authority prerequisites. No release or full-roadmap acceptance follows.
+PR #838 merged as `6d44f082`, preserving all six original heads from
+#827/#830/#831/#833/#835/#836. GitHub confirms each original as merged. Its
+admitted head98582608 passed all20 applicable checks; only release attachment
+was skipped as expected. Original failed runs and source-specific receipts stay
+retained. Exact-main checks are separate. Draft #682 stays excluded pending its
+authority prerequisites. No release or full-roadmap acceptance follows.
 The source inventory now includes all75 original issues plus #821/#826/#828/
-#832/#834/#837 (81 criterion-body hashes).
+#832/#834/#837/#839 (82 criterion-body hashes).
 
 | New issue | Current evidence and remaining criterion |
 | --- | --- |
-| [#832](https://github.com/jordanhubbard/webmux/issues/832) | Matching WinSW fix and stopped-wrapper migration are implemented; require native system/custom-account, rollback, transcript/child exit, upgrade and cleanup acceptance before closure. |
+| [#828](https://github.com/jordanhubbard/webmux/issues/828) | Closed through accepted #838; real owner-profile/provider/mobile acceptance remains under #110/#282. |
+| [#832](https://github.com/jordanhubbard/webmux/issues/832) | Closed through #838 after native AMD64/ARM64 service, wrapper rollback and MSI acceptance; original #572 and release signing remain open. |
 | [#834](https://github.com/jordanhubbard/webmux/issues/834) | Failure-only reply phase diagnostics preserve the original three-second barrier; native cause and repair remain open. A passing diagnostic run alone does not close it. |
-
 | [#837](https://github.com/jordanhubbard/webmux/issues/837) | Original native Windows ARM64 descendant-owned journal discovery refuses a positive fixture. Cause and repair remain open; preserve original bounds and ownership guards. |
+| [#839](https://github.com/jordanhubbard/webmux/issues/839) | Public Make restart moved a stopped server off its saved port. [Native Go ownership controls and Linux public workflows](validation/make-listener-restart-2026-11-30/README.md) pass at the repair source; require current-head admission and merge. Full platform/release workflows stay separate. |

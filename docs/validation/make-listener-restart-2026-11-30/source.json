@@ -1,0 +1,9 @@
+{
+  "recordedAt": "2026-11-30T01:33:45.914133+00:00",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "source": "aa15091f576c1e4bd5b1d00412a02bec59e9664a",
+  "go": "go version go1.27.4 linux/amd64",
+  "node": "v24.22.3",
+  "cacheScope": "Fresh private runtime/config home. Normal Make worktree-local Go/Playwright defaults; no empty-cache qualification is claimed.",
+  "scopeCorrection": "The original failed workflow receipt says fresh Go caches; absence was not recorded and that wording is not admitted as evidence."
+}

@@ -1,0 +1,236 @@
+{
+  "source": "aa15091f576c1e4bd5b1d00412a02bec59e9664a",
+  "started": {
+    "ActiveState": "active",
+    "InvocationID": "c6f34db89c4441228e48e54e970522d9",
+    "MainPID": "2753558",
+    "pid": 2753558,
+    "port": 50345,
+    "HTTP": 200,
+    "listenerFDAttributed": true
+  },
+  "scope": "Real native Linux systemd user-service Make lifecycle under a unique fixture unit and private runtime/client directory; same-source reinstall, not authenticated provider or package-version upgrade acceptance.",
+  "unit": "/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+  "steps": [
+    {
+      "label": "s01-install-all",
+      "target": "install-all",
+      "started": "2026-11-30T01:30:40.988525+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:30:47.543403+00:00",
+      "logSHA256": "5616a25041047afe0aca03ac63509e788cdcb93dd1ffce9c88fc34e1fa43a6dc"
+    },
+    {
+      "label": "s02-status",
+      "target": "status",
+      "started": "2026-11-30T01:30:47.575782+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:30:47.591563+00:00",
+      "logSHA256": "d8a9f52ea7a1788d97fbe38373ff7b393f0fa26675a220334346c115fa835868"
+    },
+    {
+      "label": "s03-stop",
+      "target": "stop",
+      "started": "2026-11-30T01:30:47.609914+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:30:47.674002+00:00",
+      "logSHA256": "e3f92fba06781d0cb2d377a039449d9b9a89c4d72883cfd6a6ccc4c55f4d0d41"
+    },
+    {
+      "label": "s04-start",
+      "target": "start",
+      "started": "2026-11-30T01:30:47.695375+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:30:52.570606+00:00",
+      "logSHA256": "e6411d2357965550b44e1fb3407dd81b44ae557e51ac02b28a67d63bf25235ed"
+    },
+    {
+      "label": "s05-restart",
+      "target": "restart",
+      "started": "2026-11-30T01:30:52.593850+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:30:57.367066+00:00",
+      "logSHA256": "553ed21867fc5dfbb3066291f2ec2637e59e03381b651f62a3c76a2bebf11cc4"
+    },
+    {
+      "label": "s06-reinstall-all",
+      "target": "install-all",
+      "started": "2026-11-30T01:30:57.392009+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:31:02.016387+00:00",
+      "logSHA256": "66e02efee911e29fd6286dc594f411c1e13085c8f34526180c783d4404b75b01"
+    },
+    {
+      "label": "s07-configure-zero",
+      "target": "configure",
+      "started": "2026-11-30T01:31:02.047778+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes",
+        "HTTP_PORT=0",
+        "HTTPS_PORT=0"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:31:03.718603+00:00",
+      "logSHA256": "b265fcd23a85eeabaca463e9beaee38fbd19b429b2aba474d765997b9546fcab"
+    },
+    {
+      "label": "s08-restart-zero",
+      "target": "restart",
+      "started": "2026-11-30T01:31:03.744576+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:31:09.682710+00:00",
+      "logSHA256": "9b543b5a25ad80e064dd835c3c3f9603b926070d917fa02731cf299564af5dcb"
+    },
+    {
+      "label": "s09-configure-override",
+      "target": "configure",
+      "started": "2026-11-30T01:31:09.723875+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes",
+        "HTTP_PORT=53323",
+        "HTTPS_PORT=0"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:31:11.197543+00:00",
+      "logSHA256": "ecca9c42670642ad7ed91703dd01c6ebf0b56a815768394201061c07dc0c3aa6"
+    },
+    {
+      "label": "s10-restart-override",
+      "target": "restart",
+      "started": "2026-11-30T01:31:11.228073+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:31:17.262850+00:00",
+      "logSHA256": "3aad41f1074571e031065b5a2c6392bb0b93e34d56b8e0020b9127666aca7844"
+    },
+    {
+      "label": "s11-uninstall-all",
+      "target": "uninstall-all",
+      "started": "2026-11-30T01:31:17.338868+00:00",
+      "arguments": [
+        "WEBMUX_HOME=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.config/webmux",
+        "UNIT=/home/jkh/.config/systemd/user/webmux-816-aa15091f.service",
+        "CLIENT_BINDIR=/home/jkh/Src/webmux/.build/839-make-aa15091f/home/.local/bin",
+        "BATCH=yes"
+      ],
+      "exit": 0,
+      "finished": "2026-11-30T01:31:17.856342+00:00",
+      "logSHA256": "e688b24f465584841d3edcd593f1125c33e3c9854aac725a991851b4f35eb51a"
+    }
+  ],
+  "protectedServices": {
+    "webmux": {
+      "ActiveState": "active",
+      "FragmentPath": "/home/jkh/.config/systemd/user/webmux.service",
+      "InvocationID": "5a0aba5316d8447592270e2241efa4e1",
+      "MainPID": "1518978"
+    },
+    "mac": {
+      "ActiveState": "active",
+      "FragmentPath": "/etc/systemd/system/mac-agent.service",
+      "InvocationID": "2def0ba0f6244599803669d1ef59db1e",
+      "MainPID": "3627515"
+    }
+  },
+  "installed": {
+    "ActiveState": "active",
+    "InvocationID": "2eba014b05f04a8b9ac0f6aff92326b2",
+    "MainPID": "2752247",
+    "pid": 2752247,
+    "port": 50345,
+    "HTTP": 200,
+    "listenerFDAttributed": true
+  },
+  "restarted": {
+    "ActiveState": "active",
+    "InvocationID": "d4b6135d75f9446da482522971ad4a08",
+    "MainPID": "2755740",
+    "pid": 2755740,
+    "port": 50345,
+    "HTTP": 200,
+    "listenerFDAttributed": true
+  },
+  "sameSourceReinstall": {
+    "ActiveState": "active",
+    "InvocationID": "10704a1d0a0b48689565dbe73c7e8e54",
+    "MainPID": "2757560",
+    "pid": 2757560,
+    "port": 50345,
+    "HTTP": 200,
+    "listenerFDAttributed": true
+  },
+  "zeroConfigured": {
+    "ActiveState": "active",
+    "InvocationID": "a1bd3591cef8442dbf93d6b7df251b51",
+    "MainPID": "2758909",
+    "pid": 2758909,
+    "port": 40769,
+    "HTTP": 200,
+    "listenerFDAttributed": true
+  },
+  "configuredOverride": {
+    "ActiveState": "active",
+    "InvocationID": "8718dd3a1025482ea3243400780627d5",
+    "MainPID": "2760563",
+    "pid": 2760563,
+    "port": 53323,
+    "HTTP": 200,
+    "listenerFDAttributed": true
+  },
+  "status": "passed",
+  "finished": "2026-11-30T01:31:17.882771+00:00",
+  "unitAndClientRemoved": true
+}

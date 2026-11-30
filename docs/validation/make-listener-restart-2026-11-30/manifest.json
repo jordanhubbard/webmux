@@ -1,0 +1,106 @@
+{
+  "files": [
+    {
+      "file": "README.md",
+      "bytes": 3954,
+      "sha256": "e0218572447c1c454190830fa4888d810af2f82e5994572b2b6663b1241fad9e"
+    },
+    {
+      "file": "full-lint.log.gz",
+      "bytes": 367,
+      "sha256": "fb8221a5e8cb67939cb45ba264a1ac467fa8b0c715692dda113a8768427f24bb",
+      "uncompressedSHA256": "b1a6f866d87d2f3453a61f6b35e05ad14d7afa672cbc47094d9f929b2790e53d"
+    },
+    {
+      "file": "make-controls.log.gz",
+      "bytes": 915,
+      "sha256": "8d753029b37598a6fcf1bc8eaa804f34f26802c0d35dfea7f38a3a482ea8fb4b",
+      "uncompressedSHA256": "8d919520c97e430c63532084332007853cdd4302a526fbdb9ab093536bd991f3"
+    },
+    {
+      "file": "manual-controller.py.txt",
+      "bytes": 6702,
+      "sha256": "c3dfc8c4f396b8d470f5f7b315f62e09dabf10db5438f1b8d88fa232399debd1"
+    },
+    {
+      "file": "manual-workflow.json",
+      "bytes": 11125,
+      "sha256": "35751afa784e1f19f23c5bfb7a29aff835b72298a12254294c2ed46ac8d271a0"
+    },
+    {
+      "file": "native-go-baseline.log.gz",
+      "bytes": 80,
+      "sha256": "458c5ae8207d2c22a941dc290d163081518b94e76f581b1279a3a8c500c15fe0",
+      "uncompressedSHA256": "5ff2ef8bbeb7e6955a944b13a610f3080f5ce5065ffbb6e567291331b5c9bc9a"
+    },
+    {
+      "file": "native-go-darwin.json",
+      "bytes": 1397,
+      "sha256": "29705a0a3d42d56e712ec2d1e3ffc7d35c0615d5b3109a79b960a8e55099485d"
+    },
+    {
+      "file": "native-go-linux.log.gz",
+      "bytes": 255,
+      "sha256": "e554a714cbd2a140784a2baa3dfe13889ddb7916c02b57e1bccc88592fa9e2b3",
+      "uncompressedSHA256": "a72ac0f822d0c76ef3122e39f996b498d28a768688206b5c8475b3d749dad496"
+    },
+    {
+      "file": "native-timewait-baseline.json",
+      "bytes": 444,
+      "sha256": "1d2d8198714bdf50631be39af7df01d7ab0f9dd7c5a3d9111ffbe3b80a59e6f0"
+    },
+    {
+      "file": "original-controller.py.txt",
+      "bytes": 5799,
+      "sha256": "c76c92419836eb29123f9b3230b18948c1481b0808ed72351782fadc1dcc965d"
+    },
+    {
+      "file": "original-restart.log.gz",
+      "bytes": 1047,
+      "sha256": "9e9b775ff580a7f2e678adbed52e256c68e3896bcaaa559d8f2688535a2b26bc",
+      "uncompressedSHA256": "473b2fa6b8a3a6dc680fdecc22b40bec69eddceb66759a85f0bf4edc55447d31"
+    },
+    {
+      "file": "original-workflow.json",
+      "bytes": 5915,
+      "sha256": "37186794f4d98dbf72153e781b369846432552fc223faa5995917050a0e6aa15"
+    },
+    {
+      "file": "rejected-python-darwin.json",
+      "bytes": 3104,
+      "sha256": "3078b10f688b1f6cee358c551c45c186947f3e78a950ed14ca80e910babb3045"
+    },
+    {
+      "file": "rejected-python-listen-darwin.json",
+      "bytes": 1912,
+      "sha256": "ba19f159da12a52b1e672c9411303094c63408efa57f855a7ae419ae379df2bd"
+    },
+    {
+      "file": "rejected-python-reuse-listen.patch.gz",
+      "bytes": 1136,
+      "sha256": "9d4bd6db965979cb34b0bf1389033d734610144ffbdfaef43f781e48f099333e",
+      "uncompressedSHA256": "a552ee6a2b70ab6af6789464bdc358fa05bb5c3b49689235962664d26538c08a"
+    },
+    {
+      "file": "service-controller.py.txt",
+      "bytes": 6960,
+      "sha256": "bef6c148b19bf40af099d2e50da38f88fbca7cec066122334a98f65d19372043"
+    },
+    {
+      "file": "service-workflow.json",
+      "bytes": 8810,
+      "sha256": "75a96b5445b79fb046ecec2012028ccfcd0848980d1d49a10a2e8192e62bcbee"
+    },
+    {
+      "file": "source.json",
+      "bytes": 538,
+      "sha256": "a54548cda75ddb65707d421be7d3a658e71118abf7179a38708c2fee0f3af245"
+    },
+    {
+      "file": "strict-types.log.gz",
+      "bytes": 182,
+      "sha256": "9b4453005b1c6eec3e898c45e7eeb27baf4030b10e9f977567f18d4d0aca7b50",
+      "uncompressedSHA256": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3"
+    }
+  ]
+}

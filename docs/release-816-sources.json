@@ -1376,7 +1376,7 @@
       "title": "Diagnose native browser read_page refusal immediately after navigation",
       "body_sha256": "f1f7a3669dc3a2cce067f4929c528ded87f7df7b983de907332004e6d6f7ec65",
       "scope": "Native Linux browser fixture",
-      "state": "Encrypted OS keyring fixture repair under qualification",
+      "state": "Closed through #838 after all20 applicable source-head checks",
       "implementation_start": [
         "webmux/scripts/private-browser-keyring.mts",
         "webmux/scripts/run-playwright.mts"
@@ -1384,7 +1384,7 @@
       "evidence_start": [
         "docs/validation/linux-browser-keyring-2026-11-29/README.md"
       ],
-      "remaining": "Admit current-head checks and merge fixture repair. Keep owner-profile authentication, original #282 history, physical input and other-platform/native-provider acceptance separate.",
+      "remaining": "Owner-profile authentication, original #282 history, physical input, native-provider/mobile acceptance and full release gates remain separate under #110/#282/#816.",
       "full_original_acceptance_required": true
     },
     {
@@ -1393,7 +1393,7 @@
       "title": "Diagnose WinSW custom-account stop failure in native MSI qualification",
       "body_sha256": "2f78a951a3208c136055030468a530fd1d660190ec920e4e8c387531b609c64d",
       "scope": "Native Windows service wrapper",
-      "state": "Combined candidate qualification pending",
+      "state": "Closed through #838 after native AMD64/ARM64 service, installed-wrapper rollback and MSI checks",
       "implementation_start": [
         "webmux/service/windows-service.ps1",
         "scripts/smoke-native-service.ps1"
@@ -1401,7 +1401,7 @@
       "evidence_start": [
         "docs/validation/winsw-stop-2026-11-29/README.md"
       ],
-      "remaining": "Qualify matching upstream fix and stopped installed-wrapper migration with real system/custom-account service, rollback, transcript drain, child exit, restart, upgrade and cleanup controls; all original assertions/deadlines remain.",
+      "remaining": "Original unattributed #572 failure, final-source release acceptance and external signing/distribution remain separate.",
       "full_original_acceptance_required": true
     },
     {
@@ -1435,6 +1435,23 @@
         "docs/session-recovery.md"
       ],
       "remaining": "Diagnose original native failure without relaxing process/creation/handle ownership, helper budgets, readiness or journal/project selection; retain closed #627 criteria through this follow-up.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 839,
+      "url": "https://github.com/jordanhubbard/webmux/issues/839",
+      "title": "Preserve saved listener ports across public Make restart",
+      "body_sha256": "51a5408ddf704286e1bc198158d018b8704d7ecf95dfc23adfdd518386b61c23",
+      "scope": "Public Make listener restart",
+      "state": "Repair qualified on native Linux workflow and Linux/macOS Go controls; current-head native checks and merge pending",
+      "implementation_start": [
+        "Makefile",
+        "webmux/server/cmd/find-free-port"
+      ],
+      "evidence_start": [
+        "docs/validation/make-listener-restart-2026-11-30/README.md"
+      ],
+      "remaining": "Admit the current source on native Windows and all applicable hosted checks before merging the fix. Complete final-source Mac/Linux/Windows public workflows, authenticated recovery and full release/distribution separately.",
       "full_original_acceptance_required": true
     }
   ]
