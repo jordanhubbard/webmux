@@ -58,7 +58,7 @@ test('publication requires all native targets and rejects mixed or tampered down
     ['ubuntu-22.04', 'linux-x64', ['tar.gz']],
     ['windows-2022', 'windows-x64', ['zip', 'msi']],
     ['windows-11-arm', 'windows-arm64', ['zip', 'msi']],
-    ['ubuntu-24.04-arm', 'linux-arm64', ['tar.gz']],
+    ['ubuntu-22.04-arm', 'linux-arm64', ['tar.gz']],
   ] as const;
   try {
     for (const [runner, target, extensions] of targets) {
@@ -77,7 +77,7 @@ test('publication requires all native targets and rejects mixed or tampered down
       }
     }
     verify();
-    const armRoot = path.join(directory, 'native-preview-ubuntu-24.04-arm');
+    const armRoot = path.join(directory, 'native-preview-ubuntu-22.04-arm');
     const armArchive = path.join(armRoot, 'webmux-server-1.2.3-linux-arm64-native.tar.gz');
     const armBytes = fs.readFileSync(armArchive);
     fs.writeFileSync(armArchive, 'corrupted ARM64 server');

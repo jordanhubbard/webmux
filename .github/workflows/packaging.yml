@@ -28,8 +28,8 @@ jobs:
             runner: macos-26
           - os: ubuntu-22.04
             runner: ubuntu-22.04
-          - os: ubuntu-24.04-arm
-            runner: ubuntu-24.04-arm
+          - os: ubuntu-22.04-arm
+            runner: ubuntu-22.04-arm
           - os: windows-2022
             runner: windows-2022
           - os: windows-11-arm
@@ -80,7 +80,7 @@ jobs:
           cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: webmux/package-lock.json
       - name: Admit native Linux ARM64 kernel and toolchains
-        if: matrix.os == 'ubuntu-24.04-arm'
+        if: matrix.os == 'ubuntu-22.04-arm'
         run: sh scripts/check-linux-arm64.sh
       - name: Verify native release version
         if: github.event_name == 'release'
@@ -311,8 +311,8 @@ jobs:
             runner: macos-26
           - os: ubuntu-22.04
             runner: ubuntu-22.04
-          - os: ubuntu-24.04-arm
-            runner: ubuntu-24.04-arm
+          - os: ubuntu-22.04-arm
+            runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.os == 'macos-arm64' && github.event_name != 'pull_request' && vars.WEBMUX_MACOS_RUNNER || matrix.runner }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -359,7 +359,7 @@ jobs:
           cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: webmux/package-lock.json
       - name: Admit native Linux ARM64 kernel and toolchains
-        if: matrix.os == 'ubuntu-24.04-arm'
+        if: matrix.os == 'ubuntu-22.04-arm'
         run: sh scripts/check-linux-arm64.sh
       - name: Verify release version
         if: github.event_name == 'release'
