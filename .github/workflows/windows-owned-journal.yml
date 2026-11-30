@@ -1,0 +1,94 @@
+name: Windows owned journal diagnosis
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-owned-journal.yml'
+      - 'webmux/server/internal/recovery/codex_process_windows*.go'
+
+permissions:
+  contents: read
+
+jobs:
+  ownership:
+    name: Owned journal inventory (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            arch: amd64
+            setup_arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+            setup_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      EXPECTED_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: webmux/server/go.mod
+          architecture: ${{ matrix.setup_arch }}
+          cache-dependency-path: webmux/server/go.sum
+      - name: Verify native target, source and headroom
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $native = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          $expected = if ($env:EXPECTED_ARCH -eq 'amd64') { 'x64' } else { 'arm64' }
+          if ($native -ne $expected -or (go env GOOS).Trim() -ne 'windows' -or (go env GOARCH).Trim() -ne $env:EXPECTED_ARCH) { throw 'Native target mismatch' }
+          $source = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $source -ne $env:EXPECTED_HEAD) { throw 'Source mismatch' }
+          $memory = Get-CimInstance Win32_OperatingSystem
+          if ($memory.FreePhysicalMemory -lt ($memory.TotalVisibleMemorySize * 0.05)) { throw 'Insufficient memory headroom' }
+          $drives = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, Size, FreeSpace)
+          foreach ($drive in $drives) { if ($drive.FreeSpace -lt 2GB) { throw 'Insufficient disk headroom' } }
+          $root = Join-Path $env:RUNNER_TEMP 'webmux-owned-journal'
+          New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null
+          "OWNED_JOURNAL_RECEIPTS=$root" >> $env:GITHUB_ENV
+          @{ source = $source; architecture = $native; goVersion = (go version); repetitions = 10; race = ($env:EXPECTED_ARCH -eq 'amd64'); drives = $drives; freeMemoryKiB = $memory.FreePhysicalMemory } |
+            ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$root/source.json"
+          Get-FileHash webmux/server/internal/recovery/codex_process_windows.go, webmux/server/internal/recovery/codex_process_windows_test.go -Algorithm SHA256 |
+            Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$root/source-files.json"
+      - name: Repeat the complete process-owned journal inventory
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $tests = @(
+            'TestWindowsCodexOwnedJournal',
+            'TestWindowsCodexRejectsAmbiguousOrForeignProfile',
+            'TestWindowsCodexRejectsStaleCreationAndExitedProcess',
+            'TestWindowsCodexMetadataDuplicateCannotReadOrWriteData',
+            'TestWindowsCodexWorkerDeadlineAndInvalidResults',
+            'TestWindowsCodexDescendantAndHandleBound',
+            'TestWindowsCodexInvalidFileHandleFailsClosed',
+            'TestCodexObservationErrorPreservesNativeIdentity'
+          )
+          $pattern = '^(' + ($tests -join '|') + ')$'
+          $arguments = @('test', '-json', './internal/recovery', '-run', $pattern, '-count=10', '-failfast', '-timeout=8m')
+          if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
+          go @arguments | Tee-Object -FilePath "$env:OWNED_JOURNAL_RECEIPTS/tests.jsonl"
+          if ($LASTEXITCODE -ne 0) { throw 'Native ownership refusal retained; do not retry or waive it' }
+          $events = @(Get-Content "$env:OWNED_JOURNAL_RECEIPTS/tests.jsonl" | ForEach-Object { $_ | ConvertFrom-Json })
+          if (@($events | Where-Object { $_.Action -in @('fail', 'skip') }).Count -ne 0) { throw 'Ownership inventory failed or skipped' }
+          $counts = @{}
+          foreach ($test in $tests) {
+            $count = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test -eq $test }).Count
+            if ($count -ne 10) { throw "Expected ten native passes for $test; observed $count" }
+            $counts[$test] = $count
+          }
+          @{ source = $env:EXPECTED_HEAD; counts = $counts; scope = 'diagnostic repetition, not causal repair or full release acceptance' } |
+            ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$env:OWNED_JOURNAL_RECEIPTS/verification.json"
+      - name: Retain source-bound native observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: owned-journal-${{ matrix.arch }}
+          path: ${{ runner.temp }}/webmux-owned-journal

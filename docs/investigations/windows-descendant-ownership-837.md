@@ -46,3 +46,14 @@ and ARM64. Native Windows CI on this changed source is required to attribute the
 original failure; compilation, unrelated passing platforms or an unchanged
 rerun cannot close #837. This investigation remains open until a causal repair
 passes the original native recovery inventory and its refusal controls.
+
+The first changed-source full native server phases passed on both Windows AMD64
+(race detector) and ARM64, in CI run `46360953011` and ARM run `46360953032`.
+This is diagnostic qualification, not attribution or a repair of the original
+refusal. The full jobs were still running renderer checks at that observation.
+A dedicated native diagnostic workflow now runs all seven original Windows
+owned-journal root tests plus the error-identity control ten times on each native
+architecture. It fails at the first refusal, preserves complete logs/source
+hashes and verifies the exact pass inventory without new skips. The production
+two-second worker deadline and every original test assertion remain unchanged;
+passing repetitions alone cannot close this investigation.
