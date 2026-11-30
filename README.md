@@ -188,7 +188,7 @@ prerequisites, upgrades, and current signing information.
 ### Prerequisites (source builds)
 
 - Make, a POSIX shell, tar, curl or wget, and sha256sum or shasum for Unix source builds
-- Go >= 1.27.4 and Node.js 24.x; `make` downloads checksum-verified toolchains
+- Go >= 1.27.4 and Node.js 24.x (>= 24.15.0); `make` downloads checksum-verified toolchains
   into the checkout's ignored `.build/toolchains/` when these are missing or
   incompatible (Linux/macOS, x64/ARM64). Native coordination helpers require the
   qualified Node 24 series, so newer Node majors also select the private toolchain.

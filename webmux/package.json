@@ -6,7 +6,7 @@
     "frontend"
   ],
   "engines": {
-    "node": ">=24.0.0"
+    "node": "^24.15.0"
   },
   "overrides": {
     "https-proxy-agent": "^5.0.1",
@@ -33,11 +33,12 @@
     "service:status": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File service/windows-service.ps1 status",
     "lint": "npm run lint:go && npm run lint --workspace=frontend",
     "lint:go": "cd server && go vet ./...",
-    "test:helpers": "npm run build:helpers && node --test scripts/codex-output-witness.test.mts scripts/probe-codex-task-tools.test.mts ../tests/e2e/rdp-pixels.test.ts ../scripts/check-guacd.test.mts ../scripts/federation-diagnostics.test.mts scripts/playwright-runs.test.mts scripts/terminal-lifecycle.test.mts scripts/helpers.test.mts scripts/check-lock-identity.test.mts scripts/typescript-project.test.mts ../scripts/generate-winget.test.mts ../scripts/release-metadata.test.mts ../scripts/release-workflow.test.mts ../scripts/release-readiness.test.mts ../scripts/render-service.test.mts ../scripts/macos-app.test.mts ../scripts/native-smoke-owner.test.mts ../scripts/verify-native-artifacts.test.mts ../scripts/private-test-tmux.test.mts ../scripts/make-controls.test.mts ../scripts/runtime-ports.test.mts ../scripts/check-launchd.test.mts scripts/prebuilt-browser-fixture.test.mts scripts/browser-companion-preflight.test.mts scripts/private-browser-keyring.test.mts scripts/discovery-fixture-endpoints.test.mts scripts/screen-replay-fixtures.test.mts",
+    "test:helpers": "npm run build:helpers && node --test scripts/codex-output-witness.test.mts scripts/probe-codex-task-tools.test.mts ../tests/e2e/rdp-pixels.test.ts ../scripts/check-guacd.test.mts ../scripts/federation-diagnostics.test.mts scripts/playwright-runs.test.mts scripts/terminal-lifecycle.test.mts scripts/helpers.test.mts scripts/check-lock-identity.test.mts scripts/typescript-project.test.mts ../scripts/generate-winget.test.mts ../scripts/release-metadata.test.mts ../scripts/release-workflow.test.mts ../scripts/release-readiness.test.mts ../scripts/render-service.test.mts ../scripts/macos-app.test.mts ../scripts/native-smoke-owner.test.mts ../scripts/verify-native-artifacts.test.mts ../scripts/private-test-tmux.test.mts ../scripts/make-controls.test.mts ../scripts/runtime-ports.test.mts ../scripts/check-launchd.test.mts scripts/prebuilt-browser-fixture.test.mts scripts/browser-companion-preflight.test.mts scripts/private-browser-keyring.test.mts scripts/discovery-fixture-endpoints.test.mts scripts/screen-replay-fixtures.test.mts ../scripts/node-build-runtime.test.mts",
     "test": "npm run test:go && npm run test --workspace=frontend && npm run test:helpers",
     "test:go": "cd server && go test ./... && cd internal/thirdparty/vt && go test ./... && cd ../ultraviolet && go test ./...",
     "test:visual": "node scripts/visual-repeatability.mts",
-    "check:lock": "node scripts/check-lock-identity.mts"
+    "check:lock": "node scripts/check-lock-identity.mts",
+    "preinstall": "node ../scripts/node-build-runtime.mts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
