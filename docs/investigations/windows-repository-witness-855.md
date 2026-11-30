@@ -26,3 +26,14 @@ The coordination tests cross-compile for Windows ARM64; workflow YAML and the
 native trace setting validate. Native changed-source qualification is required
 before attributing or repairing #855. No original failure is dismissed, rerun
 unchanged as a repair, replaced by an explicit identity map or given more time.
+
+The dedicated source-observation workflow now covers native ARM64 as well as
+AMD64/race. It runs the complete original Go server inventory in one invocation,
+with unchanged package concurrency and one or two explicitly selected samples.
+Any failed sample fails the qualification; there is no retry after failure.
+The receipt verifies the exact head and native Go/Node/OS architecture, records
+production/test hashes, and requires witness phases and exact pass counts for
+both original failed tests plus the retained source-observation controls.
+The original 30-minute job and all production/test deadlines remain unchanged.
+These receipts can attribute a future failure; passing samples alone do not
+repair or close the historical refusal.
