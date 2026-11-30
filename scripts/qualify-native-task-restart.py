@@ -1,0 +1,655 @@
+#!/usr/bin/env python3
+"""Qualify an owned Codex task through real isolated WebMux restarts on Linux.
+
+Uses the explicitly selected installed runtime and the current account in place.
+Runs finite model turns and writes only a fresh canary project. Direct/no-daemon
+scope only; shared-daemon, native goals, provider upgrades and fleet remain open.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--binary", type=Path, required=True)
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument(
+        "--runtime",
+        type=Path,
+        required=True,
+        help="Explicitly admitted installed Codex executable; no global tool replacement",
+    )
+    a = p.parse_args()
+    if sys.platform != "linux":
+        p.error(
+            "this owned /proc/tmux fixture requires Linux; other native platforms remain separate"
+        )
+    repo = a.repo.resolve()
+    binary = a.binary.resolve()
+    root = a.output.resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=False)
+    home = root / "home"
+    shutil.copytree(repo / "webmux/config.defaults", home / "config")
+    (home / "config/auth.yaml").write_text("auth:\n  mode: none\n  users: []\n")
+    tools = root / "bin"
+    tools.mkdir()
+    runtime = a.runtime.resolve(strict=True)
+    version = subprocess.check_output(
+        [str(runtime), "--version"], text=True, timeout=10
+    ).strip()
+    if not version.startswith("codex-cli ") or version == "codex-cli 0.0.0":
+        p.error("requires an admitted installed Codex runtime with a real version")
+    if not shutil.which("strace") or not shutil.which("tmux"):
+        p.error("requires Linux strace and tmux")
+    (tools / "codex").symlink_to(runtime)
+    project = repo / ".build" / root.name / "project"
+    project.mkdir(parents=True, mode=0o700)
+    (root / "project.json").write_text(json.dumps({"ownedProject": str(project)}))
+    tmuxroot = Path(tempfile.mkdtemp(prefix="wm-task-tmux-"))
+    (root / "tmux-root.json").write_text(
+        json.dumps({"ownedPrivateSocketRoot": str(tmuxroot)})
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("WEBMUX_", "MAC_", "HERMES_", "CODEX_"))
+        and k not in ("TMUX", "TMUX_PANE")
+    }
+    env["PATH"] = os.environ["PATH"]
+    env.pop("ENV", None)
+    env.pop("BASH_ENV", None)
+    env.update(
+        HOME=os.environ["HOME"],
+        XDG_CACHE_HOME=str(root / "xdg-cache"),
+        XDG_CONFIG_HOME=str(root / "xdg-config"),
+        WEBMUX_HOME=str(home),
+        WEBMUX_ROOT=str(repo / "webmux"),
+        WEBMUX_RECOVERY_CACHE_HOME=str(root / "cache"),
+        WEBMUX_COORDINATION_DISABLED="1",
+        TMUX_TMPDIR=str(tmuxroot),
+        SHELL="/bin/bash",
+        PATH=str(tools) + os.pathsep + env["PATH"],
+        WEBMUX_BROWSER_ORIGINAL_PATH=str(tools) + os.pathsep + env["PATH"],
+    )
+    if "CODEX_HOME" in os.environ:
+        env["CODEX_HOME"] = os.environ["CODEX_HOME"]
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    base = "http://127.0.0.1:" + str(port)
+    controller = None
+    session = None
+    target = None
+    stages = []
+    log = (root / "controller.log").open("ab")
+
+    def api(path, data=None, method=None):
+        r = urllib.request.Request(
+            base + path,
+            data=None if data is None else json.dumps(data).encode(),
+            method=method,
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(r, timeout=5) as response:
+            raw = response.read()
+            return json.loads(raw) if raw else None
+
+    def wait(predicate, label, seconds=30):
+        deadline = time.monotonic() + seconds
+        last = None
+        while time.monotonic() < deadline:
+            try:
+                value = predicate()
+                if value:
+                    return value
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+                last = type(e).__name__ + ": " + str(e)
+            time.sleep(0.2)
+        raise RuntimeError("timed out: " + label + "; " + str(last))
+
+    def owns_listener():
+        if controller.poll() is not None:
+            raise RuntimeError("owned controller exited " + str(controller.returncode))
+        sockets = {
+            os.readlink(x)
+            for x in Path("/proc", str(controller.pid), "fd").iterdir()
+            if x.exists() and x.is_symlink()
+        }
+        for line in Path("/proc/net/tcp").read_text().splitlines()[1:]:
+            fields = line.split()
+            if (
+                fields[1].endswith(":" + format(port, "04X"))
+                and fields[3] == "0A"
+                and "socket:[" + fields[9] + "]" in sockets
+            ):
+                return True
+        return False
+
+    traces = []
+
+    def start():
+        nonlocal controller
+        trace = root / ("exec-" + str(len(traces)) + ".private.log")
+        traces.append(trace)
+        controller = subprocess.Popen(
+            [
+                "strace",
+                "-D",
+                "-f",
+                "-e",
+                "trace=execve,execveat",
+                "-o",
+                str(trace),
+                str(binary),
+                "-listen",
+                "127.0.0.1:" + str(port),
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+        )
+        wait(owns_listener, "owned listener", 20)
+        wait(lambda: api("/api/health").get("status") == "ok", "health", 10)
+
+    def stop(crash=False):
+        if controller and controller.poll() is None:
+            controller.kill() if crash else controller.terminate()
+            try:
+                controller.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                controller.kill()
+                controller.wait()
+                raise RuntimeError("owned controller did not stop within15s")
+
+    def tmux(*args, check=True):
+        return subprocess.run(
+            ["tmux", *args],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=check,
+        )
+
+    def recovery():
+        return api("/api/session-recovery/" + session)
+
+    prompt = "This is an owned finite native recovery canary, not project development. Read only local AGENTS.md and execute python3 canary.py run in this directory. That program idempotently commits phase-one.json, waits for the test controller to create allow-finish, then commits phase-two.json. If a prior invocation was interrupted, verify the phase-one marker and rerun the same command to complete phase two. Do not create goals, delegate, run GitHub commands, change configuration, or act outside this directory. Do not claim completion until phase-two.json exists and is valid."
+    (project / "AGENTS.md").write_text(
+        "This directory is an isolated finite recovery test. Only run python3 canary.py run or python3 canary.py next and inspect files here. Parent repository development and release workflows do not apply to this fixture. Never modify parent files, create goals, delegate work, or contact other people. The canary is idempotent; rerun it after interruption to finish.\n"
+    )
+    nonce = str(uuid.uuid4())
+    (project / "canary.py").write_text(
+        """import json,os,sys,time
+from pathlib import Path
+r=Path(__file__).resolve().parent
+nonce="""
+        + repr(nonce)
+        + """
+round=sys.argv[1]
+assert round in ('run','next')
+suffix='' if round=='run' else '-next'
+def commit(name,phase):
+ p=r/name
+ if p.exists():
+  d=json.loads(p.read_text());assert d['nonce']==nonce and d['phase']==phase;return
+ q=r/(name+'.tmp-'+str(os.getpid()))
+ with q.open('x') as f:json.dump({'nonce':nonce,'phase':phase},f);f.flush();os.fsync(f.fileno())
+ os.replace(q,p)
+ fd=os.open(r,os.O_RDONLY);os.fsync(fd);os.close(fd)
+with (r/'invocations.jsonl').open('a') as f:
+ f.write(json.dumps({'pid':os.getpid(),'nonce':nonce,'round':round})+'\\n');f.flush();os.fsync(f.fileno())
+commit('phase-one'+suffix+'.json',1)
+print('PHASE_ONE_DURABLE',flush=True)
+end=time.monotonic()+240
+while not (r/('allow-finish'+suffix)).exists():
+ if time.monotonic()>end:raise SystemExit('canary gate was not released within 240 seconds')
+ time.sleep(.2)
+commit('phase-two'+suffix+'.json',2)
+print('PHASE_TWO_DURABLE',flush=True)
+"""
+    )
+    result = {
+        "sourceHead": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo, text=True
+        ).strip(),
+        "binarySHA256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+        "runtime": str(runtime),
+        "runtimeSHA256": hashlib.sha256(runtime.read_bytes()).hexdigest(),
+        "provider": version,
+        "scope": "Actual native no-daemon task continuation in a fresh owned conversation; not normal shared-daemon, native goal, reboot, other-provider, release or fleet acceptance.",
+        "scopedNativeContinuationPassed": False,
+        "full895Acceptance": False,
+        "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "stages": stages,
+        "passed": False,
+    }
+    owned_killed = []
+
+    def save_state(label):
+        data = recovery()
+        (root / (label + ".private.json")).write_text(json.dumps(data, indent=2))
+        os.chmod(root / (label + ".private.json"), 0o600)
+        return data
+
+    def owned_pane_pids():
+        pane_result = tmux(
+            "display-message", "-p", "-t", target, "#{pane_pid}", check=False
+        )
+        if pane_result.returncode != 0:
+            return []
+        pane = int(pane_result.stdout.strip())
+        pairs = [
+            line.split()
+            for line in subprocess.check_output(
+                ["ps", "-axo", "pid=,ppid="], text=True
+            ).splitlines()
+        ]
+        children = {}
+        for pid, parent in pairs:
+            children.setdefault(int(parent), []).append(int(pid))
+        owned = [pane]
+        for pid in owned:
+            owned.extend(children.get(pid, []))
+        return owned
+
+    def native_processes():
+        found = {}
+        for pid in owned_pane_pids():
+            try:
+                process = Path("/proc", str(pid))
+                if (process / "exe").resolve(strict=True) == runtime:
+                    found[str(pid)] = (
+                        (process / "stat").read_text().rsplit(")", 1)[1].split()[19]
+                    )
+            except (FileNotFoundError, ProcessLookupError):
+                pass
+        return found
+
+    def native_task_starts():
+        path = Path(result["nativeStateFile"])
+        if path.stat().st_size > 16 << 20:
+            raise RuntimeError(
+                "owned native canary journal exceeds qualification bound"
+            )
+        starts = []
+        with path.open() as source:
+            for line in source:
+                record = json.loads(line)
+                payload = record.get("payload") or {}
+                if record.get("type") == "event_msg" and payload.get("type") in (
+                    "task_started",
+                    "turn_started",
+                ):
+                    starts.append(payload.get("turn_id") or payload.get("task_id"))
+        return starts
+
+    def native_executions(trace):
+        return [
+            line
+            for line in trace.read_text().splitlines()
+            if re.search(r'execve\("([^"/]*/)*codex[^"/]*"', line)
+            or "execveat(" in line
+        ]
+
+    def kill_owned_pane():
+        handles = []
+        for pid in owned_pane_pids():
+            try:
+                fd = os.pidfd_open(pid)
+                signal.pidfd_send_signal(fd, signal.SIGSTOP)
+                handles.append((pid, fd))
+            except ProcessLookupError:
+                pass
+        for pid, fd in reversed(handles):
+            try:
+                signal.pidfd_send_signal(fd, signal.SIGKILL)
+                owned_killed.append(pid)
+            except ProcessLookupError:
+                pass
+            finally:
+                os.close(fd)
+        tmux("kill-session", "-t", target, check=False)
+
+    try:
+        start()
+        api("/api/config", {"app": {"session_logging": {"enabled": True}}}, "PUT")
+        session = api(
+            "/api/sessions",
+            {
+                "transport": "local",
+                "hostname": "localhost",
+                "persistent": True,
+                "cols": 120,
+                "rows": 40,
+            },
+        )["id"]
+        target = "webmux-" + session
+        wait(lambda: recovery().get("shell_ready"), "owned native shell ready")
+        command = (
+            "export WEBMUX_BROWSER_ORIGINAL_PATH="
+            + shlex.quote(str(tools) + os.pathsep + os.environ["PATH"])
+            + "; cd "
+            + shlex.quote(str(project))
+            + " && codex --no-daemon --no-alt-screen --sandbox workspace-write --ask-for-approval never "
+            + shlex.quote(prompt)
+        )
+        tmux("send-keys", "-t", target, "-l", command)
+        tmux("send-keys", "-t", target, "Enter")
+        (root / "owned-session.json").write_text(
+            json.dumps(
+                {
+                    "session": session,
+                    "target": target,
+                    "controllerPID": controller.pid,
+                    "base": base,
+                    "tmuxRoot": str(tmuxroot),
+                    "project": str(project),
+                }
+            )
+        )
+        print(
+            json.dumps(
+                {
+                    "stage": "native-started",
+                    "session": session,
+                    "project": str(project),
+                    "output": str(root),
+                }
+            ),
+            flush=True,
+        )
+        wait(
+            lambda: (project / "phase-one.json").exists(),
+            "actual model first durable tool effect",
+            120,
+        )
+
+        def unfinished():
+            v = recovery()
+            s = v.get("state") or {}
+            act = s.get("activity") or {}
+            task = s.get("task") or {}
+            return (
+                v
+                if act.get("native_evidence") == "process-state"
+                and task.get("status") == "in-progress"
+                else None
+            )
+
+        wait(unfinished, "actual owned native task binding", 30)
+        before = save_state("before-planned-stop")
+        act = before["state"]["activity"]
+        native_id = act["native_session_id"]
+        result["originalVersion"] = act["cli_version"]
+        assert act["cli_version"] == version
+        assert act["configuration"]["executable"] == {
+            "path": str(runtime),
+            "sha256": result["runtimeSHA256"],
+        }
+        result["nativeID"] = native_id
+        result["nativeStateFile"] = (
+            act["native_state_file"]
+            if "native_state_file" in act
+            else act.get("state_file")
+        )
+        result["originalTask"] = before["state"]["task"]
+        stages.append(
+            {
+                "stage": "native-unfinished-before-planned-stop",
+                "nativeID": native_id,
+                "taskID": before["state"]["task"].get("task_id"),
+                "firstEffect": json.loads((project / "phase-one.json").read_text()),
+                "secondEffectAbsent": not (project / "phase-two.json").exists(),
+            }
+        )
+        print(json.dumps(stages[-1]), flush=True)
+        stop()
+        kill_owned_pane()
+        (project / "allow-finish").write_text(nonce)
+        start()
+        print(
+            json.dumps(
+                {
+                    "stage": "native-controller-restarted",
+                    "controllerPID": controller.pid,
+                }
+            ),
+            flush=True,
+        )
+        wait(
+            lambda: (project / "phase-two.json").exists(),
+            "actual model continued tool effect after planned restart",
+            120,
+        )
+        wait(
+            lambda: (
+                ((recovery().get("state") or {}).get("task") or {}).get("status")
+                == "complete"
+            ),
+            "native completion record",
+            60,
+        )
+        after = save_state("after-planned-continuation")
+        assert after["state"]["activity"].get("native_session_id") == native_id
+        assert after["state"]["activity"]["cli_version"] == result["originalVersion"]
+        assert (
+            after["state"]["activity"]["configuration"]["executable"]
+            == act["configuration"]["executable"]
+        )
+        result["resumedVersion"] = after["state"]["activity"]["cli_version"]
+        result["sameExecutableAndVersion"] = True
+        assert json.loads((project / "phase-two.json").read_text()) == {
+            "nonce": nonce,
+            "phase": 2,
+        }
+        stages.append(
+            {
+                "stage": "native-planned-restart-continued",
+                "nativeID": native_id,
+                "task": after["state"]["task"],
+                "secondEffect": json.loads((project / "phase-two.json").read_text()),
+            }
+        )
+        next_prompt = (
+            "Start the second finite canary task in this same conversation. "
+            "Run python3 canary.py next. It idempotently writes phase-one-next.json, "
+            "waits for allow-finish-next, then writes phase-two-next.json. "
+            "If interrupted, inspect committed markers and rerun python3 canary.py next. "
+            "Do not modify the first round, create goals, delegate or act outside this directory. "
+            "Do not finish before phase-two-next.json exists and is valid."
+        )
+        tmux("send-keys", "-t", target, "-l", next_prompt)
+        tmux("send-keys", "-t", target, "Enter")
+        wait(
+            lambda: (project / "phase-one-next.json").exists(),
+            "second native task first durable effect",
+            120,
+        )
+        wait(unfinished, "later native task after completion", 30)
+        second = save_state("second-native-task")
+        second_task = second["state"]["task"]["task_id"]
+        assert second["state"]["activity"]["native_session_id"] == native_id
+        assert second_task != after["state"]["task"]["task_id"]
+        processes = native_processes()
+        assert processes, "owned native process missing before survivor test"
+        starts = native_task_starts()
+        stop(True)
+        start()
+        survivor_trace = traces[-1]
+        wait(unfinished, "actual surviving native task observation", 30)
+        time.sleep(3)
+        survived = save_state("surviving-native-provider")
+        assert survived["state"]["activity"]["native_session_id"] == native_id
+        assert survived["state"]["task"]["task_id"] == second_task
+        assert native_processes() == processes
+        assert native_task_starts() == starts
+        assert not native_executions(survivor_trace)
+        stages.append(
+            {
+                "stage": "native-second-task-survived-controller-crash",
+                "nativeID": native_id,
+                "taskID": second_task,
+                "nativeProcesses": processes,
+                "newNativeExecutions": 0,
+                "newNativeTurns": 0,
+            }
+        )
+        print(json.dumps(stages[-1]), flush=True)
+        stop(True)
+        kill_owned_pane()
+        (project / "allow-finish-next").write_text(nonce)
+        start()
+        wait(
+            lambda: (project / "phase-two-next.json").exists(),
+            "actual second task continued after crash and provider loss",
+            120,
+        )
+        wait(
+            lambda: (
+                ((recovery().get("state") or {}).get("task") or {}).get("status")
+                == "complete"
+            ),
+            "second native completion",
+            60,
+        )
+        second_done = save_state("after-unclean-native-continuation")
+        assert second_done["state"]["activity"]["native_session_id"] == native_id
+        assert second_done["state"]["activity"]["cli_version"] == version
+        assert (
+            second_done["state"]["activity"]["configuration"]["executable"]
+            == act["configuration"]["executable"]
+        )
+        assert json.loads((project / "phase-two-next.json").read_text()) == {
+            "nonce": nonce,
+            "phase": 2,
+        }
+        stages.append(
+            {
+                "stage": "native-second-task-continued-after-unclean-restart",
+                "nativeID": native_id,
+                "task": second_done["state"]["task"],
+                "secondEffect": json.loads(
+                    (project / "phase-two-next.json").read_text()
+                ),
+            }
+        )
+        print(json.dumps(stages[-1]), flush=True)
+        for crash in (True, False):
+            stop(crash)
+            kill_owned_pane()
+            start()
+            idle_trace = traces[-1]
+            wait(
+                lambda: (
+                    ((recovery().get("state") or {}).get("task") or {}).get("status")
+                    == "complete"
+                ),
+                "actual completed idle after restart",
+                30,
+            )
+            time.sleep(5)
+            idle = save_state("complete-idle-" + ("crash" if crash else "planned"))
+            assert idle["state"]["activity"]["native_session_id"] == native_id
+            assert idle["state"]["task"]["status"] == "complete"
+            stop()
+            kill_owned_pane()
+            wait(
+                lambda: "+++ exited with" in idle_trace.read_text(),
+                "idle trace flushed",
+                5,
+            )
+            native_exec = native_executions(idle_trace)
+            assert not native_exec, "completed idle launched native executable: " + str(
+                native_exec
+            )
+            stages.append(
+                {
+                    "stage": "native-complete-idle-after-"
+                    + ("crash" if crash else "planned"),
+                    "nativeID": native_id,
+                    "nativeExecutableInvocations": len(native_exec),
+                    "traceSHA256": hashlib.sha256(idle_trace.read_bytes()).hexdigest(),
+                }
+            )
+        result["scopedNativeContinuationPassed"] = True
+        result["passed"] = True
+        print(
+            json.dumps({"stage": "native-continuation-passed", "nativeID": native_id}),
+            flush=True,
+        )
+    except Exception as error:
+        result["error"] = type(error).__name__ + ": " + str(error)
+        if controller and controller.poll() is None and session:
+            try:
+                save_state("failure-state")
+            except Exception:
+                pass
+        if target:
+            try:
+                (root / "failure-pane.private.txt").write_text(
+                    tmux("capture-pane", "-p", "-S", "-250", "-t", target).stdout
+                )
+                os.chmod(root / "failure-pane.private.txt", 0o600)
+            except Exception:
+                pass
+        raise
+    finally:
+        cleanup = []
+        try:
+            stop()
+        except Exception as error:
+            cleanup.append("controller: " + str(error))
+        if target:
+            try:
+                kill_owned_pane()
+            except Exception as error:
+                cleanup.append("pane: " + str(error))
+        try:
+            tmux("kill-server", check=False)
+        except Exception as error:
+            cleanup.append("tmux: " + str(error))
+        for trace in traces:
+            if trace.exists():
+                os.chmod(trace, 0o600)
+        result["execTraces"] = [
+            {"path": str(t), "sha256": hashlib.sha256(t.read_bytes()).hexdigest()}
+            for t in traces
+            if t.exists()
+        ]
+        result["ownedKilledPIDs"] = owned_killed
+        result["controllerTerminal"] = (
+            controller is None or controller.poll() is not None
+        )
+        result["cleanupErrors"] = cleanup
+        if cleanup:
+            result["passed"] = False
+        log.close()
+        (root / "result.json").write_text(json.dumps(result, indent=2))
+        os.chmod(root / "result.json", 0o600)
+    print(
+        json.dumps({"passed": result["passed"], "receipt": str(root / "result.json")}),
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    main()
