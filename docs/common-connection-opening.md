@@ -138,13 +138,18 @@ An opt-in production-binary SSH check is gated by a private owned fixture manife
 It builds the actual server and uses its HTTP opening route, broker, PTY launcher,
 browser-connect child and system OpenSSH client against an ephemeral loopback SSH
 server. Generated client and host keys are private disposable fixtures. A trusted
-qualification wrapper selects an empty SSH configuration, a fixture-only pinned
-known-hosts file, no agent, and explicit identities; the account's own SSH files
-are not modified. The server verifies a real client signature and records a shell
+qualification wrapper selects an empty SSH configuration and a fixture-only
+pinned known-hosts file; the account's own SSH files are not modified. File-key
+mode disables the agent. Native-defaults mode uses only an owned ephemeral Unix
+SSH agent, deliberately configures an incorrect saved default key, and refuses
+launcher-supplied identity-file arguments. Successful authentication therefore
+proves use of that owned agent rather than the configured saved key. The server verifies a real client signature and records a shell
 channel rather than inferring authentication from terminal text. Recovery/browser
 probes are denied without executing commands. Duplicate original admission and
 post-restart receipt GET retain one native ID and exactly one SSH shell. The
-Linux production check passes; native macOS execution remains a separate gate.
+Linux production check passes for both credential modes. The saved file-key
+path also passed native macOS execution; the expanded agent-mode check needs
+its own native macOS execution.
 
 
 Focused race checks cover local selection, explicit credential capture, unsupported
@@ -166,8 +171,9 @@ HTTP surface still needs native macOS qualification. Windows amd64 and macOS arm
 session binaries cross-compiled at the foundation boundary; native Windows
 filesystem/ACL behavior remains unverified.
 
-Next wire the common clients and normal iOS confirmation to original references,
-qualify actual native SSH authentication using owned fixtures, establish an
-explicit owner retention policy for the bounded journal, and complete separately
-authorized three-host and physical acceptance. The separately scoped Codex
+Common phone and voice clients now capture original references and require
+normal foreground confirmation in the private integration branch. Finish the
+native-defaults macOS fixture, establish an explicit owner retention policy for
+the bounded journal, and complete separately authorized three-host and physical
+acceptance. The separately scoped Codex
 execution observer remains proposal-only.

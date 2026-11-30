@@ -29,6 +29,7 @@ import (
 
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 )
 
 type commonOwnedSSHFixture struct {
@@ -281,7 +282,18 @@ func commonFixtureHTTP(t *testing.T, method, address, path, key string, body []b
 }
 func TestCommonConnectionOpenProductionSSHAuthenticationAndOriginalAcrossRestart(t *testing.T) {
 	fixture := loadCommonOwnedSSHFixture(t)
+	for _, mode := range []string{"reference", "native-defaults"} {
+		t.Run(mode, func(t *testing.T) { commonProductionSSHAuthentication(t, fixture, mode) })
+	}
+}
+func commonProductionSSHAuthentication(t *testing.T, fixture commonOwnedSSHFixture, mode string) {
 	signer, private := ownedSSHKey(t)
+	agentPrivate := private
+	if mode == "native-defaults" {
+		// A deliberately wrong configured default proves the explicit choice
+		// clears that key instead of accidentally authenticating with it.
+		_, private = ownedSSHKey(t)
+	}
 	server := startCommonLoopbackSSH(t, signer.PublicKey())
 	root := t.TempDir()
 	wrapper := filepath.Join(root, "bin")
@@ -305,6 +317,15 @@ func TestCommonConnectionOpenProductionSSHAuthenticationAndOriginalAcrossRestart
 	// Isolate all SSH config, agent and trust state. Only this test's saved key
 	// can authenticate; the normal account's SSH files are never modified.
 	script := "#!/bin/sh\nexec " + commonFixtureShellQuote(systemSSH) + " -F /dev/null -o " + commonFixtureShellQuote("UserKnownHostsFile="+known) + " -o GlobalKnownHostsFile=/dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ControlMaster=no -o ControlPath=none \"$@\"\n"
+	if mode == "native-defaults" {
+		socket := startCommonOwnedSSHAgent(t, agentPrivate)
+		// Only this owned agent is reachable. Refuse any provider-supplied -i:
+		// success must use native defaults, not the configured saved key.
+		script = "#!/bin/sh\nfor arg do [ \"$arg\" != '-i' ] || exit 90; done\nexec " + commonFixtureShellQuote(systemSSH) +
+			" -F /dev/null -o " + commonFixtureShellQuote("UserKnownHostsFile="+known) +
+			" -o GlobalKnownHostsFile=/dev/null -o " + commonFixtureShellQuote("IdentityAgent="+socket) +
+			" -o IdentitiesOnly=no -o IdentityFile=none -o StrictHostKeyChecking=yes -o ControlMaster=no -o ControlPath=none \"$@\"\n"
+	}
 	if err = os.WriteFile(filepath.Join(wrapper, "ssh"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -337,6 +358,9 @@ func TestCommonConnectionOpenProductionSSHAuthenticationAndOriginalAcrossRestart
 	}
 	operation := protocol.ConnectionOpenOperation{RequestID: "owned:production:ssh", Selection: page.Connections[0].Selection,
 		Credential: protocol.CredentialChoice{Mode: "reference", Selection: &page.Credentials[0].Selection}, Options: protocol.ConnectionOpenOptions{}}
+	if mode == "native-defaults" {
+		operation.Credential = protocol.CredentialChoice{Mode: "native-defaults"}
+	}
 	body, _ := json.Marshal(operation)
 	code, raw = commonFixtureHTTP(t, "POST", address, base+"/connections/owned-ssh/open", key, body)
 	var receipt struct {
@@ -349,7 +373,7 @@ func TestCommonConnectionOpenProductionSSHAuthenticationAndOriginalAcrossRestart
 	select {
 	case <-server.Shell:
 	case <-time.After(20 * time.Second):
-		t.Fatal("saved key did not authenticate a production SSH shell")
+		t.Fatal("selected credential mode did not authenticate a production SSH shell")
 	}
 	if server.Authenticated.Load() < 1 || server.Shells.Load() != 1 {
 		t.Fatal("SSH signature or exact shell admission missing")
@@ -381,4 +405,57 @@ func (s *commonLoopbackSSH) PortForCommonFixture(t *testing.T) int {
 		t.Fatal(err)
 	}
 	return value
+}
+
+func startCommonOwnedSSHAgent(t *testing.T, private []byte) string {
+	t.Helper()
+	// Keep Unix socket paths below macOS's length limit, even when t.TempDir
+	// lives under a long per-user temporary directory.
+	root, err := os.MkdirTemp("/tmp", "omni-owned-agent-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	socket := filepath.Join(root, "agent.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(socket, 0600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.ParseRawPrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyring := agent.NewKeyring()
+	if err = keyring.Add(agent.AddedKey{PrivateKey: key, Comment: "owned fixture only"}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	connections := map[net.Conn]bool{}
+	t.Cleanup(func() {
+		_ = listener.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for connection := range connections {
+			_ = connection.Close()
+		}
+	})
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			connections[connection] = true
+			mu.Unlock()
+			go func() {
+				defer func() { _ = connection.Close(); mu.Lock(); delete(connections, connection); mu.Unlock() }()
+				_ = agent.ServeAgent(keyring, connection)
+			}()
+		}
+	}()
+	return socket
 }
