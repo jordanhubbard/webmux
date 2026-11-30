@@ -1773,6 +1773,75 @@
       ],
       "remaining": "Current exact-head hosted server/browser/desktop/SSH/RDP, archive architecture checks and normal integration/review remain required. Earlier ARM64 packaging and actual-binary observations are source-bound and do not qualify subsequent changes, release publication or fleet activation.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 872,
+      "url": "https://github.com/jordanhubbard/webmux/issues/872",
+      "title": "Attribute native TUI thread-close exit refusal failure",
+      "body_sha256": "4f9eb4cfa2aea8b6c40d4968e98ab1706a254d83ea6bcf31ea682b1689034067",
+      "scope": "Native TUI displayed-thread close refusal",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/app/app_server_events.rs (native fork)",
+        "codex-rs/tui/src/app/tests/resume_shutdown_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute original first-attempt unexpected Exit while displayed thread should remain loaded; preserve genuine-close exit, original identities, event assertions and deadlines, and complete native TUI/platform acceptance.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 873,
+      "url": "https://github.com/jordanhubbard/webmux/issues/873",
+      "title": "Attribute native TUI updated document preview failure",
+      "body_sha256": "40cb30f916eb7402c7deba370497784b7139b4e03d14f4a6c75c51b100f827c6",
+      "scope": "Native TUI updated read-only document preview",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/app/sidebar_document/watch.rs (native fork)",
+        "codex-rs/tui/src/app/sidebar_document_tests.rs (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute original first-attempt missing Updated ending preview, retain workspace authority, atomic replacement, watcher/update/read-only rendering controls and original deadlines; inherited later pass is not repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 874,
+      "url": "https://github.com/jordanhubbard/webmux/issues/874",
+      "title": "Attribute native TUI blank cloud-task page release timeout",
+      "body_sha256": "bdba917b04893271be8015a6e3c433214d0e38b87391b3563e38b47ba66e9089",
+      "scope": "Native TUI blank cloud-task page release",
+      "state": "Unverified",
+      "implementation_start": [
+        "codex-rs/tui/src/app/agents_overview (native fork)"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Attribute original first-attempt deadline elapsed while releasing blank cloud-task page before unsubscribe. Preserve original selection, release/unsubscribe order, cleanup, events, deadlines and full target/platform qualification.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 875,
+      "url": "https://github.com/jordanhubbard/webmux/issues/875",
+      "title": "Revalidate saved SSH selection at the final launch boundary",
+      "body_sha256": "62f1dd7777f0a740277a9aa783d5cbd777d37fe6e0191c9dcb7f77ebf648cff6",
+      "scope": "Saved SSH first-launch connection/configuration freshness",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/httpapi/saved_connections.go",
+        "webmux/server/internal/httpapi/saved_ssh.go",
+        "webmux/server/internal/storage/snapshot.go"
+      ],
+      "evidence_start": [
+        "docs/native-bridge-integration.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Candidate33e14398inPR868 revalidates coherent/versioned host/key selections and fences pending/denied first launches from restoration. Four grant-only changed/ABA failures and two unchanged-Broker restart/checkpoint failures are retained; final1709case server race/vet/binary builds pass. Current-source native CI/review and all original grant/owner/TLS/no-replay acceptance remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
