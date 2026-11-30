@@ -27,6 +27,8 @@ import (
 
 type nativeCodexHTTPFixture struct {
 	indexedExtra    atomic.Bool
+	slowListDelay   atomic.Int64
+	slowListCount   atomic.Int64
 	partialCatalog  atomic.Bool
 	allUnverifiable atomic.Bool
 	queuedMu        sync.Mutex
@@ -129,6 +131,9 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 			case "initialized":
 				continue
 			case "thread/list":
+				if delay := f.slowListDelay.Load(); delay > 0 && f.slowListCount.Add(1) <= 2 {
+					time.Sleep(time.Duration(delay))
+				}
 				expectedLimit := float64(100)
 				if request.Params["useStateDbOnly"] == true {
 					expectedLimit = 100
@@ -655,4 +660,14 @@ func TestCommonCodexPartialCatalogRequiresNegotiationAndSurvivesPeerProjection(t
 		t.Fatal(err)
 	}
 	requireStatus(t, modern(target.handler, path, target.key, ""), 503)
+}
+
+func TestCommonCodexCatalogAllowsMultipleBoundedCallsBeyondStatusBudget(t *testing.T) {
+	f := newNativeCodexHTTPFixture(t)
+	f.slowListDelay.Store(int64(3 * time.Second))
+	started := time.Now()
+	rows, cursor := codexHTTPPage(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", f.key))
+	if time.Since(started) < 6*time.Second || len(rows) != 1 || rows[0].ID != "public-one" || cursor == "" || rows[0].NativeStatus != "unknown" {
+		t.Fatal("complete catalog did not preserve native bounds, identity and unknown execution state")
+	}
 }

@@ -341,7 +341,11 @@ func (s *Server) commonCodexRead(w http.ResponseWriter, r *http.Request, owner s
 		writeError(w, 400, "invalid_session_query")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	timeout := 5 * time.Second
+	if !status {
+		timeout = commonCatalogReadTimeout
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	r = r.WithContext(ctx)
 	g := r.Context().Value(federationContextKey{}).(serverGrant)

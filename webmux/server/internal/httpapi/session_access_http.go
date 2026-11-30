@@ -21,6 +21,22 @@ import (
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 )
 
+// Complete native catalogs require multiple individually bounded daemon reads.
+// Catalog forwarding allows transport overhead; status and mutations keep their
+// existing budgets. Callers' earlier cancellation/deadlines always win.
+const commonCatalogReadTimeout = 20 * time.Second
+const commonCatalogForwardTimeout = 25 * time.Second
+
+func commonRequestTimeout(method, path string) time.Duration {
+	parts := strings.Split(path, "/")
+	if method == http.MethodGet && len(parts) == 6 && parts[0] == "" &&
+		parts[1] == "session-access" && parts[2] == "v1" && parts[3] == "runtimes" &&
+		protocol.ValidOpaqueID(parts[4]) && (parts[5] == "sessions" || parts[5] == "connections") {
+		return commonCatalogForwardTimeout
+	}
+	return 10 * time.Second
+}
+
 // Profiles are local operator configuration, never a caller-selected origin,
 // credential, actor or arbitrary proxy route. Native runtimes remain standalone.
 type sessionRuntimeProfile struct {
@@ -151,7 +167,7 @@ func (s *Server) commonFixedRequestQuery(ctx context.Context, origin string, hea
 	target.RawPath = path
 	target.RawQuery = query
 	target.Fragment = ""
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, commonRequestTimeout(method, decodedPath))
 	defer cancel()
 	var requestBody io.Reader
 	if body != nil {

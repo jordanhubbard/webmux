@@ -419,3 +419,42 @@ in398ms; Puck still reaches5s. All results retain explicit partial coverage.
 Increasing only correlation IDs in a diagnostic did not cure Puck's timeout;
 that experiment is not a production change. Complete Puck/fleet/phone acceptance
 remains unverified.
+
+
+## Complete-catalog read allowance
+
+A phase-instrumented read against the installed Puck daemon completed the full
+208-record ordinary/indexed views twice in 7,881 ms, yielding 85 verified visible
+records. An earlier 10s diagnostic still timed out, so an 8s product allowance is
+not sufficient evidence-backed headroom. Installed daemon 0.172 schema confirms
+ordinary reads scan rollout files for repairs; indexed reads omit these repairs.
+Both complete views and the double-collection membership fence remain required.
+
+The revised native complete-catalog budget is 20s. General typed session and
+connection catalog forwarding and SDK reads allow 25s; no new endpoint, daemon
+permission or control grant is introduced. Individual native RPCs and native
+status/mutation limits remain 5s. Other forwarding remains 10s and SDK reads/
+mutations remain 5s by default. An explicit SDK timeoutMS still applies to all
+requests unless catalogTimeoutMS is separately supplied (20..25000ms). Caller
+cancellation and earlier deadlines remain authoritative. All byte/page/row,
+privacy, fresh ownership, source revision, membership and uncertain-write fences
+remain. Overflow, stale authority or incomplete scans still withhold results.
+
+The full host regression begun at 8c3e68c qualifies that baseline only; these
+subsequent production SDK changes need their own verification. Source edits are
+not an installed release, fleet native enrollment or physical-device acceptance.
+
+Verification:686 Go HTTP/native/protocol race cases pass,17 gated skips, and
+vet passes.87 focused bridge/portal/voice checks pass, including the default
+catalog read exceeding5s, separate saved-connection catalog allowance,
+preserved explicit caller timeouts, status timeout, cancellation and revocation.
+
+Private read-only qualification against the actual owned daemons and required
+real exclusion files passes on all three hosts. Both direct and one-hop handlers
+return every visible page: Puck85 records/3 pages (25.2s direct total,23.5s peer
+total), Sparky197/3 (7.9s/7.6s totals), Madmax35/2 (0.33s/0.22s totals).
+These totals span multiple separately bounded requests. All retain explicit
+partial coverage and unknown Codex execution/reachability. Test credentials,
+WebMux identities and configurations are disposable fixtures; this verifies
+actual daemon/HTTP composition, not production fleet routing, enrollment,
+control permissions or the physical phone. No native mutations were performed.

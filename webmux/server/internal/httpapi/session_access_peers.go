@@ -329,7 +329,11 @@ func (s *Server) commonPeerRead(w http.ResponseWriter, r *http.Request, owner st
 		writeError(w, 400, "invalid_session_query")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	timeout := 10 * time.Second
+	if !status {
+		timeout = commonCatalogForwardTimeout
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	r = r.WithContext(ctx)
 	code, raw, err := s.commonPeerRequest(r.Context(), selected, "GET", "/session-access/v1", "", nil)
