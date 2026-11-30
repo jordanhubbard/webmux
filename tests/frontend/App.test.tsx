@@ -154,7 +154,7 @@ describe('App', () => {
     mockAuth.isLoading = false;
     mockAuth.isAuthenticated = true;
     mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
-    vi.mocked(api.getCoordination).mockResolvedValue({ enabledProviders: [], defaultLaunchProvider: 'webmux', defaultView: 'all', projects: [], message: 'Agent Deck and OpenRig are no longer launched by WebMux.' });
+    vi.mocked(api.getCoordination).mockResolvedValue({ enabledProviders: [], defaultLaunchProvider: 'webmux', defaultView: 'all', projects: [], message: 'WebMux provides built-in terminal coordination and agent messaging.' });
     render(<App />);
     await screen.findAllByText('Click to add a session');
     expect(api.getCoordination).not.toHaveBeenCalled();

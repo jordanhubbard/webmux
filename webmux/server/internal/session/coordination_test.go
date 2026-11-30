@@ -115,7 +115,7 @@ func TestRemoteCoordinationRepositoryBindsCurrentRunAndDirectory(t *testing.T) {
 				case "inactive":
 					e.value.State = "disconnected"
 				case "provider":
-					e.value.Rig = &RigIdentity{Provider: "rig"}
+					e.value.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system"}}
 				case "cancelled":
 					cancel()
 				}

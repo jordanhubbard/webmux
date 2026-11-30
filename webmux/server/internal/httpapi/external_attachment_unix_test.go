@@ -70,7 +70,7 @@ func TestNativeExternalAttachmentHTTPRequiresOwnerReview(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	saved.Rig = &session.RigIdentity{Provider: "rig", Target: "kept", Host: "localhost", Name: "kept", Runtime: "shell"}
+	saved.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system", "target": "kept", "host": "localhost", "name": "kept", "runtime": "shell"}}
 	saved.ExecArgv = []string{tmux, "-S", socket, "attach-session", "-t", "kept"}
 	if err := s.store.WriteSessions(struct {
 		Sessions []session.Session `yaml:"sessions"`

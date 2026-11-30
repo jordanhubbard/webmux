@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
-"""Native Codex 0.169 startup controls in disposable homes; never submits a turn."""
-import hashlib
+"""Disposable CLI subprocess diagnostics in private homes; never submits a model turn."""
 import json
 import os
 import selectors
 import signal
 import subprocess
 import time
-
-
-def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 class Native:
@@ -164,23 +159,8 @@ def validate_native_diagnostics(processes):
             raise RuntimeError('native_diagnostic_exit')
 
 
-MCP = r'''import sys,json,pathlib,os
-marker=pathlib.Path(sys.argv[1])
-with marker.open('a') as f:f.write(json.dumps({'pid':os.getpid(),'event':'started'})+'\n')
-for line in sys.stdin:
- r=json.loads(line)
- with marker.open('a') as f:f.write(json.dumps({'pid':os.getpid(),'event':r.get('method')})+'\n')
- if 'id' not in r:continue
- if r['method']=='initialize':result={'protocolVersion':r['params']['protocolVersion'],'capabilities':{'tools':{}},'serverInfo':{'name':'webmux-marker','version':'1'}}
- elif r['method']=='tools/list':result={'tools':[]}
- else:result={}
- print(json.dumps({'jsonrpc':'2.0','id':r['id'],'result':result}),flush=True)
-'''
-
-
-
 def main():
-    raise SystemExit('The OpenRig owner-plan comparison was removed. Native process diagnostics remain in this module for scripts/test_codex_observer_process.py.')
+    raise SystemExit('This module supplies native process diagnostics. Run scripts/test_codex_observer_process.py for its disposable regression controls.')
 
 
 if __name__ == '__main__':

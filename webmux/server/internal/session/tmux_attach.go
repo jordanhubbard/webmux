@@ -9,7 +9,7 @@ import (
 
 // ExternalTmuxAttach reports whether argv only reattaches a tmux session that
 // already exists. WebMux may run that command again after an upgrade. It does
-// not match Agent Deck or OpenRig launchers, SSH wrappers, or any tmux command
+// not match external launchers, SSH wrappers, or any tmux command
 // that creates or destroys a session.
 func ExternalTmuxAttach(argv []string) bool {
 	_, ok := externalTmuxAttachArgv(argv)

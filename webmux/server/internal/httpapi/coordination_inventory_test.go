@@ -8,9 +8,9 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/session"
 )
 
-func TestCoordinationInventoryKeepsNativeSessionsAndRejectsRemovedProviders(t *testing.T) {
+func TestCoordinationInventoryKeepsNativeSessionsAndRejectsUnsupportedProviders(t *testing.T) {
 	_, handler := fixture(t, "none")
-	for _, path := range []string{"/api/openrig", "/api/openrig/agents", "/api/openrig/proof/stop", "/api/coordination/messages", "/api/coordination/agents", "/api/coordination/changes"} {
+	for _, path := range []string{"/api/unsupported-integration", "/api/unsupported-integration/agents", "/api/unsupported-integration/proof/stop", "/api/coordination/messages", "/api/coordination/agents", "/api/coordination/changes"} {
 		method := "GET"
 		if strings.Contains(path, "proof") || strings.HasSuffix(path, "messages") || strings.HasSuffix(path, "agents") {
 			method = "POST"
@@ -24,16 +24,16 @@ func TestCoordinationInventoryKeepsNativeSessionsAndRejectsRemovedProviders(t *t
 		t.Fatal(err)
 	}
 	requireStatus(t, request(handler, "PATCH", "/api/sessions/"+value.ID, `{"minimized":true}`, ""), 200)
-	requireStatus(t, request(handler, "POST", "/api/session-recovery/"+value.ID, `{"kind":"managed"}`, ""), 409)
+	requireStatus(t, request(handler, "POST", "/api/session-recovery/"+value.ID, `{"kind":"unsupported-action"}`, ""), 409)
 	if got := request(handler, "GET", "/api/sessions/"+value.ID, "", ""); got.Code != 200 || !strings.Contains(got.Body.String(), `"minimized":true`) {
-		t.Fatalf("managed recovery changed the session: %s", got.Body.String())
+		t.Fatalf("unsupported recovery changed the session: %s", got.Body.String())
 	}
 	inventory := request(handler, "GET", "/api/coordination", "", "")
 	requireStatus(t, inventory, 200)
-	if !strings.Contains(inventory.Body.String(), value.ID) || !strings.Contains(inventory.Body.String(), `"enabledProviders":[]`) || !strings.Contains(inventory.Body.String(), `"removedProviders":["agent-deck","rig"]`) {
+	if !strings.Contains(inventory.Body.String(), value.ID) || !strings.Contains(inventory.Body.String(), `"enabledProviders":[]`) || !strings.Contains(inventory.Body.String(), `"defaultLaunchProvider":"webmux"`) {
 		t.Fatal(inventory.Body.String())
 	}
-	requireStatus(t, request(handler, "POST", "/api/coordination/attach", `{"provider":"rig","sessionId":"`+value.ID+`"}`, ""), 409)
+	requireStatus(t, request(handler, "POST", "/api/coordination/attach", `{"provider":"external-system","sessionId":"`+value.ID+`"}`, ""), 409)
 	reopened := request(handler, "POST", "/api/coordination/attach", `{"provider":"webmux","sessionId":"`+value.ID+`"}`, "")
 	requireStatus(t, reopened, 200)
 	if strings.Contains(reopened.Body.String(), `"minimized":true`) {

@@ -9,8 +9,8 @@ servers** from the toolbar even before any peers exist. The server selector appe
 Terminal connections are opened on demand. Authorized coordination summaries refresh in the server without a browser. [Network discovery](network-discovery.md)
 shows unverified candidate nodes in Manage servers; authenticated connections
 still require explicit configuration. There is no distributed mesh or shared
-home directory. Rig and Agent Deck remain optional for task assignment and
-provider lifecycle work.
+home directory. Built-in WebMux coordination retains separate session,
+project and lifecycle authority checks.
 
 ## Manage connections in the UI
 

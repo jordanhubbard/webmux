@@ -241,7 +241,7 @@ func (b *Broker) Restore() error {
 		if e.run != nil {
 			continue
 		}
-		if e.value.Persistent && e.value.Hostname != "" && !e.value.Agent() && (e.value.Rig == nil || ExternalTmuxAttach(e.value.ExecArgv)) {
+		if e.value.Persistent && e.value.Hostname != "" && !e.value.Agent() && (!e.value.HasSavedFields() || ExternalTmuxAttach(e.value.ExecArgv)) {
 			_ = b.startLocked(e, "", "")
 		}
 	}
@@ -262,7 +262,7 @@ func (b *Broker) ownerEntriesLocked(owner string) []*entry {
 	result := []*entry{}
 	for _, id := range b.order {
 		e := b.entries[id]
-		if e.value.Owner == owner && !e.value.Agent() && e.value.Companion == "" {
+		if e.value.Owner == owner && !e.value.Agent() {
 			result = append(result, e)
 		}
 	}
@@ -448,7 +448,7 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 	if e.launchDone != nil {
 		return ErrRecoveryConflict
 	}
-	if e.value.Rig != nil {
+	if e.value.HasSavedFields() {
 		return b.startExternalTmuxLocked(e, password, "")
 	}
 	e.value.CoordinationActivity = nil
@@ -598,7 +598,7 @@ func (b *Broker) installProcessLocked(e *entry, p process, request terminal.Laun
 		e.value.BrowserLocal = source.BrowserOnServer()
 	}
 	r := &run{process: p, log: transcript, initial: initial, first: true, input: make(chan terminalInput, 256), inputGate: make(chan struct{}, 1), stopped: make(chan struct{}), generation: e.generation, replayUntil: time.Now().Add(1500 * time.Millisecond)}
-	if e.value.Rig != nil {
+	if e.value.HasSavedFields() {
 		// A validated external tmux attach produces its initial terminal output
 		// after configuring the new PTY. Earlier input can be echoed locally and
 		// then discarded by that configuration (notably tmux 3.2a). Keep it in
@@ -670,7 +670,7 @@ func (b *Broker) Reconnect(owner, id, password string, externalSelection ...stri
 		b.mu.Unlock()
 		return Session{}, ErrLocalStopRequired
 	}
-	if e.value.Rig != nil {
+	if e.value.HasSavedFields() {
 		selection := ""
 		if len(externalSelection) == 1 {
 			selection = externalSelection[0]
@@ -751,9 +751,6 @@ func (b *Broker) Patch(owner, id string, patch Patch) (Session, error) {
 	case patch.Minimized != nil:
 		e.value.Minimized = *patch.Minimized
 	case patch.ProjectLabel != nil:
-		if e.value.Rig != nil {
-			return Session{}, invalid("Provider-managed projects are named by their coordinator")
-		}
 		label := strings.TrimSpace(*patch.ProjectLabel)
 		if !utf8.ValidString(label) || len(utf16.Encode([]rune(label))) > 128 || strings.ContainsFunc(label, unicode.IsControl) {
 			return Session{}, invalid("project label must be at most 128 characters without control characters")
@@ -811,7 +808,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 	oldPositions := map[*entry][2]int{}
 	delete(b.entries, id)
 	b.order = slices.DeleteFunc(b.order, func(value string) bool { return value == id })
-	if !e.value.Agent() && e.value.Companion == "" {
+	if !e.value.Agent() {
 		items := b.ownerEntriesLocked(owner)
 		for _, item := range items {
 			oldPositions[item] = [2]int{item.value.Row, item.value.Col}
@@ -1192,7 +1189,7 @@ func (b *Broker) persistLocked() error {
 	for _, id := range b.order {
 		s := b.entries[id].value
 		sessions = append(sessions, s)
-		if !s.Agent() && s.Companion == "" {
+		if !s.Agent() {
 			tiles = append(tiles, map[string]any{"session_id": s.ID, "row": s.Row, "col": s.Col})
 		}
 	}

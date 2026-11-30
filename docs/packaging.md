@@ -10,8 +10,7 @@ brew services start jordanhubbard/webmux/webmux
 ```
 
 The stable formula builds the [published release selected in the formula](../Formula/webmux.rb)
-with built-in WebMux coordination. Agent Deck and OpenRig are not formula
-dependencies and are no longer launched. See [what was removed](openrig.md).
+with built-in WebMux coordination. See [session coordination](session-coordination.md).
 
 Open http://localhost:8080 and create the first administrator account. To run in the
 foreground instead, use `webmux`. Linux background services require systemd and an
@@ -116,11 +115,8 @@ server or browser assets. The server executable needs no adjacent `web/` or
 runtime. OpenSSH, tmux for local terminals, and optional mosh/guacd tools remain
 external dependencies for their respective features.
 
-Native archives do not include Agent Deck or OpenRig, and this release does not
-install either program. Existing tmux sessions stay running. Attach one from a
-WebMux terminal with `tmux attach`. Windows continues to use built-in WebMux
-coordination. Historical Agent Deck qualification remains in
-[validation/agent-deck-2026-11-17](validation/agent-deck-2026-11-17/README.md).
+Native archives use built-in WebMux coordination. Existing external tmux sessions
+stay running; attach one manually from a WebMux terminal with `tmux attach`.
 
 Native filenames end in `-native.tar.gz`, `-native.zip` or `-native.msi`, with a
 `.sha256` file for each artifact. `bundle.json` records the build platform and

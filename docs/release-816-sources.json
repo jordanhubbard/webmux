@@ -194,7 +194,7 @@
     {
       "number": 246,
       "url": "https://github.com/jordanhubbard/webmux/issues/246",
-      "title": "Explore shared-agent identity and event bridging between Rig and Agent Deck",
+      "title": "Historical external coordination bridge",
       "body_sha256": "d1d2842d8fde6905ff45f51579f466d06fa5fe85c24a91e1f299fc2b4a7db763",
       "scope": "Native recovery / ownership",
       "state": "Retirement review; retain native invariants",
@@ -206,8 +206,13 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
-      "full_original_acceptance_required": true
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true,
+      "owner_amendment": {
+        "issue": 846,
+        "body_sha256": "3b69431707e68d787252cd86387fdfbe146083a176e76d5d00dee074c4cd33f4",
+        "disposition": "The owner withdrew integration-specific features and current-tree references. Original source hashes remain retained; native WebMux invariants and applicable acceptance remain required."
+      }
     },
     {
       "number": 384,
@@ -224,13 +229,13 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
       "number": 438,
       "url": "https://github.com/jordanhubbard/webmux/issues/438",
-      "title": "Define conditional Rig Stop and native lifecycle ownership before exposing seat stop",
+      "title": "Retained native Stop and lifecycle ownership",
       "body_sha256": "68a422d364a11d10c1fa40000b52ad13f4f6526b066a7f1d9dd59c74d9fd41fa",
       "scope": "Native recovery / ownership",
       "state": "Retirement review; retain native invariants",
@@ -242,13 +247,18 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
-      "full_original_acceptance_required": true
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true,
+      "owner_amendment": {
+        "issue": 846,
+        "body_sha256": "3b69431707e68d787252cd86387fdfbe146083a176e76d5d00dee074c4cd33f4",
+        "disposition": "The owner withdrew integration-specific features and current-tree references. Original source hashes remain retained; native WebMux invariants and applicable acceptance remain required."
+      }
     },
     {
       "number": 464,
       "url": "https://github.com/jordanhubbard/webmux/issues/464",
-      "title": "Preserve native Rig tmux server identity in viewers and recovery",
+      "title": "Preserve tmux server identity in viewers and recovery",
       "body_sha256": "2e01eb2aed93dcb16b25f0cdf2a87ffed60160ac8b8ecc19ed67a0dbc2a36069",
       "scope": "Native recovery / ownership",
       "state": "Retirement review; retain native invariants",
@@ -260,13 +270,18 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
-      "full_original_acceptance_required": true
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true,
+      "owner_amendment": {
+        "issue": 846,
+        "body_sha256": "3b69431707e68d787252cd86387fdfbe146083a176e76d5d00dee074c4cd33f4",
+        "disposition": "The owner withdrew integration-specific features and current-tree references. Original source hashes remain retained; native WebMux invariants and applicable acceptance remain required."
+      }
     },
     {
       "number": 469,
       "url": "https://github.com/jordanhubbard/webmux/issues/469",
-      "title": "Keep OpenRig 0.7 attachment, messaging and dashboard destinations distinct",
+      "title": "Historical external attachment destination separation",
       "body_sha256": "5dc7fea1f82116bfd7312d568472bd58c235af5d682ccaca9c795e2b97700b1f",
       "scope": "Native recovery / ownership",
       "state": "Retirement review; retain native invariants",
@@ -278,8 +293,13 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
-      "full_original_acceptance_required": true
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true,
+      "owner_amendment": {
+        "issue": 846,
+        "body_sha256": "3b69431707e68d787252cd86387fdfbe146083a176e76d5d00dee074c4cd33f4",
+        "disposition": "The owner withdrew integration-specific features and current-tree references. Original source hashes remain retained; native WebMux invariants and applicable acceptance remain required."
+      }
     },
     {
       "number": 523,
@@ -296,7 +316,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -314,7 +334,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -332,13 +352,13 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
       "number": 603,
       "url": "https://github.com/jordanhubbard/webmux/issues/603",
-      "title": "Qualify modern Rig browser creation through the tracked native contract",
+      "title": "Historical external browser-creation integration",
       "body_sha256": "8bb96aea128dded25f146e95c88c514e2cecc8c9b5f44dbba5d912c5d492963e",
       "scope": "Native recovery / ownership",
       "state": "Retirement review; retain native invariants",
@@ -350,8 +370,13 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
-      "full_original_acceptance_required": true
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "full_original_acceptance_required": true,
+      "owner_amendment": {
+        "issue": 846,
+        "body_sha256": "3b69431707e68d787252cd86387fdfbe146083a176e76d5d00dee074c4cd33f4",
+        "disposition": "The owner withdrew integration-specific features and current-tree references. Original source hashes remain retained; native WebMux invariants and applicable acceptance remain required."
+      }
     },
     {
       "number": 628,
@@ -368,7 +393,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -386,7 +411,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -404,7 +429,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -422,7 +447,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -440,7 +465,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -458,7 +483,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -476,7 +501,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -494,7 +519,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -512,7 +537,7 @@
       "evidence_start": [
         "docs/session-recovery.md"
       ],
-      "remaining": "Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.",
+      "remaining": "Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.",
       "full_original_acceptance_required": true
     },
     {
@@ -1348,7 +1373,7 @@
         "webmux/server/internal/session"
       ],
       "evidence_start": [
-        "docs/openrig.md",
+        "docs/coordination-architecture.md",
         "docs/session-recovery.md"
       ],
       "remaining": "Syntax restoration fix integrated; incarnation binding, authenticated recovery, installed-service upgrade and reboot acceptance remain with their active follow-ups.",
@@ -1453,6 +1478,100 @@
       ],
       "remaining": "Admit the current source on native Windows and all applicable hosted checks before merging the fix. Complete final-source Mac/Linux/Windows public workflows, authenticated recovery and full release/distribution separately.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 842,
+      "url": "https://github.com/jordanhubbard/webmux/issues/842",
+      "title": "Refuse unsupported APT configuration paths before writing generated files",
+      "body_sha256": "dae791c0adc9f7e3f27599bf00be632d4daede29cbb5d7cc98d479148304f900",
+      "scope": "CI APT path serialization",
+      "state": "Repair PR843 under current-head qualification",
+      "implementation_start": [
+        "scripts/configure-ci-apt.py",
+        "tests/test_ci_apt.py"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/pull/843"
+      ],
+      "remaining": "Admit all applicable current-head checks and reviewed merge; preserve refused-path input/existing outputs and native space-path parsing. Shared source-index update pending integration with PR841; no original requirement removed.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 844,
+      "url": "https://github.com/jordanhubbard/webmux/issues/844",
+      "title": "Diagnose native Windows ordinary coordination child response-header timeout",
+      "body_sha256": "7b7743d15d74557133ef5aa6fea89be785f9b41e0d5528fcfa60026559cc6289",
+      "scope": "Native Windows coordination response headers",
+      "state": "Cause open; bounded request phase diagnostics under qualification",
+      "implementation_start": [
+        "webmux/server/internal/httpapi/session_coordination.go",
+        "webmux/server/internal/httpapi/session_coordination_test.go"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/actions/runs/46340691987/job/141591386108"
+      ],
+      "remaining": "Reproduce/attribute and repair original five-second child-header timeout without changing the twelve-second fixture, authority, incarnation, revocation, admission or full native-suite acceptance. Diagnostics and a later pass cannot close this cause.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 845,
+      "url": "https://github.com/jordanhubbard/webmux/issues/845",
+      "title": "Clear the current native curve25519-dalek advisory gate",
+      "body_sha256": "936e0bc0d49fa59be4f266a48e4a2a808f71bdc71c2bde8c4a76f75cafb776e5",
+      "scope": "Current native curve25519-dalek security advisory gate",
+      "state": "Original audit failed on native CDF; compatible repair unimplemented",
+      "implementation_start": [
+        "https://github.com/jordanhubbard/codex/blob/cdf75ab609e0a82fad4b6622dbcd746349f63672/codex-rs/Cargo.lock",
+        "https://github.com/jordanhubbard/codex/blob/cdf75ab609e0a82fad4b6622dbcd746349f63672/MODULE.bazel"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/issues/845",
+        "https://github.com/jordanhubbard/webmux/issues/721"
+      ],
+      "remaining": "Repair RUSTSEC-2026-0620 (curve25519-dalek4.1.3) compatibly across all transitive owners, synchronize Cargo/Bazel locks and pass original complete audit plus applicable original native gates. Trace actual backend selection without treating unproven reachability or other platform passes as an audit waiver. Preserve original source/toolchain/policy/features/targets/assertions/deadlines and raw failing receipt.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 846,
+      "url": "https://github.com/jordanhubbard/webmux/issues/846",
+      "title": "Remove all retired coordination integration references from the current tree",
+      "body_sha256": "3b69431707e68d787252cd86387fdfbe146083a176e76d5d00dee074c4cd33f4",
+      "scope": "Sole built-in WebMux coordination and complete retired-integration cleanup",
+      "state": "Implementation under qualification; reviewed integration pending",
+      "implementation_start": [
+        "webmux/server/internal/config/coordination.go",
+        "webmux/server/internal/session/saved_fields.go",
+        "webmux/server/internal/httpapi/coordination_inventory.go",
+        "webmux/frontend/src/components/CoordinationDialog.tsx"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/issues/846",
+        "docs/validation/history-index.json"
+      ],
+      "remaining": "Remove all retired integration references from current UI, documentation, build files and source. Preserve historical raw source/evidence in Git and retain native WebMux session, conversation, policy, identity, recovery, coordination, authority, platform and release requirements. Require current-source migration/native/browser/full quality gates and a reviewed merge. Retirement is not implementation of withdrawn features or acceptance of retained requirements.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 847,
+      "url": "https://github.com/jordanhubbard/webmux/issues/847",
+      "title": "Isolate coordination-client fixtures from inherited live session identity",
+      "body_sha256": "b554a3c420472031ab52baa0bf8a5be7f7313e5f4ce234a8dd22319ca55eca59",
+      "scope": "Coordination-client fixture session identity isolation",
+      "state": "Fixture repair passes local complete server race suite; reviewed integration pending",
+      "implementation_start": [
+        "webmux/server/internal/coordinationclient/client_test.go"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/issues/847"
+      ],
+      "remaining": "Retain matching private fixture subjects/expected sessions, foreign-session refusal, original assertions and the unchanged production identity guard. Require complete current-source server regression and reviewed merge. Preserve original inherited-environment failures without exposing or borrowing live credentials.",
+      "full_original_acceptance_required": true
     }
-  ]
+  ],
+  "owner_amendment": {
+    "issue": 846,
+    "body_sha256": "3b69431707e68d787252cd86387fdfbe146083a176e76d5d00dee074c4cd33f4",
+    "archive_ref": "archive/pre-coordinator-removal-20261130",
+    "scope": "Only the owner-directed integration retirement supersedes former integration-specific clauses. No retained native or release acceptance is inferred."
+  }
 }

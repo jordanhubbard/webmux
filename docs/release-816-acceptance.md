@@ -115,7 +115,7 @@ Evidence to recheck: [credential-hub.md](credential-hub.md), [native-bridge-inte
 
 ### Native recovery / ownership
 
-Separate retired Rig/Agent Deck requirements from current native WebMux invariants; no authenticated lifecycle/platform completion is inferred from component receipts.
+Retain current native WebMux invariants after the owner-directed integration retirement; no authenticated lifecycle/platform completion is inferred from component receipts.
 
 Starting implementation: `webmux/server/internal/recovery`, `webmux/server/internal/nativeobserve`, `webmux/server/internal/session`.
 
@@ -123,15 +123,15 @@ Evidence to recheck: [session-recovery.md](session-recovery.md).
 
 | Issue | Original acceptance source | State |
 | --- | --- | --- |
-| [#246](https://github.com/jordanhubbard/webmux/issues/246) | Explore shared-agent identity and event bridging between Rig and Agent Deck | Retirement review; retain native invariants |
+| [#246](https://github.com/jordanhubbard/webmux/issues/246) | Historical external coordination bridge | Retirement review; retain native invariants |
 | [#384](https://github.com/jordanhubbard/webmux/issues/384) | Investigate Windows Defender block of native preview and retain provider startup diagnostics | Unverified |
-| [#438](https://github.com/jordanhubbard/webmux/issues/438) | Define conditional Rig Stop and native lifecycle ownership before exposing seat stop | Retirement review; retain native invariants |
-| [#464](https://github.com/jordanhubbard/webmux/issues/464) | Preserve native Rig tmux server identity in viewers and recovery | Local incarnation guard and owner-reviewed rebind qualified; integration and broader identity acceptance remain open |
-| [#469](https://github.com/jordanhubbard/webmux/issues/469) | Keep OpenRig 0.7 attachment, messaging and dashboard destinations distinct | Retirement review; retain native invariants |
+| [#438](https://github.com/jordanhubbard/webmux/issues/438) | Retained native Stop and lifecycle ownership | Retirement review; retain native invariants |
+| [#464](https://github.com/jordanhubbard/webmux/issues/464) | Preserve tmux server identity in viewers and recovery | Local incarnation guard and owner-reviewed rebind qualified; integration and broader identity acceptance remain open |
+| [#469](https://github.com/jordanhubbard/webmux/issues/469) | Historical external attachment destination separation | Retirement review; retain native invariants |
 | [#523](https://github.com/jordanhubbard/webmux/issues/523) | Qualify enforced Linux Codex observation before native-owned creation | Retirement review; retain native invariants |
 | [#533](https://github.com/jordanhubbard/webmux/issues/533) | Diagnose native ARM64 guarded-workspace observer startup exit with retained diagnostics | Unverified |
 | [#538](https://github.com/jordanhubbard/webmux/issues/538) | Qualify Windows coding-tool recovery beyond legacy sandbox preflight | Unverified |
-| [#603](https://github.com/jordanhubbard/webmux/issues/603) | Qualify modern Rig browser creation through the tracked native contract | Retirement review; retain native invariants |
+| [#603](https://github.com/jordanhubbard/webmux/issues/603) | Historical external browser-creation integration | Retirement review; retain native invariants |
 | [#628](https://github.com/jordanhubbard/webmux/issues/628) | Investigate Codex 0.169 ARM64 sandbox runner pipe-in timeout over SSH | Unverified |
 | [#706](https://github.com/jordanhubbard/webmux/issues/706) | Observe selected Codex daemon threads for native recovery identity | Unverified |
 | [#707](https://github.com/jordanhubbard/webmux/issues/707) | Rebind Codex task-management MCP endpoint when migrating a live TUI viewer | Unverified |
@@ -240,7 +240,7 @@ Fix and Linux native controls are merged through PR #822; full native/current-so
 
 Starting implementation: `webmux/server/internal/session`.
 
-Evidence to recheck: [openrig.md](openrig.md), [session-recovery.md](session-recovery.md).
+Evidence to recheck: [coordination architecture](coordination-architecture.md), [session-recovery.md](session-recovery.md).
 
 | Issue | Original acceptance source | State |
 | --- | --- | --- |
@@ -284,7 +284,7 @@ Puck and Sparky's host-local worktree lists were also captured without edits.
 | `origin/fix/make-target-audit` | `fc75e0cb6b32` | 11 | 0 | Not reviewed |
 | `origin/fix/native-federation-profile-484` | `95f25424de17` | 1 | 0 | Not reviewed |
 | `origin/fix/relay-system-ca-549` | `ade44230fb25` | 1 | 0 | Not reviewed |
-| `origin/fix/rig-change-pid-publication-633` | `a85a52cddb31` | 1 | 3 | Not reviewed |
+| `historical source a85a52cddb31` | `a85a52cddb31` | 1 | 3 | Not reviewed |
 | `origin/integrate/browser-qualification-452` | `cbd5ac47ba77` | 2 | 0 | Original #534 merged to an integration branch; this integration retains its diagnostic commits and updates current-suite admission |
 | `origin/integrate/roadmap-preservation-561` | `26e393ca1e6a` | 0 | 0 | Patch equivalence found; custody/evidence review remains |
 | `origin/integrate/roadmap-qualification-452` | `c2bcae7684cb` | 1 | 0 | Not reviewed |
@@ -321,7 +321,7 @@ now refuses the native replacement before attachment, preserves the old viewer,
 and supports owner-reviewed rebind. Linux/macOS native tests and Chrome controller
 restart pass on the component source; disabling its server guard reproduces a
 wrong attachment. Integration, exact-final-source release and broader native
-provider recovery acceptance remain open. Removed Rig version-specific features
+provider recovery acceptance remain open. Withdrawn integration-specific features
 are not being reported as implemented.
 
 
@@ -364,3 +364,33 @@ The source inventory now includes all75 original issues plus #821/#826/#828/
 | [#834](https://github.com/jordanhubbard/webmux/issues/834) | Failure-only reply phase diagnostics preserve the original three-second barrier; native cause and repair remain open. A passing diagnostic run alone does not close it. |
 | [#837](https://github.com/jordanhubbard/webmux/issues/837) | Original native Windows ARM64 descendant-owned journal discovery refuses a positive fixture. Cause and repair remain open; preserve original bounds and ownership guards. |
 | [#839](https://github.com/jordanhubbard/webmux/issues/839) | Public Make restart moved a stopped server off its saved port. [Native Go ownership controls and Linux public workflows](validation/make-listener-restart-2026-11-30/README.md) pass at the repair source; require current-head admission and merge. Full platform/release workflows stay separate. |
+
+
+## Owner-directed coordination retirement (#846)
+
+WebMux is the default and sole coordination provider. The owner requires removal
+of all retired integration references from the current UI, documentation, build
+files and source. This supersedes retaining their optional features or named
+historical setup instructions in the current tree. It does not implement those
+withdrawn features, close retained native requirements, or qualify current source.
+
+The acceptance source inventory now contains **87** unique issues, retaining every
+previous issue-body hash plus #839, #842, #844, #845, #846 and #847. Display labels for
+withdrawn integration requests are neutral; their original criteria remain
+identified by the unchanged hashes and the explicit owner amendment. Full
+clause/symbol/native-receipt mapping and the ordered release gates remain open.
+
+Original source and raw evidence are preserved unchanged at Git tag
+`archive/pre-coordinator-removal-20261130`. The [historical index](validation/history-index.json)
+provides exact Git blob IDs and read commands. Historical references do not
+assert new native workflow acceptance. Existing native processes, conversations,
+profiles, policy, host/account/worktree identity, uncertainty handling and
+restart/reboot/upgrade requirements remain in force.
+
+- #839: saved Make port repair remains subject to integration and current checks.
+- #842: APT path refusal repair remains subject to integration and current checks.
+- #844: coordination timeout cause remains open; diagnostics and later passes do not attribute a repair.
+- #845: current native dependency audit fails its new advisory gate; compatible repair and full qualification remain required.
+- #846: complete cleanup, migration/privacy controls, native/browser validation and reviewed merge remain required.
+
+- #847: private coordination-client fixtures must select their own matching expected session; full local server race passes, and reviewed integration remains required. Production identity checks remain unchanged.

@@ -15,36 +15,25 @@ import (
 // RecoveryView is owner-scoped like the terminal itself. History is plain text;
 // browser/clipboard/shell protocol packets are never replayed from disk.
 type RecoveryView struct {
-	CanRestart              bool             `json:"can_restart"`
-	RestartSelection        string           `json:"restart_selection,omitempty"`
-	ProjectLabel            string           `json:"project_label,omitempty"`
-	Live                    bool             `json:"live"`
-	ManagedOriginalContract bool             `json:"managed_original_contract,omitempty"`
-	ManagedOriginalRequest  *RecoveryRequest `json:"managed_original_request,omitempty"`
-	ManagerSnapshotID       string           `json:"manager_snapshot_id,omitempty"`
-	CanResumeManaged        bool             `json:"can_resume_managed"`
-	ManagerProfile          string           `json:"manager_profile,omitempty"`
-	ManagerNativeSession    string           `json:"manager_native_session,omitempty"`
-	ManagerNativeStateFile  string           `json:"manager_native_state_file,omitempty"`
-	ManagerNativeSource     string           `json:"manager_native_source,omitempty"`
-	ManagerNativeObservedAt string           `json:"manager_native_observed_at,omitempty"`
-	ManagerTarget           string           `json:"manager_target,omitempty"`
-	ManagerDirectory        string           `json:"manager_directory,omitempty"`
-	Waiting                 bool             `json:"waiting"`
-	HostRevision            uint64           `json:"host_revision"`
-	Instance                string           `json:"instance"`
-	Warning                 string           `json:"warning,omitempty"`
-	CanResumeCLI            bool             `json:"can_resume_cli"`
-	CanReplay               bool             `json:"can_replay"`
-	SessionID               string           `json:"session_id"`
-	Hostname                string           `json:"hostname"`
-	Transport               string           `json:"transport"`
-	LifecycleOwner          string           `json:"lifecycle_owner"`
-	State                   *recovery.State  `json:"state,omitempty"`
-	History                 string           `json:"history"`
-	HistoryAvailable        bool             `json:"history_available"`
-	ShellReady              bool             `json:"shell_ready"`
-	Message                 string           `json:"message"`
+	CanRestart       bool            `json:"can_restart"`
+	RestartSelection string          `json:"restart_selection,omitempty"`
+	ProjectLabel     string          `json:"project_label,omitempty"`
+	Live             bool            `json:"live"`
+	Waiting          bool            `json:"waiting"`
+	HostRevision     uint64          `json:"host_revision"`
+	Instance         string          `json:"instance"`
+	Warning          string          `json:"warning,omitempty"`
+	CanResumeCLI     bool            `json:"can_resume_cli"`
+	CanReplay        bool            `json:"can_replay"`
+	SessionID        string          `json:"session_id"`
+	Hostname         string          `json:"hostname"`
+	Transport        string          `json:"transport"`
+	LifecycleOwner   string          `json:"lifecycle_owner"`
+	State            *recovery.State `json:"state,omitempty"`
+	History          string          `json:"history"`
+	HistoryAvailable bool            `json:"history_available"`
+	ShellReady       bool            `json:"shell_ready"`
+	Message          string          `json:"message"`
 }
 
 func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
@@ -93,14 +82,8 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	if control != nil {
 		view.Waiting, view.Instance = control.Mode == "waiting" && hostReady, control.Instance
 	}
-	if s.Rig != nil {
-		view.CanResumeManaged = false
-		view.ManagerProfile = s.Rig.ManagerProfile
-		view.ManagerSnapshotID = s.Rig.ManagerSnapshotID
-		view.ManagerNativeSession, view.ManagerNativeStateFile = s.Rig.NativeSessionID, s.Rig.NativeStateFile
-		view.ManagerNativeSource, view.ManagerNativeObservedAt = s.Rig.NativeSource, s.Rig.NativeObservedAt
-		view.ManagerTarget, view.ManagerDirectory = s.Rig.Target, s.Rig.Workspace
-		view.Hostname = s.Rig.Host
+	if s.HasSavedFields() {
+
 		view.LifecycleOwner = "external-tmux"
 	}
 	if s.Agent() {
@@ -115,7 +98,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 		if controlError != "" {
 			view.Message = controlError
 		}
-		if s.Rig != nil {
+		if s.HasSavedFields() {
 			view.Message = externalSessionMessage(s)
 		}
 		return view, nil
@@ -171,7 +154,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	if a := s.Recovery.Activity; a != nil && a.Configuration != nil && a.Configuration.ManualReason != "" {
 		view.Message += " " + a.Configuration.ManualReason
 	}
-	if s.Rig != nil {
+	if s.HasSavedFields() {
 		view.Message = externalSessionMessage(s)
 	}
 	return view, nil
@@ -184,7 +167,7 @@ func externalSessionMessage(s Session) string {
 		}
 		return "This viewer uses an owner-reviewed tmux destination. Reconnect refuses a changed server/session and does not stop the external provider."
 	}
-	return "Agent Deck and OpenRig are no longer launched by WebMux. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped."
+	return "This saved attachment is not supported. The external process was left running. Attach it manually from a WebMux terminal. Nothing was stopped."
 }
 
 func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {

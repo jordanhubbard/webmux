@@ -1,0 +1,2430 @@
+{
+  "schema": "webmux.historical-validation-index/v1",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "scope": "Complete historical validation cohorts retained unchanged in Git, including compressed logs and prior UI screenshots. Current references are not new acceptance. Native WebMux identity, recovery, policy, authority, platform, physical-input and release requirements remain in #816.",
+  "entries": [
+    {
+      "git_blob": "6532c9e6163e0b801c79fa32137501ce9b16c978",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 6532c9e6163e0b801c79fa32137501ce9b16c978",
+      "reference_path": "docs/validation/agent-coordination-2026-11-21/README.md"
+    },
+    {
+      "git_blob": "0982ad2ad5ca2dbc5d969cc70de13da185a15c8e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 0982ad2ad5ca2dbc5d969cc70de13da185a15c8e",
+      "reference_path": "docs/validation/agent-coordination-2026-11-21/receipt.json"
+    },
+    {
+      "git_blob": "89e9d19f5029bae39a674b78f5ae836de16d94ed",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 89e9d19f5029bae39a674b78f5ae836de16d94ed"
+    },
+    {
+      "git_blob": "45ab0939c96fe989583d7bcb4cfaf4340c4b1258",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 45ab0939c96fe989583d7bcb4cfaf4340c4b1258"
+    },
+    {
+      "git_blob": "9735a449199b25bcfa08124e9461cb06e1ab239b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 9735a449199b25bcfa08124e9461cb06e1ab239b"
+    },
+    {
+      "git_blob": "4436a3b995a12cbbc1787627cfed2c59fd7bc8fa",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 4436a3b995a12cbbc1787627cfed2c59fd7bc8fa"
+    },
+    {
+      "git_blob": "e2a4e0d0ec27f590bdc367bf4a319a82a49ae6e3",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show e2a4e0d0ec27f590bdc367bf4a319a82a49ae6e3"
+    },
+    {
+      "git_blob": "410df2f43782591ef6c28f3d9ed1a3cfafc6969f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 410df2f43782591ef6c28f3d9ed1a3cfafc6969f"
+    },
+    {
+      "git_blob": "e022aa7c31cba19fa33b038e260e854ec8f579b9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show e022aa7c31cba19fa33b038e260e854ec8f579b9",
+      "reference_path": "docs/validation/agents-pane-2026-11-17/README.md"
+    },
+    {
+      "git_blob": "aaad6864a1390fcdcc7c4a8867560539b5c0c2bc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show aaad6864a1390fcdcc7c4a8867560539b5c0c2bc",
+      "reference_path": "docs/validation/agents-pane-2026-11-17/native-results.json"
+    },
+    {
+      "git_blob": "da4e408f6f763d0e12b9bb259c513cb53e116204",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "png",
+      "read_command": "git show da4e408f6f763d0e12b9bb259c513cb53e116204"
+    },
+    {
+      "git_blob": "be6d5fcd64a6380d3ee01bca77c73b2ade8503fd",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show be6d5fcd64a6380d3ee01bca77c73b2ade8503fd",
+      "reference_path": "docs/validation/attach-cancel-readiness-2026-11-23/README.md"
+    },
+    {
+      "git_blob": "1d133e4cc599a22065716037aea83fab11f6d036",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 1d133e4cc599a22065716037aea83fab11f6d036",
+      "reference_path": "docs/validation/attach-cancel-readiness-2026-11-23/integration-2026-11-23.json"
+    },
+    {
+      "git_blob": "79585e7006de5152cf65195c4ceddf0abb47e9e1",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 79585e7006de5152cf65195c4ceddf0abb47e9e1",
+      "reference_path": "docs/validation/attach-cancel-readiness-2026-11-23/receipt.json"
+    },
+    {
+      "git_blob": "fd006700a2d8c963e244d9bd0948b9dd1e29ef95",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show fd006700a2d8c963e244d9bd0948b9dd1e29ef95",
+      "reference_path": "docs/validation/branch-custody-2026-11-29/README.md"
+    },
+    {
+      "git_blob": "9ebf2c6d21376ba20883bc2bad84ae39c8c2496d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 9ebf2c6d21376ba20883bc2bad84ae39c8c2496d",
+      "reference_path": "docs/validation/branch-custody-2026-11-29/inventory.json"
+    },
+    {
+      "git_blob": "9b2d58fbc05d73058070280d416e1652ff94df6a",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 9b2d58fbc05d73058070280d416e1652ff94df6a",
+      "reference_path": "docs/validation/bridge-owner-queue-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "4442cfddccd0e4b4ff34792bf5e89f44e9039a08",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 4442cfddccd0e4b4ff34792bf5e89f44e9039a08",
+      "reference_path": "docs/validation/bridge-owner-queue-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "bc5f0d4e01cf9ceda67968ada8c617d0ef5c346e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show bc5f0d4e01cf9ceda67968ada8c617d0ef5c346e",
+      "reference_path": "docs/validation/broadcast-recipients-2026-11-17/README.md"
+    },
+    {
+      "git_blob": "8941320e0215e00a94c39d2a1c78d57eacc6823c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 8941320e0215e00a94c39d2a1c78d57eacc6823c",
+      "reference_path": "docs/validation/broadcast-recipients-2026-11-17/source-manifest.json"
+    },
+    {
+      "git_blob": "1e174af29037ab4e487e898f5955ddbac0d78e13",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 1e174af29037ab4e487e898f5955ddbac0d78e13",
+      "reference_path": "docs/validation/broadcast-recipients-2026-11-17/windows-b23-frame-receipt.json"
+    },
+    {
+      "git_blob": "154911bb33651bf421e8cea0574c80cb2512fd3e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 154911bb33651bf421e8cea0574c80cb2512fd3e",
+      "reference_path": "docs/validation/ci-apt-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "cdfdf41bb0e11a4831eb3dae4487ba1e34f1c2ff",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show cdfdf41bb0e11a4831eb3dae4487ba1e34f1c2ff",
+      "reference_path": "docs/validation/ci-apt-2026-11-18/results.json"
+    },
+    {
+      "git_blob": "b0c62b8cdabd8492ab6da802bb7034b180c5365f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show b0c62b8cdabd8492ab6da802bb7034b180c5365f",
+      "reference_path": "docs/validation/ci-apt-controls-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "dd39f195dd895984e1e8cafd01a342b94798d039",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show dd39f195dd895984e1e8cafd01a342b94798d039",
+      "reference_path": "docs/validation/ci-apt-controls-2026-11-18/results.json"
+    },
+    {
+      "git_blob": "676d778b27d9a188473171789d0c022ef2075120",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 676d778b27d9a188473171789d0c022ef2075120",
+      "reference_path": "docs/validation/codex-environment-recovery-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "4089df809731f99661e0a3f14f468ede7cac8aa1",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 4089df809731f99661e0a3f14f468ede7cac8aa1",
+      "reference_path": "docs/validation/codex-environment-recovery-2026-11-18/controller-dispatch.json"
+    },
+    {
+      "git_blob": "8409b632269dd2f6773cba87b41bb602b28f90a5",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 8409b632269dd2f6773cba87b41bb602b28f90a5",
+      "reference_path": "docs/validation/codex-environment-recovery-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "84282b35a5c1fb68f7a13843ae009e98cdce5c77",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 84282b35a5c1fb68f7a13843ae009e98cdce5c77",
+      "reference_path": "docs/validation/codex-environment-recovery-2026-11-18/shared-handoff.json"
+    },
+    {
+      "git_blob": "cace9e461c137810574797027119102493890a11",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show cace9e461c137810574797027119102493890a11",
+      "reference_path": "docs/validation/codex-initial-response-loss-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "f17a5ec28c559e5f79af0ded92ab16b63bb4cfc9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show f17a5ec28c559e5f79af0ded92ab16b63bb4cfc9",
+      "reference_path": "docs/validation/codex-initial-response-loss-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "603cfff9b277c5e8d44bd4eac6ee5ced1994601b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 603cfff9b277c5e8d44bd4eac6ee5ced1994601b",
+      "reference_path": "docs/validation/codex-interactive-policy-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "0f63399afe90afb658480aa2ecc4134644d40d88",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 0f63399afe90afb658480aa2ecc4134644d40d88",
+      "reference_path": "docs/validation/codex-interactive-policy-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "32ace13fba261571b02feafe7ab551fc94c3b4e4",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 32ace13fba261571b02feafe7ab551fc94c3b4e4",
+      "reference_path": "docs/validation/codex-launch-policy-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "d8cb9a33dfdddc325a2c5e054a3deadaa35fc5aa",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d8cb9a33dfdddc325a2c5e054a3deadaa35fc5aa",
+      "reference_path": "docs/validation/codex-launch-policy-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "a1df4fb7b1729b5f05ed176f194d125d052e5edc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show a1df4fb7b1729b5f05ed176f194d125d052e5edc",
+      "reference_path": "docs/validation/codex-linux-observation-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "c5421df07830a3825632db5ed18fed5a73d421f5",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show c5421df07830a3825632db5ed18fed5a73d421f5",
+      "reference_path": "docs/validation/codex-linux-observation-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "1c44a368255ed6efd54d5504f5fb1e67103a01d7",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 1c44a368255ed6efd54d5504f5fb1e67103a01d7",
+      "reference_path": "docs/validation/codex-native-capture-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "3440d2f07ec37638e0c798645fce57a3e993a083",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 3440d2f07ec37638e0c798645fce57a3e993a083",
+      "reference_path": "docs/validation/codex-native-capture-2026-11-18/prepared-recovery.json"
+    },
+    {
+      "git_blob": "a1f57c11257634c126c757b6a720c0ec48a880fb",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show a1f57c11257634c126c757b6a720c0ec48a880fb",
+      "reference_path": "docs/validation/codex-native-capture-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "bcaca7ccc8379c5912b430e5c5df201b69936574",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show bcaca7ccc8379c5912b430e5c5df201b69936574",
+      "reference_path": "docs/validation/codex-native-create-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "405c168f9fd9977aa3673b987f7866088c882b79",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 405c168f9fd9977aa3673b987f7866088c882b79",
+      "reference_path": "docs/validation/codex-native-create-2026-11-18/adopted-launch-policy.json"
+    },
+    {
+      "git_blob": "8a307d623e8b54c153a309bb28909cdb3da22a55",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 8a307d623e8b54c153a309bb28909cdb3da22a55",
+      "reference_path": "docs/validation/codex-native-create-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "11b70f6574f187d8dd96042f19440b90c91df3ba",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 11b70f6574f187d8dd96042f19440b90c91df3ba",
+      "reference_path": "docs/validation/codex-native-environment-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "d5087a35552a6deb7cd8ae9cec315a5d44898ccc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d5087a35552a6deb7cd8ae9cec315a5d44898ccc",
+      "reference_path": "docs/validation/codex-native-environment-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "cfdd30732df5a995bb5c693a5546058b25a4fe4d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show cfdd30732df5a995bb5c693a5546058b25a4fe4d",
+      "reference_path": "docs/validation/codex-native-resume-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "ef23d2aeb4b7fd59027959a00131aa2d2ef96f33",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show ef23d2aeb4b7fd59027959a00131aa2d2ef96f33",
+      "reference_path": "docs/validation/codex-native-resume-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "64c6848aab089b4c8a4426a73734888ba5b43077",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 64c6848aab089b4c8a4426a73734888ba5b43077",
+      "reference_path": "docs/validation/codex-native-topology-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "58805a7659e6c96946bf00e98d2be5ecf320d904",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 58805a7659e6c96946bf00e98d2be5ecf320d904",
+      "reference_path": "docs/validation/codex-native-topology-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "abfa7117c163dbe01c6524e2cc0d21a037611684",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show abfa7117c163dbe01c6524e2cc0d21a037611684",
+      "reference_path": "docs/validation/codex-never-recovery-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "b0fa2e22957020676ea983da6fa9ad6c8161dc6c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show b0fa2e22957020676ea983da6fa9ad6c8161dc6c",
+      "reference_path": "docs/validation/codex-never-recovery-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "cb1e0813f22bdaa00cf81c0c6f604407525ebc35",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show cb1e0813f22bdaa00cf81c0c6f604407525ebc35",
+      "reference_path": "docs/validation/codex-observation-isolation-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "93d1e8ff15deeadf5f5a903dc65add66e21f8763",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 93d1e8ff15deeadf5f5a903dc65add66e21f8763",
+      "reference_path": "docs/validation/codex-observation-isolation-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "8e5e0ae3253636a869c70e852b7da376e04dd63e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 8e5e0ae3253636a869c70e852b7da376e04dd63e",
+      "reference_path": "docs/validation/codex-observer-signal-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "7eb5a77bb8f911ec6ad53e49419fd4c06af5a449",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 7eb5a77bb8f911ec6ad53e49419fd4c06af5a449",
+      "reference_path": "docs/validation/codex-observer-signal-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "c10f2fdd82a43278d89e981497560e3b0a85fb1d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show c10f2fdd82a43278d89e981497560e3b0a85fb1d",
+      "reference_path": "docs/validation/codex-owner-plan-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "3d5303f0755f65f52c24ce47b42fa82ddf43d7f9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 3d5303f0755f65f52c24ce47b42fa82ddf43d7f9",
+      "reference_path": "docs/validation/codex-owner-plan-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "2b86e6f8903547c28b4a02a37fb771d33faf0ec5",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 2b86e6f8903547c28b4a02a37fb771d33faf0ec5",
+      "reference_path": "docs/validation/codex-owner-plan-2026-11-18/startup-integrations.json"
+    },
+    {
+      "git_blob": "67867841e5554b41ceb3137339c8a47a6201179e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 67867841e5554b41ceb3137339c8a47a6201179e",
+      "reference_path": "docs/validation/codex-policy-guard-adoption-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "1ff06ea13a4f44127d1bd89a121f5370398c3b63",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 1ff06ea13a4f44127d1bd89a121f5370398c3b63",
+      "reference_path": "docs/validation/codex-policy-guard-adoption-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "fe0c0b958225e7806b9047c7cb5b05575218667b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show fe0c0b958225e7806b9047c7cb5b05575218667b",
+      "reference_path": "docs/validation/codex-project-trust-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "8ea4c1a28a63511890447c3d2c4b91d8d553fbc2",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 8ea4c1a28a63511890447c3d2c4b91d8d553fbc2",
+      "reference_path": "docs/validation/codex-project-trust-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "837b6e46c3de4520a14a2fa5fc646d28fc66c570",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 837b6e46c3de4520a14a2fa5fc646d28fc66c570",
+      "reference_path": "docs/validation/codex-public-native-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "4cb3618bfc93d41924da1b6a9ab3d70ac5344d3c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 4cb3618bfc93d41924da1b6a9ab3d70ac5344d3c",
+      "reference_path": "docs/validation/codex-public-native-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "0418adbed4870b7bdafa6627f854a2bfd53416ed",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 0418adbed4870b7bdafa6627f854a2bfd53416ed",
+      "reference_path": "docs/validation/codex-public-recovery-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "9f1835cb9719a2f530daf9f0046f232ac98698c1",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 9f1835cb9719a2f530daf9f0046f232ac98698c1",
+      "reference_path": "docs/validation/codex-public-recovery-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "391df659dad157a57ba43372c1a6a20cf507c6d7",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 391df659dad157a57ba43372c1a6a20cf507c6d7",
+      "reference_path": "docs/validation/codex-restricted-recovery-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "1f006d4f2cac9eaf29768ef260f70a1295934b82",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 1f006d4f2cac9eaf29768ef260f70a1295934b82",
+      "reference_path": "docs/validation/codex-restricted-recovery-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "71b5376081a0c9447a9c37f3763e02441bfe496c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 71b5376081a0c9447a9c37f3763e02441bfe496c",
+      "reference_path": "docs/validation/codex-service-upgrade-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "e647d5be0c7e06b5dfdff5a6fcedc51ba22a7088",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show e647d5be0c7e06b5dfdff5a6fcedc51ba22a7088",
+      "reference_path": "docs/validation/codex-service-upgrade-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "1bf1f528c013a23ce76a2fc21a7fbdeaa95f92c3",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 1bf1f528c013a23ce76a2fc21a7fbdeaa95f92c3",
+      "reference_path": "docs/validation/codex-tracked-trust-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "8e6ed942d2502e6e62e5d4fbede997d09197db55",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 8e6ed942d2502e6e62e5d4fbede997d09197db55",
+      "reference_path": "docs/validation/codex-tracked-trust-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "1e070e55020c1686038df41f3d0a0dab4e8667cf",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 1e070e55020c1686038df41f3d0a0dab4e8667cf",
+      "reference_path": "docs/validation/coordination-architecture-selection-2026-11-22/README.md"
+    },
+    {
+      "git_blob": "c2ed84dd13534f0099130923a09d4f6fc9c8470c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show c2ed84dd13534f0099130923a09d4f6fc9c8470c",
+      "reference_path": "docs/validation/coordination-architecture-selection-2026-11-22/receipt.json"
+    },
+    {
+      "git_blob": "9c16d51497260e551cb87a4354e9b1e8f1bfcf02",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 9c16d51497260e551cb87a4354e9b1e8f1bfcf02",
+      "reference_path": "docs/validation/coordination-architecture-selection-2026-11-22/reconciliation-2026-11-23.json"
+    },
+    {
+      "git_blob": "5f0fb63c86b911b37b39182ed2ac6f2e90e10a8b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 5f0fb63c86b911b37b39182ed2ac6f2e90e10a8b",
+      "reference_path": "docs/validation/coordination-completion-identity-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "e783910b5ea1e3cffdd190c2caf6659b9b3c85dc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show e783910b5ea1e3cffdd190c2caf6659b9b3c85dc",
+      "reference_path": "docs/validation/coordination-completion-identity-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "106e27efb807cd199be488eb96c37bf5a215fe6e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 106e27efb807cd199be488eb96c37bf5a215fe6e",
+      "reference_path": "docs/validation/coordination-launch-contention-2026-11-22/README.md"
+    },
+    {
+      "git_blob": "2c9ea833557693a9035c04981e12f766505b40e5",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 2c9ea833557693a9035c04981e12f766505b40e5",
+      "reference_path": "docs/validation/coordination-launch-contention-2026-11-22/receipt.json"
+    },
+    {
+      "git_blob": "535caa29fd9a16ecb5d1bdb2663f8f28ae51d9a7",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 535caa29fd9a16ecb5d1bdb2663f8f28ae51d9a7",
+      "reference_path": "docs/validation/coordination-native-pair-2026-11-22/README.md"
+    },
+    {
+      "git_blob": "3878ac16677ffab10265f75840a06d14e192aac2",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 3878ac16677ffab10265f75840a06d14e192aac2",
+      "reference_path": "docs/validation/coordination-native-pair-2026-11-22/receipt.json"
+    },
+    {
+      "git_blob": "5f802a8f290f78503c4b0ae47cda3fe252e5d1ee",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 5f802a8f290f78503c4b0ae47cda3fe252e5d1ee",
+      "reference_path": "docs/validation/coordination-native-pair-integration-2026-11-22/README.md"
+    },
+    {
+      "git_blob": "c41c5bc5fdbdc5adfe19f99e148ad8beb954777f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show c41c5bc5fdbdc5adfe19f99e148ad8beb954777f",
+      "reference_path": "docs/validation/coordination-native-pair-integration-2026-11-22/receipt.json"
+    },
+    {
+      "git_blob": "684b9c234366f0d162cc7b1e5c55333dac2b3ba0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 684b9c234366f0d162cc7b1e5c55333dac2b3ba0",
+      "reference_path": "docs/validation/coordination-send-intent-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "7e1dc3507770877db21d9f636a35efa25c5cdd74",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 7e1dc3507770877db21d9f636a35efa25c5cdd74",
+      "reference_path": "docs/validation/coordination-send-intent-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "14b714e2c9ac36d85fcceac264321221f620b0ec",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 14b714e2c9ac36d85fcceac264321221f620b0ec",
+      "reference_path": "docs/validation/coordination-ssh-project-2026-11-22/README.md"
+    },
+    {
+      "git_blob": "4cef1cc28b97a3fdbe3c2b18e601844e435b5033",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 4cef1cc28b97a3fdbe3c2b18e601844e435b5033",
+      "reference_path": "docs/validation/coordination-ssh-project-2026-11-22/receipt.json"
+    },
+    {
+      "git_blob": "50cf08713f2262b537784e16bc02bdffc45ea35d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 50cf08713f2262b537784e16bc02bdffc45ea35d",
+      "reference_path": "docs/validation/coordination-ssh-project-integration-2026-11-22/README.md"
+    },
+    {
+      "git_blob": "f89164649e68a450e79808561772d9a1b8814237",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show f89164649e68a450e79808561772d9a1b8814237",
+      "reference_path": "docs/validation/coordination-ssh-project-integration-2026-11-22/receipt.json"
+    },
+    {
+      "git_blob": "5b6b4641672c817b518857d5104e557acde7ba3b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 5b6b4641672c817b518857d5104e557acde7ba3b",
+      "reference_path": "docs/validation/current-pr-merge-2026-11-29/README.md"
+    },
+    {
+      "git_blob": "0d0244ad7b2ef64bf2a8e8d31a49d7360ccbf17c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 0d0244ad7b2ef64bf2a8e8d31a49d7360ccbf17c",
+      "reference_path": "docs/validation/current-pr-merge-2026-11-29/constituents.json"
+    },
+    {
+      "git_blob": "0f0cf2c58f4fd14c7f56a1f7ea0c1eacc9ddc338",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 0f0cf2c58f4fd14c7f56a1f7ea0c1eacc9ddc338",
+      "reference_path": "docs/validation/current-pr-merge-2026-11-29/descendant-diagnostic-candidate.json"
+    },
+    {
+      "git_blob": "447566fc3491fe2a9008ef6d2816451f8604cc2c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 447566fc3491fe2a9008ef6d2816451f8604cc2c"
+    },
+    {
+      "git_blob": "cbd619cbf5cd666324deff9d24cb35f9df27fedd",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show cbd619cbf5cd666324deff9d24cb35f9df27fedd"
+    },
+    {
+      "git_blob": "9e2aa7a28d4e3d56ffb808eb8f6a6bcd3f83567e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 9e2aa7a28d4e3d56ffb808eb8f6a6bcd3f83567e",
+      "reference_path": "docs/validation/current-pr-merge-2026-11-29/linux-before-final-cache-correction.json"
+    },
+    {
+      "git_blob": "1b9f40a33f7d6d99e124b260ab2197b056115eee",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 1b9f40a33f7d6d99e124b260ab2197b056115eee | gzip -dc"
+    },
+    {
+      "git_blob": "87ab1e751b489a8df10b80702de52e4fb477e334",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 87ab1e751b489a8df10b80702de52e4fb477e334 | gzip -dc"
+    },
+    {
+      "git_blob": "f8bd82ecccf2bfffb5023be372f3c43809ae49dd",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show f8bd82ecccf2bfffb5023be372f3c43809ae49dd"
+    },
+    {
+      "git_blob": "f2a102d8bd41832baeaec028f9c025c498bd2b91",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show f2a102d8bd41832baeaec028f9c025c498bd2b91",
+      "reference_path": "docs/validation/current-pr-merge-2026-11-29/windows-amd64-migration.json"
+    },
+    {
+      "git_blob": "76876cbb00266a60db1b0b5c5542a5d40ffc446d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 76876cbb00266a60db1b0b5c5542a5d40ffc446d | gzip -dc"
+    },
+    {
+      "git_blob": "c3e970431bae0ae69d75aecf910e57afbe92a2a0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show c3e970431bae0ae69d75aecf910e57afbe92a2a0",
+      "reference_path": "docs/validation/current-pr-merge-2026-11-29/windows-arm64-migration.json"
+    },
+    {
+      "git_blob": "a03d853ef037802605cf4381d64bc8f7bbe9fa31",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show a03d853ef037802605cf4381d64bc8f7bbe9fa31 | gzip -dc"
+    },
+    {
+      "git_blob": "32f5ab49d4fff08c97a3fde52fd81e27f48f8c93",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 32f5ab49d4fff08c97a3fde52fd81e27f48f8c93",
+      "reference_path": "docs/validation/discovery-bonjour-2026-11-22/README.md"
+    },
+    {
+      "git_blob": "27212f2d3cfad730a3fbed4923cc737076da638d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 27212f2d3cfad730a3fbed4923cc737076da638d",
+      "reference_path": "docs/validation/discovery-bonjour-2026-11-22/receipt.json"
+    },
+    {
+      "git_blob": "1ea70411a9e42b3eb84bd9a6da196cdc6ac6242c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 1ea70411a9e42b3eb84bd9a6da196cdc6ac6242c",
+      "reference_path": "docs/validation/legacy-tmux-binding-2026-11-29/README.md"
+    },
+    {
+      "git_blob": "d1ad8ccc5a26b3be1ac79d8d3c220ab8ddcf3b91",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show d1ad8ccc5a26b3be1ac79d8d3c220ab8ddcf3b91"
+    },
+    {
+      "git_blob": "bcaf6cc4be58a906e3aa52bbb239c3b432efbd00",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "txt",
+      "read_command": "git show bcaf6cc4be58a906e3aa52bbb239c3b432efbd00"
+    },
+    {
+      "git_blob": "aed5d1b3776cd98d716e5df70595df8f66bdea6b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "py",
+      "read_command": "git show aed5d1b3776cd98d716e5df70595df8f66bdea6b"
+    },
+    {
+      "git_blob": "bd69a44142eff1eb0252ed7ab26dcc2fcc35b34f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show bd69a44142eff1eb0252ed7ab26dcc2fcc35b34f",
+      "reference_path": "docs/validation/legacy-tmux-binding-2026-11-29/browser-initial-browser.json"
+    },
+    {
+      "git_blob": "0bda4c2f96f0e0c9fe1047e0330bb8e90a2fa9c6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 0bda4c2f96f0e0c9fe1047e0330bb8e90a2fa9c6",
+      "reference_path": "docs/validation/legacy-tmux-binding-2026-11-29/browser-receipt.json"
+    },
+    {
+      "git_blob": "fc13e2fc224f1b13ad48824ba81c189f7c846fec",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show fc13e2fc224f1b13ad48824ba81c189f7c846fec",
+      "reference_path": "docs/validation/legacy-tmux-binding-2026-11-29/browser-restored-browser.json"
+    },
+    {
+      "git_blob": "f14ba34f9715826762d7a50a447e7e6eed233808",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "png",
+      "read_command": "git show f14ba34f9715826762d7a50a447e7e6eed233808"
+    },
+    {
+      "git_blob": "a232247979975d2f03b3b4728e5c26e0aada6ad4",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show a232247979975d2f03b3b4728e5c26e0aada6ad4"
+    },
+    {
+      "git_blob": "ec567abaca78f1cf039ff1388b4e7823b8730a12",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show ec567abaca78f1cf039ff1388b4e7823b8730a12"
+    },
+    {
+      "git_blob": "23807a52d63db5e02efb5f59ab244ca042e68391",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 23807a52d63db5e02efb5f59ab244ca042e68391"
+    },
+    {
+      "git_blob": "c41aeadfaec777d75c349609102dac6aa8cfd712",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show c41aeadfaec777d75c349609102dac6aa8cfd712"
+    },
+    {
+      "git_blob": "481a953ed55473fcc333388e61dc9f499d1445d9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 481a953ed55473fcc333388e61dc9f499d1445d9"
+    },
+    {
+      "git_blob": "c8ec3c5164b09ffdcd11a1e0f4cfd328ff50a9b1",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show c8ec3c5164b09ffdcd11a1e0f4cfd328ff50a9b1"
+    },
+    {
+      "git_blob": "486071fa32e8c9beed3b74b93eaa903ee704350e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "patch",
+      "read_command": "git show 486071fa32e8c9beed3b74b93eaa903ee704350e"
+    },
+    {
+      "git_blob": "df000418cf8bef0e3dd2aaae6933d8bc0b250b33",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show df000418cf8bef0e3dd2aaae6933d8bc0b250b33"
+    },
+    {
+      "git_blob": "a0dfe79f21e14972fcf4570b97c7ca4d1235c928",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show a0dfe79f21e14972fcf4570b97c7ca4d1235c928"
+    },
+    {
+      "git_blob": "64922d6f2a97be61e557765265520bf4ef9a7429",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 64922d6f2a97be61e557765265520bf4ef9a7429"
+    },
+    {
+      "git_blob": "137fd69ac9d6896872340f1464250fb17974ed4a",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 137fd69ac9d6896872340f1464250fb17974ed4a"
+    },
+    {
+      "git_blob": "137fd69ac9d6896872340f1464250fb17974ed4a",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 137fd69ac9d6896872340f1464250fb17974ed4a"
+    },
+    {
+      "git_blob": "a5d662b0b6bcb86f728e51dc6f72da87d894c349",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show a5d662b0b6bcb86f728e51dc6f72da87d894c349"
+    },
+    {
+      "git_blob": "bfe27220f52783c8322c57575d4b400f2587a653",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show bfe27220f52783c8322c57575d4b400f2587a653"
+    },
+    {
+      "git_blob": "9f58e0a787384ea26a4726fb5c6fe09cdf5aec68",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 9f58e0a787384ea26a4726fb5c6fe09cdf5aec68",
+      "reference_path": "docs/validation/legacy-tmux-binding-2026-11-29/receipt.json"
+    },
+    {
+      "git_blob": "3f0b7ee43d0bd214b1fd02abfbbf1f243634027f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 3f0b7ee43d0bd214b1fd02abfbbf1f243634027f"
+    },
+    {
+      "git_blob": "3f0b7ee43d0bd214b1fd02abfbbf1f243634027f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 3f0b7ee43d0bd214b1fd02abfbbf1f243634027f"
+    },
+    {
+      "git_blob": "4d18a4b6f0ed9a2b17b303337c44bdd17aec24f1",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 4d18a4b6f0ed9a2b17b303337c44bdd17aec24f1"
+    },
+    {
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "git_blob": "a94c460d286cc6c55dafcb3f7bc07032b083038e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show a94c460d286cc6c55dafcb3f7bc07032b083038e",
+      "reference_path": "docs/validation/legacy-tmux-incarnation-2026-11-29/README.md"
+    },
+    {
+      "git_blob": "eac0f2003619bd3be0a9f1df26dc81cf877a9a29",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show eac0f2003619bd3be0a9f1df26dc81cf877a9a29",
+      "reference_path": "docs/validation/legacy-tmux-incarnation-2026-11-29/receipt.json"
+    },
+    {
+      "git_blob": "b5390f23022038601bad03cf92a997d981a0d5bc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "patch",
+      "read_command": "git show b5390f23022038601bad03cf92a997d981a0d5bc"
+    },
+    {
+      "git_blob": "a374fc1e70ea11067b4bb1aa9296d087d0901f61",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show a374fc1e70ea11067b4bb1aa9296d087d0901f61",
+      "reference_path": "docs/validation/legacy-tmux-restore-2026-11-29/README.md"
+    },
+    {
+      "git_blob": "93092aa246522ef98eef1d1430660acc3943bd96",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 93092aa246522ef98eef1d1430660acc3943bd96",
+      "reference_path": "docs/validation/legacy-tmux-restore-2026-11-29/input-readiness.json"
+    },
+    {
+      "git_blob": "2d2918815388eb0ec895fc8b8f035298860df630",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 2d2918815388eb0ec895fc8b8f035298860df630",
+      "reference_path": "docs/validation/legacy-tmux-restore-2026-11-29/receipt.json"
+    },
+    {
+      "git_blob": "cb44006fd6a7330134b6efc8105b7d573462eb5c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show cb44006fd6a7330134b6efc8105b7d573462eb5c",
+      "reference_path": "docs/validation/linux-browser-keyring-2026-11-29/README.md"
+    },
+    {
+      "git_blob": "1bff89b5884b2556f106210542aa117aaed1df20",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 1bff89b5884b2556f106210542aa117aaed1df20"
+    },
+    {
+      "git_blob": "3c99bbd132033ae24d09ffda782bc01610782852",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 3c99bbd132033ae24d09ffda782bc01610782852"
+    },
+    {
+      "git_blob": "7d7c804dcd11950505a740b63d1497a80f6cca27",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 7d7c804dcd11950505a740b63d1497a80f6cca27 | gzip -dc"
+    },
+    {
+      "git_blob": "45ec159b8a5ec332464f0605e49b6ab230d043be",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show 45ec159b8a5ec332464f0605e49b6ab230d043be | gzip -dc"
+    },
+    {
+      "git_blob": "178ee125946b66e1d44ff6e48b0893a47fcd1762",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 178ee125946b66e1d44ff6e48b0893a47fcd1762"
+    },
+    {
+      "git_blob": "9e7e4f96dbe184d2e5d6c1c44a0c4fa89b13b1b4",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 9e7e4f96dbe184d2e5d6c1c44a0c4fa89b13b1b4"
+    },
+    {
+      "git_blob": "9046ff8b8afb15b185b4d7f7b0d2ba208b21b51e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 9046ff8b8afb15b185b4d7f7b0d2ba208b21b51e",
+      "reference_path": "docs/validation/linux-browser-keyring-2026-11-29/initial-encrypted-e2e-probe.json"
+    },
+    {
+      "git_blob": "ce43690f0ec31a961b9c787bcc41a7de0ac1fe93",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show ce43690f0ec31a961b9c787bcc41a7de0ac1fe93",
+      "reference_path": "docs/validation/linux-browser-keyring-2026-11-29/initial-encrypted-probe.json"
+    },
+    {
+      "git_blob": "5da728efde66214db24aca34066444f065fa7dc0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 5da728efde66214db24aca34066444f065fa7dc0"
+    },
+    {
+      "git_blob": "f14fcc474e5cf42b30c7760d1abedc985d61e12d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show f14fcc474e5cf42b30c7760d1abedc985d61e12d"
+    },
+    {
+      "git_blob": "2cda77f040189c85e06baae1a4011ac40edba4b2",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 2cda77f040189c85e06baae1a4011ac40edba4b2"
+    },
+    {
+      "git_blob": "3166efce8bfd0121d384f3d3ec8b07f2821a772f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 3166efce8bfd0121d384f3d3ec8b07f2821a772f",
+      "reference_path": "docs/validation/linux-browser-keyring-2026-11-29/native-browser-receipt.json"
+    },
+    {
+      "git_blob": "819cf3a05b6383f384f9300a46523edaf667b384",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 819cf3a05b6383f384f9300a46523edaf667b384"
+    },
+    {
+      "git_blob": "b1d98fb6c03eff6eeab52ce312333e937b310681",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "gz",
+      "read_command": "git show b1d98fb6c03eff6eeab52ce312333e937b310681 | gzip -dc"
+    },
+    {
+      "git_blob": "5e24ce563a5961be52202efdba342ef59f30b914",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 5e24ce563a5961be52202efdba342ef59f30b914"
+    },
+    {
+      "git_blob": "0a306c0e9481e629fada762953db7ef1208aa3aa",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show 0a306c0e9481e629fada762953db7ef1208aa3aa"
+    },
+    {
+      "git_blob": "acc213d634c40c0cbdbc0113244c16c18d533c21",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show acc213d634c40c0cbdbc0113244c16c18d533c21",
+      "reference_path": "docs/validation/linux-browser-keyring-2026-11-29/receipt.json"
+    },
+    {
+      "git_blob": "d2db1f972157684e338cbf5f16e014d26e6fb6c0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "patch",
+      "read_command": "git show d2db1f972157684e338cbf5f16e014d26e6fb6c0"
+    },
+    {
+      "git_blob": "cbd619cbf5cd666324deff9d24cb35f9df27fedd",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "log",
+      "read_command": "git show cbd619cbf5cd666324deff9d24cb35f9df27fedd"
+    },
+    {
+      "git_blob": "b0d024c635fa25f3b797ccc053a4534bae9609a0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show b0d024c635fa25f3b797ccc053a4534bae9609a0",
+      "reference_path": "docs/validation/linux-native-owner-config-2026-11-27/README.md"
+    },
+    {
+      "git_blob": "ecca3da190a579d57500c7e8c4811d12e23886e9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show ecca3da190a579d57500c7e8c4811d12e23886e9",
+      "reference_path": "docs/validation/linux-native-owner-config-2026-11-27/receipt.json"
+    },
+    {
+      "git_blob": "90ec7bfe37543b58468d0b1315cfec48fddbdef8",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 90ec7bfe37543b58468d0b1315cfec48fddbdef8"
+    },
+    {
+      "git_blob": "e0a873fa059ebd03c964cc8bc7dbc43b129b0d55",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show e0a873fa059ebd03c964cc8bc7dbc43b129b0d55"
+    },
+    {
+      "git_blob": "bb617dec4ac9e65faf4edf862015a3fb940c0ede",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show bb617dec4ac9e65faf4edf862015a3fb940c0ede",
+      "reference_path": "docs/validation/mac-webmux-integration-2026-11-22/sources.json"
+    },
+    {
+      "git_blob": "f409d7ea245e8b035743845d5822130bb99d1146",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show f409d7ea245e8b035743845d5822130bb99d1146",
+      "reference_path": "docs/validation/make-target-acceptance-2026-11-28/README.md"
+    },
+    {
+      "git_blob": "d2e61d0830824fbcad31ab6a867e80a7f832929c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d2e61d0830824fbcad31ab6a867e80a7f832929c",
+      "reference_path": "docs/validation/make-target-acceptance-2026-11-28/receipt.json"
+    },
+    {
+      "git_blob": "e59eae5005fa19bd7617b19d5e8043c160df6d9f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show e59eae5005fa19bd7617b19d5e8043c160df6d9f",
+      "reference_path": "docs/validation/make-target-audit-2026-11-26.md"
+    },
+    {
+      "git_blob": "7ae812394f1bae66251dce66d529ccfc95c2b565",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 7ae812394f1bae66251dce66d529ccfc95c2b565",
+      "reference_path": "docs/validation/mosh-acceptance-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "6a0651cce74ab6241c2f314dd107fef4efd390c2",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6a0651cce74ab6241c2f314dd107fef4efd390c2",
+      "reference_path": "docs/validation/mosh-acceptance-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "e158a7b3b731c0dca6ebb3235a66864818ce38e8",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show e158a7b3b731c0dca6ebb3235a66864818ce38e8",
+      "reference_path": "docs/validation/native-create-toolchain-2026-11-27/README.md"
+    },
+    {
+      "git_blob": "946a75b1002c0196dc6f5dd60ccb2108d8009ba4",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 946a75b1002c0196dc6f5dd60ccb2108d8009ba4",
+      "reference_path": "docs/validation/native-create-toolchain-2026-11-27/receipt.json"
+    },
+    {
+      "git_blob": "7cdefeac1ce7d6378b408ae5ce7f40140f38d3ca",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 7cdefeac1ce7d6378b408ae5ce7f40140f38d3ca",
+      "reference_path": "docs/validation/native-recovery-controller-crash-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "ac3de82ce0d825a2f5d75f688713135bd427a7f2",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show ac3de82ce0d825a2f5d75f688713135bd427a7f2",
+      "reference_path": "docs/validation/native-recovery-controller-crash-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "a2a372a1a48b646aecf5428e21524cc0350daaff",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show a2a372a1a48b646aecf5428e21524cc0350daaff",
+      "reference_path": "docs/validation/native-recovery-pending-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "f338ebe915797252ee547fa380f926fd532474a9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show f338ebe915797252ee547fa380f926fd532474a9",
+      "reference_path": "docs/validation/native-recovery-pending-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "4d65fd95ea9d9f91b502031d3adf6f36397b5742",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 4d65fd95ea9d9f91b502031d3adf6f36397b5742",
+      "reference_path": "docs/validation/observer-acceptance-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "36d48e3dfdbef0b85cfd65f714c88b0f03fd6e7a",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 36d48e3dfdbef0b85cfd65f714c88b0f03fd6e7a",
+      "reference_path": "docs/validation/observer-acceptance-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "fddd585b60bc1ab02da6a7112c05f11a37890aac",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show fddd585b60bc1ab02da6a7112c05f11a37890aac",
+      "reference_path": "docs/validation/observer-exec-notification-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "2d7a3345a83a738df17eea85ce13890330094766",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 2d7a3345a83a738df17eea85ce13890330094766",
+      "reference_path": "docs/validation/observer-exec-notification-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "abc51692d8592ac747441aa5522620aa1212f368",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show abc51692d8592ac747441aa5522620aa1212f368"
+    },
+    {
+      "git_blob": "d7ce40ff8f3d334694956e09118b35b4f546ac8d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d7ce40ff8f3d334694956e09118b35b4f546ac8d"
+    },
+    {
+      "git_blob": "1e05859a8491937ac805a3ad6c48e1a8a9a90c50",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 1e05859a8491937ac805a3ad6c48e1a8a9a90c50"
+    },
+    {
+      "git_blob": "b208585a6394f8e998b78f1d009b1305ffbf200c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show b208585a6394f8e998b78f1d009b1305ffbf200c"
+    },
+    {
+      "git_blob": "d63a933ac9123624a42a9fe5eb21c129b0ff9f90",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d63a933ac9123624a42a9fe5eb21c129b0ff9f90"
+    },
+    {
+      "git_blob": "e36fb7b7ea265385049756541e05fde8b947de13",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show e36fb7b7ea265385049756541e05fde8b947de13"
+    },
+    {
+      "git_blob": "ba8b9ee34d5f0912265d3c09040b35688de1e1e5",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "yaml",
+      "read_command": "git show ba8b9ee34d5f0912265d3c09040b35688de1e1e5"
+    },
+    {
+      "git_blob": "879c6f2ed5c7eb07ffee53a014213298a8863b45",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 879c6f2ed5c7eb07ffee53a014213298a8863b45"
+    },
+    {
+      "git_blob": "25fd0192c77b3677de24252bea86de400c25479b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "txt",
+      "read_command": "git show 25fd0192c77b3677de24252bea86de400c25479b"
+    },
+    {
+      "git_blob": "864a95f3fdf9fcd25cf8a6fb108a14ee9d536339",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "txt",
+      "read_command": "git show 864a95f3fdf9fcd25cf8a6fb108a14ee9d536339"
+    },
+    {
+      "git_blob": "c4d850c6d98c2e00c15a866fc0230d57744d33c9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "txt",
+      "read_command": "git show c4d850c6d98c2e00c15a866fc0230d57744d33c9"
+    },
+    {
+      "git_blob": "d5b2286319605af6d91fb57ed49600295ee1b6c8",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d5b2286319605af6d91fb57ed49600295ee1b6c8"
+    },
+    {
+      "git_blob": "e3eb34fcc0491a5bb595741a940a4e1e4533408f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "yaml",
+      "read_command": "git show e3eb34fcc0491a5bb595741a940a4e1e4533408f"
+    },
+    {
+      "git_blob": "46f83faa0800682fee8eb4ebcae08347de12aa63",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 46f83faa0800682fee8eb4ebcae08347de12aa63"
+    },
+    {
+      "git_blob": "b4039c4e6fe2fba003d6908c5b404800469b0b9b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "png",
+      "read_command": "git show b4039c4e6fe2fba003d6908c5b404800469b0b9b"
+    },
+    {
+      "git_blob": "5afdf5b6f800e94532f7556f6f74cb5b861a628b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 5afdf5b6f800e94532f7556f6f74cb5b861a628b"
+    },
+    {
+      "git_blob": "e0968f9fc41edf58fe980a31b789ca8343482e02",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show e0968f9fc41edf58fe980a31b789ca8343482e02"
+    },
+    {
+      "git_blob": "f471599e8ce663d5d036039d5c9eb768e7dd032c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show f471599e8ce663d5d036039d5c9eb768e7dd032c"
+    },
+    {
+      "git_blob": "6b578f35b84370e0c8ab87d3d40d9c668ce069cc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6b578f35b84370e0c8ab87d3d40d9c668ce069cc"
+    },
+    {
+      "git_blob": "e5089f02a1e5660a5ade164f0e6057492a1c91b0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show e5089f02a1e5660a5ade164f0e6057492a1c91b0",
+      "reference_path": "docs/validation/packaged-service-upgrade-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "b7413293cd28af786af197ce14b0b51f964aeb71",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show b7413293cd28af786af197ce14b0b51f964aeb71",
+      "reference_path": "docs/validation/packaged-service-upgrade-2026-11-19/readonly-receipt.json"
+    },
+    {
+      "git_blob": "a8b0afb7c58b9cac5a7fb297a52b90da33d84331",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show a8b0afb7c58b9cac5a7fb297a52b90da33d84331",
+      "reference_path": "docs/validation/packaged-service-upgrade-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "9f31ef2f9808b047c1151d9ffd4e0708f124c3ad",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 9f31ef2f9808b047c1151d9ffd4e0708f124c3ad",
+      "reference_path": "docs/validation/picomatch-runtime-boundary-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "2c4edeaa5f9b8a8e079e8d1e5e4b9483673e2b7e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 2c4edeaa5f9b8a8e079e8d1e5e4b9483673e2b7e",
+      "reference_path": "docs/validation/picomatch-runtime-boundary-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "70904102cbaf482a854d751eecd676ca8f2604c9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 70904102cbaf482a854d751eecd676ca8f2604c9",
+      "reference_path": "docs/validation/recovery-acceptance-audit-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "3e2884c22cb8c25d6c2a0f3809b21df43bb2cef6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 3e2884c22cb8c25d6c2a0f3809b21df43bb2cef6",
+      "reference_path": "docs/validation/relay-input-retention-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "6e1a57954cd0953f8f28b93165a849c052e95b54",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6e1a57954cd0953f8f28b93165a849c052e95b54",
+      "reference_path": "docs/validation/relay-input-retention-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "57d9957267a7e1fa056c16cc228cc675bb15cc58",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 57d9957267a7e1fa056c16cc228cc675bb15cc58",
+      "reference_path": "docs/validation/relay-provisioning-acceptance-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "7a523e4b31f30ca710c8a31a15ab44f4118bc930",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 7a523e4b31f30ca710c8a31a15ab44f4118bc930",
+      "reference_path": "docs/validation/relay-provisioning-acceptance-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "4178b8a3becee5af8f2f3cc9312499200dca665d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 4178b8a3becee5af8f2f3cc9312499200dca665d",
+      "reference_path": "docs/validation/relay-usb-composition-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "b261a119d8f8ffbffb917376b8c22a4027402db6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show b261a119d8f8ffbffb917376b8c22a4027402db6",
+      "reference_path": "docs/validation/relay-usb-composition-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "4c632f3cd92f6e9fb1eee75ff915f673dc098efc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 4c632f3cd92f6e9fb1eee75ff915f673dc098efc"
+    },
+    {
+      "git_blob": "9bfa316b8da9681f720321417991b269c023f9f6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 9bfa316b8da9681f720321417991b269c023f9f6"
+    },
+    {
+      "git_blob": "d1f8344bc698535b63287721b009139ec5cdb457",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d1f8344bc698535b63287721b009139ec5cdb457"
+    },
+    {
+      "git_blob": "18cd5cec0528713628dc0fa5fe5c37c42792b45f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "py",
+      "read_command": "git show 18cd5cec0528713628dc0fa5fe5c37c42792b45f"
+    },
+    {
+      "git_blob": "3ec17eb9f7ff98a7dc78b30b7fdbe8191421b6f8",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 3ec17eb9f7ff98a7dc78b30b7fdbe8191421b6f8"
+    },
+    {
+      "git_blob": "4921bed20175cc1e6c6fd595fbe5518644b86cf8",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 4921bed20175cc1e6c6fd595fbe5518644b86cf8"
+    },
+    {
+      "git_blob": "ce8e70c595375a29c6f051ddd7d3c1784a4264e5",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show ce8e70c595375a29c6f051ddd7d3c1784a4264e5"
+    },
+    {
+      "git_blob": "f5c4cbe40a2e52bd545cfe0c905f62ff45fb2734",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show f5c4cbe40a2e52bd545cfe0c905f62ff45fb2734"
+    },
+    {
+      "git_blob": "2c7c14ff5d3fd3f548bd6bb9b14b701cfb4ebc4d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 2c7c14ff5d3fd3f548bd6bb9b14b701cfb4ebc4d"
+    },
+    {
+      "git_blob": "e071b71d2b3ac0103a12a40fa989e5cb1ebb349c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show e071b71d2b3ac0103a12a40fa989e5cb1ebb349c"
+    },
+    {
+      "git_blob": "d59d0a588462826f9630e4e521a469364a109e55",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d59d0a588462826f9630e4e521a469364a109e55"
+    },
+    {
+      "git_blob": "c0f9ede49dc3fc92bc2b61aa4c2ce22ad0f7be3f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show c0f9ede49dc3fc92bc2b61aa4c2ce22ad0f7be3f"
+    },
+    {
+      "git_blob": "430f18381be9dabac2d23822ef1bed754a48d92b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 430f18381be9dabac2d23822ef1bed754a48d92b"
+    },
+    {
+      "git_blob": "114db2457d754c5f33c0e93d6a63d09e336c908a",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 114db2457d754c5f33c0e93d6a63d09e336c908a"
+    },
+    {
+      "git_blob": "6d91f07356b129baebdc7dd7a5a44d6c5ac0e4a7",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 6d91f07356b129baebdc7dd7a5a44d6c5ac0e4a7"
+    },
+    {
+      "git_blob": "c381a8652a4262ba2dcb65c681ac465e2a3eeac0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show c381a8652a4262ba2dcb65c681ac465e2a3eeac0"
+    },
+    {
+      "git_blob": "da0e827debff321d4933f7041cebaa0f7dc7e910",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show da0e827debff321d4933f7041cebaa0f7dc7e910"
+    },
+    {
+      "git_blob": "6cbb8a121e82921886b4866a29a1e4a019bd34f3",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6cbb8a121e82921886b4866a29a1e4a019bd34f3"
+    },
+    {
+      "git_blob": "9000172a42e4dcf2a10008c98c34197a976dac0e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 9000172a42e4dcf2a10008c98c34197a976dac0e"
+    },
+    {
+      "git_blob": "5b29a1d2c657c0f6e9a96cae0eb23ed711b374b7",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 5b29a1d2c657c0f6e9a96cae0eb23ed711b374b7"
+    },
+    {
+      "git_blob": "304132dbc686a91840f12099e610b144c2874766",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 304132dbc686a91840f12099e610b144c2874766"
+    },
+    {
+      "git_blob": "a46a308758f100f2b7466b30c4b42f13d465d3af",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show a46a308758f100f2b7466b30c4b42f13d465d3af"
+    },
+    {
+      "git_blob": "184c9524c587255a0f0c886087d93bbccd14bb9e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 184c9524c587255a0f0c886087d93bbccd14bb9e"
+    },
+    {
+      "git_blob": "a48c2d842725cd7f8cbeecf54513ec7b6e6bf207",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "png",
+      "read_command": "git show a48c2d842725cd7f8cbeecf54513ec7b6e6bf207"
+    },
+    {
+      "git_blob": "7de8f0bd8789d67349d2cbaea6c37b124a94a070",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 7de8f0bd8789d67349d2cbaea6c37b124a94a070"
+    },
+    {
+      "git_blob": "81c2c600476a0909316105b38cb073ffac972b46",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 81c2c600476a0909316105b38cb073ffac972b46"
+    },
+    {
+      "git_blob": "2753f4a61f053df916f41387ba55bb5830f8c86d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 2753f4a61f053df916f41387ba55bb5830f8c86d"
+    },
+    {
+      "git_blob": "772e7464114872535a172857bdf3bcb1ec3d0f8b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 772e7464114872535a172857bdf3bcb1ec3d0f8b"
+    },
+    {
+      "git_blob": "35eeb8de8329d85a461bf582ad592b7796bc2cfb",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 35eeb8de8329d85a461bf582ad592b7796bc2cfb"
+    },
+    {
+      "git_blob": "5e51dd782a780dc174e9be1aae51be1ab970eeb9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 5e51dd782a780dc174e9be1aae51be1ab970eeb9"
+    },
+    {
+      "git_blob": "d5e1be138b20539887dd087055e6ae4973e8838b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d5e1be138b20539887dd087055e6ae4973e8838b"
+    },
+    {
+      "git_blob": "9222f19a6d3c33de686299eada53d0f81aa360cb",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 9222f19a6d3c33de686299eada53d0f81aa360cb"
+    },
+    {
+      "git_blob": "07fbfa8bdb8484856c52231d4d4af9680a0b5e6c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 07fbfa8bdb8484856c52231d4d4af9680a0b5e6c"
+    },
+    {
+      "git_blob": "fdbeb202d6557d3792a8ae2781a91e9794b59274",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show fdbeb202d6557d3792a8ae2781a91e9794b59274"
+    },
+    {
+      "git_blob": "d2797fa54b002c5f1501355ef94016352fe4c1e7",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d2797fa54b002c5f1501355ef94016352fe4c1e7"
+    },
+    {
+      "git_blob": "a999c3c49921ff1bc2803d52e56ed4f33801d3ea",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show a999c3c49921ff1bc2803d52e56ed4f33801d3ea"
+    },
+    {
+      "git_blob": "d036ac1f0a516c7e5c2bad37300377dd3c25e6e7",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d036ac1f0a516c7e5c2bad37300377dd3c25e6e7"
+    },
+    {
+      "git_blob": "84bb28d58530c483b8c701089c0b165b53074d6b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 84bb28d58530c483b8c701089c0b165b53074d6b"
+    },
+    {
+      "git_blob": "dce8f246f4967ba2ba7870b95eafd08781d617b6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show dce8f246f4967ba2ba7870b95eafd08781d617b6"
+    },
+    {
+      "git_blob": "7e1b83baf314066da14a8d3aa00efece61365ef9",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 7e1b83baf314066da14a8d3aa00efece61365ef9"
+    },
+    {
+      "git_blob": "e4f4b7a88746e275d5aacc9798451c68e118b498",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show e4f4b7a88746e275d5aacc9798451c68e118b498"
+    },
+    {
+      "git_blob": "b3b390bfeba134508c31b511c61e1fd523ce5cbe",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show b3b390bfeba134508c31b511c61e1fd523ce5cbe"
+    },
+    {
+      "git_blob": "0f03f286d60c3e587ee7ca5db5b374125d2f6e4c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 0f03f286d60c3e587ee7ca5db5b374125d2f6e4c"
+    },
+    {
+      "git_blob": "acde00d81dc315bf6649efd1c7da88dd5c06b794",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show acde00d81dc315bf6649efd1c7da88dd5c06b794"
+    },
+    {
+      "git_blob": "9fcc0e8572def1141de2848797258a560a87ef88",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 9fcc0e8572def1141de2848797258a560a87ef88"
+    },
+    {
+      "git_blob": "4b10c2fdc896b54b805ff775d4e76dd1d568e4db",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 4b10c2fdc896b54b805ff775d4e76dd1d568e4db"
+    },
+    {
+      "git_blob": "c4c30937d9026e37eda811476eb018503284bbbd",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show c4c30937d9026e37eda811476eb018503284bbbd"
+    },
+    {
+      "git_blob": "232b1dd764d9501e59d3a9cb7adf1f368e8aec7f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 232b1dd764d9501e59d3a9cb7adf1f368e8aec7f"
+    },
+    {
+      "git_blob": "a0bdf61457018b2e0e9b677b4b5e3402fa2e5647",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show a0bdf61457018b2e0e9b677b4b5e3402fa2e5647"
+    },
+    {
+      "git_blob": "6a99474d9dbc9beb6f7c4d6e762f4ad38db97747",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6a99474d9dbc9beb6f7c4d6e762f4ad38db97747"
+    },
+    {
+      "git_blob": "dad3f0e070f1a1382ade7bb48eea8e69ccaa33bf",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show dad3f0e070f1a1382ade7bb48eea8e69ccaa33bf"
+    },
+    {
+      "git_blob": "36756ea6869317e5f2e44de58330d67b2d85e81c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 36756ea6869317e5f2e44de58330d67b2d85e81c"
+    },
+    {
+      "git_blob": "e5742fa829c65c18f3f98e386b75a7d591448eaf",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show e5742fa829c65c18f3f98e386b75a7d591448eaf"
+    },
+    {
+      "git_blob": "4c070f6b98713c960b39b7d01b02b748bcb3a667",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 4c070f6b98713c960b39b7d01b02b748bcb3a667"
+    },
+    {
+      "git_blob": "1d7e337c92e823a8e920d5865097ecaef0ed6a07",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 1d7e337c92e823a8e920d5865097ecaef0ed6a07"
+    },
+    {
+      "git_blob": "9e594ac746b56a742fc1c869f5e2759e08f555b1",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 9e594ac746b56a742fc1c869f5e2759e08f555b1"
+    },
+    {
+      "git_blob": "eb185035a3212dfa160572e83566148ac2f349cc",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show eb185035a3212dfa160572e83566148ac2f349cc"
+    },
+    {
+      "git_blob": "dc3bc4ed9422b7aafbc23b8e8d54a0a5350e2250",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show dc3bc4ed9422b7aafbc23b8e8d54a0a5350e2250"
+    },
+    {
+      "git_blob": "cefd4ed825f80ececd3c90c8d5d05467f410d7fa",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "png",
+      "read_command": "git show cefd4ed825f80ececd3c90c8d5d05467f410d7fa"
+    },
+    {
+      "git_blob": "c3844853528d66a3fc6da775cbf5173d54a2c16f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show c3844853528d66a3fc6da775cbf5173d54a2c16f"
+    },
+    {
+      "git_blob": "b31aba289b6192b379409bba44409a9b9b9162d6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show b31aba289b6192b379409bba44409a9b9b9162d6"
+    },
+    {
+      "git_blob": "cc86a9fce006043ab1169380cb9b1a498fe77e5d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show cc86a9fce006043ab1169380cb9b1a498fe77e5d"
+    },
+    {
+      "git_blob": "7463da33d85c27074104bfd3ad1f4bd5b6092ca0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 7463da33d85c27074104bfd3ad1f4bd5b6092ca0"
+    },
+    {
+      "git_blob": "ca04d3fd1461d16d7e087d4e249eb8b638a2c442",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show ca04d3fd1461d16d7e087d4e249eb8b638a2c442"
+    },
+    {
+      "git_blob": "4cd37deb6e16cb725ed45b5015102bfa5662e08c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 4cd37deb6e16cb725ed45b5015102bfa5662e08c"
+    },
+    {
+      "git_blob": "04407fdb2ac3b74b735fe1921cbfdc2b37051e36",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 04407fdb2ac3b74b735fe1921cbfdc2b37051e36"
+    },
+    {
+      "git_blob": "0477c450a482ebdcf2076b6aa04a3c645986c95e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 0477c450a482ebdcf2076b6aa04a3c645986c95e"
+    },
+    {
+      "git_blob": "fbd261b5ab369d9496f0b431e8fd472cedec15bf",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show fbd261b5ab369d9496f0b431e8fd472cedec15bf"
+    },
+    {
+      "git_blob": "996b5368f0602bebce8aeeacf5fa2457de0c44c4",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 996b5368f0602bebce8aeeacf5fa2457de0c44c4"
+    },
+    {
+      "git_blob": "1b01657e2452feb551cf1eb43dbffe0eb9de9a85",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 1b01657e2452feb551cf1eb43dbffe0eb9de9a85"
+    },
+    {
+      "git_blob": "d4182cfd907f692b5c6779b080fbc144aa845c38",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show d4182cfd907f692b5c6779b080fbc144aa845c38",
+      "reference_path": "docs/validation/roadmap-controller-dispatch-composition-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "36136aef3809a5588bda787c8f22b4bce7f145a5",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 36136aef3809a5588bda787c8f22b4bce7f145a5",
+      "reference_path": "docs/validation/roadmap-controller-dispatch-composition-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "a7597efab143b32372c0f9cc0976314f8fa93962",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show a7597efab143b32372c0f9cc0976314f8fa93962",
+      "reference_path": "docs/validation/roadmap-followups-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "055d1072aed0db7355ee8564f4f8612b633cfcbf",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 055d1072aed0db7355ee8564f4f8612b633cfcbf",
+      "reference_path": "docs/validation/roadmap-followups-2026-11-18/source-manifest.json"
+    },
+    {
+      "git_blob": "4b462853cf971773cdb7bb7b1cf91b9f3f40852f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 4b462853cf971773cdb7bb7b1cf91b9f3f40852f",
+      "reference_path": "docs/validation/roadmap-initial-response-composition-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "829cf166b763463b9a8bf0523544049acb168ec7",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 829cf166b763463b9a8bf0523544049acb168ec7",
+      "reference_path": "docs/validation/roadmap-initial-response-composition-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "b844770a938a57ad31ef4b6863984b34ce55df02",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show b844770a938a57ad31ef4b6863984b34ce55df02",
+      "reference_path": "docs/validation/roadmap-integration-2026-11-17/README.md"
+    },
+    {
+      "git_blob": "8394b9e08e158b0e6bef354514bf95e23143c14f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 8394b9e08e158b0e6bef354514bf95e23143c14f",
+      "reference_path": "docs/validation/roadmap-integration-2026-11-17/combined-windows-results.json"
+    },
+    {
+      "git_blob": "35a5f17012113ed12da524e6b31b62b530128f4b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 35a5f17012113ed12da524e6b31b62b530128f4b",
+      "reference_path": "docs/validation/roadmap-integration-2026-11-17/local-results.json"
+    },
+    {
+      "git_blob": "f0b8cb0cae2c3cc28cb8e62596fdbf3e5f3e1d65",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show f0b8cb0cae2c3cc28cb8e62596fdbf3e5f3e1d65",
+      "reference_path": "docs/validation/roadmap-integration-2026-11-17/parent-windows-sandbox.json"
+    },
+    {
+      "git_blob": "fdbe456e289b529a2ba04f780a1c619079f3bf93",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show fdbe456e289b529a2ba04f780a1c619079f3bf93",
+      "reference_path": "docs/validation/roadmap-integration-2026-11-17/source-manifest.json"
+    },
+    {
+      "git_blob": "d51357071ee9275d05b56758999dbdb8140e02cb",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show d51357071ee9275d05b56758999dbdb8140e02cb",
+      "reference_path": "docs/validation/roadmap-local-stop-composition-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "03903056835c4edb3858c65119aa51197296739d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 03903056835c4edb3858c65119aa51197296739d",
+      "reference_path": "docs/validation/roadmap-local-stop-composition-2026-11-19/fixture41f.json"
+    },
+    {
+      "git_blob": "85846b80b37f1aa07aea490b4dd200f981195793",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 85846b80b37f1aa07aea490b4dd200f981195793",
+      "reference_path": "docs/validation/roadmap-local-stop-composition-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "1ee7320d04418c5127846043206bed2b7ebb469e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 1ee7320d04418c5127846043206bed2b7ebb469e",
+      "reference_path": "docs/validation/roadmap-native-capture-composition-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "69e55fbe362182bb7b80b293a5b73cabf9a21d80",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 69e55fbe362182bb7b80b293a5b73cabf9a21d80",
+      "reference_path": "docs/validation/roadmap-native-capture-composition-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "5ea5094fa480d942f1c02eb48b27f5e00717bda3",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 5ea5094fa480d942f1c02eb48b27f5e00717bda3",
+      "reference_path": "docs/validation/roadmap-native-composition-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "0515c51a24ef05d404b3bf855f7c22d2c54a437e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 0515c51a24ef05d404b3bf855f7c22d2c54a437e",
+      "reference_path": "docs/validation/roadmap-native-composition-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "8844c6f93861c8f8090cfa18f65a78221705069e",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 8844c6f93861c8f8090cfa18f65a78221705069e",
+      "reference_path": "docs/validation/roadmap-native-fixes-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "6d456e0dde51046d7a3f4c02b59073760a2da3be",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6d456e0dde51046d7a3f4c02b59073760a2da3be",
+      "reference_path": "docs/validation/roadmap-native-fixes-2026-11-18/source-manifest.json"
+    },
+    {
+      "git_blob": "4b27b8ced3669fc5b0f4d630a56a85ca84fe0a42",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 4b27b8ced3669fc5b0f4d630a56a85ca84fe0a42",
+      "reference_path": "docs/validation/roadmap-public-native-composition-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "e76a06f16fe5115b0daa3d456e9c42b6f62371f6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show e76a06f16fe5115b0daa3d456e9c42b6f62371f6",
+      "reference_path": "docs/validation/roadmap-public-native-composition-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "4e5db2f73058a146e8898425efca42652e1a01f6",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 4e5db2f73058a146e8898425efca42652e1a01f6",
+      "reference_path": "docs/validation/roadmap-public-recovery-composition-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "b1098ebde5846dc8a70a0dce0e87c8107d2cfc4c",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show b1098ebde5846dc8a70a0dce0e87c8107d2cfc4c",
+      "reference_path": "docs/validation/roadmap-public-recovery-composition-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "8517b7016ba392a01823dcd1343410e0b2d15341",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 8517b7016ba392a01823dcd1343410e0b2d15341"
+    },
+    {
+      "git_blob": "dfd691438b73ff04923f1d78b751538ac363a3da",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show dfd691438b73ff04923f1d78b751538ac363a3da"
+    },
+    {
+      "git_blob": "cb70df3077d64b1202992666902119b27d53e60d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show cb70df3077d64b1202992666902119b27d53e60d",
+      "reference_path": "docs/validation/roadmap-trust-pods-composition-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "83802ba79b4650527e4a88a907f66f536b851041",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 83802ba79b4650527e4a88a907f66f536b851041",
+      "reference_path": "docs/validation/roadmap-trust-pods-composition-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "8a5fa64257f66aaf7e8f887cb145dfbd2ab2d5d8",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 8a5fa64257f66aaf7e8f887cb145dfbd2ab2d5d8",
+      "reference_path": "docs/validation/roadmap-vt-reader-composition-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "6835f5ee92b91746cc6524316e40ab54a591558d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6835f5ee92b91746cc6524316e40ab54a591558d",
+      "reference_path": "docs/validation/roadmap-vt-reader-composition-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "b5a69874e40bea9a1fbe9f725a07a9a85d1c84a1",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show b5a69874e40bea9a1fbe9f725a07a9a85d1c84a1",
+      "reference_path": "docs/validation/scoped-acceptance-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "a01b11e29b7be87f9e06d1335b2ceaad372cf07d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show a01b11e29b7be87f9e06d1335b2ceaad372cf07d",
+      "reference_path": "docs/validation/scoped-acceptance-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "10969c92fdfa35c6e587dac415d9a8021375fb82",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 10969c92fdfa35c6e587dac415d9a8021375fb82",
+      "reference_path": "docs/validation/usb-dashboard-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "f95e743172503788b487d33ae86b28a9b9f17be1",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show f95e743172503788b487d33ae86b28a9b9f17be1",
+      "reference_path": "docs/validation/usb-dashboard-2026-11-18/local-checks.json"
+    },
+    {
+      "git_blob": "6bd7a47896590e32016c4a92926c35452e24ffb0",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 6bd7a47896590e32016c4a92926c35452e24ffb0",
+      "reference_path": "docs/validation/usb-dashboard-2026-11-18/native-checks.json"
+    },
+    {
+      "git_blob": "59abb56bdc0e772756f73bd7d4eb27f8b384983b",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 59abb56bdc0e772756f73bd7d4eb27f8b384983b",
+      "reference_path": "docs/validation/windows-local-stop-2026-11-18/README.md"
+    },
+    {
+      "git_blob": "0e104e559f3ef22f51c5cd6c204c785cee77ade5",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 0e104e559f3ef22f51c5cd6c204c785cee77ade5",
+      "reference_path": "docs/validation/windows-local-stop-2026-11-18/ci-fixtures.json"
+    },
+    {
+      "git_blob": "5baefd5718273ffc78d23066afdad4447ae3947a",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 5baefd5718273ffc78d23066afdad4447ae3947a",
+      "reference_path": "docs/validation/windows-local-stop-2026-11-18/ci-fixtures.md"
+    },
+    {
+      "git_blob": "d0f03c06013af803445a14d902254ba7bf6892c8",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show d0f03c06013af803445a14d902254ba7bf6892c8",
+      "reference_path": "docs/validation/windows-local-stop-2026-11-18/preparation-save.json"
+    },
+    {
+      "git_blob": "ed946804ca986526f8a7cec4e676573a39838336",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show ed946804ca986526f8a7cec4e676573a39838336",
+      "reference_path": "docs/validation/windows-local-stop-2026-11-18/preparation-save.md"
+    },
+    {
+      "git_blob": "3140399efb65f94931e27a285b3394c0175bce5a",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 3140399efb65f94931e27a285b3394c0175bce5a",
+      "reference_path": "docs/validation/windows-local-stop-2026-11-18/raw-archive-retrieval.json"
+    },
+    {
+      "git_blob": "824efd93ae9b81a15026b6573b2081f14712c60f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 824efd93ae9b81a15026b6573b2081f14712c60f",
+      "reference_path": "docs/validation/windows-local-stop-2026-11-18/receipt.json"
+    }
+  ]
+}

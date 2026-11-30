@@ -85,7 +85,7 @@ func TestLiveTerminalRestartRejectsStaleTargetsAndDropsQueuedInput(t *testing.T)
 }
 
 func TestLiveRestartRefusesRemoteAndManagedLifecycles(t *testing.T) {
-	for _, kind := range []string{"ssh", "agent", "rig", "native-owner"} {
+	for _, kind := range []string{"ssh", "agent", "external-system", "native-owner"} {
 		t.Run(kind, func(t *testing.T) {
 			b, p, s := controlFixture(t, false)
 			p.mu.Lock()
@@ -99,8 +99,8 @@ func TestLiveRestartRefusesRemoteAndManagedLifecycles(t *testing.T) {
 				e.value.Transport = "ssh"
 			case "agent":
 				e.value.AgentID = "managed"
-			case "rig":
-				e.value.Companion = "openrig"
+			case "external-system":
+				e.value.SavedFields = map[string]any{"unknown_attachment": "unsupported"}
 			case "native-owner":
 				e.value.LocalOwnerManaged = true
 			}

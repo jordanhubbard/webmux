@@ -49,7 +49,7 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     replaceConfig(original.replace(section, `  agents: ${JSON.stringify(agents)}\n`));
     await page.goto('/');
     await page.getByRole('button', { name: 'Agents', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Session ownership and activity' })).toContainText('do not verify Rig ownership or readiness');
+    await expect(page.getByRole('region', { name: 'Session ownership and activity' })).toContainText('show terminal activity');
     await expect(page.getByText('No agent sessions', { exact: true })).toBeVisible();
     await expect(page.getByText('No session selected', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '+ Shell', exact: true })).toBeDisabled();
@@ -83,7 +83,7 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     await expect(rows).toContainText('input: agent-browser-input');
 
     // Navigation reveals the primary inventory/grid without recreating the
-    // observed provider or relabeling a configured tmux group as Rig ownership.
+    // observed provider or relabeling a configured tmux group as project authority.
     await page.getByRole('button', { name: 'Coordinated sessions', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Coordination', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Agents', exact: true }).click();
@@ -96,7 +96,7 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     expect(tmux('display-message', '-p', '-t', 'fixture-task', '#{session_attached}')).toBe('1');
     const identity = await (await request.get(`/api/sessions/${attached.id}`)).json();
     expect(identity.agent_role).toBe('attach');
-    expect(identity.rig).toBeUndefined();
+    expect(identity.external_attachment).toBeUndefined();
     await page.screenshot({ path: info.outputPath('observed-tmux-pane.png') });
     if (process.env.WEBMUX_VISUAL_PARITY === '1') {
       await page.mouse.move(0, 0);
@@ -130,7 +130,7 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     expect(providerSessions).toEqual(['fixture-task']);
     const receipt = { platform: process.platform, node: process.version, browser: page.context().browser()?.version(), tmux: tmux('-V'), originalPID: providerPID,
       finalPID: tmux('display-message', '-p', '-t', 'fixture-task', '#{pane_pid}'), observedViewer: attached.id, viewerReusedAfterReload: true,
-      coordinationAndGridNavigation: true, noRigIdentityInferred: true, scratchClosed: true, providerSessions };
+      coordinationAndGridNavigation: true, noExternalIdentityInferred: true, scratchClosed: true, providerSessions };
     expect(receipt.finalPID).toBe(providerPID);
     const receiptPath = info.outputPath('observed-tmux-provenance.json');
     writeFileSync(receiptPath, JSON.stringify(receipt));

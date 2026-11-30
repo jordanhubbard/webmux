@@ -1,9 +1,14 @@
-# Agent Deck version-check cancellation readiness
+# Historical validation reference
 
-Qualification for [#636](https://github.com/jordanhubbard/webmux/issues/636). The old fixture started a 300 ms context before its shell had written the child PID. A slow startup could therefore produce `ENOENT` instead of testing cancellation of an established child group.
+This complete validation cohort, including raw source, receipts, logs and images,
+is preserved unchanged in repository history. It is historical evidence, not
+current setup instructions or acceptance of current source.
 
-The maintained test starts the real check asynchronously, waits up to two seconds for an atomically published child PID, then cancels and retains the original two-second cancellation bound and child-survival assertion. A deliberate one-second startup delay rules out the former scheduling assumption. Early failures cancel and wait for the owned check. The production three-second version-check budget, 200 ms wait delay and process-group kill are byte-identical to the base.
+- Archive: `archive/pre-coordinator-cleanup-integrated-20261130`
+- Exact original report: `be6d5fcd64a6380d3ee01bca77c73b2ade8503fd`
 
-Five full package race repetitions and vet passed on macOS ARM64. A Go overlay restoring just the old pre-readiness 300 ms context fails before child readiness, as intended. This discriminating control does not claim the historical scheduling interleaving. The [receipt](receipt.json) separates local evidence from pending native Linux CI. No installed runtime, service or NAS state changed.
+```bash
+git show be6d5fcd64a6380d3ee01bca77c73b2ade8503fd
+```
 
-[Current-main integration](integration-2026-11-23.json) also passes five package race repetitions (8.749 s), vet and the same deliberately failed old-deadline control. The fixture uses `mv -f` for explicit noninteractive PID publication. Original head7c350f4 completed all applicable CI, including native Linux/macOS and ARM64 workflow checks; those results keep their original source attribution. This composition is qualified locally, with no fresh whole-composition Linux/Windows runtime claim. The production code, cancellation bound and child-survival assertion remain unchanged. New publication and merge subjects carry `[skip ci]` under the recovered owner instruction.
+[Current release requirements](https://github.com/jordanhubbard/webmux/issues/816) remain open.

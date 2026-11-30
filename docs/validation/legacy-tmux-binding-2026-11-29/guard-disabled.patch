@@ -1,5 +1,0 @@
---- a/webmux/server/internal/session/external_tmux.go
-+++ b/webmux/server/internal/session/external_tmux.go
-@@ -281,1 +281,1 @@
--	condition := "#{==:" + externalTmuxFormat + "," + native.Identity + "}"
-+	condition := "1"

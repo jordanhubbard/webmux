@@ -50,7 +50,7 @@ func coordinationRef(node string, s session.Session) plane.Ref {
 	return plane.Ref{Node: node, Owner: s.Owner, Session: s.ID, Incarnation: hex.EncodeToString(hash[:16])}
 }
 func coordinationLocal(s session.Session) bool {
-	return (s.Transport == "local" || s.Transport == "exec") && s.Rig == nil && !s.Agent() && s.Companion == "" && s.OpenRigView == ""
+	return (s.Transport == "local" || s.Transport == "exec") && !s.HasSavedFields() && !s.Agent()
 }
 func coordinationDirectory(s session.Session) string {
 	if !coordinationLocal(s) && !s.CoordinationRemote() {
@@ -199,9 +199,7 @@ func (s *Server) coordinationInputs(node string, snapshots []session.Session) []
 	defer s.sessionCoord.bindingsMu.RUnlock()
 	for _, snapshot := range snapshots {
 		host := snapshot.Hostname
-		if snapshot.Rig != nil && snapshot.Rig.Host != "" {
-			host = snapshot.Rig.Host
-		}
+
 		if host == "" {
 			host = "execution-host-unknown"
 		}

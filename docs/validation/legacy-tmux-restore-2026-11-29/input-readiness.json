@@ -1,68 +1,9 @@
 {
-  "schema": "webmux-legacy-tmux-early-input/v1",
-  "issue": 826,
-  "baseline": "824c0bc1d92303483c80f701bb97b0da1c5ea912",
-  "platform": "linux/amd64, Ubuntu26.04 host with separately extracted authenticated Jammy tmux3.2a package",
-  "goVersion": "go1.27.4",
-  "sourceFilesSHA256": {
-    "webmux/server/internal/session/broker.go": "c4c18c9dc4c006b43e658639cfb28211c97baefddcaf0687d2d19e8469fb47ab",
-    "webmux/server/internal/session/tmux_attach.go": "93f100295b2143fe338d036321f6bafb93ab949ddf989f0547e43faf26d6054a",
-    "webmux/server/internal/session/tmux_attach_test.go": "bb2b46e5e2f94b1ece967af55ca63761ffdd2c2c0ffc869a312d866e684f31ac",
-    "webmux/server/internal/session/tmux_attach_unix_test.go": "8bb906adbd62569d27a1c85c72bf411c0e3620ff868746439301f64f2dc7953b"
-  },
-  "nativePackage": {
-    "Package": "tmux",
-    "Version": "3.2a-4ubuntu0.3",
-    "Architecture": "amd64",
-    "Filename": "pool/main/t/tmux/tmux_3.2a-4ubuntu0.3_amd64.deb",
-    "SHA256": "4a32837c256b31de0187e120b1a283e4e68ab6252518cf5d89c03fb71c66613a"
-  },
-  "nativeDependency": {
-    "Package": "libutempter0",
-    "Version": "1.2.1-2build2",
-    "Architecture": "amd64",
-    "Filename": "pool/main/libu/libutempter/libutempter0_1.2.1-2build2_amd64.deb",
-    "SHA256": "2c723c398879c7502cac4bdba4b2369e99c0bd822fc57158ffd07b1346f1ba91"
-  },
-  "packageAdmission": "Ubuntu InRelease signatures verified using installed Ubuntu archive keyring; signed Packages SHA256 and both package SHA256 verified. Only private files extracted; no system package/helper installed.",
-  "before": {
-    "result": "failed original native test at unchanged ten-second attributed-reply deadline",
-    "diagnostic": "after-reconnect input echoed on the new outer PTY before tmux initialization; no reply or input in the provider pane",
-    "logSHA256": "51da037693b1767098f33b2ade0db761134160b124aa9a0fd18274c1a3197ca1"
-  },
-  "after": {
-    "result": "original native control passes without assertion/deadline changes on extracted tmux3.2a and host tmux3.6",
-    "nativeLogSHA256": "da8a395f6a0d34f1f7ad95b74e45f8dd1a42f0bdb61a915294cfaf1cbd6d3b22",
-    "hostControlsLogSHA256": "afdd84ab536ee215ae955043a5c2c1a2b3acd283a01b377673b682aaea43b8d1",
-    "hostRaceControls": 6,
-    "hostSkips": 0,
-    "scopeControls": [
-      "Cancelled pre-output viewer input cannot cross a reconnect.",
-      "Ordinary silent terminal still receives input without output."
-    ]
-  },
-  "fullServerRaceLogSHA256": "4e5f892cf18e8fbc4426a1fc07d84835e1ce3c818b2ab6e2477eb81ca04c4e7b",
-  "fullServerVet": "passed",
-  "crossCompilation": [
-    "windows/amd64 session test executable",
-    "darwin/arm64 session test executable"
-  ],
-  "currentHeadHostedQualification": "pending after repair push",
-  "limitations": [
-    "This does not repair reused-socket/server-incarnation identity in #464.",
-    "The Jammy package comparison is not execution on a complete native Ubuntu22.04 host. Current-head hosted Ubuntu acceptance remains separate.",
-    "Darwin evidence covers six targeted controls only, not a complete macOS app/server suite. No authenticated coding, installed-service/reboot or release acceptance is inferred."
-  ],
-  "darwinNative": {
-    "architecture": "arm64",
-    "tmuxVersion": "3.8",
-    "controlsPassed": 6,
-    "skips": 0,
-    "artifactSHA256": "c1832e17a1a39d77448b17efbdb031e3cd25e2fa85a49d2d98f77950aefac678",
-    "source": "same hashed Go sources cross-compiled on Linux, then executed on native macOS ARM64",
-    "strictSignatureVerification": "passed on native host",
-    "logSHA256": "20873d9d426f277f22296c8d4efc72faeeb45ce0cb393e9d0e6856dda8ef8716",
-    "artifactVerificationLogSHA256": "9c91b15caa890b548f61710fe12e4b66e6cfc1ea15094e50f05a4c39ddc57250",
-    "rejectedSetup": "Initial SSH PATH lacked tmux and skipped the native control; that separate log is excluded. Corrected PATH uses the existing Homebrew tmux."
-  }
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "93092aa246522ef98eef1d1430660acc3943bd96",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show 93092aa246522ef98eef1d1430660acc3943bd96",
+  "archive_index": "docs/validation/history-index.json"
 }

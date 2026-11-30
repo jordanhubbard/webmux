@@ -16,7 +16,7 @@ func TestExternalTmuxRefusesScriptBeforeNativeQuery(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf executed > "+tmuxArgument(marker)+"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	_, err := inspectExternalTmux(context.Background(), Session{Transport: "exec", ExecArgv: []string{script, "attach", "-t", "kept"}, Rig: &RigIdentity{Provider: "rig", Target: "kept"}})
+	_, err := inspectExternalTmux(context.Background(), Session{Transport: "exec", ExecArgv: []string{script, "attach", "-t", "kept"}, SavedFields: map[string]any{"source": map[string]any{"provider": "external-system", "target": "kept"}}})
 	if err == nil {
 		t.Fatal("script was qualified as native tmux")
 	}

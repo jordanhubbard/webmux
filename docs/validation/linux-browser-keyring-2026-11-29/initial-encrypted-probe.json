@@ -1,28 +1,9 @@
 {
-  "source": "9aa3c7019fa23eeed0c4670dd9aa94c908932145",
-  "root": "/tmp/wm-keyring-5ivw2gao",
-  "browser": "/bin/google-chrome",
-  "scope": "Anonymous native fixture with a separate real encrypted Secret Service; no personal keyring/profile or credential copied, unlocked or altered. Browser protection flags unchanged.",
-  "busPID": 1135664,
-  "keyringPID": 1135665,
-  "initialLocked": "b false",
-  "checks": [
-    {
-      "name": "first-navigation",
-      "exit": 0,
-      "seconds": 1.667
-    },
-    {
-      "name": "saved-cookie",
-      "exit": 0,
-      "seconds": 1.72
-    }
-  ],
-  "privateItemCount": 1,
-  "encryptedVaultFile": {
-    "bytes": 418,
-    "SHA256": "824ec01b1d643bce6f5d70a9bcc00b0bfe13341211c46d1fc5aee302ae8dc1f9"
-  },
-  "passed": true,
-  "childProcessesExited": true
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "ce43690f0ec31a961b9c787bcc41a7de0ac1fe93",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show ce43690f0ec31a961b9c787bcc41a7de0ac1fe93",
+  "archive_index": "docs/validation/history-index.json"
 }

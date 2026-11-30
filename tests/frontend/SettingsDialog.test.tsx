@@ -116,11 +116,11 @@ describe('SettingsDialog', () => {
     expect(api.updateConfig).not.toHaveBeenCalled();
   });
 
-  it('explains that Agent Deck and OpenRig are no longer launched', async () => {
+  it('describes built-in WebMux coordination', async () => {
     render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={vi.fn()} />);
-    expect(await screen.findByText(/no longer launched by WebMux/)).toBeDefined();
+    expect(await screen.findByText(/WebMux provides built-in terminal coordination/)).toBeDefined();
     expect(screen.queryByLabelText('Default launch owner')).toBeNull();
-    expect(screen.queryByLabelText('Enable Agent Deck')).toBeNull();
+    expect(screen.queryByLabelText('External coordinator')).toBeNull();
   });
 
   it('reports save errors without closing the dialog', async () => {

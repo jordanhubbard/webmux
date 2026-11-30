@@ -1,12 +1,9 @@
 {
-  "source": "cb7aa053df71576900ae0858962198277d4a2796",
-  "makeExit": 0,
-  "frontendPassed": 412,
-  "E2E": {
-    "passed": 1416,
-    "failed": 0,
-    "skipped": 13
-  },
-  "lintExit": 0,
-  "scope": "Public Make-managed cache defaults; subsequent Go-default-cache correction is separate and its native Mosh20-case admission remains required. No release/full-roadmap admission."
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "9e2aa7a28d4e3d56ffb808eb8f6a6bcd3f83567e",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show 9e2aa7a28d4e3d56ffb808eb8f6a6bcd3f83567e",
+  "archive_index": "docs/validation/history-index.json"
 }
