@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { privateKeyringEnvironment, withPrivateBrowserKeyring } from './private-browser-keyring.mts';
 
 test('private browser credentials cannot inherit desktop bus routing or vault directories', () => {
@@ -11,7 +12,8 @@ test('private browser credentials cannot inherit desktop bus routing or vault di
     XDG_RUNTIME_DIR: '/personal-runtime', XDG_CURRENT_DESKTOP: 'KDE', KDE_FULL_SESSION: 'true', KDE_SESSION_VERSION: '6',
     SESSION_MANAGER: 'personal-manager', DESKTOP_STARTUP_ID: 'personal-startup', TMPDIR: '/personal-tmp',
   };
-  const env = privateKeyringEnvironment(original, '/fixture');
+  const directory = path.resolve('private-fixture');
+  const env = privateKeyringEnvironment(original, directory);
   assert.equal(env.HOME, original.HOME);
   assert.equal(env.WEBMUX_HOME, original.WEBMUX_HOME);
   assert.equal(env.PATH, original.PATH);
@@ -21,11 +23,12 @@ test('private browser credentials cannot inherit desktop bus routing or vault di
     }
   }
   for (const name of ['XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'TMPDIR', 'GNOME_KEYRING_CONTROL']) {
-    assert.ok(env[name]?.startsWith('/fixture/'), name);
+    const relative = path.relative(directory, env[name]!);
+    assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative), name);
   }
   assert.equal(env.XDG_CURRENT_DESKTOP, 'GNOME');
-  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, '/personal-cache/ms-playwright');
-  assert.equal(env.GOCACHE, '/personal-cache/go-build');
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, path.join(original.XDG_CACHE_HOME, 'ms-playwright'));
+  assert.equal(env.GOCACHE, path.join(original.XDG_CACHE_HOME, 'go-build'));
   assert.equal(original.DBUS_SESSION_BUS_ADDRESS, 'personal-bus');
 });
 
