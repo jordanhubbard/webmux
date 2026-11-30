@@ -125,13 +125,12 @@ compiled Go child commits a checkpoint, is forcibly killed, and a subsequent
 RPC reconciles newer journal evidence. Those journals are synthetic: this proves
 real process/cache persistence, not actual coding-agent continuation.
 
-Still required for #895: actual authenticated native task progression through
-planned and unclean restarts rather than an idle prompt; complete native goal
-runtime/configuration and normal shared-daemon identity qualification; full
-surviving-provider and original-intent/uncertainty checks; other provider
-adapters; complete durable-write/reboot/upgrade and supported-platform evidence;
-actual authenticated native task continuation; complete repository gates,
-independent review, exact-main CI, release and managed fleet verification.
+Still required for #895: native goal runtime and normal shared-daemon identity
+qualification; complete original-intent/uncertainty and concurrent-recovery
+acceptance; other provider adapters; legacy migration and intentional provider
+replacement; complete durable-write/reboot/package-upgrade and supported-platform
+evidence; independent review, exact-main CI, release and managed fleet verification.
+The isolated Linux native cases below establish their stated boundaries only.
 No original requirement is removed or closed by this candidate.
 
 
@@ -165,12 +164,12 @@ acceptance. Those original #895 requirements remain open.
 
 A fresh authenticated Linux canary on dfa8d9c2 actually continued its interrupted
 tool work after a planned controller restart and owned-provider loss. It also
-exposed PATH drift: the original installed Codex0.172.0 resumed with the replacement
-login shell's0.163.0. Both actual turns used the same native conversation,
+exposed PATH drift: the original installed Codex 0.172.0 resumed with the replacement
+login shell's 0.163.0. Both actual turns used the same native conversation,
 gpt-6.1-sol at medium effort, workspace-write sandbox and never-ask policy. This
 result proves only scoped continuation; it does not prove runtime parity.
 
-New CLI observations now use native configuration version2 to retain a resolved
+New CLI observations now use native configuration version 2 to retain a resolved
 absolute entrypoint path and SHA256, alongside the original roots and invocation
 restrictions. Both preflight and execution re-read that original file rather than
 selecting another CLI from a replacement PATH or changed symlink alias. Digest
@@ -181,8 +180,8 @@ This identifies the entrypoint, not every interpreter, dependency or mutable
 provider configuration; filesystem replacement is rechecked, not atomically
 prevented across portable process creation.
 
-Legacy configuration versions0/1 retain their previous PATH semantics and cannot
-prove original executable parity. Older workers reject version2 instead of
+Legacy configuration versions 0/1 retain their previous PATH semantics and cannot
+prove original executable parity. Older workers reject version 2 instead of
 silently ignoring it. A provider replacement at a recorded entrypoint requires
 a separately qualified migration or manual recovery; automatic substitution does
 not establish intentional-upgrade acceptance. WebMux package/controller upgrades
@@ -190,3 +189,56 @@ with an unchanged provider entrypoint are separate from provider replacement.
 Normal shared-daemon/native-goal, legacy migration, provider upgrades and other
 platform/release requirements remain open. No installed tool, owner config or
 production service is changed by this source candidate.
+
+
+## Authenticated native restart qualification
+
+`scripts/qualify-native-task-restart.py` requires Linux, tmux, strace, a built
+WebMux binary, an explicitly admitted installed Codex `--runtime`, a trusted
+repository and a fresh private `--output` directory. It uses the current account
+and configuration in place. It creates a finite canary project below the
+repository's ignored `.build/`, a private WebMux controller/cache/tmux server, and
+a fresh native conversation. It does not copy credentials, change project trust,
+upgrade tools or control the operator's services or conversations. Coordination
+is disabled within this fixture; native shared-daemon qualification is separate.
+Raw traces, provider journals and recovery snapshots are private evidence.
+
+The original native PATH-drift result is retained as a runtime-parity failure.
+With executable binding, backend f6169953 and public harness 5b29a55b passed six
+stages in one actual Codex 0.172.0 conversation:
+
+1. A native model/tool turn durably committed its first canary effect and remained
+   unfinished. A planned controller restart plus owned-provider loss automatically
+   continued that same conversation and committed the second effect before any
+   recovery-state HTTP query.
+2. After completion, a second actual task in that conversation committed its
+   first effect. Controller SIGKILL preserved the exact live native PID/start-time
+   set, with zero additional native executions or task-start records.
+3. SIGKILL plus owned-provider loss automatically continued the second task and
+   committed its second effect in the same conversation.
+4. The completed conversation stayed idle across both crash and planned restarts.
+   Process execution traces recorded zero native CLI executions in each case.
+
+The six receipt stages include both unfinished/planned stages, survivor, unclean
+continuation, and two idle cases. Four actual model turns and four idempotent
+canary-tool invocations preserved the account/config roots and executable, model
+`gpt-6.1-sol`, medium effort, workspace-write sandbox and never-ask policy. The
+first markers were verified before the idempotent tools continued. This does not
+establish exactly-once arbitrary external effects or broader account portability.
+
+Full original `make test` on f6169953 passed: 416 frontend tests, 115 helper passes
+with 2 existing skips, 1,416 browser passes with 13 existing skips, complete server
+race/plain/terminal suites, builds and type checks. Lint passed. Current WebMux,
+test, Make and workflow bytes equal that qualified backend; the new standalone
+harness has its own native execution and Python lint/compile evidence. Windows
+AMD64/ARM64 and macOS ARM64 compilation passed, with native execution still open.
+
+A first expanded-harness attempt timed out because the owned TUI retained its
+second prompt in the composer: Enter arrived during paste handling. Its failed
+receipt, terminal capture and journal with only two task starts remain retained.
+The driver now separates paste from Enter by 0.5 seconds, preserving the original
+120-second work bound and all task/identity assertions. The corrected six-stage
+run passed; the original result remains failed. All owned test controllers and
+recorded native tracees were verified terminal. Normal shared-daemon/native-goal,
+other-provider, actual reboot/upgrade, review/exact-main and release/fleet gates
+remain required under #895, #907, #898 and #816.
