@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -27,6 +28,7 @@ type TaskCheckpoint struct {
 	Provider        string `json:"provider" yaml:"provider"`
 	NativeSessionID string `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
 	TaskID          string `json:"task_id,omitempty" yaml:"task_id,omitempty"`
+	Scope           string `json:"scope,omitempty" yaml:"scope,omitempty"`
 	Status          string `json:"status" yaml:"status"`
 	Reason          string `json:"reason,omitempty" yaml:"reason,omitempty"`
 	SourceFile      string `json:"source_file,omitempty" yaml:"source_file,omitempty"`
@@ -81,6 +83,9 @@ func (t *TaskCheckpoint) Validate() error {
 		if len(value) > 4096 || strings.ContainsFunc(value, unicode.IsControl) {
 			return errors.New("invalid task checkpoint metadata")
 		}
+	}
+	if t.Scope != "" && t.Scope != "turn" && t.Scope != "goal" {
+		return errors.New("invalid task checkpoint scope")
 	}
 	if t.Status != "unknown" {
 		digest, err := hex.DecodeString(t.SourceDigest)
@@ -192,7 +197,10 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	hash := sha256.New()
 	_, _ = hash.Write(header)
 	offset, sequence := int64(len(header)), uint64(1)
-	prefixMatches := previous == nil
+	prefixMatches := previous == nil || (offset == previous.SourceBytes && hex.EncodeToString(hash.Sum(nil)) == previous.SourceDigest)
+	var goalID, goalStatus string
+	var goalOffset int64
+	var goalSequence uint64
 	for {
 		line, committed, readErr := taskRecord(ctx, reader)
 		if len(line) == 0 && readErr == io.EOF {
@@ -211,25 +219,60 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		var record struct {
 			Type    string `json:"type"`
 			Payload struct {
-				Type   string          `json:"type"`
-				TurnID string          `json:"turn_id"`
-				Error  json.RawMessage `json:"error"`
+				Type     string          `json:"type"`
+				TurnID   string          `json:"turn_id"`
+				Error    json.RawMessage `json:"error"`
+				ThreadID string          `json:"threadId"`
+				Goal     struct {
+					ThreadID  string `json:"threadId"`
+					CreatedAt int64  `json:"createdAt"`
+					Status    string `json:"status"`
+				} `json:"goal"`
 			} `json:"payload"`
 		}
 		if json.Unmarshal(line, &record) != nil {
 			checkpoint.Status, checkpoint.Reason = "unknown", "malformed-task-record"
+			goalID, goalStatus = "", ""
 			continue
 		}
 		if record.Type != "event_msg" {
 			continue
 		}
 		switch record.Payload.Type {
+		case "thread_goal_updated":
+			g := record.Payload.Goal
+			if record.Payload.ThreadID != a.NativeSessionID || g.ThreadID != a.NativeSessionID || g.CreatedAt <= 0 {
+				checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-binding-mismatch"
+				goalID, goalStatus = "", ""
+				continue
+			}
+			id := "goal:" + strconv.FormatInt(g.CreatedAt, 10)
+			// Accounting updates repeat the same lifecycle status. They cannot revive
+			// an aborted task or erase a later explicit task boundary.
+			if id == goalID && g.Status == goalStatus {
+				continue
+			}
+			goalID, goalStatus, goalOffset, goalSequence = id, g.Status, offset, sequence
+			checkpoint.TaskID, checkpoint.Scope, checkpoint.BoundaryOffset, checkpoint.Sequence = id, "goal", offset, sequence
+			switch g.Status {
+			case "active":
+				checkpoint.Status, checkpoint.Reason = "in-progress", "provider-goal-active"
+			case "complete":
+				checkpoint.Status, checkpoint.Reason = "complete", "provider-goal-complete"
+			case "paused":
+				checkpoint.Status, checkpoint.Reason = "paused", "provider-goal-paused"
+			case "blocked", "usageLimited", "budgetLimited":
+				checkpoint.Status, checkpoint.Reason = "blocked", "provider-goal-stopped"
+			default:
+				checkpoint.Status, checkpoint.Reason = "unknown", "provider-goal-status-unavailable"
+			}
 		case "task_started", "turn_started", "task_complete", "turn_complete", "turn_aborted":
 			if !validTaskID(record.Payload.TurnID) {
 				checkpoint.Status, checkpoint.Reason = "unknown", "task-identity-unavailable"
 				continue
 			}
-			checkpoint.TaskID, checkpoint.BoundaryOffset, checkpoint.Sequence = record.Payload.TurnID, offset, sequence
+			goalCanContinue := goalStatus == "active" && checkpoint.Status != "paused" && checkpoint.Status != "blocked" && checkpoint.Status != "unknown"
+			checkpoint.TaskID, checkpoint.Scope, checkpoint.BoundaryOffset, checkpoint.Sequence = record.Payload.TurnID, "turn", offset, sequence
 			checkpoint.Reason = ""
 			switch record.Payload.Type {
 			case "task_started", "turn_started":
@@ -240,10 +283,16 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 				checkpoint.Status = "complete"
 				if len(record.Payload.Error) != 0 && !bytes.Equal(record.Payload.Error, []byte("null")) {
 					checkpoint.Status, checkpoint.Reason = "blocked", "provider-task-error"
+				} else if goalCanContinue {
+					// A completed turn is not completion of a persistent native goal.
+					checkpoint.TaskID, checkpoint.Scope = goalID, "goal"
+					checkpoint.Status, checkpoint.Reason = "in-progress", "provider-goal-active"
+					checkpoint.BoundaryOffset, checkpoint.Sequence = goalOffset, goalSequence
 				}
 			}
 		case "thread_rolled_back":
 			checkpoint.Status, checkpoint.Reason = "unknown", "provider-history-rolled-back"
+			goalID, goalStatus = "", ""
 		}
 	}
 	after, err := file.Stat()

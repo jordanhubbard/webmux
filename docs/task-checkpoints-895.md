@@ -24,6 +24,13 @@ not inherit a new controller override; the original HOME/USERPROFILE is used.
 
 Structured `event_msg` records establish provider turn boundaries:
 `task_started`/`turn_started`, `task_complete`/`turn_complete`, and `turn_aborted`.
+Codex `thread_goal_updated` records also retain persistent goal lifecycle: an
+active goal survives individual turn completion; paused, blocked, usage-limited
+and budget-limited goals do not automatically resume. Repeated accounting
+updates with the same goal and lifecycle status cannot revive an aborted turn.
+Goal identity binds the native thread and creation marker, without copying its
+objective. Other-provider goal schemas remain unqualified.
+
 Completion with a provider error is blocked, explicit interruption is paused,
 and rollback invalidates task confidence. These are native provider task/turn
 boundaries, not declarations that a GitHub issue or MAC task is complete. The

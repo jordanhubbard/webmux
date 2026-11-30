@@ -434,3 +434,56 @@ func TestUnknownCommittedHistoryCannotBeDeletedToReviveTask(t *testing.T) {
 		})
 	}
 }
+
+func TestHeaderOnlyJournalCanAdvanceToFirstTask(t *testing.T) {
+	hostFixture(t)
+	a, source := taskJournalFixture(t)
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	if got := taskFromRPC(t, request); got.Status != "unknown" {
+		t.Fatal(got)
+	}
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_started", "first")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := taskFromRPC(t, request); got.Status != "in-progress" || got.TaskID != "first" {
+		t.Fatal("first committed task could not advance the header-only history", got)
+	}
+}
+
+func taskGoal(status, thread string, created int64) string {
+	data, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]any{"type": "thread_goal_updated", "threadId": thread, "goal": map[string]any{"threadId": thread, "createdAt": created, "status": status, "objective": "private-goal-objective"}}})
+	return string(data) + "\n"
+}
+
+func TestNativePersistentGoalAndTurnOrdering(t *testing.T) {
+	start, end := taskBoundary("task_started", "one"), taskBoundary("task_complete", "one")
+	active := taskGoal("active", taskNativeID, 123)
+	for _, tc := range []struct{ name, records, status, scope string }{
+		{"active goal survives turn completion", active + start + end, "in-progress", "goal"},
+		{"completed goal remains idle after accounting", active + start + taskGoal("complete", taskNativeID, 123) + end, "complete", "turn"},
+		{"goal completion alone is durable", active + taskGoal("complete", taskNativeID, 123), "complete", "goal"},
+		{"paused goal remains paused", active + taskGoal("paused", taskNativeID, 123), "paused", "goal"},
+		{"budget stop stays blocked", active + taskGoal("budgetLimited", taskNativeID, 123), "blocked", "goal"},
+		{"usage stop stays blocked", active + taskGoal("usageLimited", taskNativeID, 123), "blocked", "goal"},
+		{"accounting cannot revive abort", active + start + taskBoundary("turn_aborted", "one") + active, "paused", "turn"},
+		{"late completion cannot revive aborted goal", active + start + taskBoundary("turn_aborted", "one") + end, "complete", "turn"},
+		{"new turn can continue active goal after abort", active + start + taskBoundary("turn_aborted", "one") + taskBoundary("task_started", "two") + taskBoundary("task_complete", "two"), "in-progress", "goal"},
+		{"explicit new goal supersedes completion", active + taskGoal("complete", taskNativeID, 123) + taskGoal("active", taskNativeID, 124), "in-progress", "goal"},
+		{"explicit resume supersedes pause", active + taskGoal("paused", taskNativeID, 123) + active, "in-progress", "goal"},
+		{"foreign goal is unknown", taskGoal("active", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", 123), "unknown", ""},
+		{"unknown goal status", taskGoal("future-status", taskNativeID, 123), "unknown", "goal"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := taskJournalFixture(t, tc.records)
+			got := observeNativeTask(context.Background(), a, nil)
+			if got.Status != tc.status || got.Scope != tc.scope || got.Validate() != nil {
+				t.Fatal(got)
+			}
+			data, _ := json.Marshal(got)
+			if bytes.Contains(data, []byte("private-goal-objective")) {
+				t.Fatal("goal objective copied into checkpoint")
+			}
+		})
+	}
+}
