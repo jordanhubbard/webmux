@@ -259,10 +259,15 @@ func foreignFixtureRoot() (code int) {
 func init() {
 	codexForeignFixtureHook = func() int {
 
-		// Hosted administrative runners may inherit enabled debug privilege.
-		// Remove it from this test process before starting fixture/observer
-		// children so the DACL boundary models an ordinary process scan.
-		if os.Getenv("WEBMUX_TEST_FOREIGN_USERNAME") != "" {
+		// Reduce only explicitly selected disposable fixture/observer children.
+		// The driver and all original ownership fixtures retain their original
+		// token; merely configuring the test account must not mutate them.
+		foreignRoot := len(os.Args) == 3 && os.Args[1] == "--codex-file-tree-foreign"
+		selectedWorker := len(os.Args) == 2 && os.Args[1] == CodexFilesHelper && os.Getenv("WEBMUX_TEST_FOREIGN_QUERY_ONLY") == "1"
+		if foreignRoot || selectedWorker {
+			if os.Getenv("WEBMUX_TEST_FOREIGN_QUERY_ONLY") != "1" {
+				return 2
+			}
 			if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
 				return 2
 			}
@@ -271,7 +276,7 @@ func init() {
 				return 2
 			}
 		}
-		if len(os.Args) == 3 && os.Args[1] == "--codex-file-tree-foreign" {
+		if foreignRoot {
 			return foreignFixtureRoot()
 		}
 		return -1
@@ -279,8 +284,11 @@ func init() {
 }
 
 func TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal(t *testing.T) {
+	assertFixtureDriverPrivilege(t)
 	t.Run("readable-owner", func(t *testing.T) { runForeignPermissionControl(t, true) })
+	assertFixtureDriverPrivilege(t)
 	t.Run("unreadable-owner", func(t *testing.T) { runForeignPermissionControl(t, false) })
+	assertFixtureDriverPrivilege(t)
 }
 
 func runForeignPermissionControl(t *testing.T, readable bool) {
@@ -291,6 +299,7 @@ func runForeignPermissionControl(t *testing.T, readable bool) {
 	if len(credential.User) != 15 || !strings.HasPrefix(credential.User, "wmq") || credential.Password == "" {
 		t.Fatal("missing ephemeral fixture account")
 	}
+	t.Setenv("WEBMUX_TEST_FOREIGN_QUERY_ONLY", "1")
 	root, project := t.TempDir(), t.TempDir()
 	t.Setenv("CODEX_HOME", root)
 	id := "01a1c268-92c8-7393-bfc3-e387e33d52b9"
@@ -380,7 +389,7 @@ func readForeignPhase(t *testing.T, path string) []byte {
 	return data
 }
 
-// This changes only the tagged test process token. It never enables a privilege
+// This changes only an explicitly selected tagged child token. It never enables a privilege
 // or modifies the runner service, account policy, or production observer.
 func removeFixtureDebugPrivilege() error {
 	var token windows.Token
