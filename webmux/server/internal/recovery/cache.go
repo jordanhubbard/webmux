@@ -173,6 +173,12 @@ func updateHostState(id, key string, create bool, change func(*HostState) error)
 			return HostState{}, err
 		}
 	}
+	// Publication and its namespace must be stable before a checkpoint or a
+	// consumed intent can be acknowledged. Also repair a previous failed
+	// publication barrier before exposing an unchanged, already-visible state.
+	if err := syncHostPublication(root); err != nil {
+		return HostState{}, err
+	}
 	return state, nil
 }
 
