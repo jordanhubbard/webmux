@@ -1000,3 +1000,16 @@ file identity, complete clone isolation and canonical PATH/alias selection. A
 shallow-clone negative control still fails. All original native targets and
 source/review/exact-main acceptance remain required. The source index contains116
 rows, all115 prior rows unchanged; all16 ordered gates remain open.
+
+
+## Safe refresh after explicit recovery refusal (#911)
+
+[#911](https://github.com/jordanhubbard/webmux/issues/911) preserves a reproduced
+planned-restart failure: after a stale request was explicitly refused before
+consumption, fresh evidence for the original unfinished task remained stranded.
+The candidate adds typed before-consumption refresh proof and original task,
+worker, configuration and rejected-intent binding. Uncertain, legacy, permanent,
+unchanged, stopped, unrelated and manually superseded outcomes do not gain retry
+permission. Actual native race/source/platform/review/release acceptance remains
+required. All116 prior rows are unchanged; the index now contains117 entries and
+all16 ordered gates remain open.

@@ -3,8 +3,10 @@ package recovery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -275,5 +277,61 @@ func TestWaitingSocketCancellationKeepsConsumedReceiptAfterLostReply(t *testing.
 	reply := HostRPC(context.Background(), request)
 	if reply.Error != "" || reply.Outcome != "consumed" || len(hostSnapshot(t).Consumed) != 1 {
 		t.Fatalf("lost reply permitted another execution: %+v", reply)
+	}
+}
+
+func TestWaitingWorkerOnlyMarksPreConsumptionEvidenceRefresh(t *testing.T) {
+	for _, kind := range []string{"revision", "task complete", "unknown task", "permanent preflight"} {
+		t.Run(kind, func(t *testing.T) {
+			request, a, source := unfinishedTaskAction(t)
+			listener, endpoint, cleanup, err := newWaitingSocket()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cleanup()
+			prepare := func(HostState, RecoveryAction) (preparedAction, error) { return preparedAction{Kind: "native"}, nil }
+			switch kind {
+			case "revision":
+				request.Action.Revision--
+			case "task complete":
+				if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_complete", "one")), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "unknown task":
+				if err := os.WriteFile(a.NativeStateFile, []byte(source+"{partial"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "permanent preflight":
+				prepare = func(HostState, RecoveryAction) (preparedAction, error) {
+					return preparedAction{}, errors.New("unsupported native configuration")
+				}
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan error, 1)
+			go func() {
+				_, err := serveWaiting(ctx, listener, testHostSession, testHostKey, "current-worker", prepare)
+				done <- err
+			}()
+			defer func() {
+				cancel()
+				listener.Close()
+				select {
+				case <-done:
+				case <-time.After(2 * time.Second):
+					t.Error("owned refresh worker did not stop")
+				}
+			}()
+			response, err := callWaitingWorker(context.Background(), endpoint, request)
+			if err != nil || response.Outcome != "rejected" || response.Error == "" || len(hostSnapshot(t).Consumed) != 0 {
+				t.Fatal("not an explicit pre-consumption refusal", response, err)
+			}
+			want := ""
+			if kind == "revision" || kind == "task complete" {
+				want = RefreshSameTask
+			}
+			if response.Retry != want {
+				t.Fatal("incorrect refresh authority", kind, response.Retry, want)
+			}
+		})
 	}
 }

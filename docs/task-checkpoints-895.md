@@ -320,3 +320,32 @@ file identity and compare the complete pre-mutation binding for clone isolation;
 selection compares the canonical original path. PATH and shallow-clone negative
 controls still fail unchanged regression assertions. Original bounds and native
 coverage are retained; full corrected native target runs are still required.
+
+
+## Explicit pre-consumption refresh candidate (#911)
+
+A planned startup previously spent its one-shot admission and worker attempt
+before the host could refuse stale evidence. A fresh checkpoint for the same
+unfinished task then remained manual even after a proven non-consumption. The
+original broker/protocol failure is retained.
+
+A waiting worker now marks only typed revision/task changes known to precede
+consumption with `retry: refresh-same-task`. Permanent preflight errors, unknown
+authority, persistence errors, duplicates and transport uncertainty do not grant
+that signal. Older workers supply no signal and retain manual behavior. Original
+RPC deadlines are unchanged.
+
+The broker retains an in-memory binding to the rejected intent, native task/goal
+incarnation, original execution configuration and waiting-worker instance. A fresh
+authenticated policy snapshot must show the same unfinished subject and strictly
+newer host/source/goal evidence before a new intent is selected. Identical proof
+cannot spin. Changed boundaries/providers/workers/profile/runtime, stopped tasks,
+rewritten/older source or intervening manual/uncertain/consumed intents refuse.
+Old replies cannot overwrite a newer intent. Controller restart still relies on
+durable intent state and ordinary startup admission, without persisting new
+transcript or objective data.
+
+This preserves uncertain-outcome refusal and does not promise exactly-once
+external effects. Actual persisted native race qualification, complete original
+895/909/911 lifecycle and source/native/review/exact-main/release/fleet acceptance
+remain required; synthetic broker/socket checks alone do not close these issues.

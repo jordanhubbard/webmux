@@ -21,6 +21,20 @@ type preparedAction struct {
 	Argv          []string
 }
 
+type refreshRequiredError struct{ message string }
+
+func (e *refreshRequiredError) Error() string { return e.message }
+
+func refreshRequired(message string) error { return &refreshRequiredError{message} }
+
+func refusalRetry(err error) string {
+	var refresh *refreshRequiredError
+	if errors.As(err, &refresh) {
+		return RefreshSameTask
+	}
+	return ""
+}
+
 func cachedActivity(state HostState) Activity {
 	var activity Activity
 	if event := state.Command; event != nil {
@@ -99,6 +113,9 @@ func serveWaiting(ctx context.Context, listener *net.UnixListener, id, key, inst
 		response := RPCResponse{Protocol: 1, Outcome: "consumed"}
 		if err != nil {
 			response.Outcome, response.Error = "rejected", err.Error()
+			if request.Action != nil && request.Action.Kind == NativeTaskAction && request.Action.Task != nil {
+				response.Retry = refusalRetry(err)
+			}
 		}
 		// Consumption is already durable. A lost response must never cause replay.
 		_ = json.NewEncoder(connection).Encode(response)
@@ -131,7 +148,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	}
 	valid := func(state *HostState) error {
 		if state.Revision != action.Revision || state.Control == nil || state.Control.Mode != "waiting" || state.Control.Instance != instance {
-			return errors.New("recovery state changed; refresh the preview before continuing")
+			return refreshRequired("recovery state changed; refresh the preview before continuing")
 		}
 		for _, consumed := range state.Consumed {
 			if consumed == action.ID {
@@ -254,10 +271,13 @@ func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAct
 		return nil, err
 	}
 	if !fresh.AllowsAutomaticNative(&activity) || fresh.TaskID != proof.TaskID || fresh.Scope != proof.Scope || fresh.SourceFile != proof.SourceFile || fresh.BoundaryOffset != proof.BoundaryOffset || fresh.Sequence != proof.Sequence {
-		return nil, errors.New("native task changed or is no longer unfinished; refresh recovery")
+		if fresh.Status != "unknown" {
+			return nil, refreshRequired("native task changed or is no longer unfinished; refresh recovery")
+		}
+		return nil, errors.New("native task evidence is unavailable; recover manually")
 	}
 	if !reflect.DeepEqual(fresh.NativeGoal, proof.NativeGoal) {
-		return nil, errors.New("native goal revision changed; refresh recovery")
+		return nil, refreshRequired("native goal revision changed; refresh recovery")
 	}
 	return fresh, nil
 }

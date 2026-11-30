@@ -2083,6 +2083,27 @@
       ],
       "remaining": "Retain78dfc554 first native macOS/Windows AMD64/ARM64 failures, controlled linked-temp reproduction and shallow-clone/PATH negative controls. Preserve original file/digest binding, clone isolation, drift/replacement/refusal assertions and bounds while comparing canonical identities correctly. Require complete current native targets, review/push/exact-main and907/895/816 acceptance. Linux reproduction and compilation alone are not native acceptance.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 911,
+      "url": "https://github.com/jordanhubbard/webmux/issues/911",
+      "title": "Refresh safely rejected automatic recovery without stranding the original task",
+      "body_sha256": "0597c681df1a6e9956b0c7165d7315ab1185e8dd9d65be93eda1738b0f0aabd2",
+      "scope": "Explicit pre-consumption automatic recovery refresh",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery/wait.go",
+        "webmux/server/internal/recovery/rpc.go",
+        "webmux/server/internal/session/automatic_refresh.go",
+        "webmux/server/internal/session/recovery_control.go"
+      ],
+      "evidence_start": [
+        "docs/task-checkpoints-895.md",
+        "webmux/server/internal/session/automatic_refresh_test.go",
+        "webmux/server/internal/recovery/wait_socket_test.go"
+      ],
+      "remaining": "Retain original same-task stale-refusal stranding failure, distinguish explicit before-consumption refresh from permanent/legacy/uncertain/consumed outcomes, bind original subject/worker/intent lineage and fresh progress, preserve stop/policy/manual/CAS/dedup boundaries, and qualify actual persisted native races plus full895/909/816 source/native/review/exact-main/release/fleet acceptance.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

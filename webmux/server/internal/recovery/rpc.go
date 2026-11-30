@@ -38,6 +38,9 @@ type RPCRequest struct {
 // NativeTaskAction is versioned so old workers reject instead of ignoring task evidence.
 const NativeTaskAction = "native-task-v1"
 
+// RefreshSameTask is emitted only for a refusal known to precede consumption.
+const RefreshSameTask = "refresh-same-task"
+
 type RecoveryAction struct {
 	Task     *TaskCheckpoint `json:"task,omitempty"`
 	ID       string          `json:"id"`
@@ -49,6 +52,7 @@ type RecoveryAction struct {
 }
 
 type RPCResponse struct {
+	Retry                 string                `json:"retry,omitempty"`
 	RestartSelection      string                `json:"restart_selection,omitempty"`
 	CoordinationDirectory string                `json:"coordination_directory,omitempty"`
 	CoordinationPlatform  string                `json:"coordination_platform,omitempty"`

@@ -82,10 +82,12 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			// CLI liveness and a clean/unclean marker cannot establish unfinished
 			// work. Missing, completed, paused and unknown task evidence stays manual.
 			resumable := state != nil && state.Activity.CanAutoResumeNative() && state.Task.AllowsAutomaticNative(state.Activity)
-			waiting := control != nil && control.Mode == "waiting" && r.autoAttempted != control.Instance
+			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
+			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
-			if r.recoveryError == "" && recording && response.Recording && resumable && waiting && intentOpen && (optIn || b.uncleanExit || r.startupTaskRecovery) {
+			if r.recoveryError == "" && recording && response.Recording && resumable && waiting && intentOpen && (optIn || b.uncleanExit || r.startupTaskRecovery || refresh) {
 				r.autoAttempted = control.Instance
+				r.autoRefresh = nil
 				if actionID, err := uuid(); err == nil {
 					automatic = &RecoveryRequest{ID: actionID, Revision: state.Revision, HostRevision: r.recoveryRevision, Instance: control.Instance, Kind: "native", automaticTask: state.Task.Clone()}
 				}
@@ -317,6 +319,10 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}
+	var refreshSubject recovery.Activity
+	if input.automaticTask != nil {
+		refreshSubject = automaticSubject(state.Activity)
+	}
 	previous := state.Clone()
 	state.Intent = &recovery.Intent{ID: input.ID, Hash: hash, Outcome: "requested"}
 	state.Disposition = "requested"
@@ -340,6 +346,9 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		return RecoveryResult{}, ErrClosed
 	}
 	state = e.value.Recovery
+	if state == nil || state.Intent == nil || state.Intent.ID != input.ID || state.Intent.Hash != hash {
+		return RecoveryResult{}, ErrRecoveryConflict
+	}
 	if response.Error != "" {
 		outcome := response.Outcome
 		if outcome != "rejected" {
@@ -354,6 +363,9 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		state.Revision++
 		if err := b.persistLocked(); err != nil {
 			return RecoveryResult{}, err
+		}
+		if input.automaticTask != nil && outcome == "rejected" && response.Retry == recovery.RefreshSameTask && state.Intent.ID == input.ID && r.autoAttempted == input.Instance {
+			r.autoRefresh = &automaticRefresh{intent: input.ID, instance: input.Instance, hostRevision: input.HostRevision, task: input.automaticTask.Clone(), activity: refreshSubject}
 		}
 		return RecoveryResult{}, &config.ValidationError{Message: response.Error}
 	}

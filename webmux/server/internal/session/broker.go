@@ -53,6 +53,7 @@ type run struct {
 	recoveryError       string
 	recoveryWarning     string
 	autoAttempted       string
+	autoRefresh         *automaticRefresh
 	startupTaskRecovery bool
 	recoveryDecoder     recovery.Decoder
 	clipboardDecoder    terminalclipboard.Decoder
