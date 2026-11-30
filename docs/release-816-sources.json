@@ -2120,7 +2120,7 @@
       "evidence_start": [
         "docs/task-checkpoints-895.md"
       ],
-      "remaining": "Implement durable rooted publication including newly created directories and post-rename failure uncertainty; qualify original syscall negative control, native supported-platform APIs and actual persisted process-death/reboot behavior without disrupting user services. All original895/909/911/816 criteria remain required.",
+      "remaining": "Candidate Unix directory/ancestor and Darwin device barriers plus Windows post-rename file/metadata flush have scoped fault/process/native/guest evidence. Windows namespace durability and full native supported-filesystem/reboot/power-loss, review and original895/909/911/816 acceptance remain required.",
       "full_original_acceptance_required": true
     }
   ],

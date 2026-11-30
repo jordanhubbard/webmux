@@ -391,3 +391,51 @@ and disposable actual process-death/reboot qualification. Windows rooted rename
 uses a different kernel operation; Unix directory-sync evidence cannot qualify
 it. Existing task-intent fences and ownership boundaries remain required. This
 finding leaves complete reboot acceptance open; no user host was rebooted.
+
+
+## Publication barrier candidate and scoped evidence
+
+Candidate c1fa8249 keeps the original rooted rename and file sync, then syncs the
+pinned containing directory and its ancestry on Unix. Even unchanged reads
+repeat the barriers: a visible state file or directory may come from a prior
+failed initialization/publication. Errors propagate before a checkpoint,
+consumed intent or replay command can be acknowledged. No persistence error
+grants automatic refresh. Existing locking, authentication, private modes and
+atomic replacement remain in force. Ancestor read/sync failures remain errors;
+there is no permission bypass or ignored unsupported-filesystem error.
+
+On macOS the final file also receives `F_FULLFSYNC` after directory barriers,
+following [Apple's documented distinction](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fsync.2.html)
+between filesystem sync and the drive cache. On Windows the published file
+receives `FlushFileBuffers` through a root-relative writable handle after the
+existing rooted rename; [Microsoft documents file/metadata flushing](https://learn.microsoft.com/en-us/windows/win32/fileio/file-caching).
+This Windows step does not establish parent/ancestor namespace durability and
+therefore does not complete the Windows portion of #912. No unchecked path-based
+rename, elevated directory/volume access or silent success fallback is added.
+
+The original missing-barrier trace remains retained. The unchanged original
+cache in a Go overlay fails the new publication assertion by authorizing
+execution without an error. Linux causal syscall failures cover temporary write,
+file sync, rooted rename, publication/ancestor sync and unchanged-read repair.
+None authorizes execution or refresh; an already visible consumed intent cannot
+be replayed after a successful repair. A separate killed-process test reads the
+consumed state in a fresh process and refuses its duplicate before preflight.
+Native macOS ARM64 passed that test and the complete recovery package. An
+unmodified Linux candidate also passed the six-stage installed 0.172.0 native
+goal restart lifecycle, including completed-idle zero-native-execution checks.
+
+`scripts/qualify-recovery-vm-publication.py` creates a private test overlay,
+network-free x86_64 Linux guests and a fresh ext4 disk from an explicitly selected
+readable kernel and static BusyBox. After acknowledging signed task/history
+fixture metadata and a consumed intent, the writer guest is killed without a
+shutdown. A fresh kernel mounts the same disk, verifies all three authenticated
+checkpoint/history copies and refuses duplicate execution. The public harness
+passed both stages and settled both owned QEMU processes. It uses no account,
+provider or user VM image. The host page cache remains powered: this is guest
+and process crash evidence, not physical host/storage power-loss proof.
+
+[Bounded admissions](validation/checkpoint-publication-2026-11-30/admission.json)
+retain exact source/binary/harness hashes and scopes. Full current-source native
+Windows/macOS suites, supported filesystem/namespace and reboot/power-loss
+boundaries, review, exact-main and all original lifecycle/provider/release/fleet
+requirements remain open. No issue closes from these component passes.

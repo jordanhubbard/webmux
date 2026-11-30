@@ -1025,3 +1025,12 @@ Native rooted publication, fresh-directory persistence and sync-failure
 uncertainty require implementation and supported-platform/reboot qualification.
 The index now contains118 entries, all117 prior rows unchanged; all16 ordered
 gates remain open.
+
+
+The #912 candidate now adds checked Unix directory/ancestor barriers, a Darwin
+full device-cache flush and a post-rename Windows file/metadata flush. Causal
+Linux faults, native macOS recovery-package/process-death tests, an isolated
+Linux guest restart with signed cache fixtures and actual Linux native-goal
+restart tests pass within their [recorded scopes](validation/checkpoint-publication-2026-11-30/admission.json).
+Windows namespace durability and full supported-platform/reboot acceptance stay
+open. The inventory remains118 rows and every original criterion remains required.
