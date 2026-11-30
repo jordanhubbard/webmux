@@ -32,7 +32,12 @@ func nativeGoalFixture(t *testing.T, records ...string) (Activity, *sql.DB, stri
 	}
 	bindNativeExecutable(a.Configuration, binary)
 	home := os.Getenv("CODEX_HOME")
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(home, "goals_1.sqlite"))}
+	storePath := filepath.Join(home, "goals_1.sqlite")
+	uriPath := filepath.ToSlash(storePath)
+	if filepath.VolumeName(storePath) != "" && !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	uri := url.URL{Scheme: "file", Path: uriPath}
 	uri.RawQuery = "_pragma=journal_mode(WAL)&_pragma=busy_timeout(100)"
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
@@ -185,5 +190,63 @@ func TestNativeGoalHintDoesNotGrantAuthorityOrLaunchProvider(t *testing.T) {
 	got = observeNativeTask(context.Background(), a, nil)
 	if got.Status != "complete" || got.NativeGoal != nil {
 		t.Fatal("tool output changed lifecycle", got)
+	}
+}
+
+func TestNativeGoalRevisionRecheckedBeforeConsumption(t *testing.T) {
+	for _, change := range []string{"paused-before", "revision-before", "complete-after", "revision-after"} {
+		t.Run(change, func(t *testing.T) {
+			request := waitingFixture(t)
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+			if err := RecordHostEvent(Event{Kind: "cli", CLI: a.CLI, Version: a.CLIVersion, Configuration: a.Configuration, SessionID: a.NativeSessionID, StateFile: a.NativeStateFile, NativeEvidence: a.NativeEvidence, Cwd: a.Cwd, Instance: a.ShellInstance}); err != nil {
+				t.Fatal(err)
+			}
+			proof := taskFromRPC(t, RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey})
+			if proof.NativeGoal == nil || proof.Scope != "goal" {
+				t.Fatal("fixture did not bind native goal", proof)
+			}
+			request.Action.Kind, request.Action.Task, request.Action.Revision = NativeTaskAction, proof, hostSnapshot(t).Revision
+			if change == "paused-before" {
+				setGoalStatus(t, db, "paused", 1000020)
+			}
+			if change == "revision-before" {
+				setGoalStatus(t, db, "active", 1000020)
+			}
+			calls := 0
+			_, err := acceptWaitingAction(request, testHostSession, testHostKey, "current-worker", func(HostState, RecoveryAction) (preparedAction, error) {
+				calls++
+				if change == "complete-after" {
+					setGoalStatus(t, db, "complete", 1000020)
+				}
+				if change == "revision-after" {
+					setGoalStatus(t, db, "active", 1000020)
+				}
+				return preparedAction{Kind: "native"}, nil
+			})
+			expectedCalls := 0
+			if strings.HasSuffix(change, "after") {
+				expectedCalls = 1
+			}
+			if err == nil || calls != expectedCalls || len(hostSnapshot(t).Consumed) != 0 || hostSnapshot(t).Control.Mode != "waiting" {
+				t.Fatal("stale native goal was consumed", change, calls, err)
+			}
+		})
+	}
+}
+
+func TestNativeGoalCheckpointCannotLoseSignedAuthority(t *testing.T) {
+	a, _, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+	task := sealTaskCheckpoint(observeNativeTask(context.Background(), a, nil), testHostKey)
+	if !authenticTaskCheckpoint(task, testHostKey) {
+		t.Fatal("new goal proof not authenticated")
+	}
+	oldReader := task.Clone()
+	oldReader.NativeGoal = nil
+	if authenticTaskCheckpoint(oldReader, testHostKey) {
+		t.Fatal("dropping unknown goal metadata retained execution authority")
+	}
+	task.NativeGoal.UpdatedAt++
+	if authenticTaskCheckpoint(task, testHostKey) {
+		t.Fatal("changed goal revision retained execution authority")
 	}
 }

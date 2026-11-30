@@ -2067,6 +2067,22 @@
       ],
       "remaining": "Retain installed0.172 native-goal first failure and actual durable-store/API source boundary. Bind native goal lifecycle/identity/revision to exact profile/thread/runtime/project and journal history without objectives or provider launch for completed idle. Re-read at consumption; preserve native revision/CAS/unknown/uncertainty and stopped-goal/later-user-turn ordering. Prove actual native goal continuation and idle/refusal controls, complete source/review/exact-main/platform/upgrade/release/fleet under895/816;706/898 remain separate.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 910,
+      "url": "https://github.com/jordanhubbard/webmux/issues/910",
+      "title": "Qualify executable identity regressions across native canonical temp paths",
+      "body_sha256": "e7a22fb56e6de0f17defc21b19b7558161092956456ade41ce330b06791739ae",
+      "scope": "Native executable regression canonical-path portability",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/recovery/executable_test.go"
+      ],
+      "evidence_start": [
+        "docs/task-checkpoints-895.md"
+      ],
+      "remaining": "Retain78dfc554 first native macOS/Windows AMD64/ARM64 failures, controlled linked-temp reproduction and shallow-clone/PATH negative controls. Preserve original file/digest binding, clone isolation, drift/replacement/refusal assertions and bounds while comparing canonical identities correctly. Require complete current native targets, review/push/exact-main and907/895/816 acceptance. Linux reproduction and compilation alone are not native acceptance.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

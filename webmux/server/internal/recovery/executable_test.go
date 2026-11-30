@@ -44,8 +44,14 @@ func TestNativeExecutableBindingRoundTripAndRefusals(t *testing.T) {
 		}
 	}
 	clone := c.Clone()
+	originalBinding := *c.Executable
+	originalInfo, originalErr := os.Stat(binary)
+	boundInfo, boundErr := os.Stat(originalBinding.Path)
+	if originalErr != nil || boundErr != nil || !os.SameFile(originalInfo, boundInfo) {
+		t.Fatal("bound a different original file", originalErr, boundErr)
+	}
 	clone.Executable.Path = filepath.Join(dir, "other")
-	if c.Executable.Path != binary {
+	if *c.Executable != originalBinding {
 		t.Fatal("shared mutable executable binding")
 	}
 	for _, mutate := range []func(*NativeConfiguration){
@@ -118,7 +124,8 @@ func TestNativeExecutableSurvivesAliasAndPathDrift(t *testing.T) {
 	}
 	t.Setenv("WEBMUX_BROWSER_ORIGINAL_PATH", otherDir)
 	selected, err := configuredNativeCLI(context.Background(), "codex", c)
-	if err != nil || selected != original {
+	expectedOriginal, resolveErr := filepath.EvalSymlinks(original)
+	if err != nil || resolveErr != nil || selected != expectedOriginal {
 		t.Fatalf("PATH/alias drift changed selected executable: %q %v", selected, err)
 	}
 	if _, err := prepareNativeResumeContext(context.Background(), NativeResume{Activity: a}); err != nil {

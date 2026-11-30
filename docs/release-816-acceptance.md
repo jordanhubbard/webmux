@@ -988,3 +988,15 @@ completed/paused/blocked idle and revision/foreign/stale/missing controls, sourc
 and dependency review, exact-main/native-platform/upgrade/release/fleet acceptance
 remain required. All114 prior rows are unchanged; the source index now has115
 rows and all16 ordered gates stay open.
+
+
+## Native executable test path portability (#910)
+
+[#910](https://github.com/jordanhubbard/webmux/issues/910) preserves the original
+78dfc554 macOS and Windows AMD64/ARM64 executable-regression failures. Fixtures
+compared raw temporary-path spellings with canonical bindings. A linked Linux
+temp root reproduces the original failure; corrected assertions retain original
+file identity, complete clone isolation and canonical PATH/alias selection. A
+shallow-clone negative control still fails. All original native targets and
+source/review/exact-main acceptance remain required. The source index contains116
+rows, all115 prior rows unchanged; all16 ordered gates remain open.

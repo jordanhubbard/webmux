@@ -280,3 +280,43 @@ goal revision. Explicit turn interruption/errors remain stopped. A later distinc
 structured user turn can supersede a completed/stopped goal; ambiguous attribution
 stays unknown. Actual native-goal and supported-platform/review/release acceptance
 is still required; this candidate does not close #909 or #895.
+
+
+## Native goal evidence and portability follow-up
+
+The versioned-store backend cbc64eff passed actual installed Codex 0.172.0 goal
+continuation on Linux. Public harness cfe2d48b with `--goal` exercised two finite
+goals in the same fresh conversation: planned restart plus provider loss, a later
+new goal after completion, surviving PID/start-time identity with no new native
+execution/turn, crash plus provider loss, and completed idle after both restart
+types with zero native executions. Goal continuation used the native goal runtime
+without an added prompt and completed actual durable effects and native goals.
+
+`--goal --goal-stop-status paused` and `blocked` are separate finite native
+controls. Each created an actual unfinished native goal, committed only its first
+effect, then used the supported native API to set that exact owned goal's stopped
+status with automatic provenance. Both crash and planned restarts remained idle
+with zero native CLI executions and no second effect. Test-only goal API calls
+control/clean up only the explicitly observed fixture goal; production observation
+queries the read-only store without starting the provider. Raw journals, traces,
+account state and recovery snapshots remain private.
+
+The first journal-only goal failure remains failed. Removing the new store
+reconciliation reproduces the active-goal-after-turn-completion assertion failure.
+Tests also reject stale goal revisions before and after preflight, changed/missing
+authority, same-revision reactivation, unsupported future runtime/schema, foreign
+rows and ambiguous later turns. Dropping or changing signed goal metadata loses
+execution authority. Full shared-daemon, actual reboot/package/provider upgrade,
+other-provider/platform/intent/concurrency, dependency review and final source,
+release/fleet acceptance remain required; these scoped passes close neither
+#909 nor #895.
+
+Original 78dfc554 hosted macOS and Windows AMD64/ARM64 tests failed because the
+new executable fixtures compared canonical paths against raw temporary spellings
+(#910). The macOS selected `/private/var/...` path was the correct original file,
+while the fixture expected `/var/...`. A controlled linked Linux temp root
+reproduces the unchanged original clone assertion failure. Corrected tests prove
+file identity and compare the complete pre-mutation binding for clone isolation;
+selection compares the canonical original path. PATH and shallow-clone negative
+controls still fail unchanged regression assertions. Original bounds and native
+coverage are retained; full corrected native target runs are still required.

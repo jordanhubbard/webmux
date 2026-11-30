@@ -728,7 +728,14 @@ print('PHASE_TWO_DURABLE',flush=True)
         result["scopedNativeContinuationPassed"] = not bool(a.goal_stop_status)
         result["passed"] = True
         print(
-            json.dumps({"stage": "native-continuation-passed", "nativeID": native_id}),
+            json.dumps(
+                {
+                    "stage": "native-goal-stop-control-passed"
+                    if a.goal_stop_status
+                    else "native-continuation-passed",
+                    "nativeID": native_id,
+                }
+            ),
             flush=True,
         )
     except Exception as error:
