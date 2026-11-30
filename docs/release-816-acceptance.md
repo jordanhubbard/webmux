@@ -1034,3 +1034,17 @@ Linux guest restart with signed cache fixtures and actual Linux native-goal
 restart tests pass within their [recorded scopes](validation/checkpoint-publication-2026-11-30/admission.json).
 Windows namespace durability and full supported-platform/reboot acceptance stay
 open. The inventory remains118 rows and every original criterion remains required.
+
+
+## Native foreign-account claim failure (#913)
+
+[#913](https://github.com/jordanhubbard/webmux/issues/913) preserves the original
+978122db Windows CI46533240439/job142252385687 failure in
+`TestCoordinationPeerClaimImmediateConflictAndDurableNotices`. The existing
+foreign-account local file claim returned `project-unavailable` at line83.
+Its final binding-refresh phase took2590ms; that timing does not establish the
+reason authority was unavailable. Full original logs and all assertion/deadline/
+concurrency/isolation/durable-notice invariants remain required. This is distinct
+from reservation-revocation #834 and terminal-close #880. No unchanged retry or
+later success repairs it. The inventory now has119 rows, every118 prior row
+retained, and all16 ordered gates remain open.

@@ -2122,6 +2122,24 @@
       ],
       "remaining": "Candidate Unix directory/ancestor and Darwin device barriers plus Windows post-rename file/metadata flush have scoped fault/process/native/guest evidence. Windows namespace durability and full native supported-filesystem/reboot/power-loss, review and original895/909/911/816 acceptance remain required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 913,
+      "url": "https://github.com/jordanhubbard/webmux/issues/913",
+      "title": "Attribute native Windows foreign-account peer claim project-unavailable failure",
+      "body_sha256": "e2e5cddbb51c7a869757af8d3f6fffa3ce65766844f29c55aced9a67a096c1fd",
+      "scope": "Automatic coordination and native qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/httpapi/coordination_claims_test.go",
+        "webmux/server/internal/httpapi/session_coordination.go",
+        "webmux/server/internal/coordination/operations.go"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Preserve original978122db Windows complete target failure and attribute missing foreign-account project authority with causal non-secret evidence. Preserve fail-closed authority, original deadlines/assertions/concurrency, isolated successful claims and durable overlap/deduplication; require justified repair and full native/source/review/exact-main/release acceptance.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
