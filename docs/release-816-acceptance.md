@@ -374,8 +374,8 @@ files and source. This supersedes retaining their optional features or named
 historical setup instructions in the current tree. It does not implement those
 withdrawn features, close retained native requirements, or qualify current source.
 
-The acceptance source inventory now contains **89** unique issues, retaining every
-previous issue-body hash plus #839, #842, #844, #845, #846, #847, #850 and #851. Display labels for
+The acceptance source inventory now contains **90** unique issues, retaining every
+previous issue-body hash plus #839, #842, #844, #845, #846, #847, #848, #850 and #851. Display labels for
 withdrawn integration requests are neutral; their original criteria remain
 identified by the unchanged hashes and the explicit owner amendment. Full
 clause/symbol/native-receipt mapping and the ordered release gates remain open.
@@ -411,6 +411,21 @@ and three explicit ignores. Complete original assertions and deadlines remain.
 
 Namespace/network prerequisites and the remaining original sandbox failures
 stay required under #730/#731/#732. Narrow passing controls do not close those
-issues or the full native matrix. All 89 source issue bodies retain their exact
+issues or the full native matrix. All 90 source issue bodies retain their exact
 original hashes and full acceptance flags. The full clause/symbol/native-receipt
 mapping, reviewed integration and ordered release gates remain open.
+
+
+## Composed cleanup and worker observation (#849, #852)
+
+The candidate combines both reviewed source heads and retains both independent
+foreign-session refusal controls. #848 joins the inventory with its complete
+original body hash and acceptance. The worker read projection uses an explicit
+service-owned, dedicated client configuration; it grants no caller principal,
+project enrollment, task lease or Hermes/session attachment. The full admitted
+source, deployment and real Boris browser/API acceptance remain open. Existing
+MAC authority and no_dispatch holds remain unchanged; #682 remains a draft.
+
+Earlier component receipts retain their own source scope. The composed candidate
+requires current-head native, platform, security and artifact admission before
+merge. No live service deployment or authority dispatch is part of this merge.

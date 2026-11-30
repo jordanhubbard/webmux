@@ -169,3 +169,20 @@ func TestAdmissionErrorRefusesUnverifiedLegacyLease(t *testing.T) {
 		t.Fatal("legacy result granted work without current lease evidence")
 	}
 }
+
+func TestLoadRefusesForeignSessionBeforeHTTP(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "access.json")
+	access := Access{Contract: coordination.Contract, Endpoint: "http://127.0.0.1:1", Capability: "wmc1.fixture.private", Subject: coordination.Ref{Session: "10000000-0000-4000-8000-000000000004"}}
+	if err := WriteAccess(file, access); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEBMUX_COORDINATION_FILE", file)
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "10000000-0000-4000-8000-000000000005")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "another session") {
+		t.Fatalf("foreign session accepted: %v", err)
+	}
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", access.Subject.Session)
+	if _, err := Load(); err != nil {
+		t.Fatalf("matching fixture session refused: %v", err)
+	}
+}

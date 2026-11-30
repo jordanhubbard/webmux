@@ -1598,6 +1598,26 @@
       ],
       "remaining": "Attribute and repair the exact original failure without weakening production denial/ownership semantics, fixture positive/refusal assertions or deadlines. Pass original full native integration/unit and applicable platform gates; local unrelated passes cannot close it.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 848,
+      "url": "https://github.com/jordanhubbard/webmux/issues/848",
+      "title": "Worker-host MAC discovery fails on Boris despite healthy fleet registration",
+      "body_sha256": "8269ce5a667c3edb8a71b3cad01c7ca6395c2cd47626db25915e20e73084cca3",
+      "scope": "Worker-host authenticated MAC hub observation and retained authority/lifecycle acceptance",
+      "state": "Separately owned PR852 under current-source qualification; real admitted-source deployment and Boris browser/API acceptance remain open",
+      "implementation_start": [
+        "webmux/server/internal/macbridge",
+        "webmux/server/internal/maccoord/worker_status.go",
+        "webmux/server/internal/httpapi/mac_bridge.go",
+        "webmux/frontend/src/components/MacBridgePanel.tsx"
+      ],
+      "evidence_start": [
+        "https://github.com/jordanhubbard/webmux/pull/852",
+        "https://github.com/jordanhubbard/webmux/issues/848"
+      ],
+      "remaining": "Preserve the original complete worker-only, unreachable hub, unregistered/ambiguous identity, denied scope and local-hub controls. Do not infer WebMux principal, enrollment, task lease, Hermes/session access or broader authority from the read projection. Require real Boris browser/API acceptance and admitted-source deployment with exact identity/custody/scope and existing authority/lifecycle prerequisites. Preserve draft682 and current MAC no_dispatch holds; do not duplicate the active owner implementation.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
