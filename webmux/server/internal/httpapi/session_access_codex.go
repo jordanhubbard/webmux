@@ -31,6 +31,7 @@ var errCodexInventoryChanged = errors.New("codex_inventory_changed")
 type codexReservationProfile struct {
 	Path          string `yaml:"path"`
 	ApplicationID string `yaml:"application_id"`
+	Contract      string `yaml:"contract,omitempty"`
 }
 type codexRuntimeProfile struct {
 	AllowMessages bool                      `yaml:"allow_messages"`
@@ -126,7 +127,7 @@ func (s *Server) codexRuntimeProfile(owner string) (codexRuntimeProfile, string,
 	paths := map[string]bool{}
 	for _, r := range p.Reservations {
 		if !protocol.ValidOpaqueID(r.ApplicationID) || !filepath.IsAbs(r.Path) || filepath.Clean(r.Path) != r.Path ||
-			seen[r.ApplicationID] || paths[r.Path] {
+			seen[r.ApplicationID] || paths[r.Path] || (r.Contract != "" && !protocol.IsReservationsContract(r.Contract)) {
 			return p, "", errCodexUnavailable
 		}
 		seen[r.ApplicationID] = true

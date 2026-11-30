@@ -22,6 +22,12 @@ No existing grant gains Codex access automatically.
 The fixed private operator file codex-runtime.yaml contains version: 1,
 webmux_owner, explicit native_uid, socket_path and reservations. Reservations is
 a list of one to eight required producers, each with application_id and path.
+An optional producer field contract pins the exact expected reservation format;
+omitting it preserves cooperating-session-reservations/v1. A migrated producer
+must explicitly select cooperating-session-reservations/v2 before using the
+historical exclusions described below. Unsupported contracts and a producer
+publishing a different version are unavailable; no downgrade or automatic
+adoption is allowed.
 The WebMux owner must match the authenticated receiving account; native_uid
 must equal the service OS account. Unknown fields, duplicate producers, malformed
 configuration and foreign owners are refused. The socket and files must belong
@@ -57,6 +63,21 @@ without following file symlinks, and must identify the expected application,
 codex catalog and a complete bounded exclusion document. Inventory and
 individual reads exclude native private markers of every version, ephemeral
 contexts, all producers' legacy IDs, lexical roots and resolved private roots.
+The v2 reservation document adds the required excluded_path_prefixes array,
+containing one to sixteen absolute normalized non-root path prefixes (each at
+most 4,096 bytes). These deny historical private namespaces even when their
+original directories no longer exist after migration. Check lexical cwd before
+filesystem resolution, with component boundaries, and resolved cwd to catch
+aliases. Existing private_roots still identify live roots and retain physical
+identity checks. V1 rejects the extra field. These exclusions do not establish
+ownership, add control authority or replace any required producer. A source
+version change or exclusion change still invalidates pending reads/cursors.
+Publishers must preserve historical IDs/prefixes; an older publisher writing v1
+to an enrollment pinned to v2 withholds the catalog. This receiver implementation
+does not create missing application registries, invent an empty producer, or
+enroll any host. A passive producer/export and actual fleet enrollment remain
+separate prerequisites.
+
 Resolution failures are unavailable. Native threadSource:null is a supported
 legacy value and still requires complete producer exclusions. Missing identity
 or privacy anchors are invalid.
@@ -357,3 +378,17 @@ budget. It still returns unavailable at 4,998 ms. The ordinary pagination
 bottleneck therefore remains a release gate; do not label the complete native
 Puck catalog qualified or silently omit that source. This is not an execution-
 state observer, production enrollment or deployment.
+
+
+### Migrated reservation receiver qualification
+
+The v2 receiver increment passes 681 race checks across the complete three
+changed Go packages (17 gated skips), go vet, and Darwin arm64 compilation of
+the protocol, native adapter and HTTP API tests. Windows arm64 protocol and HTTP
+API test compilation also pass. The native Codex package remains Unix-only;
+requesting its Windows test build reports that all source files are excluded,
+and does not establish a Windows native daemon implementation. Negative checks
+cover malformed/duplicate/unsupported prefix documents, lexical and resolved
+aliases, component-boundary neighbors, unresolved cwd, exact profile forwarding
+and refusal when a pinned v2 producer publishes v1. These are source/fixture
+checks only; real migrated producer publication and fleet enrollment are pending.

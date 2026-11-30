@@ -46,6 +46,15 @@ private files. Native consumers must apply legacy ID, lexical-root and real-root
 exclusions as well as atomic private markers. Missing or ambiguous evidence
 keeps the provider unavailable.
 
+Migrated producers can explicitly enroll cooperating-session-reservations/v2.
+It preserves those six fields and adds a required nonempty bounded
+excluded_path_prefixes array for historical namespaces that may no longer exist.
+The receiver pins the producer contract exactly (v1 when omitted) and refuses
+version changes, including downgrade. Historical prefixes are denial-only,
+component-boundary checked against lexical and resolved cwd; current live roots
+keep their existing identity checks. See [native enrollment](native-codex-runtime.md).
+No per-phone endpoint, daemon, credential export or control scope is added.
+
 The Go reservation decoder and exclusion matcher are implemented. Codex providers, cross-host aggregation and iPhone integration remain
 separate work. This source increment is not a deployed fleet acceptance claim.
 

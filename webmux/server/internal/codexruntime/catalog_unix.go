@@ -23,6 +23,7 @@ var ErrNotAuthorized = errors.New("codex_runtime_owner_not_authorized")
 type ReservationSource struct {
 	Path          string
 	ApplicationID string
+	Contract      string // Empty preserves the exact v1 enrollment contract.
 }
 type Enrollment struct {
 	WebMuxOwner  string
@@ -49,7 +50,8 @@ func NewAuthorizedCatalog(client *Client, enrollment Enrollment) (*AuthorizedCat
 	enrollment.Reservations = append([]ReservationSource{}, enrollment.Reservations...)
 	for _, source := range enrollment.Reservations {
 		if !safeText(source.ApplicationID, 32) || !filepath.IsAbs(source.Path) || filepath.Clean(source.Path) != source.Path ||
-			seen[source.ApplicationID] || paths[source.Path] {
+			seen[source.ApplicationID] || paths[source.Path] ||
+			(source.Contract != "" && !protocol.IsReservationsContract(source.Contract)) {
 			return nil, ErrUnavailable
 		}
 		seen[source.ApplicationID] = true
@@ -95,7 +97,11 @@ func loadReservation(source ReservationSource, uid uint32) (protocol.Reservation
 		return fail()
 	}
 	value, err := protocol.DecodeReservations(raw)
-	if err != nil || value.ApplicationID != source.ApplicationID || value.Catalog != "codex" {
+	expected := source.Contract
+	if expected == "" {
+		expected = protocol.ReservationsContract
+	}
+	if err != nil || value.ApplicationID != source.ApplicationID || value.Catalog != "codex" || value.Contract != expected {
 		return fail()
 	}
 	return value, raw, nil

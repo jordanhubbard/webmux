@@ -21,7 +21,7 @@ func openCodexCatalog(ctx context.Context, p codexRuntimeProfile) (codexCatalog,
 	}
 	sources := make([]native.ReservationSource, 0, len(p.Reservations))
 	for _, source := range p.Reservations {
-		sources = append(sources, native.ReservationSource{Path: source.Path, ApplicationID: source.ApplicationID})
+		sources = append(sources, native.ReservationSource{Path: source.Path, ApplicationID: source.ApplicationID, Contract: source.Contract})
 	}
 	client, err := native.Dial(ctx, p.SocketPath)
 	if err != nil {

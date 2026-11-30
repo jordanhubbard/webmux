@@ -13,6 +13,12 @@ import (
 )
 
 const ReservationsContract = "cooperating-session-reservations/v1"
+const MigratedReservationsContract = "cooperating-session-reservations/v2"
+
+func IsReservationsContract(value string) bool {
+	return value == ReservationsContract || value == MigratedReservationsContract
+}
+
 const PrivateThreadSourcePrefix = "cooperating.private."
 const MaxReservationsBytes = 256 * 1024
 
@@ -22,12 +28,13 @@ var ErrReservationsUnavailable = errors.New("session_reservations_unavailable")
 // ownership, access or reachability. Consumers must require configured producers,
 // authenticate the native catalog and recheck authorization independently.
 type Reservations struct {
-	Contract           string   `json:"contract"`
-	ApplicationID      string   `json:"application_id"`
-	Catalog            string   `json:"catalog"`
-	Complete           bool     `json:"complete"`
-	ExcludedSessionIDs []string `json:"excluded_session_ids"`
-	PrivateRoots       []string `json:"private_roots"`
+	Contract             string   `json:"contract"`
+	ApplicationID        string   `json:"application_id"`
+	Catalog              string   `json:"catalog"`
+	Complete             bool     `json:"complete"`
+	ExcludedSessionIDs   []string `json:"excluded_session_ids"`
+	PrivateRoots         []string `json:"private_roots"`
+	ExcludedPathPrefixes []string `json:"excluded_path_prefixes,omitempty"`
 }
 
 func privateLabel(s string) bool {
@@ -65,7 +72,7 @@ func DecodeReservations(raw []byte) (Reservations, error) {
 	for dec.More() {
 		token, err = dec.Token()
 		key, ok := token.(string)
-		if err != nil || !ok || len(values) >= 6 {
+		if err != nil || !ok || len(values) >= 7 {
 			return fail()
 		}
 		if _, exists := values[key]; exists {
@@ -80,7 +87,7 @@ func DecodeReservations(raw []byte) (Reservations, error) {
 	if token, err = dec.Token(); err != nil || token != json.Delim('}') {
 		return fail()
 	}
-	if dec.Decode(&struct{}{}) != io.EOF || len(values) != 6 {
+	if dec.Decode(&struct{}{}) != io.EOF || (len(values) != 6 && len(values) != 7) {
 		return fail()
 	}
 	for _, key := range []string{"contract", "application_id", "catalog", "complete", "excluded_session_ids", "private_roots"} {
@@ -90,10 +97,26 @@ func DecodeReservations(raw []byte) (Reservations, error) {
 	}
 	strict := json.NewDecoder(bytes.NewReader(raw))
 	strict.DisallowUnknownFields()
-	if strict.Decode(&result) != nil || !validJSONUnicode(raw) || result.Contract != ReservationsContract || !result.Complete ||
+	if strict.Decode(&result) != nil || !validJSONUnicode(raw) || !IsReservationsContract(result.Contract) || !result.Complete ||
 		!privateLabel(result.ApplicationID) || !privateLabel(result.Catalog) ||
 		len(result.ExcludedSessionIDs) > 1024 || len(result.PrivateRoots) > 16 {
 		return fail()
+	}
+	// v2 adds denial-only historical namespaces. Requiring a nonempty list
+	// keeps v1 marshaling and the two exact wire shapes unambiguous.
+	if result.Contract == MigratedReservationsContract {
+		if len(values) != 7 || values["excluded_path_prefixes"] == nil ||
+			bytes.Equal(bytes.TrimSpace(values["excluded_path_prefixes"]), []byte("null")) ||
+			len(result.ExcludedPathPrefixes) < 1 || len(result.ExcludedPathPrefixes) > 16 {
+			return fail()
+		}
+	} else if len(values) != 6 || values["excluded_path_prefixes"] != nil {
+		return fail()
+	}
+	for _, prefix := range result.ExcludedPathPrefixes {
+		if !boundedPrivateText(prefix, 4096) || !filepath.IsAbs(prefix) || filepath.Clean(prefix) != prefix || filepath.Dir(prefix) == prefix {
+			return fail()
+		}
 	}
 	for _, id := range result.ExcludedSessionIDs {
 		if !boundedPrivateText(id, 200) {
@@ -161,7 +184,7 @@ func pathWithin(path, root string) bool {
 // workspace roots. Unknown cwd or resolution failures are unavailable, never a
 // reason to classify a possibly private native context as public.
 func (r Reservations) Excludes(id, source, cwd string, resolve func(string) (string, error)) (bool, error) {
-	if !r.Complete || r.Contract != ReservationsContract {
+	if !r.Complete || !IsReservationsContract(r.Contract) {
 		return false, ErrReservationsUnavailable
 	}
 	if IsPrivateThreadSource(source) {
@@ -176,12 +199,19 @@ func (r Reservations) Excludes(id, source, cwd string, resolve func(string) (str
 		return false, ErrReservationsUnavailable
 	}
 	cwd = filepath.Clean(cwd)
+	// Historical namespaces are checked before resolution: the original path
+	// may no longer exist on this host after migration.
+	for _, prefix := range r.ExcludedPathPrefixes {
+		if pathWithin(cwd, prefix) {
+			return true, nil
+		}
+	}
 	for _, root := range r.PrivateRoots {
 		if pathWithin(cwd, root) {
 			return true, nil
 		}
 	}
-	if len(r.PrivateRoots) == 0 {
+	if len(r.PrivateRoots) == 0 && len(r.ExcludedPathPrefixes) == 0 {
 		return false, nil
 	}
 	if resolve == nil {
@@ -190,6 +220,11 @@ func (r Reservations) Excludes(id, source, cwd string, resolve func(string) (str
 	realCwd, err := resolve(cwd)
 	if err != nil || !filepath.IsAbs(realCwd) {
 		return false, ErrReservationsUnavailable
+	}
+	for _, prefix := range r.ExcludedPathPrefixes {
+		if pathWithin(filepath.Clean(realCwd), prefix) {
+			return true, nil
+		}
 	}
 	for _, root := range r.PrivateRoots {
 		realRoot, err := resolve(root)
