@@ -2,6 +2,7 @@ package coordination
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -36,13 +37,13 @@ func repositoryFixture(t *testing.T) string {
 }
 func TestRepositoryIdentityUsesMetadataAndRootsAcrossWorktrees(t *testing.T) {
 	repo := repositoryFixture(t)
-	root, err := InspectRepository(context.Background(), repo)
+	root, err := InspectRepository(repositoryContext(t), repo)
 	if err != nil {
 		t.Fatal(err)
 	}
 	linked := filepath.Join(repo, ".worktrees", "peer")
 	gitFixture(t, repo, "worktree", "add", "-b", "peer", linked, "HEAD")
-	second, err := InspectRepository(context.Background(), linked)
+	second, err := InspectRepository(repositoryContext(t), linked)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestRepositoryIdentityUsesMetadataAndRootsAcrossWorktrees(t *testing.T) {
 		t.Fatal(root, second)
 	}
 	gitFixture(t, repo, "remote", "set-url", "origin", "https://secret-user:secret-password@EXAMPLE.TEST/team/project.git")
-	rewritten, err := InspectRepository(context.Background(), repo)
+	rewritten, err := InspectRepository(repositoryContext(t), repo)
 	if err != nil || rewritten.ID != root.ID || strings.Contains(rewritten.Repository, "secret-") {
 		t.Fatal(rewritten, err)
 	}
@@ -60,14 +61,14 @@ func TestRepositoryIdentityUsesMetadataAndRootsAcrossWorktrees(t *testing.T) {
 	gitFixture(t, foreign, "remote", "set-url", "origin", "https://example.test/another/project.git")
 	t.Setenv("GIT_DIR", filepath.Join(foreign, ".git"))
 	t.Setenv("GIT_WORK_TREE", foreign)
-	checked, err := InspectRepository(context.Background(), repo)
+	checked, err := InspectRepository(repositoryContext(t), repo)
 	if err != nil || checked.ID != root.ID {
 		t.Fatal("inherited Git context changed repository identity", checked, err)
 	}
 	if err := os.Mkdir(filepath.Join(repo, "child"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	child, err := InspectRepository(context.Background(), filepath.Join(repo, "child"))
+	child, err := InspectRepository(repositoryContext(t), filepath.Join(repo, "child"))
 	if err != nil || child.ID != root.ID {
 		t.Fatal(child, err)
 	}
@@ -75,13 +76,13 @@ func TestRepositoryIdentityUsesMetadataAndRootsAcrossWorktrees(t *testing.T) {
 func TestRepositoryIdentityRefusesUnverifiedOrAmbiguousSources(t *testing.T) {
 	repo := repositoryFixture(t)
 	gitFixture(t, repo, "remote", "remove", "origin")
-	if _, err := InspectRepository(context.Background(), repo); err == nil {
+	if _, err := InspectRepository(repositoryContext(t), repo); err == nil {
 		t.Fatal("remote-less repository was guessed from its basename")
 	}
-	if _, err := InspectRepository(context.Background(), t.TempDir()); err == nil {
+	if _, err := InspectRepository(repositoryContext(t), t.TempDir()); err == nil {
 		t.Fatal("ordinary directory became a project")
 	}
-	if _, err := InspectRepository(context.Background(), "relative/path"); err == nil {
+	if _, err := InspectRepository(repositoryContext(t), "relative/path"); err == nil {
 		t.Fatal("relative execution-host directory accepted")
 	}
 	for _, remote := range []string{"/local/repo", "file:///local/repo", "https://host/team/repo?token=secret", "https://host/team/../repo", "host:../repo"} {
@@ -229,4 +230,19 @@ func TestRepositoryBatchedConfigMatchesLocalGet(t *testing.T) {
 	if err != nil || got == nil || got.Repository != canonical || got.CaseFold {
 		t.Fatal("valueless optional config changed identity", got, err)
 	}
+}
+
+// Keep the original witness deadlines and commands. Successful test output stays
+// quiet under normal go test; native JSON qualification retains these value-free
+// phases so a failed witness is distinguishable from a malformed identity.
+func repositoryContext(t *testing.T) context.Context {
+	t.Helper()
+	return gitobserve.WithTrace(context.Background(), func(event gitobserve.Event) {
+		encoded, err := json.Marshal(event)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		t.Logf("REPOSITORY_GIT_TIMING %s", encoded)
+	})
 }

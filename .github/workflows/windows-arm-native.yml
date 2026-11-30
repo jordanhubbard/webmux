@@ -55,6 +55,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 tool admission failed' }
           git rev-parse HEAD | Set-Content -Encoding utf8 "$env:WEBMUX_ARM_RECEIPTS/source-head.txt"
       - name: Test native ARM64 server
+        env:
+          # Match standard CI: timings contain no Git arguments, paths or values.
+          WEBMUX_SOURCE_TIMINGS: '1'
         shell: pwsh
         working-directory: webmux/server
         run: |
