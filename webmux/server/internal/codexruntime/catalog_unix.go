@@ -220,3 +220,18 @@ func (c *AuthorizedCatalog) ReadThread(ctx context.Context, owner, id string, as
 	}
 	return thread, before.fingerprint, nil
 }
+
+func (c *AuthorizedCatalog) Current() error { return c.client.current() }
+func (c *AuthorizedCatalog) Check(owner string, assertCurrent func() error) (string, error) {
+	if err := c.authorize(owner, assertCurrent); err != nil {
+		return "", err
+	}
+	before, err := c.snapshot()
+	if err != nil {
+		return "", err
+	}
+	if err = c.finish(owner, assertCurrent, before); err != nil {
+		return "", err
+	}
+	return before.fingerprint, nil
+}

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
@@ -77,6 +78,7 @@ type Client struct {
 	endpointInfo os.FileInfo
 	gate         chan struct{}
 	closeOnce    sync.Once
+	closed       atomic.Bool
 }
 
 func safeText(value string, limit int) bool {
@@ -134,6 +136,9 @@ func endpoint(path string) (string, os.FileInfo, error) {
 	return real, info, nil
 }
 func (c *Client) current() error {
+	if c.closed.Load() {
+		return ErrUnavailable
+	}
 	real, info, err := endpoint(c.endpoint)
 	if err != nil || real != c.realEndpoint || !os.SameFile(info, c.endpointInfo) {
 		return ErrUnavailable
@@ -194,6 +199,7 @@ func Dial(ctx context.Context, path string) (*Client, error) {
 	return c, nil
 }
 func (c *Client) Close() error {
+	c.closed.Store(true)
 	var err error
 	c.closeOnce.Do(func() {
 		if c.conn != nil {

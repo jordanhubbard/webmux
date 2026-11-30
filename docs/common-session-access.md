@@ -1,6 +1,8 @@
 # Common session access in WebMux
 
 The versioned /session-access/v1 API implements cooperating-sessions/v1.
+
+The optional [native Codex catalog](native-codex-runtime.md) now implements owner/private-filtered metadata reads through these common runtime paths. Native Codex controls, fleet enrollment and deployment remain unfinished; execution-state reporting remains a separate proposal. The qualification entries below retain their original source boundaries.
 It is independent of the iPhone bridge. Session-client grants require explicit
 scopes, exact runtime audiences and expiry. Existing server and native-bridge
 grants gain no new capabilities.

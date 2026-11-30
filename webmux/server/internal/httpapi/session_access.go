@@ -133,6 +133,14 @@ func (s *Server) commonDescribe(w http.ResponseWriter, r *http.Request, owner st
 	if g.Runtimes.has(terminalRuntimeID) {
 		runtimes = append(runtimes, runtime)
 	}
+	if g.Runtimes.has(codexRuntimeID) {
+		v, e := s.commonCodexRuntime(r, owner, g)
+		if e == nil {
+			runtimes = append(runtimes, v.runtime)
+		} else if !errors.Is(e, errCodexNotEnrolled) {
+			failures = append(failures, map[string]string{"runtime_id": codexRuntimeID, "error": "codex_runtime_unavailable"})
+		}
+	}
 	config, err := s.sessionRuntimeProfiles()
 	if err != nil {
 		failures = append(failures, map[string]string{"runtime_id": "configured", "error": "provider_configuration_unavailable"})
@@ -173,6 +181,10 @@ func (s *Server) commonDescribe(w http.ResponseWriter, r *http.Request, owner st
 		"authenticated_principal": principal, "capabilities": capabilities, "runtime_errors": failures, "observed_at_ms": time.Now().UnixMilli()})
 }
 func (s *Server) commonTerminalSessions(w http.ResponseWriter, r *http.Request, owner string) {
+	if r.PathValue("runtime") == codexRuntimeID {
+		s.commonCodexRead(w, r, owner, false)
+		return
+	}
 	if r.PathValue("runtime") != terminalRuntimeID {
 		s.commonHTTPRead(w, r, owner, false)
 		return
@@ -213,6 +225,10 @@ func (s *Server) commonTerminalSessions(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "sessions": rows, "next_cursor": next, "observed_at_ms": time.Now().UnixMilli()})
 }
 func (s *Server) commonTerminalStatus(w http.ResponseWriter, r *http.Request, owner string) {
+	if r.PathValue("runtime") == codexRuntimeID {
+		s.commonCodexRead(w, r, owner, true)
+		return
+	}
 	if r.PathValue("runtime") != terminalRuntimeID {
 		s.commonHTTPRead(w, r, owner, true)
 		return

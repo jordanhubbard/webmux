@@ -36,6 +36,7 @@ import (
 )
 
 type Server struct {
+	commonCodex         commonCodexState
 	credentialVault     *credentialhub.Vault
 	credentialGate      credentialExchangeGate
 	nativeBridgeSecret  [32]byte
@@ -169,6 +170,7 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	s.closeCommonCodex()
 	if s.sessionCoord.cancel != nil {
 		s.sessionCoord.cancel()
 		<-s.sessionCoord.done
