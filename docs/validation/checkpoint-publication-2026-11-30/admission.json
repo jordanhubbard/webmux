@@ -145,5 +145,38 @@
       "Visible consumed intent remains non-replayable after publication failure and successful subsequent repair",
       "Fresh process preserves acknowledged consumed state after hard kill"
     ]
+  },
+  "guardedPublicGuestHarness": {
+    "scope": "Fresh x86_64 Linux guests with ext4; authenticated task/history fixture and consumed-intent persistence across owned QEMU SIGKILL. Host page cache remains powered. No host/storage power-loss, actual provider, other-platform or full912/release acceptance.",
+    "sourceHead": "d59f40dda7562716754cf6b7e9ac44217fd6a3aa",
+    "kernelSHA256": "c03704b51f9bb8b4803739e4e303db0be18ae545b57e4267e6b6583837fb9dd7",
+    "helperSHA256": "5b7783e5954e78914dffee9fc4dd84c80d36c83bc9d350f065eeb85fa4a1d360",
+    "harnessSHA256": "9f78a49f1218a1f3ddacd01d4c6e07674c8cc48cc4ac834754ba1d4a0383f140",
+    "cases": [
+      {
+        "stage": "write",
+        "markerObserved": true,
+        "exit": -9,
+        "elapsed": 0.5693352569942363,
+        "logSHA256": "34859a40b76fc63248a40ebf97075c06e619279792aa5b8a7c7089d6b3deebaf",
+        "pid": 77126,
+        "terminal": true
+      },
+      {
+        "stage": "verify",
+        "markerObserved": true,
+        "exit": 0,
+        "elapsed": 0.5137348310090601,
+        "logSHA256": "4800364f12f8a7e348d991d5802461dae7147e7a1928758100dc7750312a8539",
+        "pid": 77203,
+        "terminal": true
+      }
+    ],
+    "passed": true,
+    "testBinarySHA256": "2505af9e3bdb9f2e48980c7f59d3dbcd503b5d52c35b4c78679bd78187851f14"
+  },
+  "guestCommandInputControl": {
+    "passed": true,
+    "scope": "QEMU comma-separated drive-option grammar is rejected in the output path before directory/image creation; normal fresh-disk guest qualification still passes."
   }
 }

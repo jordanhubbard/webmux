@@ -183,6 +183,9 @@ def main():
     repo = args.repo.resolve(strict=True)
     kernel = args.kernel.resolve(strict=True)
     output = args.output.resolve()
+    # -drive uses QEMU's comma-separated option grammar even without a shell.
+    if "," in str(output):
+        parser.error("output paths containing commas are unsupported")
     source = repo / "webmux/server/internal/recovery/owned_vm_publication_test.go"
     if source.exists():
         parser.error("refuses to replace a repository-owned VM test")
