@@ -127,6 +127,7 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
             onChange={event => void setAutomatic(event.target.checked)} />
           Automatically resume interrupted native coding conversations while session logging is enabled
         </label>}
+        {value.lifecycle_owner === 'webmux' && <p>After a WebMux restart, verified unfinished tasks resume automatically while logging is enabled. Other tasks remain available for manual recovery.</p>}
         {value.waiting && value.lifecycle_owner === 'webmux' && <>
           {value.can_resume_cli && value.history_available && <>
             <label className="recovery-consent"><input type="checkbox" checked={shareContext} disabled={busy}

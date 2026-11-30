@@ -487,3 +487,47 @@ func TestNativePersistentGoalAndTurnOrdering(t *testing.T) {
 		})
 	}
 }
+
+func TestExactJournalContinuityAfterShortLivedResumeIsReadOnly(t *testing.T) {
+	hostFixture(t)
+	a, source := taskJournalFixture(t, taskBoundary("task_started", "one"))
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	if got := taskFromRPC(t, request); got.Status != "in-progress" {
+		t.Fatal(got)
+	}
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_complete", "one")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.NativeEvidence = "launch-selector"
+	a.ShellInstance = "short-lived-resume"
+	installTaskActivity(t, a)
+	complete := taskFromRPC(t, request)
+	if complete.Status != "complete" || complete.Reason != "native-journal-continuity-only" || !authenticTaskCheckpoint(complete, testHostKey) {
+		t.Fatal("short-lived completion was not reconciled", complete)
+	}
+	current := cachedActivity(hostSnapshot(t))
+	if current.NativeEvidence != "launch-selector" || complete.AllowsAutomaticNative(&current) {
+		t.Fatal("journal observation promoted launch-selector authority")
+	}
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_complete", "one")+taskBoundary("task_started", "two")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	later := taskFromRPC(t, request)
+	if later.Status != "in-progress" || later.TaskID != "two" || later.AllowsAutomaticNative(&current) {
+		t.Fatal("continuity lost task order or granted execution", later)
+	}
+	other := filepath.Join(filepath.Dir(a.NativeStateFile), "different-journal.jsonl")
+	data, err := os.ReadFile(a.NativeStateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.NativeStateFile = other
+	installTaskActivity(t, a)
+	if got := taskFromRPC(t, request); got.Status != "unknown" || got.Reason != "native-identity-unavailable" {
+		t.Fatal("continuity borrowed a different source", got)
+	}
+}

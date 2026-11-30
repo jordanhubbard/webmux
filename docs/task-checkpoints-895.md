@@ -78,6 +78,13 @@ The previous unconditional clean-exit refusal test now explicitly covers a
 completed task, while a separate clean unfinished case asserts the new requested
 behavior. These lifecycle fixtures are synthetic, not native acceptance.
 
+A short-lived exact-ID resume may exit before its new descriptor is sampled.
+A previously authenticated journal binding permits read-only reconciliation of
+that same native ID, account, project and exact source file. This records a
+completion without promoting `launch-selector` into automatic execution
+confidence; even later unfinished records stay manual until identity qualifies.
+Foreign sources and unauthenticated prior checkpoints cannot use this path.
+
 ## Durable state and privacy
 
 Task state travels in the existing session-signed event envelope and is persisted

@@ -66,7 +66,7 @@ func (t *TaskCheckpoint) Clone() *TaskCheckpoint {
 }
 
 func (t *TaskCheckpoint) AllowsAutomaticNative(a *Activity) bool {
-	return t != nil && a != nil && t.Status == "in-progress" && t.Validate() == nil &&
+	return t != nil && a != nil && a.CanAutoResumeNative() && t.Status == "in-progress" && t.Validate() == nil &&
 		t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
 }
 
@@ -115,7 +115,12 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if a.CLI != "codex" {
 		return unknownTask(a, "provider-task-evidence-unavailable")
 	}
-	if !ValidNativeID(a.CLI, a.NativeSessionID) || (a.NativeEvidence != "process-state" && a.NativeEvidence != "native-selection") {
+	trustedIdentity := a.NativeEvidence == "process-state" || a.NativeEvidence == "native-selection"
+	// A short-lived exact-ID resume can exit before the process observer samples
+	// its descriptor. Read its previously authenticated exact journal, but never
+	// promote the selector into automatic execution confidence.
+	continuity := a.NativeEvidence == "launch-selector" && previous != nil && previous.Provider == a.CLI && previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
+	if !ValidNativeID(a.CLI, a.NativeSessionID) || !trustedIdentity && !continuity {
 		return unknownTask(a, "native-identity-unavailable")
 	}
 	home := os.Getenv("CODEX_HOME")
@@ -159,6 +164,10 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if err != nil || !filepath.IsLocal(relative) || !strings.HasSuffix(relative, ".jsonl") {
 		return unknownTask(a, "native-journal-outside-account")
 	}
+	real := filepath.Join(root, relative)
+	if !trustedIdentity && previous.SourceFile != real {
+		return unknownTask(a, "native-identity-unavailable")
+	}
 	directory, err := os.OpenRoot(root)
 	if err != nil {
 		return unknownTask(a, "native-journal-unavailable")
@@ -172,7 +181,6 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		return unknownTask(a, "native-journal-unavailable")
 	}
 	defer file.Close()
-	real := filepath.Join(root, relative)
 	before, err := file.Stat()
 	if err != nil || !before.Mode().IsRegular() {
 		return unknownTask(a, "native-journal-unavailable")
@@ -316,6 +324,9 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		}
 	} else {
 		checkpoint.Status = "unknown"
+	}
+	if !trustedIdentity && checkpoint.Status != "unknown" && checkpoint.Reason == "" {
+		checkpoint.Reason = "native-journal-continuity-only"
 	}
 	return checkpoint
 }
