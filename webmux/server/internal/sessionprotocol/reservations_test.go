@@ -3,13 +3,30 @@ package sessionprotocol
 import (
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
+// Reservation paths describe the local native adapter filesystem. Use native
+// absolute paths so Windows exercises the same refusal/classification assertions.
+func reservationFixturePaths(t *testing.T) func(string) string {
+	t.Helper()
+	volume := filepath.VolumeName(t.TempDir())
+	return func(value string) string { return volume + filepath.FromSlash(value) }
+}
+
 func reservationsFixture(t *testing.T) (Reservations, []byte) {
 	t.Helper()
-	raw := []byte(`{"contract":"cooperating-session-reservations/v1","application_id":"omni-codex","catalog":"codex","complete":true,"excluded_session_ids":["legacy-private"],"private_roots":["/private/personal","/private/voice"]}`)
+	path := reservationFixturePaths(t)
+	raw, err := json.Marshal(Reservations{
+		Contract: ReservationsContract, ApplicationID: "omni-codex", Catalog: "codex", Complete: true,
+		ExcludedSessionIDs: []string{"legacy-private"},
+		PrivateRoots:       []string{path("/private/personal"), path("/private/voice")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	value, err := DecodeReservations(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -18,12 +35,13 @@ func reservationsFixture(t *testing.T) (Reservations, []byte) {
 }
 func TestReservationsRejectIncompleteAmbiguousOrUnboundedEvidence(t *testing.T) {
 	_, raw := reservationsFixture(t)
+	path := reservationFixturePaths(t)
 	var base map[string]any
 	_ = json.Unmarshal(raw, &base)
 	for name, patch := range map[string]map[string]any{
 		"incomplete": {"complete": false}, "null": {"private_roots": nil},
-		"root": {"private_roots": []string{"/"}}, "relative": {"private_roots": []string{"private"}},
-		"unclean": {"private_roots": []string{"/private/../other"}}, "control": {"excluded_session_ids": []string{"x\n"}},
+		"root": {"private_roots": []string{path("/")}}, "relative": {"private_roots": []string{"private"}},
+		"unclean": {"private_roots": []string{path("/private/../other")}}, "control": {"excluded_session_ids": []string{"x\n"}},
 		"oversized-id":  {"excluded_session_ids": []string{string(make([]byte, 201))}},
 		"wrong-catalog": {"catalog": "codex/remote"}, "actor": {"owner": "claimed"},
 	} {
@@ -57,11 +75,12 @@ func TestReservationsRejectIncompleteAmbiguousOrUnboundedEvidence(t *testing.T) 
 }
 func TestReservationsExcludeNativeMarkersLegacyIDsAndSymlinkedPrivateWorkspaces(t *testing.T) {
 	r, _ := reservationsFixture(t)
+	nativePath := reservationFixturePaths(t)
 	resolver := func(path string) (string, error) {
-		if path == "/alias/private" {
-			return "/private/personal/thread", nil
+		if path == nativePath("/alias/private") {
+			return nativePath("/private/personal/thread"), nil
 		}
-		if path == "/unavailable" {
+		if path == nativePath("/unavailable") {
 			return "", errors.New("unavailable")
 		}
 		return path, nil
@@ -83,12 +102,16 @@ func TestReservationsExcludeNativeMarkersLegacyIDsAndSymlinkedPrivateWorkspaces(
 		{"unknown", "", "", false, true},
 		{"unknown", "", "/unavailable", false, true},
 	} {
-		private, err := r.Excludes(item.id, item.source, item.cwd, resolver)
+		cwd := item.cwd
+		if cwd != "" {
+			cwd = nativePath(cwd)
+		}
+		private, err := r.Excludes(item.id, item.source, cwd, resolver)
 		if private != item.private || (err != nil) != item.unavailable {
 			t.Fatalf("%+v: private=%v err=%v", item, private, err)
 		}
 	}
-	if _, err := r.Excludes("ordinary", "", "/work/project", nil); err == nil {
+	if _, err := r.Excludes("ordinary", "", nativePath("/work/project"), nil); err == nil {
 		t.Fatal("skipped real path classification")
 	}
 	r.Complete = false
