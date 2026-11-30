@@ -124,6 +124,16 @@ func (s *Server) commonPeerMessage(w http.ResponseWriter, r *http.Request, owner
 	}
 }
 func (s *Server) commonPeerReceipt(w http.ResponseWriter, r *http.Request, owner string) {
+	kind, valid := connectionOperationKind(r)
+	if !valid {
+		writeError(w, 400, "invalid_operation_query")
+		return
+	}
+	if kind == "connection.open" {
+		s.commonPeerConnectionReceipt(w, r, owner)
+		return
+	}
+
 	peer := r.Context().Value(commonPeerSelectionKey{}).(commonPeerSelection)
 	if peer.peer.ID == "local" {
 		s.commonHTTPReceipt(w, r, owner)

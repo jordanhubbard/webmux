@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -63,9 +64,13 @@ func (b *Broker) CreateOriginal(ctx context.Context, owner string, original Orig
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		if err := ctx.Err(); err != nil {
-			return err
+			return errors.Join(storage.ErrOriginalRejected, err)
 		}
 		_, err := b.createLocked(owner, request, id, originalCreationIdentity(input))
+		var refused creationNotAdmitted
+		if errors.As(err, &refused) {
+			return errors.Join(storage.ErrOriginalRejected, err)
+		}
 		return err
 	})
 }

@@ -82,6 +82,9 @@ func (s *Server) commonConnectionsSnapshot(owner string, g serverGrant) ([]commo
 	if err != nil {
 		return nil, nil, "", errors.New("connection_catalog_unavailable")
 	}
+	return s.commonConnectionsSnapshotFrom(owner, g, hosts, keys, version)
+}
+func (s *Server) commonConnectionsSnapshotFrom(owner string, g serverGrant, hosts hostsConfig, keys keysConfig, version string) ([]commonConnection, []commonCredentialReference, string, error) {
 	catalog, err := s.savedConnectionCatalogFrom(owner, hosts, keys)
 	if err != nil {
 		return nil, nil, "", errors.New("connection_catalog_unavailable")
@@ -210,8 +213,10 @@ func (s *Server) commonConnections(w http.ResponseWriter, r *http.Request, owner
 }
 
 func commonConnectionCapabilities(base, native []string, g serverGrant) []string {
-	if g.Scopes.has("connection.list") && containsCapability(native, "connection.list") {
-		base = append(base, "connection.list")
+	for _, capability := range []string{"connection.list", "connection.open", "operation.read"} {
+		if g.Scopes.has(capability) && containsCapability(native, capability) {
+			base = append(base, capability)
+		}
 	}
 	return base
 }

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -124,21 +125,39 @@ func (s *Server) runtimeHTTPRequest(ctx context.Context, p sessionRuntimeProfile
 	headers := http.Header{"Authorization": {"Bearer " + token}}
 	return s.commonFixedRequest(ctx, p.URL, headers, nil, method, path, cursor, body)
 }
+func (s *Server) runtimeHTTPRequestQuery(ctx context.Context, p sessionRuntimeProfile, token, method, path, query string, body []byte) (int, []byte, error) {
+	if query != "" && query != "kind=connection.open" {
+		return 0, nil, errors.New("invalid_operation_query")
+	}
+	return s.commonFixedRequestQuery(ctx, p.URL, http.Header{"Authorization": {"Bearer " + token}}, nil, method, path, query, body)
+}
 func (s *Server) commonFixedRequest(ctx context.Context, origin string, headers http.Header, transport *http.Transport, method, path, cursor string, body []byte) (int, []byte, error) {
+	query := ""
+	if cursor != "" {
+		query = url.Values{"cursor": {cursor}}.Encode()
+	}
+	return s.commonFixedRequestQuery(ctx, origin, headers, transport, method, path, query, body)
+}
+func (s *Server) commonFixedRequestQuery(ctx context.Context, origin string, headers http.Header, transport *http.Transport, method, path, query string, body []byte) (int, []byte, error) {
 	target, err := url.Parse(origin)
 	if err != nil {
 		return 0, nil, errors.New("provider_unavailable")
 	}
-	target.Path = path
-	target.RawPath = ""
-	target.RawQuery = ""
-	target.Fragment = ""
-	if cursor != "" {
-		target.RawQuery = url.Values{"cursor": {cursor}}.Encode()
+	decodedPath, err := url.PathUnescape(path)
+	if err != nil || !strings.HasPrefix(decodedPath, "/") {
+		return 0, nil, errors.New("invalid_operation_path")
 	}
+	target.Path = decodedPath
+	target.RawPath = path
+	target.RawQuery = query
+	target.Fragment = ""
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
+	var requestBody io.Reader
+	if body != nil {
+		requestBody = io.NopCloser(bytes.NewReader(body))
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), requestBody)
 	if err != nil {
 		return 0, nil, errors.New("provider_unavailable")
 	}
@@ -152,6 +171,9 @@ func (s *Server) commonFixedRequest(ctx context.Context, origin string, headers 
 	}
 	transport.Proxy = nil
 	transport.ForceAttemptHTTP2 = false
+	if body != nil {
+		transport.DisableKeepAlives = true
+	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(req)
@@ -420,6 +442,16 @@ func writeCommonReceipt(w http.ResponseWriter, raw []byte, requestID, nativeID s
 	return true
 }
 func (s *Server) commonHTTPReceipt(w http.ResponseWriter, r *http.Request, owner string) {
+	kind, valid := connectionOperationKind(r)
+	if !valid {
+		writeError(w, 400, "invalid_operation_query")
+		return
+	}
+	if kind == "connection.open" {
+		s.commonHTTPConnectionReceipt(w, r, owner)
+		return
+	}
+
 	if r.PathValue("runtime") == terminalRuntimeID {
 		writeError(w, 501, "operation_unsupported")
 		return

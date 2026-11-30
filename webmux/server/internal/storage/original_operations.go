@@ -22,6 +22,7 @@ var (
 	ErrOriginalConflict    = errors.New("original operation identity changed")
 	ErrOriginalCapacity    = errors.New("original operation capacity reached")
 	ErrOriginalNotFound    = errors.New("original operation not observed")
+	ErrOriginalRejected    = errors.New("native operation was not admitted")
 )
 
 const originalLimit = 256
@@ -77,7 +78,7 @@ func originalKey(scope, id string) string {
 func validOriginal(v OriginalAdmission) bool {
 	return originalDigest(v.Scope) && originalID(v.RequestID) && originalDigest(v.Digest) && originalID(v.NativeID) &&
 		len(v.Context) > 0 && len(v.Context) <= 8192 && utf8.ValidString(v.Context) &&
-		(v.Disposition == "uncertain" || v.Disposition == "admitted") && v.CreatedAtMS > 0 && v.CreatedAtMS <= 9007199254740991
+		(v.Disposition == "uncertain" || v.Disposition == "admitted" || v.Disposition == "rejected") && v.CreatedAtMS > 0 && v.CreatedAtMS <= 9007199254740991
 }
 func (s *Store) originalPaths() (string, string, string, error) {
 	home, err := filepath.EvalSymlinks(s.Home)
@@ -291,9 +292,13 @@ func (s *Store) AdmitOriginal(ctx context.Context, input OriginalAdmission, effe
 		return input, err
 	}
 	if err = effect(); err != nil {
-		return input, nil
+		if !errors.Is(err, ErrOriginalRejected) {
+			return input, nil
+		}
+		input.Disposition = "rejected"
+	} else {
+		input.Disposition = "admitted"
 	}
-	input.Disposition = "admitted"
 	value.Records[key] = input
 	// Finish original admission even if the request ended while effect ran.
 	if originalWrite(data, value) != nil {
@@ -349,7 +354,7 @@ func (s *Store) ReconcileOriginal(ctx context.Context, scope, requestID string, 
 	if !ok {
 		return OriginalAdmission{}, ErrOriginalNotFound
 	}
-	if record.Disposition == "admitted" || !observe(record) {
+	if record.Disposition != "uncertain" || !observe(record) {
 		return record, nil
 	}
 	if err = ctx.Err(); err != nil {
@@ -364,8 +369,8 @@ func (s *Store) ReconcileOriginal(ctx context.Context, scope, requestID string, 
 	return confirmed, nil
 }
 
-// InitializeOriginalOperations belongs to explicit local owner enrollment, never
-// an HTTP mutation/read or automatic recovery path. Partial prior state refuses
+// InitializeOriginalOperations belongs to explicit administrator enrollment, never
+// an ordinary runtime request or automatic recovery path. Partial prior state refuses
 // initialization. Admission itself always requires the existing authoritative set.
 func (s *Store) InitializeOriginalOperations(ctx context.Context) (string, error) {
 	if ctx == nil {
@@ -381,6 +386,29 @@ func (s *Store) InitializeOriginalOperations(ctx context.Context) (string, error
 	defer release()
 	value, err := loadOriginal(marker, data, true)
 	if err != nil {
+		return "", err
+	}
+	return value.StoreID, nil
+}
+
+// OriginalOperationsIdentity observes enrolled state without initializing it.
+func (s *Store) OriginalOperationsIdentity(ctx context.Context) (string, error) {
+	if ctx == nil {
+		return "", ErrOriginalConflict
+	}
+	marker, data, release, err := s.originalLocked(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	value, err := loadOriginal(marker, data, false)
+	if errors.Is(err, ErrOriginalNotFound) {
+		err = ErrOriginalUnavailable
+	}
+	if err != nil {
+		return "", err
+	}
+	if err = ctx.Err(); err != nil {
 		return "", err
 	}
 	return value.StoreID, nil

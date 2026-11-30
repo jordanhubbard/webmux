@@ -32,6 +32,9 @@ type process interface {
 	Resize(int, int) error
 	Wait() terminal.Exit
 }
+
+// Process is an owned native terminal process supplied by a trusted launcher.
+type Process = process
 type launchFunc func(terminal.LaunchRequest, string) (process, error)
 type terminalInput struct {
 	data  string
@@ -180,6 +183,15 @@ func New(store *storage.Store, logger *slog.Logger) (*Broker, error) {
 		}
 	}
 	return broker, nil
+}
+
+// NewWithLauncher embeds the broker with a trusted native process provider.
+// The default New constructor retains its platform-specific execution setup.
+func NewWithLauncher(store *storage.Store, logger *slog.Logger, launch func(terminal.LaunchRequest, string) (Process, error)) (*Broker, error) {
+	if launch == nil {
+		return nil, errors.New("native terminal launcher required")
+	}
+	return newBroker(store, logger, launchFunc(launch))
 }
 func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*Broker, error) {
 	if logger == nil {
@@ -345,7 +357,17 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	return b.createLocked(owner, request, "", "")
 }
 
-func (b *Broker) createLocked(owner string, request CreateRequest, id, originalAdmission string) (Session, error) {
+type creationNotAdmitted struct{ error }
+
+func (e creationNotAdmitted) Unwrap() error { return e.error }
+
+func (b *Broker) createLocked(owner string, request CreateRequest, id, originalAdmission string) (created Session, createErr error) {
+	beforeAdmission := true
+	defer func() {
+		if originalAdmission != "" && beforeAdmission && createErr != nil {
+			createErr = creationNotAdmitted{createErr}
+		}
+	}()
 	if b.closed {
 		return Session{}, ErrClosed
 	}
@@ -423,6 +445,7 @@ func (b *Broker) createLocked(owner string, request CreateRequest, id, originalA
 	}
 	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: originalAdmission == "", OriginalAdmission: originalAdmission}
 	e := &entry{value: s, initialKeyPath: request.ResolvedKeyPath, authorizeFirstLaunch: request.AuthorizeFirstLaunch}
+	beforeAdmission = false
 	b.entries[id] = e
 	b.order = append(b.order, id)
 	initial := request.InitialCommand

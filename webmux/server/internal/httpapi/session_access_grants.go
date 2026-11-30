@@ -81,7 +81,7 @@ func validSessionGrantScopes(g serverGrant) bool {
 	for _, scope := range g.Scopes.values() {
 		switch scope {
 		case "fleet.read", "session.read", "session.items", "session.message", "session.steer", "session.interrupt",
-			"terminal.observe", "terminal.input", "connection.list", "connection.open":
+			"terminal.observe", "terminal.input", "connection.list", "connection.open", "operation.read":
 		default:
 			return false
 		}
@@ -108,7 +108,13 @@ func (s *Server) sessionAccessInbound(next authenticatedHandler, scope string, r
 	inner := s.federationInbound(func(w http.ResponseWriter, r *http.Request, owner string) {
 		grant, _ := r.Context().Value(federationContextKey{}).(serverGrant)
 		kind := serverGrantKind(grant)
-		if (kind != "server" && kind != sessionClientGrantKind) || !grant.Scopes.has(scope) ||
+		allowedScope := false
+		for _, candidate := range strings.Split(scope, "|") {
+			if grant.Scopes.has(candidate) {
+				allowedScope = true
+			}
+		}
+		if (kind != "server" && kind != sessionClientGrantKind) || !allowedScope ||
 			runtime && !grant.Runtimes.has(r.PathValue("runtime")) {
 			writeError(w, 403, "Session capability or runtime audience is not granted")
 			return

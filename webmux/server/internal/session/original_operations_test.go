@@ -299,3 +299,36 @@ func TestOriginalCreationProcessDeathDoesNotRestoreConnectionOrClaimConnectivity
 		t.Fatal("original native admission was repeated after process death", err)
 	}
 }
+
+func TestOriginalCreationClosedBrokerRetainsKnownRejectionWithoutLaunch(t *testing.T) {
+	b, store, launched := originalBrokerFixture(t)
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	input := originalCreateTestInput()
+	rejected, err := b.CreateOriginal(context.Background(), "owner", input, originalCreateTestRequest())
+	if err != nil || rejected.Disposition != "rejected" {
+		t.Fatal("closed broker not a known rejection", err)
+	}
+	next, err := newBroker(store, slog.New(slog.NewTextHandler(io.Discard, nil)), func(terminal.LaunchRequest, string) (process, error) {
+		t.Error("rejected original launched after restart")
+		return fake(), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = next.Close() })
+	again, err := next.CreateOriginal(context.Background(), "owner", input, originalCreateTestRequest())
+	if err != nil || again != rejected {
+		t.Fatal("restart lost original rejection", err)
+	}
+	observed, err := next.OriginalCreation(context.Background(), "owner", input.Namespace, input.RequestID)
+	if err != nil || observed != rejected {
+		t.Fatal("readback lost known rejection", err)
+	}
+	select {
+	case <-launched:
+		t.Fatal("closed broker launched")
+	default:
+	}
+}

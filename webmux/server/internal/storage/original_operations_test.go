@@ -306,3 +306,29 @@ func TestOriginalAdmissionNeverBootstrapsMissingAuthorityFromARequest(t *testing
 		t.Fatal("missing required marker was recreated", err)
 	}
 }
+
+func TestOriginalAdmissionKnownRejectionSurvivesRestartWithoutEffectOrReconciliation(t *testing.T) {
+	s := originalTestStore(t)
+	input := originalTestInput()
+	calls := 0
+	rejected, err := s.AdmitOriginal(context.Background(), input, func() error {
+		calls++
+		return errors.Join(ErrOriginalRejected, errors.New("fixture refused before native entry"))
+	})
+	if err != nil || rejected.Disposition != "rejected" || calls != 1 {
+		t.Fatal("known denial not retained", err)
+	}
+	fresh := &Store{Home: s.Home}
+	again, err := fresh.AdmitOriginal(context.Background(), input, func() error { calls++; return nil })
+	if err != nil || again != rejected || calls != 1 {
+		t.Fatal("known denial replayed", err)
+	}
+	observed, err := fresh.ReconcileOriginal(context.Background(), input.Scope, input.RequestID, func(OriginalAdmission) bool { t.Error("known rejection asked for admission proof"); return true })
+	if err != nil || observed != rejected {
+		t.Fatal("rejection disposition changed", err)
+	}
+	input.Digest = strings.Repeat("c", 64)
+	if _, err = fresh.AdmitOriginal(context.Background(), input, func() error { calls++; return nil }); !errors.Is(err, ErrOriginalConflict) || calls != 1 {
+		t.Fatal("rejected identity reused", err)
+	}
+}

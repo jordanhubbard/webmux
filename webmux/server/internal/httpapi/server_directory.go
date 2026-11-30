@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/credentialhub"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
@@ -280,7 +282,7 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		writeError(w, 400, "Credential must contain 32–4096 printable ASCII characters without spaces")
 		return
 	}
-	s.changeServerDirectory(w, func(d *serverDirectory) error {
+	change := func(d *serverDirectory) error {
 		g := serverGrant{CredentialEpoch: newCredentialEpoch(), ID: r.PathValue("grant"), Owner: body.Owner, TokenEnv: body.TokenEnv, Credential: body.Credential}
 		if body.Kind != nil {
 			g.Kind = *body.Kind
@@ -374,7 +376,49 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		}
 		d.Grants = append(d.Grants, g)
 		return nil
-	})
+	}
+	if body.Scopes != nil && body.Scopes.has("connection.open") {
+		current, err := s.serverDirectory()
+		if err != nil {
+			writeError(w, 503, "grant_configuration_unavailable")
+			return
+		}
+		proposed := current
+		if proposed.Version == 0 {
+			proposed.Version = 1
+		}
+		proposed.Grants = append([]serverGrant(nil), current.Grants...)
+		proposed.Servers = append([]serverPeer(nil), current.Servers...)
+		if err = change(&proposed); err == nil {
+			err = validateServerDirectory(proposed)
+		}
+		if err != nil {
+			writeError(w, 400, "invalid_connection_grant")
+			return
+		}
+		previouslyEnrolled := false
+		for _, grant := range current.Grants {
+			if grant.Scopes.has("connection.open") {
+				previouslyEnrolled = true
+				break
+			}
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		if previouslyEnrolled {
+			_, err = s.store.OriginalOperationsIdentity(ctx)
+		} else {
+			_, err = s.store.InitializeOriginalOperations(ctx)
+		}
+		cancel()
+		if err != nil {
+			writeError(w, 409, "original_operation_state_unavailable")
+			return
+		}
+		if !s.federationAccess(w, owner) {
+			return
+		}
+	}
+	s.changeServerDirectory(w, change)
 }
 
 func (s *Server) deleteServerGrant(w http.ResponseWriter, r *http.Request, owner string) {

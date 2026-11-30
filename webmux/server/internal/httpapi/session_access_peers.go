@@ -174,6 +174,16 @@ func (s *Server) commonPeerRequest(ctx context.Context, selected commonPeerSelec
 	}
 	return s.commonFixedRequest(ctx, selected.peer.URL, nodeScopeHeaders(selected.peer, selected.token), transport, method, path, cursor, body)
 }
+func (s *Server) commonPeerRequestQuery(ctx context.Context, selected commonPeerSelection, method, path, query string, body []byte) (int, []byte, error) {
+	if query != "" && query != "kind=connection.open" {
+		return 0, nil, errors.New("invalid_operation_query")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if selected.peer.Identity != (nodeIdentity{}) {
+		transport.DialTLSContext = s.nodePeerDialer(selected.peer, selected.token)
+	}
+	return s.commonFixedRequestQuery(ctx, selected.peer.URL, nodeScopeHeaders(selected.peer, selected.token), transport, method, path, query, body)
+}
 func commonPeerCapabilities(native []string, g serverGrant) []string {
 	result := []string{}
 	for _, cap := range commonCapabilities(native, g) {
@@ -252,6 +262,7 @@ func sanitizePeerRuntimeErrors(values []map[string]string, selected commonPeerSe
 	return result
 }
 func (s *Server) registerCommonPeers(mux *http.ServeMux) {
+	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/connections/{id}/open", s.commonPeerInbound(s.commonPeerConnectionOpen, "connection.open", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/connections", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) {
 		s.commonPeerConnections(w, r, owner, false)
 	}, "connection.list", true))
@@ -259,7 +270,7 @@ func (s *Server) registerCommonPeers(mux *http.ServeMux) {
 
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/terminal", s.commonPeerInbound(s.commonPeerTerminal, "terminal.observe", true))
 	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/messages", s.commonPeerInbound(s.commonPeerMessage, "session.message", true))
-	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/operations/{request}", s.commonPeerInbound(s.commonPeerReceipt, "session.read", true))
+	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/operations/{request}", s.commonPeerInbound(s.commonPeerReceipt, "session.read|operation.read", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonPeerRead(w, r, owner, false) }, "session.read", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonPeerRead(w, r, owner, true) }, "session.read", true))
 
