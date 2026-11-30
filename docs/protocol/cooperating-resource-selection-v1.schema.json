@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cooperating-resource:v1:selection",
+  "title": "Cooperating resource selection",
+  "description": "Descriptor validation does not authenticate or authorize the holder. Runtime validation additionally requires owner.authority_id to equal authority_id.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "authority_id",
+    "authority_epoch",
+    "host_id",
+    "runtime_id",
+    "runtime_incarnation",
+    "owner",
+    "resource_kind",
+    "resource_id",
+    "resource_incarnation",
+    "revision",
+    "expires_at_ms"
+  ],
+  "properties": {
+    "contract": {
+      "const": "cooperating-resource/v1"
+    },
+    "authority_id": {
+      "$ref": "#/$defs/id"
+    },
+    "authority_epoch": {
+      "$ref": "#/$defs/id"
+    },
+    "host_id": {
+      "$ref": "#/$defs/id"
+    },
+    "runtime_id": {
+      "$ref": "#/$defs/id"
+    },
+    "runtime_incarnation": {
+      "$ref": "#/$defs/id"
+    },
+    "resource_id": {
+      "$ref": "#/$defs/id"
+    },
+    "resource_incarnation": {
+      "$ref": "#/$defs/id"
+    },
+    "revision": {
+      "$ref": "#/$defs/id"
+    },
+    "owner": {
+      "$ref": "#/$defs/principal"
+    },
+    "expires_at_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "resource_kind": {
+      "$ref": "#/$defs/id"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 192,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]*$",
+      "not": {
+        "pattern": "[^A-Za-z0-9._:@-]"
+      }
+    },
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authority_id",
+        "subject_id"
+      ],
+      "properties": {
+        "authority_id": {
+          "$ref": "#/$defs/id"
+        },
+        "subject_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    }
+  }
+}

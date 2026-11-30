@@ -19,36 +19,47 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/auth"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/session"
+	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 )
 
 // Federation configuration is administrator-managed. Read APIs never return
 // credentials. Each inbound credential selects exactly one local session owner.
 type serverPeer struct {
-	CredentialEpoch          string       `yaml:"credential_epoch,omitempty" json:"-"`
-	CoordinationReservations bool         `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
-	CoordinationMessages     bool         `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
-	CoordinationOwner        string       `yaml:"coordination_owner,omitempty" json:"coordination_owner,omitempty"`
-	ID                       string       `yaml:"id" json:"id"`
-	Name                     string       `yaml:"name" json:"name"`
-	URL                      string       `yaml:"url" json:"-"`
-	TokenEnv                 string       `yaml:"token_env,omitempty" json:"-"`
-	Credential               string       `yaml:"credential,omitempty" json:"-"`
-	AllowHTTP                bool         `yaml:"allow_http" json:"-"`
-	Identity                 nodeIdentity `yaml:"identity,omitempty" json:"identity"`
-	DiscoveredAddress        string       `yaml:"discovered_address,omitempty" json:"-"`
+	SessionOwner             string             `yaml:"session_owner,omitempty" json:"session_owner,omitempty"`
+	SessionPrincipal         protocol.Principal `yaml:"session_principal,omitempty" json:"session_principal,omitempty"`
+	SessionRuntimes          sessionGrantSet    `yaml:"session_runtimes,omitempty" json:"session_runtimes,omitempty"`
+	SavedConnections         bool               `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
+	CredentialEpoch          string             `yaml:"credential_epoch,omitempty" json:"-"`
+	CoordinationReservations bool               `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
+	CoordinationMessages     bool               `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
+	CoordinationOwner        string             `yaml:"coordination_owner,omitempty" json:"coordination_owner,omitempty"`
+	ID                       string             `yaml:"id" json:"id"`
+	Name                     string             `yaml:"name" json:"name"`
+	URL                      string             `yaml:"url" json:"-"`
+	TokenEnv                 string             `yaml:"token_env,omitempty" json:"-"`
+	Credential               string             `yaml:"credential,omitempty" json:"-"`
+	AllowHTTP                bool               `yaml:"allow_http" json:"-"`
+	Identity                 nodeIdentity       `yaml:"identity,omitempty" json:"identity"`
+	DiscoveredAddress        string             `yaml:"discovered_address,omitempty" json:"-"`
 }
 type serverGrant struct {
-	CredentialSharing        bool   `yaml:"credential_sharing,omitempty" json:"credential_sharing,omitempty"`
-	CredentialEpoch          string `yaml:"credential_epoch,omitempty" json:"-"`
-	CoordinationReservations bool   `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
-	CoordinationMessages     bool   `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
-	SourceNode               string `yaml:"source_node_id,omitempty" json:"source_node_id,omitempty"`
-	SourceOwner              string `yaml:"source_owner,omitempty" json:"source_owner,omitempty"`
-	Coordination             bool   `yaml:"coordination,omitempty" json:"coordination,omitempty"`
-	ID                       string `yaml:"id"`
-	Owner                    string `yaml:"owner"`
-	TokenEnv                 string `yaml:"token_env,omitempty"`
-	Credential               string `yaml:"credential,omitempty" json:"-"`
+	Scopes                   sessionGrantSet `yaml:"scopes,omitempty" json:"scopes,omitempty"`
+	Runtimes                 sessionGrantSet `yaml:"runtimes,omitempty" json:"runtimes,omitempty"`
+	Kind                     string          `yaml:"kind,omitempty" json:"kind,omitempty"`
+	NativeBridge             bool            `yaml:"native_bridge,omitempty" json:"native_bridge,omitempty"`
+	ExpiresAt                string          `yaml:"expires_at,omitempty" json:"expires_at,omitempty"`
+	SavedConnections         bool            `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
+	CredentialSharing        bool            `yaml:"credential_sharing,omitempty" json:"credential_sharing,omitempty"`
+	CredentialEpoch          string          `yaml:"credential_epoch,omitempty" json:"-"`
+	CoordinationReservations bool            `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
+	CoordinationMessages     bool            `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
+	SourceNode               string          `yaml:"source_node_id,omitempty" json:"source_node_id,omitempty"`
+	SourceOwner              string          `yaml:"source_owner,omitempty" json:"source_owner,omitempty"`
+	Coordination             bool            `yaml:"coordination,omitempty" json:"coordination,omitempty"`
+	ID                       string          `yaml:"id"`
+	Owner                    string          `yaml:"owner"`
+	TokenEnv                 string          `yaml:"token_env,omitempty"`
+	Credential               string          `yaml:"credential,omitempty" json:"-"`
 }
 type serverDirectory struct {
 	Version int           `yaml:"version"`
@@ -80,6 +91,9 @@ func validateServerDirectory(d serverDirectory) error {
 	seen := map[string]bool{"local": true, "all": true}
 	identities := map[nodeIdentity]bool{}
 	for _, p := range d.Servers {
+		if !validSessionPeerAccess(p) {
+			return errors.New("invalid owner-bound common session peer enrollment")
+		}
 		u, err := url.Parse(p.URL)
 		if !federationID.MatchString(p.ID) || seen[p.ID] || p.Name == "" || !validServerCredential(p.TokenEnv, p.Credential) || err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "https" && !(u.Scheme == "http" && p.AllowHTTP)) {
 			return errors.New("invalid server directory entry (unique ID, name, origin URL and credential or token_env required; HTTP requires allow_http)")
@@ -112,6 +126,9 @@ func validateServerDirectory(d serverDirectory) error {
 	seen = map[string]bool{}
 	tokens := map[string]bool{}
 	for _, g := range d.Grants {
+		if !validServerGrantPurpose(g) {
+			return errors.New("invalid server grant purpose or expiry")
+		}
 		if g.CredentialSharing && (!plane.ValidSenderScope(g.SourceNode, g.SourceOwner) || g.CredentialEpoch == "") {
 			return errors.New("credential sharing requires a source node/account and independent enrollment generation")
 		}
@@ -160,7 +177,7 @@ func (s *Server) federationGrant(r *http.Request) (serverGrant, bool) {
 	}
 	for _, g := range d.Grants {
 		expected := serverCredential(g.TokenEnv, g.Credential)
-		if len(expected) >= 32 && subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1 && s.federationOwnerAllowed(g.Owner) && s.nodeRequestScope(r, g) {
+		if activeServerGrant(g, time.Now()) && len(expected) >= 32 && subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1 && s.federationOwnerAllowed(g.Owner) && s.nodeRequestScope(r, g) {
 			return g, true
 		}
 	}
@@ -174,6 +191,14 @@ func (s *Server) federationInbound(next authenticatedHandler) http.Handler {
 		g, ok := s.federationGrant(r)
 		if !ok {
 			writeError(w, 401, "Invalid server credential or owner grant")
+			return
+		}
+		if serverGrantKind(g) == nativeBridgeGrantKind && r.Context().Value(nativeBridgeRouteKey{}) != true {
+			writeError(w, 403, "Native bridge credentials require the scoped native bridge API")
+			return
+		}
+		if serverGrantKind(g) == sessionClientGrantKind && r.Context().Value(sessionClientRouteKey{}) != true {
+			writeError(w, 403, "Session client credentials require the scoped session API")
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), federationContextKey{}, g)), g.Owner)
@@ -224,7 +249,7 @@ func (s *Server) proxyServer(w http.ResponseWriter, r *http.Request, owner strin
 		s.localFederationAction(w, r, owner)
 		return
 	}
-	peer, token, err := s.peer(r.PathValue("server"))
+	peer, token, err := s.nativeAwarePeer(r, r.PathValue("server"))
 	if err != nil {
 		writeError(w, 503, err.Error())
 		return
@@ -335,6 +360,11 @@ func (s *Server) federationMessage(w http.ResponseWriter, r *http.Request, owner
 	writeJSON(w, 202, map[string]any{"queued": true, "processed": false, "session_id": current.ID, "source": source})
 }
 func (s *Server) registerFederation(mux *http.ServeMux) {
+	mux.Handle("GET /api/federation/native-sessions", s.federationInbound(s.nativeSessions))
+	mux.Handle("GET /api/federation/native-term/{id}", s.federationInbound(s.federatedNativeTerminal))
+	mux.Handle("POST /api/federation/saved-sessions", s.federationInbound(s.createSavedSSH))
+	mux.Handle("GET /api/servers/{server}/saved-connections", s.protected(false, s.proxySavedConnections))
+	mux.Handle("GET /api/federation/saved-connections", s.federationInbound(s.listSavedConnections))
 	mux.Handle("POST "+coordinationMessagesPath, s.federationInbound(s.exchangeCoordinationMessage))
 	mux.Handle("POST "+coordinationReservationsPath, s.federationInbound(s.exchangeCoordinationReservation))
 	mux.Handle("POST "+coordinationSnapshotPath, s.federationInbound(s.exportCoordinationSnapshot))
@@ -372,7 +402,20 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "Invalid session ID")
 		return
 	}
-	peer, token, err := s.peer(r.PathValue("server"))
+	plan, commonStream := r.Context().Value(commonPeerTerminalKey{}).(commonPeerTerminalPlan)
+	var peer serverPeer
+	var token string
+	var err error
+	if commonStream {
+		selected := r.Context().Value(commonPeerSelectionKey{}).(commonPeerSelection)
+		peer, token = selected.peer, selected.token
+		if !s.commonPeerCurrent(r) {
+			writeError(w, 409, "peer_authority_changed")
+			return
+		}
+	} else {
+		peer, token, err = s.nativeAwarePeer(r, r.PathValue("server"))
+	}
 	if err != nil {
 		writeError(w, 503, err.Error())
 		return
@@ -384,6 +427,12 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 		target.Scheme = "ws"
 	}
 	target.Path = "/api/federation/term/" + id
+	if r.Context().Value(nativeBridgeRouteKey{}) == true {
+		target.Path = "/api/federation/native-term/" + id
+	}
+	if commonStream {
+		target.Path = plan.path
+	}
 	// Renderer selection belongs to the viewer, while the destination and
 	// credential belong to this controller. Match terminalSocket's first-value
 	// semantics without forwarding any browser credentials or other query keys.
@@ -394,12 +443,30 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	if peer.Identity != (nodeIdentity{}) {
 		dialer.NetDialTLSContext = s.nodePeerDialer(peer, token)
 	}
-	upstream, _, err := dialer.DialContext(r.Context(), target.String(), nodeScopeHeaders(peer, token))
+	headers := nodeScopeHeaders(peer, token)
+	if r.Context().Value(nativeBridgeRouteKey{}) == true {
+		headers.Set("X-WebMux-Session-Revision", r.Header.Get("X-WebMux-Session-Revision"))
+	}
+	if commonStream {
+		headers.Set("X-Session-Selection", plan.selection)
+	}
+	upstream, handshakeResponse, err := dialer.DialContext(r.Context(), target.String(), headers)
 	if err != nil {
+		if commonStream && handshakeResponse != nil {
+			switch handshakeResponse.StatusCode {
+			case 400, 401, 403, 404, 409, 428, 501:
+				writeError(w, handshakeResponse.StatusCode, "peer_terminal_rejected")
+				return
+			}
+		}
 		writeError(w, 502, "Connected server terminal is unavailable")
 		return
 	}
 	defer upstream.Close()
+	if commonStream && !s.commonPeerCurrent(r) {
+		writeError(w, 409, "peer_authority_changed")
+		return
+	}
 	s.socketMu.Lock()
 	if s.closing {
 		s.socketMu.Unlock()
@@ -409,7 +476,7 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	s.socketWorkers.Add(1)
 	s.socketMu.Unlock()
 	defer s.socketWorkers.Done()
-	downstream, err := (&websocket.Upgrader{HandshakeTimeout: 5 * time.Second}).Upgrade(w, r, nil)
+	downstream, err := (&websocket.Upgrader{HandshakeTimeout: 5 * time.Second}).Upgrade(w, r, nativeBridgeHandshakeHeaders(r, owner))
 	if err != nil {
 		return
 	}
@@ -425,12 +492,43 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	s.sockets[downstream] = struct{}{}
 	s.socketMu.Unlock()
 	defer func() { s.socketMu.Lock(); delete(s.sockets, downstream); s.socketMu.Unlock() }()
+	authorized := func() bool {
+		if commonStream {
+			return s.commonPeerCurrent(r)
+		}
+		if expected, exists := r.Context().Value(federationContextKey{}).(serverGrant); exists && serverGrantKind(expected) == nativeBridgeGrantKind && !s.nativeBridgeCurrent(r, expected) {
+			return false
+		}
+		currentPeer, newToken, err := s.peer(peer.ID)
+		peerMatches := sameTerminalPeer(currentPeer, peer)
+		if r.Context().Value(nativeBridgeRouteKey{}) == true {
+			peerMatches = currentPeer == peer
+		}
+		return err == nil && newToken == token && peerMatches && s.socketAuthorized(owner, mode) && s.federationAdmin(owner)
+	}
 	done := make(chan error, 2)
 	bridge := func(dst, src *websocket.Conn) {
 		for {
 			kind, data, err := src.ReadMessage()
 			if err != nil {
 				done <- err
+				return
+			}
+			if !authorized() {
+				done <- errors.New("server access revoked")
+				return
+			}
+			if src == downstream && commonStream {
+				selected := r.Context().Value(commonPeerSelectionKey{}).(commonPeerSelection)
+				if kind != websocket.TextMessage || !nativeTerminalInputAllowed(data) || !selected.grant.Scopes.has("terminal.input") {
+					closeSocket(downstream, 1008, "Unsupported common terminal input")
+					done <- errors.New("unsupported common terminal input")
+					return
+				}
+			}
+			if src == downstream && r.Context().Value(nativeBridgeRouteKey{}) == true && (kind != websocket.TextMessage || !nativeTerminalInputAllowed(data)) {
+				closeSocket(downstream, 1008, "Unsupported native terminal input")
+				done <- errors.New("unsupported native terminal input")
 				return
 			}
 			if err = dst.SetWriteDeadline(time.Now().Add(10 * time.Second)); err == nil {
@@ -450,10 +548,6 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	go bridge(downstream, upstream)
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
-	authorized := func() bool {
-		currentPeer, newToken, err := s.peer(peer.ID)
-		return err == nil && newToken == token && sameTerminalPeer(currentPeer, peer) && s.socketAuthorized(owner, mode) && s.federationAdmin(owner)
-	}
 	for {
 		select {
 		case err := <-done:
