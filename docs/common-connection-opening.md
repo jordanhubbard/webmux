@@ -134,6 +134,19 @@ projected to typed safe metadata; extra provider fields cannot expose secrets.
 
 ## Verification and next work
 
+An opt-in production-binary SSH check is gated by a private owned fixture manifest.
+It builds the actual server and uses its HTTP opening route, broker, PTY launcher,
+browser-connect child and system OpenSSH client against an ephemeral loopback SSH
+server. Generated client and host keys are private disposable fixtures. A trusted
+qualification wrapper selects an empty SSH configuration, a fixture-only pinned
+known-hosts file, no agent, and explicit identities; the account's own SSH files
+are not modified. The server verifies a real client signature and records a shell
+channel rather than inferring authentication from terminal text. Recovery/browser
+probes are denied without executing commands. Duplicate original admission and
+post-restart receipt GET retain one native ID and exactly one SSH shell. The
+Linux production check passes; native macOS execution remains a separate gate.
+
+
 Focused race checks cover local selection, explicit credential capture, unsupported
 or stale resources, owner/host/revision changes, missing enrollment, scope denial,
 administrator-only enrollment and missing-journal refusal. Actual peer HTTP
