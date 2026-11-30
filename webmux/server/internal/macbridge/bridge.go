@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
+	"github.com/jordanhubbard/webmux/server/internal/maccoord"
 )
 
 const Contract = "webmux.mac.bridge.v1"
@@ -38,12 +39,14 @@ type Personality struct {
 // Status is the browser-facing bridge. Origin is intentionally absent so the
 // UI cannot be pointed at mac's API; windows attach to a webmux.
 type Status struct {
-	Contract      string        `json:"contract"`
-	Discovered    bool          `json:"discovered"`
-	Enabled       bool          `json:"enabled"`
-	Host          string        `json:"host,omitempty"`
-	Detail        string        `json:"detail,omitempty"`
-	Personalities []Personality `json:"personalities"`
+	Connection    string                 `json:"connection,omitempty"`
+	Worker        *maccoord.WorkerStatus `json:"worker,omitempty"`
+	Contract      string                 `json:"contract"`
+	Discovered    bool                   `json:"discovered"`
+	Enabled       bool                   `json:"enabled"`
+	Host          string                 `json:"host,omitempty"`
+	Detail        string                 `json:"detail,omitempty"`
+	Personalities []Personality          `json:"personalities"`
 }
 
 // Absent is a webmux with no usable mac. Callers can serve it without dialing.

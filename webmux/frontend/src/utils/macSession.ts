@@ -12,6 +12,7 @@ export interface MacBridgeStatus {
   enabled: boolean;
   host?: string;
   detail?: string;
+  connection?: string;
   personalities: MacBridgePersonality[];
 }
 
@@ -23,6 +24,7 @@ export const absentMacBridge: MacBridgeStatus = {
 };
 
 export function macBridgeStatusText(status: MacBridgeStatus): string {
+  if (status.connection && status.detail) return status.detail;
   if (!status.discovered && !status.detail) return 'mac not discovered';
   if (!status.discovered) return status.detail || 'mac not discovered';
   if (!status.enabled) return 'mac discovered, not enabled';

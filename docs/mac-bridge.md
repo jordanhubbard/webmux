@@ -1,7 +1,8 @@
 # mac bridge
 
 WebMux starts and serves terminals with no mac process and no Postgres. mac-only
-controls stay disabled until this node discovers a mac and can read it.
+controls stay disabled until this node discovers a mac and can read it. Worker
+hosts can separately observe their remote hub connection as described below.
 
 ## Discovery
 
@@ -60,3 +61,63 @@ This tree was not able to reach those machines.
 5. With mac enabled, a Hermes session reported by a peer opens as that same window, labeled with the peer's reported personality, and the websocket goes to the peer WebMux.
 6. Stopping mac disables only the Hermes controls. Terminals, desktops, and peer windows keep working.
 7. `avahi` (or Bonjour) still owns the hostname after WebMux starts the mac browse.
+
+## Worker hosts with a remote hub (#848)
+
+A MAC **worker** does not run the hub's HTTP API. Local `_mac._tcp` browsing
+cannot connect such a host to its remote hub. Configure a separate read-only
+connection on Linux or macOS instead of advertising the remote API as local.
+
+The service operator sets `WEBMUX_MAC_WORKER_CONFIG` to an absolute path to a
+private JSON file owned by the WebMux service account (mode `0600`, regular file,
+no symbolic or hard links). The file has exactly these five fields:
+
+```json
+{
+  "schema": "webmux.mac.worker-connection.v1",
+  "origin": "https://hub.example.test",
+  "worker_id": "agent_example",
+  "machine_id": "machine_example",
+  "token": "DEDICATED_READ_ONLY_CLIENT_CREDENTIAL"
+}
+```
+
+Provision a new independently revocable MAC client with **only `read` scope**
+using the hub's supported client enrollment flow, and audit its scopes in the
+hub's client registry. Do not copy a worker token, administrator credential or
+MAC environment file into this configuration. The reader accepts only the
+revocable client credential format (`mac_client_`); that format alone does not
+prove the scopes, so the registry audit is required. The WebMux adapter does not
+inspect those stores. The configured worker and machine IDs are explicit
+operator selections; names and DNS advertisements are not enrollment proof.
+This node-level observation is visible to authenticated users of this WebMux.
+
+Use HTTPS with an OS-trusted certificate. HTTP is accepted only for a literal
+loopback address or `localhost`, behind an operator-owned authenticated transport
+(such as an SSH tunnel). A tunnel must verify its host key, bind only loopback,
+and run under its own service lifecycle; this feature does not create it.
+Remote cleartext HTTP, URL credentials, paths, queries and fragments are refused.
+Credentials never follow a redirect or use an ambient HTTP proxy.
+
+WebMux reads just the selected worker and machine, rechecks the association,
+requires the trusted machine's hostname to match this host, and rejects deleted,
+offline, future-dated or more-than-five-minute-old worker heartbeats. Each read
+also verifies that missing and random invalid credentials are rejected, so an
+open development API cannot appear authenticated. Connection state refreshes
+every 15 seconds within a five-second total request budget. File replacement
+rotates credentials on the next refresh; a failed read replaces the previous
+connected status. A configured connection takes precedence over multicast,
+including when authentication fails; it never falls back to another LAN hub.
+
+The status distinguishes a connected worker, invalid configuration, rejected
+credentials, missing registration, identity mismatch, stale worker and unreachable
+hub. Only the small worker observation is returned to the browser: no token,
+API origin, other worker's task or full agent resources. This is a metadata read,
+not caller-principal attestation, project enrollment, dispatch or lease authority.
+The UI keeps Hermes attachment disabled until an actual session/lifecycle binding
+is implemented and qualified under #664/#675/#678. In particular, a reported
+persona name is insufficient permission to create or attach a terminal session.
+
+Worker credential custody is currently supported on Linux and macOS. Other
+platforms refuse the configured file until native ACL custody is qualified;
+ordinary local-hub discovery remains available. No Windows custody pass is claimed.
