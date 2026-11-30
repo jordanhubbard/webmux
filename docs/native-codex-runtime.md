@@ -1,6 +1,6 @@
 # Native Codex runtime delivery
 
-This implements part of the accepted unified session inventory/control scope
+This implements owner-bound native inventory and queued-message control for the accepted unified session inventory/control scope
 (task_d1850a7d23ffcd23446cf87a1c004fa7). It does not implement the separately
 requested active/idle execution-status observer.
 
@@ -81,8 +81,9 @@ unrepresentable continuation returns unavailable rather than silently truncating
 
 Execution status, native notifications, terminal output and transcripts are
 not projected. native_status and reachability remain unknown. This metadata
-capability is not the proposed execution-state observer. Only session.list and
-session.status are advertised; native control remains unfinished.
+capability is not the proposed execution-state observer. session.list and session.status are advertised for reads. Explicitly enabled
+queued-message control additionally advertises session.message; see the current
+message/receipt boundary below.
 
 ## Qualification and delivery boundary
 
@@ -115,13 +116,12 @@ OMNI_CODEX_INTEROP_MODULE_SHA256. Fixture credentials pass through child stdin,
 never command arguments or output.
 
 This source has not been deployed or enrolled on the fleet. Verify every native
-owner and private producer before enrollment. Typed native writer/control
-admission with durable original-operation/uncertainty handling, disposable
-native session qualification, remaining MAC delivery and physical acceptance
-are still required for the broader unified-access goal. The execution-status
+owner and private producer before enrollment. The later queued-message boundary
+below adds native control and durable original handling. Remaining MAC delivery,
+fleet enrollment and physical acceptance are required for the broader goal. The execution-status
 observer remains proposal-only.
 
-## Typed native queue primitives (not public control routes)
+## Earlier typed native queue primitive boundary
 
 The internal adapter now supports thread/queue/add with exactly threadId,
 clientUserMessageId and one text input, plus bounded thread/queue/list evidence.
@@ -169,3 +169,67 @@ Darwin/Windows arm64 compilation pass with stable source. This qualifies the
 typed primitives and journal composition, not public Codex controls, complete
 native receipt recovery, fleet enrollment or deployment. The execution-status
 observer remains proposal-only.
+
+## Common queued-message and original-receipt routes
+
+The source now also implements:
+
+| Path | Required capability |
+| --- | --- |
+| POST /session-access/v1/runtimes/codex/sessions/{id}/messages | session.message, codex audience and explicit allow_messages:true |
+| GET /session-access/v1/runtimes/codex/operations/{request_id} | session.read and codex audience |
+
+The same operations work through the existing one-hop peer paths and the
+unchanged bridge client. allow_messages defaults to false independently of
+metadata enrollment and caller scopes. Changing that configuration invalidates
+old runtime selections. No existing production grant or profile was changed.
+
+Messages use the existing strict request_id/selection/message envelope, bounded
+to 32 KiB and five seconds. Exact native ownership, private exclusions, creation,
+cwd and the complete fresh selection are checked before admission and again
+inside the original-operation callback. Native queue authorization is retained;
+the direct-input flag is not used as queue permission. No writer is acquired,
+no turn is started by this adapter, and no model/permission override is accepted.
+
+The existing generic OriginalAdmission store reserves uncertainty durably before
+native dispatch. This introduces no new journal format, reset or ordinary-request
+initialization. Administrator enrollment is required; missing/lost history and
+capacity failure block a new send. The original namespace binds the persistent
+WebMux node, receiving owner and original grant, independently of process keys,
+credential renewal or native reconnects. A repeated body returns its original
+receipt without another send; reusing its request ID with different content
+conflicts. A final pre-dispatch rejection is retained as not admitted.
+
+Native acknowledgements correlate the exact client reference and text digest.
+The private journal retains typed provenance and hashes, never message text.
+Receipts return only the original selection, correlation reference and admission
+disposition. Admission is separate from execution/consumption. A possible write
+followed by transport, authority or persistence uncertainty is never replayed.
+
+Receipt reads retain known originals after native loss, missing private producers
+or process replacement. An uncertain original can gain positive admission
+evidence only from the same enrolled native identity, exact creation/cwd and
+matching pending client reference/text digest. At most four 100-item pages are
+read; missing, consumed, mismatched or unavailable evidence remains uncertain.
+Neither receipt reads nor original repeats send another native message.
+
+The final source passes 683 HTTP/native/storage/protocol race checks with
+15 gated skips, vet and Darwin/Windows arm64 compilation. The separately opted-in
+actual-native test also passes: the unchanged C3832 bridge client traverses a
+WebMux controller and receiver to installed native binary 399ff69, queues to a
+thread held by a separate native writer, repeats the original and reads its
+receipt. The native fixture uses isolated CODEX_HOME/workspaces and a loopback
+model stub. The foreign writer probe is refused; both native processes remain
+alive through the test and all owned fixture processes stop afterward.
+
+The first complete fixture attempted metadata before history materialized.
+A bounded metadata-only wait corrected the fixture; no mutation was retried.
+Ordinary test runs skip this actual-native fixture. It requires explicit private
+OMNI_CODEX_OWNED_MESSAGE_FIXTURE metadata, validates separate kernel processes
+and their isolated home/exact sockets, and requires the pinned bridge module.
+
+Public common control is now implemented and qualified in source. This is not
+fleet enrollment, a production deployment, native acceptance on the other
+architectures, worker execution proof or phone acceptance. Complete applicable
+private-producer coverage and explicit runtime/control grants remain enrollment
+prerequisites. The separate execution-status observer remains proposal-only.

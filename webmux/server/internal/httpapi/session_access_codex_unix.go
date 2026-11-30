@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"os"
 
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
@@ -62,4 +63,34 @@ func (c *codexCatalogAdapter) Read(ctx context.Context, owner, id string, assert
 		return codexNativeThread{}, "", err
 	}
 	return projectCodexThread(thread), revision, nil
+}
+
+func (c *codexCatalogAdapter) Queue(ctx context.Context, owner string, t codexNativeThread, clientID, text string, assert func() error) error {
+	_, err := c.catalog.QueueMessage(ctx, owner, native.Thread{ID: t.ID, Cwd: t.Cwd, CreatedAt: t.CreatedAt}, clientID, text, assert)
+	if errors.Is(err, native.ErrNotDispatched) {
+		return errCodexNotDispatched
+	}
+	return err
+}
+func (c *codexCatalogAdapter) Evidence(ctx context.Context, owner, id, cursor string, assert func() error) ([]codexQueueEvidence, *string, error) {
+	_, revision, err := c.catalog.ReadThread(ctx, owner, id, assert)
+	if err != nil {
+		return nil, nil, err
+	}
+	guard := func() error {
+		fresh, err := c.catalog.Check(owner, assert)
+		if err != nil || fresh != revision {
+			return errCodexUnavailable
+		}
+		return nil
+	}
+	page, err := c.client.QueueEvidence(ctx, id, cursor, guard)
+	if err != nil {
+		return nil, nil, err
+	}
+	result := []codexQueueEvidence{}
+	for _, item := range page.Data {
+		result = append(result, codexQueueEvidence{ClientMessageID: item.ClientMessageID, TextSHA256: item.TextSHA256})
+	}
+	return result, page.NextCursor, nil
 }

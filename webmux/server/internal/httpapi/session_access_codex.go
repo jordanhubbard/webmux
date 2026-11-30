@@ -32,11 +32,12 @@ type codexReservationProfile struct {
 	ApplicationID string `yaml:"application_id"`
 }
 type codexRuntimeProfile struct {
-	Version      int                       `yaml:"version"`
-	WebMuxOwner  string                    `yaml:"webmux_owner"`
-	NativeUID    *uint32                   `yaml:"native_uid"`
-	SocketPath   string                    `yaml:"socket_path"`
-	Reservations []codexReservationProfile `yaml:"reservations"`
+	AllowMessages bool                      `yaml:"allow_messages"`
+	Version       int                       `yaml:"version"`
+	WebMuxOwner   string                    `yaml:"webmux_owner"`
+	NativeUID     *uint32                   `yaml:"native_uid"`
+	SocketPath    string                    `yaml:"socket_path"`
+	Reservations  []codexReservationProfile `yaml:"reservations"`
 }
 type codexNativeThread struct {
 	ID        string
@@ -50,7 +51,13 @@ type codexNativePage struct {
 	ReservationRevision string
 	ObservedAtMS        int64
 }
+type codexQueueEvidence struct {
+	ClientMessageID string
+	TextSHA256      string
+}
 type codexCatalog interface {
+	Queue(context.Context, string, codexNativeThread, string, string, func() error) error
+	Evidence(context.Context, string, string, string, func() error) ([]codexQueueEvidence, *string, error)
 	Current() error
 	Check(string, func() error) (string, error)
 	List(context.Context, string, string, func() error) (codexNativePage, error)
@@ -216,6 +223,9 @@ func (s *Server) commonCodexRuntime(r *http.Request, owner string, g serverGrant
 	caps := []string{}
 	if g.Scopes.has("session.read") {
 		caps = []string{"session.list", "session.status"}
+	}
+	if p.AllowMessages && g.Scopes.has("session.message") {
+		caps = append(caps, "session.message")
 	}
 	principal := base.Owner
 	v.runtime = commonRuntime{AuthorityID: base.AuthorityID, HostID: base.HostID, Owner: principal, AuthenticatedPrincipal: &principal,

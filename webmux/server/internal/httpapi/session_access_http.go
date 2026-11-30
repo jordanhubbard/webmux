@@ -355,6 +355,10 @@ func (s *Server) commonHTTPMessage(w http.ResponseWriter, r *http.Request, owner
 		return
 	}
 	g := r.Context().Value(federationContextKey{}).(serverGrant)
+	if r.PathValue("runtime") == codexRuntimeID {
+		s.commonCodexMessage(w, r, owner, operation, g)
+		return
+	}
 	p, token, err := s.runtimeProfile(owner, r.PathValue("runtime"))
 	if err != nil {
 		writeError(w, 503, "provider_not_configured_or_unavailable")
@@ -461,6 +465,10 @@ func (s *Server) commonHTTPReceipt(w http.ResponseWriter, r *http.Request, owner
 		return
 	}
 	g := r.Context().Value(federationContextKey{}).(serverGrant)
+	if r.PathValue("runtime") == codexRuntimeID {
+		s.commonCodexMessageReceipt(w, r, owner, g)
+		return
+	}
 	p, token, err := s.runtimeProfile(owner, r.PathValue("runtime"))
 	if err != nil {
 		writeError(w, 503, "provider_not_configured_or_unavailable")

@@ -26,17 +26,23 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
-	s           *Server
-	handler     http.Handler
-	key         string
-	profile     codexRuntimeProfile
-	producer    string
-	mu          sync.Mutex
-	calls       []string
-	listStarted chan struct{}
-	listRelease chan struct{}
-	nextHold    atomic.Bool
-	createdAt   atomic.Int64
+	queuedMu       sync.Mutex
+	queued         []map[string]any
+	loseQueueReply atomic.Bool
+	holdQueue      atomic.Bool
+	queueStarted   chan struct{}
+	queueRelease   chan struct{}
+	s              *Server
+	handler        http.Handler
+	key            string
+	profile        codexRuntimeProfile
+	producer       string
+	mu             sync.Mutex
+	calls          []string
+	listStarted    chan struct{}
+	listRelease    chan struct{}
+	nextHold       atomic.Bool
+	createdAt      atomic.Int64
 }
 
 func (f *nativeCodexHTTPFixture) methods() []string {
@@ -62,6 +68,8 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 	federationAccounts(t, s)
 	f := &nativeCodexHTTPFixture{s: s, handler: h, key: commonTerminalGrant(t, s), listStarted: make(chan struct{}, 1), listRelease: make(chan struct{})}
 	f.createdAt.Store(42)
+	f.queueStarted = make(chan struct{}, 1)
+	f.queueRelease = make(chan struct{})
 	dir, e := os.MkdirTemp("", "wm-codex-api-")
 	if e != nil {
 		t.Fatal(e)
@@ -140,6 +148,33 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				id, _ := request.Params["threadId"].(string)
 				result = map[string]any{"thread": f.thread(id)}
+			case "thread/queue/add":
+				if len(request.Params) != 3 {
+					t.Error("native queue actor or policy override")
+				}
+				clientID, _ := request.Params["clientUserMessageId"].(string)
+				item := map[string]any{"id": "native-queued-item", "clientUserMessageId": clientID, "input": request.Params["input"]}
+				f.queuedMu.Lock()
+				f.queued = append(f.queued, item)
+				f.queuedMu.Unlock()
+				if f.holdQueue.CompareAndSwap(true, false) {
+					f.queueStarted <- struct{}{}
+					select {
+					case <-f.queueRelease:
+					case <-time.After(5 * time.Second):
+						return
+					}
+				}
+				if f.loseQueueReply.CompareAndSwap(true, false) {
+					c.WriteMessage(websocket.TextMessage, []byte("{"))
+					continue
+				}
+				result = map[string]any{"queuedSubmission": item}
+			case "thread/queue/list":
+				f.queuedMu.Lock()
+				items := append([]map[string]any{}, f.queued...)
+				f.queuedMu.Unlock()
+				result = map[string]any{"data": items, "nextCursor": nil}
 			default:
 				t.Errorf("unexpected native operation: %s", request.Method)
 				return
