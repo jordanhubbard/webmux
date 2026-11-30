@@ -1915,7 +1915,7 @@
       "number": 895,
       "url": "https://github.com/jordanhubbard/webmux/issues/895",
       "title": "Recover unfinished tasks automatically after host restarts while leaving completed sessions idle",
-      "body_sha256": "9b5e55111207d6ff95d33033402c126be8af70bbcc429d3e60ee74e598e3113f",
+      "body_sha256": "e34c8e0a8a508fffbb3a2fc9657f9ab92fe893da0490921e4b24efb54b3916ea",
       "scope": "Task-aware automatic continuation after crash, reboot, update and deliberate restart",
       "state": "Unverified",
       "implementation_start": [
@@ -1928,6 +1928,49 @@
         "docs/release-816-acceptance.md"
       ],
       "remaining": "Persist authoritative ordered task/checkpoint evidence and continuation context; automatically continue unfinished tasks after every supported restart path while complete idle sessions never spawn. Preserve manual restore, privacy, pause/lifecycle ownership, idempotency and uncertain outcomes. Prove durable crash/partial/corrupt/concurrent/surviving-provider handling, real native persisted restart continuation, original full gates, reviewed integration, exact-main release and managed fleet verification. CLI liveness or opening an idle resume prompt is not task continuation.",
+      "full_original_acceptance_required": true,
+      "previous_body_sha256": [
+        "9b5e55111207d6ff95d33033402c126be8af70bbcc429d3e60ee74e598e3113f"
+      ]
+    },
+    {
+      "number": 898,
+      "url": "https://github.com/jordanhubbard/webmux/issues/898",
+      "title": "Clustered session continuity: fenced cross-host takeover and return reconciliation integrated with #895",
+      "body_sha256": "a763f0a59bbc36913089db6d70d2cbfc9473ca4b0314612952da462a247db2cb",
+      "scope": "Fenced cross-host task continuity, return reconciliation and any-one-host authority/checkpoint availability",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/session/recovery_control.go",
+        "webmux/server/internal/coordination",
+        "webmux/server/internal/maccoord",
+        "MAC authority and durable checkpoint transfer (owning repository)"
+      ],
+      "evidence_start": [
+        "docs/session-recovery.md",
+        "docs/mac-project-coordination.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "First complete #895 durable task recovery, then canonical MAC ownership/checkpoint/transfer authority, then production WebMux/native/UI integration. Require stable project/issue/PR/task/attempt identity, atomic fenced takeover with partitioned old workers, portable encrypted account-scoped WIP/checkpoints, preserved idle/manual and lifecycle boundaries, safe returning-owner reconciliation and negotiated hand-back. Implement one logical replicated/quorum authority and checkpoint availability surviving ANY enrolled single worker/authority/storage-host loss, preserving PostgreSQL durability/migration/backup contracts; minority and stale leaders cannot admit or publish. Real three-host native continuation/fencing/quorum/return and all original negative controls, repository gates, independent review, pushed PRs, exact-main CI, supported managed deployment and verified fleet revisions/health/failover remain required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 900,
+      "url": "https://github.com/jordanhubbard/webmux/issues/900",
+      "title": "Join the USB relay cancellation closer before reporting listener release",
+      "body_sha256": "2a645bd9476f1e27d6b30d84cf6cdb112ac0c8f91f6b49986c47d138701b4adc",
+      "scope": "USB relay cancellation listener/closer completion before shutdown returns",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/usbforward/relay.go",
+        "webmux/server/internal/usbforward/relay_test.go",
+        "webmux/server/internal/usbforward/relay_close_order_test.go"
+      ],
+      "evidence_start": [
+        "docs/investigations/usb-relay-release-900.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Native Linux ARM64 first failure reports a listener surviving cancellation. Candidate PR901 joins the existing cancellation closer; a real owned socket control fails before and passes after, with all398original server test files/deadlines unchanged. Full37relay and1306server race cases pass locally, with29existing server skips; vet and Windows cross-compiles pass. Preserve original half-close/binary/stream/expiry/protocol/error controls, actual native targets, reviewed current-source integration and complete release acceptance. Historical exact socket/schedule identity remains unobserved; do not equate a later unexplained pass with repair.",
       "full_original_acceptance_required": true
     }
   ],
