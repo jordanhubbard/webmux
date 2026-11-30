@@ -20,7 +20,15 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Set only by the explicitly tagged disposable native permission fixture.
+var codexForeignFixtureHook func() int
+
 func TestMain(m *testing.M) {
+	if codexForeignFixtureHook != nil {
+		if code := codexForeignFixtureHook(); code >= 0 {
+			os.Exit(code)
+		}
+	}
 	if len(os.Args) == 2 && os.Args[1] == CodexFilesHelper {
 		trace := func(stage string, err error) {
 			// Test-only, owned metadata receipt. Never include file paths,
@@ -30,7 +38,12 @@ func TestMain(m *testing.M) {
 				var status windows.NTStatus
 				errors.As(err, &win32)
 				errors.As(err, &status)
-				data, _ := json.Marshal(codexWorkerPhase{stage, uint64(win32), uint32(status)})
+				operation := ""
+				var failure *codexObservationError
+				if errors.As(err, &failure) {
+					operation = failure.operation
+				}
+				data, _ := json.Marshal(codexWorkerPhase{stage, uint64(win32), uint32(status), operation})
 				_ = os.WriteFile(target, data, 0600)
 			}
 		}
@@ -110,9 +123,10 @@ func TestMain(m *testing.M) {
 }
 
 type codexWorkerPhase struct {
-	Stage    string `json:"stage"`
-	Win32    uint64 `json:"win32"`
-	NTStatus uint32 `json:"ntstatus"`
+	Stage     string `json:"stage"`
+	Win32     uint64 `json:"win32"`
+	NTStatus  uint32 `json:"ntstatus"`
+	Operation string `json:"operation,omitempty"`
 }
 
 func codexHolder(t *testing.T, paths ...string) (*exec.Cmd, func()) {
@@ -336,7 +350,10 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 				if readErr == nil && len(data) <= 1024 && json.Unmarshal(data, &candidate) == nil {
 					switch candidate.Stage {
 					case "started", "refused", "returned":
-						phase = candidate
+						switch candidate.Operation {
+						case "root-query-parent", "descendant-query-parent", "open-root-query", "open-descendant-query", "root-query-identity", "descendant-query-identity", "root-query-owner", "descendant-query-owner", "", "sessions-root", "file-object-type", "current-process-user", "process-snapshot", "process-enumeration", "open-root-process", "open-descendant-process", "root-process-user", "descendant-process-user", "root-handle-table", "descendant-handle-table", "duplicate-file-metadata", "file-handle-type", "disk-handle-name":
+							phase = candidate
+						}
 					}
 				}
 			}
@@ -347,8 +364,8 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 				created, err := processCreated(pinned.handle)
 				sameCreation = err == nil && created == pinned.identity.Created
 			}
-			t.Fatalf("descendant ownership unavailable: candidatePresent=%t rootAlive=%t rootCreationMatches=%t worker=%s win32=%d ntstatus=%#x",
-				got != "", alive, sameCreation, phase.Stage, phase.Win32, phase.NTStatus)
+			t.Fatalf("descendant ownership unavailable: candidatePresent=%t rootAlive=%t rootCreationMatches=%t worker=%s operation=%s win32=%d ntstatus=%#x",
+				got != "", alive, sameCreation, phase.Stage, phase.Operation, phase.Win32, phase.NTStatus)
 		}
 	})
 	t.Run("handle-bound", func(t *testing.T) {
@@ -367,5 +384,14 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 func TestWindowsCodexInvalidFileHandleFailsClosed(t *testing.T) {
 	if kind, err := codexFileType(windows.InvalidHandle); err == nil {
 		t.Fatal("invalid file handle accepted", kind)
+	}
+}
+
+func TestCodexObservationErrorPreservesNativeIdentity(t *testing.T) {
+	err := codexObservationFailure("open-owned-process", windows.ERROR_ACCESS_DENIED)
+	var native syscall.Errno
+	var phase *codexObservationError
+	if !errors.As(err, &native) || native != windows.ERROR_ACCESS_DENIED || !errors.As(err, &phase) || phase.operation != "open-owned-process" {
+		t.Fatal("native phase identity lost")
 	}
 }
