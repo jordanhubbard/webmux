@@ -33,6 +33,9 @@ type process interface {
 	Resize(int, int) error
 	Wait() terminal.Exit
 }
+
+// Process is an owned native terminal process supplied by a trusted launcher.
+type Process = process
 type launchFunc func(terminal.LaunchRequest, string) (process, error)
 type terminalInput struct {
 	data  string
@@ -81,28 +84,30 @@ func (r *run) stop() {
 }
 
 type entry struct {
-	launchDone       chan struct{}
-	localStopBusy    bool
-	requiredRenderer string
-	rendererToken    string
-	shellHelper      string
-	shellPlatform    string
-	historyRestored  bool
-	shellReady       bool
-	shellInstance    string
-	replayScreen     replayScreen
-	browserRequest   Event
-	browserControlID string
-	browserExpires   time.Time
-	value            Session
-	run              *run
-	scrollback       string
-	scrollbackUnits  int
-	viewers          map[string]*Viewer
-	focus            string
-	generation       uint64
-	logOperation     sync.Mutex
-	lastTranscript   *transcriptLog
+	authorizeFirstLaunch func() error
+	initialKeyPath       *string
+	launchDone           chan struct{}
+	localStopBusy        bool
+	requiredRenderer     string
+	rendererToken        string
+	shellHelper          string
+	shellPlatform        string
+	historyRestored      bool
+	shellReady           bool
+	shellInstance        string
+	replayScreen         replayScreen
+	browserRequest       Event
+	browserControlID     string
+	browserExpires       time.Time
+	value                Session
+	run                  *run
+	scrollback           string
+	scrollbackUnits      int
+	viewers              map[string]*Viewer
+	focus                string
+	generation           uint64
+	logOperation         sync.Mutex
+	lastTranscript       *transcriptLog
 }
 
 // Broker owns sessions and PTYs. Viewers do not own process lifetime. All map,
@@ -181,6 +186,15 @@ func New(store *storage.Store, logger *slog.Logger) (*Broker, error) {
 	}
 	return broker, nil
 }
+
+// NewWithLauncher embeds the broker with a trusted native process provider.
+// The default New constructor retains its platform-specific execution setup.
+func NewWithLauncher(store *storage.Store, logger *slog.Logger, launch func(terminal.LaunchRequest, string) (Process, error)) (*Broker, error) {
+	if launch == nil {
+		return nil, errors.New("native terminal launcher required")
+	}
+	return newBroker(store, logger, launchFunc(launch))
+}
 func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*Broker, error) {
 	if logger == nil {
 		logger = slog.Default()
@@ -196,6 +210,12 @@ func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*B
 			return nil, errors.New("invalid or duplicate persisted session ID")
 		}
 		s = s.clone()
+		if s.OriginalAdmission != "" {
+			s.Persistent = false
+			if s.State == "connected" || s.State == "connecting" {
+				s.State = "disconnected"
+			}
+		}
 		if s.Recovery != nil && (s.Recovery.Activity != nil || len(s.Recovery.Transcripts) > 0) {
 			s.Recovery.Pending = true
 			if s.Recovery.Disposition == "requested" || s.Recovery.Disposition == "continuing" {
@@ -286,6 +306,32 @@ func (b *Broker) Get(owner, id string) (Session, error) {
 	}
 	return e.value.clone(), nil
 }
+
+// NativeSelection is an in-memory ownership/run observation, never persisted
+// authority. Callers seal it into an opaque, boot-bound freshness proof.
+type NativeSelection struct {
+	Session    Session
+	Generation uint64
+}
+
+func (b *Broker) NativeSelections(owner string) []NativeSelection {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	result := []NativeSelection{}
+	for _, e := range b.ownerEntriesLocked(owner) {
+		result = append(result, NativeSelection{Session: e.value.clone(), Generation: e.generation})
+	}
+	return result
+}
+func (b *Broker) NativeSelection(owner, id string) (NativeSelection, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e, err := b.ownedLocked(owner, id)
+	if err != nil {
+		return NativeSelection{}, err
+	}
+	return NativeSelection{Session: e.value.clone(), Generation: e.generation}, nil
+}
 func (b *Broker) Scrollback(owner, id string) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -310,6 +356,20 @@ func uuid() (string, error) {
 func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.createLocked(owner, request, "", "")
+}
+
+type creationNotAdmitted struct{ error }
+
+func (e creationNotAdmitted) Unwrap() error { return e.error }
+
+func (b *Broker) createLocked(owner string, request CreateRequest, id, originalAdmission string) (created Session, createErr error) {
+	beforeAdmission := true
+	defer func() {
+		if originalAdmission != "" && beforeAdmission && createErr != nil {
+			createErr = creationNotAdmitted{createErr}
+		}
+	}()
 	if b.closed {
 		return Session{}, ErrClosed
 	}
@@ -322,9 +382,15 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	if request.Username == "" && request.Transport != "local" {
 		return Session{}, invalid("username is required")
 	}
-	id, err := uuid()
-	if err != nil {
-		return Session{}, err
+	if id == "" {
+		var err error
+		id, err = uuid()
+		if err != nil {
+			return Session{}, err
+		}
+	}
+	if b.entries[id] != nil {
+		return Session{}, ErrRecoveryConflict
 	}
 	if request.Port == 0 {
 		request.Port = 22
@@ -379,8 +445,9 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	if request.Transport == "exec" {
 		title = fmt.Sprintf("%s:%d", request.Hostname, request.Port)
 	}
-	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: true}
-	e := &entry{value: s}
+	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: originalAdmission == "", OriginalAdmission: originalAdmission}
+	e := &entry{value: s, initialKeyPath: request.ResolvedKeyPath, authorizeFirstLaunch: request.AuthorizeFirstLaunch}
+	beforeAdmission = false
 	b.entries[id] = e
 	b.order = append(b.order, id)
 	initial := request.InitialCommand
@@ -497,7 +564,11 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		// owner: the attempted launch may have discovered a replacement.
 		e.value.LocalOwner = nil
 	}
+	authorizeFirstLaunch := e.authorizeFirstLaunch
+	e.authorizeFirstLaunch = nil
 	request := e.value.launchRequest()
+	request.ResolvedKeyPath = e.initialKeyPath
+	e.initialKeyPath = nil
 	coordinationLaunch := b.coordinationLaunch
 	launch := b.launch
 	// Both coordination provisioning and native provider startup can perform
@@ -536,6 +607,19 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		b.logger.Warn("session coordination interface unavailable", "session_id", e.value.ID, "error", provisionErr)
 	} else {
 		request.Coordination = access
+	}
+	if authorizeFirstLaunch != nil {
+		b.mu.Unlock()
+		denied := authorizeFirstLaunch()
+		b.mu.Lock()
+		if denied != nil {
+			e.value.State = "error"
+			e.value.UpdatedAt = now()
+			return invalid("saved SSH authority changed before launch")
+		}
+		if b.closed || b.entries[e.value.ID] != e || e.generation != generation {
+			return ErrRecoveryConflict
+		}
 	}
 	b.mu.Unlock()
 	p, err := launch(request, password)
@@ -859,21 +943,27 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 }
 
 func (b *Broker) Input(owner, id, data string) error {
-	return b.input(owner, id, data, false)
+	return b.input(owner, id, data, false, nil)
 }
 
 // InputIfConnected reports stopped sessions rather than silently dropping a
 // message when the provider exits between discovery and queue admission.
 func (b *Broker) InputIfConnected(owner, id, data string) error {
-	return b.input(owner, id, data, true)
+	return b.input(owner, id, data, true, nil)
 }
-func (b *Broker) input(owner, id, data string, requireConnected bool) error {
+func (b *Broker) InputAtGeneration(owner, id, data string, generation uint64) error {
+	return b.input(owner, id, data, true, &generation)
+}
+func (b *Broker) input(owner, id, data string, requireConnected bool, expected *uint64) error {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
 		return ErrClosed
 	}
 	e, err := b.ownedLocked(owner, id)
+	if err == nil && expected != nil && e.generation != *expected {
+		err = ErrRecoveryConflict
+	}
 	if err == nil && e.value.LocalStop != nil {
 		err = ErrLocalStopRequired
 	}
@@ -966,6 +1056,12 @@ func (b *Broker) writeInput(r *run) {
 	}
 }
 func (b *Broker) Resize(owner, id string, cols, rows int) error {
+	return b.resize(owner, id, cols, rows, nil)
+}
+func (b *Broker) ResizeAtGeneration(owner, id string, cols, rows int, generation uint64) error {
+	return b.resize(owner, id, cols, rows, &generation)
+}
+func (b *Broker) resize(owner, id string, cols, rows int, expected *uint64) error {
 	if cols < 1 || cols > 500 || rows < 1 || rows > 200 {
 		return invalid("invalid terminal size")
 	}
@@ -975,6 +1071,9 @@ func (b *Broker) Resize(owner, id string, cols, rows int) error {
 		return ErrClosed
 	}
 	e, err := b.ownedLocked(owner, id)
+	if err == nil && expected != nil && e.generation != *expected {
+		err = ErrRecoveryConflict
+	}
 	var p process
 	if err == nil {
 		e.value.Cols, e.value.Rows = cols, rows

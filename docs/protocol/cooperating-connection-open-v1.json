@@ -1,0 +1,1026 @@
+{
+  "contract": "cooperating-sessions/v1",
+  "operation": "connection.open",
+  "cases": [
+    {
+      "name": "default",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "native-defaults",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "native-defaults"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "no-terminal-options",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": null
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "explicit-reference",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference",
+          "selection": {
+            "contract": "cooperating-resource/v1",
+            "authority_id": "authority",
+            "authority_epoch": "epoch",
+            "host_id": "host",
+            "runtime_id": "runtime",
+            "runtime_incarnation": "boot",
+            "owner": {
+              "authority_id": "authority",
+              "subject_id": "owner"
+            },
+            "resource_kind": "credential",
+            "resource_id": "saved-key",
+            "resource_incarnation": "config-generation",
+            "revision": "revision",
+            "expires_at_ms": 2000
+          }
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "missing-request",
+      "operation": {
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "missing-options",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "missing-terminal-option",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {}
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown-root",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        },
+        "command": "forbidden"
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown-native-option",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          },
+          "command": "forbidden"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "invalid-columns",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 501,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "invalid-rows",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 0
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "fractional-columns",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80.5,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "wrong-connection-kind",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "credential",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "unsupported-mode",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "password"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "secret-in-credential",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default",
+          "private_key_path": "fixture-private"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "default-with-selection",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default",
+          "selection": null
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "missing-reference",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "invalid-request-id",
+      "operation": {
+        "request_id": "bad/request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "unsafe-expiry",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 9007199254740992
+        },
+        "credential": {
+          "mode": "default"
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "foreign-reference-authority_id",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference",
+          "selection": {
+            "contract": "cooperating-resource/v1",
+            "authority_id": "foreign",
+            "authority_epoch": "epoch",
+            "host_id": "host",
+            "runtime_id": "runtime",
+            "runtime_incarnation": "boot",
+            "owner": {
+              "authority_id": "authority",
+              "subject_id": "owner"
+            },
+            "resource_kind": "credential",
+            "resource_id": "saved-key",
+            "resource_incarnation": "config-generation",
+            "revision": "revision",
+            "expires_at_ms": 2000
+          }
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "foreign-reference-authority_epoch",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference",
+          "selection": {
+            "contract": "cooperating-resource/v1",
+            "authority_id": "authority",
+            "authority_epoch": "foreign",
+            "host_id": "host",
+            "runtime_id": "runtime",
+            "runtime_incarnation": "boot",
+            "owner": {
+              "authority_id": "authority",
+              "subject_id": "owner"
+            },
+            "resource_kind": "credential",
+            "resource_id": "saved-key",
+            "resource_incarnation": "config-generation",
+            "revision": "revision",
+            "expires_at_ms": 2000
+          }
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "foreign-reference-host_id",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference",
+          "selection": {
+            "contract": "cooperating-resource/v1",
+            "authority_id": "authority",
+            "authority_epoch": "epoch",
+            "host_id": "foreign",
+            "runtime_id": "runtime",
+            "runtime_incarnation": "boot",
+            "owner": {
+              "authority_id": "authority",
+              "subject_id": "owner"
+            },
+            "resource_kind": "credential",
+            "resource_id": "saved-key",
+            "resource_incarnation": "config-generation",
+            "revision": "revision",
+            "expires_at_ms": 2000
+          }
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "foreign-reference-runtime_id",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference",
+          "selection": {
+            "contract": "cooperating-resource/v1",
+            "authority_id": "authority",
+            "authority_epoch": "epoch",
+            "host_id": "host",
+            "runtime_id": "foreign",
+            "runtime_incarnation": "boot",
+            "owner": {
+              "authority_id": "authority",
+              "subject_id": "owner"
+            },
+            "resource_kind": "credential",
+            "resource_id": "saved-key",
+            "resource_incarnation": "config-generation",
+            "revision": "revision",
+            "expires_at_ms": 2000
+          }
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "foreign-reference-runtime_incarnation",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference",
+          "selection": {
+            "contract": "cooperating-resource/v1",
+            "authority_id": "authority",
+            "authority_epoch": "epoch",
+            "host_id": "host",
+            "runtime_id": "runtime",
+            "runtime_incarnation": "foreign",
+            "owner": {
+              "authority_id": "authority",
+              "subject_id": "owner"
+            },
+            "resource_kind": "credential",
+            "resource_id": "saved-key",
+            "resource_incarnation": "config-generation",
+            "revision": "revision",
+            "expires_at_ms": 2000
+          }
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "foreign-reference-owner",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference",
+          "selection": {
+            "contract": "cooperating-resource/v1",
+            "authority_id": "authority",
+            "authority_epoch": "epoch",
+            "host_id": "host",
+            "runtime_id": "runtime",
+            "runtime_incarnation": "boot",
+            "owner": {
+              "authority_id": "authority",
+              "subject_id": "foreign"
+            },
+            "resource_kind": "credential",
+            "resource_id": "saved-key",
+            "resource_incarnation": "config-generation",
+            "revision": "revision",
+            "expires_at_ms": 2000
+          }
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "foreign-reference-resource_kind",
+      "operation": {
+        "request_id": "owned-request",
+        "selection": {
+          "contract": "cooperating-resource/v1",
+          "authority_id": "authority",
+          "authority_epoch": "epoch",
+          "host_id": "host",
+          "runtime_id": "runtime",
+          "runtime_incarnation": "boot",
+          "owner": {
+            "authority_id": "authority",
+            "subject_id": "owner"
+          },
+          "resource_kind": "connection",
+          "resource_id": "saved-host",
+          "resource_incarnation": "config-generation",
+          "revision": "revision",
+          "expires_at_ms": 2000
+        },
+        "credential": {
+          "mode": "reference",
+          "selection": {
+            "contract": "cooperating-resource/v1",
+            "authority_id": "authority",
+            "authority_epoch": "epoch",
+            "host_id": "host",
+            "runtime_id": "runtime",
+            "runtime_incarnation": "boot",
+            "owner": {
+              "authority_id": "authority",
+              "subject_id": "owner"
+            },
+            "resource_kind": "foreign",
+            "resource_id": "saved-key",
+            "resource_incarnation": "config-generation",
+            "revision": "revision",
+            "expires_at_ms": 2000
+          }
+        },
+        "options": {
+          "terminal": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      "valid": false
+    }
+  ],
+  "wire_cases": [
+    {
+      "name": "canonical",
+      "raw": "{\"request_id\":\"owned-request\",\"selection\":{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000},\"credential\":{\"mode\":\"default\"},\"options\":{\"terminal\":{\"columns\":80,\"rows\":24}}}",
+      "valid": true
+    },
+    {
+      "name": "duplicate-request",
+      "raw": "{\"request_id\":\"other\",\"request_id\":\"owned-request\",\"selection\":{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000},\"credential\":{\"mode\":\"default\"},\"options\":{\"terminal\":{\"columns\":80,\"rows\":24}}}",
+      "valid": false
+    },
+    {
+      "name": "escaped-duplicate-request",
+      "raw": "{\"request_\\u0069d\":\"other\",\"request_id\":\"owned-request\",\"selection\":{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000},\"credential\":{\"mode\":\"default\"},\"options\":{\"terminal\":{\"columns\":80,\"rows\":24}}}",
+      "valid": false
+    },
+    {
+      "name": "duplicate-credential-mode",
+      "raw": "{\"request_id\":\"owned-request\",\"selection\":{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000},\"credential\":{\"mode\":\"reference\",\"mode\":\"default\"},\"options\":{\"terminal\":{\"columns\":80,\"rows\":24}}}",
+      "valid": false
+    },
+    {
+      "name": "exponent-columns",
+      "raw": "{\"request_id\":\"owned-request\",\"selection\":{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000},\"credential\":{\"mode\":\"default\"},\"options\":{\"terminal\":{\"columns\":8e1,\"rows\":24}}}",
+      "valid": false
+    },
+    {
+      "name": "trailing-data",
+      "raw": "{\"request_id\":\"owned-request\",\"selection\":{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000},\"credential\":{\"mode\":\"default\"},\"options\":{\"terminal\":{\"columns\":80,\"rows\":24}}}{}",
+      "valid": false
+    },
+    {
+      "name": "unknown-selection-field",
+      "raw": "{\"request_id\":\"owned-request\",\"selection\":{\"contract\":\"cooperating-resource/v1\",\"authority_id\":\"authority\",\"authority_epoch\":\"epoch\",\"host_id\":\"host\",\"runtime_id\":\"runtime\",\"runtime_incarnation\":\"boot\",\"owner\":{\"authority_id\":\"authority\",\"subject_id\":\"owner\"},\"resource_kind\":\"connection\",\"extra\":true,\"resource_id\":\"saved-host\",\"resource_incarnation\":\"config-generation\",\"revision\":\"revision\",\"expires_at_ms\":2000},\"credential\":{\"mode\":\"default\"},\"options\":{\"terminal\":{\"columns\":80,\"rows\":24}}}",
+      "valid": false
+    }
+  ]
+}

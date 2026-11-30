@@ -119,8 +119,8 @@ export interface MacSetup {
 
 export interface ConnectedServer { id: string; name: string }
 
-export interface ManagedServer extends ConnectedServer { coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
-export interface ServerGrant { credential_sharing?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string; coordination?: boolean; id: string; owner: string; token_env: string; credential_ready: boolean }
+export interface ManagedServer extends ConnectedServer { saved_connections?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
+export interface ServerGrant { credential_sharing?: boolean; kind?: 'server' | 'native-bridge'; native_bridge?: boolean; expires_at?: string; saved_connections?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string; coordination?: boolean; id: string; owner: string; token_env: string; credential_ready: boolean }
 export interface DiscoveredNode { instance: string; claimed_id: string; host: string; address: string; port: number; tls: boolean; last_seen: string; expires: string }
 export interface NodeDiscovery { contract: string; started: boolean; error: string; policy: { version: number; id: string; browse: boolean; advertise: boolean; interfaces: string[] | null }; candidates: DiscoveredNode[] }
 export type CredentialConsumer = 'ai.openai' | 'ai.nvidia';
@@ -175,9 +175,9 @@ export const api = {
   selectCredentialHub: (value: { peer: string; secret_id: string; consumer: CredentialConsumer }) => request<void>('/credentials/selection', { method: 'PUT', body: JSON.stringify(value) }),
   clearCredentialHub: () => request<void>('/credentials/selection', { method: 'DELETE' }),
   getServerDirectory: () => request<ServerDirectory>('/server-directory'),
-  saveServer: (id: string, input: ServerCredentialInput & { name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServer: (id: string, input: ServerCredentialInput & { saved_connections?: boolean; name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServer: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  saveServerGrant: (id: string, input: ServerCredentialInput & { owner: string; credential_sharing?: boolean; coordination?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServerGrant: (id: string, input: ServerCredentialInput & { kind?: 'server' | 'native-bridge'; native_bridge?: boolean; expires_at?: string; saved_connections?: boolean; credential_sharing?: boolean; owner: string; coordination?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServerGrant: (id: string) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getMacBridge: () => request<MacBridgeStatus>('/mac/bridge'),
   getPeerMacBridge: (server: string) => request<MacBridgeStatus>(`/servers/${encodeURIComponent(server)}/mac/bridge`),

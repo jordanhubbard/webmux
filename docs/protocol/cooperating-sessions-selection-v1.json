@@ -1,0 +1,264 @@
+{
+  "contract": "cooperating-sessions-selection-conformance/v1",
+  "base": {
+    "contract": "cooperating-sessions/v1",
+    "authority_id": "authority-A",
+    "authority_epoch": "epoch-1",
+    "host_id": "host-A",
+    "runtime_id": "codex",
+    "runtime_incarnation": "boot-1",
+    "owner": {
+      "authority_id": "authority-A",
+      "subject_id": "user-A"
+    },
+    "session_id": "thread-1",
+    "session_incarnation": "created-1",
+    "revision": "revision-1",
+    "expires_at_ms": 2000
+  },
+  "now_ms": 1000,
+  "cases": [
+    {
+      "name": "changed authority_id",
+      "current": {
+        "authority_id": "different"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed authority_epoch",
+      "current": {
+        "authority_epoch": "different"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed host_id",
+      "current": {
+        "host_id": "different"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed runtime_id",
+      "current": {
+        "runtime_id": "different"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed runtime_incarnation",
+      "current": {
+        "runtime_incarnation": "different"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed owner",
+      "current": {
+        "owner": {
+          "authority_id": "authority-A",
+          "subject_id": "user-B"
+        }
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed session_id",
+      "current": {
+        "session_id": "different"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed session_incarnation",
+      "current": {
+        "session_incarnation": "different"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "changed revision",
+      "current": {
+        "revision": "different"
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "unchanged",
+      "expected": null
+    },
+    {
+      "name": "renewed deadline",
+      "current": {
+        "expires_at_ms": 3000
+      },
+      "expected": null
+    },
+    {
+      "name": "expired original cannot revive",
+      "selected": {
+        "expires_at_ms": 1000
+      },
+      "current": {
+        "expires_at_ms": 3000
+      },
+      "expected": "selection_expired"
+    },
+    {
+      "name": "expired current",
+      "current": {
+        "expires_at_ms": 1000
+      },
+      "expected": "selection_expired"
+    },
+    {
+      "name": "contract mismatch",
+      "selected": {
+        "contract": "cooperating-sessions/v2"
+      },
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "newline is not an opaque identifier",
+      "selected": {
+        "session_id": "thread-1\n"
+      },
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "cross authority owner",
+      "current": {
+        "owner": {
+          "authority_id": "authority-B",
+          "subject_id": "user-A"
+        }
+      },
+      "expected": "selection_changed"
+    },
+    {
+      "name": "empty revision",
+      "selected": {
+        "revision": ""
+      },
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "path is not an identifier",
+      "selected": {
+        "session_id": "../../thread"
+      },
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "overlong identifier",
+      "selected": {
+        "session_id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "unsafe expiry",
+      "selected": {
+        "expires_at_ms": 9007199254740992
+      },
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "fractional expiry",
+      "selected": {
+        "expires_at_ms": 1000.5
+      },
+      "expected": "invalid_selection"
+    },
+    {
+      "name": "zero expiry",
+      "selected": {
+        "expires_at_ms": 0
+      },
+      "expected": "invalid_selection"
+    }
+  ],
+  "wire_cases": [
+    {
+      "name": "compact canonical",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": true
+    },
+    {
+      "name": "pretty encoding",
+      "raw": "{\n  \"contract\": \"cooperating-sessions/v1\",\n  \"authority_id\": \"authority-A\",\n  \"authority_epoch\": \"epoch-1\",\n  \"host_id\": \"host-A\",\n  \"runtime_id\": \"codex\",\n  \"runtime_incarnation\": \"boot-1\",\n  \"owner\": {\n    \"authority_id\": \"authority-A\",\n    \"subject_id\": \"user-A\"\n  },\n  \"session_id\": \"thread-1\",\n  \"session_incarnation\": \"created-1\",\n  \"revision\": \"revision-1\",\n  \"expires_at_ms\": 2000\n}",
+      "accepted": true
+    },
+    {
+      "name": "escaped key",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_\\u0069d\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": true
+    },
+    {
+      "name": "duplicate session",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"other\",\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": false
+    },
+    {
+      "name": "duplicate owner subject",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"other\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": false
+    },
+    {
+      "name": "escaped duplicate owner subject",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"other\",\"subject_\\u0069d\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": false
+    },
+    {
+      "name": "unknown top key",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"secret\":false,\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": false
+    },
+    {
+      "name": "unknown owner key",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"extra\":false,\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": false
+    },
+    {
+      "name": "case folded top key",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"REVISION\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": false
+    },
+    {
+      "name": "case folded owner key",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"SUBJECT_ID\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": false
+    },
+    {
+      "name": "scientific notation",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2e3}",
+      "accepted": false
+    },
+    {
+      "name": "decimal notation",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000.0}",
+      "accepted": false
+    },
+    {
+      "name": "unsafe deadline",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":9007199254740992}",
+      "accepted": false
+    },
+    {
+      "name": "unsafe deadline rounded down",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":9007199254740991.1}",
+      "accepted": false
+    },
+    {
+      "name": "trailing record",
+      "raw": "{\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}{}",
+      "accepted": false
+    },
+    {
+      "name": "oversized wire",
+      "raw": "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                {\"contract\":\"cooperating-sessions/v1\",\"authority_id\":\"authority-A\",\"authority_epoch\":\"epoch-1\",\"host_id\":\"host-A\",\"runtime_id\":\"codex\",\"runtime_incarnation\":\"boot-1\",\"owner\":{\"authority_id\":\"authority-A\",\"subject_id\":\"user-A\"},\"session_id\":\"thread-1\",\"session_incarnation\":\"created-1\",\"revision\":\"revision-1\",\"expires_at_ms\":2000}",
+      "accepted": false
+    }
+  ]
+}

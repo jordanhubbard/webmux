@@ -101,6 +101,12 @@ func (b *Broker) Join(owner, id string) (*Viewer, error) { return b.JoinWithProf
 
 // JoinWithProfile checks capabilities under the same lock as replay and live output.
 func (b *Broker) JoinWithProfile(owner, id, renderer string) (*Viewer, error) {
+	return b.joinWithProfile(owner, id, renderer, nil)
+}
+func (b *Broker) JoinWithProfileAtGeneration(owner, id, renderer string, generation uint64) (*Viewer, error) {
+	return b.joinWithProfile(owner, id, renderer, &generation)
+}
+func (b *Broker) joinWithProfile(owner, id, renderer string, expected *uint64) (*Viewer, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -109,6 +115,9 @@ func (b *Broker) JoinWithProfile(owner, id, renderer string) (*Viewer, error) {
 	e, err := b.ownedLocked(owner, id)
 	if err != nil {
 		return nil, err
+	}
+	if expected != nil && e.generation != *expected {
+		return nil, ErrRecoveryConflict
 	}
 	if e.value.Agent() {
 		if _, err := b.agents.Access(e.value.AgentID); err != nil {
@@ -165,12 +174,19 @@ func (b *Broker) Leave(owner, id, viewerID string) {
 	}
 	b.broadcastLocked(e, b.presenceLocked(e, "viewer_leave", viewerID))
 }
-func (b *Broker) Focus(owner, id, viewerID string) error {
+func (b *Broker) Focus(owner, id, viewerID string) error { return b.focus(owner, id, viewerID, nil) }
+func (b *Broker) FocusAtGeneration(owner, id, viewerID string, generation uint64) error {
+	return b.focus(owner, id, viewerID, &generation)
+}
+func (b *Broker) focus(owner, id, viewerID string, expected *uint64) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	e, err := b.ownedLocked(owner, id)
 	if err != nil {
 		return err
+	}
+	if expected != nil && e.generation != *expected {
+		return ErrRecoveryConflict
 	}
 	v := e.viewers[viewerID]
 	if v == nil {

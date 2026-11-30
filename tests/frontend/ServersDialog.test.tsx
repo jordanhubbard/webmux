@@ -26,7 +26,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Server URL'), { target: { value: 'https://new' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'a'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { saved_connections: false, name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(screen.queryByDisplayValue('a'.repeat(40))).not.toBeInTheDocument();
   });
@@ -54,7 +54,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'controller' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'c'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
-    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { kind: 'server', native_bridge: false, saved_connections: false, owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
   });
 });
 
@@ -200,4 +200,45 @@ it('binds worker permission separately from inbox messages', async () => {
  fireEvent.change(screen.getByLabelText('Sending account'),{target:{value:'source-owner'}});
  fireEvent.click(screen.getByRole('button',{name:'Save grant'}));
  await waitFor(()=>expect(mocks.grant).toHaveBeenCalledWith('incoming',expect.objectContaining({coordination:true,coordination_reservations:true,coordination_messages:false,source_node_id:'a'.repeat(32),source_owner:'source-owner'})));
+});
+
+
+it('creates an explicitly scoped native bridge grant with expiry and default-off saved SSH access', async () => {
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add incoming grant' }));
+  fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'omni-phone' } });
+  fireEvent.change(screen.getByLabelText('Grant purpose'), { target: { value: 'native-bridge' } });
+  expect(screen.queryByLabelText('Allow project coordination summaries')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Enable this native bridge grant')).toBeChecked();
+  const saved=screen.getByLabelText('Allow saved SSH host/key selection and connection creation');
+  expect(saved).not.toBeChecked();
+  fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'owned-native-fixture-'.repeat(3) } });
+  fireEvent.change(screen.getByLabelText('Expiry (ISO 8601)'), { target: { value: '2026-12-28T00:00:00.000Z' } });
+  fireEvent.click(saved);
+  fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
+  await waitFor(()=>expect(mocks.grant).toHaveBeenCalledWith('omni-phone', expect.objectContaining({
+    kind:'native-bridge',native_bridge:true,owner:'owner',saved_connections:true,expires_at:'2026-12-28T00:00:00.000Z',
+    coordination:false,coordination_messages:false,coordination_reservations:false,source_node_id:'',source_owner:''
+  })));
+});
+it('requires renewed saved SSH consent when a peer destination or credential changes', async () => {
+  mocks.directory.mockResolvedValue({servers:[{...peer,saved_connections:true}],grants:[]});
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button',{name:'Edit Builder'}));
+  const saved=screen.getByLabelText('Allow saved SSH host/key selection and connection creation');
+  expect(saved).toBeChecked();
+  fireEvent.change(screen.getByLabelText('Server URL'),{target:{value:'https://replacement.example'}});
+  expect(saved).not.toBeChecked();
+  fireEvent.click(saved);expect(saved).toBeChecked();
+  fireEvent.change(screen.getByLabelText('Replacement credential'),{target:{value:'replacement-fixture-'.repeat(3)}});
+  expect(saved).not.toBeChecked();
+});
+it('keeps a native grant purpose and owner immutable while allowing revocation', async () => {
+  mocks.directory.mockResolvedValue({servers:[],grants:[{id:'omni-phone',owner:'owner',kind:'native-bridge',native_bridge:true,expires_at:'2026-12-28T00:00:00.000Z',saved_connections:true,credential_ready:true,token_env:''}]});
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button',{name:'Edit grant omni-phone'}));
+  expect(screen.getByLabelText('Grant purpose')).toBeDisabled();expect(screen.getByLabelText('Session owner')).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Enable this native bridge grant'));
+  fireEvent.click(screen.getByRole('button',{name:'Save grant'}));
+  await waitFor(()=>expect(mocks.grant).toHaveBeenCalledWith('omni-phone',expect.objectContaining({native_bridge:false,kind:'native-bridge',owner:'owner'})));
 });

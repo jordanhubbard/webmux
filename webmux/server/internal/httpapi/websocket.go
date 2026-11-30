@@ -66,7 +66,7 @@ func (s *Server) socketAuthorized(owner, mode string) bool {
 			return false
 		}
 		for _, g := range d.Grants {
-			if g.ID == strings.TrimPrefix(mode, "federation:") && g.Owner == owner && len(serverCredential(g.TokenEnv, g.Credential)) >= 32 {
+			if g.ID == strings.TrimPrefix(mode, "federation:") && g.Owner == owner && activeServerGrant(g, time.Now()) && len(serverCredential(g.TokenEnv, g.Credential)) >= 32 {
 				return true
 			}
 		}
@@ -118,7 +118,8 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	// The default origin check accepts same-host browser origins and non-browser
 	// clients without Origin. Compression remains disabled, as in the Node server.
 	upgrader := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, ReadBufferSize: 4096, WriteBufferSize: 4096}
-	connection, err := upgrader.Upgrade(w, r, nil)
+	nativeGrant, _ := r.Context().Value(federationContextKey{}).(serverGrant)
+	connection, err := upgrader.Upgrade(w, r, nativeBridgeHandshakeHeaders(r, nativeGrant.Owner))
 	if err != nil {
 		return
 	}
@@ -141,8 +142,17 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	authorized := func() bool {
+		if !s.nativeTerminalCurrent(r) {
+			return false
+		}
 		if expected, exists := r.Context().Value(federationContextKey{}).(serverGrant); exists {
+			if r.Context().Value(sessionClientRouteKey{}) == true && !s.sessionAccessCurrent(r, expected) {
+				return false
+			}
 			current, valid := s.federationGrant(r)
+			if serverGrantKind(expected) == nativeBridgeGrantKind && !s.nativeBridgeCurrent(r, expected) {
+				return false
+			}
 			if !valid || current != expected {
 				return false
 			}
@@ -153,7 +163,13 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		rejectSocket(connection, "Unauthorized")
 		return
 	}
-	viewer, err := s.sessions.JoinWithProfile(owner, id, r.URL.Query().Get("snapshot_profile"))
+	var viewer *session.Viewer
+	nativeSelection, nativeSelected := r.Context().Value(nativeTerminalSelectionKey{}).(nativeTerminalSelection)
+	if nativeSelected {
+		viewer, err = s.sessions.JoinWithProfileAtGeneration(owner, id, r.URL.Query().Get("snapshot_profile"), nativeSelection.Generation)
+	} else {
+		viewer, err = s.sessions.JoinWithProfile(owner, id, r.URL.Query().Get("snapshot_profile"))
+	}
 	if err != nil {
 		var access *agent.AccessError
 		if errors.As(err, &access) {
@@ -208,6 +224,10 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			case <-viewer.Ready():
+				if nativeSelected && !authorized() {
+					closeSocket(connection, 1008, "Terminal execution changed")
+					return
+				}
 				event := viewer.Take()
 				payload, err := json.Marshal(event)
 				if err != nil {
@@ -244,6 +264,15 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			closeSocket(connection, 1008, "Unauthorized")
 			return
 		}
+		if r.Context().Value(nativeBridgeRouteKey{}) == true && (kind != websocket.TextMessage || !nativeTerminalInputAllowed(payload)) {
+			closeSocket(connection, 1008, "Unsupported native terminal input")
+			return
+		}
+		if r.Context().Value(sessionClientRouteKey{}) == true && (kind != websocket.TextMessage ||
+			!nativeTerminalInputAllowed(payload) || !nativeGrant.Scopes.has("terminal.input")) {
+			closeSocket(connection, 1008, "Terminal input is not granted or supported")
+			return
+		}
 		var message struct {
 			Type      string `json:"type"`
 			RequestID string `json:"request_id"`
@@ -263,7 +292,12 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			}
 		case "input":
 			if message.Data != "" {
-				err := s.sessions.InputIfConnected(owner, id, message.Data)
+				var err error
+				if nativeSelected {
+					err = s.sessions.InputAtGeneration(owner, id, message.Data, nativeSelection.Generation)
+				} else {
+					err = s.sessions.InputIfConnected(owner, id, message.Data)
+				}
 				if errors.Is(err, session.ErrInputBusy) {
 					closeSocket(connection, 1013, "Terminal input is busy")
 					return
@@ -277,10 +311,18 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			}
 		case "resize":
 			if message.Cols > 0 && message.Cols <= 500 && message.Rows > 0 && message.Rows <= 200 {
-				_ = s.sessions.Resize(owner, id, message.Cols, message.Rows)
+				if nativeSelected {
+					_ = s.sessions.ResizeAtGeneration(owner, id, message.Cols, message.Rows, nativeSelection.Generation)
+				} else {
+					_ = s.sessions.Resize(owner, id, message.Cols, message.Rows)
+				}
 			}
 		case "focus":
-			_ = s.sessions.Focus(owner, id, viewer.ID)
+			if nativeSelected {
+				_ = s.sessions.FocusAtGeneration(owner, id, viewer.ID, nativeSelection.Generation)
+			} else {
+				_ = s.sessions.Focus(owner, id, viewer.ID)
+			}
 		case "transcript_toggle":
 			select {
 			case toggleSlots <- struct{}{}:
