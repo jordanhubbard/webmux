@@ -20,6 +20,7 @@ const recoveryWorkerTimeout = 25 * time.Second
 // RPCRequest travels through a local pipe or authenticated SSH stdin. Keys must
 // never appear in a URL, command-line argument, terminal input or transcript.
 type RPCRequest struct {
+	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
 	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
 	CoordinationDirectory string                     `json:"coordination_directory,omitempty"`
@@ -212,7 +213,19 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	if err != nil {
 		return RPCResponse{}, err
 	}
-	events, err := SignedHostEvents(state, request.Key)
+	if request.TaskEvidence && (request.Operation == "snapshot" || request.Operation == "policy") {
+		state, err = reconcileHostTask(ctx, request.SessionID, request.Key, state)
+		if err != nil {
+			return RPCResponse{}, err
+		}
+	}
+	wireState := state
+	if !request.TaskEvidence {
+		// Older readers cannot verify signatures on an unknown event schema.
+		// Negotiation adds observations, never execution authority.
+		wireState.Task = nil
+	}
+	events, err := SignedHostEvents(wireState, request.Key)
 	var observedAt int64
 	if state.BrowserRequest != nil {
 		observedAt = time.Now().UnixMilli()

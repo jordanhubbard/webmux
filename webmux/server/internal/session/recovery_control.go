@@ -62,7 +62,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	browserAck := e.value.LastBrowserAck
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "policy", Recording: &recording, BrowserAck: browserAck})
+	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "policy", Recording: &recording, BrowserAck: browserAck, TaskEvidence: true})
 	cancel()
 	b.mu.Lock()
 	var automatic *RecoveryRequest
@@ -79,7 +79,9 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			// An active provider is left untouched. An uncertain or in-flight
 			// intent is not submitted again; a later death can resume once more.
 			optIn := state != nil && state.AutoResume
-			resumable := state != nil && state.Activity != nil && state.Activity.Running && state.Activity.CanAutoResumeNative()
+			// CLI liveness and a clean/unclean marker cannot establish unfinished
+			// work. Missing, completed, paused and unknown task evidence stays manual.
+			resumable := state != nil && state.Activity.CanAutoResumeNative() && state.Task.AllowsAutomaticNative(state.Activity)
 			waiting := control != nil && control.Mode == "waiting" && r.autoAttempted != control.Instance
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
 			if recording && response.Recording && resumable && waiting && intentOpen && (optIn || b.uncleanExit) {
@@ -113,7 +115,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		return
 	}
 	r.recoveryRevision = response.Revision
-	var command, native, complete, shell, provider, control *recovery.Event
+	var command, native, complete, shell, provider, control, task *recovery.Event
 	for _, event := range response.Events {
 		copy := event
 		switch event.Kind {
@@ -129,6 +131,8 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			provider = &copy
 		case "control":
 			control = &copy
+		case "task":
+			task = &copy
 		}
 	}
 	if r.restarting.Load() && control != nil && control.Instance != "" && control.Instance != "restart-pending" && control.Instance != r.restartOldInstance {
@@ -153,6 +157,10 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	}
 	state := e.value.Recovery
 	previous := state.Clone()
+	state.Task = nil
+	if task != nil && task.Task != nil {
+		state.Task = task.Task.Clone()
+	}
 	if command != nil || native != nil {
 		a := &recovery.Activity{Running: true, ObservedAt: now()}
 		if command != nil {
@@ -180,6 +188,13 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			}
 		}
 		state.Activity = a
+	}
+	if state.Task != nil && (state.Activity == nil || state.Task.Provider != state.Activity.CLI || state.Task.NativeSessionID != state.Activity.NativeSessionID) {
+		state.Task = nil
+	}
+	if state.Task == nil && state.Activity != nil && state.Activity.CLI != "" {
+		state.Task = &recovery.TaskCheckpoint{Provider: state.Activity.CLI, NativeSessionID: state.Activity.NativeSessionID,
+			Status: "unknown", Reason: "provider-task-evidence-unavailable"}
 	}
 	if control != nil && control.Mode == "waiting" {
 		state.Pending = true

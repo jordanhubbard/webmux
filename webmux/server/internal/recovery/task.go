@@ -1,0 +1,355 @@
+package recovery
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"unicode"
+)
+
+// TaskCheckpoint retains provider task boundaries, never prompts, answers or
+// tool output. Byte positions order records within the exact native journal;
+// wall-clock times and terminal repaint cannot establish a new task.
+type TaskCheckpoint struct {
+	Signature       string `json:"signature,omitempty" yaml:"signature,omitempty"`
+	Provider        string `json:"provider" yaml:"provider"`
+	NativeSessionID string `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
+	TaskID          string `json:"task_id,omitempty" yaml:"task_id,omitempty"`
+	Status          string `json:"status" yaml:"status"`
+	Reason          string `json:"reason,omitempty" yaml:"reason,omitempty"`
+	SourceFile      string `json:"source_file,omitempty" yaml:"source_file,omitempty"`
+	SourceBytes     int64  `json:"source_bytes,omitempty" yaml:"source_bytes,omitempty"`
+	SourceModified  int64  `json:"source_modified,omitempty" yaml:"source_modified,omitempty"`
+	SourceDigest    string `json:"source_digest,omitempty" yaml:"source_digest,omitempty"`
+	BoundaryOffset  int64  `json:"boundary_offset,omitempty" yaml:"boundary_offset,omitempty"`
+	Sequence        uint64 `json:"sequence,omitempty" yaml:"sequence,omitempty"`
+}
+
+func sealTaskCheckpoint(checkpoint *TaskCheckpoint, key string) *TaskCheckpoint {
+	copy := checkpoint.Clone()
+	copy.Signature = ""
+	data, _ := json.Marshal(copy)
+	mac := hmac.New(sha256.New, []byte(key))
+	_, _ = mac.Write(data)
+	copy.Signature = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return copy
+}
+
+func authenticTaskCheckpoint(checkpoint *TaskCheckpoint, key string) bool {
+	if checkpoint == nil || key == "" || checkpoint.Signature == "" {
+		return false
+	}
+	want := sealTaskCheckpoint(checkpoint, key)
+	return hmac.Equal([]byte(checkpoint.Signature), []byte(want.Signature))
+}
+
+func (t *TaskCheckpoint) Clone() *TaskCheckpoint {
+	if t == nil {
+		return nil
+	}
+	copy := *t
+	return &copy
+}
+
+func (t *TaskCheckpoint) AllowsAutomaticNative(a *Activity) bool {
+	return t != nil && a != nil && t.Status == "in-progress" && t.Validate() == nil &&
+		t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
+}
+
+func (t *TaskCheckpoint) Validate() error {
+	if t == nil || len(t.Provider) > 4096 || t.SourceBytes < 0 || t.BoundaryOffset < 0 || t.BoundaryOffset > t.SourceBytes {
+		return errors.New("invalid task checkpoint")
+	}
+	switch t.Status {
+	case "unknown", "in-progress", "complete", "paused", "blocked":
+	default:
+		return errors.New("unknown task checkpoint status")
+	}
+	for _, value := range []string{t.Provider, t.NativeSessionID, t.TaskID, t.Reason, t.SourceFile} {
+		if len(value) > 4096 || strings.ContainsFunc(value, unicode.IsControl) {
+			return errors.New("invalid task checkpoint metadata")
+		}
+	}
+	if t.Status != "unknown" {
+		digest, err := hex.DecodeString(t.SourceDigest)
+		if t.Provider != "codex" || !ValidNativeID(t.Provider, t.NativeSessionID) || !validTaskID(t.TaskID) || !filepath.IsAbs(t.SourceFile) || err != nil || len(digest) != sha256.Size || t.BoundaryOffset == 0 || t.Sequence < 2 {
+			return errors.New("task checkpoint lacks native evidence")
+		}
+	}
+	return nil
+}
+
+func validTaskID(id string) bool {
+	if len(id) == 0 || len(id) > 128 {
+		return false
+	}
+	return strings.IndexFunc(id, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._:-", r))
+	}) < 0
+}
+
+func unknownTask(a Activity, reason string) *TaskCheckpoint {
+	return &TaskCheckpoint{Provider: a.CLI, NativeSessionID: a.NativeSessionID, Status: "unknown", Reason: reason}
+}
+
+// observeNativeTask is read-only. Its only production caller authenticates the
+// execution-host cache first and invokes it only while capture is enabled.
+func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint) *TaskCheckpoint {
+	if a.CLI != "codex" {
+		return unknownTask(a, "provider-task-evidence-unavailable")
+	}
+	if !ValidNativeID(a.CLI, a.NativeSessionID) || (a.NativeEvidence != "process-state" && a.NativeEvidence != "native-selection") {
+		return unknownTask(a, "native-identity-unavailable")
+	}
+	home := os.Getenv("CODEX_HOME")
+	if a.Configuration != nil {
+		if a.Configuration.ManualReason != "" {
+			return unknownTask(a, "native-configuration-unavailable")
+		}
+		// A captured absence must not inherit another controller's override.
+		home = a.Configuration.Roots["CODEX_HOME"]
+		if home == "" {
+			userHome := a.Configuration.Roots["HOME"]
+			if runtime.GOOS == "windows" {
+				userHome = a.Configuration.Roots["USERPROFILE"]
+			}
+			if !filepath.IsAbs(userHome) {
+				return unknownTask(a, "native-configuration-unavailable")
+			}
+			home = filepath.Join(userHome, ".codex")
+		}
+	}
+	if home == "" {
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return unknownTask(a, "native-journal-unavailable")
+		}
+		home = filepath.Join(userHome, ".codex")
+	}
+	if !filepath.IsAbs(home) {
+		return unknownTask(a, "native-configuration-unavailable")
+	}
+	root, err := filepath.EvalSymlinks(filepath.Join(home, "sessions"))
+	if err != nil || !filepath.IsAbs(a.NativeStateFile) {
+		return unknownTask(a, "native-journal-unavailable")
+	}
+	// Classify the path lexically before opening or resolving it. An unrelated
+	// path (including a remote share) must not trigger filesystem access.
+	relative, err := filepath.Rel(filepath.Join(home, "sessions"), a.NativeStateFile)
+	if err != nil || !filepath.IsLocal(relative) {
+		relative, err = filepath.Rel(root, a.NativeStateFile)
+	}
+	if err != nil || !filepath.IsLocal(relative) || !strings.HasSuffix(relative, ".jsonl") {
+		return unknownTask(a, "native-journal-outside-account")
+	}
+	directory, err := os.OpenRoot(root)
+	if err != nil {
+		return unknownTask(a, "native-journal-unavailable")
+	}
+	defer directory.Close()
+	if info, err := directory.Stat(relative); err != nil || !info.Mode().IsRegular() {
+		return unknownTask(a, "native-journal-unavailable")
+	}
+	file, err := directory.Open(relative)
+	if err != nil {
+		return unknownTask(a, "native-journal-unavailable")
+	}
+	defer file.Close()
+	real := filepath.Join(root, relative)
+	before, err := file.Stat()
+	if err != nil || !before.Mode().IsRegular() {
+		return unknownTask(a, "native-journal-unavailable")
+	}
+	reader := bufio.NewReaderSize(file, 64<<10)
+	header, complete, err := taskRecord(ctx, reader)
+	var meta struct {
+		Type    string `json:"type"`
+		Payload struct {
+			ID  string `json:"id"`
+			Cwd string `json:"cwd"`
+		} `json:"payload"`
+	}
+	if err != nil || !complete || json.Unmarshal(header, &meta) != nil || meta.Type != "session_meta" || meta.Payload.ID != a.NativeSessionID || !sameDirectory(meta.Payload.Cwd, a.Cwd) {
+		return unknownTask(a, "native-journal-binding-mismatch")
+	}
+	if previous != nil && ((previous.Status == "unknown" && !taskHistoryAnchor(previous)) || previous.Provider != a.CLI || previous.NativeSessionID != a.NativeSessionID) {
+		previous = nil
+	}
+	checkpoint := unknownTask(a, "no-structured-task-boundary")
+	checkpoint.SourceFile, checkpoint.SourceBytes, checkpoint.SourceModified = real, before.Size(), before.ModTime().UnixNano()
+	hash := sha256.New()
+	_, _ = hash.Write(header)
+	offset, sequence := int64(len(header)), uint64(1)
+	prefixMatches := previous == nil
+	for {
+		line, committed, readErr := taskRecord(ctx, reader)
+		if len(line) == 0 && readErr == io.EOF {
+			break
+		}
+		_, _ = hash.Write(line)
+		offset += int64(len(line))
+		if previous != nil && offset == previous.SourceBytes {
+			prefixMatches = hex.EncodeToString(hash.Sum(nil)) == previous.SourceDigest
+		}
+		sequence++
+		if !committed || readErr != nil {
+			checkpoint.Status, checkpoint.Reason = "unknown", "incomplete-or-unreadable-task-record"
+			break
+		}
+		var record struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Type   string          `json:"type"`
+				TurnID string          `json:"turn_id"`
+				Error  json.RawMessage `json:"error"`
+			} `json:"payload"`
+		}
+		if json.Unmarshal(line, &record) != nil {
+			checkpoint.Status, checkpoint.Reason = "unknown", "malformed-task-record"
+			continue
+		}
+		if record.Type != "event_msg" {
+			continue
+		}
+		switch record.Payload.Type {
+		case "task_started", "turn_started", "task_complete", "turn_complete", "turn_aborted":
+			if !validTaskID(record.Payload.TurnID) {
+				checkpoint.Status, checkpoint.Reason = "unknown", "task-identity-unavailable"
+				continue
+			}
+			checkpoint.TaskID, checkpoint.BoundaryOffset, checkpoint.Sequence = record.Payload.TurnID, offset, sequence
+			checkpoint.Reason = ""
+			switch record.Payload.Type {
+			case "task_started", "turn_started":
+				checkpoint.Status = "in-progress"
+			case "turn_aborted":
+				checkpoint.Status, checkpoint.Reason = "paused", "provider-task-aborted"
+			default:
+				checkpoint.Status = "complete"
+				if len(record.Payload.Error) != 0 && !bytes.Equal(record.Payload.Error, []byte("null")) {
+					checkpoint.Status, checkpoint.Reason = "blocked", "provider-task-error"
+				}
+			}
+		case "thread_rolled_back":
+			checkpoint.Status, checkpoint.Reason = "unknown", "provider-history-rolled-back"
+		}
+	}
+	after, err := file.Stat()
+	changed := err != nil || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime())
+	if changed {
+		checkpoint.Status, checkpoint.Reason = "unknown", "native-journal-changed-during-observation"
+		checkpoint.TaskID, checkpoint.BoundaryOffset, checkpoint.Sequence = "", 0, 0
+	}
+	if !changed && offset == before.Size() {
+		checkpoint.SourceDigest = hex.EncodeToString(hash.Sum(nil))
+		if !prefixMatches {
+			// Never let older or rewritten logs turn a durable completion into
+			// new work. Retain the original checkpoint across observation errors.
+			if previous.Status == "complete" && before.Size() < previous.SourceBytes {
+				retained := previous.Clone()
+				retained.Reason = "native-journal-behind-checkpoint"
+				return retained
+			}
+			checkpoint.Status, checkpoint.Reason = "unknown", "native-journal-history-conflict"
+			checkpoint.TaskID, checkpoint.BoundaryOffset, checkpoint.Sequence = "", 0, 0
+		}
+	} else {
+		checkpoint.Status = "unknown"
+	}
+	return checkpoint
+}
+
+// A single record is bounded even when a provider's tool output is enormous.
+// Refuse the observation rather than dropping a possible completion marker.
+func taskRecord(ctx context.Context, reader *bufio.Reader) ([]byte, bool, error) {
+	var line []byte
+	for {
+		if err := ctx.Err(); err != nil {
+			return line, false, err
+		}
+		fragment, err := reader.ReadSlice('\n')
+		if len(line)+len(fragment) > 1<<20 {
+			return line, false, errors.New("task record exceeds observation limit")
+		}
+		line = append(line, fragment...)
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		return line, err == nil, err
+	}
+}
+
+func reconcileHostTask(ctx context.Context, id, key string, observed HostState) (HostState, error) {
+	if err := ctx.Err(); err != nil {
+		return observed, err
+	}
+	if observed.CLI == nil {
+		return observed, nil
+	}
+	a := cachedActivity(observed)
+	checkpoint := unknownTask(a, "recording-paused")
+	if observed.Recording {
+		previous := observed.TaskCheckpoint
+		if observed.TaskHistory != nil {
+			previous = observed.TaskHistory
+		}
+		if previous != nil && (!authenticTaskCheckpoint(previous, key) || previous.Validate() != nil) {
+			checkpoint = unknownTask(a, "task-checkpoint-integrity-unavailable")
+		} else {
+			checkpoint = observeNativeTask(ctx, a, previous)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return observed, err
+	}
+	return commitHostTaskObservation(id, key, observed, checkpoint)
+}
+
+func commitHostTaskObservation(id, key string, observed HostState, checkpoint *TaskCheckpoint) (HostState, error) {
+	return updateHostState(id, key, false, func(current *HostState) error {
+		// A concurrent provider switch, pause or newer task observation invalidates
+		// this result. An older reader cannot roll a completion back to running.
+		if current.Recording == observed.Recording && reflect.DeepEqual(current.CLI, observed.CLI) &&
+			reflect.DeepEqual(current.Task, observed.Task) && reflect.DeepEqual(current.TaskCheckpoint, observed.TaskCheckpoint) &&
+			reflect.DeepEqual(current.TaskHistory, observed.TaskHistory) {
+			current.Task = sealTaskCheckpoint(checkpoint, key)
+			if taskHistoryAnchor(checkpoint) {
+				current.TaskHistory = current.Task.Clone()
+			}
+			if checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
+				current.TaskCheckpoint = current.Task.Clone()
+			}
+		}
+		return nil
+	})
+}
+
+// Only a complete, stable, committed observation advances the history fence.
+// Preserve unknown outcomes too: deleting an abort, rollback or corrupt record
+// must not expose an earlier unfinished task as fresh recovery authority.
+func taskHistoryAnchor(t *TaskCheckpoint) bool {
+	if t == nil || t.SourceBytes == 0 || !filepath.IsAbs(t.SourceFile) {
+		return false
+	}
+	digest, err := hex.DecodeString(t.SourceDigest)
+	if err != nil || len(digest) != sha256.Size {
+		return false
+	}
+	switch t.Reason {
+	case "incomplete-or-unreadable-task-record", "native-journal-changed-during-observation", "native-journal-history-conflict", "native-journal-behind-checkpoint":
+		return false
+	}
+	return true
+}

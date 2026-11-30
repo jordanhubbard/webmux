@@ -1,0 +1,436 @@
+package recovery
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const taskNativeID = "cadc08a9-0d73-4b44-af10-084a60b44f5b"
+
+func taskJournalFixture(t *testing.T, records ...string) (Activity, string) {
+	t.Helper()
+	project, home := t.TempDir(), t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	directory := filepath.Join(home, "sessions")
+	if err := os.Mkdir(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	header, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"id": taskNativeID, "cwd": project}})
+	file := filepath.Join(directory, "rollout-owned.jsonl")
+	data := string(header) + "\n" + strings.Join(records, "")
+	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return Activity{CLI: "codex", NativeSessionID: taskNativeID, NativeStateFile: file, NativeEvidence: "process-state", Cwd: project, ShellInstance: "task-shell"}, data
+}
+
+func taskBoundary(kind, id string) string {
+	data, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]string{"type": kind, "turn_id": id}})
+	return string(data) + "\n"
+}
+
+func TestNativeTaskJournalBoundaries(t *testing.T) {
+	start, complete := taskBoundary("task_started", "turn-a"), taskBoundary("task_complete", "turn-a")
+	noise := "{\"type\":\"event_msg\",\"payload\":{\"type\":\"exec_command_end\",\"output\":\"task_started task_complete secret-tool-output\"}}\n"
+	cases := []struct {
+		name, records, status, task string
+	}{
+		{"unfinished", start, "in-progress", "turn-a"},
+		{"complete", start + complete, "complete", "turn-a"},
+		{"tool output cannot revive completion", start + complete + noise, "complete", "turn-a"},
+		{"later task supersedes completion", start + complete + taskBoundary("task_started", "turn-b"), "in-progress", "turn-b"},
+		{"new wire aliases", taskBoundary("turn_started", "turn-c") + taskBoundary("turn_complete", "turn-c"), "complete", "turn-c"},
+		{"explicit stop", start + taskBoundary("turn_aborted", "turn-a"), "paused", "turn-a"},
+		{"provider error is not completion", start + "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"turn-a\",\"error\":{\"message\":\"private-error\"}}}\n", "blocked", "turn-a"},
+		{"malformed committed tail", start + complete + "{invalid}\n", "unknown", "turn-a"},
+		{"missing task identity", start + taskBoundary("task_complete", ""), "unknown", "turn-a"},
+		{"rollback invalidates checkpoint", start + complete + "{\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_rolled_back\"}}\n", "unknown", "turn-a"},
+		{"ordinary output is not a task", noise, "unknown", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, source := taskJournalFixture(t, tc.records)
+			checkpoint := observeNativeTask(context.Background(), a, nil)
+			if checkpoint.Status != tc.status || checkpoint.TaskID != tc.task {
+				t.Fatalf("unexpected boundary: %+v", checkpoint)
+			}
+			if err := checkpoint.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			sum := sha256.Sum256([]byte(source))
+			if checkpoint.SourceDigest != hex.EncodeToString(sum[:]) || checkpoint.SourceBytes != int64(len(source)) {
+				t.Fatal("checkpoint did not bind the complete source bytes")
+			}
+			data, _ := json.Marshal(checkpoint)
+			if bytes.Contains(data, []byte("secret-tool-output")) || bytes.Contains(data, []byte("private-error")) {
+				t.Fatal("task metadata retained provider content")
+			}
+		})
+	}
+}
+
+func TestNativeTaskPartialTailIsUnknownUntilCommitted(t *testing.T) {
+	a, source := taskJournalFixture(t, taskBoundary("task_started", "old"), taskBoundary("task_complete", "old"))
+	completed := observeNativeTask(context.Background(), a, nil)
+	partial := strings.TrimSuffix(taskBoundary("task_started", "new"), "\n")
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+partial), 0600); err != nil {
+		t.Fatal(err)
+	}
+	unknown := observeNativeTask(context.Background(), a, completed)
+	if unknown.Status != "unknown" {
+		t.Fatal("uncommitted trailing record established a task", unknown)
+	}
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+partial+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	latest := observeNativeTask(context.Background(), a, unknown)
+	if latest.Status != "in-progress" || latest.TaskID != "new" || latest.BoundaryOffset <= completed.BoundaryOffset {
+		t.Fatal("later committed task did not supersede the completed checkpoint", latest)
+	}
+}
+
+func TestTaskObservationPreservesCapturedProfileAndAbsentOverride(t *testing.T) {
+	a, source := taskJournalFixture(t, taskBoundary("task_started", "original-task"))
+	originalHome := t.TempDir()
+	directory := filepath.Join(originalHome, ".codex", "sessions")
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	a.NativeStateFile = filepath.Join(directory, "original.jsonl")
+	if err := os.WriteFile(a.NativeStateFile, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.Configuration = &NativeConfiguration{Version: 1, Roots: map[string]string{"HOME": originalHome, "USERPROFILE": originalHome, "CODEX_HOME": ""}}
+	t.Setenv("CODEX_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	got := observeNativeTask(context.Background(), a, nil)
+	if got.Status != "in-progress" || got.TaskID != "original-task" {
+		t.Fatal("task observation inherited the controller's new profile or override", got)
+	}
+}
+
+func TestNativeTaskJournalIdentityAndResourceRefusals(t *testing.T) {
+	t.Run("foreign conversation", func(t *testing.T) {
+		a, _ := taskJournalFixture(t, taskBoundary("task_started", "a"))
+		a.NativeSessionID = "12345678-1234-4123-a123-123456789abc"
+		if got := observeNativeTask(context.Background(), a, nil); got.Status != "unknown" || got.Reason != "native-journal-binding-mismatch" {
+			t.Fatal(got)
+		}
+	})
+	t.Run("foreign project", func(t *testing.T) {
+		a, _ := taskJournalFixture(t, taskBoundary("task_started", "a"))
+		a.Cwd = t.TempDir()
+		if got := observeNativeTask(context.Background(), a, nil); got.Status != "unknown" || got.Reason != "native-journal-binding-mismatch" {
+			t.Fatal(got)
+		}
+	})
+	t.Run("outside account", func(t *testing.T) {
+		a, source := taskJournalFixture(t, taskBoundary("task_started", "a"))
+		a.NativeStateFile = filepath.Join(t.TempDir(), "unrelated.jsonl")
+		if err := os.WriteFile(a.NativeStateFile, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := observeNativeTask(context.Background(), a, nil); got.Status != "unknown" || got.Reason != "native-journal-outside-account" {
+			t.Fatal(got)
+		}
+	})
+	t.Run("unsupported provider", func(t *testing.T) {
+		a, _ := taskJournalFixture(t)
+		a.CLI = "cursor"
+		if got := observeNativeTask(context.Background(), a, nil); got.Status != "unknown" || got.Reason != "provider-task-evidence-unavailable" {
+			t.Fatal(got)
+		}
+	})
+	t.Run("selector is not current identity", func(t *testing.T) {
+		a, _ := taskJournalFixture(t, taskBoundary("task_started", "a"))
+		a.NativeEvidence = "launch-selector"
+		if got := observeNativeTask(context.Background(), a, nil); got.Status != "unknown" || got.Reason != "native-identity-unavailable" {
+			t.Fatal(got)
+		}
+	})
+	t.Run("oversized record cannot hide completion", func(t *testing.T) {
+		a, _ := taskJournalFixture(t, taskBoundary("task_started", "a"), strings.Repeat("x", (1<<20)+1)+"\n", taskBoundary("task_complete", "a"))
+		if got := observeNativeTask(context.Background(), a, nil); got.Status != "unknown" || got.SourceDigest != "" {
+			t.Fatal(got)
+		}
+	})
+}
+
+func installTaskActivity(t *testing.T, a Activity) {
+	t.Helper()
+	if err := RecordHostEvent(Event{Kind: "cli", CLI: a.CLI, SessionID: a.NativeSessionID, StateFile: a.NativeStateFile, NativeEvidence: a.NativeEvidence, Cwd: a.Cwd, Instance: a.ShellInstance}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func taskFromRPC(t *testing.T, request RPCRequest) *TaskCheckpoint {
+	t.Helper()
+	request.TaskEvidence = true
+	response := HostRPC(context.Background(), request)
+	if response.Error != "" {
+		t.Fatal(response.Error)
+	}
+	for _, event := range response.Events {
+		if event.Kind == "task" {
+			if !Verify(event, request.Key) {
+				t.Fatal("task evidence was not authenticated")
+			}
+			return event.Task
+		}
+	}
+	t.Fatal("authenticated snapshot omitted task evidence")
+	return nil
+}
+
+func TestTaskEvidenceRequiresWireNegotiation(t *testing.T) {
+	hostFixture(t)
+	a, _ := taskJournalFixture(t, taskBoundary("task_started", "a"))
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	if got := taskFromRPC(t, request); got.Status != "in-progress" {
+		t.Fatal(got)
+	}
+	legacy := HostRPC(context.Background(), request)
+	if legacy.Error != "" || legacy.Protocol != 1 {
+		t.Fatal(legacy)
+	}
+	for _, event := range legacy.Events {
+		if event.Kind == "task" || !Verify(event, testHostKey) {
+			t.Fatal("legacy peer received an unknown event or invalid signature")
+		}
+	}
+}
+
+func TestTaskCaptureUsesAuthenticatedRPCAndPausePolicy(t *testing.T) {
+	hostFixture(t)
+	a, _ := taskJournalFixture(t, taskBoundary("task_started", "a"), taskBoundary("task_complete", "a"))
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	if got := taskFromRPC(t, request); got.Status != "complete" {
+		t.Fatal(got)
+	}
+	foreign := request
+	foreign.Key = "wrong-key"
+	if response := HostRPC(context.Background(), foreign); response.Error == "" || len(response.Events) != 0 {
+		t.Fatal("foreign caller obtained or reconciled task evidence")
+	}
+	if err := os.Remove(a.NativeStateFile); err != nil {
+		t.Fatal(err)
+	}
+	paused := false
+	request.Operation, request.Recording = "policy", &paused
+	if got := taskFromRPC(t, request); got.Status != "unknown" || got.Reason != "recording-paused" || got.SourceFile != "" {
+		t.Fatal("paused policy inspected or exposed new journal state", got)
+	}
+	paused = true
+	if got := taskFromRPC(t, request); got.Status != "unknown" || got.Reason != "native-journal-unavailable" {
+		t.Fatal("missing journal retained a confident task", got)
+	}
+}
+
+func TestCorruptTaskCacheCannotOverrideNativeJournal(t *testing.T) {
+	hostFixture(t)
+	a, _ := taskJournalFixture(t, taskBoundary("task_started", "actual-unfinished"))
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	checkpoint := taskFromRPC(t, request)
+	if checkpoint.Status != "in-progress" || !authenticTaskCheckpoint(checkpoint, testHostKey) {
+		t.Fatal(checkpoint)
+	}
+	_, err := updateHostState(testHostSession, testHostKey, false, func(state *HostState) error {
+		// Keep the exact file path/size/mtime but corrupt the cached semantic
+		// state. A metadata-only cache hit must not bless this as completion.
+		state.Task.Status = "complete"
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrected := taskFromRPC(t, request)
+	if corrected.Status != "in-progress" || corrected.TaskID != "actual-unfinished" || !authenticTaskCheckpoint(corrected, testHostKey) {
+		t.Fatal("corrupt cache suppressed the real unfinished task", corrected)
+	}
+	foreign := corrected.Clone()
+	foreign.Signature = sealTaskCheckpoint(foreign, "another-session-key").Signature
+	if authenticTaskCheckpoint(foreign, testHostKey) {
+		t.Fatal("another session authenticated this task checkpoint")
+	}
+}
+
+func TestMissingThenOlderJournalCannotResurrectDurableCompletion(t *testing.T) {
+	hostFixture(t)
+	start := taskBoundary("task_started", "finished")
+	a, source := taskJournalFixture(t, start, taskBoundary("task_complete", "finished"))
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	completed := taskFromRPC(t, request)
+	if completed.Status != "complete" {
+		t.Fatal(completed)
+	}
+	if err := os.Remove(a.NativeStateFile); err != nil {
+		t.Fatal(err)
+	}
+	if got := taskFromRPC(t, request); got.Status != "unknown" {
+		t.Fatal("missing journal was not explicit", got)
+	}
+	if saved := hostSnapshot(t).TaskCheckpoint; saved == nil || saved.Status != "complete" || !authenticTaskCheckpoint(saved, testHostKey) {
+		t.Fatal("observation failure discarded the durable completion", saved)
+	}
+	header := source[:strings.IndexByte(source, '\n')+1]
+	if err := os.WriteFile(a.NativeStateFile, []byte(header+start), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := taskFromRPC(t, request); got.Status != "complete" || got.Reason != "native-journal-behind-checkpoint" {
+		t.Fatal("an older log revived completed work", got)
+	}
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_started", "later-task")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := taskFromRPC(t, request); got.Status != "in-progress" || got.TaskID != "later-task" {
+		t.Fatal("verified later source did not supersede the durable completion", got)
+	}
+}
+
+func TestRewrittenJournalCannotBorrowCheckpointOrder(t *testing.T) {
+	hostFixture(t)
+	a, source := taskJournalFixture(t, taskBoundary("task_started", "old"), taskBoundary("task_complete", "old"))
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	_ = taskFromRPC(t, request)
+	rewritten := strings.ReplaceAll(source, "\"old\"", "\"bad\"") + taskBoundary("task_started", "newer-looking")
+	if err := os.WriteFile(a.NativeStateFile, []byte(rewritten), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := taskFromRPC(t, request); got.Status != "unknown" || got.Reason != "native-journal-history-conflict" {
+		t.Fatal("rewritten history borrowed the old checkpoint's ordering", got)
+	}
+}
+
+func TestOlderTaskObserverCannotOverwriteNewerCompletion(t *testing.T) {
+	hostFixture(t)
+	a, source := taskJournalFixture(t, taskBoundary("task_started", "one"))
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	old := taskFromRPC(t, request)
+	observed := hostSnapshot(t)
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_complete", "one")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	completed := taskFromRPC(t, request)
+	if completed.Status != "complete" {
+		t.Fatal(completed)
+	}
+	current, err := commitHostTaskObservation(testHostSession, testHostKey, observed, old)
+	if err != nil || current.Task.Status != "complete" || current.TaskCheckpoint.Status != "complete" {
+		t.Fatal("a stale concurrent observation revived completed work", current.Task, err)
+	}
+}
+
+func TestTaskCheckpointCrashChild(t *testing.T) {
+	if os.Getenv("WEBMUX_TEST_TASK_CHECKPOINT_CHILD") != "1" {
+		t.Skip("explicit owned crash-checkpoint child")
+	}
+	taskFromRPC(t, RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey})
+	_, _ = io.WriteString(os.Stdout, "TASK_CHECKPOINT_COMMITTED\n")
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
+func TestTaskCheckpointSurvivesProcessKillAndReconcilesLaterJournal(t *testing.T) {
+	hostFixture(t)
+	a, source := taskJournalFixture(t, taskBoundary("task_started", "old"), taskBoundary("task_complete", "old"))
+	installTaskActivity(t, a)
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binary, "-test.run=^TestTaskCheckpointCrashChild$")
+	cmd.Env = append(os.Environ(), "WEBMUX_TEST_TASK_CHECKPOINT_CHILD=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	ready := make(chan string, 1)
+	go func() { line, _ := bufio.NewReader(output).ReadString('\n'); ready <- line }()
+	select {
+	case line := <-ready:
+		if line != "TASK_CHECKPOINT_COMMITTED\n" {
+			_ = cmd.Wait()
+			t.Fatalf("child did not commit evidence: %q %s", line, stderr.String())
+		}
+	case <-time.After(5 * time.Second):
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatal("owned checkpoint child did not become ready")
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("crash child unexpectedly exited cleanly")
+	}
+	if got := hostSnapshot(t).Task; got == nil || got.Status != "complete" || got.TaskID != "old" {
+		t.Fatal("process death lost committed task checkpoint", got)
+	}
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_started", "new")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := taskFromRPC(t, RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey})
+	if got.Status != "in-progress" || got.TaskID != "new" {
+		t.Fatal("stale completed cache hid newer native task evidence", got)
+	}
+}
+
+func TestUnknownCommittedHistoryCannotBeDeletedToReviveTask(t *testing.T) {
+	for _, tail := range []string{taskBoundary("turn_aborted", ""), "{invalid}\n", "{\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_rolled_back\"}}\n"} {
+		t.Run(tail, func(t *testing.T) {
+			hostFixture(t)
+			a, source := taskJournalFixture(t, taskBoundary("task_started", "one"))
+			installTaskActivity(t, a)
+			request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+			if got := taskFromRPC(t, request); got.Status != "in-progress" {
+				t.Fatal(got)
+			}
+			if err := os.WriteFile(a.NativeStateFile, []byte(source+tail), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got := taskFromRPC(t, request); got.Status != "unknown" {
+				t.Fatal(got)
+			}
+			if saved := hostSnapshot(t).TaskHistory; saved == nil || !authenticTaskCheckpoint(saved, testHostKey) || saved.Status != "unknown" {
+				t.Fatal("unknown committed history was not retained", saved)
+			}
+			if err := os.WriteFile(a.NativeStateFile, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got := taskFromRPC(t, request); got.Status != "unknown" || got.Reason != "native-journal-history-conflict" {
+				t.Fatal("deleted unknown history revived old task", got)
+			}
+			if err := os.WriteFile(a.NativeStateFile, []byte(source+tail+taskBoundary("task_started", "new")), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got := taskFromRPC(t, request); got.Status != "in-progress" || got.TaskID != "new" {
+				t.Fatal("later committed task did not supersede unknown history", got)
+			}
+		})
+	}
+}

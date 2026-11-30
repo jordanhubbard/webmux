@@ -21,6 +21,17 @@ function evidence(sessionId = 'one'): SessionRecovery {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('shows provider task completion without starting recovery and preserves the manual action', async () => {
+  const value = waitingEvidence();
+  value.state!.task = { provider: 'codex', native_session_id: 'native-id', task_id: 'turn-one', status: 'complete' };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByRole('region', { name: 'Provider task checkpoint' })).toHaveTextContent('Completed provider task');
+  expect(screen.getByRole('button', { name: 'Resume codex conversation' })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
 it.each(['saved-attachment', 'external-tmux'])('keeps %s history read-only even if stale flags offer native actions', async lifecycleOwner => {
   const value = { ...waitingEvidence(), lifecycle_owner: lifecycleOwner, can_restart: true };
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);

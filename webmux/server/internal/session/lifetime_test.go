@@ -256,7 +256,7 @@ func plantLifecycle(t *testing.T, b *Broker, life Lifecycle) {
 
 func reopen(t *testing.T, previous *Broker) (*Broker, *controlProcess) {
 	t.Helper()
-	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state"}
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", task: syntheticUnfinishedTask(t)}
 	next, err := newBroker(previous.store, nil, func(request terminal.LaunchRequest, _ string) (process, error) {
 		p.key = request.RecoveryKey
 		return p, nil

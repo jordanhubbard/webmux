@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +28,7 @@ type controlProcess struct {
 	failPause      bool
 	configuration  *recovery.NativeConfiguration
 	nativeEvidence string
+	task           *recovery.TaskCheckpoint
 }
 
 func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequest) recovery.RPCResponse {
@@ -77,7 +79,21 @@ func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequ
 		_, events := decoder.Feed(packet)
 		response.Events = append(response.Events, events...)
 	}
+	if p.task != nil {
+		packet, _ := recovery.SignedPacket(recovery.Event{Kind: "task", Task: p.task.Clone()}, p.key)
+		var decoder recovery.Decoder
+		_, events := decoder.Feed(packet)
+		response.Events = append(response.Events, events...)
+	}
 	return response
+}
+
+// Lifecycle tests use a signed synthetic unfinished task as well as their
+// original process identity. This is fixture evidence, not native acceptance.
+func syntheticUnfinishedTask(t *testing.T) *recovery.TaskCheckpoint {
+	t.Helper()
+	return &recovery.TaskCheckpoint{Provider: "codex", NativeSessionID: "cadc08a9-0d73-4b44-af10-084a60b44f5b", TaskID: "unit-task", Status: "in-progress",
+		SourceFile: filepath.Join(t.TempDir(), "synthetic-task.jsonl"), SourceBytes: 1, BoundaryOffset: 1, Sequence: 2, SourceDigest: strings.Repeat("0", 64)}
 }
 
 func controlFixture(t *testing.T, logging bool) (*Broker, *controlProcess, Session) {
@@ -86,7 +102,7 @@ func controlFixture(t *testing.T, logging bool) (*Broker, *controlProcess, Sessi
 	if logging {
 		enableLogging(t, store)
 	}
-	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state"}
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", task: syntheticUnfinishedTask(t)}
 	b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
 		p.key = request.RecoveryKey
 		return p, nil

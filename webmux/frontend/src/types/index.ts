@@ -59,7 +59,9 @@ export interface SessionRecovery {
   history: string; history_available: boolean; shell_ready: boolean; message: string;
   can_resume_cli: boolean; can_replay: boolean;
   state?: { revision: number; pending: boolean; disposition?: string; auto_resume: boolean; manager_message?: string;
-    activity?: RecoveryActivity; transcripts?: string[] };
+    activity?: RecoveryActivity; transcripts?: string[];
+    task?: { provider: string; native_session_id?: string; task_id?: string;
+      status: 'in-progress' | 'complete' | 'paused' | 'blocked' | 'unknown'; reason?: string } };
 }
 
 export interface RecoveryRequest {

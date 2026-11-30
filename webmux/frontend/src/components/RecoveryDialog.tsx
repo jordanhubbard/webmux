@@ -28,6 +28,11 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
     return () => controller.abort();
   }, [sessionId, refresh]);
   const activity = value?.state?.activity;
+  const task = value?.state?.task;
+  const taskLabels = {
+    'in-progress': 'Unfinished provider task', complete: 'Completed provider task',
+    paused: 'Provider task paused', blocked: 'Provider task needs attention', unknown: 'Provider task status is unknown',
+  };
   const recordedRoots = Object.entries(activity?.configuration?.roots ?? {}).filter(([name]) => name !== 'HOME');
   const refreshPreview = () => { setApproveRestart(false); setApproveReplay(false); setShareContext(false); setContext(''); setRefresh(count => count + 1); };
   const perform = async (kind: RecoveryRequest['kind']) => {
@@ -65,6 +70,14 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
       {value && <>
         <p>{value.message}</p>
         {value.warning && <p role="status">{value.warning}</p>}
+        {task && <section aria-label="Provider task checkpoint">
+          <p role="status">{taskLabels[task.status] ?? taskLabels.unknown}</p>
+          {task.status === 'complete' && <p>{task.reason === 'native-journal-behind-checkpoint'
+            ? 'The saved completion checkpoint is newer than the provider history. Manual recovery remains available.'
+            : 'Manual recovery remains available.'}</p>}
+          {task.status === 'unknown' && <p>{task.reason === 'recording-paused'
+            ? 'Task capture is paused.' : 'Task evidence is unavailable or has not been verified.'}</p>}
+        </section>}
         <dl className="recovery-details">
           <dt>Execution host</dt><dd>{executionHostLabel(value.hostname)}{` · ${value.transport.toUpperCase()}`}</dd>
           {value.project_label && <><dt>Window label</dt><dd>{value.project_label} (label only; see the observed working directory below)</dd></>}
