@@ -191,6 +191,9 @@ grant and the captured connection/key selection. Catalog revisions bind the
 coherent configuration snapshot and observed write history, so an in-process
 edit followed by restoration also requires a fresh selection. This does not
 claim to detect external edits wholly restored between observations.
+Pending or rejected scoped first launches cannot be replayed by controller
+restoration. An authorized ordinary SSH process gains normal persistence only
+when it is published; common original operations remain non-replaying.
 Creation may return `connecting` or `error`; it does not prove authentication.
 
 Native terminal inventory uses the `webmux-native-sessions/v1` envelope with

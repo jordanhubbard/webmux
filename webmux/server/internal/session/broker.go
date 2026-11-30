@@ -445,7 +445,7 @@ func (b *Broker) createLocked(owner string, request CreateRequest, id, originalA
 	if request.Transport == "exec" {
 		title = fmt.Sprintf("%s:%d", request.Hostname, request.Port)
 	}
-	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: originalAdmission == "", OriginalAdmission: originalAdmission}
+	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: originalAdmission == "" && request.AuthorizeFirstLaunch == nil, OriginalAdmission: originalAdmission}
 	e := &entry{value: s, initialKeyPath: request.ResolvedKeyPath, authorizeFirstLaunch: request.AuthorizeFirstLaunch}
 	beforeAdmission = false
 	b.entries[id] = e
@@ -653,6 +653,11 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		e.value.State = "error"
 		e.value.UpdatedAt = now()
 		return err
+	}
+	// A scoped first launch stays nonpersistent through preparation and approval,
+	// so a checkpoint or crash cannot replay an unconfirmed connection attempt.
+	if authorizeFirstLaunch != nil && e.value.OriginalAdmission == "" {
+		e.value.Persistent = true
 	}
 	b.installProcessLocked(e, p, request, initial, transcript)
 	return nil
