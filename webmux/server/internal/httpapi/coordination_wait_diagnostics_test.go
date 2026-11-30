@@ -1,0 +1,108 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
+	"github.com/jordanhubbard/webmux/server/internal/session"
+	"github.com/jordanhubbard/webmux/server/internal/terminal"
+)
+
+type coordinationDiagnosticWriter func([]byte) (int, error)
+
+func (w coordinationDiagnosticWriter) Write(data []byte) (int, error) { return w(data) }
+
+func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
+	t.Setenv("WEBMUX_COORDINATION_CACHE_HOME", t.TempDir())
+	s, _ := fixture(t, "local")
+	federationAccounts(t, s)
+	if err := s.sessions.Close(); err != nil {
+		t.Fatal(err)
+	}
+	broker, err := session.NewWithLauncher(s.store, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		func(terminal.LaunchRequest, string) (session.Process, error) { return newOpeningProcess(), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.sessions = broker
+	var logs bytes.Buffer
+	blocked := false
+	s.logger = slog.New(slog.NewJSONHandler(coordinationDiagnosticWriter(func(data []byte) (int, error) {
+		if bytes.Contains(data, []byte(`"msg":"coordination admission waits"`)) {
+			done := make(chan struct{})
+			go func() { _ = broker.WithCoordinationSnapshot(func([]session.Session) error { return nil }); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				blocked = true
+			}
+		}
+		return logs.Write(data)
+	}), &slog.HandlerOptions{Level: slog.LevelDebug}))
+	s.EnableSessionCoordination("http://127.0.0.1:1")
+	created, err := broker.Create("owner", session.CreateRequest{Transport: "exec", ExecCommand: "fixture", Hostname: "localhost", Username: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(s.store.Home, "data", "coordination", "access", created.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var access coordinationclient.Access
+	if err := json.Unmarshal(raw, &access); err != nil {
+		t.Fatal(err)
+	}
+	const trace = "0123456789abcdef0123456789abcdef"
+	r := httptest.NewRequest(http.MethodGet, "/view", nil)
+	r.Header.Set("Authorization", "Bearer "+access.Capability)
+	r.Header.Set(coordinationclient.RequestTraceHeader, trace)
+	w := httptest.NewRecorder()
+	s.CoordinationAgentHandler().ServeHTTP(w, r)
+	if w.Code != http.StatusOK || blocked {
+		t.Fatal("wait diagnostics blocked broker reads or changed scoped admission", w.Code, blocked)
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatal(err)
+		}
+		msg, _ := entry["msg"].(string)
+		if msg != "coordination launch wait" && msg != "coordination admission waits" {
+			continue
+		}
+		if seen[msg] || entry["trace"] != trace {
+			t.Fatal("wait diagnostics lost unique request correlation", entry)
+		}
+		seen[msg] = true
+		fields := []string{"broker_lock_ns", "publication_ns"}
+		if msg == "coordination admission waits" {
+			fields = []string{"snapshot_wait_ns", "inputs_ns", "ledger_ns"}
+		} else if entry["lock_acquisitions"] != float64(1) || entry["publication_waits"] != float64(0) || entry["publication_ns"] != float64(0) {
+			t.Fatal("live provider reported an unpublished launch", entry)
+		}
+		for _, key := range fields {
+			if value, ok := entry[key].(float64); !ok || value < 0 {
+				t.Fatal("missing or invalid wait duration", key, entry)
+			}
+		}
+	}
+	if len(seen) != 2 {
+		t.Fatal("missing internal wait reports", seen)
+	}
+	for _, private := range []string{access.Capability, created.ID, s.store.Home} {
+		if strings.Contains(logs.String(), private) {
+			t.Fatal("wait diagnostics exposed capability, session or path metadata")
+		}
+	}
+}
