@@ -172,7 +172,7 @@ func (c *AuthorizedCatalog) List(ctx context.Context, owner, cursor string, asse
 	if err = c.authorize(owner, assertCurrent); err != nil {
 		return CatalogPage{}, err
 	}
-	page, err := c.client.List(ctx, cursor)
+	page, err := c.client.List(ctx, cursor, assertCurrent)
 	if err != nil {
 		return CatalogPage{}, err
 	}
@@ -203,7 +203,7 @@ func (c *AuthorizedCatalog) ReadThread(ctx context.Context, owner, id string, as
 	if err = c.authorize(owner, assertCurrent); err != nil {
 		return Thread{}, "", err
 	}
-	thread, err := c.client.ReadThread(ctx, id)
+	thread, err := c.client.ReadThread(ctx, id, assertCurrent)
 	if err != nil {
 		return Thread{}, "", err
 	}

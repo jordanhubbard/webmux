@@ -307,7 +307,7 @@ func uniqueJSON(raw []byte) bool {
 	return err == io.EOF
 }
 
-func (c *Client) call(ctx context.Context, id uint64, method string, params any, result any) (err error) {
+func (c *Client) call(ctx context.Context, id uint64, method string, params any, result any, assertions ...func() error) (err error) {
 	select {
 	case c.gate <- struct{}{}:
 		defer func() { <-c.gate }()
@@ -316,7 +316,11 @@ func (c *Client) call(ctx context.Context, id uint64, method string, params any,
 	}
 	// This private allowlist cannot be widened by an HTTP caller. No resume,
 	// attachment, approvals, turns, arbitrary RPC or output parsing is supported.
-	if method != "initialize" && method != "thread/list" && method != "thread/read" {
+	// Queue operations require a synchronous fresh grant assertion at dispatch.
+	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/queue/add" && method != "thread/queue/list" {
+		return ErrProtocol
+	}
+	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
 	if ctx.Err() != nil || c.current() != nil {
@@ -336,6 +340,9 @@ func (c *Client) call(ctx context.Context, id uint64, method string, params any,
 	}
 	c.conn.SetWriteDeadline(deadline)
 	c.conn.SetReadDeadline(deadline)
+	if len(assertions) == 1 && assertions[0]() != nil {
+		return ErrUnavailable
+	}
 	if c.conn.WriteJSON(map[string]any{"id": id, "method": method, "params": params}) != nil {
 		return ErrUnavailable
 	}
@@ -389,7 +396,7 @@ func validThread(t Thread) bool {
 		(t.ThreadSource == "" || safeText(t.ThreadSource, 200)) &&
 		(t.Name == nil || (*t.Name == "" || safeText(*t.Name, 512)))
 }
-func (c *Client) List(ctx context.Context, cursor string) (Page, error) {
+func (c *Client) List(ctx context.Context, cursor string, assertions ...func() error) (Page, error) {
 	if cursor != "" && !safeText(cursor, 4096) {
 		return Page{}, ErrProtocol
 	}
@@ -398,7 +405,7 @@ func (c *Client) List(ctx context.Context, cursor string) (Page, error) {
 		params["cursor"] = cursor
 	}
 	var page Page
-	if err := c.call(ctx, 2, "thread/list", params, &page); err != nil {
+	if err := c.call(ctx, 2, "thread/list", params, &page, assertions...); err != nil {
 		return Page{}, err
 	}
 	if page.Data == nil || len(page.Data) > metadataPageSize || (page.NextCursor != nil && !safeText(*page.NextCursor, 4096)) {
@@ -415,14 +422,14 @@ func (c *Client) List(ctx context.Context, cursor string) (Page, error) {
 	}
 	return page, nil
 }
-func (c *Client) ReadThread(ctx context.Context, id string) (Thread, error) {
+func (c *Client) ReadThread(ctx context.Context, id string, assertions ...func() error) (Thread, error) {
 	if !safeText(id, 200) {
 		return Thread{}, ErrProtocol
 	}
 	var result struct {
 		Thread Thread `json:"thread"`
 	}
-	if err := c.call(ctx, 3, "thread/read", map[string]any{"threadId": id, "includeTurns": false}, &result); err != nil {
+	if err := c.call(ctx, 3, "thread/read", map[string]any{"threadId": id, "includeTurns": false}, &result, assertions...); err != nil {
 		return Thread{}, err
 	}
 	if !validThread(result.Thread) || result.Thread.ID != id {

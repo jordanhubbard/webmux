@@ -120,3 +120,52 @@ admission with durable original-operation/uncertainty handling, disposable
 native session qualification, remaining MAC delivery and physical acceptance
 are still required for the broader unified-access goal. The execution-status
 observer remains proposal-only.
+
+## Typed native queue primitives (not public control routes)
+
+The internal adapter now supports thread/queue/add with exactly threadId,
+clientUserMessageId and one text input, plus bounded thread/queue/list evidence.
+It accepts no actor, attachment, model, permission or tool-policy override.
+It sends no resume or turn-start request and never automatically retries.
+
+Owner/private exclusions and exact ID/creation/cwd pins are checked again.
+A mandatory synchronous authority assertion runs inside the transport
+serialization gate immediately before mutation dispatch. An authority change
+while waiting behind another read prevents the queue write. The metadata
+adapters now pass their own fresh assertions into that same dispatch gate.
+
+Failures before possible message dispatch are distinguished from uncertain
+outcomes. Native error responses, malformed/lost acknowledgements, a changed
+native correlation or authority loss after possible dispatch remain uncertain.
+The acknowledgement must match the exact client message ID and text digest.
+Queue evidence exposes correlation IDs and a text digest, not input text or
+execution status. Absence from the pending queue never proves non-admission.
+
+The installed native binary was also exercised in disposable private fixtures,
+with isolated CODEX_HOME/workspaces and a loopback mock provider. A same-server
+probe and a separate two-process writer/sender probe both admit queued input.
+In the latter, the receiving writer first persists an owned fixture turn; the
+foreign process's resume probe is refused, its queue submissions succeed, and
+the original writer remains readable. Both owned processes stop afterward;
+no remaining fixture-working-directory process was observed. The fixture model
+traffic stays on the loopback mock; no existing user's session/daemon changes.
+
+That native test shows canAcceptDirectInput:false for the foreign writer while
+queue admission succeeds. That flag must not be used as queue permission or
+execution telemetry. The adapter preserves native queue authorization instead
+of acquiring the writer or bypassing native restrictions.
+
+Submitting the same native client message ID twice returns different native
+queue IDs: it is correlation, not duplicate protection. The existing generic
+OriginalAdmission journal must reserve every logical message durably before
+the native call. The response-loss fixture repeats an original across Store
+instances and reads its receipt while the native queue receives one request.
+Known admission remains separate from consumption/execution. Public message
+routing and receipt recovery still need this mandatory journal integration.
+
+The final HTTP/native-queue/storage/protocol race scope passes 665 checks with
+14 gated skips, including actual bridge-client interoperability; vet and
+Darwin/Windows arm64 compilation pass with stable source. This qualifies the
+typed primitives and journal composition, not public Codex controls, complete
+native receipt recovery, fleet enrollment or deployment. The execution-status
+observer remains proposal-only.
