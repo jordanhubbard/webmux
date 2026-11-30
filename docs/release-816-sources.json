@@ -1972,6 +1972,25 @@
       ],
       "remaining": "Native Linux ARM64 first failure reports a listener surviving cancellation. Candidate PR901 joins the existing cancellation closer; a real owned socket control fails before and passes after, with all398original server test files/deadlines unchanged. Full37relay and1306server race cases pass locally, with29existing server skips; vet and Windows cross-compiles pass. Preserve original half-close/binary/stream/expiry/protocol/error controls, actual native targets, reviewed current-source integration and complete release acceptance. Historical exact socket/schedule identity remains unobserved; do not equate a later unexplained pass with repair.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 902,
+      "url": "https://github.com/jordanhubbard/webmux/issues/902",
+      "title": "Authorize exact-target remote requests to open a visible session tab",
+      "body_sha256": "26fb2f11295b81c6718231548f8923f06a4a305b4aa84840385a1ed57e1aa93b",
+      "scope": "Exact owner/window/session visible presentation with separately authorized default-denied automation",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/frontend/src/components/Workspace.tsx",
+        "webmux/server/internal/httpapi",
+        "webmux/server/internal/session"
+      ],
+      "evidence_start": [
+        "docs/native-bridge-integration.md",
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Implement exact observed owner/runtime/session and receiving surface/window incarnation with explicit new-tab intent, durable request/payload/authority binding, original uncertain-operation receipts, recipient dedup and actual visible render acknowledgment. Presentation authority is separate from creation, connection opening, terminal input and observation; saved-connection presentation composes separately authorized connection.open with its exact result. Preserve grants, both-hop checks, freshness/revocation and native phone-reviewed voice flow; presentation-only automation requires new explicit owner configuration, disabled by default, account/resource/window allowlists, expiry/revocation and effect/rate limits with no automatic scope migration. Missing/disconnected/stale/foreign windows never fall back or claim visible success. Wire authenticated production browser/native lifecycle, MAC adapter and Omni review without arbitrary command/URL/RPC. Require all original success/denial/duplicate/conflict/lost-receipt/disconnect/incarnation/creation-isolation/automation controls, real correct-window and separate native-phone evidence, repository gates/review/pushed PR/exact-source CI and actual deployment evidence. Use registered repository/runtime contracts and isolated owning-repository worktrees; missing admission cannot authorize shared-root or unrelated-executor work. Preserve all #895/#898 and common-session acceptance.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
