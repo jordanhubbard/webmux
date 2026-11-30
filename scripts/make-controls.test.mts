@@ -395,3 +395,14 @@ setInterval(() => {}, 1000);
     }
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
+
+
+test('Make port probe retains stopped-listener ports and refuses live conflicts', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const python = process.platform === 'win32' ? 'python' : 'python3';
+  const result = spawnSync(python, ['scripts/find_free_port_test.py'], {
+    cwd: root, encoding: 'utf8', timeout: 10000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});

@@ -22,8 +22,15 @@ def is_port_free(port: int, host: str = '0.0.0.0') -> bool:
     """Return True if host:port can be bound (i.e. nothing is using it)."""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            # SO_REUSEADDR intentionally NOT set — we want a strict availability check.
+            # Unix TCP listeners (including Go's net.Listen) reuse addresses
+            # left in TIME_WAIT by a stopped server. Match that policy, then
+            # listen as well as bind so a live listener is still refused.
+            # Windows SO_REUSEADDR can admit competing live listeners: retain
+            # the existing exclusive bind probe there.
+            if sys.platform != 'win32':
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             s.bind((host, port))
+            s.listen(1)
         return True
     except OSError:
         return False
