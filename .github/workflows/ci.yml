@@ -218,7 +218,7 @@ jobs:
         if: always() && runner.os != 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: backend-performance-${{ runner.os }}
+          name: backend-performance-${{ runner.os }}${{ matrix.os == 'ubuntu-24.04-arm' && '-arm64' || '' }}
           path: webmux/benchmark-results.json
       - name: Build browser application
         if: runner.os == 'Linux'
@@ -243,8 +243,13 @@ jobs:
         run: |
           set -euo pipefail
           . /etc/os-release
-          test "$ID" = ubuntu
-          test "$VERSION_ID" = 22.04
+          # Release-specific fixed versions from Canonical USN-9065-1:
+          # https://ubuntu.com/security/notices/USN-9065-1
+          case "$ID:$VERSION_ID" in
+            ubuntu:22.04) minimum=2.35-0ubuntu3.18 ;;
+            ubuntu:24.04) minimum=2.39-0ubuntu8.12 ;;
+            *) echo 'Unsupported Ubuntu C library security baseline' >&2; exit 1 ;;
+          esac
           package="libc6:$(dpkg --print-architecture)"
           evidence="$RUNNER_TEMP/webmux-ci-libc"
           mkdir -p "$evidence"
@@ -254,9 +259,9 @@ jobs:
           sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade --no-remove --no-install-recommends "$package"
           dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' "$package" > "$evidence/after.txt"
           installed=$(dpkg-query -W -f='${Version}' "$package")
-          echo 'USN-9065-1 requires Jammy libc6 >= 2.35-0ubuntu3.18'
+          echo "USN-9065-1 requires Ubuntu $VERSION_ID libc6 >= $minimum"
           cat "$evidence/after.txt"
-          dpkg --compare-versions "$installed" ge 2.35-0ubuntu3.18
+          dpkg --compare-versions "$installed" ge "$minimum"
       - name: Verify native iframe ownership and control dispatch
         if: runner.os == 'Linux'
         shell: bash
@@ -345,7 +350,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: browser-parity-linux
+          name: browser-parity-linux${{ matrix.os == 'ubuntu-24.04-arm' && '-arm64' || '' }}
           include-hidden-files: true
           path: |
             tests/e2e/.visual-baseline

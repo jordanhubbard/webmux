@@ -97,7 +97,8 @@ and non-overwriting output. The opt-in live test loads a real guacd RDP plugin
 on loopback without credentials or an RDP target. It checks native library hashes,
 package metadata, executable/version identity, mismatched PATH refusal and owned
 listener/process cleanup. CI runs it against its verified private proxy and
-retains raw JSON/logs in `browser-parity-linux`.
+retains raw JSON/logs in `browser-parity-linux` (x64) and
+`browser-parity-linux-arm64` (ARM64).
 
 The Linux ARM64 live test passed with 79 mapped ELF files, 76 package records
 and the loaded RDP plugin. macOS tool observations recorded OpenSSH 10.5p1,
