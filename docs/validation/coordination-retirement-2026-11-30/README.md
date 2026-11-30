@@ -64,3 +64,10 @@ grants no principal, enrollment, lease or Hermes/session authority. No real Bori
 service deployment, broader authority or release acceptance is inferred. Existing
 MAC dispatch holds and draft #682 remain unchanged. Require current-head native,
 platform, security and artifact checks before merging the composed candidate.
+
+
+The historical Windows screen cohort also retains an obsolete producer worktree
+reference. Its original report, receipts and verifier sources are preserved
+unchanged through the same archive tag and history index. The index now covers
+349 raw Git blobs. This archival change does not qualify the current Windows
+renderer or remove its retained native acceptance requirements.

@@ -404,7 +404,7 @@ mirror preserves visible and future terminal state independently of the output
 tail. Explicit v1/v2 capability negotiation and one-use snapshot metadata refuse
 unsupported states or older incompatible viewers while the same job continues.
 
-The [current acceptance record](validation/windows-screen-acceptance-2026-11-19/README.md)
+The [historical acceptance record](validation/windows-screen-acceptance-2026-11-19/README.md)
 verifies original source005 AMD64 and ARM64 native uploads: 28 actual ConPTY
 captures and 1,381 initial/continued/recaptured comparisons per architecture.
 Each upload has 259 bare-xterm comparisons and 1,122 production-hyperlink-reference

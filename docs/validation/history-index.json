@@ -2605,6 +2605,36 @@
       "content_kind": "json",
       "read_command": "git show 824efd93ae9b81a15026b6573b2081f14712c60f",
       "reference_path": "docs/validation/windows-local-stop-2026-11-18/receipt.json"
+    },
+    {
+      "git_blob": "46cdbd3b6d5c95dae87b20c4a8c5b1a12c33bb8d",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "md",
+      "read_command": "git show 46cdbd3b6d5c95dae87b20c4a8c5b1a12c33bb8d",
+      "reference_path": "docs/validation/windows-screen-acceptance-2026-11-19/README.md"
+    },
+    {
+      "git_blob": "9c9ef904de9c9b1d417fbf61da146b667e95bdfa",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "go",
+      "read_command": "git show 9c9ef904de9c9b1d417fbf61da146b667e95bdfa"
+    },
+    {
+      "git_blob": "413e9be2f36eba80b97fef4016b7b109b914e486",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "json",
+      "read_command": "git show 413e9be2f36eba80b97fef4016b7b109b914e486",
+      "reference_path": "docs/validation/windows-screen-acceptance-2026-11-19/receipt.json"
+    },
+    {
+      "git_blob": "9d85bc8b88640df022f6334022ef44f5b2f3540f",
+      "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "kind": "historical validation cohort artifact",
+      "content_kind": "py",
+      "read_command": "git show 9d85bc8b88640df022f6334022ef44f5b2f3540f"
     }
   ]
 }
