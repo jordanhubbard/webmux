@@ -900,3 +900,45 @@ native targets, review, canonical integration and full release acceptance are
 still pending; the larger #803 feature tree has separate qualification. The
 failed native log and failing-before control remain retained. This source row
 adds the defect to #816 and does not check off a release or native-platform gate.
+
+
+## Exact receiving-window presentation added to this release (#902)
+
+The owner's [#902](https://github.com/jordanhubbard/webmux/issues/902) adds
+authorized remote requests to open an additional visible session tab. This
+checkpoint contains 111 issue sources; all 110 preceding rows and all non-issue
+metadata are unchanged. Original #895/#898 recovery, any-one-host quorum and
+common-session requirements remain required. This inventory does not establish
+implementation, deployment, runtime admission or native-phone acceptance.
+
+| Required boundary | Final evidence still required |
+| --- | --- |
+| Exact presentation target and intent | Bind the observed existing owner/runtime/session to an exact receiving browser/native surface and window incarnation, with explicit new-tab intent. Retrying an original receipt cannot create extra tabs or silently choose another tab/window. |
+| Separate effect and authority | Presentation cannot inherit observation, input, message or connection authority, create a Codex/SSH session, restart a provider or inject terminal input. Saved-connection presentation composes separately authorized/reviewed connection opening with presentation of that exact result. Preserve all grants, freshness, revocation, both-hop owner/target checks and phone/native review; agents cannot approve their own proposals. |
+| Explicit automation prerequisite | Design and review a new owner-configured presentation-only grant, disabled by default, bound to owner/account, runtime/session or saved-resource allowlist, receiving surface/window, expiration/revocation and effect/rate limits. Existing phone-required voice requests remain phone reviewed. No unattended bypass or automatic migration of existing grants; capability naming is still proposed. |
+| Durable identity, deduplication and visibility | Bind the exact payload/request, target/window incarnation and reviewed authority. Reuse original-operation journals, uncertain receipts and recipient deduplication. Distinguish admission, delivery and actual visible render acknowledgment. Closed, disconnected, stale or foreign windows cannot trigger fallback or visible-success claims. Resolve lost/uncertain outcomes through the original receipt without blind replay. |
+| Production integration | Wire authenticated browser/native lifecycle, the MAC common adapter where needed, and Omni agent/native review. Preserve active sessions and review policy; expose no arbitrary command, URL, RPC or general terminal-control mechanism. Source candidates named in the original issue are observations, not deployment evidence. |
+| Complete acceptance | Exercise the correct real receiving window and separate real native-phone path; denied, wrong and revoked grants; foreign owner/runtime/window; changed incarnation; conflicting and concurrent duplicates; lost admission/render receipt; disconnected UI; exact saved-connection result; no unintended terminal input or Codex/SSH/provider creation; default-denied automation and explicit allowlist. Require repository gates, independent review, pushed PRs, exact-source CI and actual implementation/deployment evidence. |
+| Owning-repository admission | Use correctly registered repository/runtime contracts and isolated owning-repository worktrees. Missing admission never permits shared-root edits, unrelated executors or gate bypass. |
+
+All 16 ordered #816 gates remain open. Inspection pointers in the source index
+are not a new editable task authority or permission to duplicate an active owner.
+
+
+## Node24 source-build compatibility prerequisite (#905)
+
+[#905](https://github.com/jordanhubbard/webmux/issues/905) retains the build
+compatibility prerequisite for the jsdom31 dependency update in #894. The source
+index now contains 112 entries; all 111 prior rows and all non-issue metadata are
+unchanged. This adds to all original #91/#816 acceptance.
+
+| Required boundary | Final evidence still required |
+| --- | --- |
+| Honest build contract | Node24.x >=24.15.0 across source package/lock, bootstrap, npm/Windows entry checks and active documentation, preserving the existing qualified major and checksum-pinned24.22.3 bootstrap. Installed Go-only runtimes acquire no Node dependency. |
+| Safe tool selection | An older default Node selects the existing private pinned toolchain. Explicit incompatible overrides fail without substitution or host PATH mutation; preserve original atomic/checksum/lock and Go-toolchain controls. |
+| Boundary and source integration | Retain original24.0 and below-floor24.14 negative controls,24.15/pinned24.22 positives, newer-major refusal and explicit override behavior. Distinguish simulated version checks from actual runtime/native results. Reconcile894/current main without dropping dependency, lockfile, workflow, source or acceptance work. |
+| Complete validation | Run applicable bootstrap/build-entry, strict types and full frontend/helper/server/browser gates, independent review, pushed PR and final-head native/CI/packaging. Original release and native-provenance acceptance remains open. |
+
+All 16 ordered release gates remain open. The installed worktree-location CLI
+now returns an enforced canonical `.worktrees` root; that specific prerequisite
+is observed working, without claiming complete branch/fleet custody or admission.
