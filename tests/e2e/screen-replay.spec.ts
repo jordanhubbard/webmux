@@ -55,7 +55,7 @@ test.beforeAll(async () => {
   if (!legacy.legacySnapshot || !legacy.legacyRecaptured || legacy.snapshotError || legacy.recapturedError) throw new Error('Missing legacy protection fixture');
   fixtures.push({ ...legacy, name: 'bare-legacy-protection-sgr-reset', bareReference: true, snapshot: legacy.legacySnapshot, recaptured: legacy.legacyRecaptured, snapshotProfile: undefined, snapshotToken: undefined, recapturedProfile: undefined, recapturedToken: undefined });
   if (NATIVE_SCREEN) {
-    const target = path.join(test.info().project.outputDir, 'native-screen-captures.json');
+    const target = path.join(test.info().project.outputDir, `native-screen-captures-worker-${test.info().workerIndex}.json`);
     mkdirSync(path.dirname(target), { recursive: true });
     const suppliedCaptures = process.env.WEBMUX_NATIVE_SCREEN_CAPTURES;
     const suppliedLog = process.env.WEBMUX_NATIVE_SCREEN_TEST_LOG;
@@ -65,7 +65,7 @@ test.beforeAll(async () => {
       cwd: path.join(root, 'webmux/server'), encoding: 'utf8', timeout: 150_000, maxBuffer: 4 << 20,
       env: { ...process.env, WEBMUX_NATIVE_CURSOR_CAPTURES: target },
     });
-    writeFileSync(path.join(path.dirname(target), 'native-screen-tests.jsonl'), output);
+    writeFileSync(path.join(path.dirname(target), `native-screen-tests-worker-${test.info().workerIndex}.jsonl`), output);
     const events = output.trim().split('\n').map(line => JSON.parse(line) as { Action: string; Test?: string });
     expect(events.filter(event => event.Action === 'skip'), 'native capture cases must execute').toEqual([]);
     expect(events.some(event => event.Action === 'pass' && event.Test === 'TestNativeProviderSavedCursorCaptures')).toBe(true);

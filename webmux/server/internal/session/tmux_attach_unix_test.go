@@ -95,7 +95,7 @@ func TestNativeLegacyTmuxRestorePreservesExactServerAndProvider(t *testing.T) {
 	saved := create(t, unused, "owner")
 	unused.mu.Lock()
 	unused.entries[saved.ID].value.ExecArgv = []string{tmux, "-S", relativeSocket, "attach-session", "-t", "kept", "-c", quotedDirectory}
-	unused.entries[saved.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "kept", Project: "fixture", Name: "kept", Host: "localhost", Runtime: "shell"}
+	unused.entries[saved.ID].value.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system", "target": "kept", "project": "fixture", "name": "kept", "host": "localhost", "runtime": "shell"}}
 	if err := unused.persistLocked(); err != nil {
 		unused.mu.Unlock()
 		t.Fatal(err)

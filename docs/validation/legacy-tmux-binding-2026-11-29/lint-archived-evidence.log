@@ -1,4 +1,0 @@
-
-> webmux-frontend@1.4.7 lint
-> eslint src --ext .ts,.tsx
-

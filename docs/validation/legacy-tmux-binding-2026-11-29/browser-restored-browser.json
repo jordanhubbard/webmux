@@ -1,61 +1,9 @@
 {
-  "stage": "restored",
-  "posts": [],
-  "errors": [],
-  "sessionID": "6df50473-7bd9-40e5-ab9b-54152dfe1842",
-  "approved": true,
-  "nativeInput": true,
-  "passed": true,
-  "pageText": "▦ private external review\nCluster\nAdd server\nManage servers\nRefresh servers\nTerminals\nDesktops\nCoordination\nType to All\nDisplay\nMore\n\nmac not discovered\n\nOpen Hermes session\nPack\n●\nfixture / External review fixture\nTwo fingers: selected window · Shift: pan grid\n●\nfixture / External review fixture\nEXEC\nExternal tmux\nTools\nCopy\nPaste\nRecover\n●\nLog\n⇓\n↓\n🔓\n✕\nbrowser-initial-input\nbrowser-initial-input\nbrowser-restored-input\nbrowser-restored-input\n \n[kept] 0:cat*                                                                \"madmax\" 13:45 29-Nov-26\nREC\n+\n+\n+",
-  "apiSessions": [
-    {
-      "recovery": {
-        "auto_resume": false,
-        "version": 1,
-        "revision": 0,
-        "transcripts": [
-          "session-6df50473-7bd9-40e5-ab9b-54152dfe1842-20261129T214522Z-g1-1efb9aa1.log",
-          "session-6df50473-7bd9-40e5-ab9b-54152dfe1842-20261129T214522Z-g2-b9412d93.log",
-          "session-6df50473-7bd9-40e5-ab9b-54152dfe1842-20261129T214522Z-g1-165b0984.log"
-        ],
-        "pending": true,
-        "disposition": "interrupted"
-      },
-      "rig": {
-        "provider": "rig",
-        "target": "kept",
-        "project": "fixture",
-        "name": "kept",
-        "host": "localhost",
-        "runtime": "shell"
-      },
-      "id": "6df50473-7bd9-40e5-ab9b-54152dfe1842",
-      "kind": "terminal",
-      "owner": "anonymous",
-      "transport": "exec",
-      "host_id": "",
-      "hostname": "localhost",
-      "port": 22,
-      "username": "fixture",
-      "key_id": "",
-      "exec_argv": [
-        "/bin/tmux",
-        "-S",
-        "/tmp/wmx464-ui-nd4w3alq/native.sock",
-        "attach-session",
-        "-t",
-        "kept"
-      ],
-      "cols": 101,
-      "rows": 31,
-      "row": 0,
-      "col": 0,
-      "state": "connected",
-      "created_at": "",
-      "updated_at": "2026-11-29T21:45:23.330Z",
-      "title": "External review fixture",
-      "persistent": true,
-      "minimized": false
-    }
-  ]
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "fc13e2fc224f1b13ad48824ba81c189f7c846fec",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show fc13e2fc224f1b13ad48824ba81c189f7c846fec",
+  "archive_index": "docs/validation/history-index.json"
 }

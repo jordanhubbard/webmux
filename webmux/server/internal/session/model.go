@@ -9,37 +9,6 @@ import (
 var ErrNotFound = errors.New("Session not found")
 var ErrClosed = errors.New("session broker is shutting down")
 
-// RigIdentity is recorded only from the server coordinator, never a terminal title.
-type RigIdentity struct {
-	ProjectID             string `json:"project_id,omitempty" yaml:"project_id,omitempty"`
-	NativeRigRecovery     string `json:"native_rig_recovery,omitempty" yaml:"native_rig_recovery,omitempty"`
-	TmuxServerFlag        string `json:"tmux_server_flag,omitempty" yaml:"tmux_server_flag,omitempty"`
-	TmuxServerValue       string `json:"tmux_server_value,omitempty" yaml:"tmux_server_value,omitempty"`
-	AttachmentTarget      string `json:"attachment_target,omitempty" yaml:"attachment_target,omitempty"`
-	SeatID                string `json:"seat_id,omitempty" yaml:"seat_id,omitempty"`
-	RigHostID             string `json:"rig_host_id,omitempty" yaml:"rig_host_id,omitempty"`
-	ManagerProcess        string `json:"manager_process,omitempty" yaml:"manager_process,omitempty"`
-	ManagerRigID          string `json:"manager_rig_id,omitempty" yaml:"manager_rig_id,omitempty"`
-	ManagerNodeID         string `json:"manager_node_id,omitempty" yaml:"manager_node_id,omitempty"`
-	ManagerLogicalID      string `json:"manager_logical_id,omitempty" yaml:"manager_logical_id,omitempty"`
-	ManagerSnapshotID     string `json:"manager_snapshot_id,omitempty" yaml:"manager_snapshot_id,omitempty"`
-	ManagerSnapshotHash   string `json:"manager_snapshot_hash,omitempty" yaml:"manager_snapshot_hash,omitempty"`
-	ManagerPolicyHash     string `json:"manager_policy_hash,omitempty" yaml:"manager_policy_hash,omitempty"`
-	ManagerRecordIdentity string `json:"manager_record_identity,omitempty" yaml:"manager_record_identity,omitempty"`
-	ManagerProfile        string `json:"manager_profile,omitempty" yaml:"manager_profile,omitempty"`
-	NativeSessionID       string `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
-	NativeStateFile       string `json:"native_state_file,omitempty" yaml:"native_state_file,omitempty"`
-	NativeSource          string `json:"native_source,omitempty" yaml:"native_source,omitempty"`
-	NativeObservedAt      string `json:"native_observed_at,omitempty" yaml:"native_observed_at,omitempty"`
-	Provider              string `json:"provider,omitempty" yaml:"provider,omitempty"`
-	Target                string `json:"target" yaml:"target"`
-	Project               string `json:"project" yaml:"project"`
-	Name                  string `json:"name" yaml:"name"`
-	Host                  string `json:"host" yaml:"host"`
-	Runtime               string `json:"runtime" yaml:"runtime"`
-	Workspace             string `json:"workspace,omitempty" yaml:"workspace,omitempty"`
-}
-
 // CoordinationObservation is live routing metadata, independent of transcript
 // recording. It is never persisted as recovery history or returned in session JSON.
 type CoordinationObservation struct{ Directory, CLI, Version, Interface string }
@@ -48,10 +17,12 @@ type CoordinationObservation struct{ Directory, CLI, Version, Interface string }
 // inspected through their authenticated execution-host channel. Provider-owned
 // viewers must not inherit the authority of the local attachment process.
 func (s Session) CoordinationRemote() bool {
-	return (s.Transport == "ssh" || s.Transport == "mosh") && s.Rig == nil && !s.Agent() && s.Companion == "" && s.OpenRigView == ""
+	return (s.Transport == "ssh" || s.Transport == "mosh") && !s.HasSavedFields() && !s.Agent()
 }
 
 type Session struct {
+	// Unrecognized persisted metadata is retained privately, never interpreted as launch authority.
+	SavedFields          map[string]any             `json:"-" yaml:",inline"`
 	ExternalTmux         *ExternalTmuxBinding       `json:"-" yaml:"external_tmux,omitempty"`
 	CoordinationChannel  string                     `json:"-" yaml:"-"`
 	CoordinationActivity *CoordinationObservation   `json:"-" yaml:"-"`
@@ -67,9 +38,6 @@ type Session struct {
 	TranscriptEnabled    *bool                      `json:"transcript_enabled,omitempty" yaml:"transcript_enabled,omitempty"`
 	RecoveryKey          string                     `json:"-" yaml:"recovery_key,omitempty"`
 	Recovery             *recovery.State            `json:"recovery,omitempty" yaml:"recovery,omitempty"`
-	Rig                  *RigIdentity               `json:"rig,omitempty" yaml:"rig,omitempty"`
-	OpenRigView          string                     `json:"openrig_view,omitempty" yaml:"openrig_view,omitempty"`
-	Companion            string                     `json:"companion,omitempty" yaml:"companion,omitempty"`
 	BrowserLocal         bool                       `json:"browser_local,omitempty" yaml:"browser_local,omitempty"`
 	ID                   string                     `json:"id" yaml:"id"`
 	Kind                 string                     `json:"kind" yaml:"kind"`
@@ -125,10 +93,7 @@ func (s Session) clone() Session {
 	}
 	s.Recovery = s.Recovery.Clone()
 	s.ExecArgv = append([]string(nil), s.ExecArgv...)
-	if s.Rig != nil {
-		identity := *s.Rig
-		s.Rig = &identity
-	}
+	s.SavedFields = cloneSavedFields(s.SavedFields)
 	return s
 }
 func (s Session) launchRequest() terminal.LaunchRequest {

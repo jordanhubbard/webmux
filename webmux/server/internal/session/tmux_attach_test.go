@@ -26,7 +26,7 @@ func TestExternalTmuxAttachAcceptsOnlyReattach(t *testing.T) {
 		}
 	}
 	for _, argv := range [][]string{
-		{"agent-deck", "session", "attach", "deck"},
+		{"unsupported-launcher", "session", "attach", "unsupported"},
 		{"ssh", "host", "tmux", "attach-session", "-t", "kept"},
 		{"tmux", "new-session", "-s", "kept"},
 		{"tmux", "kill-session", "-t", "kept"},
@@ -62,7 +62,7 @@ func TestExternalTmuxQueuedInputDoesNotCrossReconnect(t *testing.T) {
 	<-launched
 	b.mu.Lock()
 	b.entries[saved.ID].value.ExecArgv = []string{"tmux", "attach-session", "-t", "kept"}
-	b.entries[saved.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "kept"}
+	b.entries[saved.ID].value.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system", "target": "kept"}}
 	b.mu.Unlock()
 	reviewExternal(t, b, "owner", saved.ID)
 	first := <-launched
@@ -121,12 +121,12 @@ func TestExternalTmuxAttachRefusesCommandLists(t *testing.T) {
 func TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped(t *testing.T) {
 	b, store, _ := fixture(t)
 	kept := create(t, b, "owner")
-	deck := create(t, b, "owner")
+	unsupported := create(t, b, "owner")
 	b.mu.Lock()
 	b.entries[kept.ID].value.ExecArgv = []string{"/usr/bin/tmux", "attach-session", "-t", "kept"}
-	b.entries[kept.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "kept", Project: "Canonical", Name: "worker", Host: "localhost", Runtime: "shell"}
-	b.entries[deck.ID].value.ExecArgv = []string{"agent-deck", "session", "attach", "deck"}
-	b.entries[deck.ID].value.Rig = &RigIdentity{Provider: "agent-deck", Target: "agent-deck:deck", Project: "Deck", Name: "seat", Host: "localhost", Runtime: "shell"}
+	b.entries[kept.ID].value.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system", "target": "kept", "project": "Canonical", "name": "worker", "host": "localhost", "runtime": "shell"}}
+	b.entries[unsupported.ID].value.ExecArgv = []string{"unsupported-launcher", "session", "attach", "unsupported"}
+	b.entries[unsupported.ID].value.SavedFields = map[string]any{"source": map[string]any{"provider": "unavailable-launcher", "target": "unavailable-launcher:unsupported", "project": "Legacy", "name": "seat", "host": "localhost", "runtime": "shell"}}
 	if err := b.persistLocked(); err != nil {
 		b.mu.Unlock()
 		t.Fatal(err)
@@ -170,13 +170,13 @@ func TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped(t *testing.T) {
 	if !stillAttached {
 		t.Fatal("refused reconnect changed the existing viewer")
 	}
-	if _, err := next.Get("owner", deck.ID); err != nil {
+	if _, err := next.Get("owner", unsupported.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := next.Reconnect("owner", deck.ID, ""); err == nil || len(launched) != 1 {
-		t.Fatalf("agent-deck reconnect launched or succeeded: %v %d", err, len(launched))
+	if _, err := next.Reconnect("owner", unsupported.ID, ""); err == nil || len(launched) != 1 {
+		t.Fatalf("unsupported-launcher reconnect launched or succeeded: %v %d", err, len(launched))
 	}
-	if _, err := next.Get("owner", deck.ID); err != nil {
+	if _, err := next.Get("owner", unsupported.ID); err != nil {
 		t.Fatal("rejected reconnect removed the saved viewer")
 	}
 	if _, err := next.Reconnect("owner", kept.ID, ""); err != nil {
@@ -185,8 +185,8 @@ func TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped(t *testing.T) {
 	if len(launched) != 2 || !slices.Contains(launched[1].ExecArgv, "if-shell") {
 		t.Fatalf("tmux reconnect launched %v", launched)
 	}
-	view, err := next.Recovery("owner", deck.ID)
-	if err != nil || view.CanResumeManaged || view.LifecycleOwner == "agent-deck" || view.LifecycleOwner == "rig" {
+	view, err := next.Recovery("owner", unsupported.ID)
+	if err != nil || view.LifecycleOwner != "saved-attachment" {
 		t.Fatalf("recovery still offers a removed manager: %+v %v", view, err)
 	}
 }

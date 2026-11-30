@@ -29,7 +29,6 @@ type coordinationInventory struct {
 	DefaultLaunchProvider string                `json:"defaultLaunchProvider"`
 	DefaultView           string                `json:"defaultView"`
 	Projects              []coordinationProject `json:"projects"`
-	RemovedProviders      []string              `json:"removedProviders"`
 	Message               string                `json:"message"`
 }
 
@@ -73,7 +72,7 @@ func (s *Server) getCoordination(w http.ResponseWriter, r *http.Request, owner s
 	projects := []coordinationProject{}
 	index := map[string]int{}
 	for _, item := range s.sessions.List(owner) {
-		if item.Agent() || item.Companion != "" {
+		if item.Agent() {
 			continue
 		}
 		name := item.ProjectLabel
@@ -91,7 +90,7 @@ func (s *Server) getCoordination(w http.ResponseWriter, r *http.Request, owner s
 			status = "saved"
 		}
 		projects[at].Seats = append(projects[at].Seats, coordinationSeat{
-			ID: item.ID, Title: item.Title, SessionID: item.ID, Minimized: item.Minimized, Status: status, External: item.Rig != nil,
+			ID: item.ID, Title: item.Title, SessionID: item.ID, Minimized: item.Minimized, Status: status, External: item.HasSavedFields(),
 		})
 	}
 	writeJSON(w, 200, coordinationInventory{
@@ -99,8 +98,7 @@ func (s *Server) getCoordination(w http.ResponseWriter, r *http.Request, owner s
 		DefaultLaunchProvider: launch,
 		DefaultView:           view,
 		Projects:              projects,
-		RemovedProviders:      []string{"agent-deck", "rig"},
-		Message:               "Agent Deck and OpenRig are no longer launched by WebMux. Existing tmux sessions were left running. Reattach one from a WebMux terminal with tmux attach.",
+		Message:               "WebMux provides built-in terminal coordination and agent messaging.",
 	})
 }
 
@@ -116,7 +114,7 @@ func (s *Server) attachCoordinatedSession(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if body.Provider != "webmux" || body.SessionID == "" {
-		writeError(w, http.StatusConflict, "Only built-in WebMux terminals can be reopened from Coordination. Agent Deck and OpenRig are no longer launched by WebMux. Attach an existing tmux session from a WebMux terminal with tmux attach. Nothing was stopped.")
+		writeError(w, http.StatusConflict, "Only built-in WebMux terminals can be reopened from Coordination. Attach an existing tmux session from a WebMux terminal with tmux attach. Nothing was stopped.")
 		return
 	}
 	minimized := false

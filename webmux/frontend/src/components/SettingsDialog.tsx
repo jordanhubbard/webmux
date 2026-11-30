@@ -278,7 +278,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
             </Section>
 
             <Section title="Coordination">
-              <span style={styles.hint}>Agent Deck and OpenRig are no longer launched by WebMux. Existing tmux sessions were left running. Attach one from a WebMux terminal with tmux attach. WebMux does not stop them.</span>
+              <span style={styles.hint}>WebMux provides built-in terminal coordination and agent messaging. Attach existing tmux sessions from a WebMux terminal with tmux attach.</span>
             </Section>
 
             <Section title="Terminal defaults">

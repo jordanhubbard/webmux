@@ -53,7 +53,7 @@ func inspectExternalTmux(ctx context.Context, s Session) (externalTmuxSnapshot, 
 			return externalTmuxSnapshot{}, ErrExternalTmuxReview
 		}
 	}
-	if binding := s.ExternalTmux; binding != nil && binding.Version == 1 && binding.Route == externalRoute(s) {
+	if binding := s.ExternalTmux; binding != nil && (binding.Version == 1 || binding.Version == externalTmuxBindingVersion) && binding.Route == externalRoute(s) {
 		if filepath.IsAbs(binding.Socket) && !strings.ContainsAny(binding.Socket, "\x00\r\n") {
 			argv = externalServerArgv(argv, binding.Socket)
 		}

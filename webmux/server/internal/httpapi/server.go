@@ -126,7 +126,7 @@ func (s *Server) MarkCleanShutdown() error {
 }
 
 func (s *Server) RestoreSessions() error {
-	// Persisted viewers are reattached by WebMux itself. Agent Deck and OpenRig
+	// Persisted viewers are reattached by WebMux itself. External launchers
 	// are not started, and a saved external tmux session is not killed.
 	return errors.Join(s.sessions.Restore(), s.vnc.Restore(), s.rdp.Restore())
 }

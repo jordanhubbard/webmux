@@ -1,35 +1,9 @@
 {
-  "selectedOriginalHex": "7879",
-  "explicitlyIncludedLaterHex": "79",
-  "ordinaryAfterModeOffHex": "62",
-  "outboundFramesHex": [
-    {
-      "fixture": "Broadcast A",
-      "frames": [
-        "1b5b4f",
-        "1b5b49",
-        "78",
-        "1b5b4f",
-        "1b5b49",
-        "79",
-        "1b5b4f"
-      ]
-    },
-    {
-      "fixture": "Broadcast B",
-      "frames": [
-        "1b5b4f",
-        "1b5b49",
-        "62"
-      ]
-    },
-    {
-      "fixture": "Broadcast C",
-      "frames": [
-        "1b5b4f",
-        "79"
-      ]
-    }
-  ],
-  "receiptSource": "Actual PTY child append-only byte files, not terminal screen text"
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "1e174af29037ab4e487e898f5955ddbac0d78e13",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show 1e174af29037ab4e487e898f5955ddbac0d78e13",
+  "archive_index": "docs/validation/history-index.json"
 }

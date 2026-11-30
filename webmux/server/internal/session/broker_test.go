@@ -426,12 +426,12 @@ func TestProjectLabelPersistenceOwnershipAndProviderAuthority(t *testing.T) {
 		t.Fatalf("restored project: %+v %v", restored, err)
 	}
 	next.mu.Lock()
-	next.entries[restored.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "seat", Project: "Canonical", Name: "reviewer", Workspace: "/work/canonical", Host: "localhost", Runtime: "shell"}
+	next.entries[restored.ID].value.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system", "target": "seat", "project": "Canonical", "name": "reviewer", "workspace": "/work/canonical", "host": "localhost", "runtime": "shell"}}
 	next.mu.Unlock()
-	if _, err := next.Patch("owner", restored.ID, Patch{ProjectLabel: &label}); err == nil {
-		t.Fatal("manual label overrode provider project")
+	if _, err := next.Patch("owner", restored.ID, Patch{ProjectLabel: &label}); err != nil {
+		t.Fatal("display label was blocked by uninterpreted saved metadata", err)
 	}
-	if current, _ := next.Get("owner", restored.ID); current.Rig.Project != "Canonical" || current.Rig.Workspace != "/work/canonical" {
-		t.Fatalf("provider identity lost: %+v", current)
+	if current, _ := next.Get("owner", restored.ID); current.ProjectLabel != label || current.SavedFields["source"].(map[string]any)["project"] != "Canonical" || current.SavedFields["source"].(map[string]any)["workspace"] != "/work/canonical" {
+		t.Fatalf("saved private metadata or display label lost: %+v", current)
 	}
 }

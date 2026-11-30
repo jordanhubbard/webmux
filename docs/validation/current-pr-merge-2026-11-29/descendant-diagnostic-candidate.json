@@ -1,25 +1,9 @@
 {
-  "issue": 837,
-  "sourceFile": "webmux/server/internal/recovery/codex_process_windows_test.go",
-  "sourceSHA256": "3cae7b0248b7432b4793aebb7da914f2ad94a365c3f12efb3646919d1fb4dc43",
-  "productionChanged": false,
-  "originalAssertionAndDeadlinesChanged": false,
-  "nativeObservationRetryAdded": false,
-  "windowsAMD64": "cross-compilation passes",
-  "windowsARM64": "cross-compilation passes",
-  "nativeCause": "open; metadata added only",
-  "fields": [
-    "worker stage enum",
-    "numeric Win32 error",
-    "numeric NT status",
-    "original root alive",
-    "original creation identity retained"
-  ],
-  "forbiddenMetadata": [
-    "paths",
-    "file contents",
-    "arguments",
-    "environment",
-    "arbitrary error messages"
-  ]
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "0f0cf2c58f4fd14c7f56a1f7ea0c1eacc9ddc338",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show 0f0cf2c58f4fd14c7f56a1f7ea0c1eacc9ddc338",
+  "archive_index": "docs/validation/history-index.json"
 }

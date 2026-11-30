@@ -73,22 +73,14 @@ client ID, stores only a hash of its long-lived credential, and uses the
 client-initiated WebSocket for bounded host-fact requests. Facts are observations
 from that machine, not proof that a coding provider is ready or has recovered.
 
-<a id="relationship-to-rig"></a>
-<a id="observe-existing-rig-seats"></a>
-<a id="remote-rig-qualification"></a>
+## Coordination and session ownership
 
-## Retired Rig observation
+Managed clients report host facts and support the saved SSH host workflow above.
+WebMux provides built-in coordination; an outbound client connection does not
+establish coding-session, project or worker identity. Use ordinary authenticated
+SSH terminals and verify their execution-host context through the
+[session coordination contract](session-coordination.md).
 
-Agent Deck and OpenRig integrations were removed in PR #809. The client no
-longer accepts `--observe-rig`; the old Rig inventory, seat-opening workflow and
-`make install-agent-deck` target are unavailable. Use the ordinary SSH terminal
-and host-fact workflow above. See [provider removal and saved-session migration](openrig.md).
-
-The [historical remote Rig receipt](validation/remote-rig-2026-11-17/receipt.json)
-retains its original macOS ARM64/controller and Linux ARM64/guest boundaries.
-It describes the removed read/attach integration, rather than current support or
-authenticated coding recovery. The old guide is retained at
-[source 49a82205](https://github.com/jordanhubbard/webmux/blob/49a82205704c1cc963cbfecbb4ce57ade65eefec/docs/managed-hosts.md).
-Native conversation, ownership and remote/reboot acceptance remain under
-[#816](https://github.com/jordanhubbard/webmux/issues/816) and its active recovery
-follow-ups; removal does not complete those requirements.
+Historical observation receipts remain in Git tag
+`archive/pre-coordinator-removal-20261130`; current native/platform acceptance is
+tracked in [#816](https://github.com/jordanhubbard/webmux/issues/816).

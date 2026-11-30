@@ -21,7 +21,7 @@ type recoveryController interface {
 var ErrRecoveryConflict = errors.New("recovery state changed; refresh the preview before continuing")
 
 func (b *Broker) startRecoveryPollingLocked(e *entry, r *run) {
-	if b.closed || r.recoveryPolling || e.value.Transport == "exec" || e.value.Agent() || e.value.Rig != nil {
+	if b.closed || r.recoveryPolling || e.value.Transport == "exec" || e.value.Agent() || e.value.HasSavedFields() {
 		return
 	}
 	if _, ok := r.process.(recoveryController); !ok {
@@ -248,7 +248,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 	}
 	r := e.run
 	controller, ok := r.process.(recoveryController)
-	if !ok || e.value.Rig != nil || e.value.Agent() || e.value.Transport == "exec" {
+	if !ok || e.value.HasSavedFields() || e.value.Agent() || e.value.Transport == "exec" {
 		b.mu.Unlock()
 		return RecoveryResult{}, &config.ValidationError{Message: "This session's lifecycle manager owns recovery."}
 	}
@@ -347,7 +347,7 @@ func (b *Broker) SetAutoRecovery(owner, id string, enabled bool) error {
 	if err != nil {
 		return err
 	}
-	if enabled && (e.value.Agent() || e.value.Rig != nil || e.value.Transport == "exec") {
+	if enabled && (e.value.Agent() || e.value.HasSavedFields() || e.value.Transport == "exec") {
 		return &config.ValidationError{Message: "This session's lifecycle manager owns recovery."}
 	}
 	previous := e.value.Recovery.Clone()

@@ -1,7 +1,9 @@
 {
-  "source": "56821c5434f386fe53a3a33a435cd8bf7e7136fe",
-  "browser": "/bin/google-chrome",
-  "exit": 0,
-  "privateItems": "ao 1 \"/org/freedesktop/secrets/collection/login/1\"",
-  "scope": "unchanged native first navigation, saved cookies and frame controls under maintained private encrypted fixture"
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "3166efce8bfd0121d384f3d3ec8b07f2821a772f",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show 3166efce8bfd0121d384f3d3ec8b07f2821a772f",
+  "archive_index": "docs/validation/history-index.json"
 }

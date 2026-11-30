@@ -50,15 +50,17 @@ func TestRemoteCoordinationProjectExpiresAndDoesNotCrossSessionAccountOrDestinat
 			copy.Interface = "mcp-configured"
 			v.CoordinationActivity = &copy
 		},
-		"run":           func(v *session.Session) { v.CoordinationRun++ },
-		"owner":         func(v *session.Session) { v.Owner = "other" },
-		"session":       func(v *session.Session) { v.ID = "other" },
-		"incarnation":   func(v *session.Session) { v.CreatedAt = "recreated" },
-		"host":          func(v *session.Session) { v.Hostname = "other.example.test" },
-		"account":       func(v *session.Session) { v.Username = "bob" },
-		"port":          func(v *session.Session) { v.Port = 2222 },
-		"ssh-key":       func(v *session.Session) { v.KeyID = "other" },
-		"provider-view": func(v *session.Session) { v.Rig = &session.RigIdentity{Provider: "rig"} },
+		"run":         func(v *session.Session) { v.CoordinationRun++ },
+		"owner":       func(v *session.Session) { v.Owner = "other" },
+		"session":     func(v *session.Session) { v.ID = "other" },
+		"incarnation": func(v *session.Session) { v.CreatedAt = "recreated" },
+		"host":        func(v *session.Session) { v.Hostname = "other.example.test" },
+		"account":     func(v *session.Session) { v.Username = "bob" },
+		"port":        func(v *session.Session) { v.Port = 2222 },
+		"ssh-key":     func(v *session.Session) { v.KeyID = "other" },
+		"provider-view": func(v *session.Session) {
+			v.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system"}}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			copy := snapshot

@@ -104,47 +104,35 @@ func TestMutableFieldsAndTransportValidation(t *testing.T) {
 }
 
 func TestCoordinationDefaultMigrationAndValidation(t *testing.T) {
-	for _, legacy := range []string{"", "webmux", "agent-deck", "rig", "disabled", "choose"} {
-		c := Object{}
-		if legacy != "" {
-			c["default_provider"] = legacy
-		}
-		normalized, err := Normalize(Document{App: Object{"coordination": c}}, false)
+	for _, legacy := range []string{"", "webmux", "retired-provider", "disabled", "choose"} {
+		old := Object{"default_provider": legacy, "default_launch_provider": legacy, "default_view": legacy, "enabled_providers": []any{legacy}}
+		normalized, err := Normalize(Document{App: Object{"coordination": old}}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		prefs := AsObject(normalized.App["coordination"])
-		if prefs["default_launch_provider"] != "webmux" || prefs["default_view"] != "all" || CoordinationEnabled(normalized.App, "rig") || CoordinationEnabled(normalized.App, "agent-deck") {
-			t.Fatalf("legacy %s still enables a removed provider: %+v", legacy, prefs)
+		if prefs["default_launch_provider"] != "webmux" || len(prefs["enabled_providers"].([]string)) != 0 {
+			t.Fatalf("unsupported coordinator remained active: %+v", prefs)
 		}
 		if _, exists := prefs["default_provider"]; exists {
-			t.Fatal("legacy preference retained as a second authority")
+			t.Fatal("obsolete preference retained as an authority")
+		}
+		if old["default_launch_provider"] != legacy {
+			t.Fatal("migration mutated caller's document")
 		}
 	}
-	for _, view := range []string{"all", "webmux", "agent-deck", "rig"} {
-		updated, err := Update(Document{App: Object{}}, Object{"coordination": Object{"enabled_providers": []any{"rig", "agent-deck"}, "default_launch_provider": "webmux", "default_view": view}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantView := view
-		if view == "agent-deck" || view == "rig" {
-			wantView = "all"
-		}
-		prefs := AsObject(updated.App["coordination"])
-		if CoordinationEnabled(updated.App, "rig") || CoordinationEnabled(updated.App, "agent-deck") || prefs["default_view"] != wantView || len(prefs["enabled_providers"].([]string)) != 0 {
-			t.Fatalf("removed providers were retained: %+v", prefs)
-		}
-		next, err := Update(updated, Object{"coordination": Object{"default_launch_provider": "agent-deck"}})
-		if err != nil || AsObject(next.App["coordination"])["default_launch_provider"] != "webmux" || CoordinationEnabled(next.App, "rig") {
-			t.Fatalf("removed launch provider was retained: %+v %v", next.App, err)
+	for _, view := range []string{"all", "webmux"} {
+		updated, err := Update(Document{App: Object{}}, Object{"coordination": Object{"enabled_providers": []any{}, "default_launch_provider": "webmux", "default_view": view}})
+		if err != nil || AsObject(updated.App["coordination"])["default_view"] != view {
+			t.Fatalf("current settings failed: %+v %v", updated, err)
 		}
 	}
 	for _, bad := range []Object{
-		{"default_provider": "other"}, {"enabled_providers": "rig"}, {"enabled_providers": []any{1}}, {"enabled_providers": []any{"webmux"}},
+		{"default_provider": "other"}, {"enabled_providers": "retired-provider"}, {"enabled_providers": []any{1}}, {"enabled_providers": []any{"webmux"}},
 		{"default_launch_provider": 1}, {"default_launch_provider": "other"}, {"default_view": 1}, {"default_view": "other"},
 	} {
 		if _, err := Update(Document{App: Object{}}, Object{"coordination": bad}); err == nil {
-			t.Fatalf("invalid coordination settings accepted: %+v", bad)
+			t.Fatalf("unsupported coordination settings accepted: %+v", bad)
 		}
 	}
 }

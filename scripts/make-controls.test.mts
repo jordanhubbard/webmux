@@ -321,19 +321,6 @@ test('default Make install delivers only the client executable and does not requ
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('server installation no longer installs or prefers Agent Deck', { skip: process.platform === 'win32' }, () => {
-  const root = path.resolve(import.meta.dirname, '..');
-  const service = spawnSync('make', ['--no-print-directory', '-n', 'install-server',
-    '-o', 'stop', '-o', 'build-server'], { cwd: root, encoding: 'utf8', timeout: 10000 });
-  assert.ifError(service.error); assert.equal(service.status, 0, service.stdout + service.stderr);
-  assert.doesNotMatch(service.stdout + service.stderr, /agent-deck|AGENT_DECK/);
-  const missing = spawnSync('make', ['--no-print-directory', '-n', 'install-agent-deck'], {
-    cwd: root, encoding: 'utf8', timeout: 10000,
-  });
-  assert.ifError(missing.error);
-  assert.notEqual(missing.status, 0);
-});
-
 test('manual Make startup preserves literal runtime data, zero ports and fresh logs', { skip: process.platform === 'win32' }, async () => {
   const root = path.resolve(import.meta.dirname, '..');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-runtime values-'));

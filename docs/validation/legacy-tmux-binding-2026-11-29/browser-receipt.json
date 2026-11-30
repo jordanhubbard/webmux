@@ -1,14 +1,9 @@
 {
-  "serverPID": "561228",
-  "providerPID": "561229",
-  "stages": [
-    "initial",
-    "restored"
-  ],
-  "passed": true,
-  "controllers": [
-    561232,
-    561615
-  ],
-  "sourceBinarySHA256": "8482d5a185ffa05e8d35c06bf995da010c368808199534e7297d4cc68a320962"
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "0bda4c2f96f0e0c9fe1047e0330bb8e90a2fa9c6",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show 0bda4c2f96f0e0c9fe1047e0330bb8e90a2fa9c6",
+  "archive_index": "docs/validation/history-index.json"
 }

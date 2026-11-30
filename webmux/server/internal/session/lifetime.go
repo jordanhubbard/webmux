@@ -64,7 +64,7 @@ func (b *Broker) lifecycleLocked() Lifecycle {
 func (b *Broker) noteProviderSessionsLocked() {
 	for _, id := range b.order {
 		e := b.entries[id]
-		if e == nil || e.value.Recovery == nil || e.value.Rig != nil || e.value.Agent() || e.value.Transport == "exec" || e.value.ID == "" {
+		if e == nil || e.value.Recovery == nil || e.value.HasSavedFields() || e.value.Agent() || e.value.Transport == "exec" || e.value.ID == "" {
 			continue
 		}
 		name := providerSessionName(e.value.ID)

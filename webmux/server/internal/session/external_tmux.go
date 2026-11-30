@@ -18,6 +18,8 @@ import (
 
 var ErrExternalTmuxReview = errors.New("the external destination is unverified or changed; review the current tmux session before attaching")
 
+const externalTmuxBindingVersion = 2
+
 // ExternalTmuxBinding is written only after an owner-reviewed native attachment.
 // A socket/name or a retired manager record cannot create this evidence.
 type ExternalTmuxBinding struct {
@@ -43,7 +45,7 @@ const externalTmuxFormat = "#{pid}|#{start_time}|#{session_id}|#{session_created
 var externalTmuxIdentity = regexp.MustCompile(`^[1-9][0-9]*\|[0-9]+\|\$[0-9]+\|[0-9]+$`)
 
 func externalRoute(s Session) string {
-	data, _ := json.Marshal([]any{s.Owner, s.ID, s.Transport, s.HostID, s.Hostname, s.Port, s.Username, s.KeyID, s.ExecCommand, s.ExecArgv, s.ExecCwd, s.Rig})
+	data, _ := json.Marshal([]any{s.Owner, s.ID, s.Transport, s.HostID, s.Hostname, s.Port, s.Username, s.KeyID, s.ExecCommand, s.ExecArgv, s.ExecCwd, s.SavedFields})
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
@@ -53,10 +55,12 @@ func externalSelection(s Session, native externalTmuxSnapshot) string {
 }
 
 func (b *Broker) inspectExternal(ctx context.Context, s Session) (externalTmuxSnapshot, error) {
-	if s.Rig == nil || s.Transport != "exec" || s.KeyID != "" || s.Agent() || s.Companion != "" || s.OpenRigView != "" || !ExternalTmuxAttach(s.ExecArgv) {
+	if !s.reviewableSavedFields() || s.Transport != "exec" || s.KeyID != "" || s.Agent() || !ExternalTmuxAttach(s.ExecArgv) {
 		return externalTmuxSnapshot{}, ErrExternalTmuxReview
 	}
-	if s.ExternalTmux != nil && s.ExternalTmux.Version != 1 {
+	// Version 1 may be inspected for an explicit re-review, but cannot authorize
+	// automatic attachment after the saved identity representation changes.
+	if s.ExternalTmux != nil && s.ExternalTmux.Version != 1 && s.ExternalTmux.Version != externalTmuxBindingVersion {
 		return externalTmuxSnapshot{}, ErrExternalTmuxReview
 	}
 	probe := b.externalProbe
@@ -101,7 +105,7 @@ func (b *Broker) ExternalTmuxPreview(ctx context.Context, owner, id string) (Ext
 	status := "unverified"
 	if e.value.ExternalTmux != nil {
 		status = "changed"
-		if e.value.ExternalTmux.Version == 1 && e.value.ExternalTmux.Selection == selection {
+		if e.value.ExternalTmux.Version == externalTmuxBindingVersion && e.value.ExternalTmux.Selection == selection {
 			status = "approved"
 		}
 	}
@@ -151,7 +155,7 @@ func (b *Broker) startExternalTmuxLocked(e *entry, password, reviewed string) er
 			if reviewed != selection {
 				err = ErrExternalTmuxReview
 			}
-		} else if s.ExternalTmux == nil || s.ExternalTmux.Version != 1 || s.ExternalTmux.Selection != selection {
+		} else if s.ExternalTmux == nil || s.ExternalTmux.Version != externalTmuxBindingVersion || s.ExternalTmux.Selection != selection {
 			err = ErrExternalTmuxReview
 		}
 	}
@@ -187,7 +191,7 @@ func (b *Broker) startExternalTmuxLocked(e *entry, password, reviewed string) er
 		return err
 	}
 	previous := e.value.clone()
-	e.value.ExternalTmux = &ExternalTmuxBinding{Version: 1, Selection: selection, Route: externalRoute(s), Socket: native.Socket, Executable: native.Executable}
+	e.value.ExternalTmux = &ExternalTmuxBinding{Version: externalTmuxBindingVersion, Selection: selection, Route: externalRoute(s), Socket: native.Socket, Executable: native.Executable}
 	// This transaction has already observed the new native client attached.
 	// Returning a stale connecting snapshot can overwrite the browser's earlier
 	// connected event. The input gate still waits for actual PTY output.

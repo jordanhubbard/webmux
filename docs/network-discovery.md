@@ -243,12 +243,9 @@ No installed WebMux service or active agent was restarted.
 
 The complete frontend suite passes (44 files, 476 tests), as do strict TypeScript
 checks, frontend lint/build, discovery/API race controls and targeted Go vet.
-An ambient Node 26 full Go run failed the existing native-create owner-directory
-fixture. A Node 24 run then failed the existing Rig child-start cancellation
-fixture; both pass individually with Node 24. A subsequent clean `go test -count=1 ./...` with Node 24 passes all packages.
-Original full-run failures remain in `_build/discovery631/go-test*.log`; the
-clean run does not establish the original child-start failure cause. Follow-up
-[#633](https://github.com/jordanhubbard/webmux/issues/633) tracks that failure.
+Historical full-suite observations retain their original toolchain, source and
+fixture boundaries in Git tag `archive/pre-coordinator-removal-20261130`.
+They do not qualify the current combined source or close its remaining gates.
 
 The native identity component additionally passes between a macOS ARM64 client
 and a Linux ARM64 receiver over a routed connection, using isolated real WebMux

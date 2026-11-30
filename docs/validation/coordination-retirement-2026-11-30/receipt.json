@@ -1,0 +1,129 @@
+{
+  "schema": "webmux.coordination-retirement-local/v1",
+  "source_commit": "7a1d8cec54f933af68fca4328fe66544586871dc",
+  "base_main": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "host": "madmax",
+  "scope": "Local Linux validation; warm dependencies/cache. No deployment, authenticated coding acceptance, host reboot, physical input, signing or final release claim.",
+  "go_race": {
+    "passed_test_events": 1281,
+    "skipped_test_events": 29,
+    "failures": 0
+  },
+  "frontend": {
+    "files": 43,
+    "tests": 409
+  },
+  "helpers": {
+    "pass": 110,
+    "skip": 2
+  },
+  "python_diagnostics": 6,
+  "apt_controls": 9,
+  "browser": {
+    "driver_revision": 1254,
+    "companion": "/bin/google-chrome",
+    "companion_version": "158.0.8127.88",
+    "companion_sandbox": true,
+    "broadcast_and_policy_pass": 3,
+    "native_agent_identity_recovery_pass": 3,
+    "initial_optional_agent_skip": "Explicit WEBMUX_REAL_AGENTS=1 supplied for subsequent native fixture; no acceptance inferred from first skip."
+  },
+  "retained_failures": [
+    {
+      "receipt": "go-integrated-race.jsonl.gz",
+      "cause": "Current v2 binding ignored by native socket pinning condition. Fixed source to recognize supported binding versions; original existing native test and full race suite passed."
+    },
+    {
+      "receipt": "browser-agent-and-recovery.log.gz",
+      "cause": "Controlled environment omitted SHELL; helper correctly uses unsupported-shell mode for replay waiting. Restored actual passwd account shell /bin/bash; same original assertions and deadlines passed."
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "go-integrated-race.jsonl.gz",
+      "raw_sha256": "1a3e637c8686562292534d5efcad4d9a32f3bdd3b8dea302eb35c48f7283617d",
+      "raw_bytes": 4639140
+    },
+    {
+      "path": "go-integrated-race-fixed.jsonl.gz",
+      "raw_sha256": "518a9c135be158c6ba7d6964c6bce51fb9e5f388ebee21d6ce96c5386cdd12a2",
+      "raw_bytes": 4358424
+    },
+    {
+      "path": "go-integrated-vet.log.gz",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "raw_bytes": 0
+    },
+    {
+      "path": "go-binding-socket-fix.log.gz",
+      "raw_sha256": "bb19d289db083a0163fe685e7c4ad25a5e256e8e5856425f046d14582737551f",
+      "raw_bytes": 68
+    },
+    {
+      "path": "types-integrated.log.gz",
+      "raw_sha256": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3",
+      "raw_bytes": 328
+    },
+    {
+      "path": "frontend-integrated.log.gz",
+      "raw_sha256": "8f8acd644c71548bedbf4bf83854fadaff85d718f807d30568d4ba30e1021a0c",
+      "raw_bytes": 628
+    },
+    {
+      "path": "lint-integrated.log.gz",
+      "raw_sha256": "46ffdc951255a4220cc9c9f62f9030cce7c1f5a00de5ff91891fb7de63f7921f",
+      "raw_bytes": 59
+    },
+    {
+      "path": "helpers-integrated.log.gz",
+      "raw_sha256": "ada050db1d100c464efd1e2f6beaa343fadab3d39476d56e211993d5ff5e5904",
+      "raw_bytes": 11536
+    },
+    {
+      "path": "build-socket-fixed.log.gz",
+      "raw_sha256": "ed3b31a6472ce430a736da92a470a3a279ad9defc23c8bd2caa43d203deb93e7",
+      "raw_bytes": 1149
+    },
+    {
+      "path": "python-workflow-command.log.gz",
+      "raw_sha256": "cf79f3b9420bc18dbb58cf12123f379824a24ad299d6a2e29a288ce04f60e245",
+      "raw_bytes": 1098
+    },
+    {
+      "path": "apt-integrated.log.gz",
+      "raw_sha256": "282c7b54d8f9fd1f1b5b710dc0feb6a9927988783e75b9a20e4cf62ab75d417b",
+      "raw_bytes": 107
+    },
+    {
+      "path": "browser-integrated.log.gz",
+      "raw_sha256": "9250a610352a9bdcc4feb6b1183f1736702e7e4a9283d8a44519c0dab8977077",
+      "raw_bytes": 1056
+    },
+    {
+      "path": "browser-agent-and-recovery.log.gz",
+      "raw_sha256": "88015df738cdc82c4e85085a0fc1501549b0cb3d462d06895bf62bb1bc83e023",
+      "raw_bytes": 2969
+    },
+    {
+      "path": "browser-recovery-account-shell.log.gz",
+      "raw_sha256": "37ba2bb0137af1dc99455ef5b16b8950e566b9265f22ad967f544fdbdd685335",
+      "raw_bytes": 898
+    },
+    {
+      "path": "browser-recovery-environment.json",
+      "raw_sha256": "52412ccebff45bae3170859e3a8c8c1f43bb5d087cf1c99ad974a3a647b11506",
+      "raw_bytes": 349
+    },
+    {
+      "path": "archived-shape-migration.log.gz",
+      "raw_sha256": "15f3ff52a433f17a148979574323b88904b14a3263b7b6b342f11bd0783c624f",
+      "raw_bytes": 97
+    },
+    {
+      "path": "integrated-name-audit.json",
+      "raw_sha256": "41e7366f419aba16b8cb6c688f738d88db758f0b5624c0d85190a8cdd11a044c",
+      "raw_bytes": 111
+    }
+  ],
+  "remaining": "All applicable native/platform/security/artifact checks and reviewed merge. Full #816 ordered release gates remain open."
+}

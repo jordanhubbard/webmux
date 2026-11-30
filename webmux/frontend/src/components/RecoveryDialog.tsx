@@ -31,7 +31,7 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
   const recordedRoots = Object.entries(activity?.configuration?.roots ?? {}).filter(([name]) => name !== 'HOME');
   const refreshPreview = () => { setApproveRestart(false); setApproveReplay(false); setShareContext(false); setContext(''); setRefresh(count => count + 1); };
   const perform = async (kind: RecoveryRequest['kind']) => {
-    if (!value?.state || value.host_revision == null || busy || kind === 'managed') return;
+    if (!value?.state || value.host_revision == null || busy) return;
     if (kind === 'restart' ? !value.can_restart || !value.restart_selection || !approveRestart : !value.instance) return;
     if (kind !== 'restart' && !value.waiting) return;
     setBusy(true); setActionError('');
@@ -66,19 +66,9 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
         <p>{value.message}</p>
         {value.warning && <p role="status">{value.warning}</p>}
         <dl className="recovery-details">
-          <dt>Execution host</dt><dd>{executionHostLabel(value.hostname)}{!value.manager_target && ` · ${value.transport.toUpperCase()}`}</dd>
+          <dt>Execution host</dt><dd>{executionHostLabel(value.hostname)}{` · ${value.transport.toUpperCase()}`}</dd>
           {value.project_label && <><dt>Window label</dt><dd>{value.project_label} (label only; see the observed working directory below)</dd></>}
-          <dt>Session manager</dt><dd>{value.lifecycle_owner === 'webmux' ? 'WebMux' : value.lifecycle_owner === 'external-tmux' ? 'External tmux' : value.lifecycle_owner === 'agent' ? 'Agent workspace' : value.lifecycle_owner}</dd>
-          {value.manager_target && <><dt>Managed session</dt><dd>{value.manager_target}</dd></>}
-          {value.manager_directory && <><dt>Managed project directory</dt><dd>{value.manager_directory}</dd></>}
-          {value.manager_snapshot_id && <><dt>Recorded manager checkpoint</dt><dd>{value.manager_snapshot_id}</dd></>}
-          {value.manager_profile && <><dt>Manager profile</dt><dd>{value.manager_profile}</dd></>}
-          {value.manager_native_session && <>
-            <dt>Recorded managed conversation</dt><dd>{value.manager_native_session}</dd>
-            <dt>Conversation evidence</dt><dd>Recorded from the lifecycle manager. Later conversation changes have not been verified.</dd>
-          </>}
-          {value.manager_native_state_file && <><dt>Managed native state file</dt><dd>{value.manager_native_state_file}</dd></>}
-          {value.manager_native_observed_at && <><dt>Managed conversation observation</dt><dd>{new Date(value.manager_native_observed_at).toLocaleString()}</dd></>}
+          <dt>Session manager</dt><dd>{value.lifecycle_owner === 'webmux' ? 'WebMux' : ['saved-attachment', 'external-tmux'].includes(value.lifecycle_owner) ? 'Saved attachment' : value.lifecycle_owner === 'agent' ? 'Agent workspace' : value.lifecycle_owner}</dd>
           {activity?.cwd && <><dt>Last observed working directory</dt><dd>{activity.cwd}</dd></>}
           {activity?.observed_at && <><dt>Last observation</dt><dd>{new Date(activity.observed_at).toLocaleString()}</dd></>}
           {activity && <><dt>Evidence</dt><dd>{activity.source === 'cli-native-state' ? 'Native coding CLI metadata' : 'Shell observation'}</dd></>}
@@ -102,7 +92,7 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
           {activity.native_state_file && <><dt>Native state file</dt><dd>{activity.native_state_file}</dd></>}
           {recordedRoots.length > 0 && <><dt>Original CLI paths</dt><dd>{recordedRoots.map(([name, path]) => <div key={name}>{name}: {path || '(empty)'}</div>)}</dd></>}
         </dl>}
-        {value.can_restart && <section aria-label="Restart unresponsive terminal">
+        {value.can_restart && value.lifecycle_owner === 'webmux' && <section aria-label="Restart unresponsive terminal">
           <h3>Application not responding?</h3>
           <p>Restart ends all work in this terminal and opens a fresh terminal. Pending keystrokes and unsaved application state are discarded. Retained logs and saved native conversations remain available. This does not automatically resume the old conversation.</p>
           {!activity?.native_session_id && <p>No reliable conversation ID is recorded. After restarting, choose Start a shell and use the coding tool’s session picker to find your saved work.</p>}
@@ -117,14 +107,14 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
           <h3>Previous terminal output</h3>
           <pre className="recovery-history" tabIndex={0} aria-label="Previous terminal output">{value.history}</pre>
         </> : <p>No retained terminal output is available. Existing native conversation information is shown above when recorded.</p>}
-        {!activity && value.lifecycle_owner !== 'webmux' && (value.manager_target || value.lifecycle_owner === 'external-tmux' || value.lifecycle_owner === 'rig' || value.lifecycle_owner === 'agent-deck') && <p>This external tmux session was left running. Attach it from a WebMux terminal with tmux attach. WebMux does not stop it.</p>}
+        {!activity && ['saved-attachment', 'external-tmux'].includes(value.lifecycle_owner) && <p>WebMux has not verified this saved attachment’s current process or protocol. Review its destination before attaching manually.</p>}
         {!activity && value.lifecycle_owner === 'webmux' && <p>No reliable command was recorded. Use any retained output to recover this session manually.</p>}
         {value.lifecycle_owner === 'webmux' && <label className="recovery-consent">
           <input type="checkbox" checked={value.state?.auto_resume ?? false} disabled={busy}
             onChange={event => void setAutomatic(event.target.checked)} />
           Automatically resume interrupted native coding conversations while session logging is enabled
         </label>}
-        {value.waiting && <>
+        {value.waiting && value.lifecycle_owner === 'webmux' && <>
           {value.can_resume_cli && value.history_available && <>
             <label className="recovery-consent"><input type="checkbox" checked={shareContext} disabled={busy}
               onChange={event => {

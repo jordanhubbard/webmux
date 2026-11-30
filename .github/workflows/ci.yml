@@ -376,8 +376,8 @@ jobs:
       - name: Test native component inventory controls
         run: python3 -m unittest discover -s scripts -p test_native_components.py
 
-      - name: Verify native Codex qualification witness controls
-        run: python3 -m unittest discover -s tests -p test_native_codex_launch_witness.py -v
+      - name: Verify native process diagnostic controls
+        run: python3 -m unittest discover -s scripts -p test_codex_observer_process.py -v
 
       - name: Verify four-session continuity refusal controls
         run: python3 -m unittest discover -s scripts -p test_qualify_four_codex_sessions.py -v

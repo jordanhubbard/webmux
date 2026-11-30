@@ -2,7 +2,7 @@ package session
 
 import "testing"
 
-func TestAgentDeckAttachDoesNotAnswerQueriesOrChangeInput(t *testing.T) {
+func TestUnsupportedLauncherAttachDoesNotAnswerQueriesOrChangeInput(t *testing.T) {
 	b, _, launched := fixture(t)
 	s := create(t, b, "owner")
 	ordinary := <-launched
@@ -10,7 +10,7 @@ func TestAgentDeckAttachDoesNotAnswerQueriesOrChangeInput(t *testing.T) {
 	ordinary.output(t, "\x1b]11;?\x1b\\\x1b[6n")
 	eventually(t, func() bool { value, _ := b.Get("owner", s.ID); return value.State == "connected" })
 	b.mu.Lock()
-	b.entries[s.ID].value.ExecArgv = []string{"/opt/bin/agent-deck", "session", "attach", "deck-id"}
+	b.entries[s.ID].value.ExecArgv = []string{"/opt/bin/unsupported-launcher", "session", "attach", "unsupported-id"}
 	b.mu.Unlock()
 	if _, err := b.Reconnect("owner", s.ID, ""); err != nil {
 		t.Fatal(err)

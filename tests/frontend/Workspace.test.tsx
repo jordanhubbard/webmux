@@ -93,50 +93,27 @@ describe('Workspace', () => {
 
   const defaultProps = { fontSize: 14, termCols: 80, termRows: 24, globalAutoScroll: true, globalAutoScrollVersion: 0, onGlobalAutoScrollChange: vi.fn(), globalLock: false, globalLockVersion: 0, onGlobalLockChange: vi.fn() };
 
-  it('selects a canonical project destination without including same-named projects or later viewers', async () => {
+  it('keeps explicit recipients separate despite shared labels, renames and later viewers', async () => {
     const { api } = await import('@frontend/utils/api');
-    const rig = { project: 'lab', name: 'worker', runtime: 'codex', host: 'foo', target: 'worker-a', project_id: 'rig-a' };
-    const a = { ...mockSessions[0], id: 'a', rig };
-    const b = { ...mockSessions[0], id: 'b', rig: { ...rig, host: 'bar', target: 'worker-b', project_id: 'rig-b' } };
-    const c = { ...mockSessions[0], id: 'c', rig: { ...rig, provider: 'agent-deck', manager_profile: 'work', target: 'local:worker-c', project_id: 'local:lab' } };
-    const personal = { ...c, id: 'personal', rig: { ...c.rig, manager_profile: 'personal', target: 'local:worker-personal' } };
-    vi.mocked(api.getSessions).mockResolvedValue([a, b, c, personal]);
+    const a = { ...mockSessions[0], id: 'a', title: 'worker', project_label: 'lab' };
+    const b = { ...a, id: 'b', external_attachment: true };
+    vi.mocked(api.getSessions).mockResolvedValue([a, b]);
     function Enable() { const context = useInputBroadcast(); return <button onClick={() => context.setBroadcastMode(true)}>Enable broadcast for test</button>; }
     render(<><Enable /><Workspace {...defaultProps} /></>, { wrapper });
     await screen.findByTestId('terminal-a');
     fireEvent.click(screen.getByRole('button', { name: 'Enable broadcast for test' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Project: lab · External tmux · foo' }));
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · foo' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · bar' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux (work) · foo' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux (personal) · foo' })).not.toBeChecked();
-    const d = { ...a, id: 'd', rig: { ...rig, name: 'new worker', target: 'worker-d' } };
-    vi.mocked(api.getSessions).mockResolvedValue([{ ...a, rig: { ...rig, project: 'renamed' } }, b, c, personal, d]);
+    fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'worker · viewer a' }));
+    expect(screen.getByRole('checkbox', { name: 'worker · viewer a' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'worker · viewer b' })).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: /^Project:/ })).toBeNull();
+    const later = { ...a, id: 'later' };
+    vi.mocked(api.getSessions).mockResolvedValue([{ ...a, title: 'renamed worker' }, b, later]);
     fireEvent(window, new CustomEvent('webmux-sessions-changed'));
-    await screen.findByTestId('terminal-d');
-    expect(screen.getByRole('checkbox', { name: 'renamed/worker · External tmux · foo' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/new worker · External tmux · foo' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · bar' })).not.toBeChecked();
-  });
-
-  it('distinguishes same-host canonical projects and leaves legacy identity ungrouped', async () => {
-    const { api } = await import('@frontend/utils/api');
-    const rig = { project: 'lab', name: 'worker', runtime: 'codex', host: 'foo', target: 'a', project_id: 'project-one' };
-    const a = { ...mockSessions[0], id: 'a', rig };
-    const b = { ...a, id: 'b', rig: { ...rig, target: 'b', project_id: 'project-two' } };
-    const legacy = { ...a, id: 'legacy', rig: { ...rig, target: 'legacy', project_id: undefined, host: '' } };
-    vi.mocked(api.getSessions).mockResolvedValue([a, b, legacy]);
-    function Enable() { const context = useInputBroadcast(); return <button onClick={() => context.setBroadcastMode(true)}>Enable broadcast for test</button>; }
-    render(<><Enable /><Workspace {...defaultProps} /></>, { wrapper });
-    await screen.findByTestId('terminal-a');
-    fireEvent.click(screen.getByRole('button', { name: 'Enable broadcast for test' }));
-    const one = screen.getByRole('button', { name: 'Project: lab · External tmux · foo · project-one' });
-    expect(screen.getByRole('button', { name: 'Project: lab · External tmux · foo · project-two' })).toBeInTheDocument();
-    fireEvent.click(one);
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · foo · viewer a' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · foo · viewer b' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · Unknown execution host' })).not.toBeChecked();
-    expect(screen.getByText(/Project identity or destination unavailable/)).toBeInTheDocument();
+    await screen.findByTestId('terminal-later');
+    expect(screen.getByRole('checkbox', { name: 'renamed worker' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'worker · viewer later' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'worker · viewer b' })).not.toBeChecked();
   });
 
   it('does not query removed coordinators from the terminal grid', async () => {

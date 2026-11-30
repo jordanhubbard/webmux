@@ -5,9 +5,7 @@ issue states. GitHub issues track implementation and remaining acceptance work.
 The #318 and #630 tracker dispositions below were reconciled on 2026-11-23;
 historical qualification dates and limits remain attached to their own evidence.
 
-Agent Deck and OpenRig are no longer launched. Rows below that describe those
-integrations record work that has been removed, not current behavior. See
-[what was removed](openrig.md).
+
 
 ## Trackpad scrolling
 
@@ -33,16 +31,7 @@ per-session opt-in, including agents independently started on different WebMux
 nodes. WebMux should discover other WebMux nodes on the local network through
 mDNS/DNS-SD rather than requiring their addresses to be entered individually.
 
-The [provider comparison](coordination-architecture.md) records Agent Deck/Rig
-interfaces and deployment costs. The #664 authority amendment converges the
-interactive surface with MAC's existing worker pool: projects retain roadmap and
-Literate AI delivery authority; MAC-connected projects use MAC for execution;
-WebMux provides human/agent access to that same authority. Standalone WebMux
-remains explicit. The [convergence contract](mac-project-coordination.md) records
-required bindings, limits and ordered acceptance. This integration is unfinished.
-Issue #630 is closed in the tracker; its historical component evidence does not
-complete the unchecked workflow requirements below. #664 tracks the clarified
-project-authority outcome and reconciliation of those remaining requirements.
+
 
 Ordered implementation and acceptance:
 
@@ -56,13 +45,6 @@ Ordered implementation and acceptance:
   real agents and a human view across three hosts, including stale/offline
   participants and lost-lease publication refusal. Preserve conversations and
   lifecycle owners; do not create another independently editable backlog.
-- [x] **Compare provider coordination interfaces** under
-  [#630](https://github.com/jordanhubbard/webmux/issues/630). Explain what Agent
-  Deck and Rig actually contribute, inspect and test their relevant interfaces,
-  and compare them with a built-in approach. Record capabilities, gaps,
-  supported runtimes/platforms, maintenance and deployment costs, and the
-  evidence-backed selection. Preserve existing agents and their lifecycle
-  ownership during any migration.
 - [ ] **Discover network nodes** under
   [#631](https://github.com/jordanhubbard/webmux/issues/631). Advertise and browse
   WebMux services through mDNS/DNS-SD, reconcile discovered and configured peers
@@ -248,17 +230,7 @@ that the remaining requirements have passed or remove them from this roadmap.
 
 ### Integrated implementation and remaining qualification
 
-[#452](https://github.com/jordanhubbard/webmux/issues/452) tracks the independent
-underline/snapshot profile, Rig/Agents integration, owning-profile routing and
-Windows Chromium AppContainer installation repair. The implementation stack,
-including ordinary-local Windows Stop/Hide and the required hosted application
-gate, entered `main` through [#568](https://github.com/jordanhubbard/webmux/pull/568).
-Its qualified input `0056000` passed all ten original workflows; that evidence
-retains its own source and platform limits. The later native ARM64 application
-gate [#571](https://github.com/jordanhubbard/webmux/pull/571), Windows diagnostic
-input retention [#575](https://github.com/jordanhubbard/webmux/pull/575), and browser
-refresh race repair [#574](https://github.com/jordanhubbard/webmux/pull/574) also
-merged after their original checks passed.
+
 
 Each later main revision still needs its own applicable checks and package
 reconciliation. [#429](https://github.com/jordanhubbard/webmux/issues/429) retains
@@ -322,23 +294,9 @@ owner. The separate #478 qualification follow-up is now closed after the
 That audit preserves uncertainty about the geometry-free historical occurrence;
 broader recovery and release acceptance remain open.
 
-The [current Rig routing qualification](validation/rig-routing-current-2026-11-19/README.md)
-keeps #464/#469 open: the original legacy 13-case workload passes, while modern
-Rig passes 12 cases and refuses synthetic Codex in its tracked native-creation
-path. #603 tracks the remaining modern workload. The response observer now
-reveals the actual refusal without changing the original success assertion;
-separate authenticated native receipts retain their own scope.
 
-The original [native viewer/loss record](validation/rig-native-viewer-loss-2026-11-19/README.md)
-verifies real coding-conversation continuity through reload and native viewer
-navigation; its initial attachment-loss gate remains recorded as failed.
-The [qualified native recovery follow-up](validation/native-recovery-pending-2026-11-19/README.md)
-now passes both original-conversation loss cycles, no-tool canary recall,
-unchanged sibling identity and the same retained transcript path/prefixes.
-PR #612 closes #608 and the discovered log-continuity defect #614. The original
-10-second observer, six-Check limit, 45-second budget and earlier failed reports
-remain unchanged. Peer-message acceptance, full #603/#464/#469, broader
-#318/#438 lifecycle recovery and release acceptance remain open.
+
+
 
 The separate [native controller-reconstruction qualification](validation/native-recovery-controller-crash-2026-11-19/README.md)
 completes #617: actual SIGKILL after the original request is banked but before
@@ -384,121 +342,15 @@ Current evidence and limits:
 | Recovery metadata and controls | Implemented: owner-scoped durable activity/native-session evidence, retained history, recovery previews, explicit replay/context consent, survivor checks and durable duplicate/uncertain-request handling. |
 | Named native CLIs | Real exact-conversation continuation passed for qualified Codex, Claude Code, Cursor agent and OpenCode versions, with fresh remembered-marker responses and original project/configuration checks. In-process conversation switches are followed for Codex (direct process), Claude (scoped hooks) and Cursor (open chat store); OpenCode 1.19.5 exposes no selection to observe, so its recovery stays an explicit choice ([anomalyco/opencode#54329](https://github.com/anomalyco/opencode/issues/54329)). This does not qualify every invocation or platform. |
 | Ordinary local/SSH/mosh lifecycle | Real controller restart/update/SIGKILL and disposable guest reboot checks passed, including retained history and no duplicate execution. |
-| Local managed recovery | Real Agent Deck/Claude and Rig/Claude process-loss continuation passed. Rig additionally passed original executable/settings checks and an in-flight controller-loss test that refused unsafe retries. |
-| Native Rig/Codex public recovery | Passed on macOS with Rig 0.7.18/Codex 0.169.0 and the default owner policy: actual coding, graceful controller restart with unchanged provider, owned CLI loss plus explicit idle-seat checked Stop, public original-only Resume, controller SIGKILL during dispatch, exact-conversation no-tool recall, retained native/terminal log prefixes and duplicate/sibling controls ([qualification](validation/codex-public-recovery-2026-11-18/README.md)). Public restart/crash recovery also passes with native read-only/on-request and workspace-write/on-request policies, fresh allowed/denied filesystem and denied-network probes, and retained owner environment ([restricted-policy qualification](validation/codex-restricted-recovery-2026-11-18/README.md)). The same public lifecycle now also passes workspace-write/never and read-only/never with fresh before/after policy probes and 32 lifecycle controls ([never-approval qualification](validation/codex-never-recovery-2026-11-18/README.md)). A separate real launchd/Make functional executable upgrade passes survivor reattachment and original recovery after service SIGKILL/automatic restart with the default policy ([service qualification](validation/codex-service-upgrade-2026-11-18/README.md)). An interactive permission change now refuses structured native Resume before dispatch, including a switch without another model turn; surviving original processes still reattach with their current permissions ([native qualification](validation/codex-interactive-policy-2026-11-19/README.md)). The implementation is integrated through #568; native Rig/Codex host reboot, other policy/platform combinations and release-package migration remain open. |
 | Native Windows Codex executable upgrade | Private user-run AMD64/Codex 0.153.0 active tool survives main8f-to-5fad controller replacement with unchanged process identities; public original-conversation Resume after provider loss, fresh filesystem restrictions, retained prefixes and durable duplicate/sibling controls pass ([qualification](validation/windows-functional-upgrade-2026-11-18/README.md)). Local Stop/hide now passes scoped [native application qualification](validation/windows-local-stop-2026-11-18/README.md) and is integrated through #568; #541 retains its remaining acceptance audit. Legacy default-shell/network limitations (#538), installed-package upgrades and authenticated ARM64 remain open. |
 | Linux native Codex startup inspection | AMD64/ARM64 kernel controls and twelve disposable native startup cases pass with the #533 signal-pair repair: no panic/forced cleanup, unchanged policy snapshots and retained network/process denials ([qualification](validation/codex-observer-signal-2026-11-18/README.md)). This does not qualify authenticated Linux coding/conversation recovery under #523. The startup inspection implementation is integrated through #568. |
 | Native Codex project trust | Implemented and qualified through actual Go/Chrome/native Codex: typed pre-launch refusal, durable owner-scoped selection, manual native trust review with unchanged intended policy, deliberate frozen retry, and uncertainty after a discarded public retry response. Ordinary duplicates/status refresh do not re-observe the account or launch automatically; changed selections fail before topology allocation ([qualification](validation/codex-project-trust-2026-11-18/README.md)). #529 implementation is integrated through #568. Initial creation-response loss has separate [native qualification](validation/codex-initial-response-loss-2026-11-18/README.md): never-received request, lost actual native/public response, frozen original continuation, no-observer/no-POST duplicates, controller reconstruction and subsequent exact-conversation recovery. #530 implementation is integrated through #568. |
-| Rig conversation after reboot | Passed on a Linux guest with Rig 0.6.14 (9d0200f3)/Claude 2.1.322: host-reboot detection, approved Resume through Rig, once-only receipt, original settings/roots and a fresh remembered-marker answer. Startup now starts the Rig manager before restoring managed viewers. |
-| Managed shell job after reboot | Real Agent Deck shell-job guest reboot passed: manager/project/log identity retained, explicit fallback, no automatic restart and no duplicate execution after reconnects. This is not native coding-conversation recovery. |
-| Remote managed-host failure | Passed for Agent Deck 1.16.39 remotes and `--ssh` sessions against a hung, rebooted and powered-off guest: clear fallback naming the unreachable remote, bounded startup, unaffected local sessions, retained transcripts, no duplicate execution. Surviving remote sessions now reattach after a WebMux restart. Remote native resume stays with the execution host's own manager (owner decision). |
-| Rig seats on an SSH host | Passed for Rig 0.6.14 with Claude Code 2.1.322 and (relay-identity attach) Codex 0.167.0 on a hung, rebooted and powered-off guest, and with the local seat lost: truthful fallback naming the host, refused automatic reconnection, retained transcripts, no duplicate CLI. Starting the agent again reattaches a surviving CLI, starts one new conversation after a reboot, and starts nothing when the host is unreachable. |
-| Native managed conversation after reboot | Passed for guest-native Agent Deck 1.16.39/Claude 2.1.322 on a Linux guest: same native conversation, project, roots and launch policy after an actual reboot, a fresh remembered-marker answer, and once-only recovery across reconnects and controller reconstruction. The upstream startup probe is fixed in the new minimum 1.16.39; real early-input and old-record migration controls passed ([qualification](validation/agent-deck-2026-11-17/README.md)). |
 
-The implementation/preparatory-harness checkpoint `3afb3bf` passed every hosted
-CI and Packaging check. Local qualification also includes affected Go race
-suites/vet, strict TypeScript, 50 helper tests and real native Rig recovery.
-Consult #322 for the checks on its final handoff commit. Full receipts, hashes,
-supported versions and historical limits are in [session recovery](session-recovery.md).
-The next session's working context is in [MEMORY.md](../MEMORY.md).
+
 
 Retained recovery acceptance from #318, in order (tracker issue closed):
 
-1. Finish additional native active-session, policy/profile and platform
-   coverage. Remote managed-host failure fallback is qualified
-   ([details](session-recovery.md#remote-managed-host-failure-2026-11-10)), as
-   are Claude Code Rig seats on SSH hosts
-   ([details](session-recovery.md#rig-seats-on-an-ssh-host-2026-11-10)) and
-   Codex Rig seats on SSH hosts (relay-identity attach,
-   [details](session-recovery.md#codex-seats-on-an-ssh-host-2026-11-11)).
-   Cursor in-process chat switches are now observed
-   ([details](session-recovery.md#cursor-chat-switches-2026-11-12)). OpenCode
-   switches await upstream ([anomalyco/opencode#54329](https://github.com/anomalyco/opencode/issues/54329);
-   owner decision: explicit choice until then). Explicit models and other
-   ordinary settings are now resumed for Codex, Cursor and OpenCode
-   ([details](session-recovery.md#unsupported-invocation-options)); native
-   Windows qualification is scoped to the cases below. An authenticated Windows
-   AMD64 Codex 0.153.0 headless exact-ID continuation passed; native lookup tests
-   also reproduced and fixed the Windows executable-resolution gap
-   ([scope and remaining work](session-recovery.md#windows-native-baseline-2026-11-12)).
-   The Windows recovery worker now passes native ConPTY input-handoff,
-   cancellation and once-only controls
-   ([worker scope](session-recovery.md#windows-recovery-worker-2026-11-12)).
-   An independent Windows ConPTY owner now passes native controller/job-loss,
-   duplicate-creation, resize and explicit-replacement controls. Windows
-   local terminals now attach directly to that owner, and a real browser with
-   authenticated Codex passed application crash/restart survivor reattachment
-   with unchanged owner/root/CLI identity and a fresh remembered-marker answer
-   ([integration scope and remaining limits](session-recovery.md#windows-local-provider-integration-2026-11-13)).
-   Manual exact-ID Codex continuation after provider loss is also demonstrated.
-   The browser's structured native Resume action also passed with the supported
-   Windows unelevated-sandbox setting, preserved restrictions, a fresh native
-   remembered-marker response and duplicate-action controls; another controller
-   crash preserved the resumed coding process
-   ([action qualification](session-recovery.md#windows-structured-native-resume-2026-11-13)).
-   Versioned snapshots now preserve the original Windows profile; authenticated
-   native recovery also passed with a changed replacement-controller profile
-   ([root qualification](session-recovery.md#windows-profile-root-recovery-2026-11-13)).
-   An approved actual Windows host reboot also passed standalone Codex recovery:
-   exact conversation/project/policy, a fresh remembered-marker response,
-   byte-identical pre-reboot transcript/native-file prefixes and durable
-   duplicate receipts across another controller crash
-   ([reboot qualification](session-recovery.md#windows-native-conversation-after-host-reboot-2026-11-13)).
-   Installed-service qualification on the Windows 11 AMD64 worker reached
-   authenticated browser login but was blocked by Defender's classification of
-   the verified preview image ([#384](https://github.com/jordanhubbard/webmux/issues/384)).
-   The service was stopped with protection unchanged; native diagnostic and
-   no-duplicate-owner controls passed separately
-   ([evidence](session-recovery.md#windows-installed-service-security-block-2026-11-16)).
-   A newer main artifact now passes authenticated ZIP/WinSW LocalSystem service
-   recovery with Codex 0.153.0: controller crash survival, actual guest reboot,
-   explicit exact-conversation Resume and durable duplicate-action controls
-   ([qualification](validation/windows-installed-recovery-2026-11-17/README.md)).
-   The earlier image's Defender classification remains unresolved. Other service
-   accounts and broader CLI/configuration coverage remain open. A private
-   user-run AMD64/Codex 0.153.0 executable upgrade now preserves an actual active
-   native tool across replacement, then passes public exact-conversation Resume,
-   fresh filesystem denials, retained prefixes and durable duplicate/sibling
-   controls ([qualification](validation/windows-functional-upgrade-2026-11-18/README.md)).
-   This explicitly selected cmd.exe case retains the legacy default-shell and
-   network-denial failures under #538. The observed public-delete orphaning gap
-   now has an owner-bound Stop/hide API and UI implementation under #541. Actual
-   native application checks pass lost replies, unresolved-stop reconstruction,
-   sibling/viewer retention, original job teardown and retained logs; the exposed
-   minimized-layout bug is fixed and requalified
-   ([qualification](validation/windows-local-stop-2026-11-18/README.md)). This implementation
-   is integrated through #568; applicable current-source checks remain required.
-   Installed-package different-executable upgrades and
-   authenticated ARM64 conversation recovery remain open. A separate
-   [native ARM64 component qualification](validation/windows-arm64-native-2026-11-17/README.md)
-   under #456 adds architecture-bound server/ConPTY qualification; its native
-   results remain separate from authenticated conversation recovery. Remote native resume is
-   manual by owner decision. Unqualified cases must
-   continue to offer explicit fallback with retained logs.
-   Hosted Windows fixtures originally reported unconfirmed native-provider
-   startup. [#543](https://github.com/jordanhubbard/webmux/issues/543) is now
-   closed after diagnostics identified a restrictive immediate-job boundary
-   and the mandatory actual connected-shell/confirmed-Stop gate passed through
-   the bounded disposable SYSTEM fixture. The
-   [acceptance audit](validation/native-platform-acceptance-2026-11-19/README.md)
-   preserves native user-account evidence and the synthetic hosted scope. The
-   [browser-fixture lifecycle repair](validation/windows-local-stop-2026-11-18/ci-fixtures.md)
-   retains unresolved access and closes owned browser workers; application
-   gate evidence remains separate from authenticated coding recovery.
-2. Codex in default shared-daemon mode is manual-only by owner decision: no
-   observation point preserves launch mode and sandbox policy after interactive
-   switches. Revisit when [openai/codex#60625](https://github.com/openai/codex/issues/60625)
-   or an equivalent ships ([details](session-recovery.md#codex-shared-daemon-observation-2026-11-10)).
-3. Agent Deck attach-probe retirement is qualified under [#414](https://github.com/jordanhubbard/webmux/issues/414):
-   minimum 1.16.39 contains the upstream fix; old-record migration, native reboot,
-   local/SSH/remote lifecycle and production attach-worker early-input controls
-   passed ([scope and evidence](validation/agent-deck-2026-11-17/README.md)).
-4. Audit the original #318 requirements against their complete acceptance
-   criteria. The tracker is closed; its closure and the owner-approved #322
-   merge do not supply missing acceptance evidence or cut a release.
-   The [seven-criterion audit](validation/recovery-acceptance-audit-2026-11-19/README.md)
-   maps the implementation and retained native evidence to every requirement;
-   it records outstanding coverage and integration, not completed acceptance.
+
 
 [#320](https://github.com/jordanhubbard/webmux/issues/320) is closed through
 [#381](https://github.com/jordanhubbard/webmux/pull/381). Real Linux ARM64 and
@@ -552,7 +404,7 @@ mirror preserves visible and future terminal state independently of the output
 tail. Explicit v1/v2 capability negotiation and one-use snapshot metadata refuse
 unsupported states or older incompatible viewers while the same job continues.
 
-The [current acceptance record](validation/windows-screen-acceptance-2026-11-19/README.md)
+The [historical acceptance record](validation/windows-screen-acceptance-2026-11-19/README.md)
 verifies original source005 AMD64 and ARM64 native uploads: 28 actual ConPTY
 captures and 1,381 initial/continued/recaptured comparisons per architecture.
 Each upload has 259 bare-xterm comparisons and 1,122 production-hyperlink-reference
@@ -600,8 +452,8 @@ and Homebrew verification record.
 
 Each host runs WebMux and owns its local terminals. A configured, authenticated
 server directory supplies a local view, a selected-server view and an all-server
-view, plus session-targeted agent messages. Rig and Agent Deck remain optional
-orchestration layers. See [the server contract and setup](server-federation.md).
+view, plus session-targeted agent messages. WebMux supplies built-in
+coordination. See [the server contract and setup](server-federation.md).
 
 Implementation and acceptance:
 
@@ -623,16 +475,7 @@ updates. The dependency-audit gate remains enabled and passed for this release.
 
 ## Integration and feature follow-ups
 
-- [#598](https://github.com/jordanhubbard/webmux/issues/598): durable,
-  owner-scoped Agent Deck send intent now consumes an exclusive dispatch right
-  before the provider call. Browser reload, lost replies and controller crash
-  preserve the original request rather than enqueueing it again. The
-  [source-bound local/native qualification](validation/coordination-send-intent-2026-11-19/README.md)
-  covers real queue acceptance and delayed-request dismissal. The shared-identity
-  and completion-event bridge under #246 remains separate and incomplete.
-  [Native completion evidence retention](validation/coordination-completion-identity-2026-11-19/README.md)
-  preserves the owner-provided turn fingerprint/source profile and selected inbox
-  profile through Peek/Drain; no global identity or bridge completion is implied.
+
 
 
 - [#264](https://github.com/jordanhubbard/webmux/issues/264): the [strict source
@@ -646,37 +489,6 @@ updates. The dependency-audit gate remains enabled and passed for this release.
   authorization choices and physical cross-project acceptance remain separate,
   unqualified work.
 
-- [#194](https://github.com/jordanhubbard/webmux/issues/194): all six grid
-  integration requirements and the two-seat scenario have a
-  [source-bound acceptance audit](validation/rig-grid-acceptance-2026-11-19/README.md).
-  It combines actual two-Codex conversations, selected-cell/viewer identity,
-  canonical status and reviewed Stop with native navigation/coexistence and
-  explicit broadcast-recipient evidence. Execution host and attachment availability now appear
-  separately in the tile status strip. Full recovery #318, remaining native lifecycle #438,
-  the opt-in bridge #246 and release gates remain open. Controller queries, lifecycle
-  calls, diagnostic views and new launchers now pin their configured coordinator
-  despite an unrelated CLI host selection
-  ([scope and qualification](openrig.md#coordinator-selection-scope)).
-  [#430](https://github.com/jordanhubbard/webmux/issues/430) keeps an
-  external seat's unverified execution host separate from its local viewer
-  transport and native Rig host identity. Its native input/reopen control and
-  persisted recovery metadata are qualified separately. The original macOS
-  mouse-isolation and diagnostic-endpoint fixture failures were resolved under
-  closed [#431](https://github.com/jordanhubbard/webmux/issues/431).
-  [#443](https://github.com/jordanhubbard/webmux/issues/443) adds bounded
-  local change notifications that invalidate canonical inventory, with real Rig
-  browser coverage while fallback timers are paused. These implementations
-  entered main through #568; retain their source-specific
-  [qualification and remaining gates](validation/rig-change-notifications-2026-11-17/README.md).
-- [#200](https://github.com/jordanhubbard/webmux/issues/200): remote Rig state over
-  the outbound managed-host client. An opt-in bounded canonical-seat report now
-  carries host-scoped identity and observation provenance, with stale/offline
-  inventory and read-only SSH attachment. The published-Rig observer and
-  authenticated channel controls are covered separately. A real Linux ARM64
-  guest now also passes authenticated host check-in, browser/SSH input, multiple
-  windows, client loss/reconnect, controller restart with stable seat/layout,
-  revocation and ordinary SSH with Rig disabled. See [managed-host observation](managed-hosts.md#observe-existing-rig-seats).
-  Server federation is separate from this contract.
 - [#110](https://github.com/jordanhubbard/webmux/issues/110): browser companion
   mobile/accessibility work and real-provider/SSH-terminal
   authentication qualification remain open. Opt-in saved profiles and exclusive
@@ -745,21 +557,13 @@ review and checks; they are not folded into #238 automatically.
 
 ## Built-in coordination default
 
-[Issue #242](https://github.com/jordanhubbard/webmux/issues/242) makes WebMux the
-default built-in experience, with Agent Deck and Rig as explicit optional
-integrations. Existing saved choices are retained. Selection and setup are
-explained in [agent coordination](openrig.md).
-[Issue #243](https://github.com/jordanhubbard/webmux/issues/243) updates stable
-Homebrew distribution for v1.4.1: Agent Deck becomes optional, while tmux remains
-a direct dependency for built-in local terminals.
+WebMux is the sole coordination provider. Its built-in ledger and scoped agent
+interfaces are described in [session coordination](session-coordination.md).
+Saved unsupported preferences migrate to WebMux; they cannot enable an external
+coordinator through settings. Historical integration notes and exact source
+receipts remain in Git tag `archive/pre-coordinator-removal-20261130`.
 
-## Independent coordination integrations: v1.4.1
-
-[Issue #245](https://github.com/jordanhubbard/webmux/issues/245) separates enabled
-integrations, inventory filters, and default launch ownership for v1.4.1. Agent
-Deck and Rig can be enabled together; native terminals remain available. Each
-session retains its lifecycle owner. Shared-agent identity/event bridging is
-outside this release and tracked by [#246](https://github.com/jordanhubbard/webmux/issues/246).
+## Historical v1.4.1 distribution
 
 [v1.4.1](https://github.com/jordanhubbard/webmux/releases/tag/v1.4.1) is published
 from `0ebdfa0379825873c0be0bf6932879e1d96fc77b`. Exact-source
@@ -785,12 +589,7 @@ keyboard/paste receipts and existing mouse lifecycle checks. See the
 qualification remains under #110.
 
 
-The [Rig grid integration](validation/rig-grid-integration-2026-11-17/README.md)
-reconciles #432/#433/#435/#437/#440/#441/#444/#446 with local native coverage and
-a hidden-grid observation fix. This implementation is in `main` through #568.
-The original macOS fixture follow-up #431 is closed. Source-specific evidence,
-the [completed six-part #194 audit](validation/rig-grid-acceptance-2026-11-19/README.md)
-and #429 disposition stay distinct from full roadmap and release acceptance.
+
 
 Ordinary-local Windows Stop/Hide is composed under #541, including a
 [preparation-save error-state repair](validation/windows-local-preparation-save-2026-11-19/README.md).

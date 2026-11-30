@@ -1,70 +1,9 @@
 {
-  "issue": 828,
-  "umbrella": 816,
-  "source": "56821c5434f386fe53a3a33a435cd8bf7e7136fe",
-  "base": "49a82205704c1cc963cbfecbb4ce57ade65eefec",
-  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
-  "architecture": "x86_64",
-  "browser": "Chrome/158.0.8127.36",
-  "browserExecutable": "/bin/google-chrome",
-  "command": "make test",
-  "makeExit": 0,
-  "lintExit": 0,
-  "E2E": {
-    "passed": 1416,
-    "failed": 0,
-    "skipped": 13
-  },
-  "frontend": {
-    "passed": 408,
-    "failed": 0
-  },
-  "helpers": {
-    "passed": 109,
-    "failed": 0,
-    "existingPlatformSkips": 2
-  },
-  "fixtureControls": {
-    "passed": 3,
-    "failed": 0,
-    "skipped": 0
-  },
-  "nativeFirstNavigation": {
-    "passed": true,
-    "existingWindowsOnlyNetLogSkips": 2
-  },
-  "nativeFrameControlsAndSavedCookies": {
-    "passed": true
-  },
-  "productionBrowserOrE2ESourceChanged": false,
-  "unchangedSourceComparedTo": [
-    "86a6a8b2f3f916f7867c97f6d767264a8c6ffc42",
-    "f3e9ddf36624df95bcbb54393aaf2653cf8b29aa"
-  ],
-  "originalFullMake": {
-    "source": "86a6a8b2f3f916f7867c97f6d767264a8c6ffc42",
-    "exit": 2,
-    "E2E": {
-      "passed": 1403,
-      "failed": 13,
-      "skipped": 13
-    },
-    "rawSHA256": "ea0fbf0be5c0f2626c2a4352a253920171ec5d1aa12f3210d678737d01e0f8d6"
-  },
-  "passedRawSHA256": "1337c9cee510d151cb1f0228ca1814b0ec6f1076f20eb8b1be6f13353cc4e31b",
-  "artifactsSHA256": {
-    "full-lint.log.gz": "e7a71d9b79a712a2688bd583eba9fa15443842d340ba74519a19135d88cbd2ae",
-    "full-make-passed.log.gz": "f7842cff20e6d73a894185f8150e5b1f3b570805b32ef3ae18d943ceedffd791",
-    "initial-encrypted-e2e-probe.json": "5f9e9090c1560c5d62ef21e9e9108ecc6eb4cbba8f9f12a3803e3c6d9b5e7a8c",
-    "initial-encrypted-probe.json": "b49aa5dfea3aa87ef24cde7b69287e541ca013f832c256432211404ffeb21195",
-    "native-browser-controls.log": "3422272d56e67dfd529aca7c4bf96be0d63d2c495c58d2ce8b8b3357e6fe374d",
-    "native-browser-receipt.json": "458a4ff098d0e147f108cf49f6ad10ef7fb9927bca39a2c8ad78209517e18994",
-    "native-keyring-controls.log": "77b15d3972a7c7506e215699899acf34d24355842788b655460bc9508c647637",
-    "original-full-make-failed.log.gz": "4a66f60fe90a98f13d8a11fcb05d56718104d1de18abe0add2d8c78ae21f2fce",
-    "original-main-equivalent-failure.log": "994e851e1098a02f01bd59e89e509ed85aaa8bca4940f330c883e9fe28038566",
-    "original-native-components-failure.log": "c87e14ca2e32f4dd70eaacecba88b371129756d095876e0cebba07f2ff746090",
-    "rejected-load-marker.patch": "cdac08faa1a3d32a38e9bc8f0329c1b871565ea585b21f175c558ef2bd14084b",
-    "strict-types.log": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3"
-  },
-  "scope": "Anonymous native Linux fixture and encrypted OS credential isolation. Personal locked profile, real-provider sign-in, other platforms, original #282 history, hardware and release acceptance remain open."
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "acc213d634c40c0cbdbc0113244c16c18d533c21",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show acc213d634c40c0cbdbc0113244c16c18d533c21",
+  "archive_index": "docs/validation/history-index.json"
 }

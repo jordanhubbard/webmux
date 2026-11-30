@@ -14,7 +14,7 @@ func TestExternalTmuxApprovalIsOwnerRouteScopeAndPublicationBound(t *testing.T) 
 	<-launched
 	b.mu.Lock()
 	b.entries[saved.ID].value.ExecArgv = []string{"tmux", "-L", "private", "attach-session", "-t", "kept"}
-	b.entries[saved.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "kept"}
+	b.entries[saved.ID].value.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system", "target": "kept"}}
 	b.mu.Unlock()
 	preview, err := b.ExternalTmuxPreview(context.Background(), "owner", saved.ID)
 	if err != nil || preview.Status != "unverified" {
@@ -46,14 +46,14 @@ func TestExternalTmuxApprovalIsOwnerRouteScopeAndPublicationBound(t *testing.T) 
 		}
 	}
 	b.mu.Lock()
-	b.entries[saved.ID].value.Rig.AttachmentTarget = "changed"
+	b.entries[saved.ID].value.SavedFields["source"].(map[string]any)["attachment_target"] = "changed"
 	b.mu.Unlock()
 	if _, err := b.Reconnect("owner", saved.ID, "", preview.Selection); !errors.Is(err, ErrExternalTmuxReview) {
 		t.Fatal("stale metadata approval accepted", err)
 	}
 	assertPreserved()
 	b.mu.Lock()
-	b.entries[saved.ID].value.Rig.AttachmentTarget = ""
+	delete(b.entries[saved.ID].value.SavedFields["source"].(map[string]any), "attachment_target")
 	b.mu.Unlock()
 	originalProbe := b.externalProbe
 	b.externalProbe = func(ctx context.Context, s Session) (externalTmuxSnapshot, error) {
@@ -67,13 +67,14 @@ func TestExternalTmuxApprovalIsOwnerRouteScopeAndPublicationBound(t *testing.T) 
 	assertPreserved()
 	b.externalProbe = originalProbe
 	b.mu.Lock()
+	originalBindingVersion := b.entries[saved.ID].value.ExternalTmux.Version
 	b.entries[saved.ID].value.ExternalTmux.Version = 99
 	b.mu.Unlock()
 	if _, err := b.ExternalTmuxPreview(context.Background(), "owner", saved.ID); !errors.Is(err, ErrExternalTmuxReview) {
 		t.Fatal("unknown binding version reinterpreted", err)
 	}
 	b.mu.Lock()
-	b.entries[saved.ID].value.ExternalTmux.Version = 1
+	b.entries[saved.ID].value.ExternalTmux.Version = originalBindingVersion
 	b.mu.Unlock()
 	b.externalWait = func(context.Context, Session, externalTmuxSnapshot, process) error { return ErrExternalTmuxReview }
 	if _, err := b.Reconnect("owner", saved.ID, ""); !errors.Is(err, ErrExternalTmuxReview) {
@@ -106,6 +107,47 @@ func TestExternalTmuxApprovalIsOwnerRouteScopeAndPublicationBound(t *testing.T) 
 	}
 }
 
+func TestPreviousBindingRequiresExplicitReviewEvenWithMatchingSelection(t *testing.T) {
+	b, _, launched := fixture(t)
+	fakeExternalRuntime(b)
+	saved := create(t, b, "owner")
+	<-launched
+	b.mu.Lock()
+	e := b.entries[saved.ID]
+	e.value.ExecArgv = []string{"tmux", "-L", "private", "attach-session", "-t", "kept"}
+	e.value.SavedFields = map[string]any{"unknown_attachment": map[string]any{"target": "kept"}}
+	prior := e.run
+	b.mu.Unlock()
+	preview, err := b.ExternalTmuxPreview(context.Background(), "owner", saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.mu.Lock()
+	e.value.ExternalTmux = &ExternalTmuxBinding{Version: 1, Selection: preview.Selection}
+	b.mu.Unlock()
+	preview, err = b.ExternalTmuxPreview(context.Background(), "owner", saved.ID)
+	if err != nil || preview.Status != "changed" {
+		t.Fatalf("old binding was not marked for review: %+v %v", preview, err)
+	}
+	if _, err := b.Reconnect("owner", saved.ID, ""); !errors.Is(err, ErrExternalTmuxReview) {
+		t.Fatal("old approval authorized an automatic attachment", err)
+	}
+	b.mu.Lock()
+	preserved := e.run == prior
+	b.mu.Unlock()
+	if !preserved || len(launched) != 0 {
+		t.Fatal("refusal replaced the original viewer or launched a candidate")
+	}
+	if _, err := b.Reconnect("owner", saved.ID, "", preview.Selection); err != nil {
+		t.Fatal(err)
+	}
+	<-launched
+	current, err := b.Get("owner", saved.ID)
+	if err != nil || current.ExternalTmux == nil || current.ExternalTmux.Version != 2 {
+		t.Fatalf("explicit review did not record the current binding: %+v %v", current, err)
+	}
+}
+
 func TestExternalTmuxDeletionDuringProbeStartsNoLateViewer(t *testing.T) {
 	b, _, launched := fixture(t)
 	fakeExternalRuntime(b)
@@ -113,7 +155,7 @@ func TestExternalTmuxDeletionDuringProbeStartsNoLateViewer(t *testing.T) {
 	<-launched
 	b.mu.Lock()
 	b.entries[saved.ID].value.ExecArgv = []string{"tmux", "attach", "-t", "kept"}
-	b.entries[saved.ID].value.Rig = &RigIdentity{Provider: "rig", Target: "kept"}
+	b.entries[saved.ID].value.SavedFields = map[string]any{"source": map[string]any{"provider": "external-system", "target": "kept"}}
 	b.mu.Unlock()
 	preview, err := b.ExternalTmuxPreview(context.Background(), "owner", saved.ID)
 	if err != nil {

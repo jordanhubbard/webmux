@@ -229,6 +229,9 @@ func Update(current Document, updates Object) (Document, error) {
 			return Document{}, err
 		}
 	}
+	if err := validateCoordinationUpdate(AsObject(updates["coordination"])); err != nil {
+		return Document{}, err
+	}
 	merged := clone(current.App)
 	maps.Copy(merged, updates)
 	for _, field := range []string{"default_term", "terminal_grid", "session_logging", "transport", "ui", "coordination"} {

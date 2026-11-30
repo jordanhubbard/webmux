@@ -80,8 +80,9 @@ func (s *Server) recoverSession(w http.ResponseWriter, r *http.Request, owner st
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	if input.Kind == "managed" || input.Kind == "native-rig" {
-		writeError(w, http.StatusConflict, "Agent Deck and OpenRig are no longer launched by WebMux. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped.")
+
+	if input.Kind != "native" && input.Kind != "shell" && input.Kind != "replay" && input.Kind != "restart" {
+		writeError(w, http.StatusConflict, "Unsupported recovery action. Review this session and use an available WebMux recovery action.")
 		return
 	}
 	value, err := s.sessions.Recover(owner, r.PathValue("id"), input)
@@ -183,15 +184,15 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	if value.Rig != nil && !session.ExternalTmuxAttach(value.ExecArgv) {
-		writeError(w, http.StatusConflict, "This viewer was attached through Agent Deck or OpenRig, which WebMux no longer launches. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped.")
+	if value.HasSavedFields() && !session.ExternalTmuxAttach(value.ExecArgv) {
+		writeError(w, http.StatusConflict, "This saved attachment is not supported. Its current process and protocol have not been verified. Review its destination before attaching manually. Nothing was launched or stopped.")
 		return
 	}
-	if len(input.ExternalSelection) > 64 || (input.ExternalSelection != "" && value.Rig == nil) {
+	if len(input.ExternalSelection) > 64 || (input.ExternalSelection != "" && !value.HasSavedFields()) {
 		writeError(w, http.StatusBadRequest, "Unexpected external attachment selection")
 		return
 	}
-	if value.Rig == nil {
+	if !value.HasSavedFields() {
 		s.handoffs.End(owner, value.ID)
 	}
 	value, err = s.sessions.Reconnect(owner, value.ID, input.Password, input.ExternalSelection)
@@ -199,7 +200,7 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 		s.sessionError(w, err, "Failed to reconnect session")
 		return
 	}
-	if value.Rig != nil {
+	if value.HasSavedFields() {
 		s.handoffs.End(owner, value.ID)
 	}
 	writeJSON(w, 200, value)

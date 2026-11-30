@@ -125,7 +125,7 @@ func (b *Broker) ObserveCoordinationDirectory(ctx context.Context, snapshot Sess
 // be probed; an RPC response cannot overwrite routing learned in the meantime.
 func (b *Broker) coordinationDirectoryObservationCurrent(e *entry, snapshot Session) bool {
 	eligible := func(s Session) bool {
-		return s.Transport == "local" && s.Rig == nil && !s.Agent() && s.Companion == "" && s.OpenRigView == "" &&
+		return s.Transport == "local" && !s.HasSavedFields() && !s.Agent() &&
 			s.ExecCwd == "" && (s.CoordinationActivity == nil || s.CoordinationActivity.Directory == "")
 	}
 	if b.closed || e == nil || e.run == nil || !snapshot.CoordinationLive || snapshot.CoordinationRun == 0 ||

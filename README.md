@@ -26,7 +26,7 @@ Connected WebMux servers can share authenticated terminal views and session-targ
 - **Operator settings UI** — edit runtime-safe application settings from an admin-only top-bar gear
 - **Audit log** — append-only JSONL event log (logins, session lifecycle)
 - **Optional agent views** — disabled-by-default tmux-backed agent session browser with attach and scratch-shell support
-- **Agent coordination** — built-in WebMux terminals and messaging. Agent Deck and OpenRig are no longer launched; existing tmux sessions stay running and can be attached with `tmux attach`. See [what was removed](docs/openrig.md)
+- **Agent coordination** — built-in WebMux terminals, scoped peer context and messaging. See [session coordination](docs/session-coordination.md).
 - **Optional managed hosts** — a separately installed `webmux-client` checks in over an outbound connection, links to saved SSH hosts by a one-time code, and reports host facts; see [managed-host setup](docs/managed-hosts.md)
 - **Session expiry handling** — visible JWT countdown and refresh controls prevent expired browser sessions from entering reconnect loops
 
@@ -92,9 +92,9 @@ below it; click a saved username/host/port entry to reconnect without retyping.
 Expand **New or one-time remote connection** for a new host: **Connect** leaves
 it unsaved, while **Save & Connect** remembers the tuple for next time.
 
-The Coordination tab lists built-in WebMux terminals. Agent Deck and OpenRig
-are no longer launched from that tab. Existing tmux sessions stay running;
-attach one from a WebMux terminal with `tmux attach`.
+The Coordination tab lists built-in WebMux terminals. WebMux is the default and
+sole coordination provider. Existing tmux sessions can be attached from an
+ordinary terminal with `tmux attach`.
 
 ### Terminal images, files, and clipboard
 
@@ -166,8 +166,8 @@ brew install jordanhubbard/webmux/webmux
 brew services start jordanhubbard/webmux/webmux
 ```
 
-WebMux provides built-in terminals and messaging. Agent Deck and OpenRig are
-not installed or launched with WebMux.
+WebMux provides built-in terminals and messaging. See the
+[coordination contract](docs/session-coordination.md) for supported scoped agent interfaces.
 
 Open http://localhost:8080. Run services as your normal user so WebMux can
 access your SSH keys. Record formula-specific trust for WebMux before
@@ -261,8 +261,7 @@ make uninstall-all     # remove both
 ```
 
 These Make install targets support macOS and Linux. Windows uses the npm service commands documented in [README-Windows.md](README-Windows.md).
-`make install-server` uses built-in WebMux coordination. It does not install
-Agent Deck or OpenRig, and it does not put those programs on the service PATH.
+`make install-server` uses built-in WebMux coordination.
 
 ### Makefile Targets
 

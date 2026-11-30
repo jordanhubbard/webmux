@@ -1,39 +1,9 @@
 {
-  "schema": "webmux-legacy-tmux-incarnation-negative/v1",
-  "issues": [
-    464,
-    816
-  ],
-  "sourceRevision": "49a41320e0bd706655ee7c02daeed4d2dbd30b8b",
-  "platform": "linux/amd64",
-  "goVersion": "go1.27.4",
-  "tmuxVersion": "tmux 3.6",
-  "sourceFilesSHA256": {
-    "webmux/server/internal/session/broker.go": "65a945cdfb22839b91c5fe7fc379de1fb0ba07defe78298e44b0c9d389e43ecb",
-    "webmux/server/internal/session/tmux_attach.go": "93f100295b2143fe338d036321f6bafb93ab949ddf989f0547e43faf26d6054a",
-    "webmux/server/internal/session/model.go": "82d9b4f87ee2bb90f0921f0e922106875117ab21bc1d1ea1534acdac74bbab6a",
-    "webmux/server/internal/session/recovery.go": "f4f1d5ea8e4d3bf5954b9d7901e88510480242d46ab4b3fd520c0f48d23aa713"
-  },
-  "controlPatchSHA256": "68659f14050d0fb553caea625ed31cde6687889debab3f089f33a726cd6887b0",
-  "testName": "TestNativeLegacyTmuxRestoreRefusesReusedServerIdentity",
-  "testSourceSHA256": "4c5f20077e6de8d44f288f858cd0ba8c6cf1cc1391b37eaf6055e9a747e03b42",
-  "result": "confirmed defect; refusal assertion failed",
-  "expectedExitCode": 1,
-  "observedExitCode": 1,
-  "rawLog": ".build/816-execution/tmux-incarnation-control.log",
-  "rawLogSHA256": "9b04c023c299624f25916058c5c99469a7561b7b7f625b1e0505827a8ed8e6fb",
-  "failure": "automatic restore attached a replacement provider through a reused socket/session name",
-  "steps": [
-    "Create two private owned tmux servers with same-name sessions and native TestSessionChild providers.",
-    "Persist one legacy viewer and close its broker.",
-    "Stop only the owned first server and create a different provider on its same socket and session name.",
-    "Assert the replacement provider PID differs, restore the broker, and require no attachment.",
-    "Observed an attachment; assertion fails. Owned broker/server cleanup completes."
-  ],
-  "scope": [
-    "No user providers, conversations, credentials, accounts or installed services targeted.",
-    "First-party durable providers, remote wrappers, Windows and authenticated conversation recovery are not qualified by this control.",
-    "This records the defect and is not a repair or release acceptance."
-  ],
-  "rejectedSetup": "An earlier path-resolution attempt did not create the control and selected no tests. It is excluded; its separate local log remains retained."
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "eac0f2003619bd3be0a9f1df26dc81cf877a9a29",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show eac0f2003619bd3be0a9f1df26dc81cf877a9a29",
+  "archive_index": "docs/validation/history-index.json"
 }

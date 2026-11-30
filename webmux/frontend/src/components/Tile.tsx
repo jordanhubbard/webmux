@@ -227,8 +227,8 @@ export function Tile({
           )}
           <span style={styles.transport}>{session.transport.toUpperCase()}</span>
           {session.transport === 'ssh' && managedClient && <span style={{ ...styles.transport, color: managedClient.online ? '#50fa7b' : '#aaa' }} title={`Managed host ${managedClient.online ? 'connected' : 'offline'}`}>Host {managedClient.online ? '●' : '○'}</span>}
-          {session.rig && <span aria-label="External tmux session" title={`${identity.source} · ${identity.project} · ${identity.name} · ${identity.host} · ${session.rig.target}`} style={{ ...styles.transport, color: '#c5b8ff' }}>{identity.source}</span>}
-          {!session.rig && <button style={{ ...styles.browserBtn, flexShrink: 0 }} onClick={editProject}>{identity.project ? 'Edit project' : 'Set project'}</button>}
+          {session.external_attachment && <span aria-label="Saved attachment" title={`${identity.source} · ${identity.project} · ${identity.name} · ${identity.host} · ${session.id}`} style={{ ...styles.transport, color: '#c5b8ff' }}>{identity.source}</span>}
+          <button style={{ ...styles.browserBtn, flexShrink: 0 }} onClick={editProject}>{identity.project ? 'Edit project' : 'Set project'}</button>
         </div>
         <div style={styles.chromeRight}>
           <button style={styles.browserBtn} aria-label="Session tools" title="Session tools" onClick={() => setShowTools(true)}>Tools</button>
@@ -269,12 +269,12 @@ export function Tile({
             <button style={{ ...styles.chromeBtn, color: '#caaa4a' }} onClick={() => onClose(session.id)} title="Review original local stop">Review stop</button>
           )}
           {(state === 'disconnected' || state === 'error') && !session.local_lifecycle?.operation_id && (
-            <button style={{ ...styles.chromeBtn, color: '#caaa4a' }} onClick={() => onReconnect(session.id)} title={session.rig ? 'Reconnect viewer transport' : 'Reconnect'}>{'\u21ba'}</button>
+            <button style={{ ...styles.chromeBtn, color: '#caaa4a' }} onClick={() => onReconnect(session.id)} title={session.external_attachment ? 'Reconnect viewer transport' : 'Reconnect'}>{'\u21ba'}</button>
           )}
           <button
             style={{ ...styles.chromeBtn, color: locked ? '#444' : '#ff8888', cursor: locked ? 'not-allowed' : 'pointer' }}
             onClick={() => { if (!locked) onClose(session.id); }}
-            title={locked ? 'Window is locked' : session.rig ? 'Detach viewer; seat keeps running' : session.local_lifecycle ? 'Hide or stop local terminal' : 'Close'}
+            title={locked ? 'Window is locked' : session.external_attachment ? 'Close saved viewer' : session.local_lifecycle ? 'Hide or stop local terminal' : 'Close'}
           >{'\u2715'}</button>
         </div>
       </div>
@@ -285,7 +285,7 @@ export function Tile({
       {showTools && <Dialog title="Session tools" subtitle={session.title} onClose={() => setShowTools(false)} width={440}>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 20, alignItems: 'center' }}>
           <p style={{ width: '100%', margin: 0 }}>Project: <strong>{identity.project || 'Not set'}</strong><br />Session: {identity.name}<br />Host: {identity.host}<br />Source: {identity.source}{identity.workspace && <><br />Registered workspace: <code>{identity.workspace}</code></>}</p>
-          {!session.rig && <button style={styles.browserBtn} onClick={editProject}>Edit project label</button>}
+          <button style={styles.browserBtn} onClick={editProject}>Edit project label</button>
           {canManageHosts && session.transport === 'ssh' && <button style={styles.browserBtn} onClick={() => { setShowTools(false); setShowManagedHost(true); }} title="View or link a WebMux host client">Host</button>}
           <button style={styles.browserBtn} title="Open an interactive browser on this terminal’s host" aria-expanded={showBrowser} onClick={() => { setShowTools(false); setShowBrowser(true); }}>Open browser</button>
           <button style={styles.browserBtn} onClick={() => { setShowTools(false); setHandoff({ url: '', key: Date.now() }); }}>Sign in</button>

@@ -79,3 +79,25 @@ describe('mac bridge', () => {
     expect(mocks.peer).toHaveBeenCalledWith('sparky');
   });
 });
+
+describe('worker MAC connection', () => {
+  it('shows a connected worker without offering an unverified Hermes session', async () => {
+    mocks.local.mockResolvedValue({ ...absent, discovered: true, connection: 'worker_connected', detail: 'MAC worker Builder: connected to hub; Hermes session attachment is not configured' });
+    render(<MacBridgePanel />);
+    expect(await screen.findByRole('status')).toHaveTextContent('MAC worker Builder: connected to hub');
+    expect(screen.getByRole('button', { name: 'Open Hermes session' })).toBeDisabled();
+    expect(screen.queryByRole('region', { name: /mac session/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['hub_unavailable', 'MAC hub is unavailable'],
+    ['authentication_failed', 'MAC hub authentication failed; renew the dedicated WebMux read credential'],
+    ['identity_mismatch', 'MAC worker registration does not match this machine'],
+    ['worker_inactive', 'MAC worker is offline, stale or deleted'],
+  ])('shows %s separately from missing multicast discovery', async (connection, detail) => {
+    mocks.local.mockResolvedValue({ ...absent, connection, detail });
+    render(<MacBridgePanel />);
+    expect(await screen.findByRole('status')).toHaveTextContent(detail);
+    expect(screen.getByRole('button', { name: 'Open Hermes session' })).toBeDisabled();
+  });
+});

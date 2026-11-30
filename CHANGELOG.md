@@ -6,7 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Removed
-- Agent Deck and OpenRig are no longer launched. Saved configuration that names them still loads, and those providers are ignored. Existing tmux sessions are left running. A saved local `tmux attach-session` viewer is reattached; Agent Deck and SSH Rig viewers stay disconnected. `make install-agent-deck`, the v1.16.39 pin, `/api/openrig/*`, and the Agent Deck and Rig coordination routes are gone. CI no longer installs `@openrig/cli` or compiles tmux 3.4 for Rig.
+- External coordination integration code, options and historical setup documentation; WebMux is the sole coordinator (#846). Unrecognized saved session metadata remains private and cannot become an ordinary automatic launch.
+
 
 ### Fixed
 - On macOS, Homebrew's service starts `WebMux.app` directly so a GUI LaunchAgent can hold TCC grants for local PTYs and tmux servers it starts. Terminal, SSH, and ad-hoc rebuilds do not keep those grants. `make check-macos-signature` fails when the app is unsigned or ad-hoc and does not re-sign it (#152).
@@ -64,9 +65,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.4.5] - 2026-11-06
 
 ### Changed
-- Open empty terminal slots directly with local tmux first, saved remote hosts
-  next, and coordination set to None. Show provider launch settings only after
-  selecting Agent Deck or Rig; retain saved and one-time remote connections (#297).
 - Offer local-only, selected-server-only and all-connected-server terminal views
   in a shared matrix, with owning-server badges and stable colors (#256).
 - Update the Chrome DevTools protocol dependency.
@@ -162,18 +160,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.4.1] - 2026-10-31
 
 ### Changed
-- Keep WebMux as the built-in foundation and default launch owner. Enable Agent
-  Deck and Rig independently, including both together (#245).
-- Separate the All/WebMux/Agent Deck/Rig inventory filter from launch ownership
-  and integration enablement. Preserve provider-qualified identity and route
-  each action to its original owner, including overlapping IDs (#245).
-- Supervise Rig whenever its integration is enabled, independently of the
-  launch default or selected view. Discover enabled integrations concurrently
-  and isolate their failures (#245).
 - Migrate legacy coordinator selections to independent preferences. Existing
   agents and terminal viewers keep their owners and continue running (#245).
-- Make Agent Deck optional in source installs; explicit `make install-agent-deck`
-  and `make install-server INSTALL_AGENT_DECK=yes` remain available (#242).
+
 
 ### Fixed
 - Attribute integration activity at the adapter boundary so omitted CLI provider
@@ -188,9 +177,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Choose This server, a selected server or All servers. Show server and durable
   project/session labels, interact with remote terminals, and hide or reconnect
   viewers without duplicating or stopping providers (#238).
-- Send a message to an explicit server/session without requiring Rig or Agent
-  Deck. Report terminal-input queue admission separately from agent processing
-  and retain authenticated source/target audit metadata (#238).
+
 
 ### Fixed
 - Distinguish provider state from viewer transport, retain stale-state warnings
@@ -226,21 +213,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   selecting the same folder again (#232).
 
 ### Documentation
-- Explain Agent Deck's supported pane-style setting for inheriting WebMux's
-  terminal colors instead of using a desktop-dependent fixed background. This
-  setting must be applied to an existing Agent Deck configuration explicitly
-  (#233).
+
 
 ## [1.3.28] - 2026-10-28
 
 ### Fixed
-- Surface the active coordinator in a toolbar menu with Agent Deck, Rig, and
-  None; expose the same choices directly in the Coordination dialog (#227).
-- Use Agent Deck by default when upgrading a configuration without a saved
-  coordination provider; preserve explicit provider selections (#227).
-- Label disconnected Rig diagnostic sessions accurately, offer explicit
-  reconnection after server restarts, and show Rig diagnostics only for the Rig
-  coordination provider (#227).
 - Retry macOS service registration while launchd finishes unloading the previous
   job, avoiding intermittent bootstrap error 5 during source upgrades (#225).
 - Build the replacement server before interrupting the installed service, so a
@@ -253,43 +230,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.3.27] - 2026-10-27
 
 ### Other
-- Trust Agent Deck tap in package installs (#221)
-- Install Agent Deck with WebMux (#221)
-- Complete Agent Deck coordination messaging (#221)
+
 
 ### Added
-- Make Agent Deck a complete multi-host coordination path: show conductor and
-  worker relationships, waiting/completed/failed attention, safely queue or send
-  instructions, follow delivery outcomes, and collect durable remote completion
-  records into a selected local conductor (#221).
-- Install the qualified Agent Deck release by default with source server
-  installs, make it a Homebrew dependency, put its binary directory on the
-  service PATH, and document installation on every execution host (#221).
+
 
 ### Changed
-- Treat Agent Deck as the recommended session conductor and Rig as the optional
-  topology-centric provider without mixing identities or silently falling back
-  between them (#221).
+
 
 ### Fixed
-- Accept Agent Deck's successful human-readable empty-profile and empty-remote
-  responses as empty inventories so a fresh installation opens Coordination
-  without a JSON error (#221).
+
 
 ## [1.3.26] - 2026-10-26
 
 ### Added
-- Replace the fixed Rig project form with a canonical project/session browser,
-  explicit workspace picker for local and SSH hosts, active/stopped/history
-  state, and direct creation in an existing Rig pod or a new topology (#209).
-- Add a versioned coordinator-provider contract and optional Agent Deck adapter
-  that inventories local and registered-remote sessions with host-qualified and
-  native Codex/Claude identities, then launches or attaches on the owning host
-  (#209).
-- Make Agent Deck the default coordination experience for new installations,
-  add a persistent provider selector in Settings, and let users temporarily
-  switch providers in Coordination without silently falling back. Upgrades
-  without a saved preference receive a one-time choice (#209).
+
 
 ### Fixed
 - Resolve `.local` WebMux server names through mDNS in static Linux
@@ -309,32 +264,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Require all three archive variants and their checksums in the native release gate (#204).
 
 ### Limitations
-- The managed-host channel currently reports host facts. Remote Rig project and seat observation remains follow-up work (#200). The user starts and pairs each client; installation alone does not enroll a host (#199).
+
 
 ## [1.3.24] - 2026-10-24
 
 ### Added
-- Make Rig seats part of the 2D terminal workflow: choose a seat or host from an empty cell, place a seat in that cell, and use a persistent project and seat navigator to reopen viewers (#194).
-- Show Type to All recipients and allow selection of all terminals, one Rig project, individual terminals, or none (#194).
+
 
 ### Changed
-- Distinguish opening a Rig viewer from restarting its provider, identify viewer-only reconnect and detach controls, and report unverified provider activity as unknown (#194).
-- Keep Rig controls out of non-admin workspaces and explain how the optional tmux-only Agents pane relates to Rig seats (#194).
+
 
 ### Fixed
-- Make Rig's Open terminal, reconnect and create actions reveal and focus the requested terminal, including offscreen and minimized views. Restore minimized views into a free grid cell without duplicating the agent or its viewer (#191).
-- Let wheel scrolling move each managed Rig terminal's tmux history without moving the whole grid, for local and remote seats (#193).
+
 
 ### Limitations
-- Rig seats created outside WebMux still need canonical discovery and adoption; safe stop controls across local and remote providers remain open (#194).
+
 
 ## [1.3.23] - 2026-10-22
 
 ### Added
-- Add a Rig coordination modal and managed agent terminals in the ordinary grid, with one supervised OpenRig coordinator and SSH execution hosts sharing project identity and messaging. Retain the raw text dashboard as optional diagnostics (#172, #181).
-- Show project-worker hierarchy and explicit Rig identity on managed terminal tiles (#178).
 - Record and independently verify a live Claude Code/Codex challenge-response-ACK exchange, plus a production Codex coding/review workload against Trickle with WebMux restart persistence (#172, #174).
-- Run published-Rig browser coverage for enrollment, attributed messaging, reconnect, grid refresh and tile close/reopen (#174).
+
 
 ### Changed
 - Integrate the pending xterm 6, Vite 8 / React plugin 6, and chromedp 0.21 / CDP 0.158.1 upgrades together (#170).
@@ -343,17 +293,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - Keep browser-test tmux cleanup outside Playwright's web-server process group. Treat absent or refused private sockets as already stopped while retaining failures for listening endpoints and unexpected cleanup errors (#156, #186).
 - Scroll near workspace edges during tile drags, and cancel safely on Escape or focus loss (#180).
-- Verify remote Codex relay identity with the qualified OpenRig fork (#176).
-- Require tmux 3.4 or newer before using Rig coordination, avoiding tmux 3.2a's server crash when probing a stopped seat; pin and verify the qualified CI binary (#184).
-- Preserve service PATH precedence for managed Rig launches and reconnect by exact enrolled session ID (#174).
 - Send the current terminal size when a viewer connects so text dashboards render correctly on their first frame (#172).
 - Require Go 1.27.3 to address the standard-library certificate-trust advisory reported by the dependency audit (#170).
 - Update terminal selection fixtures to xterm 6's interactive surface while retaining clipboard-byte and mouse-routing assertions (#170).
 - Migrate remote browser actions and screenshot capture to the typed CDP API, and preserve terminal/browser vendor chunks with Rolldown's supported grouping (#170).
 
 ### Limitations
-- Coordination requires OpenRig, tmux and supported Node runtimes on the Linux/macOS WebMux server, authenticated provider CLIs, and a Rig client on execution hosts. Remote hosts use OpenSSH and loopback reverse forwarding; no remote daemon is required. Existing independent CLI sessions need explicit adoption. Native Windows coordination hosting is unsupported (#172).
-- Positive remote relay identity requires the qualified OpenRig fork; published OpenRig alone does not establish that acceptance (#176).
 - macOS production notarization and Windows Authenticode signing remain pending; physical USB/iPhone/Xcode qualification remains open (#152, #63, #120).
 
 ## [1.3.22] - 2026-10-17

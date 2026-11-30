@@ -40,7 +40,7 @@ type LocalStopResult struct {
 }
 
 func ordinaryLocal(s Session) bool {
-	return s.Transport == "local" && s.AgentID == "" && s.AgentRole == "" && s.AgentSessionName == "" && s.Rig == nil && s.Companion == "" && s.OpenRigView == ""
+	return s.Transport == "local" && s.AgentID == "" && s.AgentRole == "" && s.AgentSessionName == "" && !s.HasSavedFields()
 }
 
 func localSelection(t terminal.LocalOwnerTarget) string {

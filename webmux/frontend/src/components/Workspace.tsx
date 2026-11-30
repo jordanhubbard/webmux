@@ -11,7 +11,7 @@ import { api, type ExternalTmuxPreview } from '../utils/api';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { useWorkspacePane } from '../contexts/WorkspacePaneContext';
 import { sessionIdentity } from '../utils/sessionIdentity';
-import { broadcastProjects, broadcastRecipientLabels } from '../utils/broadcastProjects';
+import { broadcastRecipientLabels } from '../utils/broadcastProjects';
 import type { Session, CreateSessionRequest, NamedTheme, ManagedClient, HostEntry } from '../types';
 import { loadSessionThemeOverrides, saveSessionThemeOverrides } from '../utils/themes';
 import { useElementSize, useTouchLikeViewport } from '../utils/viewport';
@@ -297,7 +297,7 @@ export function Workspace({
 
   const handleReconnect = useCallback((id: string) => {
     const value = sessions.find(session => session.id === id);
-    if (value?.rig) {
+    if (value?.external_attachment) {
       api.getExternalAttachment(id).then(async preview => {
         if (preview.status !== 'approved') { setExternalReview({ session: value, preview }); return; }
         const updated = await api.reconnectSession(id);
@@ -613,7 +613,6 @@ export function Workspace({
     };
   }, [draggingId, getGridCell, terminalGridLimit]);
 
-  const broadcastProjectGroups = broadcastProjects(sessions);
   const recipientLabels = broadcastRecipientLabels(sessions);
 
   const visibleSessions = sessions.filter(s => !collapsedSessions.has(s.id));
@@ -674,9 +673,7 @@ export function Workspace({
         <strong>Type to All recipients</strong>
         {broadcastScope === 'selected' && <span>New sessions stay unselected until you choose them.</span>}
         <button type="button" onClick={() => setBroadcastRecipients(sessions.map(s => s.id), sessions.map(s => s.id))}>All</button>
-        {broadcastProjectGroups.map(group => <button key={group.key} type="button" onClick={() => setBroadcastRecipients(sessions.map(s => s.id), group.ids)}>{group.label}</button>)}
         <button type="button" onClick={() => setBroadcastRecipients(sessions.map(s => s.id), [])}>None</button>
-        {sessions.some(session => session.rig && !broadcastProjectGroups.some(group => group.ids.includes(session.id))) && <span>Project identity or destination unavailable for some viewers. Select them individually. Existing tmux sessions were left running.</span>}
         {sessions.map(session => <label key={session.id} style={{ whiteSpace: 'nowrap' }}><input type="checkbox" checked={isBroadcastRecipient(session.id)} onChange={() => toggleBroadcastExclude(session.id)} />{recipientLabels.get(session.id)}</label>)}
       </div>}
       {sessions.length > 0 && (

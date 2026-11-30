@@ -1,14 +1,9 @@
 {
-  "source": "7b777f01906bcc760216d347cf5262e0b24c900f",
-  "job": 141536622471,
-  "conclusion": "success",
-  "checks": {
-    "Injected legacy-hash refusal preserved the real running service PID, account and definition.": 3,
-    "Unknown-wrapper refusal and native read-only XML failure preserve the original stopped service, wrapper and account.": 3,
-    "WinSW stop closed the terminal, terminated its child and drained all acknowledged transcript output.": 3,
-    "Native Windows service passed: install, HTTP/UI, stop, start, preserved config and uninstall": 3,
-    "Native MSI passed: installation/upgrade, native runtime, service lifecycle and uninstall.": 2
-  },
-  "rawLogSHA256": "d5398e26e9f42ad69a643e59c297252ebe92b46ec1ff45150fae3da046293f92",
-  "scope": "Actual native Windows11 ARM64 service/MSI controls. Browser-renderer emulation and full combined-source acceptance remain separate."
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "c3e970431bae0ae69d75aecf910e57afbe92a2a0",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show c3e970431bae0ae69d75aecf910e57afbe92a2a0",
+  "archive_index": "docs/validation/history-index.json"
 }

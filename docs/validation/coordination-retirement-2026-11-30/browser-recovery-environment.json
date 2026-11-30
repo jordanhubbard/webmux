@@ -1,0 +1,6 @@
+{
+  "previous": "Controlled environment omitted SHELL; provider_unix.go correctly reports unsupported-shell for replay-wait without bash/zsh. Original failure retained.",
+  "shell": "/bin/bash",
+  "source": "current account passwd entry",
+  "change": "Restore actual account shell in child environment; no product/test/deadline/assertion change."
+}
