@@ -46,31 +46,32 @@ type run struct {
 	restarting         atomic.Bool
 	inputGate          chan struct{}
 
-	recoveryPolling  bool
-	recoveryReady    bool
-	recoveryRevision uint64
-	recoveryControl  *recovery.Event
-	recoveryError    string
-	recoveryWarning  string
-	autoAttempted    string
-	recoveryDecoder  recovery.Decoder
-	clipboardDecoder terminalclipboard.Decoder
-	clipboardRead    *clipboardRead
-	browserDecoder   browseropen.Decoder
-	process          process
-	initial          string
-	timer            *time.Timer
-	first            bool
-	input            chan terminalInput
-	stopped          chan struct{}
-	stopOnce         sync.Once
-	inputBytes       atomic.Int64
-	generation       uint64
-	log              *transcriptLog
-	replayUntil      time.Time
-	moshOutput       string
-	moshScreen       bool
-	moshFailed       bool
+	recoveryPolling     bool
+	recoveryReady       bool
+	recoveryRevision    uint64
+	recoveryControl     *recovery.Event
+	recoveryError       string
+	recoveryWarning     string
+	autoAttempted       string
+	startupTaskRecovery bool
+	recoveryDecoder     recovery.Decoder
+	clipboardDecoder    terminalclipboard.Decoder
+	clipboardRead       *clipboardRead
+	browserDecoder      browseropen.Decoder
+	process             process
+	initial             string
+	timer               *time.Timer
+	first               bool
+	input               chan terminalInput
+	stopped             chan struct{}
+	stopOnce            sync.Once
+	inputBytes          atomic.Int64
+	generation          uint64
+	log                 *transcriptLog
+	replayUntil         time.Time
+	moshOutput          string
+	moshScreen          bool
+	moshFailed          bool
 }
 
 func (r *run) stop() {
@@ -243,6 +244,9 @@ func (b *Broker) Restore() error {
 		}
 		if e.value.Persistent && e.value.Hostname != "" && !e.value.Agent() && (!e.value.HasSavedFields() || ExternalTmuxAttach(e.value.ExecArgv)) {
 			_ = b.startLocked(e, "", "")
+			if e.run != nil {
+				e.run.startupTaskRecovery = true
+			}
 		}
 	}
 	if len(b.order) > 0 {

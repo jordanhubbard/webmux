@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
@@ -63,10 +64,14 @@ func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
 			b.syncRecovery(e, r)
 			p.mu.Lock()
 			actions := p.actions
+			kind, forwardedTask := p.lastKind, p.lastTask.Clone()
 			p.mu.Unlock()
 			want := 0
 			if status == "in-progress" {
 				want = 1
+			}
+			if status == "in-progress" && (kind != recovery.NativeTaskAction || forwardedTask == nil || forwardedTask.TaskID != checkpoint.TaskID) {
+				t.Fatal("automatic recovery did not bind the task and versioned action", kind, forwardedTask)
 			}
 			if actions != want {
 				t.Fatalf("%s task caused %d native recovery actions; want %d", status, actions, want)
@@ -108,5 +113,55 @@ func TestMissingTaskEvidenceNeverBorrowsCLILiveness(t *testing.T) {
 	defer p.mu.Unlock()
 	if p.actions != 0 {
 		t.Fatal("missing task evidence inherited CLI/unclean/opt-in execution authority")
+	}
+}
+
+type unauthenticatedTaskSnapshotProcess struct {
+	*controlProcess
+	invalid atomic.Bool
+}
+
+func (p *unauthenticatedTaskSnapshotProcess) RecoveryRPC(ctx context.Context, request recovery.RPCRequest) recovery.RPCResponse {
+	response := p.controlProcess.RecoveryRPC(ctx, request)
+	if p.invalid.Load() && request.Operation != "action" && len(response.Events) > 0 {
+		response.Events[0].Signature = "invalid"
+	}
+	return response
+}
+
+func TestUnauthenticatedSnapshotCannotReusePreviousUnfinishedTask(t *testing.T) {
+	b, store, _ := fixture(t)
+	enableLogging(t, store)
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", task: syntheticUnfinishedTask(t)}
+	wrapped := &unauthenticatedTaskSnapshotProcess{controlProcess: p}
+	b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
+		p.key = request.RecoveryKey
+		return wrapped, nil
+	}
+	s, err := b.Create("owner", CreateRequest{Transport: "local", Hostname: "localhost"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.mu.Lock()
+	e := b.entries[s.ID]
+	r := e.run
+	b.mu.Unlock()
+	b.syncRecovery(e, r)
+	e.logOperation.Lock()
+	b.mu.Lock()
+	wrapped.invalid.Store(true)
+	r.startupTaskRecovery = true
+	b.uncleanExit = true
+	b.mu.Unlock()
+	e.logOperation.Unlock()
+	b.syncRecovery(e, r)
+	p.mu.Lock()
+	actions := p.actions
+	p.mu.Unlock()
+	b.mu.Lock()
+	reason, pending := r.recoveryError, r.startupTaskRecovery
+	b.mu.Unlock()
+	if actions != 0 || !strings.Contains(reason, "unauthenticated") || !pending {
+		t.Fatal("unauthenticated snapshot reused old recovery authority", actions, reason, pending)
 	}
 }

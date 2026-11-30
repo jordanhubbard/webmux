@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 )
 
@@ -80,7 +81,7 @@ func TestCheckpointRecordsResumeIdentity(t *testing.T) {
 	}
 }
 
-func TestCleanExitDoesNotAutoResume(t *testing.T) {
+func TestCleanExitWithCompletedTaskDoesNotAutoResume(t *testing.T) {
 	b, _, s := controlFixture(t, true)
 	if err := b.MarkCleanShutdown(); err != nil {
 		t.Fatal(err)
@@ -90,6 +91,8 @@ func TestCleanExitDoesNotAutoResume(t *testing.T) {
 	}
 	plantLifecycle(t, b, Lifecycle{Version: 1, Phase: "clean", PID: unusedPID(t), StartedAt: "dead", BootID: "previous-boot"})
 	next, p := reopen(t, b)
+	// Clean idle tasks stay manual; clean unfinished tasks now have separate startup admission.
+	p.task.Status = "complete"
 	if next.uncleanExit {
 		t.Fatal("clean exit was treated as unclean")
 	}
@@ -143,7 +146,7 @@ func TestUncleanExitResumesLastCheckpointOnce(t *testing.T) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if launches != 1 || p.actions != 1 || p.lastKind != "native" {
+	if launches != 1 || p.actions != 1 || p.lastKind != recovery.NativeTaskAction {
 		t.Fatalf("resume launches=%d actions=%d kind=%s", launches, p.actions, p.lastKind)
 	}
 }
@@ -281,4 +284,47 @@ func syncRestored(t *testing.T, b *Broker, id string) {
 		t.Fatal("restored session has no provider")
 	}
 	b.syncRecovery(e, r)
+}
+
+func TestPlannedRestartTaskAdmissionDoesNotDependOnUncleanMarkerOrBrowser(t *testing.T) {
+	for _, status := range []string{"in-progress", "complete", "paused", "blocked", "unknown"} {
+		t.Run(status, func(t *testing.T) {
+			b, _, s := controlFixture(t, true)
+			if err := b.MarkCleanShutdown(); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.Close(); err != nil {
+				t.Fatal(err)
+			}
+			next, p := reopen(t, b)
+			p.task.Status = status
+			if next.uncleanExit {
+				t.Fatal("deliberate shutdown became an unclean exit")
+			}
+			if err := next.Restore(); err != nil {
+				t.Fatal(err)
+			}
+			syncRestored(t, next, s.ID)
+			syncRestored(t, next, s.ID)
+			p.mu.Lock()
+			actions, kind, proof := p.actions, p.lastKind, p.lastTask.Clone()
+			p.mu.Unlock()
+			want := 0
+			if status == "in-progress" {
+				want = 1
+			}
+			if actions != want {
+				t.Fatalf("planned restart %s: got %d native actions, want %d", status, actions, want)
+			}
+			if actions == 1 && (kind != recovery.NativeTaskAction || proof == nil || proof.TaskID != p.task.TaskID) {
+				t.Fatal("planned continuation lost task binding", kind, proof)
+			}
+			next.mu.Lock()
+			pending := next.entries[s.ID].run.startupTaskRecovery
+			next.mu.Unlock()
+			if pending {
+				t.Fatal("settled startup admission survived for unrelated later work")
+			}
+		})
+	}
 }

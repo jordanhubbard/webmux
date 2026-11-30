@@ -1,7 +1,8 @@
 # Provider task checkpoints for recovery (#895)
 
-This candidate adds task observation and an automatic-recovery safety gate. It
-is not complete task-aware restart recovery or release acceptance. The complete
+This candidate adds task observation, task-bound automatic continuation and
+planned-restart admission. Complete native/provider/platform and release
+acceptance is still required. The complete
 requirements remain in [#895](https://github.com/jordanhubbard/webmux/issues/895),
 [#898](https://github.com/jordanhubbard/webmux/issues/898) and #816.
 
@@ -43,6 +44,40 @@ unknown outcomes. Individual records use bounded memory; cancellation leaves
 previous durable evidence intact. Current other-provider adapters report unknown
 until qualified structured task evidence is implemented.
 
+## Task-bound consumption and planned restarts
+
+The broker alone selects a signed task for an automatic request; HTTP recovery
+input cannot supply that internal authority. Automatic actions use the distinct
+`native-task-v1` kind. Older workers reject that kind instead of silently
+ignoring task metadata and opening a plain selector. Manual native recovery
+continues using its existing action kind and confirmation rules.
+
+The waiting worker authenticates the task proof and original native association,
+then reads the journal before native preflight and again immediately before
+consumption. Completed, paused, changed, partial, corrupt or missing evidence
+refuses execution. A later task, including a reused task ID at a different source
+boundary, requires a fresh request. Tool noise may advance the same unfinished
+checkpoint. The original revision CAS, recording pause, worker identity and
+persisted intent/uncertainty rules remain in force. Consumption records the
+fresh checkpoint before returning execution; it does not promise exactly-once
+external effects across provider failure.
+
+Codex turn recovery supplies a provider-native continuation prompt in the exact
+conversation, asking it to verify committed work and stop on uncertain side
+effects. No terminal input or arbitrary shell command is replayed. Persistent
+goals use their native goal runtime without an extra prompt; actual installed
+runtime/configuration and continued-work evidence remains required, and an idle
+selector alone does not qualify. Unsupported provider evidence stays manual.
+
+The first settled authenticated observation of a restored ordinary persistent
+session can continue unfinished work after a deliberate clean restart without a
+browser visit. This startup admission is consumed once, so it cannot authorize
+unrelated later work. Completed/paused/blocked/unknown tasks remain manual;
+surviving providers and other lifecycle owners keep their existing boundaries.
+The previous unconditional clean-exit refusal test now explicitly covers a
+completed task, while a separate clean unfinished case asserts the new requested
+behavior. These lifecycle fixtures are synthetic, not native acceptance.
+
 ## Durable state and privacy
 
 Task state travels in the existing session-signed event envelope and is persisted
@@ -83,10 +118,10 @@ compiled Go child commits a checkpoint, is forcibly killed, and a subsequent
 RPC reconciles newer journal evidence. Those journals are synthetic: this proves
 real process/cache persistence, not actual coding-agent continuation.
 
-Still required for #895: planned-restart startup admission independent of the
-clean/unclean marker; a task-bound continuation action that actually continues
-work rather than opening an idle prompt; host-side revalidation at consumption;
-full surviving-provider and original-intent/uncertainty checks; other provider
+Still required for #895: actual authenticated native task progression through
+planned and unclean restarts rather than an idle prompt; complete native goal
+runtime/configuration and normal shared-daemon identity qualification; full
+surviving-provider and original-intent/uncertainty checks; other provider
 adapters; complete durable-write/reboot/upgrade and supported-platform evidence;
 actual authenticated native task continuation; complete repository gates,
 independent review, exact-main CI, release and managed fleet verification.

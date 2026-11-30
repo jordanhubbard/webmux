@@ -35,13 +35,17 @@ type RPCRequest struct {
 	Seed                  *Activity                  `json:"seed,omitempty"`
 }
 
+// NativeTaskAction is versioned so old workers reject instead of ignoring task evidence.
+const NativeTaskAction = "native-task-v1"
+
 type RecoveryAction struct {
-	ID       string `json:"id"`
-	Instance string `json:"instance"`
-	Revision uint64 `json:"revision"`
-	Kind     string `json:"kind"` // native, replay, or shell
-	Confirm  bool   `json:"confirm"`
-	Context  string `json:"context,omitempty"`
+	Task     *TaskCheckpoint `json:"task,omitempty"`
+	ID       string          `json:"id"`
+	Instance string          `json:"instance"`
+	Revision uint64          `json:"revision"`
+	Kind     string          `json:"kind"` // native, replay, or shell
+	Confirm  bool            `json:"confirm"`
+	Context  string          `json:"context,omitempty"`
 }
 
 type RPCResponse struct {

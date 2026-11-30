@@ -48,11 +48,11 @@ func preflightAction(state HostState, action RecoveryAction) (preparedAction, er
 			return preparedAction{}, errors.New("shell recovery does not accept transcript handoff")
 		}
 		return preparedAction{Kind: "shell"}, nil
-	case "native":
+	case "native", NativeTaskAction:
 		if action.Context != "" && !action.Confirm {
 			return preparedAction{}, errors.New("transcript handoff requires explicit confirmation")
 		}
-		args, err := prepareNativeResume(NativeResume{Activity: activity, Context: action.Context})
+		args, err := prepareNativeResume(NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone()})
 		return preparedAction{Kind: "native", Cwd: activity.Cwd, Argv: args, CLI: activity.CLI, Configuration: activity.Configuration.Clone()}, err
 	case "replay":
 		if !action.Confirm || !activity.Replayable || activity.Command == "" || action.Context != "" {
@@ -85,13 +85,16 @@ func serveWaiting(ctx context.Context, listener *net.UnixListener, id, key, inst
 			return preparedAction{}, err
 		}
 		// Slow/incomplete local clients cannot hold the worker indefinitely.
-		_ = connection.SetDeadline(time.Now().Add(20 * time.Second))
+		deadline := time.Now().Add(20 * time.Second)
+		_ = connection.SetDeadline(deadline)
+		actionContext, cancelAction := context.WithDeadline(ctx, deadline)
 		var request RPCRequest
 		var prepared preparedAction
 		err = readWorkerRPC(connection, &request)
 		if err == nil {
-			prepared, err = acceptWaitingAction(request, id, key, instance, prepare)
+			prepared, err = acceptWaitingActionContext(actionContext, request, id, key, instance, prepare)
 		}
+		cancelAction()
 		response := RPCResponse{Protocol: 1, Outcome: "consumed"}
 		if err != nil {
 			response.Outcome, response.Error = "rejected", err.Error()
@@ -106,10 +109,18 @@ func serveWaiting(ctx context.Context, listener *net.UnixListener, id, key, inst
 }
 
 func acceptWaitingAction(request RPCRequest, id, key, instance string, prepare func(HostState, RecoveryAction) (preparedAction, error)) (preparedAction, error) {
+	return acceptWaitingActionContext(context.Background(), request, id, key, instance, prepare)
+}
+
+func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key, instance string, prepare func(HostState, RecoveryAction) (preparedAction, error)) (preparedAction, error) {
 	if request.Protocol != 1 || request.Operation != "action" || request.SessionID != id || request.Key != key || request.Action == nil {
 		return preparedAction{}, errors.New("recovery worker authentication failed")
 	}
 	action := *request.Action
+	action.Task = action.Task.Clone()
+	if (action.Kind == NativeTaskAction) != (action.Task != nil) || action.Task != nil && (action.Confirm || action.Context != "") {
+		return preparedAction{}, errors.New("invalid task continuation action")
+	}
 	if !nativeUUID.MatchString(action.ID) || action.Instance != instance {
 		return preparedAction{}, errors.New("stale or invalid recovery action")
 	}
@@ -131,13 +142,38 @@ func acceptWaitingAction(request RPCRequest, id, key, instance string, prepare f
 	if err := valid(&state); err != nil {
 		return preparedAction{}, err
 	}
+	if _, err := freshAutomaticTask(ctx, state, action, key); err != nil {
+		return preparedAction{}, err
+	}
 	prepared, err := prepare(state, action)
 	if err != nil {
 		return preparedAction{}, err
 	}
+	if action.Task != nil && prepared.Kind != "native" {
+		return preparedAction{}, errors.New("task continuation must prepare a native action")
+	}
+	// Check the latest policy/worker revision before another journal read.
+	current, err := updateHostState(id, key, false, nil)
+	if err != nil {
+		return preparedAction{}, err
+	}
+	if err := valid(&current); err != nil {
+		return preparedAction{}, err
+	}
+	fresh, err := freshAutomaticTask(ctx, current, action, key)
+	if err != nil {
+		return preparedAction{}, err
+	}
 	_, err = updateHostState(id, key, false, func(state *HostState) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := valid(state); err != nil {
 			return err
+		}
+		if fresh != nil {
+			state.Task = sealTaskCheckpoint(fresh, key)
+			state.TaskCheckpoint, state.TaskHistory = state.Task.Clone(), state.Task.Clone()
 		}
 		state.Consumed = append(state.Consumed, action.ID)
 		if len(state.Consumed) > 64 {
@@ -199,4 +235,25 @@ if [ "${WEBMUX_RECOVERY_WAIT:-}" = 1 ]; then
   unset _webmux_wait_status
 fi
 `
+}
+
+// Read outside the cache lock. A final cache revision CAS below refuses policy,
+// worker or association changes during this observation and native preflight.
+func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAction, key string) (*TaskCheckpoint, error) {
+	if action.Task == nil {
+		return nil, nil
+	}
+	activity := cachedActivity(state)
+	proof := action.Task
+	if !state.Recording || proof.Validate() != nil || !authenticTaskCheckpoint(proof, key) || !proof.AllowsAutomaticNative(&activity) || !activity.CanAutoResumeNative() {
+		return nil, errors.New("unfinished task continuation evidence is unavailable")
+	}
+	fresh := observeNativeTask(ctx, activity, proof)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !fresh.AllowsAutomaticNative(&activity) || fresh.TaskID != proof.TaskID || fresh.Scope != proof.Scope || fresh.SourceFile != proof.SourceFile || fresh.BoundaryOffset != proof.BoundaryOffset || fresh.Sequence != proof.Sequence {
+		return nil, errors.New("native task changed or is no longer unfinished; refresh recovery")
+	}
+	return fresh, nil
 }
