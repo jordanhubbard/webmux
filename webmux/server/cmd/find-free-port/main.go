@@ -60,21 +60,30 @@ func localProbeAddresses() ([]probeAddress, error) {
 			}
 		}
 	}
+	// Probe broad listeners first. On BSD, opening a more specific probe
+	// beside an existing wildcard owner can intercept that owner's traffic.
+	// The default dual-stack listener precedes family-specific wildcards,
+	// which precede individual interface addresses.
+	specific := result
+	result = nil
+	add("tcp", "")
 	if v4 {
 		add("tcp4", "0.0.0.0")
 	}
 	if v6 {
 		add("tcp6", "::")
 	}
-	if len(result) == 0 {
-		add("tcp", "")
-	}
+	result = append(result, specific...)
 	return result, nil
 }
 
 func portAvailable(port int, probes []probeAddress) bool {
+	return probePort(port, probes, net.Listen)
+}
+
+func probePort(port int, probes []probeAddress, listen func(string, string) (net.Listener, error)) bool {
 	for _, probe := range probes {
-		listener, err := net.Listen(probe.network, net.JoinHostPort(probe.host, strconv.Itoa(port)))
+		listener, err := listen(probe.network, net.JoinHostPort(probe.host, strconv.Itoa(port)))
 		if err != nil {
 			return false
 		}
