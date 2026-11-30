@@ -1634,6 +1634,41 @@
       ],
       "remaining": "Qualify the bounded-key prerequisite repair with actual original SIGPIPE negative control, present/absent key and failure controls, and unchanged complete native exec-server/sandbox targets. Preserve production denial semantics, original assertions/deadlines and native platform/release gates. Provision only the disposable qualification guest; never change operator host policy or waive failures from setup exit0.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 855,
+      "url": "https://github.com/jordanhubbard/webmux/issues/855",
+      "title": "Attribute native Windows ARM64 repository identity witness refusals",
+      "body_sha256": "971b51b7d94ce136a140b36bea2fbe4e584f3301a9e5f6fecf0f2a95601c84f0",
+      "scope": "Native Windows repository witness",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/coordination/repository.go",
+        "webmux/server/internal/maccoord/source.go"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Native Windows ARM64 repository identity witness failures remain unattributed; diagnostics and later passing jobs do not establish repair.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 857,
+      "url": "https://github.com/jordanhubbard/webmux/issues/857",
+      "title": "Isolate parallel native screen-replay fixture outputs",
+      "body_sha256": "69d42f1820bf2aec30c84f47d434ce1d1a18ec8af91d3799a697ba562dcbc483",
+      "scope": "Parallel native screen replay fixtures",
+      "state": "Unverified",
+      "implementation_start": [
+        "tests/e2e/screen-replay.spec.ts",
+        "webmux/scripts/screen-replay-fixtures.test.mts",
+        ".github/workflows/windows-arm-native.yml"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Worker output isolation has a failing-before/passing-after race control. Complete current-source native Windows ARM64 qualification and all required checks remain pending.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

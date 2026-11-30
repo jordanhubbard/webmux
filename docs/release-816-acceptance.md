@@ -437,3 +437,11 @@ setting remains unapplied. A setup exit code is insufficient acceptance. Its
 bounded-key repair, original negative controls and complete native replay remain
 under qualification in an isolated Ubuntu 24 guest. Operator host policy and
 all original sandbox denial, assertion and deadline requirements remain in force.
+
+
+## Additional current native findings
+
+- [#855](https://github.com/jordanhubbard/webmux/issues/855) retains the original native Windows ARM64 verified-repository witness refusals and shared two-second budget. Diagnostic draft #856 does not establish causal repair; this remains distinct from #844.
+- [#857](https://github.com/jordanhubbard/webmux/issues/857) records the current parallel screen-replay setup race. Both workers copied native captures to one truncating output file. The unchanged fixture I/O fails under a forced competing-writer truncation; per-worker capture/log paths pass the same control. The original 1384-case native Windows ARM64 comparison, two fully parallel workers, assertions and budgets remain required. Current checks are pending.
+
+The original source inventory now contains 93 complete issue-body hashes. No broader native, authority, recovery or release criterion is accepted by these findings.
