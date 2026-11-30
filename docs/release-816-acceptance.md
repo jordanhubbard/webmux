@@ -579,48 +579,101 @@ freezes the receipt destination and rejects writes outside the state directory.
 Separate evidence-parser corrections handle interleaved trace output without
 rerunning tests or waiving name/status/summary mismatches.
 
-Complete Clippy has not run on `1c2c1c8ade9b68a9345bf3e2674ecd00a1ba180d`.
+The complete Linux host Clippy jobs subsequently passed on both `1c2c1c8`
+and `9329129`, retaining all 216 original discovery entries and 1179 targets.
 The historical #861 missing-root attribution and #865 causal acceptance remain
-open, as do #845 and the complete native/platform/recovery release requirements.
+open, as do the complete native/platform/recovery release requirements.
 These source-bound component results do not close any of the 16 ordered gates.
 
 
-### Current native dependency repair and qualification findings
+### Current native qualification checkpoint
 
-Native candidate `9329129958acb3454d6f7c90524ad8c9159c129b` has passed
-its complete original cargo-deny policy (all features and categories), the
-complete Linux host Clippy job (216 original discovery entries, 1179 targets),
-and five complete dependency-consumer targets (563 passing cases and one
-original ignore). Complete Clippy also passed on the earlier `1c2c1c8` source.
-These are source-bound component results; the earlier statement above that
-Clippy had not run on `1c2c1c8` is superseded by this checkpoint.
+Native candidate `cbc165cd7f22163e428a8f0e660acfdd95916e39` completed the
+original complete GNU test job in the guest from the signed Ubuntu
+24.04.5 base with stock kernel 6.8.0-147: all 388 runnable targets pass, with the original 167 Windows-constrained
+targets retained. The 1618.217-second command records no first-attempt target
+failure. All eight TUI shards pass their first attempts, including the original
+notification cancellation/rescheduling case and the added deadline regression.
+The sandbox root-metadata final assertion witness is present, with no root
+runtime skip. Raw command log SHA256:
+`c8afad237e6757f98ecb6f3d60a708b365cdf65d10707ba6173838dacc6c8765`.
 
-The original complete GNU test job on `9329129` is still running in a fresh,
-signed-stock Ubuntu 24.04.5/kernel 6.8.0-147 guest. Its source, assertions,
-selectors, inherited retry policy and original time limits remain unchanged.
-Its first TUI shard 2 attempt records 797 passes and one failure:
-`notification_test_delay_rejects_cancelled_and_rescheduled_timers`, reporting
-`cancelled preview timer: Empty`. [#867](https://github.com/jordanhubbard/webmux/issues/867)
-retains the original five-second value and all cancellation, rescheduling,
-stale-generation, event and UI assertions. Later inherited outcomes cannot
-attribute or repair the first failure. The copied first-attempt log SHA256 is
-`c9e3a118528317cec03261970ebacf88dcfc58cb95626d0f267a790e63451d83`.
+The complete 1603-file archive and every member hash were independently
+verified on the host before the next guest Bazel command. Archive SHA256:
+`3251d84d4a7f135ab9a8395dfa677df34d0d14ee74330a03af1ad53428b2e87c`.
+Historical leftover files are retained and classified by their original
+modification times. The complete original 216-entry Clippy job also passed on
+this guest/source: all 1179 targets built with the original lint denies,
+288.126 seconds including preflights. All seven saved Clippy/state files were
+independently hash-verified. Clippy archive SHA256:
+`01df800aeb6a36bcfa2fdc93c62de0fbcb95e26e397502f7df092244d3c51deb`;
+raw Clippy log SHA256:
+`1ba63fedd9d8e00cc2e19606dc603d98408a6aefbd695ca797cd23235ca9b6c7`.
+The guest retains its original four-hour lifetime and was neither restarted
+nor extended.
 
-Four sandbox integration cases also failed before their proc-denial assertions
-because this fresh qualification guest omitted the system bubblewrap package.
-Read-only recovery of the prior, stopped guest proves that it had Ubuntu
-`bubblewrap 0.9.0-1ubuntu0.3`; the fresh guest has no system `bwrap`. The same
-missing prerequisite skipped the root-metadata case, so its final assertion
-witness is absent. This is a qualification setup discrepancy, not an attributed
-sandbox product defect or root-policy pass. The running cohort must first finish
-and its original logs be archived before restoring that prerequisite and running
-a separately identified corrected cohort within the existing guest lifetime.
-The sandbox failure log SHA256 is
-`2e69091c6d9ed8af9ba0bf4ca44c10d9af6c5785e52d6f8ff0bf9f07f34adbba`.
+The same candidate passed the complete Linux host Clippy job (1179 targets)
+and original all-features cargo-deny policy, with advisories, bans, licenses and
+sources all passing. The policy, manifest, lockfile and toolchain hashes remain
+unchanged from the dependency-repair predecessor. The notification repair
+anchors the original five-second timer before spawning its task. Its separate
+regression fails the unchanged production predicate with nine seconds versus
+five, including a matched short-private-temporary-directory control. The
+original cancellation/rescheduling test remains byte-identical. These results
+are in draft [native PR28](https://github.com/jordanhubbard/codex/pull/28).
 
-The derived inventory now has 98 entries, preserving all 97 prior entries and
+The predecessor `9329129958acb3454d6f7c90524ad8c9159c129b` full GNU command
+is separately retained: 387 runnable targets pass, the sandbox integration target
+fails and the original 167 Windows constraints remain. TUI shard 2 first failed
+`cancelled preview timer: Empty` before its inherited retry passed; [#867](https://github.com/jordanhubbard/webmux/issues/867)
+retains that failure. All 1590 original evidence files were archived and verified
+before any environment/source change. Archive SHA256:
+`7098a56c53e072dc8f0060bd9cb5c9c216382a6bfefa8989b7b52e82390c3043`.
+
+That fresh guest had omitted the prior system bubblewrap prerequisite. After
+archive admission, restoring exactly Ubuntu `0.9.0-1ubuntu0.3` made the unchanged
+`9329129` complete sandbox integration target pass: 77 passing statuses, three
+original ignores, all four proc-denial cases passing and the root-metadata final
+assertion witness present. Read-only recovery of the stopped prior guest proves
+the restored binary is byte-identical, SHA256
+`e318903862396f96de3df57264e0158682b952fd3fb53ac23d876413e7b30f71`.
+The independently verified 11-file corrected-control/prerequisite archive is
+`9fd34bfea6737878d2ab8c0a75d487616229472800f6bb7cd2645da1ed50fa89`.
+This attributes that cohort's four pre-assertion failures and missing root
+witness to the qualifier omission. No original assertion, production capability
+drop, deadline or platform guard was weakened. WSLg remains separately unqualified.
+
+A separate Linux host run on `cbc165c` finished the full TUI target with 6400
+passing aggregate statuses and four original ignores, but failed three lifecycle
+cases before inherited retries passed. [#872](https://github.com/jordanhubbard/webmux/issues/872),
+[#873](https://github.com/jordanhubbard/webmux/issues/873) and
+[#874](https://github.com/jordanhubbard/webmux/issues/874) preserve the thread-close,
+updated document preview and blank cloud-task page-release failures independently.
+The Ubuntu pass does not causally attribute those host failures. All 6404 unique
+eligible names appear once in final host logs; concurrent terminal output obscures
+five individual status strings, and no individual reconstruction is claimed for
+those bytes. Complete verified host archive SHA256:
+`33558ff8471eb121d3464fc2195e866fff8b2e94cc8916a70abf04135387a952`.
+
+Draft [PR868](https://github.com/jordanhubbard/webmux/pull/868) reconciles the
+preserved native-bridge branch with main. Its latest candidate
+`33e143982544517291f43056505538acadb4824f` also repairs [#875](https://github.com/jordanhubbard/webmux/issues/875):
+saved-SSH first launch revalidates both grant and coherent/versioned host/key
+selection. Four changed/ABA cases fail the prior grant-only predicate, while the
+repair also prevents pending/rejected first launches from becoming automatic
+restoration authority. Separate unchanged-Broker controls reproduce both a denied
+launch replay and a checkpoint that permits replay before authorization finishes;
+normal authorized SSH persistence remains covered. The repair passes the complete
+server race gate (1709 named passes, 37 original
+conditional skips), Go vet and server/client binary builds. Current-head native
+CI and review remain required. Real native/mobile, multi-server/SSH and original
+#803 acceptance remain open; no installed runtime or live conversation changed.
+
+The derived inventory now has 103 entries, preserving all 99 current-main entries and
 metadata unchanged. Every original acceptance criterion and all 16 ordered gates
-remain open; these findings do not reduce the release scope.
+remain required. These source-bound GNU, Clippy, audit and component results do
+not qualify other native platforms, conditional hardware paths, physical inputs,
+authenticated recovery, signing, authority, final-source integration or release.
 
 ## Linux ARM64 release artifacts (#870)
 
@@ -641,6 +694,21 @@ A subsequent negative control showed that correct filenames and checksums alone
 could admit an x64 binary under an ARM64 archive name. The added archive inspector
 checks each combined/server/client manifest and each executable's ELF class, byte
 order and machine identity before upload, after download, and before publication.
-Synthetic archive tests prove rejection logic only. Full hosted qualification of
-the final source, normal integration/review, release publication, and installed
-fleet acceptance remain open. No ordered gate is completed by this entry.
+Synthetic archive tests prove rejection logic only.
+
+Final source `b84281fad135a765b4123c5302d9457db2865f9c` subsequently passed
+[full application CI](https://github.com/jordanhubbard/webmux/actions/runs/46421653817),
+[five-target Packaging](https://github.com/jordanhubbard/webmux/actions/runs/46421654942)
+and [Windows ARM64 native qualification](https://github.com/jordanhubbard/webmux/actions/runs/46421653831).
+The native Linux ARM64 server/race and retained terminal controls, extracted
+bundle/source/service/installation controls and downloaded archive inspector all
+passed without changing their original assertions or budgets. The qualified tree
+`a2fae2dcae8f7acc8c2f8345979cdaf031efa8c8` matches normal
+[PR871](https://github.com/jordanhubbard/webmux/pull/871) merge
+`4ae6f3b79df45a32ddd0b5badcbffd6331086399`; issue #870 closed with that merge.
+The earlier `b1b1a37e` observations above remain historical source evidence.
+The retained inventory row is an acceptance snapshot; it does not supersede
+these later source-bound results or waive its original criteria.
+
+Post-merge qualification, release publication and installed fleet acceptance
+remain separate obligations. No ordered #816 gate is completed by this entry.
