@@ -21,8 +21,8 @@ function evidence(sessionId = 'one'): SessionRecovery {
 
 afterEach(() => vi.restoreAllMocks());
 
-it('keeps external history read-only even if stale flags offer native actions', async () => {
-  const value = { ...waitingEvidence(), lifecycle_owner: 'external-tmux', can_restart: true };
+it.each(['saved-attachment', 'external-tmux'])('keeps %s history read-only even if stale flags offer native actions', async lifecycleOwner => {
+  const value = { ...waitingEvidence(), lifecycle_owner: lifecycleOwner, can_restart: true };
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
   const recover = vi.spyOn(api, 'recoverSession');
   render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
@@ -32,12 +32,14 @@ it('keeps external history read-only even if stale flags offer native actions', 
 });
 
 it('shows an unknown execution host without guessing from a retained viewer', async () => {
-  const value = { ...evidence(), hostname: '', lifecycle_owner: 'external-tmux' };
+  const value = { ...evidence(), hostname: '', lifecycle_owner: 'saved-attachment' };
   value.state!.activity = undefined;
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
   render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
   expect(await screen.findByText('Unknown execution host · SSH')).toBeVisible();
-  expect(screen.getByText(/left running/)).toBeVisible();
+  expect(screen.getByText('Saved attachment', { exact: true })).toBeVisible();
+  expect(screen.getByText(/has not verified this saved attachment/)).toBeVisible();
+  expect(screen.queryByText(/left running|External tmux/)).toBeNull();
 });
 
 describe('recorded work preview', () => {

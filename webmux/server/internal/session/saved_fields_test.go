@@ -56,8 +56,11 @@ func TestRecoveryDoesNotPublishUnrecognizedSavedIdentity(t *testing.T) {
 	b.entries[saved.ID].value.SavedFields = map[string]any{"unknown_attachment": map[string]any{"private_identity": "retained-private-canary"}}
 	b.mu.Unlock()
 	view, err := b.Recovery("owner", saved.ID)
-	if err != nil || view.LifecycleOwner != "external-tmux" || view.CanRestart || view.CanResumeCLI || view.CanReplay {
+	if err != nil || view.LifecycleOwner != "saved-attachment" || view.CanRestart || view.CanResumeCLI || view.CanReplay {
 		t.Fatalf("unrecognized attachment gained recovery authority: %+v %v", view, err)
+	}
+	if !strings.Contains(view.Message, "not been verified") || strings.Contains(view.Message, "left running") {
+		t.Fatalf("unrecognized attachment claimed process/protocol evidence: %q", view.Message)
 	}
 	public, err := json.Marshal(view)
 	if err != nil || strings.Contains(string(public), "retained-private-canary") || strings.Contains(string(public), "private_identity") {

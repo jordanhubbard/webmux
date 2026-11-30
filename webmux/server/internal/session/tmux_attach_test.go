@@ -186,7 +186,7 @@ func TestRestoreReattachesSavedTmuxAndLeavesOtherManagersStopped(t *testing.T) {
 		t.Fatalf("tmux reconnect launched %v", launched)
 	}
 	view, err := next.Recovery("owner", unsupported.ID)
-	if err != nil || view.LifecycleOwner != "external-tmux" {
+	if err != nil || view.LifecycleOwner != "saved-attachment" {
 		t.Fatalf("recovery still offers a removed manager: %+v %v", view, err)
 	}
 }

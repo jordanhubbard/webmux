@@ -83,8 +83,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 		view.Waiting, view.Instance = control.Mode == "waiting" && hostReady, control.Instance
 	}
 	if s.HasSavedFields() {
-
-		view.LifecycleOwner = "external-tmux"
+		view.LifecycleOwner = "saved-attachment"
 	}
 	if s.Agent() {
 		view.LifecycleOwner = "agent"
@@ -167,7 +166,7 @@ func externalSessionMessage(s Session) string {
 		}
 		return "This viewer uses an owner-reviewed tmux destination. Reconnect refuses a changed server/session and does not stop the external provider."
 	}
-	return "This saved attachment is not supported. The external process was left running. Attach it manually from a WebMux terminal. Nothing was stopped."
+	return "This saved attachment is not supported. Its current process and protocol have not been verified. Review its destination before attaching manually. Nothing was launched or stopped."
 }
 
 func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {

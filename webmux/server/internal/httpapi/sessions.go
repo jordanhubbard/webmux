@@ -185,7 +185,7 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 		return
 	}
 	if value.HasSavedFields() && !session.ExternalTmuxAttach(value.ExecArgv) {
-		writeError(w, http.StatusConflict, "This saved attachment is not supported. The external process was left running. Attach it manually from a WebMux terminal. Nothing was stopped.")
+		writeError(w, http.StatusConflict, "This saved attachment is not supported. Its current process and protocol have not been verified. Review its destination before attaching manually. Nothing was launched or stopped.")
 		return
 	}
 	if len(input.ExternalSelection) > 64 || (input.ExternalSelection != "" && !value.HasSavedFields()) {
