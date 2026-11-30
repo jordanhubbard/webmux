@@ -240,7 +240,12 @@ Linux ARM64 jobs admit the actual kernel, Node runtime and Go host/target
 architectures before building. They run the existing native server and package
 controls on a hosted ARM64 runner; cross-compilation alone is not native
 qualification. A missing Linux ARM64 combined, server or client archive refuses
-publication alongside missing or corrupt artifacts from any other target.
+publication alongside missing or corrupt artifacts from any other target. Before
+upload and again after download and before publication,
+`python3 scripts/verify_linux_arm64_archives.py <artifact-directory>` independently
+checks all three ARM64 archives' checksums, target/version/component manifests and
+64-bit little-endian AArch64 ELF executables without extracting or executing them.
+A wrong-architecture binary with a valid checksum is refused.
 The platform mapping follows the [GitHub-hosted runner architectures](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 Native runtime bundles are published starting with v1.3.12. Release publication
 must trigger GitHub Actions (a release

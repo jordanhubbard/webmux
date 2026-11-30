@@ -281,6 +281,11 @@ jobs:
           node scripts/packaging-checks.mts service
       - name: Verify native upload set and checksums
         run: node scripts/verify-native-artifacts.mts
+      - name: Verify Linux ARM64 archive binaries
+        if: matrix.os == 'ubuntu-22.04-arm'
+        run: |
+          python3 scripts/test_linux_arm64_archives.py
+          python3 scripts/verify_linux_arm64_archives.py dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-preview-${{ matrix.os }}
@@ -459,6 +464,8 @@ jobs:
           path: dist
       - name: Verify complete native release set
         run: node scripts/verify-native-artifacts.mts --release dist
+      - name: Verify downloaded Linux ARM64 archive binaries
+        run: python3 scripts/verify_linux_arm64_archives.py dist/native-preview-ubuntu-22.04-arm
 
   publish:
     name: Attach release bundles
@@ -478,6 +485,8 @@ jobs:
           path: dist
       - name: Verify complete native release set
         run: node scripts/verify-native-artifacts.mts --release dist
+      - name: Verify downloaded Linux ARM64 archive binaries
+        run: python3 scripts/verify_linux_arm64_archives.py dist/native-preview-ubuntu-22.04-arm
       - name: Upload verified bundles and checksums
         env:
           GH_TOKEN: ${{ github.token }}
