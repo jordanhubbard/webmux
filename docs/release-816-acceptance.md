@@ -621,3 +621,26 @@ The sandbox failure log SHA256 is
 The derived inventory now has 98 entries, preserving all 97 prior entries and
 metadata unchanged. Every original acceptance criterion and all 16 ordered gates
 remain open; these findings do not reduce the release scope.
+
+## Linux ARM64 release artifacts (#870)
+
+[#870](https://github.com/jordanhubbard/webmux/issues/870) preserves the full
+native Linux ARM64 server and package acceptance needed by the four-host rollout.
+It adds a fifth native release target; all existing targets remain required.
+The original issue body and its source hash in the inventory remain authoritative.
+
+The source at `b1b1a37e51b777cf69669afe02b691ca5ca7c290` passed hosted
+[Packaging](https://github.com/jordanhubbard/webmux/actions/runs/46417914912),
+including actual ARM64 combined/server/client bundle, source/service, installation
+and Homebrew controls. The downloaded ARM64 artifact's GitHub digest, inner
+checksums, manifests and AArch64 ELF headers were independently inspected.
+These observations qualify that packaging source only; its full application CI
+was still running when this entry was prepared.
+
+A subsequent negative control showed that correct filenames and checksums alone
+could admit an x64 binary under an ARM64 archive name. The added archive inspector
+checks each combined/server/client manifest and each executable's ELF class, byte
+order and machine identity before upload, after download, and before publication.
+Synthetic archive tests prove rejection logic only. Full hosted qualification of
+the final source, normal integration/review, release publication, and installed
+fleet acceptance remain open. No ordered gate is completed by this entry.
