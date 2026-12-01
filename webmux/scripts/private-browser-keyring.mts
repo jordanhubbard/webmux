@@ -120,11 +120,15 @@ export async function withPrivateBrowserKeyring<T>(
     });
     let readiness = 'owner-unavailable';
     const startupTimeout = () => new Error(`Private Secret Service startup timed out (${readiness})`);
+    const serviceExit = () => {
+      const child = keyring!;
+      return new Error(`Private Secret Service exited (pid=${child.pid}; code=${child.exitCode}; signal=${child.signalCode}; last=${readiness}; markers=${[...failureMarkers].sort().join(',')})`);
+    };
     for (;;) {
       if (interrupted) throw new Error('Private keyring startup interrupted');
       if (keyringError) throw keyringError;
       if (keyring.exitCode !== null || keyring.signalCode !== null) {
-        throw new Error(`Private Secret Service exited (pid=${keyring.pid}; code=${keyring.exitCode}; signal=${keyring.signalCode}; last=${readiness}; markers=${[...failureMarkers].sort().join(',')})`);
+        throw serviceExit();
       }
       if (Date.now() >= deadline) throw startupTimeout();
       const owner = query('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
@@ -153,6 +157,14 @@ export async function withPrivateBrowserKeyring<T>(
       if (Date.now() >= deadline) throw startupTimeout();
       await delay(Math.min(50, deadline - Date.now()));
     }
+    // Synchronous metadata queries can leave signal/child events queued. Handle
+    // them before invoking the browser callback, within the same startup budget.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    if (interrupted) throw new Error('Private keyring startup interrupted');
+    if (keyringError) throw keyringError;
+    if (keyring.exitCode !== null || keyring.signalCode !== null) throw serviceExit();
+    if (bus.exitCode !== null || bus.signalCode !== null) throw new Error('Private D-Bus exited before browser admission');
+    if (Date.now() >= deadline) throw startupTimeout();
     admitted = true;
     return await run(privateEnv);
   } catch (cause) {

@@ -93,7 +93,7 @@ test('private service readiness waits within its original budget and refuses uns
   assert.equal(process.platform, 'linux');
   const childProcess = createRequire(import.meta.url)('node:child_process') as typeof import('node:child_process');
   const realSpawnSync = spawnSync;
-  for (const mode of ['delayed', 'locked', 'missing', 'invalid', 'foreign', 'exit', 'interrupt'] as const) {
+  for (const mode of ['delayed', 'locked', 'missing', 'invalid', 'foreign', 'exit', 'interrupt', 'interrupt-ready'] as const) {
     const state = { owners: 0, collections: 0, injected: 0, pid: 0, busPid: 0, root: '' };
     let admitted = false;
     const started = Date.now();
@@ -122,6 +122,7 @@ test('private service readiness waits within its original budget and refuses uns
         // masquerade as an injected missing/locked/invalid state.
         if (result.status === 0) {
           assert.equal(result.stdout.trim(), 'b false');
+          if (mode === 'interrupt-ready') process.kill(process.pid, 'SIGTERM');
           if (mode === 'delayed' && state.injected < 3) {
             state.injected++; result = { ...result, status: 1 };
           }
@@ -145,7 +146,8 @@ test('private service readiness waits within its original budget and refuses uns
       if (mode === 'delayed') await operation;
       else await assert.rejects(operation, (error: Error & { cause?: Error }) => {
         const expected = { locked: 'collection-locked', missing: 'collection-unavailable', invalid: 'collection-invalid',
-          foreign: 'owner mismatch', exit: 'Secret Service exited', interrupt: 'startup interrupted' }[mode];
+          foreign: 'owner mismatch', exit: 'Secret Service exited', interrupt: 'startup interrupted',
+          'interrupt-ready': 'startup interrupted' }[mode];
         assert.ok(error.cause?.message.includes(expected!), mode + ': ' + error.cause?.message);
         if (mode === 'exit') assert.match(error.cause!.message, /code=0; signal=null|code=null; signal=SIGTERM/);
         assert.ok(!String(error.cause).includes('private-value-must-not-appear-in-errors'));
