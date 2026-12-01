@@ -1,0 +1,206 @@
+{
+  "observedUTC": "2026-12-01T03:45:53.091254+00:00",
+  "run": 46564426039,
+  "job": 142359696968,
+  "head": "4fdf17075662246d4ea9a74460e3ae3263e861de",
+  "status": "completed",
+  "conclusion": "success",
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-01T02:53:13Z",
+      "completed_at": "2026-12-01T02:53:14Z"
+    },
+    {
+      "name": "Verify native OS and worker headroom",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-01T02:53:14Z",
+      "completed_at": "2026-12-01T02:53:15Z"
+    },
+    {
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-01T02:53:15Z",
+      "completed_at": "2026-12-01T02:53:25Z"
+    },
+    {
+      "name": "Run actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-01T02:53:25Z",
+      "completed_at": "2026-12-01T02:54:00Z"
+    },
+    {
+      "name": "Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-01T02:54:00Z",
+      "completed_at": "2026-12-01T02:54:10Z"
+    },
+    {
+      "name": "Check architecture refusal controls and native tool images",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-01T02:54:10Z",
+      "completed_at": "2026-12-01T02:54:16Z"
+    },
+    {
+      "name": "Test native ARM64 server",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-01T02:54:16Z",
+      "completed_at": "2026-12-01T03:00:03Z"
+    },
+    {
+      "name": "Verify source provenance",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8,
+      "started_at": "2026-12-01T03:00:03Z",
+      "completed_at": "2026-12-01T03:00:05Z"
+    },
+    {
+      "name": "Test native ARM64 retained cell model",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-01T03:00:05Z",
+      "completed_at": "2026-12-01T03:00:15Z"
+    },
+    {
+      "name": "Test native ARM64 retained terminal engine",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-01T03:00:15Z",
+      "completed_at": "2026-12-01T03:00:47Z"
+    },
+    {
+      "name": "Install renderer dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-01T03:00:47Z",
+      "completed_at": "2026-12-01T03:02:58Z"
+    },
+    {
+      "name": "Install renderer browser",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12,
+      "started_at": "2026-12-01T03:02:58Z",
+      "completed_at": "2026-12-01T03:03:18Z"
+    },
+    {
+      "name": "Collect actual ARM64 ConPTY streams",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13,
+      "started_at": "2026-12-01T03:03:18Z",
+      "completed_at": "2026-12-01T03:04:09Z"
+    },
+    {
+      "name": "Bind capture and renderer image architectures",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14,
+      "started_at": "2026-12-01T03:04:09Z",
+      "completed_at": "2026-12-01T03:04:11Z"
+    },
+    {
+      "name": "Compare ARM64 captures with the frontend renderer",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15,
+      "started_at": "2026-12-01T03:04:11Z",
+      "completed_at": "2026-12-01T03:39:52Z"
+    },
+    {
+      "name": "Verify headroom before the application build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16,
+      "started_at": "2026-12-01T03:39:52Z",
+      "completed_at": "2026-12-01T03:39:53Z"
+    },
+    {
+      "name": "Build application frontend",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 17,
+      "started_at": "2026-12-01T03:39:53Z",
+      "completed_at": "2026-12-01T03:40:00Z"
+    },
+    {
+      "name": "Qualify native ARM64 local application connection and Stop",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 18,
+      "started_at": "2026-12-01T03:40:00Z",
+      "completed_at": "2026-12-01T03:40:24Z"
+    },
+    {
+      "name": "Preserve ARM64 native application receipts",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 19,
+      "started_at": "2026-12-01T03:40:24Z",
+      "completed_at": "2026-12-01T03:40:26Z"
+    },
+    {
+      "name": "Preserve ARM64 native qualification receipts",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 20,
+      "started_at": "2026-12-01T03:40:26Z",
+      "completed_at": "2026-12-01T03:40:33Z"
+    },
+    {
+      "name": "Post Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 38,
+      "started_at": "2026-12-01T03:40:33Z",
+      "completed_at": "2026-12-01T03:40:33Z"
+    },
+    {
+      "name": "Post Run actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 39,
+      "started_at": "2026-12-01T03:40:33Z",
+      "completed_at": "2026-12-01T03:40:34Z"
+    },
+    {
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 40,
+      "started_at": "2026-12-01T03:40:34Z",
+      "completed_at": "2026-12-01T03:40:39Z"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 41,
+      "started_at": "2026-12-01T03:40:39Z",
+      "completed_at": "2026-12-01T03:40:39Z"
+    }
+  ],
+  "logBytes": 9874340,
+  "logSHA256": "bcbd6c2972a203f8eaff64c066868f1ae9ff03360dd4664ef686092a7a0addb4",
+  "rawLogPrivateLocalOnly": true,
+  "full816Acceptance": false
+}

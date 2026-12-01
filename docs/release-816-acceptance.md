@@ -1277,3 +1277,63 @@ to #914's branch without changing its source. This component merge changes no
 main source and closes no issue. #914's resulting main-bound head and #918's
 current head require their own remaining checks/review. All 121 sources and
 16 ordered #816 gates remain required.
+
+### Checked keyring component merged; combined input branch is pending
+
+[#918](https://github.com/jordanhubbard/webmux/pull/918) head
+`4fdf17075662246d4ea9a74460e3ae3263e861de` completed all 20 applicable checks,
+including the separate complete Windows ARM64 server, ConPTY, renderer and
+application workflow. The release-only attachment step was the sole expected
+skip. It merged into #914 on December 1, 2026, 03:42:26 UTC at
+`fbc105661731a39238c9a8ca11124b12904e40e1`. The
+[merge admission](validation/private-keyring-916-2026-12-01/merge-admission.json)
+binds the checked source to the resulting tree; the
+[Windows ARM64 admission](validation/private-keyring-916-2026-12-01/windows-arm64-complete-admission.json)
+retains every completed step and the private log's size and digest. Original
+historical failures and the experimental limits above remain retained.
+
+The combined #914 head has fresh CI, packaging, Windows ARM64 and native Windows
+coordination workflows running. This component merge changes no main source,
+closes no issue, and does not waive combined-head or exact-main acceptance.
+
+## Actual native continuation after missing host cache (#895)
+
+The [native cache-loss admission](validation/native-cache-loss-895-2026-12-01/admission.json)
+records four passing cases at harness source
+`c5e565a9941049cae1bb7450ff80b1d0f7d5d8b8`: ordinary native turns and persistent
+native goals, each interrupted through planned shutdown and controller SIGKILL.
+The installed Codex 0.172.0 runtime and admitted backend are unchanged. Each
+fixture stops its owned actors, retains the original private host cache, removes
+only that fixture's cache file, and verifies that the native journal and
+controller snapshot remain unchanged before startup. No browser connects during
+recovery. Actual model work continues in the same native conversation with the
+same executable/version, preserving the first durable effect and completing the
+second. Goal identity stays stable; an ordinary continuation advances to a new
+provider turn in the same conversation.
+
+Each case also completes the original later-task, surviving-provider and
+unclean-continuation checks. Before both final crash and planned idle starts,
+the completed host cache is removed again. All eight idle starts observe zero
+native executable invocations, unchanged completed effects and native journal,
+and no running native provider. The execution detector has a positive control
+against each actual initial and resumed runtime. All four controllers terminate
+and owned cleanup succeeds.
+
+The first attempt at source `44efdbc2` remains a failed qualification result.
+It continued the actual task but incorrectly required the provider turn ID to
+stay unchanged. The native resume implementation explicitly submits a new
+continuation turn, and a previously passing ordinary-turn baseline also advances
+its turn ID. The corrected qualifier requires the actual new turn boundary,
+same conversation/runtime, consumed intent, increasing source sequence and
+preserved effects; it still requires identical persistent goal identity. This
+corrects a test expectation and does not establish a product failure. Original
+results and raw provider state remain private and retained; the admission
+publishes bounded metadata and digests only.
+
+This is Linux direct/no-daemon evidence for loss of an entire host-cache file
+with retained native source and controller snapshot. It does not establish
+reboot, executable/service/package upgrade, shared-daemon, other-provider/OS,
+partial or corrupt full cache/native state, lost deduplication or uncertainty
+fences, concurrent or cross-host recovery, managed fleet, or release acceptance.
+All original #895 criteria, 121 indexed #816 sources and 16 ordered gates remain
+required.
