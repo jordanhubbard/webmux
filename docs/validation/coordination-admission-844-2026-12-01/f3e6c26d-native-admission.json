@@ -1,0 +1,62 @@
+{
+  "observedUTC": "2026-12-01T05:54:29.740545+00:00",
+  "run": 46585080797,
+  "job": 142428882754,
+  "conclusion": "success",
+  "source": {
+    "source": "8ed789af58cb8a5ef34687d081b10c9b874f406b",
+    "repetitions": 10,
+    "nodeVersion": "v24.22.3",
+    "goTarget": [
+      "windows",
+      "amd64"
+    ],
+    "run": "46585080797",
+    "pullRequestHead": "f3e6c26d2d5dbc11aaa030ab7f595b741c40b08b",
+    "goVersion": "go version go1.27.4 windows/amd64"
+  },
+  "mergeTree": "9bfe6aa25e08d7291eedf9f37fb7c2c537d6c6c8",
+  "mergeTreeMatchesHead": true,
+  "independentActualPassCounts": {
+    "TestCoordinationSnapshotDoesNotWaitForInterfaceProvisioning": 10,
+    "TestCoordinationProvisioningUsesFreshSerializedSnapshot": 10,
+    "TestLaunchProvisionDoesNotWithdrawUnrelatedMembers": 10,
+    "TestAtomicLaunchProvisionRetainsAuthorityGuards": 10,
+    "TestPendingTerminalLaunchKeepsLatestGeometry": 10,
+    "TestPendingTerminalLaunchCannotSurviveDeletionOrShutdown": 10,
+    "TestCoordinationSnapshotDoesNotWaitForOtherTerminalLaunch": 10,
+    "TestRevokedAgentDuringProvisioningStartsNoProvider": 10,
+    "TestLaunchProvisionIsAtomicAcrossMembershipRefresh": 10,
+    "TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts": 10,
+    "TestShutdownDuringCoordinationProvisioningStartsNoProvider": 10,
+    "TestCoordinationPeerClaimImmediateConflictAndDurableNotices": 10
+  },
+  "expectedTests": 12,
+  "expectedRepetitions": 10,
+  "actualExpectedPasses": 120,
+  "skips": 0,
+  "failures": 0,
+  "admissionTimingRecords": 352,
+  "fixedStageMaxNanoseconds": {
+    "broker_snapshot_ns": 8285200,
+    "input_projection_ns": 1165400,
+    "authority_ns": 221266700,
+    "release_ns": 74500,
+    "total_ns": 221998700
+  },
+  "artifact": {
+    "id": 15455968309,
+    "bytes": 69900,
+    "sha256": "426f5df43aa9d9a1c10c8bbd73b9aedf443c6d84bf32579d126a2496e98d9c9e",
+    "crcVerified": true,
+    "memberSHA256": {
+      "source.json": "16d0acede7da9715a0c14199d4e89e048149eef73d754dbbb613348f33c7d402",
+      "verification.json": "89e5cb100941ec08feebb020351003088a7221ff0dcf7b645482409e33f07564",
+      "tests.jsonl": "d784fd19f09718790cc5952f922e4b94bd988e38b483c716a110c5e53537ad71"
+    }
+  },
+  "rawArtifactPrivateOnly": true,
+  "scope": "WindowsAMD64 prospective admission diagnostic and unchanged-original-case repetitions on f3e6c26d only. Its separate full Make port-fixture failure remains required; no current8c309ca6/fullmain acceptance inferred.",
+  "original844CauseAttributedOrRepaired": false,
+  "full816Acceptance": false
+}

@@ -15,8 +15,9 @@ forbidden fields, package concurrency and complete native inventory are
 unchanged. The original assertion passes once locally under race detection
 with timing enabled. This is a diagnostic, without native attribution or repair.
 
-Non-test runtime source, Make and workflow bytes remain equal to `19887c4c`;
-the only runtime-tree difference is this failure message in the test file.
+At diagnostic source `0b9112b1`, non-test runtime source, Make and workflow bytes
+equal `19887c4c`; the only runtime-tree difference is this failure message in
+the test file. Later checked-main integration retains that source boundary.
 Fresh current-source native diagnosis and complete acceptance remain required.
 Original #844, #834, #913 and #921 findings remain distinct; all #816 gates stay
 open. Raw native logs/artifacts remain private.

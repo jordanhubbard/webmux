@@ -40,6 +40,15 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Checked-main/recovery integration](validation/recovery-main-2026-12-01/README.md)
+  records PR #914's normal merge at `8dddf0dd` after 22 applicable checks passed,
+  canonical upstream parity and equality with tested tree `1479282f`. Recovery
+  candidate `4874b319` incorporates main without conflicts; complete race/vet
+  checks for six affected packages, strict TypeScript projects, fresh lock
+  identity and the low-threshold dependency audit pass locally. Current-source
+  full Make/native/provider/review/release checks remain required. PR #920 is
+  retargeted to main with an unchanged merge result; its component/native/Make
+  successes do not close #844/#921 or any ordered gate. The index has 124 sources.
 - The [December 1 combined-input checkpoint](validation/combined-input-2026-12-01/README.md)
   retains the original Windows PowerShell default-binding failures, corrected
   complete AMD64/ARM64 MSI/service job admissions on `41aea2ff`, and the separate
@@ -49,8 +58,8 @@ explicit supersession names the retained native requirements.
   strict-source controls and the complete original Make target pass, with
   existing optional native integration skips retained. Complete current-head
   hosted/integrated acceptance is tracked separately. The later #921/#922
-  findings below extend the index to 124 sources; every prior criterion and all 16 open gates
-  remain required.
+  findings below extend the index to 124 sources; every prior criterion and all
+  16 open gates remain required.
 - Baseline main CI, Packaging and Windows ARM64 qualification passed on this
   exact revision. Those results do not qualify subsequent source or a release.
 - The initially installed Literate AI 1.0.1 lacked worktree placement. The
@@ -1574,8 +1583,8 @@ TLS identity/same-connection credential proof, account/project isolation,
 forbidden-field assertion, package concurrency and native inventory.
 
 A local race run of the unchanged original assertion passes with timing enabled;
-this is not native attribution or repair. Non-test runtime source, Make and
-workflow bytes remain `19887c4c`; one test failure message now reports only the
+this is not native attribution or repair. At diagnostic source `0b9112b1`,
+non-test runtime source, Make and workflow bytes equal `19887c4c`; one test failure message reports only the
 fixed outcome, counts and canceled flag. Native diagnosis/causal repair and
 complete current-source/review/integration remain required in
 [#922](https://github.com/jordanhubbard/webmux/issues/922). The ledger now contains
