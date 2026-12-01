@@ -932,10 +932,33 @@ var ErrRecoveryWaiting = errors.New("This session is waiting for recovery. Open 
 func (b *Broker) writeInput(r *run) {
 	defer b.workers.Done()
 	if r.inputReady != nil {
-		select {
-		case <-r.inputReady:
-		case <-r.stopped:
-			return
+		// Drain the existing bounded channel while startup waits. A fast stream of
+		// single-character frames must not fill its slots before tmux is ready.
+		// These bytes stay charged to the same inputBytes budget until written.
+		var pending strings.Builder
+		var epoch uint64
+	waiting:
+		for {
+			select {
+			case <-r.stopped:
+				return
+			case data := <-r.input:
+				if data.epoch != r.inputEpoch.Load() {
+					r.inputBytes.Add(-int64(len(data.data)))
+					continue
+				}
+				if pending.Len() != 0 && epoch != data.epoch {
+					r.inputBytes.Add(-int64(pending.Len()))
+					pending.Reset()
+				}
+				epoch = data.epoch
+				pending.WriteString(data.data)
+			case <-r.inputReady:
+				if pending.Len() != 0 && !b.writeQueuedInput(r, terminalInput{data: pending.String(), epoch: epoch}) {
+					return
+				}
+				break waiting
+			}
 		}
 	}
 	for {
@@ -948,22 +971,26 @@ func (b *Broker) writeInput(r *run) {
 		case <-r.stopped:
 			return
 		case data := <-r.input:
-			r.inputBytes.Add(-int64(len(data.data)))
-			select {
-			case r.inputGate <- struct{}{}:
-			case <-r.stopped:
-				return
-			}
-			var err error
-			if !r.restarting.Load() && data.epoch == r.inputEpoch.Load() {
-				_, err = r.process.Write([]byte(data.data))
-			}
-			<-r.inputGate
-			if err != nil {
+			if !b.writeQueuedInput(r, data) {
 				return
 			}
 		}
 	}
+}
+
+func (b *Broker) writeQueuedInput(r *run, data terminalInput) bool {
+	r.inputBytes.Add(-int64(len(data.data)))
+	select {
+	case r.inputGate <- struct{}{}:
+	case <-r.stopped:
+		return false
+	}
+	var err error
+	if !r.restarting.Load() && data.epoch == r.inputEpoch.Load() {
+		_, err = r.process.Write([]byte(data.data))
+	}
+	<-r.inputGate
+	return err == nil
 }
 func (b *Broker) Resize(owner, id string, cols, rows int) error {
 	if cols < 1 || cols > 500 || rows < 1 || rows > 200 {
