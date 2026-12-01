@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -109,24 +110,27 @@ func TestProviderStartupInputRetainsByteBudgetAndOrder(t *testing.T) {
 	b.mu.Unlock()
 	// Let the startup writer consume each batch, while withholding PTY output.
 	// More than one channel's worth of frames must remain charged and ordered.
+	var expected strings.Builder
 	for i := 0; i < 512; i++ {
-		if err := b.InputIfConnected("owner", saved.ID, "x"); err != nil {
+		chunk := fmt.Sprintf("%03dλ", i)
+		expected.WriteString(chunk)
+		if err := b.InputIfConnected("owner", saved.ID, chunk); err != nil {
 			t.Fatal(err)
 		}
 		eventually(t, func() bool { return len(r.input) == 0 })
 	}
-	if got := r.inputBytes.Load(); got != 512 {
+	if got := r.inputBytes.Load(); got != int64(expected.Len()) {
 		t.Fatalf("startup bytes lost accounting: %d", got)
 	}
 	if err := b.InputIfConnected("owner", saved.ID, strings.Repeat("z", 2<<20)); err != ErrInputBusy {
 		t.Fatalf("startup exceeded original byte budget: %v", err)
 	}
-	if got := r.inputBytes.Load(); got != 512 {
+	if got := r.inputBytes.Load(); got != int64(expected.Len()) {
 		t.Fatalf("refused input changed queued bytes: %d", got)
 	}
 	p.output(t, "native screen")
 	var received string
-	for len(received) < 512 {
+	for len(received) < expected.Len() {
 		select {
 		case part := <-p.input:
 			received += part
@@ -134,8 +138,54 @@ func TestProviderStartupInputRetainsByteBudgetAndOrder(t *testing.T) {
 			t.Fatal("startup input missing", len(received))
 		}
 	}
-	if received != strings.Repeat("x", 512) {
+	if received != expected.String() {
 		t.Fatal("startup input changed")
 	}
 	eventually(t, func() bool { return r.inputBytes.Load() == 0 })
+}
+
+func TestProviderStartupInputDropsStaleEpochWithoutLosingNewInput(t *testing.T) {
+	b, _, launched := fixture(t)
+	b.launch = func(terminal.LaunchRequest, string) (process, error) {
+		p := fake()
+		launched <- p
+		return &outputReadyProcess{p}, nil
+	}
+	saved := create(t, b, "owner")
+	p := <-launched
+	b.mu.Lock()
+	r := b.entries[saved.ID].run
+	b.mu.Unlock()
+	oldEpoch := r.inputEpoch.Load()
+	if err := b.InputIfConnected("owner", saved.ID, "before-fence"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return len(r.input) == 0 })
+	r.inputEpoch.Add(1)
+	const current = "after-fence-λ"
+	if err := b.InputIfConnected("owner", saved.ID, current); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return r.inputBytes.Load() == int64(len(current)) })
+	// An input caller can capture the old epoch before another caller advances
+	// it, then reach the channel after newer input. It must not erase that input.
+	stale := terminalInput{data: "delayed-old-input", epoch: oldEpoch}
+	r.inputBytes.Add(int64(len(stale.data)))
+	r.input <- stale
+	eventually(t, func() bool { return r.inputBytes.Load() == int64(len(current)) })
+	p.output(t, "native screen")
+	select {
+	case got := <-p.input:
+		if got != current {
+			t.Fatalf("startup epoch fence changed current input: %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("current input did not cross ready gate")
+	}
+	eventually(t, func() bool { return r.inputBytes.Load() == 0 })
+	select {
+	case got := <-p.input:
+		t.Fatalf("stale startup input crossed epoch fence: %q", got)
+	default:
+	}
 }
