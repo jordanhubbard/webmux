@@ -543,15 +543,21 @@ startup. Custom application configurations own their fixture readiness; the
 standalone `node scripts/browser-companion-preflight.mts` check is available from
 `webmux/` when they use the native companion.
 
-Default Linux application E2E runs also require `dbus-daemon`, `busctl` and
-`gnome-keyring-daemon` (Ubuntu packages `dbus`, `systemd`, `gnome-keyring`).
+Default Linux application E2E runs also require `dbus-daemon`, `busctl`,
+`gnome-keyring-daemon` and the system Python GIO binding (Ubuntu packages `dbus`,
+`systemd`, `gnome-keyring`, `python3-gi`).
 Each file gets a separate session bus and encrypted disposable keyring. This
 keeps anonymous fixture cookies independent of the desktop's unlock prompt;
 the browser's normal key storage and sandbox settings stay enabled. The fixture
 checks the Secret Service process owner and unlocked private vault before
 starting the application, then stops its processes and removes the vault.
+The metadata query completes a read-only service call before reading the lock
+property on that same connection, with owner checks before and after the read.
+Readiness stays within the original eight-second budget. `/usr/bin/python3 -I`
+keeps this query independent of a selected virtual environment or `PYTHONPATH`.
 Missing prerequisites fail the run. Personal profiles and keyrings are untouched.
 To qualify the native fixture itself on Linux, run
+`/usr/bin/python3 -I scripts/private-keyring-query.test.py` and
 `node --test scripts/private-browser-keyring.native.test.mts` from `webmux/`.
 These anonymous fixture results do not qualify personal-profile authentication.
 
