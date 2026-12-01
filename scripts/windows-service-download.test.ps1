@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
   [string]$ServiceScript = (Join-Path $PSScriptRoot '../webmux/service/windows-service.ps1'),
+  [string]$SmokeScript = (Join-Path $PSScriptRoot 'smoke-native-service.ps1'),
   [string]$NodeExecutable = (Get-Command node -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source,
   [string]$OutputDirectory,
   [ValidateSet('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop')]
@@ -18,6 +19,7 @@ $server = $null
 $serverOutput = [IO.Path]::GetTempFileName()
 $serverError = [IO.Path]::GetTempFileName()
 $observations = [Collections.Generic.List[object]]::new()
+$legacyControls = [ordered]@{ passed = $false; cases = @() }
 function Assert-True($Value, [string]$Message) { if (-not $Value) { throw $Message } }
 function Wait-Fixture([scriptblock]$Condition) {
   $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -37,6 +39,48 @@ try {
   # Execute this trusted repository function verbatim, never the script's
   # administrator/action dispatch. Only fixture-local URLs/hashes are substituted.
   . ([scriptblock]::Create($functions[0].Extent.Text))
+  $smokeAst = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $SmokeScript).Path, [ref]$tokens, [ref]$parseErrors)
+  Assert-True ($parseErrors.Count -eq 0) 'Service smoke script has parse errors.'
+  $loaders = @($smokeAst.FindAll({ param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Save-LegacyWinSWFixture'
+  }, $true))
+  Assert-True ($loaders.Count -eq 1) 'Expected exactly one legacy fixture loader.'
+  . ([scriptblock]::Create($loaders[0].Extent.Text))
+  $controlledInstaller = Join-Path $fixture 'controlled-installed-service.ps1'
+  $legacyDestination = Join-Path $fixture 'legacy-control.exe'
+  $source = @'
+function Save-VerifiedWinSW([string]$Destination) {
+  if ($WinSWVersion -ne '2.12.0' -or
+      $WinSWHash -ne 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F' -or
+      $WinSWUrl -ne 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET461.exe') {
+    throw 'Legacy fixture changed its pinned source or checksum.'
+  }
+  [IO.File]::WriteAllText($Destination, 'original-legacy-pins')
+}
+throw 'Installer lifecycle must never run while loading the fixture downloader.'
+'@
+  [IO.File]::WriteAllText($controlledInstaller, $source)
+  Save-LegacyWinSWFixture $controlledInstaller $legacyDestination
+  Assert-True ((Get-Content -LiteralPath $legacyDestination -Raw) -eq 'original-legacy-pins') 'Legacy fixture did not invoke the installed downloader with its original pins.'
+  $legacyControls.cases += 'installed-function-and-original-pins-without-lifecycle'
+  foreach ($invalid in @('missing', 'malformed', 'duplicate')) {
+    $source = switch ($invalid) {
+      'missing' { "throw 'Installer lifecycle unexpectedly executed.'" }
+      'malformed' { 'function Save-VerifiedWinSW {' }
+      'duplicate' { "function Save-VerifiedWinSW { throw 'ambiguous' }; function Save-VerifiedWinSW { throw 'ambiguous' }" }
+    }
+    [IO.File]::WriteAllText($controlledInstaller, $source)
+    $refused = $false
+    try { Save-LegacyWinSWFixture $controlledInstaller $legacyDestination } catch {
+      Assert-True ($_.Exception.Message -like 'Legacy fixture*') 'Invalid loader source reached lifecycle/download execution.'
+      $refused = $true
+    }
+    Assert-True $refused 'Invalid fixture downloader was accepted.'
+    Assert-True ((Get-Content -LiteralPath $legacyDestination -Raw) -eq 'original-legacy-pins') 'Invalid loader source changed the retained destination.'
+    $legacyControls.cases += $invalid
+  }
+  $legacyControls.passed = $true
+  Write-Host 'Legacy fixture loader passed: installed function, unchanged pins, no lifecycle dispatch and invalid-source refusal.'
   $WinSWVersion = '2.14.2'
   $ready = Join-Path $fixture 'ready.json'
   $fixtureScript = Join-Path $PSScriptRoot 'winsw-download-fixture.mts'
@@ -102,6 +146,7 @@ try {
   if ($OutputDirectory) {
     [IO.Directory]::CreateDirectory($OutputDirectory) | Out-Null
     [IO.File]::WriteAllText((Join-Path $OutputDirectory 'download-controls.json'), (ConvertTo-Json -InputObject @($observations) -Depth 6))
+    [IO.File]::WriteAllText((Join-Path $OutputDirectory 'legacy-fixture-controls.json'), (ConvertTo-Json -InputObject $legacyControls -Depth 6))
     Copy-Item -LiteralPath $serverOutput -Destination (Join-Path $OutputDirectory 'server.out')
     Copy-Item -LiteralPath $serverError -Destination (Join-Path $OutputDirectory 'server.err')
   }

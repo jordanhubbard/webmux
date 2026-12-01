@@ -140,12 +140,29 @@ function Test-RunningLegacyWrapperRefusal {
   Write-Host 'Injected legacy-hash refusal preserved the real running service PID, account and definition.'
 }
 
+function Save-LegacyWinSWFixture([string]$InstallerScript, [string]$Destination) {
+  # Invoke the installed downloader without running the installer's SCM/action
+  # dispatch. Keep the original legacy bytes and the shipped HTTP/hash bounds.
+  $tokens = $null; $parseErrors = $null
+  $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $InstallerScript).Path, [ref]$tokens, [ref]$parseErrors)
+  if ($parseErrors.Count -ne 0) { throw 'Legacy fixture installer has parse errors.' }
+  $functions = @($ast.FindAll({ param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Save-VerifiedWinSW'
+  }, $true))
+  if ($functions.Count -ne 1) { throw 'Legacy fixture requires exactly one shipped WinSW downloader.' }
+  . ([scriptblock]::Create($functions[0].Extent.Text))
+  $WinSWVersion = '2.12.0'
+  $WinSWHash = 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F'
+  $WinSWUrl = "https://github.com/winsw/winsw/releases/download/v$WinSWVersion/WinSW.NET461.exe"
+  Save-VerifiedWinSW $Destination
+}
+
 function Test-StoppedLegacyWrapperRollback {
   if ((Get-Service -Name WebMux).Status -ne 'Stopped') { throw 'Legacy migration fixture requires the confirmed stopped service.' }
   $wrapper = Join-Path $serviceDirectory 'WebMux.exe'
   $legacy = Join-Path $homeDirectory 'legacy-winsw.exe'
   $legacyHash = 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F'
-  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET461.exe' -OutFile $legacy
+  Save-LegacyWinSWFixture $installer $legacy
   if ((Get-FileHash -LiteralPath $legacy -Algorithm SHA256).Hash -ne $legacyHash) { throw 'Legacy wrapper fixture checksum mismatch.' }
   $bytes = [IO.File]::ReadAllBytes($legacy)
   $configPath = Join-Path $serviceDirectory 'WebMux.xml'
