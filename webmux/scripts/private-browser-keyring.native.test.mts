@@ -144,12 +144,21 @@ sys.exit(r.returncode)
         assert.equal(real.status, 0);
         assert.equal(real.stdout.trim(), 'b false');
         assert.equal(fs.readFileSync(path.join(privateEnv.XDG_DATA_HOME!, 'keyrings/login.keyring')).subarray(0, 16).toString(), 'GnomeKeyring\n\r\0\n');
+      }).catch(error => {
+        // Retain bounded observations even when the real provider exits before
+        // an injected deadline control. Never turn that exit into a passing
+        // timeout control or print D-Bus/provider output.
+        const state = fs.existsSync(record) ? JSON.parse(fs.readFileSync(record, 'utf8')) : {};
+        console.log(JSON.stringify({ readinessControl: mode, admitted, elapsedMs: Date.now() - started,
+          owners: state.owners ?? 0, collections: state.collections ?? 0, outcome: 'operation-refused' }));
+        throw error;
       });
       if (mode === 'delayed') await operation;
       else await assert.rejects(operation, (error: Error & { cause?: Error }) => {
         const expected = { locked: 'collection-locked', missing: 'collection-unavailable', invalid: 'collection-invalid',
           foreign: 'owner mismatch', exit: 'Secret Service exited', interrupt: 'startup interrupted' }[mode];
         assert.ok(error.cause?.message.includes(expected!), mode + ': ' + error.cause?.message);
+        if (mode === 'exit') assert.match(error.cause!.message, /code=0; signal=null|code=null; signal=SIGTERM/);
         assert.ok(!String(error.cause).includes('private-value-must-not-appear-in-errors'));
         return true;
       });

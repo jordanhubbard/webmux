@@ -96,9 +96,18 @@ export async function withPrivateBrowserKeyring<T>(
     privateEnv.DBUS_SESSION_BUS_ADDRESS = address;
     keyring = spawn('gnome-keyring-daemon', ['--foreground', '--unlock', '--components=secrets',
       '--control-directory=' + privateEnv.GNOME_KEYRING_CONTROL], {
-      env: privateEnv, stdio: ['pipe', 'ignore', 'ignore'],
+      env: privateEnv, stdio: ['pipe', 'ignore', 'pipe'],
     });
     let keyringError: Error | undefined;
+    const failureMarkers = new Set<string>();
+    keyring.stderr!.on('data', (chunk: Buffer) => {
+      // Classify only fixed public error markers. Never retain or print raw
+      // daemon messages, which may contain credential-bearing information.
+      const message = chunk.toString();
+      for (const marker of ['assertion', 'gkd_secret_service_get_pkcs11_session', 'get_property']) {
+        if (message.includes(marker)) failureMarkers.add(marker);
+      }
+    });
     keyring.once('error', error => { keyringError = error; });
     keyring.stdin!.on('error', error => { keyringError = error; });
     // Password exists only in memory and the owned child's stdin, never in argv,
@@ -114,7 +123,9 @@ export async function withPrivateBrowserKeyring<T>(
     for (;;) {
       if (interrupted) throw new Error('Private keyring startup interrupted');
       if (keyringError) throw keyringError;
-      if (keyring.exitCode !== null || keyring.signalCode !== null) throw new Error('Private Secret Service exited');
+      if (keyring.exitCode !== null || keyring.signalCode !== null) {
+        throw new Error(`Private Secret Service exited (pid=${keyring.pid}; code=${keyring.exitCode}; signal=${keyring.signalCode}; last=${readiness}; markers=${[...failureMarkers].sort().join(',')})`);
+      }
       if (Date.now() >= deadline) throw startupTimeout();
       const owner = query('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
         'GetConnectionUnixProcessID', 's', 'org.freedesktop.secrets');
