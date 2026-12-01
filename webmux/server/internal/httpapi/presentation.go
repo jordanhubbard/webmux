@@ -330,8 +330,7 @@ func (s *Server) writePresentationReceipt(w http.ResponseWriter, status int, rec
 	phase := record.Phase
 	if phase == "claimed" {
 		phase = "uncertain"
-	} else if (phase == "queued" || phase == "review") && record.ExpiresAtMS <= time.Now().UnixMilli() {
-		phase = "expired"
+
 	}
 	_, online := s.presentationWindow(record.Account, record.WindowID, record.WindowIncarnation)
 	writeJSON(w, status, map[string]any{"contract": protocol.PresentationContract, "receipt": map[string]any{"request_id": record.RequestID, "view_id": record.ViewID, "phase": phase, "receiver_online": online, "context": op}})

@@ -49,7 +49,7 @@ type presentationDocument struct {
 func PresentationOperationKey(scope, requestID string) string { return originalKey(scope, requestID) }
 
 func validPresentation(op PresentationOperation) bool {
-	phase := op.Phase == "review" || op.Phase == "queued" || op.Phase == "claimed" || op.Phase == "rendered" || op.Phase == "rejected"
+	phase := op.Phase == "review" || op.Phase == "queued" || op.Phase == "claimed" || op.Phase == "rendered" || op.Phase == "rejected" || op.Phase == "expired"
 	return phase && originalDigest(op.ReceiverHash) && len(op.Account) > 0 && len(op.Account) <= 256 && utf8.ValidString(op.Account) && !strings.ContainsFunc(op.Account, unicode.IsControl) && originalID(op.SessionID) && op.Generation > 0 && originalDigest(op.Owner) && originalDigest(op.Scope) && originalID(op.GrantID) &&
 		originalID(op.RequestID) && originalDigest(op.Digest) && originalID(op.ViewID) &&
 		originalID(op.WindowID) && originalID(op.WindowIncarnation) &&
@@ -171,6 +171,12 @@ func (s *Store) AdmitPresentation(ctx context.Context, op PresentationOperation,
 }
 
 func (s *Store) Presentation(ctx context.Context, key string) (PresentationOperation, error) {
+	return s.presentationAt(ctx, key, time.Now().UnixMilli())
+}
+
+// Expiry is an authoritative no-effect decision, serialized with the claim.
+// Formatting a previously captured snapshot cannot prove non-consumption.
+func (s *Store) presentationAt(ctx context.Context, key string, nowMS int64) (PresentationOperation, error) {
 	if !originalDigest(key) {
 		return PresentationOperation{}, ErrOriginalConflict
 	}
@@ -189,6 +195,14 @@ func (s *Store) Presentation(ctx context.Context, key string) (PresentationOpera
 	op, ok := doc.Records[key]
 	if !ok {
 		return PresentationOperation{}, ErrOriginalNotFound
+	}
+
+	if (op.Phase == "review" || op.Phase == "queued") && op.ExpiresAtMS <= nowMS {
+		op.Phase = "expired"
+		doc.Records[key] = op
+		if originalWrite(data, doc) != nil {
+			return PresentationOperation{}, ErrOriginalUnavailable
+		}
 	}
 	return op, nil
 }

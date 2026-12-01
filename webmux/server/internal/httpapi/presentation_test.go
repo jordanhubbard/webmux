@@ -286,3 +286,28 @@ func TestPresentationGrantCannotBeInferredOrAmbiguouslyConfigured(t *testing.T) 
 		}
 	}
 }
+
+func TestPresentationReceiptCannotInventTerminalExpiryFromAnOldSnapshot(t *testing.T) {
+	s, _, _, _, _, _, op := presentationHTTPFixture(t, "automation")
+	// A receipt snapshot can be delayed while another receiver consumes it.
+	// Its old deadline does not prove that the current original was unconsumed.
+	raw, _ := json.Marshal(op)
+	for _, phase := range []string{"review", "queued"} {
+		t.Run(phase, func(t *testing.T) {
+			original := storage.PresentationOperation{Account: "owner", Context: string(raw),
+				RequestID: op.RequestID, ViewID: "original-view", Phase: phase,
+				WindowID: op.Window.ResourceID, WindowIncarnation: op.Window.ResourceIncarnation,
+				ExpiresAtMS: time.Now().Add(-time.Minute).UnixMilli()}
+			w := httptest.NewRecorder()
+			s.writePresentationReceipt(w, 200, original)
+			var response struct {
+				Receipt struct {
+					Phase string `json:"phase"`
+				} `json:"receipt"`
+			}
+			if json.Unmarshal(w.Body.Bytes(), &response) != nil || response.Receipt.Phase != phase {
+				t.Fatal("snapshot formatting invented a terminal non-consumption outcome", w.Body.String())
+			}
+		})
+	}
+}

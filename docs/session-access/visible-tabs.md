@@ -84,6 +84,8 @@ mounts a separate tab and joins the exact original native session generation.
 Only after its terminal has joined and its active panel has rendered while the
 document is visible does the browser acknowledge `rendered`.
 
+An expired original is a durable no-effect decision recorded under the same journal lock as claim consumption. Receipt formatting never infers terminal expiry from the wall clock of an old snapshot; a concurrently consumed original retains its claimed or rendered outcome.
+
 A repeated identical request returns the same original identity. Reusing its
 request ID with changed target/window/body fails. A crash or lost response after
 claim is `uncertain`; neither another browser nor a restart silently inserts a

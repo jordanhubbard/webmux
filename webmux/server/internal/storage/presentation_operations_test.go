@@ -140,3 +140,113 @@ func TestPresentationMissingJournalFailsClosedAfterInitialization(t *testing.T) 
 		t.Fatal("lost authoritative receipt reset to empty", err)
 	}
 }
+
+func TestPresentationExpiryIsPersistentAndCannotOverruleConsumption(t *testing.T) {
+	for _, phase := range []string{"review", "queued", "claimed", "rendered"} {
+		t.Run(phase, func(t *testing.T) {
+			s := originalTestStore(t)
+			ctx := context.Background()
+			input := presentationInput()
+			if phase == "review" {
+				input.Phase = phase
+			}
+			original, err := s.AdmitPresentation(ctx, input, PresentationLimits{Total: 10, PerMinute: 10})
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := PresentationOperationKey(input.Scope, input.RequestID)
+			if phase == "claimed" || phase == "rendered" {
+				if _, first, err := s.TransitionPresentation(ctx, key, input.Owner, input.WindowID, input.WindowIncarnation, "queued", "claimed"); err != nil || !first {
+					t.Fatal("claim", first, err)
+				}
+			}
+			if phase == "rendered" {
+				if _, _, err := s.TransitionPresentation(ctx, key, input.Owner, input.WindowID, input.WindowIncarnation, "claimed", "rendered"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			observed, err := s.presentationAt(ctx, key, original.ExpiresAtMS+1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := phase
+			if phase == "review" || phase == "queued" {
+				want = "expired"
+			}
+			if observed.Phase != want {
+				t.Fatalf("expiry changed consumption: got %s want %s", observed.Phase, want)
+			}
+			reopened := &Store{Home: s.Home}
+			restored, err := reopened.Presentation(ctx, key)
+			if err != nil || restored.Phase != want {
+				t.Fatal("authoritative expiry did not survive reopen", restored.Phase, err)
+			}
+			if want == "expired" {
+				to := "claimed"
+				if phase == "review" {
+					to = "queued"
+				}
+				if _, first, err := reopened.TransitionPresentation(ctx, key, input.Owner, input.WindowID, input.WindowIncarnation, phase, to); err == nil || first {
+					t.Fatal("expired intent gained an effect", first, err)
+				}
+				duplicate, err := reopened.AdmitPresentation(ctx, input, PresentationLimits{Total: 10, PerMinute: 10})
+				if err != nil || duplicate.Phase != "expired" || duplicate.ViewID != original.ViewID {
+					t.Fatal("duplicate resurrected an expired original", duplicate.Phase, err)
+				}
+			}
+		})
+	}
+}
+
+func TestPresentationExpiryAndClaimHaveOneAuthoritativeWinner(t *testing.T) {
+	s := originalTestStore(t)
+	ctx := context.Background()
+	input := presentationInput()
+	original, err := s.AdmitPresentation(ctx, input, PresentationLimits{Total: 10, PerMinute: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := PresentationOperationKey(input.Scope, input.RequestID)
+	var effects atomic.Int64
+	var expired atomic.Bool
+	var wg sync.WaitGroup
+	begin := make(chan struct{})
+	for n := range 24 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-begin
+			fresh := &Store{Home: s.Home}
+			if n%2 == 0 {
+				value, err := fresh.presentationAt(ctx, key, original.ExpiresAtMS+1)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if value.Phase == "expired" {
+					expired.Store(true)
+				}
+			} else {
+				_, first, err := fresh.TransitionPresentation(ctx, key, input.Owner, input.WindowID, input.WindowIncarnation, "queued", "claimed")
+				if err != nil && !errors.Is(err, ErrOriginalConflict) {
+					t.Error(err)
+				}
+				if first {
+					effects.Add(1)
+				}
+			}
+		}()
+	}
+	close(begin)
+	wg.Wait()
+	if effects.Load() > 1 || expired.Load() && effects.Load() != 0 {
+		t.Fatal("expiry and effect both won", expired.Load(), effects.Load())
+	}
+	value, err := (&Store{Home: s.Home}).Presentation(ctx, key)
+	if err != nil || value.Phase != "expired" && value.Phase != "claimed" {
+		t.Fatal("missing authoritative winner", value.Phase, err)
+	}
+	if (value.Phase == "expired") != expired.Load() {
+		t.Fatal("receipt disagrees with authoritative original", value.Phase, expired.Load())
+	}
+}
