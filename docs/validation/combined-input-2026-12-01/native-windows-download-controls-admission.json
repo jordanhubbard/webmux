@@ -1,0 +1,380 @@
+{
+  "nativeResults": [
+    {
+      "sourceHead": "41aea2ff62677dc0ddc0fe8a2703fcac5585bd15",
+      "architecture": "AMD64",
+      "artifact": 15455460108,
+      "zipBytes": 809759,
+      "zipSHA256": "f636ce2d90f2bd9f5e4cd64eabf4ac50179e0384c0c063ccb333e1a327dee0e8",
+      "zipCRCVerified": true,
+      "controls": [
+        {
+          "engine": "pwsh",
+          "httpControls": [
+            {
+              "case": "success",
+              "requests": 1,
+              "expectedSuccess": true,
+              "elapsedSeconds": 0.3760564,
+              "refused": false
+            },
+            {
+              "case": "expiry",
+              "requests": 2,
+              "expectedSuccess": true,
+              "elapsedSeconds": 0.0136012,
+              "refused": false
+            },
+            {
+              "case": "persistent-expiry",
+              "requests": 2,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0093072,
+              "refused": true
+            },
+            {
+              "case": "checksum",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0049207,
+              "refused": true
+            },
+            {
+              "case": "not-found",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0033187,
+              "refused": true
+            },
+            {
+              "case": "oversize",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0673977,
+              "refused": true
+            },
+            {
+              "case": "slow-body",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 30.016894,
+              "refused": true
+            },
+            {
+              "case": "redirect-host",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0050717,
+              "refused": true
+            },
+            {
+              "case": "redirect-scheme",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.003837,
+              "refused": true
+            },
+            {
+              "case": "redirect-loop",
+              "requests": 6,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0049944,
+              "refused": true
+            }
+          ],
+          "legacyControls": {
+            "passed": true,
+            "cases": [
+              "installed-function-and-original-pins-without-lifecycle",
+              "missing",
+              "malformed",
+              "duplicate"
+            ]
+          },
+          "memberSHA256": {
+            "download-controls.json": "fe2e4df60b1665680bf05df726f3542faa2b071f05e429ca5ce955fe916cc938",
+            "legacy-fixture-controls.json": "db31caaee8a1565910cf48f6dd9583270cbe58dea04c2c37de7f9a18e2fe72e8"
+          }
+        },
+        {
+          "engine": "windows-powershell",
+          "httpControls": [
+            {
+              "case": "success",
+              "requests": 1,
+              "expectedSuccess": true,
+              "elapsedSeconds": 0.4787758,
+              "refused": false
+            },
+            {
+              "case": "expiry",
+              "requests": 2,
+              "expectedSuccess": true,
+              "elapsedSeconds": 0.0232821,
+              "refused": false
+            },
+            {
+              "case": "persistent-expiry",
+              "requests": 2,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0165961,
+              "refused": true
+            },
+            {
+              "case": "checksum",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.006937199999999999,
+              "refused": true
+            },
+            {
+              "case": "not-found",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0047328,
+              "refused": true
+            },
+            {
+              "case": "oversize",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0535546,
+              "refused": true
+            },
+            {
+              "case": "slow-body",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 30.021914199999998,
+              "refused": true
+            },
+            {
+              "case": "redirect-host",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0040604,
+              "refused": true
+            },
+            {
+              "case": "redirect-scheme",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0036485999999999997,
+              "refused": true
+            },
+            {
+              "case": "redirect-loop",
+              "requests": 6,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0057262,
+              "refused": true
+            }
+          ],
+          "legacyControls": {
+            "passed": true,
+            "cases": [
+              "installed-function-and-original-pins-without-lifecycle",
+              "missing",
+              "malformed",
+              "duplicate"
+            ]
+          },
+          "memberSHA256": {
+            "download-controls.json": "952f1a006c6333324d27ec8496cd3fc0f55907035cac4e1103979f867d7a4094",
+            "legacy-fixture-controls.json": "cb3807536a7d9d9dc0479a661123c5878ebfa645dcf782c9d3c0fd2fd867fbbc"
+          }
+        }
+      ],
+      "rawArtifactPrivateLocalOnly": true
+    },
+    {
+      "sourceHead": "41aea2ff62677dc0ddc0fe8a2703fcac5585bd15",
+      "architecture": "ARM64",
+      "artifact": 15454487294,
+      "zipBytes": 840526,
+      "zipSHA256": "3c4f942a6546edd7d90c6e384c40bac2c25c3a7ea6c4602d512f6c3e77fde67e",
+      "zipCRCVerified": true,
+      "controls": [
+        {
+          "engine": "pwsh",
+          "httpControls": [
+            {
+              "case": "success",
+              "requests": 1,
+              "expectedSuccess": true,
+              "elapsedSeconds": 1.0416797,
+              "refused": false
+            },
+            {
+              "case": "expiry",
+              "requests": 2,
+              "expectedSuccess": true,
+              "elapsedSeconds": 0.0183213,
+              "refused": false
+            },
+            {
+              "case": "persistent-expiry",
+              "requests": 2,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0125745,
+              "refused": true
+            },
+            {
+              "case": "checksum",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0079501,
+              "refused": true
+            },
+            {
+              "case": "not-found",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0053761,
+              "refused": true
+            },
+            {
+              "case": "oversize",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0711573,
+              "refused": true
+            },
+            {
+              "case": "slow-body",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 30.018846,
+              "refused": true
+            },
+            {
+              "case": "redirect-host",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0221924,
+              "refused": true
+            },
+            {
+              "case": "redirect-scheme",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0041588,
+              "refused": true
+            },
+            {
+              "case": "redirect-loop",
+              "requests": 6,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0061453,
+              "refused": true
+            }
+          ],
+          "legacyControls": {
+            "passed": true,
+            "cases": [
+              "installed-function-and-original-pins-without-lifecycle",
+              "missing",
+              "malformed",
+              "duplicate"
+            ]
+          },
+          "memberSHA256": {
+            "download-controls.json": "7bbfb97322bcd9bc074ba39edc3c8daf0e71703d413986341867804a138b563c",
+            "legacy-fixture-controls.json": "db31caaee8a1565910cf48f6dd9583270cbe58dea04c2c37de7f9a18e2fe72e8"
+          }
+        },
+        {
+          "engine": "windows-powershell",
+          "httpControls": [
+            {
+              "case": "success",
+              "requests": 1,
+              "expectedSuccess": true,
+              "elapsedSeconds": 0.3681352,
+              "refused": false
+            },
+            {
+              "case": "expiry",
+              "requests": 2,
+              "expectedSuccess": true,
+              "elapsedSeconds": 0.021850599999999998,
+              "refused": false
+            },
+            {
+              "case": "persistent-expiry",
+              "requests": 2,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.013498699999999999,
+              "refused": true
+            },
+            {
+              "case": "checksum",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0104134,
+              "refused": true
+            },
+            {
+              "case": "not-found",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0068666,
+              "refused": true
+            },
+            {
+              "case": "oversize",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.027073,
+              "refused": true
+            },
+            {
+              "case": "slow-body",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 30.0432545,
+              "refused": true
+            },
+            {
+              "case": "redirect-host",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0058052,
+              "refused": true
+            },
+            {
+              "case": "redirect-scheme",
+              "requests": 1,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.0058863,
+              "refused": true
+            },
+            {
+              "case": "redirect-loop",
+              "requests": 6,
+              "expectedSuccess": false,
+              "elapsedSeconds": 0.00777,
+              "refused": true
+            }
+          ],
+          "legacyControls": {
+            "passed": true,
+            "cases": [
+              "installed-function-and-original-pins-without-lifecycle",
+              "missing",
+              "malformed",
+              "duplicate"
+            ]
+          },
+          "memberSHA256": {
+            "download-controls.json": "a13bf885369319f2fc679cb1fbd4cd79a8ef4e305843ddbfaf14f7f415b2eed8",
+            "legacy-fixture-controls.json": "cb3807536a7d9d9dc0479a661123c5878ebfa645dcf782c9d3c0fd2fd867fbbc"
+          }
+        }
+      ],
+      "rawArtifactPrivateLocalOnly": true
+    }
+  ],
+  "full915Acceptance": false,
+  "full816Acceptance": false
+}

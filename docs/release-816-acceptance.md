@@ -40,6 +40,15 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- The [December 1 combined-input checkpoint](validation/combined-input-2026-12-01/README.md)
+  retains the original Windows PowerShell default-binding failures, corrected
+  complete AMD64/ARM64 MSI/service job admissions on `41aea2ff`, and the separate
+  Linux final-query diagnostic, dependency-audit and macOS module-download
+  failures. Input PR source `1479282f` contains a compatible patched dependency
+  and a causally reproduced startup-budget diagnostic fix. Local native and
+  strict-source controls pass; complete current-head hosted/Make/integrated
+  acceptance is tracked separately. The 122-source index and all 16 open gates
+  are unchanged.
 - Baseline main CI, Packaging and Windows ARM64 qualification passed on this
   exact revision. Those results do not qualify subsequent source or a release.
 - The initially installed Literate AI 1.0.1 lacked worktree placement. The
