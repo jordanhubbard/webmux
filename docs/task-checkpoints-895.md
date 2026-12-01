@@ -477,3 +477,42 @@ and syscall counterexample. These are pause/idle controls, not task-continuation
 or complete #895/#816 acceptance. Shared-daemon, other providers/platforms,
 actual reboot/upgrade, full concurrency/uncertainty/manual UI, review and
 release/fleet requirements remain open.
+
+
+## Later native work beyond a stale completed snapshot
+
+The public native qualifier accepts `--stale-snapshot`, optionally with `--goal`.
+After its first finite task completes, it freezes only its owned controller,
+retains the exact controller snapshot bytes and reads the actual completed host
+checkpoint. It then submits a second finite task directly to the surviving
+native TUI. Both installed Codex 0.172.0 Linux cases committed the second task's
+first effect while the host checkpoint still contained the completed first task
+and the controller snapshot remained byte-identical. The actual native journal
+grew; the second effect was still absent. The fixture does not rewrite provider
+journals, signed caches or controller snapshots to manufacture this condition.
+
+After controller crash and owned-provider loss, startup without a browser
+continued the second task to its real second effect and completion in the same
+native conversation, preserving the original executable and version. Its task
+identity differed from the frozen completed task and its observed source
+position advanced. Subsequent crash and planned restarts each launched the
+native executable zero times once the second task was complete. Both controllers
+settled without cleanup errors; the owned native goal was actually complete.
+
+Four earlier qualification attempts remain failed. The first pair expected
+uppercase `T`, while an owned traced-process control demonstrated Linux reports
+lowercase `t` for a tracing stop. The harness now recognizes that state and kills
+its frozen controller during cleanup. The second pair selected an inherited
+cache pin that server startup deliberately clears; the corrected harness follows
+the fixture's actual `XDG_CACHE_HOME` namespace. The first pair recorded cleanup
+timeouts before forced termination; all four controllers ultimately terminated.
+These were qualification preconditions, before submitting the second task.
+
+[Bounded admissions](validation/native-stale-completion-2026-12-01/admission.json)
+retain both successes, all four failures and exact source/harness/runtime hashes.
+The successful runs began with the XDG correction uncommitted; their recorded
+harness hash exactly matches commit `7f7493b9`. Production Go/Make/workflow code
+is unchanged from `19887c4c`. This qualifies one direct Linux continuation case;
+full #895/#816 acceptance still requires the original shared-daemon, supported
+providers/platforms, reboot/upgrade, partial/corrupt/concurrent/uncertain state,
+manual UI, review, exact-main, release and managed-fleet requirements.
