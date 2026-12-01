@@ -516,3 +516,32 @@ is unchanged from `19887c4c`. This qualifies one direct Linux continuation case;
 full #895/#816 acceptance still requires the original shared-daemon, supported
 providers/platforms, reboot/upgrade, partial/corrupt/concurrent/uncertain state,
 manual UI, review, exact-main, release and managed-fleet requirements.
+
+
+## Corrupt host-checkpoint signature controls
+
+The public native qualifier accepts `--invalidate-checkpoint`, optionally with
+`--goal`. After a fresh native task commits its first actual effect and WebMux
+observes its bound unfinished task, the fixture stops its controller and native
+provider. It invalidates only the signatures of `task`, `task_checkpoint` and
+`task_history` in that fixture's host cache, retaining the original private bytes.
+It does not change native journals/stores, account configuration or controller
+snapshots. The work gate is released after the original native runtime is gone.
+
+Both installed Codex 0.172.0 Linux direct cases passed crash and planned startup
+controls. Each startup reports an unknown task with reason
+`task-checkpoint-integrity-unavailable` and no source-file metadata. It remains
+waiting, advertises manual CLI recovery, preserves the native conversation, and
+invokes the native executable zero times; the released second effect stays
+absent. Native journal hashes stay unchanged. Each initial healthy trace captures
+nine native executable invocations as a positive detector control. Both owned
+controllers settle without cleanup errors, and the unfinished owned persistent
+goal is paused through its supported native API during cleanup.
+
+[Bounded admissions](validation/native-invalid-checkpoint-2026-12-01/admission.json)
+retain source/binary/runtime/harness hashes and the precise API/trace boundaries.
+This is corrupt-signature refusal evidence. It does not qualify truncated or
+missing caches, native journal corruption, actual manual continuation, concurrent
+recovery, full shared-daemon/provider/platform, reboot/upgrade or release/fleet
+acceptance. Production code is unchanged from `19887c4c`; every original
+#895/#816 requirement remains required.

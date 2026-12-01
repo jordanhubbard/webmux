@@ -1,0 +1,124 @@
+{
+  "scope": "Actual installed Codex0.172 Linux direct/no-daemon finite ordinary-turn and native-goal controls with deliberately invalid signatures in only the fixture-owned host cache. Actual native journal/store/controller snapshot/account data untouched. Zero native-executable invocation and no second effect after released work gate on crash/planned startup; manual recovery eligibility remains API evidence. Not full895/816, actual manual continuation, whole-cache truncation/missing state, native journal corruption, concurrency, reboot/upgrade, other provider/platform or fleet/release acceptance.",
+  "productionCodeCommit": "19887c4c0f5db5f84ea39208a5763a4e5e107033",
+  "productionCodeUnchanged": true,
+  "cases": [
+    {
+      "sourceHead": "c1d1d6a53af82aeaceb93145ce60492c86cf7d6d",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "23c2725c6b686d03672973a6fbbad0a4939812690151c5e80a59343c34ecd399",
+      "nativeGoalMode": false,
+      "invalidCheckpointControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": true,
+      "originalVersion": "codex-cli 0.172.0",
+      "nativeExecutionPositiveControl": 9,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "case": "native-invalid-checkpoint-turn-20261201T0120Z",
+      "receiptSHA256": "4ad4e4706006b025aed9bedc575994619a776e490593fc5ad82be827b53bceaa",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-owned-checkpoint-signatures-invalidated",
+          "fields": [
+            "task",
+            "task_checkpoint",
+            "task_history"
+          ],
+          "nativeJournalUnchanged": true,
+          "originalRuntimeGone": true,
+          "releasedWorkGate": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-invalid-checkpoint-idle-after-crash",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "03e8c716fab36363806ce3c89ea9e0f7a586cd049f9e03ac88116f82565e02c0",
+          "taskStatus": "unknown",
+          "taskReason": "task-checkpoint-integrity-unavailable",
+          "sourceFileAbsent": true,
+          "waiting": true,
+          "manualCLIRecoveryEligible": true,
+          "sameNativeConversation": true
+        },
+        {
+          "stage": "native-invalid-checkpoint-idle-after-planned",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "fd65681f37736dc5520c2cc70b4863d97de48f8fbe7737e9993ce71ad3a32514",
+          "taskStatus": "unknown",
+          "taskReason": "task-checkpoint-integrity-unavailable",
+          "sourceFileAbsent": true,
+          "waiting": true,
+          "manualCLIRecoveryEligible": true,
+          "sameNativeConversation": true
+        }
+      ]
+    },
+    {
+      "sourceHead": "c1d1d6a53af82aeaceb93145ce60492c86cf7d6d",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "23c2725c6b686d03672973a6fbbad0a4939812690151c5e80a59343c34ecd399",
+      "nativeGoalMode": true,
+      "invalidCheckpointControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": true,
+      "originalVersion": "codex-cli 0.172.0",
+      "nativeExecutionPositiveControl": 9,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": {
+        "pausedOwnedUnfinishedGoal": true
+      },
+      "case": "native-invalid-checkpoint-goal-20261201T0120Z",
+      "receiptSHA256": "c84ede352a45e965959f09c2151823fd3d3ed14a7637e1039da6d33f37dd513e",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-owned-checkpoint-signatures-invalidated",
+          "fields": [
+            "task",
+            "task_checkpoint",
+            "task_history"
+          ],
+          "nativeJournalUnchanged": true,
+          "originalRuntimeGone": true,
+          "releasedWorkGate": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-invalid-checkpoint-idle-after-crash",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "2d3009726cf7bfcb304005165ff6b8f29b38ee3088a542dd05190656a96c4b71",
+          "taskStatus": "unknown",
+          "taskReason": "task-checkpoint-integrity-unavailable",
+          "sourceFileAbsent": true,
+          "waiting": true,
+          "manualCLIRecoveryEligible": true,
+          "sameNativeConversation": true
+        },
+        {
+          "stage": "native-invalid-checkpoint-idle-after-planned",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "b23430153fb0cca5f5696422f14a8af1bac83596a2c34ce6c13f1ede7bb6b19f",
+          "taskStatus": "unknown",
+          "taskReason": "task-checkpoint-integrity-unavailable",
+          "sourceFileAbsent": true,
+          "waiting": true,
+          "manualCLIRecoveryEligible": true,
+          "sameNativeConversation": true
+        }
+      ]
+    }
+  ],
+  "full895Acceptance": false,
+  "full816Acceptance": false
+}
