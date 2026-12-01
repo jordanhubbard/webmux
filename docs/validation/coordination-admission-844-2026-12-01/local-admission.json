@@ -42,5 +42,19 @@
   "failfastPreserved": true,
   "nativeAcceptancePending": true,
   "original844CauseAttributedOrRepaired": false,
-  "full816Acceptance": false
+  "full816Acceptance": false,
+  "combinedInputQualification": {
+    "baseInputSource": "1479282f9c7822e58ae1ad15cecc6d7f0330925e",
+    "sourceBeforeReceipt": "111c271aefe654c36faeb9030553db0dc313dede",
+    "raceExitCode": 0,
+    "vetExitCode": 0,
+    "racePackages": [
+      "internal/coordination",
+      "internal/session",
+      "internal/httpapi"
+    ],
+    "logBytes": 209,
+    "logSHA256": "31a0fbfdd325467cce58a82b19ae52aa0578b62e489e929735ef1d896a1ffb92",
+    "sourceSHA256UnchangedFromInitialControls": true
+  }
 }
