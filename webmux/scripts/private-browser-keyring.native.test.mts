@@ -1,12 +1,17 @@
 // Explicit Linux qualification: node --test scripts/private-browser-keyring.native.test.mts
 // Requires dbus-daemon, busctl and gnome-keyring-daemon. No simulated provider.
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from 'node:child_process';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { withPrivateBrowserKeyring } from './private-browser-keyring.mts';
+
+const queryScript = path.join(import.meta.dirname, 'private-keyring-query.py');
+const queryLocked = (env: NodeJS.ProcessEnv, pid: number) => spawnSync('/usr/bin/python3',
+  ['-I', queryScript, env.DBUS_SESSION_BUS_ADDRESS!, String(pid), '2000'],
+  { env, encoding: 'utf8', timeout: 2000 });
 
 test('native encrypted fixture owns its service, isolates parallel buses and removes both on callback failure', async () => {
   assert.equal(process.platform, 'linux', 'Run this native qualification on Linux');
@@ -28,8 +33,9 @@ test('native encrypted fixture owns its service, isolates parallel buses and rem
         };
         pids.push(Number(query('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
           'GetConnectionUnixProcessID', 's', 'org.freedesktop.secrets').split(' ')[1]));
-        assert.equal(query('get-property', 'org.freedesktop.secrets', '/org/freedesktop/secrets/collection/login',
-          'org.freedesktop.Secret.Collection', 'Locked'), 'b false');
+        const locked = queryLocked(env, pids.at(-1)!);
+        assert.equal(locked.status, 0);
+        assert.equal(locked.stdout.trim(), 'b false');
         const vault = fs.readFileSync(path.join(root, 'data/keyrings/login.keyring'));
         assert.equal(vault.subarray(0, 16).toString(), 'GnomeKeyring\n\r\0\n');
         // Binary encrypted keyring format; a plaintext keyfile starts with '['.
@@ -79,4 +85,89 @@ test('native Go keeps its implicit compiled-package cache across private credent
     assert.notEqual(privateEnv.XDG_CACHE_HOME, env.XDG_CACHE_HOME);
     assert.equal(cache(privateEnv), before);
   });
+});
+
+// Inject observations after real queries, never replace the private provider.
+// Restoring the builtin after every case keeps the seam out of application code.
+test('private service readiness waits within its original budget and refuses unsafe observations', async () => {
+  assert.equal(process.platform, 'linux');
+  const childProcess = createRequire(import.meta.url)('node:child_process') as typeof import('node:child_process');
+  const realSpawnSync = spawnSync;
+  for (const mode of ['delayed', 'locked', 'missing', 'invalid', 'foreign', 'exit', 'interrupt', 'interrupt-ready'] as const) {
+    const state = { owners: 0, collections: 0, injected: 0, pid: 0, busPid: 0, root: '' };
+    let admitted = false;
+    const started = Date.now();
+    const controlled = mock.method(childProcess, 'spawnSync', ((file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => {
+      let result = realSpawnSync(file, args, options);
+      const owner = file === 'busctl' && args.includes('GetConnectionUnixProcessID') && args.at(-1) === 'org.freedesktop.secrets';
+      const collection = file === '/usr/bin/python3' && args.includes(queryScript);
+      if (owner && result.status === 0) {
+        state.owners++;
+        state.pid = Number(result.stdout.trim().split(' ')[1]);
+        if (!state.busPid) {
+          const address = args[args.indexOf('--address') + 1]!;
+          const bus = realSpawnSync('busctl', ['--address', address, 'call', 'org.freedesktop.DBus', '/org/freedesktop/DBus',
+            'org.freedesktop.DBus', 'GetConnectionUnixProcessID', 's', 'org.freedesktop.DBus'], options);
+          assert.equal(bus.status, 0);
+          state.busPid = Number(bus.stdout.trim().split(' ')[1]);
+          state.root = path.dirname(options.env!.XDG_DATA_HOME!);
+        }
+        if (mode === 'foreign') result = { ...result, stdout: `u ${state.pid + 1}\n` };
+        if (mode === 'exit') { process.kill(state.pid, 'SIGTERM'); result = { ...result, status: 1 }; }
+        if (mode === 'interrupt') { process.kill(process.pid, 'SIGTERM'); result = { ...result, status: 1 }; }
+      }
+      if (collection) {
+        state.collections++;
+        // First require a real unlocked observation; provider failure must not
+        // masquerade as an injected missing/locked/invalid state.
+        if (result.status === 0) {
+          assert.equal(result.stdout.trim(), 'b false');
+          if (mode === 'interrupt-ready') process.kill(process.pid, 'SIGTERM');
+          if (mode === 'delayed' && state.injected < 3) {
+            state.injected++; result = { ...result, status: 1 };
+          }
+          if (mode === 'missing') { state.injected++; result = { ...result, status: 1 }; }
+          if (mode === 'locked') { state.injected++; result = { ...result, stdout: 'b true\n' }; }
+          if (mode === 'invalid') { state.injected++; result = { ...result, stdout: 'private-value-must-not-appear-in-errors' }; }
+        }
+      }
+      return result;
+    }) as typeof spawnSync);
+    syncBuiltinESMExports();
+    try {
+      const operation = withPrivateBrowserKeyring(process.env, async privateEnv => {
+        admitted = true;
+        assert.equal(mode, 'delayed');
+        const actual = queryLocked(privateEnv, state.pid);
+        assert.equal(actual.status, 0);
+        assert.equal(actual.stdout.trim(), 'b false');
+        assert.equal(fs.readFileSync(path.join(privateEnv.XDG_DATA_HOME!, 'keyrings/login.keyring')).subarray(0, 16).toString(), 'GnomeKeyring\n\r\0\n');
+      });
+      if (mode === 'delayed') await operation;
+      else await assert.rejects(operation, (error: Error & { cause?: Error }) => {
+        const expected = { locked: 'collection-locked', missing: 'collection-unavailable', invalid: 'collection-invalid',
+          foreign: 'owner mismatch', exit: 'Secret Service exited', interrupt: 'startup interrupted',
+          'interrupt-ready': 'startup interrupted' }[mode];
+        assert.ok(error.cause?.message.includes(expected!), mode + ': ' + error.cause?.message);
+        if (mode === 'exit') assert.match(error.cause!.message, /code=0; signal=null|code=null; signal=SIGTERM/);
+        assert.ok(!String(error.cause).includes('private-value-must-not-appear-in-errors'));
+        return true;
+      });
+      assert.equal(admitted, mode === 'delayed', mode);
+      if (mode === 'delayed') assert.equal(state.injected, 3);
+      if (['locked', 'missing', 'invalid'].includes(mode)) {
+        assert.ok(state.injected > 0);
+        assert.ok(Date.now() - started >= 7900);
+      }
+      assert.ok(Date.now() - started < 11000, 'Original startup budget must remain bounded');
+    } finally {
+      controlled.mock.restore();
+      syncBuiltinESMExports();
+      console.log(JSON.stringify({ readinessControl: mode, admitted, elapsedMs: Date.now() - started,
+        owners: state.owners, collections: state.collections, injected: state.injected }));
+      if (state.pid) assert.throws(() => process.kill(state.pid, 0), { code: 'ESRCH' });
+      if (state.busPid) assert.throws(() => process.kill(state.busPid, 0), { code: 'ESRCH' });
+      if (state.root) assert.equal(fs.existsSync(state.root), false);
+    }
+  }
 });
