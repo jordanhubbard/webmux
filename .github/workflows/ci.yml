@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Stacked changes need the same checks before merging into their parent PR.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 # Keep the independent Argon2 compatibility fixture compatible with macOS runners.
