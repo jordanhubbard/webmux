@@ -312,7 +312,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
           snapshotProfileRef.current?.setToken(msg.snapshot_profile ? msg.snapshot_token : undefined, msg.snapshot_profile);
           termRef.current?.write('\x18\x1bc');
         }
-        if (msg.state) onStateChangeRef.current(msg.state);
+        if (msg.state === 'connecting' || msg.state === 'connected' || msg.state === 'disconnected' || msg.state === 'error') onStateChangeRef.current(msg.state);
         if (typeof msg.transcript_enabled === 'boolean') setTranscriptEnabled(msg.transcript_enabled);
         break;
       case 'input_error':

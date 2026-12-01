@@ -162,7 +162,7 @@ export interface WebSocketMessage {
   data?: string;
   cols?: number;
   rows?: number;
-  state?: ConnectionState;
+  state?: ConnectionState | ProgramState;
   viewer_id?: string;
   viewer_count?: number;
   focus_owner?: string;
