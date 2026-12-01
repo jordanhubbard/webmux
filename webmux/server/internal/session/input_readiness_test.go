@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -92,4 +93,49 @@ func TestProviderQueuedInputDoesNotCrossRunReplacement(t *testing.T) {
 		t.Fatalf("replaced provider received queued input: %q", got)
 	default:
 	}
+}
+
+func TestProviderStartupInputRetainsByteBudgetAndOrder(t *testing.T) {
+	b, _, launched := fixture(t)
+	b.launch = func(terminal.LaunchRequest, string) (process, error) {
+		p := fake()
+		launched <- p
+		return &outputReadyProcess{p}, nil
+	}
+	saved := create(t, b, "owner")
+	p := <-launched
+	b.mu.Lock()
+	r := b.entries[saved.ID].run
+	b.mu.Unlock()
+	// Let the startup writer consume each batch, while withholding PTY output.
+	// More than one channel's worth of frames must remain charged and ordered.
+	for i := 0; i < 512; i++ {
+		if err := b.InputIfConnected("owner", saved.ID, "x"); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, func() bool { return len(r.input) == 0 })
+	}
+	if got := r.inputBytes.Load(); got != 512 {
+		t.Fatalf("startup bytes lost accounting: %d", got)
+	}
+	if err := b.InputIfConnected("owner", saved.ID, strings.Repeat("z", 2<<20)); err != ErrInputBusy {
+		t.Fatalf("startup exceeded original byte budget: %v", err)
+	}
+	if got := r.inputBytes.Load(); got != 512 {
+		t.Fatalf("refused input changed queued bytes: %d", got)
+	}
+	p.output(t, "native screen")
+	var received string
+	for len(received) < 512 {
+		select {
+		case part := <-p.input:
+			received += part
+		case <-time.After(time.Second):
+			t.Fatal("startup input missing", len(received))
+		}
+	}
+	if received != strings.Repeat("x", 512) {
+		t.Fatal("startup input changed")
+	}
+	eventually(t, func() bool { return r.inputBytes.Load() == 0 })
 }
