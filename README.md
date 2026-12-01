@@ -497,6 +497,25 @@ The browser obtains a short-lived WebSocket ticket and connects to `/api/term/:s
 | `viewer_leave` | server -> client | `viewer_id`, `viewer_count`, `focus_owner` |
 | `focus` | server -> client | `focus_owner`, `viewer_count` |
 
+### Headless CLI (read-only)
+
+The `webmux` binary includes a read-only client of the REST and SSE API for scripts and agents. It adds no server logic: ownership, state and status are decided by the server (see `docs/ARCHITECTURE.md`, "Event feed").
+
+```bash
+webmux session list [--json]
+webmux session inspect <id> [--json]
+webmux session wait <id> (--state connecting|connected|disconnected|exited|error | --status working|idle|done|blocked|error) [--timeout 60s] [--json]
+webmux events [--types session.,program.status_changed] [--session <id>] [--after N] [--json]
+```
+
+- **Node:** `--server URL`, else `WEBMUX_SERVER`, else the local default `http://127.0.0.1:8080`. Plain `http` is refused for non-loopback hosts; use `https`. Redirects are never followed.
+- **Credentials:** a user bearer token from `WEBMUX_TOKEN` or `--token-file PATH` (first line). A token is never accepted as a command-line value and is never printed. These commands do not use the session-scoped coordination capability or any other ambient credential, even inside a WebMux session: they act only with the token you give them.
+- **Output:** a table by default; `--json` prints stable fields (`id, kind, host, transport, state, title, program_status, created_at, updated_at`). `program_status` is terminal-reported (`source: "reported"`) and untrusted; human output strips control, escape and bidi characters and truncates long text. JSON output carries the server's strings unmodified. `wait --status` ignores stale reports; `--state exited` means `disconnected`. `--timeout 0` waits indefinitely.
+- **`wait`** subscribes to `/api/events`, rechecks the session on connect, on each relevant event and after a resync (at most 4 checks per second), and exits when the condition holds. **`events`** tails the feed (one JSON object per line with `--json`), reconnects with `Last-Event-ID`, and on `stream.resync` prints the resync event and then a snapshot (`stream.snapshot` with `--json`) refetched from `GET /api/sessions`. Without `--after` the stream is live only; Ctrl-C ends `events` cleanly.
+- **Exit codes:** 0 success or condition met, 1 error, 2 usage, 3 timeout, 4 authentication failure (401/403 or no token), 5 not found, 130 interrupted. With `--json`, errors are `{"error":{"code","message"}}` on stderr.
+
+Session create, send and terminate are intentionally not available here.
+
 ## Development
 
 Run npm commands from `webmux/`. For the native backend:
