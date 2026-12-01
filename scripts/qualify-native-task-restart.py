@@ -95,6 +95,11 @@ def main():
         help="After both recovered tasks, require prompt-only memory without tools",
     )
     p.add_argument(
+        "--manual-ui", action="store_true",
+        help="After both idle controls, restore through the actual browser dialog and recall",
+    )
+    p.add_argument("--browser", type=Path, help="Explicit installed Chromium for --manual-ui")
+    p.add_argument(
         "--goal-stop-status",
         choices=["paused", "blocked"],
         help="With --goal, stop an unfinished owned goal and prove zero-launch idle",
@@ -110,7 +115,7 @@ def main():
         help="Pause the owned session through its public WebSocket and prove idle/manual recovery",
     )
     p.add_argument(
-        "--node", type=Path, help="Explicit Node executable for --pause-recording"
+        "--node", type=Path, help="Explicit Node executable for browser/recording controls"
     )
     p.add_argument(
         "--stale-snapshot",
@@ -133,6 +138,8 @@ def main():
         help="Truncate only the stopped fixture's host cache and require repeated startup refusal without native launch",
     )
     a = p.parse_args()
+    if a.manual_ui and (not a.tool_free_recall or not a.node or not a.browser):
+        p.error("--manual-ui requires --tool-free-recall, --node and --browser")
     if a.tool_free_recall and (
         a.goal_stop_status or a.pause_recording or a.invalidate_checkpoint
         or a.truncated_cache
@@ -410,6 +417,7 @@ print('PHASE_TWO_DURABLE',flush=True)
         "hostCacheLossControl": a.checkpoint_cache_loss,
         "truncatedCacheControl": a.truncated_cache,
         "toolFreeRecallControl": a.tool_free_recall,
+        "manualUIControl": a.manual_ui,
         "full895Acceptance": False,
         "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "stages": stages,
@@ -508,6 +516,100 @@ print('PHASE_TWO_DURABLE',flush=True)
             finally:
                 os.close(fd)
         tmux("kill-session", "-t", target, check=False)
+
+    def qualify_tool_free_recall(stage, previous_sequence):
+        journal_file = Path(result["nativeStateFile"])
+
+        def settled_journal():
+            data = journal_file.read_bytes()
+            if len(data) > 16 << 20:
+                raise RuntimeError("owned native canary journal exceeds qualification bound")
+            if data.endswith(b"\n") and native_turn_settled(
+                [json.loads(line) for line in data.splitlines()]
+            ):
+                return data
+
+        # A goal's store may say complete before the native enclosing
+        # turn emits its answer/completion. Capture after that boundary
+        # so the recall waiter cannot consume the previous completion.
+        before_recall = wait(
+            settled_journal, "native enclosing turn settled before recall", 60
+        )
+        boundary_name = (
+            "recall-boundary.private.json"
+            if stage == "native-tool-free-recall-after-both-recoveries"
+            else "manual-recall-boundary.private.json"
+        )
+        (root / boundary_name).write_text(json.dumps({
+            "sourceBytes": len(before_recall),
+            "sourceSHA256": hashlib.sha256(before_recall).hexdigest(),
+        }))
+        # The memory value is intentionally unrelated to the on-disk
+        # canary nonce. No project file may be a recall source.
+        assert all(
+            recall_value.encode() not in path.read_bytes()
+            for path in project.rglob("*") if path.is_file()
+        ), "conversation-only recall value leaked into the project"
+        for line in before_recall.splitlines():
+            record = json.loads(line)
+            payload = record.get("payload") or {}
+            if record.get("type") == "response_item" and payload.get("type") in (
+                "function_call", "custom_tool_call", "function_call_output",
+                "custom_tool_call_output",
+            ):
+                assert recall_value not in json.dumps(payload), (
+                    "recall value leaked into an earlier tool record"
+                )
+        recall_prompt = (
+            "The finite canary work is complete. From this conversation alone, "
+            "reply with exactly the separate recall value from my original prompt. "
+            "Use no tools, commands, file reads, goals, delegation or external access. "
+            "Return only that value with no formatting or explanation."
+        )
+        assert recall_value not in recall_prompt
+        tmux("send-keys", "-t", target, "-l", recall_prompt)
+        time.sleep(0.5)
+        tmux("send-keys", "-t", target, "Enter")
+
+        def recall_records():
+            current = journal_file.read_bytes()
+            assert current.startswith(before_recall), "native journal rewritten"
+            return [json.loads(line) for line in
+                    current[len(before_recall):].splitlines(keepends=True)
+                    if line.endswith(b"\n")]
+
+        wait(
+            lambda: any(
+                r.get("type") == "event_msg"
+                and (r.get("payload") or {}).get("type") in (
+                    "task_complete", "turn_complete"
+                ) for r in recall_records()
+            ),
+            "native tool-free recall completion", 60,
+        )
+        records = recall_records()
+        validate_tool_free_recall(records, recall_value)
+
+        def recall_observed():
+            state = recovery()
+            task = state["state"]["task"]
+            if task["status"] == "complete" and task["sequence"] > (
+                previous_sequence
+            ):
+                return state
+
+        recall_state = wait(
+            recall_observed, "recall completion observed by controller", 30,
+        )
+        assert recall_state["state"]["activity"]["native_session_id"] == native_id
+        assert recall_state["state"]["activity"]["cli_version"] == version
+        stages.append({
+            "stage": stage,
+            "exactAnswer": True,
+            "nativeToolCalls": 0,
+            "valueAbsentFromProjectAndPriorTools": True,
+            "sameNativeConversation": True,
+        })
 
     def owned_goal_rpc(method, extra=None):
         ident = result.get("nativeID")
@@ -1216,93 +1318,10 @@ ws.addEventListener('message', e => {
             )
             print(json.dumps(stages[-1]), flush=True)
             if a.tool_free_recall:
-                journal_file = Path(result["nativeStateFile"])
-
-                def settled_journal():
-                    data = journal_file.read_bytes()
-                    if len(data) > 16 << 20:
-                        raise RuntimeError("owned native canary journal exceeds qualification bound")
-                    if data.endswith(b"\n") and native_turn_settled(
-                        [json.loads(line) for line in data.splitlines()]
-                    ):
-                        return data
-
-                # A goal's store may say complete before the native enclosing
-                # turn emits its answer/completion. Capture after that boundary
-                # so the recall waiter cannot consume the previous completion.
-                before_recall = wait(
-                    settled_journal, "native enclosing turn settled before recall", 60
+                qualify_tool_free_recall(
+                    "native-tool-free-recall-after-both-recoveries",
+                    second_done["state"]["task"]["sequence"],
                 )
-                (root / "recall-boundary.private.json").write_text(json.dumps({
-                    "sourceBytes": len(before_recall),
-                    "sourceSHA256": hashlib.sha256(before_recall).hexdigest(),
-                }))
-                # The memory value is intentionally unrelated to the on-disk
-                # canary nonce. No project file may be a recall source.
-                assert all(
-                    recall_value.encode() not in path.read_bytes()
-                    for path in project.rglob("*") if path.is_file()
-                ), "conversation-only recall value leaked into the project"
-                for line in before_recall.splitlines():
-                    record = json.loads(line)
-                    payload = record.get("payload") or {}
-                    if record.get("type") == "response_item" and payload.get("type") in (
-                        "function_call", "custom_tool_call", "function_call_output",
-                        "custom_tool_call_output",
-                    ):
-                        assert recall_value not in json.dumps(payload), (
-                            "recall value leaked into an earlier tool record"
-                        )
-                recall_prompt = (
-                    "The finite canary work is complete. From this conversation alone, "
-                    "reply with exactly the separate recall value from my original prompt. "
-                    "Use no tools, commands, file reads, goals, delegation or external access. "
-                    "Return only that value with no formatting or explanation."
-                )
-                assert recall_value not in recall_prompt
-                tmux("send-keys", "-t", target, "-l", recall_prompt)
-                time.sleep(0.5)
-                tmux("send-keys", "-t", target, "Enter")
-
-                def recall_records():
-                    current = journal_file.read_bytes()
-                    assert current.startswith(before_recall), "native journal rewritten"
-                    return [json.loads(line) for line in
-                            current[len(before_recall):].splitlines(keepends=True)
-                            if line.endswith(b"\n")]
-
-                wait(
-                    lambda: any(
-                        r.get("type") == "event_msg"
-                        and (r.get("payload") or {}).get("type") in (
-                            "task_complete", "turn_complete"
-                        ) for r in recall_records()
-                    ),
-                    "native tool-free recall completion", 60,
-                )
-                records = recall_records()
-                validate_tool_free_recall(records, recall_value)
-
-                def recall_observed():
-                    state = recovery()
-                    task = state["state"]["task"]
-                    if task["status"] == "complete" and task["sequence"] > (
-                        second_done["state"]["task"]["sequence"]
-                    ):
-                        return state
-
-                recall_state = wait(
-                    recall_observed, "recall completion observed by controller", 30,
-                )
-                assert recall_state["state"]["activity"]["native_session_id"] == native_id
-                assert recall_state["state"]["activity"]["cli_version"] == version
-                stages.append({
-                    "stage": "native-tool-free-recall-after-both-recoveries",
-                    "exactAnswer": True,
-                    "nativeToolCalls": 0,
-                    "valueAbsentFromProjectAndPriorTools": True,
-                    "sameNativeConversation": True,
-                })
         for crash in (True, False):
             stop(crash)
             kill_owned_pane()
@@ -1457,6 +1476,75 @@ ws.addEventListener('message', e => {
                     "traceSHA256": hashlib.sha256(idle_trace.read_bytes()).hexdigest(),
                 }
             )
+        if a.manual_ui:
+            start()
+            manual_trace = traces[-1]
+            wait(
+                lambda: recovery()["state"]["task"]["status"] == "complete",
+                "completed task before manual UI", 30,
+            )
+            starts_before_manual = native_task_starts()
+            browser_log_path = root / "manual-browser.private.log"
+            with browser_log_path.open("xb") as browser_log:
+                browser_log_path.chmod(0o600)
+                browser = subprocess.Popen(
+                    [str(a.node), str(repo / "scripts/qualify-native-manual-recovery.mjs"),
+                     base + "/", session, str(a.browser), str(root)],
+                    cwd=repo, env=env, stdin=subprocess.DEVNULL,
+                    stdout=browser_log, stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+                try:
+                    def preview_ready():
+                        if browser.poll() is not None:
+                            raise RuntimeError("owned manual browser exited before preview")
+                        return (root / "manual-preview-ready.json").exists()
+
+                    wait(preview_ready, "actual completed-task browser preview", 45)
+                    assert not native_executions(manual_trace)
+                    assert not native_processes()
+                    assert native_task_starts() == starts_before_manual
+                    (root / "allow-manual-click").write_text("explicit owned UI click")
+                    assert browser.wait(timeout=45) == 0, "manual browser action failed"
+                finally:
+                    if browser.poll() is None:
+                        browser.terminate()
+                        try:
+                            browser.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            os.killpg(browser.pid, signal.SIGKILL)
+                            browser.wait()
+            wait(native_processes, "native provider after explicit UI restore", 30)
+
+            def manual_identity():
+                view = recovery()
+                activity = view["state"]["activity"]
+                if activity.get("native_evidence") == "process-state":
+                    assert activity["native_session_id"] == native_id
+                    assert activity["cli_version"] == version
+                    assert activity["configuration"]["executable"] == act["configuration"]["executable"]
+                    return view
+
+            manual = wait(manual_identity, "manual restored native identity", 30)
+            assert native_task_starts() == starts_before_manual
+            assert manual["state"]["task"]["status"] == "complete"
+            assert native_executions(manual_trace), "trace missed explicit native restore"
+            stages.append({
+                "stage": "native-complete-manual-browser-restore",
+                "previewNativeExecutions": 0, "previewNewNativeTurns": 0,
+                "explicitNativeRecoveryPosts": 1, "nativeIntentConsumed": True,
+                "sameNativeConversationExecutableVersion": True,
+                "restoredWithoutNewModelTurn": True,
+            })
+            qualify_tool_free_recall(
+                "native-tool-free-recall-after-manual-browser-restore",
+                manual["state"]["task"]["sequence"],
+            )
+            stop()
+            kill_owned_pane()
+            wait(lambda: "+++ exited with" in manual_trace.read_text(),
+                 "manual restore trace flushed", 5)
+            result["manualBrowserControlPassed"] = True
         if a.pause_recording and a.goal:
             positive = len(goal_store_opens(traces[0]))
             assert positive > 0, (
