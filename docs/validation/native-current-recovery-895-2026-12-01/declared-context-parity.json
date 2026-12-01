@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "mode": "goal",
+      "restart": "crash",
+      "nativeMetadataEvents": 1,
+      "nativeTurnContexts": 3,
+      "contextsBeforeOriginalBoundary": 1,
+      "contextsAfterOriginalBoundary": 2,
+      "perTurnDeclaredFieldParity": {
+        "model": true,
+        "effort": true,
+        "approval_policy": true,
+        "permission_profile": false,
+        "sandbox_policy": true,
+        "file_system_sandbox_policy": false
+      },
+      "creatorIdentityPresent": true,
+      "providerMetadataPresent": true,
+      "accountScopedThreadDeclared": true,
+      "liveAccountAfterResumeIndependentlyProved": false,
+      "rawIdentitiesAndPoliciesExcluded": true
+    },
+    {
+      "mode": "turn",
+      "restart": "planned",
+      "nativeMetadataEvents": 1,
+      "nativeTurnContexts": 4,
+      "contextsBeforeOriginalBoundary": 1,
+      "contextsAfterOriginalBoundary": 3,
+      "perTurnDeclaredFieldParity": {
+        "model": true,
+        "effort": true,
+        "approval_policy": true,
+        "permission_profile": false,
+        "sandbox_policy": true,
+        "file_system_sandbox_policy": false
+      },
+      "creatorIdentityPresent": true,
+      "providerMetadataPresent": true,
+      "accountScopedThreadDeclared": true,
+      "liveAccountAfterResumeIndependentlyProved": false,
+      "rawIdentitiesAndPoliciesExcluded": true
+    },
+    {
+      "mode": "turn",
+      "restart": "crash",
+      "nativeMetadataEvents": 1,
+      "nativeTurnContexts": 4,
+      "contextsBeforeOriginalBoundary": 1,
+      "contextsAfterOriginalBoundary": 3,
+      "perTurnDeclaredFieldParity": {
+        "model": true,
+        "effort": true,
+        "approval_policy": true,
+        "permission_profile": false,
+        "sandbox_policy": true,
+        "file_system_sandbox_policy": false
+      },
+      "creatorIdentityPresent": true,
+      "providerMetadataPresent": true,
+      "accountScopedThreadDeclared": true,
+      "liveAccountAfterResumeIndependentlyProved": false,
+      "rawIdentitiesAndPoliciesExcluded": true
+    },
+    {
+      "mode": "goal",
+      "restart": "planned",
+      "nativeMetadataEvents": 1,
+      "nativeTurnContexts": 3,
+      "contextsBeforeOriginalBoundary": 1,
+      "contextsAfterOriginalBoundary": 2,
+      "perTurnDeclaredFieldParity": {
+        "model": true,
+        "effort": true,
+        "approval_policy": true,
+        "permission_profile": false,
+        "sandbox_policy": true,
+        "file_system_sandbox_policy": false
+      },
+      "creatorIdentityPresent": true,
+      "providerMetadataPresent": true,
+      "accountScopedThreadDeclared": true,
+      "liveAccountAfterResumeIndependentlyProved": false,
+      "rawIdentitiesAndPoliciesExcluded": true
+    }
+  ],
+  "declaredCreatorIdentityConsistentAcrossOwnedThreads": true,
+  "scope": "Read-only observations of own native canary journals only. Session metadata is not an independent live-account/provider observation after each resume.",
+  "full761Acceptance": false,
+  "full895Acceptance": false,
+  "full816Acceptance": false,
+  "policySerializationAnalysis": [
+    {
+      "mode": "goal",
+      "restart": "crash",
+      "originalTaskSourceEqualsJournal": true,
+      "journalBoundaryFromTaskSafe": true,
+      "exactDuplicateEntryNormalizedPolicyParity": {
+        "permission_profile": true,
+        "file_system_sandbox_policy": true
+      },
+      "normalizationRemovesOnlyIdenticalEntriesKeepingFirstOrder": true
+    },
+    {
+      "mode": "turn",
+      "restart": "planned",
+      "originalTaskSourceEqualsJournal": true,
+      "journalBoundaryFromTaskSafe": true,
+      "exactDuplicateEntryNormalizedPolicyParity": {
+        "permission_profile": true,
+        "file_system_sandbox_policy": true
+      },
+      "normalizationRemovesOnlyIdenticalEntriesKeepingFirstOrder": true
+    },
+    {
+      "mode": "turn",
+      "restart": "crash",
+      "originalTaskSourceEqualsJournal": true,
+      "journalBoundaryFromTaskSafe": true,
+      "exactDuplicateEntryNormalizedPolicyParity": {
+        "permission_profile": true,
+        "file_system_sandbox_policy": true
+      },
+      "normalizationRemovesOnlyIdenticalEntriesKeepingFirstOrder": true
+    },
+    {
+      "mode": "goal",
+      "restart": "planned",
+      "originalTaskSourceEqualsJournal": true,
+      "journalBoundaryFromTaskSafe": true,
+      "exactDuplicateEntryNormalizedPolicyParity": {
+        "permission_profile": true,
+        "file_system_sandbox_policy": true
+      },
+      "normalizationRemovesOnlyIdenticalEntriesKeepingFirstOrder": true
+    }
+  ],
+  "rawPolicyDifferencesAreOnlyExactDuplicateEntries": true
+}

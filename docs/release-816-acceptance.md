@@ -40,6 +40,18 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Current combined-source native recovery controls](validation/native-current-recovery-895-2026-12-01/README.md)
+  record production source `27f4471f` passing the original full Make and eight
+  actual installed-native cases: ordinary/persistent-goal planned/crash
+  cache-loss continuation plus malformed-cache refusal. Positive cases retain
+  conversation/runtime identity, first effects, provider survival and unclean
+  continuation, with eight completed-work idle starts and zero native execution.
+  Negative cases retain source/cache/work/history and refuse eight startups
+  without native execution. Cleanup passes. Additional declared native-context
+  parity observations do not establish live account/provider or enforcement
+  parity. These are Linux/direct-mode controls; all original broader recovery,
+  native-fork, authority and release requirements remain open across 124 sources
+  and all 16 ordered gates.
 - The [subsequent checked-main integration](validation/recovery-main-2026-12-01/README.md)
   records PR #920's normal merge at `8423dea8` after 21 applicable checks passed,
   canonical parity and equality with tested `8c309ca6`. Recovery candidate
