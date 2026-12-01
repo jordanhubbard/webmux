@@ -48,8 +48,9 @@ explicit supersession names the retained native requirements.
   and a causally reproduced startup-budget diagnostic fix. Local native and
   strict-source controls and the complete original Make target pass, with
   existing optional native integration skips retained. Complete current-head
-  hosted/integrated acceptance is tracked separately. The 122-source index and all 16 open gates
-  are unchanged.
+  hosted/integrated acceptance is tracked separately. The later #921 fixture
+  finding below adds a 123rd source; every prior criterion and all 16 open gates
+  remain required.
 - Baseline main CI, Packaging and Windows ARM64 qualification passed on this
   exact revision. Those results do not qualify subsequent source or a release.
 - The initially installed Literate AI 1.0.1 lacked worktree placement. The
@@ -1528,3 +1529,33 @@ owner-directed retirement, without waiving native WebMux TLS/relay requirements.
 The original alternative heads remain retained, rather than being called merged.
 Five open PR refs, non-main component parents, archived failures and unresolved
 merge-resolution/source reviews remain. All 122 sources and 16 gates stay open.
+
+### Closed-port fixture cross-family ownership (#921)
+
+The full original Make target on `f3e6c26d` fails
+`TestRecentlyClosedListenerRetainsPreferredPort/tcp6`: the selected port 43443
+is globally unavailable. Immediate after-failure inspection finds an IPv4
+WebMux listener on that port and no IPv6 listener. Its operator process remains
+untouched; no before/during socket trace was recorded. The original log, source,
+assertion and socket observation are retained in
+[draft PR #920](https://github.com/jordanhubbard/webmux/pull/920), under
+`docs/validation/closed-port-fixture-921-2026-12-01/`.
+
+An owned IPv4 listener plus the original IPv6 fixture close sequence reproduces
+the same assertion failure. The finder correctly refuses the still-live owner.
+The candidate fix checks global availability before exercising a selected
+fixture port, with a bound of 20 allocation candidates. It retains every
+original close/read/deadline assertion and performs the final selected-port
+assertion once. A controlled occupied first candidate is rejected, the selected
+fixture port passes its original close sequence, and the live IPv4 owner still
+refuses allocation and delivers its byte. All five original/additional top-level
+finder cases pass with race detection and no skips; vet passes. Production
+finder bytes remain unchanged. No actual-assertion retry, IPv6 skip, production
+probe relaxation or operator-service change is introduced.
+
+Complete corrected Make/current-source/native/review/integration acceptance
+remains pending. [#921](https://github.com/jordanhubbard/webmux/issues/921) joins
+all 122 prior indexed sources without changing a prior row or non-issue ledger
+metadata. The index now has 123 sources and all 16 ordered gates remain open.
+Original #839 runtime saved-port restart and #844 coordination timeout
+requirements remain distinct and required.

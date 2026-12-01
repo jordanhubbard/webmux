@@ -2193,6 +2193,23 @@
       ],
       "remaining": "Original combinedfbc10566 native UbuntuAMD64 private fixture cleanup failed with ENOTEMPTY after the Go-cache callback. Preserve original job/log and all encryption/ownership/cleanup/privacy/cache/readiness/deadline assertions. Diagnose actual late writers without assuming Go telemetry attribution; justify repair and negative controls, then qualify full nativeAMD64/ARM64/Make/current-head/review/integration. Original916 readiness/provider/admission,915 download and110 input findings remain distinct.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 921,
+      "url": "https://github.com/jordanhubbard/webmux/issues/921",
+      "title": "Isolate recently closed IPv6 port fixture from live IPv4 owners",
+      "body_sha256": "7f26c01f5ac6dc813cafac8cd35146727de93e12043d3ed6640cb054ca6d735c",
+      "scope": "Globally available native closed-port fixture allocation",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/cmd/find-free-port/main_test.go",
+        "webmux/server/cmd/find-free-port/main.go"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Retain original f3e6c26d full Make IPv6 closed-port failure and operator IPv4 socket observation. Prove owned cross-family mechanism, isolate fixture allocation before exercise without retrying/changing the original close/TIME_WAIT assertion or deadlines, preserve native live-owner traffic/refusal and original839 acceptance, and require complete corrected Make/native/current-source/review/integration. No production finder relaxation, operator service interference, skip or unchanged green rerun.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
