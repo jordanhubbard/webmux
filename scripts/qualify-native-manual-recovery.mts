@@ -6,7 +6,7 @@ import { join, isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const require = createRequire(new URL('../webmux/package.json', import.meta.url));
-const { chromium, expect } = require('@playwright/test');
+const { chromium, expect } = require('@playwright/test') as typeof import('../webmux/node_modules/@playwright/test/index.js');
 const [base, session, executablePath, controlRoot] = process.argv.slice(2);
 const url = new URL(base);
 assert.equal(url.protocol, 'http:');
@@ -27,10 +27,12 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
   const endpoint = `/api/session-recovery/${encodeURIComponent(session)}`;
-  const posts = [];
+  const posts: Record<string, unknown>[] = [];
   page.on('request', request => {
     if (new URL(request.url()).pathname === endpoint && request.method() === 'POST') {
-      posts.push(request.postDataJSON());
+      const body: unknown = request.postDataJSON();
+      assert.ok(body && typeof body === 'object' && !Array.isArray(body));
+      posts.push(body as Record<string, unknown>);
     }
   });
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });

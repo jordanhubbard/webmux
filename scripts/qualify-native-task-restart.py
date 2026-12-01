@@ -1493,7 +1493,7 @@ ws.addEventListener('message', e => {
             with browser_log_path.open("xb") as browser_log:
                 browser_log_path.chmod(0o600)
                 browser = subprocess.Popen(
-                    [str(a.node), str(repo / "scripts/qualify-native-manual-recovery.mjs"),
+                    [str(a.node), str(repo / "scripts/qualify-native-manual-recovery.mts"),
                      base + "/", session, str(a.browser), str(root)],
                     cwd=repo, env=env, stdin=subprocess.DEVNULL,
                     stdout=browser_log, stderr=subprocess.STDOUT,
