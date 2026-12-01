@@ -1415,9 +1415,93 @@ The complete original Make target passed on pre-fix combined `fbc10566`, includi
 1,416 browser cases, 415 frontend cases and 13 existing optional integration
 skips. Its [receipt](validation/private-keyring-919-2026-12-01/combined-pre-fix-full-make-admission.json)
 does not waive the separate native cleanup failure. Corrected `dee6c648` full
-Make and fresh hosted/native checks are running; no corrected full workflow,
-main merge or issue closure is claimed.
+Make subsequently passed with 1,416 browser cases, 415 frontend cases and
+116 helper passes/two existing skips; the 13 optional integration skips remain.
+The [source-scoped receipt](validation/private-keyring-919-2026-12-01/corrected-dee6c648-full-make-admission.json)
+retains its complete log digest. Separate Windows failures below remain required;
+this Make pass is not complete platform acceptance or a main merge.
 
 The source index now has 122 rows. All 121 preceding rows and every non-issue
 metadata field are unchanged from the previous checkpoint. This finding joins
 all original requirements and all 16 ordered #816 gates.
+
+### Distinct Windows follow-ups on `dee6c648`
+
+The new telemetry unit control used a POSIX-only expected path. Native Windows
+returned the correct platform separators, failing that assertion. The
+[retained failure](validation/private-keyring-919-2026-12-01/windows-path-original-failure.json)
+binds the original job and log; `a9a3285f` makes the expected path portable while
+retaining all value, explicit-directory and isolation assertions. Local unit
+and maintained tool-type checks pass; corrected native Windows acceptance is
+still required.
+
+The MSI upgrade's failure is a separate
+[legacy fixture fetch](validation/winsw-download-915-2026-12-01/legacy-fixture-failure-admission.json).
+Every recorded shipped-downloader response in that job was HTTP 200. The
+rollback fixture instead used a direct `Invoke-WebRequest` for pinned WinSW
+2.12.0 and received HTTP 618. Source `329befec` invokes the installed script's
+verified, bounded downloader function without executing its service lifecycle.
+The legacy version, official URL, checksum and subsequent rollback assertions
+are unchanged. The
+[repair admission](validation/winsw-download-915-2026-12-01/legacy-fixture-repair-admission.json)
+records four actual PowerShell loader controls, all ten original real HTTP
+controls, and one actual official legacy fetch matching the original checksum.
+These are Linux PowerShell 7.7 controls, with no service execution; complete
+corrected Windows MSI/system/custom-account/upgrade/uninstall and PowerShell 5.1
+acceptance remain required. Historical authorization expiry causes remain
+unestablished, and no old failed job was rerun.
+
+The Windows race suite also failed ordinary child setup in
+`TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts`, before
+its remote-message assertions. The
+[retained #844 timing admission](validation/coordination-header-844-2026-12-01/admission.json)
+contains six complete value-free request traces. The final handler took
+3,391 ms in bindings, 1,688 ms in admission and returned after 5,201 ms; the
+original five-second client timed out awaiting headers. These phases do not
+distinguish broker snapshot contention from input projection or authority
+view/execute work. Neither Git, TLS, logging nor persistence is established as
+the cause. The original five-second client and twelve-second fixture deadlines,
+membership/revocation rules and all remote-message assertions remain required.
+The two qualifier fixes above do not repair or close #844.
+
+### Dedicated actual Windows federation acceptance
+
+The normal ARM64 job explicitly skipped
+`TestFederationNativeRendererProfilePreservesOwner` because its outer job forbids
+independent providers. That skip does not qualify the case. On exact
+`dee6c648`, the unchanged dedicated workflow instead records
+[one actual Windows AMD64 pass, zero skips and worker exit zero](validation/native-federation-2026-12-01/46575229363-admission.json).
+The native test preserves the original owner/PID, rejects absent/unknown/v1
+viewers, negotiates v2 replay, continues input/output and rejects a foreign owner.
+
+The separate unchanged browser workflow also completed
+[ten Windows AMD64 federation samples](validation/native-federation-2026-12-01/46575234244-admission.json),
+with its expected-failure and offscreen-replay negative controls validated.
+Both artifacts were downloaded once, CRC checked and independently inspected.
+Pre-cleanup diagnostic receipts are not treated as separate cleanup proof.
+These are source-specific federation results, not ARM64 execution of the skipped
+case or complete native-provider/final-main/release acceptance.
+
+### Current origin source and custody review
+
+The [local custody snapshot](validation/branch-custody-2026-12-01/current-origin-review.json)
+records 645 refs, 274 origin refs and 31 existing local worktrees. All worktree
+status commands succeeded; tracked/untracked/ignored metadata remains private.
+No worktree, source ref or content was removed. Fleet WIP and runtime acceptance
+are separate work.
+
+Of 40 origin heads outside main's ancestry, 20 have exact submitted heads whose
+recorded PR merge commits are already in main. Ancestry and patch counts alone
+therefore overstate missing integration. #801's terminal-wrap test, fixture and
+investigation receipts are byte-identical to main. The additional worker-admission
+document at `c2bcae76`, beyond #500's recorded head, is also byte-identical to main.
+Neither observation completes the original runtime criteria.
+
+The review also preserves three closed alternatives: #495 explicitly defers to
+canonical #493 and retained native controls; #490's intended renderer-profile
+checks are already in the current canonical test, with the dedicated source-bound
+native result above; #554's integration-specific relay fixture is absent after
+owner-directed retirement, without waiving native WebMux TLS/relay requirements.
+The original alternative heads remain retained, rather than being called merged.
+Five open PR refs, non-main component parents, archived failures and unresolved
+merge-resolution/source reviews remain. All 122 sources and 16 gates stay open.

@@ -1,0 +1,860 @@
+{
+  "observedUTC": "2026-12-01T04:16:56.619225+00:00",
+  "main": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+  "originRefCount": 274,
+  "originAncestorsOfMain": 234,
+  "originOutsideMain": [
+    {
+      "ref": "refs/remotes/origin/archive/915-flattened-pull-20261201",
+      "head": "81c337af4947f69774cf8c25d7d895b116c743cd",
+      "ancestorOfMain": false,
+      "branch": "archive/915-flattened-pull-20261201",
+      "uniquePatchCount": 4,
+      "patchEquivalentCount": 0,
+      "pullRequests": [],
+      "runtimeAcceptanceProved": false,
+      "review": "Source retained; explicit alternative or unique-source review below, otherwise unresolved."
+    },
+    {
+      "ref": "refs/remotes/origin/archive/915-merged-before-rebase-20261201",
+      "head": "9f992f4e34976ebbcc74bab4047f0ab305f78bc2",
+      "ancestorOfMain": false,
+      "branch": "archive/915-merged-before-rebase-20261201",
+      "uniquePatchCount": 4,
+      "patchEquivalentCount": 0,
+      "pullRequests": [],
+      "runtimeAcceptanceProved": false,
+      "review": "Source retained; explicit alternative or unique-source review below, otherwise unresolved."
+    },
+    {
+      "ref": "refs/remotes/origin/archive/mac-authority-664-22dd196",
+      "head": "22dd1965b8bc88ece69ed8e6f15360aa0be9b5a9",
+      "ancestorOfMain": false,
+      "branch": "archive/mac-authority-664-22dd196",
+      "uniquePatchCount": 1,
+      "patchEquivalentCount": 1,
+      "pullRequests": [],
+      "runtimeAcceptanceProved": false,
+      "review": "Source retained; explicit alternative or unique-source review below, otherwise unresolved."
+    },
+    {
+      "ref": "refs/remotes/origin/cursor/mac-hermes-windows-1aa7",
+      "head": "15f84328dc7379864548943d93b43d8852e197d0",
+      "ancestorOfMain": false,
+      "branch": "cursor/mac-hermes-windows-1aa7",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 815,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "34949055457bc47b0df3868d8cf9b81c2dcf8086",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/diagnose/834-reservation-phases",
+      "head": "2215c192171c2bc97cfb8dd7c2d584af2abdf945",
+      "ancestorOfMain": false,
+      "branch": "diagnose/834-reservation-phases",
+      "uniquePatchCount": 10,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 896,
+          "state": "OPEN",
+          "base": "integrate/803-current-main",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Open source integration; retain current ownership and all applicable checks."
+    },
+    {
+      "ref": "refs/remotes/origin/diagnose/844-coordination-waits",
+      "head": "bfc77798021501609c55e27bbe08e1f6d8d8762d",
+      "ancestorOfMain": false,
+      "branch": "diagnose/844-coordination-waits",
+      "uniquePatchCount": 8,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 882,
+          "state": "MERGED",
+          "base": "integrate/803-current-main",
+          "headMatchesRef": true,
+          "mergedCommit": "4ac075f8bb455772e43e93a6d41d54e3b8a6b0c5",
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Recorded component merge into a non-main parent; parent integration remains required."
+    },
+    {
+      "ref": "refs/remotes/origin/diagnostics/original-source-failures",
+      "head": "74a50381e069913d1fe630e2d234bcc9aee3a745",
+      "ancestorOfMain": false,
+      "branch": "diagnostics/original-source-failures",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 713,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "7786e3129d018e52ea28c39c58b6633c85248646",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/diagnostics/repository-witness-timings",
+      "head": "922e115878d058d3b4d792339ef306fc424ca708",
+      "ancestorOfMain": false,
+      "branch": "diagnostics/repository-witness-timings",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 718,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "3395719f571ccccd5e9535cb6b8c49fd91df71fd",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/diagnostics/windows-source-sampling",
+      "head": "777b81ba1be0d3060c6a85678310d840f7263ec3",
+      "ancestorOfMain": false,
+      "branch": "diagnostics/windows-source-sampling",
+      "uniquePatchCount": 2,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 716,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "6fc4ae4e0caaed64ab14d1df9936180038f0048c",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/docs/780-qualified-native-toolchain",
+      "head": "9b4d836e93fda59e55632479b23000c84717e9d5",
+      "ancestorOfMain": false,
+      "branch": "docs/780-qualified-native-toolchain",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 782,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "8f73abea9817405be1500aa5e34b96d176edd1aa",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/docs/make-acceptance-762-20261128",
+      "head": "c74f76c4d9ba4d405ed6e43d61eb2c24b399cabe",
+      "ancestorOfMain": false,
+      "branch": "docs/make-acceptance-762-20261128",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 798,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "b479e063c85e3c402fe02d7947f6121dedce1a1d",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/docs/usb-acceptance-120-20261128",
+      "head": "7c4603d74a990a4f68c695671a8177a3c8a8b9bc",
+      "ancestorOfMain": false,
+      "branch": "docs/usb-acceptance-120-20261128",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 792,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "9c8610f9f8a3f9fe77cca4225374de2784cad16f",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/feat/895-task-checkpoint-recovery",
+      "head": "fa26391472ab235763edbe876e2c72b724a72b21",
+      "ancestorOfMain": false,
+      "branch": "feat/895-task-checkpoint-recovery",
+      "uniquePatchCount": 45,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 906,
+          "state": "OPEN",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Open source integration; retain current ownership and all applicable checks."
+    },
+    {
+      "ref": "refs/remotes/origin/feat/mac-project-view-674",
+      "head": "58a8bc233f7e7dde0d4b7a61dbd0e59922fd3507",
+      "ancestorOfMain": false,
+      "branch": "feat/mac-project-view-674",
+      "uniquePatchCount": 12,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 682,
+          "state": "OPEN",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Open source integration; retain current ownership and all applicable checks."
+    },
+    {
+      "ref": "refs/remotes/origin/feat/mac-registration-673-20261128",
+      "head": "410d2acf1df21fc110e968fc9c65dd58162cc1c4",
+      "ancestorOfMain": false,
+      "branch": "feat/mac-registration-673-20261128",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 789,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "7329129894b020f3db8283df0fdc7343288a0550",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/feat/native-credential-hub-802-20261128",
+      "head": "7381d01e73350fe09ded6f4018197e27985ab82d",
+      "ancestorOfMain": false,
+      "branch": "feat/native-credential-hub-802-20261128",
+      "uniquePatchCount": 7,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 804,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "032dbc06332ce6034b66a2497ad512b55c83f77f",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/110-local-tmux-input",
+      "head": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+      "ancestorOfMain": false,
+      "branch": "fix/110-local-tmux-input",
+      "uniquePatchCount": 12,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 914,
+          "state": "OPEN",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Open source integration; retain current ownership and all applicable checks."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/778-provider-oom",
+      "head": "b7f02eeb684a3127097759cdc40e42c8dbea90ee",
+      "ancestorOfMain": false,
+      "branch": "fix/778-provider-oom",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 779,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "c5327750952cd4d16386eeeacf7faf1403cf3bc2",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/915-winsw-fetch",
+      "head": "fb17c28e1b9b310da5ebb5cf807dac3f1752021b",
+      "ancestorOfMain": false,
+      "branch": "fix/915-winsw-fetch",
+      "uniquePatchCount": 7,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 917,
+          "state": "MERGED",
+          "base": "fix/110-local-tmux-input",
+          "headMatchesRef": true,
+          "mergedCommit": "8c6239368a53fecfc5030304ba52c5aac3ec1912",
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Recorded component merge into a non-main parent; parent integration remains required."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/916-keyring-readiness",
+      "head": "4fdf17075662246d4ea9a74460e3ae3263e861de",
+      "ancestorOfMain": false,
+      "branch": "fix/916-keyring-readiness",
+      "uniquePatchCount": 11,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 918,
+          "state": "MERGED",
+          "base": "fix/110-local-tmux-input",
+          "headMatchesRef": true,
+          "mergedCommit": "fbc105661731a39238c9a8ca11124b12904e40e1",
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Recorded component merge into a non-main parent; parent integration remains required."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/ci-ubuntu-sources-487",
+      "head": "cc41a63e96418fba7e2e6310b243989e4d25dda0",
+      "ancestorOfMain": false,
+      "branch": "fix/ci-ubuntu-sources-487",
+      "uniquePatchCount": 1,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 495,
+          "state": "CLOSED",
+          "base": "integrate/roadmap-native-fixes-452",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Source retained; explicit alternative or unique-source review below, otherwise unresolved."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/clipboard-soft-wrap-800-20261128",
+      "head": "2f7db04732d5efd093e055af2aa7a1ffdcaa3a90",
+      "ancestorOfMain": false,
+      "branch": "fix/clipboard-soft-wrap-800-20261128",
+      "uniquePatchCount": 2,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 801,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "13e46e0d8ab2549f385c54429cfcaef152d70225",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/coordination-cwd-restore-20261128",
+      "head": "2372726df123c6de453178493f13dc2c5a16129e",
+      "ancestorOfMain": false,
+      "branch": "fix/coordination-cwd-restore-20261128",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 808,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "37493b3cb48a8219e6a1ecf5c1636fa7dcc70078",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/make-target-audit",
+      "head": "fc75e0cb6b32f5bc6a761e91656036d2186890d9",
+      "ancestorOfMain": false,
+      "branch": "fix/make-target-audit",
+      "uniquePatchCount": 11,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 766,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "7f51cea9af1e3d74de1aa12b2789e713b1b832e9",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/native-federation-profile-484",
+      "head": "95f25424de17967b67338b6eb6f74f0cf508b9dd",
+      "ancestorOfMain": false,
+      "branch": "fix/native-federation-profile-484",
+      "uniquePatchCount": 1,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 490,
+          "state": "CLOSED",
+          "base": "integrate/roadmap-native-fixes-452",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Source retained; explicit alternative or unique-source review below, otherwise unresolved."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/relay-system-ca-549",
+      "head": "ade44230fb25724261380ca3dac8f99b1e5a9d78",
+      "ancestorOfMain": false,
+      "branch": "fix/relay-system-ca-549",
+      "uniquePatchCount": 1,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 554,
+          "state": "CLOSED",
+          "base": "fix/usb-source-bundle-550",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Source retained; explicit alternative or unique-source review below, otherwise unresolved."
+    },
+    {
+      "ref": "retained historical source a85a52cddb3197094c9ba23a51b178cb562d40b0",
+      "head": "a85a52cddb3197094c9ba23a51b178cb562d40b0",
+      "ancestorOfMain": false,
+      "branch": "retained historical source a85a52cddb31",
+      "uniquePatchCount": 1,
+      "patchEquivalentCount": 3,
+      "pullRequests": [
+        {
+          "number": 645,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "37af4598fc421ff8bb215cb0a458e55e1e49f172",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "historicalRefNameSHA256": "8a5c8adf7138db55b664f0a9fee0c32f05e76fa1159076b58ef9eddfa7f9ab04",
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/integrate/803-current-main",
+      "head": "00456cc302fb58ceea845dd82d526e1a6137373c",
+      "ancestorOfMain": false,
+      "branch": "integrate/803-current-main",
+      "uniquePatchCount": 9,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 868,
+          "state": "OPEN",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Open source integration; retain current ownership and all applicable checks."
+    },
+    {
+      "ref": "refs/remotes/origin/integrate/browser-qualification-452",
+      "head": "cbd5ac47ba771ee0c45578b789a586f91e7470a8",
+      "ancestorOfMain": false,
+      "branch": "integrate/browser-qualification-452",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 0,
+      "pullRequests": [],
+      "runtimeAcceptanceProved": false,
+      "review": "No unmatched non-merge patch; merge-resolution, custody and native review remain required."
+    },
+    {
+      "ref": "refs/remotes/origin/integrate/roadmap-preservation-561",
+      "head": "26e393ca1e6a55ad34922966f44c05efc9ae7931",
+      "ancestorOfMain": false,
+      "branch": "integrate/roadmap-preservation-561",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 567,
+          "state": "CLOSED",
+          "base": "integrate/roadmap-qualification-452",
+          "headMatchesRef": true,
+          "mergedCommit": null,
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "No unmatched non-merge patch; merge-resolution, custody and native review remain required."
+    },
+    {
+      "ref": "refs/remotes/origin/integrate/roadmap-qualification-452",
+      "head": "c2bcae7684cbe18643e80181d1ce650b1ddaf9c7",
+      "ancestorOfMain": false,
+      "branch": "integrate/roadmap-qualification-452",
+      "uniquePatchCount": 1,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 500,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": false,
+          "mergedCommit": "0056000940ec0dbc96a010c3b88d349759c51c48",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Source retained; explicit alternative or unique-source review below, otherwise unresolved."
+    },
+    {
+      "ref": "refs/remotes/origin/qualify/880-native-policy-close",
+      "head": "112dbf333e434fa1c399c82037ccce2def7a4ab1",
+      "ancestorOfMain": false,
+      "branch": "qualify/880-native-policy-close",
+      "uniquePatchCount": 7,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 883,
+          "state": "MERGED",
+          "base": "integrate/803-current-main",
+          "headMatchesRef": true,
+          "mergedCommit": "758c2b4783b46ecc6a708ba5163c06e6b91de067",
+          "mergeCommitInMain": false
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Recorded component merge into a non-main parent; parent integration remains required."
+    },
+    {
+      "ref": "refs/remotes/origin/qualify/combined699702",
+      "head": "d2d305ae4c4aad7d43c547911097c6b9264636a0",
+      "ancestorOfMain": false,
+      "branch": "qualify/combined699702",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 0,
+      "pullRequests": [],
+      "runtimeAcceptanceProved": false,
+      "review": "No unmatched non-merge patch; merge-resolution, custody and native review remain required."
+    },
+    {
+      "ref": "refs/remotes/origin/qualify/native802-cwd807-20261128",
+      "head": "a59a08aa4a1bc576293d22b560f3db1c6328efb5",
+      "ancestorOfMain": false,
+      "branch": "qualify/native802-cwd807-20261128",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [],
+      "runtimeAcceptanceProved": false,
+      "review": "No unmatched non-merge patch; merge-resolution, custody and native review remain required."
+    },
+    {
+      "ref": "refs/remotes/origin/release/homebrew-1.4.6",
+      "head": "33423da69dbe3c8e34be26e51a8875da8b31ab72",
+      "ancestorOfMain": false,
+      "branch": "release/homebrew-1.4.6",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 777,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "15d035a0ddfe7ee5edf57d2fe3cb8d21fa5463af",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/release/homebrew-1.4.7",
+      "head": "38bf832a4825cf9e55ee60998ccef64bafd9b345",
+      "ancestorOfMain": false,
+      "branch": "release/homebrew-1.4.7",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 786,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "f55db3440369ed5d6b38de5e3590f6555b71e11b",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/release/v1.4.7",
+      "head": "871c1c929a1773ad14d44462c10c860a3743902f",
+      "ancestorOfMain": false,
+      "branch": "release/v1.4.7",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 785,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "4b8c59a140fd9dddbc3401fc45706c86880d5b9f",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/test/discovery-duplicate-host-631-20261128",
+      "head": "a02f61b3205d1439e2634d89cd0b746e4256e8d0",
+      "ancestorOfMain": false,
+      "branch": "test/discovery-duplicate-host-631-20261128",
+      "uniquePatchCount": 3,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 799,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "5c38c2ce877b11783d439cfe420694a85b9908c8",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/test/linux-discovered-application-631-20261128",
+      "head": "78bf9d55d04bfb2f978d78d8de86a33c62915269",
+      "ancestorOfMain": false,
+      "branch": "test/linux-discovered-application-631-20261128",
+      "uniquePatchCount": 2,
+      "patchEquivalentCount": 0,
+      "pullRequests": [
+        {
+          "number": 794,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "da3174c8c8f21708ec5f0a98953b386163307c18",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    },
+    {
+      "ref": "refs/remotes/origin/test/linux-native-recovery-523-20261128",
+      "head": "74d6a1ff3acc5e4d4eaf5bede3d1a0836c092a17",
+      "ancestorOfMain": false,
+      "branch": "test/linux-native-recovery-523-20261128",
+      "uniquePatchCount": 0,
+      "patchEquivalentCount": 1,
+      "pullRequests": [
+        {
+          "number": 788,
+          "state": "MERGED",
+          "base": "main",
+          "headMatchesRef": true,
+          "mergedCommit": "175ae6fd831fbffc2df4b18feaacf43c3e8bef82",
+          "mergeCommitInMain": true
+        }
+      ],
+      "runtimeAcceptanceProved": false,
+      "review": "Exact submitted head has a recorded merge in main; original runtime acceptance remains separate."
+    }
+  ],
+  "localWorktrees": 31,
+  "allWorktreeStatusCommandsSucceeded": true,
+  "localWorktreeModificationsNotReadAsSafeToDelete": true,
+  "allRefCount": 645,
+  "rawInventoryBytes": 61279,
+  "rawInventorySHA256": "57a5d1cdcd9a5d0e88edb312cfb40efbc31f5d8dc4bf4824410c93af8d9039f3",
+  "rawPRCatalogBytes": 112545,
+  "rawPRCatalogSHA256": "9217894d52c5a4f7eb18722a58370c682da5364f337df27328ee84246bbee03c",
+  "refsDeleted": false,
+  "worktreesRemoved": false,
+  "fleetCustodyComplete": false,
+  "full816Acceptance": false,
+  "sourceSpecificReviews": {
+    "801": {
+      "recordedMerge": "13e46e0d8ab2549f385c54429cfcaef152d70225",
+      "submittedHead": "2f7db04732d5efd093e055af2aa7a1ffdcaa3a90",
+      "sourceFilesInMain": {
+        "tests/e2e/terminal-wrap-copy.spec.ts": {
+          "mainBlob": "2026fdc852ba40431aaf0e01aa33bfcccf4a73dc",
+          "retainedBranchBlob": "2026fdc852ba40431aaf0e01aa33bfcccf4a73dc",
+          "exactMatch": true
+        },
+        "tests/e2e/terminal-wrap-fixture.mts": {
+          "mainBlob": "aa82f3b23fa4f915fa3133d4c6b790d0988599c0",
+          "retainedBranchBlob": "aa82f3b23fa4f915fa3133d4c6b790d0988599c0",
+          "exactMatch": true
+        },
+        "docs/investigations/copy-wrapped-coding-tool-output-2026-11-28.json": {
+          "mainBlob": "8b5ebb54e5bccc055d3dbcb434f59d5e59f4172a",
+          "retainedBranchBlob": "8b5ebb54e5bccc055d3dbcb434f59d5e59f4172a",
+          "exactMatch": true
+        },
+        "docs/investigations/copy-wrapped-coding-tool-output-2026-11-28.md": {
+          "mainBlob": "c5223cfa6d58bd5e5bc7bd4bc439bf196fab387a",
+          "retainedBranchBlob": "c5223cfa6d58bd5e5bc7bd4bc439bf196fab387a",
+          "exactMatch": true
+        }
+      },
+      "broader800Acceptance": false
+    },
+    "500-additional-document": {
+      "retainedHead": "c2bcae7684cbe18643e80181d1ce650b1ddaf9c7",
+      "onlyUnmatchedNonMergePatchAdds": "docs/worker-admission.md",
+      "sourceProof": {
+        "mainBlob": "8c728d67e70b87dfc4cbbd296cdd795b1d304a20",
+        "retainedBranchBlob": "8c728d67e70b87dfc4cbbd296cdd795b1d304a20",
+        "exactMatch": true
+      },
+      "mergeResolutionAndRuntimeAcceptanceNotInferred": true
+    },
+    "495": {
+      "submittedHead": "cc41a63e96418fba7e2e6310b243989e4d25dda0",
+      "originalDispositionBodySHA256": "5be2682528a64c4e6040c0e378eaa7ee61491bad918aa8068b3f2398effcc72f",
+      "disposition": "Explicitly superseded alternative; canonical493 is recorded merged in current main. Retain original native/signature/outage criteria through498 and active release requirements.",
+      "canonical": {
+        "headRefOid": "3e9a82bd4c15acac9284e824e25fb7d437ed5b12",
+        "mergeCommit": {
+          "oid": "e9f4b97711bf0676b13c0a1e82c84ed6d09f3865"
+        },
+        "state": "MERGED"
+      },
+      "alternativeBranchMerged": false,
+      "nativeAcceptanceCompletedByThisAudit": false
+    },
+    "490": {
+      "submittedHead": "95f25424de17967b67338b6eb6f74f0cf508b9dd",
+      "disposition": "Current canonical test already selects v2, refuses v1/absent/unknown, preserves owner/PID, requires v2 replay and refuses a foreign owner. Original alternative branch remains unmerged.",
+      "nativeTest": "webmux/server/internal/httpapi/federation_renderer_windows_test.go",
+      "mainAndQualifiedHeadTestBlob": "f04c244a712708faffc9d6c6faa6ef37eaf28e91",
+      "qualifiedHead": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+      "actualDedicatedNativePass": {
+        "name": "TestFederationNativeRendererProfilePreservesOwner",
+        "actualPasses": 1,
+        "skips": 0,
+        "fails": 0,
+        "workerExitCode": 0,
+        "platform": "Windows AMD64",
+        "restrictedOuterJobSkipNotUsed": true
+      },
+      "run": 46575229363,
+      "originalOuterARMTestWasSkipped": true,
+      "finalMainAndBroaderNativeAcceptance": false
+    },
+    "554": {
+      "submittedHead": "ade44230fb25724261380ca3dac8f99b1e5a9d78",
+      "disposition": "Integration-specific relay fixture removed by owner-directed retirement. Preserve original source/evidence; do not reintroduce its obsolete scripts or waive native WebMux TLS/relay requirements.",
+      "retirementAuthorityIssue": 846,
+      "historicalScriptPaths": [
+        {
+          "historicalPathSHA256": "69257339446367ed0156867d19300559a9cc9825b61ad3db1a3b96520ff70f52",
+          "presentInCurrentMain": false
+        },
+        {
+          "historicalPathSHA256": "6a2727a83f5fb21acacf655e2e0f6751ca804705fb9051bc92cbae1ef5f3c5bb",
+          "presentInCurrentMain": false
+        }
+      ],
+      "alternativeBranchMerged": false,
+      "nativeTLSAcceptanceCompletedByThisAudit": false
+    }
+  },
+  "exactSubmittedHeadsRecordedMergedInMain": 20,
+  "scope": "Local source and PR custody snapshot only. Metadata for31 local worktrees was captured without reading/deleting their content. Fleet source/WIP, merge-resolution and original runtime acceptance remain separate.",
+  "publicRefAliases": "One retired integration ref is represented by commit and original-name digest; full name remains only in private raw inventory.",
+  "generatedUTC": "2026-12-01T04:41:53.058218+00:00"
+}

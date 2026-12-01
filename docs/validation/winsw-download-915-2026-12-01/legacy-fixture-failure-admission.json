@@ -1,0 +1,92 @@
+{
+  "job": 142388923898,
+  "run": 46573139193,
+  "sourceHead": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+  "conclusion": "failure",
+  "failedSteps": [
+    "Exercise installed native MSI and service"
+  ],
+  "logBytes": 76022,
+  "logSHA256": "9b0a9ec0248e488804a8970a27468eb05625d7aa7b58772749289855a25f8400",
+  "rawPrivateLocalOnly": true,
+  "rerunRequested": false,
+  "failedCallSite": "scripts/smoke-native-service.ps1:148",
+  "boundary": "direct legacy rollback fixture fetch, not the shipped Save-VerifiedWinSW downloader",
+  "legacyVersion": "2.12.0",
+  "legacySHA256": "B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F",
+  "httpStatus": 618,
+  "shippedDownloaderObservedResponses": [
+    {
+      "component": "WinSW",
+      "attempt": 1,
+      "status": 200,
+      "downloadHost": "release-assets.githubusercontent.com",
+      "elapsedMs": 291,
+      "serverDateUTC": "2026-12-01T04:13:20.0000000+00:00",
+      "jwt_nbf": 1796098400,
+      "jwt_exp": 1796098700
+    },
+    {
+      "component": "WinSW",
+      "attempt": 1,
+      "status": 200,
+      "downloadHost": "release-assets.githubusercontent.com",
+      "elapsedMs": 144,
+      "serverDateUTC": "2026-12-01T04:13:29.0000000+00:00",
+      "jwt_nbf": 1796098409,
+      "jwt_exp": 1796098709
+    },
+    {
+      "component": "WinSW",
+      "attempt": 1,
+      "status": 200,
+      "downloadHost": "release-assets.githubusercontent.com",
+      "elapsedMs": 50,
+      "serverDateUTC": "2026-12-01T04:13:29.0000000+00:00",
+      "jwt_nbf": 1796098409,
+      "jwt_exp": 1796098709
+    },
+    {
+      "component": "WinSW",
+      "attempt": 1,
+      "status": 200,
+      "downloadHost": "release-assets.githubusercontent.com",
+      "elapsedMs": 42,
+      "serverDateUTC": "2026-12-01T04:13:30.0000000+00:00",
+      "jwt_nbf": 1796098409,
+      "jwt_exp": 1796098709
+    },
+    {
+      "component": "WinSW",
+      "attempt": 1,
+      "status": 200,
+      "downloadHost": "release-assets.githubusercontent.com",
+      "elapsedMs": 44,
+      "serverDateUTC": "2026-12-01T04:13:55.0000000+00:00",
+      "jwt_nbf": 1796098409,
+      "jwt_exp": 1796098709
+    },
+    {
+      "component": "WinSW",
+      "attempt": 1,
+      "status": 200,
+      "downloadHost": "release-assets.githubusercontent.com",
+      "elapsedMs": 69,
+      "serverDateUTC": "2026-12-01T04:13:55.0000000+00:00",
+      "jwt_nbf": 1796098409,
+      "jwt_exp": 1796098709
+    },
+    {
+      "component": "WinSW",
+      "attempt": 1,
+      "status": 200,
+      "downloadHost": "release-assets.githubusercontent.com",
+      "elapsedMs": 142,
+      "serverDateUTC": "2026-12-01T04:14:17.0000000+00:00",
+      "jwt_nbf": 1796098409,
+      "jwt_exp": 1796098709
+    }
+  ],
+  "historicalExpiryCauseEstablished": false,
+  "originalMSIAndServiceAssertionsRemainRequired": true
+}
