@@ -1374,3 +1374,50 @@ canonical default configuration selects `webmux`; normalization returns that
 sole launch provider with no enabled external providers, and runtime updates
 reject external selections. This source audit does not qualify installed fleet
 configuration, upgrades or user-facing native acceptance.
+
+## Native fixture cleanup failure and Go telemetry writer (#919)
+
+[#919](https://github.com/jordanhubbard/webmux/issues/919) preserves combined
+`fbc10566` Ubuntu AMD64 CI job
+[142380107229](https://github.com/jordanhubbard/webmux/actions/runs/46570483802/job/142380107229).
+The private fixture's Go-cache control failed while removing its temporary root
+with `ENOTEMPTY`. All eight readiness/refusal modes passed; downstream browser
+and interoperability steps were skipped. The
+[original admission](validation/private-keyring-919-2026-12-01/original-admission.json)
+retains the job, complete log size/digest and step results. This is distinct from
+the earlier collection/provider/admission and browser-profile cleanup findings.
+
+A bounded original-source trace probe stopped on its ninth attempt when the
+same cleanup error occurred. The trace binds a late filesystem writer to the
+actual Go telemetry sidecar. Another attempt returned successfully but the
+sidecar recreated the removed private root. Redirecting `XDG_CONFIG_HOME` gives
+Go a fresh telemetry store whose sidecar can outlive `go env`. The
+[mechanism admission](validation/private-keyring-919-2026-12-01/mechanism-admission.json)
+records those observations and the original-directory comparison failure.
+Historical hosted writer traces were not retained, so this local reproduction
+does not directly identify that historical job's writer. Known leftover probe
+roots were moved into private forensic custody after their writers exited;
+unrelated roots were untouched.
+
+Candidate `dee6c648` preserves the original Go telemetry directory through Go's
+test-directory hook, including an explicitly supplied directory. This keeps the
+existing telemetry mode and does not disable collection, suppress cleanup
+errors, add deletion retries, or extend startup deadlines. Twelve traced
+candidate fixtures retain the original Go cache and telemetry directory, remove
+their roots, and perform no telemetry mutations within the private trees. The
+same directory comparison fails against the original fixture. The
+[local admission](validation/private-keyring-919-2026-12-01/corrected-local-admission.json)
+binds all nine native/unit controls, unchanged eight readiness modes and
+maintained tool types to the committed files. The native Go control also checks
+the actual telemetry mode and final private-root removal.
+
+The complete original Make target passed on pre-fix combined `fbc10566`, including
+1,416 browser cases, 415 frontend cases and 13 existing optional integration
+skips. Its [receipt](validation/private-keyring-919-2026-12-01/combined-pre-fix-full-make-admission.json)
+does not waive the separate native cleanup failure. Corrected `dee6c648` full
+Make and fresh hosted/native checks are running; no corrected full workflow,
+main merge or issue closure is claimed.
+
+The source index now has 122 rows. All 121 preceding rows and every non-issue
+metadata field are unchanged from the previous checkpoint. This finding joins
+all original requirements and all 16 ordered #816 gates.

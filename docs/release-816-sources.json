@@ -2176,6 +2176,23 @@
       ],
       "remaining": "Preserve original81c337af/tree6990e4f1 full Make private encrypted-collection readiness failure, diagnose actual owner/property/lock state, preserve original8s budget/PID/encryption/privacy/cleanup/no-personal-or-basic fallback and complete original native browser/Make/current-source acceptance. Later10fresh private-service observations did not reproduce or attribute the first failure.915WinSW and110input findings remain distinct.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 919,
+      "url": "https://github.com/jordanhubbard/webmux/issues/919",
+      "title": "Preserve and repair ENOTEMPTY during native private-browser fixture cleanup",
+      "body_sha256": "28def800afd90124f590fc2c2e982fae31dad25f731e5f42fb7ec310ae4d9af5",
+      "scope": "Linux private browser fixture cleanup",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts/private-browser-keyring.mts",
+        "webmux/scripts/private-browser-keyring.native.test.mts"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Original combinedfbc10566 native UbuntuAMD64 private fixture cleanup failed with ENOTEMPTY after the Go-cache callback. Preserve original job/log and all encryption/ownership/cleanup/privacy/cache/readiness/deadline assertions. Diagnose actual late writers without assuming Go telemetry attribution; justify repair and negative controls, then qualify full nativeAMD64/ARM64/Make/current-head/review/integration. Original916 readiness/provider/admission,915 download and110 input findings remain distinct.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
