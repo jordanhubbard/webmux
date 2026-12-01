@@ -40,6 +40,17 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Conversation-only recall after native recovery](validation/native-recovery-recall-895-2026-12-01/README.md)
+  records four additional installed-runtime cases on unchanged production
+  `27f4471f`: ordinary/persistent-goal planned/crash cache-loss continuation,
+  surviving-provider and later unclean continuation, followed by exact recall
+  with no tools and eight completed-work idle starts with zero native launches.
+  Cleanup and independent survivor-fingerprint checks pass. The first goal
+  qualifier's premature enclosing-turn boundary failure is retained and
+  causally distinguished; corrected readiness and five CI validator controls
+  preserve all original assertions/deadlines. These Linux/direct-mode controls
+  do not admit candidate-fork/account/policy parity or any ordered release gate.
+
 - [Current combined-source native recovery controls](validation/native-current-recovery-895-2026-12-01/README.md)
   record production source `27f4471f` passing the original full Make and eight
   actual installed-native cases: ordinary/persistent-goal planned/crash

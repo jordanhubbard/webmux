@@ -57,9 +57,13 @@ services healthy and the configured MAC hub reachable; worker holds were
 preserved. These do not establish deployed source or fleet workflow acceptance.
 
 Shared-daemon selection, other providers/platforms, actual reboot and
-service/package/executable upgrade, fresh tool-free recall, broader corruption,
+service/package/executable upgrade, broader corruption,
 uncertainty/concurrency/manual UI, account/model/catalog parity and full
 #895/#909/#911/#912/#816 acceptance remain required. Original #844/#922 causes
 are not attributed or repaired by these later passing samples. All 124 indexed
 sources and 16 ordered gates remain open. Raw provider journals, task identities,
 signatures, caches, snapshots, DBs and traces remain private.
+
+[Subsequent conversation-only recall controls](../native-recovery-recall-895-2026-12-01/README.md)
+cover four additional actual cases on the same production binary, preserving
+the first failed goal-qualifier boundary assay and its causal correction.
