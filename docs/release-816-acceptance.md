@@ -40,6 +40,18 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Original native ARM guacd connection failure and corrected release route](validation/guacd-fetch-923-2026-12-01/README.md)
+  adds #923 as the 125th retained source. Original three connection timeouts and
+  artifact/log hashes remain preserved. The published ASF route verifies the
+  identical archive and original signer, with five entry-point trust/route
+  controls and unchanged retry/deadline/build/test constraints. Actual corrected
+  AMD64/ARM64 guacd/RDP/current-source qualification remains pending. #921 stays
+  verified on main; all other rows are unchanged and all 16 release gates remain
+  open. [Matched fresh native catalog evidence](validation/native-catalog-context-761-2026-12-01/README.md)
+  reproduces #761's mismatch with equal common account-response fields and zero
+  inference requests, without proving routing/provenance or authorizing native
+  activation. No installed service or owner work is changed.
+
 - [Completed #921 fixture component audit](validation/closed-port-fixture-921-2026-12-01/completion-admission.json)
   verifies its original criteria on merged main `8423dea8`, identical to tested
   `8c309ca6`: preserved original/controlled failures, unchanged production and

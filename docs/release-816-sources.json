@@ -2242,6 +2242,23 @@
       ],
       "remaining": "Retain ebf3f598 native WindowsAMD64 full concurrent Go/race/Git-timing failure at the unrelated-project snapshot assertion. Original state/count/cancellation values were not logged; no data leak or timeout cause established. Add bounded outcome/count/context diagnostics, attribute and repair the native cause, preserve original3-second request, TLS same-connection proof-before-credential, project/account isolation, all assertions/deadlines/concurrency/inventory and full native/current-source/review/integration. Original844/834/913/921 remain distinct.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 923,
+      "url": "https://github.com/jordanhubbard/webmux/issues/923",
+      "title": "Recover pinned guacd source fetch after native ARM archive connection timeout",
+      "body_sha256": "1cf251e47065b967de906fea50c9caeff5e47715678376f726d414a8c69c4ca2",
+      "scope": "Pinned Guacamole source acquisition and qualified native RDP build",
+      "state": "Unverified",
+      "implementation_start": [
+        "scripts/build-guacd.py",
+        ".github/workflows/ci.yml"
+      ],
+      "evidence_start": [
+        "docs/validation/guacd-fetch-923-2026-12-01/README.md"
+      ],
+      "remaining": "Retain original37a573e4 nativeARM connection-timeout failure and all bounds/identity/RDP assertions. Correct supported official acquisition route, preserve pinned SHA256/OpenPGP signer and original retry/connection/transfer/wrapper/job budgets, qualify trust/refusal controls and complete corrected nativeAMD64/ARM64 guacd/RDP/current-source/review/integration acceptance. Actual local acquisition and five controlled trust/route cases pass; original runner route/server cause remains unestablished. No unchanged failed retry, larger deadline, weaker check or skipped RDP inventory.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
