@@ -648,8 +648,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	var response any
 	phase("admission-begin")
-	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
-		inputs := s.coordinationInputs(node, all)
+	err = s.withCoordinationAdmission(r.Context(), started.UnixNano(), node, func(inputs []plane.MemberInput) error {
 		if r.Method == "GET" {
 			view, e := s.sessionCoord.service.AgentView(node, token, inputs, after)
 			response = view
