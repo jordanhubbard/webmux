@@ -191,5 +191,11 @@
         "only921 component verified"
       ]
     }
-  ]
+  ],
+  "githubClosure": {
+    "state": "closed",
+    "stateReason": "completed",
+    "closedAt": "2026-12-01T08:19:45Z",
+    "comment": "https://github.com/jordanhubbard/webmux/issues/921#issuecomment-7305173516"
+  }
 }

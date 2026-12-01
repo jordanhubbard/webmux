@@ -2216,7 +2216,13 @@
         "tree": "19ae413e571441d4b59d7fdd72f3bd8f55c5758b",
         "evidence": "docs/validation/closed-port-fixture-921-2026-12-01/completion-admission.json",
         "full_original_component_acceptance": true,
-        "parent_release_acceptance": false
+        "parent_release_acceptance": false,
+        "github_closure": {
+          "state": "closed",
+          "stateReason": "completed",
+          "closedAt": "2026-12-01T08:19:45Z",
+          "comment": "https://github.com/jordanhubbard/webmux/issues/921#issuecomment-7305173516"
+        }
       }
     },
     {

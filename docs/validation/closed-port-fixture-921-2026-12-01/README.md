@@ -60,6 +60,6 @@ fails if ownership changes before binding, and never retries the exercised
 assertion. PR #920 merged normally after 21 applicable checks passed; exact
 merged-main CI, Packaging and native ARM64 workflows pass. No operator service
 was stopped, signalled or reconfigured. This completes the #921 fixture
-component. Original #839 runtime restart and #844 timeout requirements and
-all 16 #816 release gates remain separate and open; the 124-source inventory
-is retained in full.
+component. The existing closed #839 tracker is unchanged; #844 remains open.
+Their original requirements remain distinct from this fixture repair, and all
+16 #816 release gates remain open. The 124-source inventory is retained in full.
