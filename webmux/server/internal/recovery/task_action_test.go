@@ -73,6 +73,33 @@ func TestTaskActionConsumesExactTaskOnceDespiteLaterNoise(t *testing.T) {
 	}
 }
 
+func TestTaskActionRecoversNewTaskAfterOlderTurnEnds(t *testing.T) {
+	for _, end := range []string{"task_complete", "turn_complete", "turn_aborted"} {
+		t.Run(end, func(t *testing.T) {
+			request, a, source := unfinishedTaskAction(t)
+			tail := taskBoundary("task_started", "two") + taskBoundary(end, "one")
+			if err := os.WriteFile(a.NativeStateFile, []byte(source+tail), 0600); err != nil {
+				t.Fatal(err)
+			}
+			proof := taskFromRPC(t, RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey})
+			if proof.Status != "in-progress" || proof.TaskID != "two" {
+				t.Fatal("late old end hid the newer task from durable recovery", proof)
+			}
+			request.Action.Task, request.Action.Revision = proof, hostSnapshot(t).Revision
+			prepared, err := acceptWaitingAction(request, testHostSession, testHostKey, "current-worker", func(HostState, RecoveryAction) (preparedAction, error) {
+				return preparedAction{Kind: "native"}, nil
+			})
+			saved := hostSnapshot(t)
+			if err != nil || prepared.Kind != "native" || len(saved.Consumed) != 1 || saved.Task.TaskID != "two" || saved.Task.SourceBytes != int64(len(source+tail)) || !authenticTaskCheckpoint(saved.Task, testHostKey) {
+				t.Fatal("newer unfinished task did not consume exactly its authenticated intent", saved.Task, err)
+			}
+			if _, err := acceptWaitingAction(request, testHostSession, testHostKey, "current-worker", preflightAction); err == nil {
+				t.Fatal("new task intent was consumed twice")
+			}
+		})
+	}
+}
+
 func TestTaskActionRejectsInvalidProofAndLegacyActionShape(t *testing.T) {
 	for _, name := range []string{"missing proof", "legacy action", "forged signature", "foreign task", "paused capture", "cancelled"} {
 		t.Run(name, func(t *testing.T) {

@@ -306,6 +306,12 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 				checkpoint.Status, checkpoint.Reason = "unknown", "task-identity-unavailable"
 				continue
 			}
+			if record.Payload.Type != "task_started" && record.Payload.Type != "turn_started" && lastTurn != "" && record.Payload.TurnID != lastTurn {
+				// A delayed end event belongs to its own turn. It cannot end a
+				// newer task, even though it occurs later in the journal. Keep
+				// hashing it into source evidence without replacing the boundary.
+				continue
+			}
 			goalCanContinue := goalStatus == "active" && checkpoint.Status != "paused" && checkpoint.Status != "blocked" && checkpoint.Status != "unknown"
 			checkpoint.TaskID, checkpoint.Scope, checkpoint.BoundaryOffset, checkpoint.Sequence = record.Payload.TurnID, "turn", offset, sequence
 			checkpoint.Reason = ""

@@ -100,6 +100,38 @@ func TestNativeTaskPartialTailIsUnknownUntilCommitted(t *testing.T) {
 	}
 }
 
+func TestNativeTaskOlderTurnEndCannotStopNewerTask(t *testing.T) {
+	for _, end := range []string{"task_complete", "turn_complete", "turn_aborted"} {
+		t.Run(end, func(t *testing.T) {
+			first := taskBoundary("task_started", "old-turn")
+			second := taskBoundary("task_started", "new-turn")
+			a, source := taskJournalFixture(t, first, second)
+			before := observeNativeTask(context.Background(), a, nil)
+			if before.Status != "in-progress" || before.TaskID != "new-turn" {
+				t.Fatal("new task was not observed", before)
+			}
+			if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary(end, "old-turn")), 0600); err != nil {
+				t.Fatal(err)
+			}
+			after := observeNativeTask(context.Background(), a, before)
+			if after.Status != "in-progress" || after.TaskID != "new-turn" || after.Sequence != before.Sequence || after.BoundaryOffset != before.BoundaryOffset {
+				t.Fatalf("older turn end replaced a newer task boundary: %+v", after)
+			}
+			if after.SourceBytes <= before.SourceBytes || after.SourceDigest == before.SourceDigest {
+				t.Fatal("ignored old boundary was excluded from authenticated source")
+			}
+			// The matching completion still ends the newer task.
+			if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary(end, "old-turn")+taskBoundary("task_complete", "new-turn")), 0600); err != nil {
+				t.Fatal(err)
+			}
+			complete := observeNativeTask(context.Background(), a, after)
+			if complete.Status != "complete" || complete.TaskID != "new-turn" || complete.Sequence <= after.Sequence {
+				t.Fatal("matching new completion was ignored", complete)
+			}
+		})
+	}
+}
+
 func TestTaskObservationPreservesCapturedProfileAndAbsentOverride(t *testing.T) {
 	a, source := taskJournalFixture(t, taskBoundary("task_started", "original-task"))
 	originalHome := t.TempDir()
