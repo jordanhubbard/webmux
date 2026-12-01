@@ -1094,3 +1094,26 @@ cancellation and #832 stop findings remain distinct.
 The index now contains120 sources, with all119 prior entries unchanged. All16
 ordered gates and every original acceptance requirement remain required. This
 adds a failure to the release scope; it does not close or supersede another item.
+
+
+## Private encrypted collection readiness refusal (#916)
+
+[#916](https://github.com/jordanhubbard/webmux/issues/916) retains full Make source
+`81c337af` / tree `6990e4f1`, which passed server/compiler/frontend/helper stages
+and both authentication handoff cases before a later private encrypted-keyring
+allocation failed. The owned Secret Service PID matched; its login-collection
+property query either failed or was not unlocked. The existing error does not
+distinguish those states. Original log SHA256
+`902665eaae3c1f3c160f87bce77e43f7b5187ec75e6069844577e77d7a725bf0` is retained.
+
+Ten later fresh owned-service observations were already unlocked when queried;
+they do not reproduce, attribute or repair the first failure. Diagnose actual
+readiness without passwords, secret contents or operator-keyring access. Retain
+the original8-second startup budget, own-PID/encryption/privacy/cleanup checks,
+complete original browser inventory and no personal/basic-storage fallback.
+Require causal controls, actual private-service evidence and corrected original
+Make/native/current-source/review acceptance. #915 download expiry and #110 input
+loss remain distinct.
+
+The index now contains121 sources, with all120 prior entries unchanged; all16
+ordered gates and every original acceptance requirement remain required.

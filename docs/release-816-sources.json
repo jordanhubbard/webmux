@@ -2158,6 +2158,24 @@
       ],
       "remaining": "Originald9b62c7f nativeAMD64 MSI service installation failed while the pinned WinSW download returnedHTTP618 jwt:expired. Preserve original logs/diagnostics/hash/phase and job bounds, diagnose safe expiry/status metadata, justify bounded recovery without identity/checksum bypass, qualify negative controls and complete nativeAMD64/ARM64/current-source acceptance. Why the original authorization expired remains unestablished;572 cancellation and832 stop findings remain distinct.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 916,
+      "url": "https://github.com/jordanhubbard/webmux/issues/916",
+      "title": "Diagnose private encrypted keyring readiness refusal in full Make browser run",
+      "body_sha256": "dab9273b8e8f1d5152b5703557a1e87155ea1234006a58727f309c6fcded9ec0",
+      "scope": "Linux private browser qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/scripts/private-browser-keyring.mts",
+        "webmux/scripts/private-browser-keyring.test.mts",
+        "webmux/scripts/run-playwright.mts"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Preserve original81c337af/tree6990e4f1 full Make private encrypted-collection readiness failure, diagnose actual owner/property/lock state, preserve original8s budget/PID/encryption/privacy/cleanup/no-personal-or-basic fallback and complete original native browser/Make/current-source acceptance. Later10fresh private-service observations did not reproduce or attribute the first failure.915WinSW and110input findings remain distinct.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
