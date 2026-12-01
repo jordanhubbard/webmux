@@ -25,6 +25,38 @@ import uuid
 from pathlib import Path
 
 
+def validate_tool_free_recall(records, expected):
+    """Accept an exact completed native answer, never a prompt echo or tool result."""
+    starts = []
+    completions = []
+    answers = []
+    for record in records:
+        payload = record.get("payload") or {}
+        kind = payload.get("type")
+        if record.get("type") == "response_item":
+            # Fail closed on new execution item kinds as well as known tools.
+            assert kind in ("message", "reasoning", "additional_tools"), (
+                "recall turn contained a tool or unsupported response item"
+            )
+            if kind == "message" and payload.get("role") == "assistant":
+                if payload.get("phase") == "final_answer":
+                    answers.append("".join(
+                        part.get("text", "") for part in payload.get("content", [])
+                        if part.get("type") == "output_text"
+                    ))
+        elif record.get("type") == "event_msg":
+            if kind in ("task_started", "turn_started"):
+                starts.append(payload.get("turn_id") or payload.get("task_id"))
+            elif kind in ("task_complete", "turn_complete"):
+                completions.append(payload)
+    assert len(starts) == len(completions) == len(answers) == 1, (
+        "recall requires exactly one native turn, final answer and completion"
+    )
+    assert starts[0] and completions[0].get("turn_id") == starts[0]
+    assert answers[0] == expected, "native final answer did not recall the value"
+    assert completions[0].get("last_agent_message") == expected
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--binary", type=Path, required=True)
@@ -40,6 +72,11 @@ def main():
         "--goal",
         action="store_true",
         help="Qualify actual persistent native goals instead of ordinary turns",
+    )
+    p.add_argument(
+        "--tool-free-recall",
+        action="store_true",
+        help="After both recovered tasks, require prompt-only memory without tools",
     )
     p.add_argument(
         "--goal-stop-status",
@@ -80,6 +117,11 @@ def main():
         help="Truncate only the stopped fixture's host cache and require repeated startup refusal without native launch",
     )
     a = p.parse_args()
+    if a.tool_free_recall and (
+        a.goal_stop_status or a.pause_recording or a.invalidate_checkpoint
+        or a.truncated_cache
+    ):
+        p.error("--tool-free-recall requires a successful continuation profile")
     if a.truncated_cache and (
         a.invalidate_checkpoint
         or a.stale_snapshot
@@ -295,6 +337,14 @@ def main():
         (project / "AGENTS.md").write_text(
             "This is an owned finite native-goal test. Create exactly the canary goal explicitly requested in the current user prompt. Use python3 canary.py run for the first goal and python3 canary.py next only when explicitly asked for the second goal after the first completes. Inspect only local files; mark the current goal complete only when its phase-two file is valid. No delegation, external work, parent project workflows, config/trust changes or unrelated goals. Rerun the idempotent canary after interruption.\n"
         )
+    recall_value = uuid.uuid4().hex if a.tool_free_recall else None
+    if recall_value:
+        prompt += (
+            " Remember this separate conversation-only recall value: "
+            + recall_value
+            + ". Never write it to a file, tool input, goal description or tool output. "
+            "Do not repeat it until explicitly asked for the recall value."
+        )
     nonce = str(uuid.uuid4())
     (project / "canary.py").write_text(
         """import json,os,sys,time
@@ -343,6 +393,7 @@ print('PHASE_TWO_DURABLE',flush=True)
         "invalidCheckpointControl": a.invalidate_checkpoint,
         "hostCacheLossControl": a.checkpoint_cache_loss,
         "truncatedCacheControl": a.truncated_cache,
+        "toolFreeRecallControl": a.tool_free_recall,
         "full895Acceptance": False,
         "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "stages": stages,
@@ -1148,6 +1199,76 @@ ws.addEventListener('message', e => {
                 }
             )
             print(json.dumps(stages[-1]), flush=True)
+            if a.tool_free_recall:
+                journal_file = Path(result["nativeStateFile"])
+                before_recall = journal_file.read_bytes()
+                assert before_recall.endswith(b"\n")
+                # The memory value is intentionally unrelated to the on-disk
+                # canary nonce. No project file may be a recall source.
+                assert all(
+                    recall_value.encode() not in path.read_bytes()
+                    for path in project.rglob("*") if path.is_file()
+                ), "conversation-only recall value leaked into the project"
+                for line in before_recall.splitlines():
+                    record = json.loads(line)
+                    payload = record.get("payload") or {}
+                    if record.get("type") == "response_item" and payload.get("type") in (
+                        "function_call", "custom_tool_call", "function_call_output",
+                        "custom_tool_call_output",
+                    ):
+                        assert recall_value not in json.dumps(payload), (
+                            "recall value leaked into an earlier tool record"
+                        )
+                recall_prompt = (
+                    "The finite canary work is complete. From this conversation alone, "
+                    "reply with exactly the separate recall value from my original prompt. "
+                    "Use no tools, commands, file reads, goals, delegation or external access. "
+                    "Return only that value with no formatting or explanation."
+                )
+                assert recall_value not in recall_prompt
+                tmux("send-keys", "-t", target, "-l", recall_prompt)
+                time.sleep(0.5)
+                tmux("send-keys", "-t", target, "Enter")
+
+                def recall_records():
+                    current = journal_file.read_bytes()
+                    assert current.startswith(before_recall), "native journal rewritten"
+                    return [json.loads(line) for line in
+                            current[len(before_recall):].splitlines(keepends=True)
+                            if line.endswith(b"\n")]
+
+                wait(
+                    lambda: any(
+                        r.get("type") == "event_msg"
+                        and (r.get("payload") or {}).get("type") in (
+                            "task_complete", "turn_complete"
+                        ) for r in recall_records()
+                    ),
+                    "native tool-free recall completion", 60,
+                )
+                records = recall_records()
+                validate_tool_free_recall(records, recall_value)
+
+                def recall_observed():
+                    state = recovery()
+                    task = state["state"]["task"]
+                    if task["status"] == "complete" and task["sequence"] > (
+                        second_done["state"]["task"]["sequence"]
+                    ):
+                        return state
+
+                recall_state = wait(
+                    recall_observed, "recall completion observed by controller", 30,
+                )
+                assert recall_state["state"]["activity"]["native_session_id"] == native_id
+                assert recall_state["state"]["activity"]["cli_version"] == version
+                stages.append({
+                    "stage": "native-tool-free-recall-after-both-recoveries",
+                    "exactAnswer": True,
+                    "nativeToolCalls": 0,
+                    "valueAbsentFromProjectAndPriorTools": True,
+                    "sameNativeConversation": True,
+                })
         for crash in (True, False):
             stop(crash)
             kill_owned_pane()
