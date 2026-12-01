@@ -69,6 +69,7 @@ type run struct {
 	log              *transcriptLog
 	replayUntil      time.Time
 	moshOutput       string
+	programStatus    programStatusTracker
 	moshScreen       bool
 	moshFailed       bool
 }
@@ -607,6 +608,7 @@ func (b *Broker) installProcessLocked(e *entry, p process, request terminal.Laun
 		r.inputReady = make(chan struct{})
 	}
 	e.run = r
+	b.resetProgramStatusLocked(e)
 	logging := b.loggingEnabledLocked()
 	if e.value.TranscriptEnabled != nil {
 		logging = *e.value.TranscriptEnabled
@@ -1051,6 +1053,7 @@ func (b *Broker) read(id string, r *run) {
 	e.run = nil
 	r.stop()
 	r.log.stop("process_exit")
+	b.resetProgramStatusLocked(e)
 	// Mosh's client enters the alternate screen before its UDP handshake.
 	// On timeout it prints this explicit failure after leaving that screen.
 	// Do not replace a successfully established session on logout or loss of
@@ -1144,6 +1147,7 @@ func (b *Broker) output(id string, r *run, data string) {
 			close(r.inputReady)
 		}
 	}
+	b.programStatusLocked(e, r, data)
 	b.markConnectedLocked(id, e, r)
 	e.appendReplay(data)
 	b.broadcastLocked(e, Event{"type": "output", "session_id": id, "data": data})
