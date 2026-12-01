@@ -62,3 +62,14 @@ providers, shared daemon, OSes, reboot, upgrades, uncertainty, release or fleet.
 #921 retains its separately verified status. Original native failures, owner
 sessions/WIP, account state and fleet holds remain preserved. Raw journals,
 objectives, recall values, account/cache state and process traces stay private.
+
+Corrected41bf6a21 now passes an [actual bound native/manual profile](corrected-native-manual.json):
+ordinary planned cache loss, actual continued effects, completed idle with zero
+launches, explicit real browser restore and two exact tool-free recalls. The
+owned controller exits and an independent process scan finds no owned survivor.
+Its producer reports the exact clean source; that is compatibility metadata,
+not artifact attestation. Complete41 Make reaches420 frontend and all unit/helper
+stages, then stops at #925's occupied E2E endpoint before any browser case. These
+results do not establish actual legacy-binary upgrades, all platforms/providers
+or complete #907/#895 acceptance. The later #925 addition retains all earlier
+125 sources as part of the current126-source inventory.

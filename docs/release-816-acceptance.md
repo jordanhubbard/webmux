@@ -40,6 +40,17 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Composed Make default-port failure and isolated endpoint correction](validation/browser-fixture-port-925-2026-12-01/README.md)
+  add #925 as the126th source, preserving all125 earlier row objects and all16
+  ordered gates. Original41 Make unit/build/type/frontend/helper stages pass,
+  but36 browser invocations refuse occupied18080. The vanished listener is not
+  attributed. Default application allocation now selects its own endpoint while
+  explicit ports still refuse occupancy, with no foreign-process control or
+  server reuse. Socket/cleanup/custom controls and a real Go browser conflict
+  case pass; complete corrected Make/native/current-source/integration and full
+  release acceptance remain required. Actual bound41 native/manual recovery
+  passes within its separately recorded Linux direct/no-daemon scope.
+
 - [Legacy automatic runtime binding correction](validation/legacy-executable-binding-907-2026-12-01/README.md)
   reproduces an additional #907 gap on88a4bdfc: unbound legacy snapshots could
   probe a replacement runtime automatically. The shared eligibility predicate
