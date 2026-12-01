@@ -208,6 +208,27 @@ func (s *Service) Enabled(node string) (bool, error) {
 		return false, err
 	}
 	var value bool
+	current := false
+	// Availability is a committed-state hint, never admission authority. Current
+	// schemas need no migration: do not enqueue a read behind durable writers.
+	// AgentView/Execute still revalidate enabled inside their serialized write.
+	err = db.View(func(tx *bolt.Tx) error {
+		meta := bucket(tx, "meta")
+		if meta == nil || string(meta.Get([]byte("version"))) == "1" || string(meta.Get([]byte("version"))) == "2" {
+			return nil
+		}
+		current = true
+		if err := initialize(tx, node, s.Now()); err != nil {
+			return err
+		}
+		value = enabled(tx)
+		return nil
+	})
+	if err != nil || current {
+		return value, err
+	}
+	// Cold stores and historical schemas retain their atomic initialization and
+	// migration. Invalid current metadata never falls back to reinitialization.
 	err = db.Update(func(tx *bolt.Tx) error {
 		if err := initialize(tx, node, s.Now()); err != nil {
 			return err
