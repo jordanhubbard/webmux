@@ -40,7 +40,7 @@ test('private vault retains an explicitly selected Go cache', () => {
 
 test('private vault retains Go telemetry directory selection without changing its mode', () => {
   assert.equal(privateKeyringEnvironment({ HOME: '/owner' }, '/fixture').TEST_TELEMETRY_DIR,
-    '/owner/.config/go/telemetry');
+    path.join('/owner', '.config', 'go', 'telemetry'));
   for (const directory of ['/selected/telemetry', './relative-telemetry']) {
     assert.equal(privateKeyringEnvironment({ TEST_TELEMETRY_DIR: directory }, '/fixture').TEST_TELEMETRY_DIR, directory);
   }
