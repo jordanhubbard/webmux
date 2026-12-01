@@ -1479,9 +1479,14 @@ ws.addEventListener('message', e => {
         if a.manual_ui:
             start()
             manual_trace = traces[-1]
+            def manual_ready():
+                view = recovery()
+                return (view["state"]["task"]["status"] == "complete"
+                        and view["waiting"] and view["can_resume_cli"])
+
             wait(
-                lambda: recovery()["state"]["task"]["status"] == "complete",
-                "completed task before manual UI", 30,
+                manual_ready,
+                "completed task and settled waiting provider before manual UI", 30,
             )
             starts_before_manual = native_task_starts()
             browser_log_path = root / "manual-browser.private.log"
