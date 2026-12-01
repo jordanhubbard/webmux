@@ -81,7 +81,7 @@ func validSessionGrantScopes(g serverGrant) bool {
 	for _, scope := range g.Scopes.values() {
 		switch scope {
 		case "fleet.read", "session.read", "session.items", "session.message", "session.steer", "session.interrupt",
-			"terminal.observe", "terminal.input", "connection.list", "connection.open", "operation.read":
+			"terminal.observe", "terminal.input", "connection.list", "connection.open", "operation.read", "view.list", "view.open":
 		default:
 			return false
 		}
@@ -94,7 +94,7 @@ func validSessionGrantScopes(g serverGrant) bool {
 			return false
 		}
 	}
-	return (g.Scopes == "") == (g.Runtimes == "")
+	return (g.Scopes == "") == (g.Runtimes == "") && validPresentationGrant(g)
 }
 
 // Only this fixed session router can mark a client credential's purpose.

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './hooks/useAuth';
 import type { AuthState } from './hooks/useAuth';
 import { LoginPage } from './components/LoginPage';
+import { PresentationReceiver } from './components/PresentationReceiver';
 import { TopBar } from './components/TopBar';
 import { ServerWorkspace } from './components/ServerWorkspace';
 import { MacBridgePanel } from './components/MacBridgePanel';
@@ -196,6 +197,7 @@ function AuthenticatedApp({
         </select>}
       />
 
+      {canManageSettings && <PresentationReceiver fontSize={fontSize} fontFamily={fontFamily} />}
       {showServers && <ServersDialog initiallyAddServer={showServers === 'add'} onClose={() => setShowServers(null)} onChanged={refreshServerDirectory} currentUser={currentUser} />}
       {serverDirectoryError && <p role="alert" style={{ margin: 0, padding: '4px 8px', color: '#ffb86c' }}>{serverDirectoryError}</p>}
       <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>

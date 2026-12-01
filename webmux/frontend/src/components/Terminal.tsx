@@ -56,6 +56,8 @@ export interface TerminalHandle {
 }
 
 interface TerminalProps {
+  presentationOperation?: string;
+  onInitialView?: () => void;
   sessionId: string;
   fontSize: number;
   fontFamily?: string;
@@ -73,6 +75,8 @@ interface TerminalProps {
 }
 
 export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Terminal({
+  presentationOperation,
+  onInitialView,
   sessionId,
   fontSize,
   fontFamily,
@@ -87,6 +91,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   onTranscriptChange,
   onOpenLink,
 }: TerminalProps, ref) {
+  const onInitialViewRef = useRef(onInitialView); onInitialViewRef.current = onInitialView;
   const stateRef = useRef(state); stateRef.current = state;
   const onTransportChangeRef = useRef(onTransportChange); onTransportChangeRef.current = onTransportChange;
   const localPasteRef = useRef(false);
@@ -306,7 +311,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
             break;
           }
           snapshotProfileRef.current?.setToken(msg.snapshot_profile ? msg.snapshot_token : undefined, msg.snapshot_profile);
-          termRef.current?.write('\x18\x1bc');
+          termRef.current?.write('\x18\x1bc', () => { if (msg.viewer_id) onInitialViewRef.current?.(); });
         }
         if (msg.state) onStateChangeRef.current(msg.state);
         if (typeof msg.transcript_enabled === 'boolean') setTranscriptEnabled(msg.transcript_enabled);
@@ -331,6 +336,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   }, []);
 
   const wsHandle = useWebSocket({
+    presentationOperation,
     sessionId,
     enabled: renderer.ready,
     snapshotProfile: renderer.profile,

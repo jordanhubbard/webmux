@@ -60,22 +60,23 @@ type managedPeer struct {
 	Identity                 nodeIdentity       `json:"identity"`
 }
 type managedGrant struct {
-	Scopes                   sessionGrantSet `json:"scopes,omitempty"`
-	Runtimes                 sessionGrantSet `json:"runtimes,omitempty"`
-	Kind                     string          `json:"kind,omitempty"`
-	NativeBridge             bool            `json:"native_bridge,omitempty"`
-	ExpiresAt                string          `json:"expires_at,omitempty"`
-	SavedConnections         bool            `json:"saved_connections,omitempty"`
-	CredentialSharing        bool            `json:"credential_sharing"`
-	CoordinationReservations bool            `json:"coordination_reservations,omitempty"`
-	CoordinationMessages     bool            `json:"coordination_messages,omitempty"`
-	SourceNode               string          `json:"source_node_id,omitempty"`
-	SourceOwner              string          `json:"source_owner,omitempty"`
-	Coordination             bool            `json:"coordination,omitempty"`
-	ID                       string          `json:"id"`
-	Owner                    string          `json:"owner"`
-	TokenEnv                 string          `json:"token_env"`
-	CredentialReady          bool            `json:"credential_ready"`
+	Presentation             presentationGrantPolicy `json:"presentation,omitempty,omitzero"`
+	Scopes                   sessionGrantSet         `json:"scopes,omitempty"`
+	Runtimes                 sessionGrantSet         `json:"runtimes,omitempty"`
+	Kind                     string                  `json:"kind,omitempty"`
+	NativeBridge             bool                    `json:"native_bridge,omitempty"`
+	ExpiresAt                string                  `json:"expires_at,omitempty"`
+	SavedConnections         bool                    `json:"saved_connections,omitempty"`
+	CredentialSharing        bool                    `json:"credential_sharing"`
+	CoordinationReservations bool                    `json:"coordination_reservations,omitempty"`
+	CoordinationMessages     bool                    `json:"coordination_messages,omitempty"`
+	SourceNode               string                  `json:"source_node_id,omitempty"`
+	SourceOwner              string                  `json:"source_owner,omitempty"`
+	Coordination             bool                    `json:"coordination,omitempty"`
+	ID                       string                  `json:"id"`
+	Owner                    string                  `json:"owner"`
+	TokenEnv                 string                  `json:"token_env"`
+	CredentialReady          bool                    `json:"credential_ready"`
 }
 
 func (s *Server) getServerDirectory(w http.ResponseWriter, r *http.Request, owner string) {
@@ -93,7 +94,7 @@ func (s *Server) getServerDirectory(w http.ResponseWriter, r *http.Request, owne
 		peers = append(peers, managedPeer{SessionOwner: p.SessionOwner, SessionPrincipal: p.SessionPrincipal, SessionRuntimes: p.SessionRuntimes, SavedConnections: p.SavedConnections, CoordinationReservations: p.CoordinationReservations, CoordinationMessages: p.CoordinationMessages, CoordinationOwner: p.CoordinationOwner, ID: p.ID, Name: p.Name, URL: p.URL, AllowHTTP: p.AllowHTTP, TokenEnv: p.TokenEnv, CredentialReady: validSavedCredential(serverCredential(p.TokenEnv, p.Credential)), Identity: p.Identity})
 	}
 	for _, g := range d.Grants {
-		grants = append(grants, managedGrant{Scopes: g.Scopes, Runtimes: g.Runtimes, CredentialSharing: g.CredentialSharing, Kind: g.Kind, NativeBridge: g.NativeBridge, ExpiresAt: g.ExpiresAt, SavedConnections: g.SavedConnections, CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
+		grants = append(grants, managedGrant{Presentation: g.Presentation, Scopes: g.Scopes, Runtimes: g.Runtimes, CredentialSharing: g.CredentialSharing, Kind: g.Kind, NativeBridge: g.NativeBridge, ExpiresAt: g.ExpiresAt, SavedConnections: g.SavedConnections, CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"servers": peers, "grants": grants})
@@ -255,21 +256,22 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		return
 	}
 	var body struct {
-		Kind                     *string          `json:"kind"`
-		Scopes                   *sessionGrantSet `json:"scopes"`
-		Runtimes                 *sessionGrantSet `json:"runtimes"`
-		NativeBridge             *bool            `json:"native_bridge"`
-		ExpiresAt                *string          `json:"expires_at"`
-		SavedConnections         *bool            `json:"saved_connections"`
-		CredentialSharing        *bool            `json:"credential_sharing"`
-		CoordinationReservations *bool            `json:"coordination_reservations"`
-		CoordinationMessages     *bool            `json:"coordination_messages"`
-		SourceNode               *string          `json:"source_node_id"`
-		SourceOwner              *string          `json:"source_owner"`
-		Coordination             *bool            `json:"coordination"`
-		Owner                    string           `json:"owner"`
-		TokenEnv                 string           `json:"token_env"`
-		Credential               string           `json:"credential"`
+		Presentation             *presentationGrantPolicy `json:"presentation"`
+		Kind                     *string                  `json:"kind"`
+		Scopes                   *sessionGrantSet         `json:"scopes"`
+		Runtimes                 *sessionGrantSet         `json:"runtimes"`
+		NativeBridge             *bool                    `json:"native_bridge"`
+		ExpiresAt                *string                  `json:"expires_at"`
+		SavedConnections         *bool                    `json:"saved_connections"`
+		CredentialSharing        *bool                    `json:"credential_sharing"`
+		CoordinationReservations *bool                    `json:"coordination_reservations"`
+		CoordinationMessages     *bool                    `json:"coordination_messages"`
+		SourceNode               *string                  `json:"source_node_id"`
+		SourceOwner              *string                  `json:"source_owner"`
+		Coordination             *bool                    `json:"coordination"`
+		Owner                    string                   `json:"owner"`
+		TokenEnv                 string                   `json:"token_env"`
+		Credential               string                   `json:"credential"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -284,6 +286,9 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 	}
 	change := func(d *serverDirectory) error {
 		g := serverGrant{CredentialEpoch: newCredentialEpoch(), ID: r.PathValue("grant"), Owner: body.Owner, TokenEnv: body.TokenEnv, Credential: body.Credential}
+		if body.Presentation != nil {
+			g.Presentation = *body.Presentation
+		}
 		if body.Kind != nil {
 			g.Kind = *body.Kind
 		}
@@ -322,6 +327,9 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		}
 		for i, old := range d.Grants {
 			if old.ID == g.ID {
+				if body.Presentation == nil && old.Owner == g.Owner {
+					g.Presentation = old.Presentation
+				}
 				if body.Kind == nil {
 					g.Kind = old.Kind
 				}

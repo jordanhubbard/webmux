@@ -468,6 +468,10 @@ func writeCommonReceipt(w http.ResponseWriter, raw []byte, requestID, nativeID s
 	return true
 }
 func (s *Server) commonHTTPReceipt(w http.ResponseWriter, r *http.Request, owner string) {
+	if r.URL.RawQuery == "kind=view.open" {
+		s.commonPresentationReceipt(w, r, owner)
+		return
+	}
 	kind, valid := connectionOperationKind(r)
 	if !valid {
 		writeError(w, 400, "invalid_operation_query")
