@@ -51,7 +51,19 @@ def main():
         action="store_true",
         help="With --goal, coordinate the isolated pre-consumption qualification overlay",
     )
+    p.add_argument(
+        "--pause-recording",
+        action="store_true",
+        help="Pause the owned session through its public WebSocket and prove idle/manual recovery",
+    )
+    p.add_argument(
+        "--node", type=Path, help="Explicit Node executable for --pause-recording"
+    )
     a = p.parse_args()
+    if a.pause_recording and (not a.node or a.goal_stop_status or a.refresh_race):
+        p.error(
+            "--pause-recording requires --node and cannot combine with another stop/race control"
+        )
     if a.goal_stop_status and not a.goal:
         p.error("--goal-stop-status requires --goal")
     if sys.platform != "linux":
@@ -175,7 +187,10 @@ def main():
                 "-D",
                 "-f",
                 "-e",
-                "trace=execve,execveat",
+                "trace=execve,execveat,openat,openat2"
+                if a.pause_recording
+                else "trace=execve,execveat",
+                *(["-s", "4096"] if a.pause_recording else []),
                 "-o",
                 str(trace),
                 str(binary),
@@ -266,6 +281,7 @@ print('PHASE_TWO_DURABLE',flush=True)
         "scopedNativeContinuationPassed": False,
         "nativeGoalMode": a.goal,
         "nativeGoalStopControl": a.goal_stop_status,
+        "recordingPauseControl": a.pause_recording,
         "full895Acceptance": False,
         "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "stages": stages,
@@ -337,6 +353,13 @@ print('PHASE_TWO_DURABLE',flush=True)
             for line in trace.read_text().splitlines()
             if re.search(r'execve\("([^"/]*/)*codex[^"/]*"', line)
             or "execveat(" in line
+        ]
+
+    def goal_store_opens(trace):
+        return [
+            line
+            for line in trace.read_text().splitlines()
+            if re.search(r"\bopenat2?\(", line) and "goals_1.sqlite" in line
         ]
 
     def kill_owned_pane():
@@ -533,7 +556,74 @@ print('PHASE_TWO_DURABLE',flush=True)
             }
         )
         print(json.dumps(stages[-1]), flush=True)
-        if a.goal_stop_status:
+        if a.pause_recording:
+            # The browser protocol is used only to pause this fresh owned actor.
+            # No viewer is connected during either subsequent startup.
+            node = a.node.resolve(strict=True)
+            result["controlNodeVersion"] = subprocess.check_output(
+                [str(node), "--version"], text=True, timeout=10
+            ).strip()
+            script = r"""
+const [url, session] = process.argv.slice(1);
+const ws = new WebSocket(url);
+let toggled = false, done = false;
+const timer = setTimeout(() => finish(1), 30000);
+function finish(code) {
+  if (done) return;
+  done = true;
+  clearTimeout(timer);
+  ws.close();
+  console.log(JSON.stringify({pauseAcknowledged: code === 0}));
+  process.exitCode = code;
+}
+ws.addEventListener('error', () => finish(1));
+ws.addEventListener('close', () => { if (!done) finish(1); });
+ws.addEventListener('message', e => {
+  let m;
+  try { m = JSON.parse(e.data); } catch { finish(1); return; }
+  if (m.session_id !== session) return;
+  if (m.type === 'status' && !toggled) {
+    if (m.transcript_enabled !== true) { finish(1); return; }
+    toggled = true;
+    ws.send(JSON.stringify({type: 'transcript_toggle'}));
+  }
+  if (toggled && m.type === 'transcript_status') {
+    finish(m.transcript_enabled === false ? 0 : 1);
+  }
+});
+"""
+            paused = subprocess.run(
+                [
+                    str(node),
+                    "--input-type=module",
+                    "-e",
+                    script,
+                    base.replace("http://", "ws://", 1) + "/api/term/" + session,
+                    session,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=35,
+                check=True,
+            )
+            assert json.loads(paused.stdout)["pauseAcknowledged"]
+            wait(
+                lambda: (
+                    ((recovery().get("state") or {}).get("task") or {}).get("reason")
+                    == "recording-paused"
+                ),
+                "host-acknowledged recording pause",
+                30,
+            )
+            assert not (project / "phase-two.json").exists()
+            stages.append(
+                {
+                    "stage": "native-recording-paused-before-completion",
+                    "secondEffectAbsent": True,
+                    "publicPauseAcknowledged": True,
+                }
+            )
+        elif a.goal_stop_status:
             stopped = owned_goal_rpc(
                 "thread/goal/set", {"status": a.goal_stop_status, "origin": "automatic"}
             )
@@ -718,12 +808,20 @@ print('PHASE_TWO_DURABLE',flush=True)
         for crash in (True, False):
             stop(crash)
             kill_owned_pane()
+            if a.pause_recording:
+                # Make work runnable only after its original runtime is gone.
+                # Pause, rather than a held canary gate, must prevent recovery.
+                (project / "allow-finish").write_text(nonce)
             start()
             idle_trace = traces[-1]
             wait(
                 lambda: (
                     ((recovery().get("state") or {}).get("task") or {}).get("status")
-                    == (a.goal_stop_status or "complete")
+                    == (
+                        "unknown"
+                        if a.pause_recording
+                        else (a.goal_stop_status or "complete")
+                    )
                 ),
                 "actual completed idle after restart",
                 30,
@@ -731,7 +829,18 @@ print('PHASE_TWO_DURABLE',flush=True)
             time.sleep(5)
             idle = save_state("complete-idle-" + ("crash" if crash else "planned"))
             assert idle["state"]["activity"]["native_session_id"] == native_id
-            assert idle["state"]["task"]["status"] == (a.goal_stop_status or "complete")
+            assert idle["state"]["task"]["status"] == (
+                "unknown" if a.pause_recording else (a.goal_stop_status or "complete")
+            )
+            if a.pause_recording:
+                assert idle["state"]["task"]["reason"] == "recording-paused"
+                assert not idle["state"]["task"].get("source_file")
+                assert not (project / "phase-two.json").exists()
+                assert idle["waiting"] and idle["can_resume_cli"]
+                assert (
+                    api("/api/sessions/" + session).get("transcript_enabled") is False
+                )
+
             stop()
             kill_owned_pane()
             wait(
@@ -740,26 +849,51 @@ print('PHASE_TWO_DURABLE',flush=True)
                 5,
             )
             native_exec = native_executions(idle_trace)
+            paused_goal_opens = (
+                goal_store_opens(idle_trace) if a.pause_recording and a.goal else []
+            )
+            assert not paused_goal_opens, (
+                "recording-paused startup opened the native goal store"
+            )
             assert not native_exec, "completed idle launched native executable: " + str(
                 native_exec
             )
             stages.append(
                 {
                     "stage": "native-"
-                    + (a.goal_stop_status or "complete")
+                    + (
+                        "recording-paused"
+                        if a.pause_recording
+                        else (a.goal_stop_status or "complete")
+                    )
                     + "-idle-after-"
                     + ("crash" if crash else "planned"),
                     "nativeID": native_id,
                     "nativeExecutableInvocations": len(native_exec),
+                    **(
+                        {"nativeGoalStoreOpens": len(paused_goal_opens)}
+                        if a.pause_recording and a.goal
+                        else {}
+                    ),
                     "traceSHA256": hashlib.sha256(idle_trace.read_bytes()).hexdigest(),
                 }
             )
-        result["scopedNativeContinuationPassed"] = not bool(a.goal_stop_status)
+        if a.pause_recording and a.goal:
+            positive = len(goal_store_opens(traces[0]))
+            assert positive > 0, (
+                "goal store open detector missed the original active-goal runtime"
+            )
+            result["goalStoreOpenPositiveControl"] = positive
+        result["scopedNativeContinuationPassed"] = not bool(
+            a.goal_stop_status or a.pause_recording
+        )
         result["passed"] = True
         print(
             json.dumps(
                 {
-                    "stage": "native-goal-stop-control-passed"
+                    "stage": "native-recording-pause-control-passed"
+                    if a.pause_recording
+                    else "native-goal-stop-control-passed"
                     if a.goal_stop_status
                     else "native-continuation-passed",
                     "nativeID": native_id,
