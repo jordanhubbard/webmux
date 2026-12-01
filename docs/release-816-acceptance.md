@@ -1210,3 +1210,31 @@ snapshot. Earlier Make passes and later unchanged diagnostic passes do not
 waive the retained native ARM64 failure. All 121 indexed sources, 16 ordered
 gates, original assertions/deadlines, current-head review and integrated
 exact-main release acceptance remain required.
+
+
+### Current candidate qualification update
+
+The complete original `make test` has now passed at source
+`e0fe718f69ba7af035a3406345f3badcca9d3221`, tree
+`9d281f0f143c94119000c0dc70c3b18e0ddf4854`. The
+[current Make admission](validation/private-keyring-916-2026-12-01/primed-full-make-admission.json)
+records 415 frontend passes, 115 helper passes/two existing helper skips,
+1,416 browser passes including 1,356 screen cases, and 13 existing optional
+native integration skips. Its full log is 257090 bytes, SHA256
+`91bac4b6c276093e207ccbf6d1406b0a1da2b2651a26e80e1433c3b1f5104e62`.
+
+Current-source native Linux ARM64
+[job142352661950](https://github.com/jordanhubbard/webmux/actions/runs/46562329808/job/142352661950)
+completed its private encrypted-browser-fixture step successfully at 02:44:17 UTC,
+December 1. That step runs the seven Python protocol/privacy tests and four
+native cases, including all seven readiness/refusal modes. The complete job and
+remaining current-head CI were still running at observation; a successful step
+is not a complete job or release result.
+
+A [bounded actual-lock probe](validation/private-keyring-916-2026-12-01/actual-locked-query.source.txt)
+locked a fresh owned encrypted vault, read its actual locked state twice through
+the candidate query without changing the lock or owner, and verified owned
+daemon/bus/directory cleanup. Its source/log hashes are in the updated candidate
+admission. This is separate from the injected readiness observations and from
+personal-profile authentication. Original failures and experimental limits
+remain retained; no issue, merge gate or #816 requirement is waived.

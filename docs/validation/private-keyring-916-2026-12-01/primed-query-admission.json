@@ -42,11 +42,10 @@
   },
   "fullMake": {
     "session": 25415,
-    "status": "running",
     "source": "e0fe718f69ba7af035a3406345f3badcca9d3221",
-    "log": "primed-full-make-test.log",
-    "browser": "/bin/google-chrome",
-    "sandbox": true
+    "status": "completed",
+    "exit": 0,
+    "admission": "primed-full-make-admission.json"
   },
   "currentCI": {
     "CI": 46562329808,
@@ -82,6 +81,22 @@
     "primed-typecheck.log": {
       "bytes": 265,
       "sha256": "a532da0999acc78f26f553c132bbbc45d6dc20d51ae61e6a19ddd9e04d0d7f94"
+    },
+    "primed-full-make-admission.json": {
+      "bytes": 671,
+      "sha256": "469eda5ed2df5ab0af66470e8b82490e388444894c82aa8999c183a97da10226"
+    },
+    "actual-locked-query.mts": {
+      "bytes": 2102,
+      "sha256": "91131685172bf37a0d233ac474d2d4bc629848be4b7b62b6dce70a7826ae0bfb"
+    },
+    "actual-locked-query.log": {
+      "bytes": 161,
+      "sha256": "fd7293a4f4d45656519e15a53993a12ab16f0de95524994a26c6e77d6cea2ba3"
+    },
+    "primed-native-arm64/job-live.json": {
+      "bytes": 8677,
+      "sha256": "119e9134f47f5146286f0c9d6518d3f37c59b72a1d40723de52bb05311942510"
     }
   },
   "sourceFiles": {
@@ -97,5 +112,24 @@
     "webmux/scripts/private-keyring-query.test.py": {
       "sha256": "23ba8a5a243496642ccf9597b5a431027001566e2a811535f7612879f01ec1c9"
     }
+  },
+  "actualLockedVaultProbe": {
+    "source": "actual-locked-query.mts",
+    "log": "actual-locked-query.log",
+    "queries": 2,
+    "realLockedStatePreserved": true,
+    "ownerUnchanged": true,
+    "encryptedFileFormat": true,
+    "ownedDaemonBusDirectoryRemoved": true
+  },
+  "nativeArm64CI": {
+    "run": 46562329808,
+    "job": 142352661950,
+    "overallStatus": "in_progress-at-snapshot",
+    "step": "Verify private encrypted browser fixture",
+    "stepConclusion": "success",
+    "startedUTC": "2026-12-01T02:43:50Z",
+    "completedUTC": "2026-12-01T02:44:17Z",
+    "fullJobComplete": false
   }
 }
