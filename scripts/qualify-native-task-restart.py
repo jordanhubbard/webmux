@@ -74,7 +74,21 @@ def main():
         choices=["planned", "crash"],
         help="Remove only the stopped fixture's host cache and qualify native continuation after the selected restart",
     )
+    p.add_argument(
+        "--truncated-cache",
+        choices=["planned", "crash"],
+        help="Truncate only the stopped fixture's host cache and require repeated startup refusal without native launch",
+    )
     a = p.parse_args()
+    if a.truncated_cache and (
+        a.invalidate_checkpoint
+        or a.stale_snapshot
+        or a.pause_recording
+        or a.goal_stop_status
+        or a.refresh_race
+        or a.checkpoint_cache_loss
+    ):
+        p.error("--truncated-cache cannot combine with another stop/race control")
     if a.checkpoint_cache_loss and (
         a.invalidate_checkpoint
         or a.stale_snapshot
@@ -328,6 +342,7 @@ print('PHASE_TWO_DURABLE',flush=True)
         "staleSnapshotControl": a.stale_snapshot,
         "invalidCheckpointControl": a.invalidate_checkpoint,
         "hostCacheLossControl": a.checkpoint_cache_loss,
+        "truncatedCacheControl": a.truncated_cache,
         "full895Acceptance": False,
         "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "stages": stages,
@@ -609,6 +624,117 @@ print('PHASE_TWO_DURABLE',flush=True)
             }
         )
         print(json.dumps(stages[-1]), flush=True)
+        if a.truncated_cache:
+            stop(a.truncated_cache == "crash")
+            kill_owned_pane()
+            cache_file = root / "xdg-cache/webmux/recovery" / session / "state.json"
+            snapshot_file = home / "data/sessions/sessions.yaml"
+            assert cache_file.is_file() and not cache_file.is_symlink()
+            assert snapshot_file.is_file() and not snapshot_file.is_symlink()
+            original_cache = cache_file.read_bytes()
+            assert json.loads(original_cache)["task"]["status"] == "in-progress"
+            retained = root / "checkpoint-before-truncation.private.json"
+            retained.write_bytes(original_cache)
+            retained.chmod(0o600)
+            truncated = original_cache[: len(original_cache) // 2]
+            try:
+                json.loads(truncated)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("truncated fixture must have invalid JSON")
+            journal_file = Path(result["nativeStateFile"])
+            journal_digest = hashlib.sha256(journal_file.read_bytes()).hexdigest()
+            snapshot_digest = hashlib.sha256(snapshot_file.read_bytes()).hexdigest()
+            first_effect = (project / "phase-one.json").read_bytes()
+            assert not native_processes()
+            cache_file.write_bytes(truncated)
+            assert cache_file.read_bytes() == truncated
+            assert (
+                hashlib.sha256(journal_file.read_bytes()).hexdigest() == journal_digest
+            )
+            assert (
+                hashlib.sha256(snapshot_file.read_bytes()).hexdigest()
+                == snapshot_digest
+            )
+            assert not (project / "phase-two.json").exists()
+            # Release work only after its original actors are gone. Corruption,
+            # rather than a held canary gate, must prevent a native continuation.
+            (project / "allow-finish").write_text(nonce)
+            stages.append(
+                {
+                    "stage": "native-owned-host-cache-truncated",
+                    "nativeJournalUnchanged": True,
+                    "controllerSnapshotUnchanged": True,
+                    "originalCacheRetainedPrivately": True,
+                    "originalRuntimeGone": True,
+                    "releasedWorkGate": True,
+                    "secondEffectAbsent": True,
+                }
+            )
+            print(json.dumps(stages[-1]), flush=True)
+            other = "planned" if a.truncated_cache == "crash" else "crash"
+
+            def truncation_diagnostic():
+                view = recovery()
+                return "unexpected EOF" in (
+                    view.get("message", "") + view.get("history", "")
+                )
+
+            for index, restart in enumerate((a.truncated_cache, other)):
+                start()
+                trace = traces[-1]
+                # The original idle checks use the same five-second observation
+                # window. Require the refusal and its retained diagnostic too.
+                wait(
+                    truncation_diagnostic,
+                    "retained truncated-cache diagnostic",
+                    30,
+                )
+                time.sleep(5)
+                refused = save_state("truncated-cache-refused-after-" + restart)
+                assert not refused["can_resume_cli"]
+                assert not refused["can_replay"]
+                assert refused["history_available"]
+                assert not native_processes()
+                assert cache_file.read_bytes() == truncated
+                assert (project / "phase-one.json").read_bytes() == first_effect
+                assert not (project / "phase-two.json").exists()
+                assert (
+                    hashlib.sha256(journal_file.read_bytes()).hexdigest()
+                    == journal_digest
+                )
+                stop(index == 0 and other == "crash")
+                kill_owned_pane()
+                wait(
+                    lambda trace=trace: "+++ exited with" in trace.read_text(),
+                    "truncated-cache trace flushed",
+                    5,
+                )
+                executions = len(native_executions(trace))
+                assert executions == 0, "truncated-cache startup launched native CLI"
+                stages.append(
+                    {
+                        "stage": "native-truncated-cache-refused-after-" + restart,
+                        "nativeExecutableInvocations": executions,
+                        "truncatedCacheUnchanged": True,
+                        "nativeJournalUnchanged": True,
+                        "firstEffectPreserved": True,
+                        "secondEffectAbsent": True,
+                        "historyAvailable": True,
+                        "truncationDiagnosticRetained": True,
+                        "traceSHA256": hashlib.sha256(trace.read_bytes()).hexdigest(),
+                    }
+                )
+            positive = len(native_executions(traces[0]))
+            assert positive > 0, "native execution detector missed healthy baseline"
+            result["nativeExecutionPositiveControl"] = positive
+            result["passed"] = True
+            print(
+                json.dumps({"stage": "native-truncated-cache-control-passed"}),
+                flush=True,
+            )
+            return
         if a.invalidate_checkpoint:
             stop(True)
             kill_owned_pane()
