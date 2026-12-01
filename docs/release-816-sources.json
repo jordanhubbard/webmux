@@ -2210,6 +2210,24 @@
       ],
       "remaining": "Retain original f3e6c26d full Make IPv6 closed-port failure and operator IPv4 socket observation. Prove owned cross-family mechanism, isolate fixture allocation before exercise without retrying/changing the original close/TIME_WAIT assertion or deadlines, preserve native live-owner traffic/refusal and original839 acceptance, and require complete corrected Make/native/current-source/review/integration. No production finder relaxation, operator service interference, skip or unchanged green rerun.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 922,
+      "url": "https://github.com/jordanhubbard/webmux/issues/922",
+      "title": "Attribute native Windows unrelated-project snapshot assertion failure",
+      "body_sha256": "3e48225f4ed0615ff7bc20cf3c2b907dfb84e549304b77f730d0d46cf51798f0",
+      "scope": "Native unrelated-project authenticated TLS snapshot assertion",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/server/internal/httpapi/coordination_peers_test.go",
+        "webmux/server/internal/httpapi/coordination_peers.go",
+        ".github/workflows/source-observation-native.yml"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Retain ebf3f598 native WindowsAMD64 full concurrent Go/race/Git-timing failure at the unrelated-project snapshot assertion. Original state/count/cancellation values were not logged; no data leak or timeout cause established. Add bounded outcome/count/context diagnostics, attribute and repair the native cause, preserve original3-second request, TLS same-connection proof-before-credential, project/account isolation, all assertions/deadlines/concurrency/inventory and full native/current-source/review/integration. Original844/834/913/921 remain distinct.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

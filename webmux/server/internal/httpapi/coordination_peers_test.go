@@ -143,7 +143,8 @@ func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 	defer cancel()
 	unrelated, state := p.a.fetchCoordinationSnapshot(ctx, wrong)
 	if state != "current" || len(unrelated.Members) != 0 || len(unrelated.Claims) != 0 {
-		t.Fatal("unrelated project was inferred from matching folders")
+		t.Fatalf("unrelated project was inferred from matching folders (state=%s members=%d claims=%d canceled=%t)",
+			state, len(unrelated.Members), len(unrelated.Claims), ctx.Err() != nil)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

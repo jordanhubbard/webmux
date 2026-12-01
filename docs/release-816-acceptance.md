@@ -48,8 +48,8 @@ explicit supersession names the retained native requirements.
   and a causally reproduced startup-budget diagnostic fix. Local native and
   strict-source controls and the complete original Make target pass, with
   existing optional native integration skips retained. Complete current-head
-  hosted/integrated acceptance is tracked separately. The later #921 fixture
-  finding below adds a 123rd source; every prior criterion and all 16 open gates
+  hosted/integrated acceptance is tracked separately. The later #921/#922
+  findings below extend the index to 124 sources; every prior criterion and all 16 open gates
   remain required.
 - Baseline main CI, Packaging and Windows ARM64 qualification passed on this
   exact revision. Those results do not qualify subsequent source or a release.
@@ -1559,3 +1559,25 @@ all 122 prior indexed sources without changing a prior row or non-issue ledger
 metadata. The index now has 123 sources and all 16 ordered gates remain open.
 Original #839 runtime saved-port restart and #844 coordination timeout
 requirements remain distinct and required.
+
+### Native unrelated-project TLS snapshot finding (#922)
+
+The original full native Windows AMD64 package-concurrency/race source-timing
+run on `ebf3f598` fails
+`TestCoordinationPeerAuthorizationProjectIsolationAndTLS` at its unrelated-project
+snapshot assertion. The original message does not identify the fixed reply
+outcome, member/claim counts or whether its three-second context expired. It
+establishes neither data leakage nor a timeout cause. The
+[original admission and failure-only diagnostic](validation/coordination-project-snapshot-922-2026-12-01/README.md)
+retain the original source/run/log and every original predicate, deadline,
+TLS identity/same-connection credential proof, account/project isolation,
+forbidden-field assertion, package concurrency and native inventory.
+
+A local race run of the unchanged original assertion passes with timing enabled;
+this is not native attribution or repair. Non-test runtime source, Make and
+workflow bytes remain `19887c4c`; one test failure message now reports only the
+fixed outcome, counts and canceled flag. Native diagnosis/causal repair and
+complete current-source/review/integration remain required in
+[#922](https://github.com/jordanhubbard/webmux/issues/922). The ledger now contains
+124 sources, preserving all 123 previous rows and all non-issue metadata. All
+16 ordered gates and every original #844/#834/#913/#921 requirement remain open.
