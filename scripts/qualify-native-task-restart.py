@@ -187,7 +187,7 @@ def main():
                 "-D",
                 "-f",
                 "-e",
-                "trace=execve,execveat,openat,openat2"
+                "trace=execve,execveat,open,openat,openat2"
                 if a.pause_recording
                 else "trace=execve,execveat",
                 *(["-s", "4096"] if a.pause_recording else []),
@@ -359,7 +359,7 @@ print('PHASE_TWO_DURABLE',flush=True)
         return [
             line
             for line in trace.read_text().splitlines()
-            if re.search(r"\bopenat2?\(", line) and "goals_1.sqlite" in line
+            if re.search(r"\b(?:open|openat2?)\(", line) and "goals_1.sqlite" in line
         ]
 
     def kill_owned_pane():
