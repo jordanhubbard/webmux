@@ -1,0 +1,27 @@
+{
+  "observedUTC": "2026-12-01T05:48:40.625927+00:00",
+  "sourceHead": "f3e6c26d2d5dbc11aaa030ab7f595b741c40b08b",
+  "sourceTree": "9bfe6aa25e08d7291eedf9f37fb7c2c537d6c6c8",
+  "command": "make test TOOLCHAIN_DIR=/home/jkh/Src/webmux/.build/toolchains",
+  "exitCode": 2,
+  "failedTest": "TestRecentlyClosedListenerRetainsPreferredPort/tcp6",
+  "originalAssertion": "closed listener moved: got=0, want=43443, error=no free port found starting at 43443",
+  "logBytes": 4728,
+  "logSHA256": "673f34d7d1f581e95fb190d6ce96598f6c81f116b3dff115fbc84bfe4284d218",
+  "immediateSocketObservation": {
+    "ipv4States": [
+      "LISTEN"
+    ],
+    "ipv6States": [],
+    "samePort": 43443,
+    "ipv4OwnerComm": "webmux",
+    "ownerLifetimeSecondsAtObservation": 63984,
+    "rawSocketObservationsPrivate": true
+  },
+  "finderAndFixtureUnchangedFromInput1479282f": true,
+  "original839AcceptancePreserved": true,
+  "operatorProcessSignalled": false,
+  "originalFailureRerunRequested": false,
+  "rootCauseEstablishedBySocketSnapshotAlone": false,
+  "full816Acceptance": false
+}
