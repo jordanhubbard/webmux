@@ -94,6 +94,7 @@ type commonLoopbackSSH struct {
 	Host          ssh.Signer
 	Authenticated atomic.Int32
 	Shells        atomic.Int32
+	InputBytes    atomic.Int64
 	Shell         chan struct{}
 }
 
@@ -170,8 +171,15 @@ func startCommonLoopbackSSH(t *testing.T, public ssh.PublicKey) *commonLoopbackS
 								_ = request.Reply(true, nil)
 								f.Shells.Add(1)
 								f.Shell <- struct{}{}
-								_, _ = io.Copy(io.Discard, channel)
-								return
+								_, _ = io.WriteString(channel, "OWNED_SAVED_SSH_READY\r\n")
+								buffer := make([]byte, 4096)
+								for {
+									n, err := channel.Read(buffer)
+									f.InputBytes.Add(int64(n))
+									if err != nil {
+										return
+									}
+								}
 							default:
 								_ = request.Reply(false, nil)
 							}
@@ -286,7 +294,10 @@ func TestCommonConnectionOpenProductionSSHAuthenticationAndOriginalAcrossRestart
 		t.Run(mode, func(t *testing.T) { commonProductionSSHAuthentication(t, fixture, mode) })
 	}
 }
-func commonProductionSSHAuthentication(t *testing.T, fixture commonOwnedSSHFixture, mode string) {
+
+type commonSSHContinuation func(*testing.T, *Server, string, string, string, *commonLoopbackSSH)
+
+func commonProductionSSHAuthentication(t *testing.T, fixture commonOwnedSSHFixture, mode string, present ...commonSSHContinuation) {
 	signer, private := ownedSSHKey(t)
 	agentPrivate := private
 	if mode == "native-defaults" {
@@ -381,6 +392,11 @@ func commonProductionSSHAuthentication(t *testing.T, fixture commonOwnedSSHFixtu
 	code, raw = commonFixtureHTTP(t, "POST", address, base+"/connections/owned-ssh/open", key, body)
 	if code != 202 || json.Unmarshal(raw, &receipt) != nil || receipt.Receipt.ID != id {
 		t.Fatal("original admission identity changed")
+	}
+	// Presentation consumes the connected original; persisted receipt readback
+	// after shutdown must not be mistaken for a live SSH provider.
+	for _, continuation := range present {
+		continuation(t, s, address, key, id, server)
 	}
 	stop()
 	address, stop = commonFixtureProductionServer(t, fixture, s.store.Home, wrapper)

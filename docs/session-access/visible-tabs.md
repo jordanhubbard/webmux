@@ -113,3 +113,41 @@ uncertainty, original acknowledgment, journal loss and view-only UI behavior.
 The browser qualification uses real browser pages and the production broker with
 one private fixture provider; its evidence distinguishes visible rendering from
 synthetic HTTP acknowledgments. It is not fleet/provider restart qualification.
+
+
+## Owned saved-connection composition qualification
+
+`TestSavedConnectionOriginalPresentedInExactNativeBrowser` combines the existing
+production `connection.open` SSH fixture with real receiving-browser review and
+presentation of that exact admitted session. It keeps the connection and view
+credentials separate, rejects scope inheritance and a substituted session, checks
+actual Chromium launch arguments, and requires the original view on duplicate
+requests. It observes one chosen additional tab and zero in the other window.
+A complete benign owner-authorized input control first proves the owned SSH
+peer's byte counter; subsequent presentation must change neither that counter nor
+the SSH authentication/shell counts. This peer discards input and cannot execute
+arbitrary commands. No installed SSH trust or application grant is changed.
+
+The view is qualified while the original SSH provider is connected. The later
+planned application restart separately verifies the original connection receipt
+without creating another SSH shell. An admitted historical connection receipt
+alone does not establish a currently connected provider, and presentation must
+not implicitly reconnect it.
+
+This opt-in Unix native test needs both private, mode-0600 manifests:
+
+- `OMNI_COMMON_SSH_FIXTURE_FILE`: the existing `owned_fixture`, `webmux_binary`,
+  `webmux_sha256`, and `source_root` fields. Here `source_root` is the matching
+  application's `<checkout>/webmux` directory; build that checkout first.
+- `WEBMUX_SAVED_PRESENTATION_FIXTURE_FILE`: `owned_fixture: true`, absolute
+  `node_binary` and `browser_binary` paths, and their lowercase SHA256 values in
+  `node_sha256` and `browser_sha256`. The selected Chromium must actually launch
+  with its sandbox enabled. No weaker browser is substituted.
+
+Use the repository's pinned Go/Node toolchains and Makefile cache locations when
+running the named Go test with `-race`. Missing explicit native fixture admission
+is reported as a skip, not native acceptance. The substantive run must show the
+named test passing with zero skips, matched source/binary identity and the bounded
+browser evidence. Keep manifests, generated credentials and raw native artifacts
+private. This is Unix SSH/presentation evidence; phone/App Attest, other platforms,
+shared-daemon recovery, MAC/OpenShell profile and fleet acceptance remain separate.
