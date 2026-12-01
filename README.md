@@ -497,6 +497,16 @@ The browser obtains a short-lived WebSocket ticket and connects to `/api/term/:s
 | `viewer_leave` | server -> client | `viewer_id`, `viewer_count`, `focus_owner` |
 | `focus` | server -> client | `focus_owner`, `viewer_count` |
 
+### API discovery
+
+Three unauthenticated, static endpoints describe the API for scripts and coding agents. All are rendered from one operation catalog in `webmux/server/internal/httpapi/api_discovery.go`, and a test fails when a registered route is neither in the catalog nor in an explicit undocumented allowlist, so they cannot drift from the server.
+
+- `GET /api/openapi.json`: OpenAPI 3.1 document with request/response schemas, authentication requirements and the event envelope for `GET /api/events`.
+- `GET /api/help`: concise JSON index with the build version, how to authenticate, documented operations and capability flags.
+- `GET /llms.txt`: short markdown version for coding agents (authenticate, operation index, pointer to the OpenAPI document).
+
+Only a vetted subset of operations is documented so far (sessions list/get, events, health, server-info, auth status); other routes still exist. The documents contain no configuration, hosts, users or paths.
+
 ### Headless CLI (read-only)
 
 The `webmux` binary includes a read-only client of the REST and SSE API for scripts and agents. It adds no server logic: ownership, state and status are decided by the server (see `docs/ARCHITECTURE.md`, "Event feed").

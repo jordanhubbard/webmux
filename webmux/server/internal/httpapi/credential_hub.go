@@ -180,7 +180,7 @@ func (s *Server) credentialLocal(next authenticatedHandler) http.Handler {
 		next(w, r, owner)
 	})
 }
-func (s *Server) registerCredentialHub(mux *http.ServeMux) {
+func (s *Server) registerCredentialHub(mux *router) {
 	mux.Handle("GET /api/credentials", s.credentialLocal(s.credentialInfo))
 	mux.Handle("GET /api/credentials/peers/{server}/available", s.credentialLocal(s.credentialAvailable))
 	mux.Handle("POST /api/credentials/setup", s.credentialLocal(s.credentialSetup))

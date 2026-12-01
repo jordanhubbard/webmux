@@ -151,8 +151,24 @@ func (s *Server) Close() error {
 	return errors.Join(coordinationErr, s.closeSocketsAndSessions())
 }
 
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
+// router wraps ServeMux and records every registered pattern so tests can
+// compare the real route set with the discovery catalog (api_discovery.go).
+type router struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (r *router) Handle(pattern string, h http.Handler) {
+	r.patterns = append(r.patterns, pattern)
+	r.ServeMux.Handle(pattern, h)
+}
+
+func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	r.Handle(pattern, http.HandlerFunc(h))
+}
+
+func (s *Server) routes() *router {
+	mux := &router{ServeMux: http.NewServeMux()}
 	s.registerFederation(mux)
 	s.registerMacBridge(mux)
 	s.registerCredentialHub(mux)
@@ -238,6 +254,12 @@ func (s *Server) Handler() http.Handler {
 	if s.webDir != "" || s.webFS != nil {
 		mux.HandleFunc("GET /", s.serveUI)
 	}
+	s.registerDiscovery(mux)
+	return mux
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := s.routes().ServeMux
 	// Viewport polling and individual key events must not consume the budget
 	// for login, configuration, or terminal connections. Both paths remain limited.
 	general := newLimiter(300, globalWindow).wrap(mux)
