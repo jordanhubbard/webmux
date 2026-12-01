@@ -1,0 +1,24 @@
+{
+  "pr": 917,
+  "testedHead": "fb17c28e1b9b310da5ebb5cf807dac3f1752021b",
+  "successfulChecks": 20,
+  "expectedReleaseOnlySkips": 1,
+  "mergeResult": {
+    "baseRefName": "fix/110-local-tmux-input",
+    "headRefOid": "fb17c28e1b9b310da5ebb5cf807dac3f1752021b",
+    "mergeCommit": {
+      "oid": "8c6239368a53fecfc5030304ba52c5aac3ec1912"
+    },
+    "mergedAt": "2026-12-01T02:56:23Z",
+    "number": 917,
+    "state": "MERGED"
+  },
+  "targetHead": "8c6239368a53fecfc5030304ba52c5aac3ec1912",
+  "testedHeadAndTargetTree": "b006e9ce57402d979f13e0c7deacc3b28b40b34a",
+  "target": "feature PR914, not main",
+  "keyringChildPR": 918,
+  "keyringChildHead": "4fdf17075662246d4ea9a74460e3ae3263e861de",
+  "keyringChildRetargetedTo": "fix/110-local-tmux-input",
+  "mainChanged": false,
+  "full816Complete": false
+}

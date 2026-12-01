@@ -1238,3 +1238,42 @@ daemon/bus/directory cleanup. Its source/log hashes are in the updated candidate
 admission. This is separate from the injected readiness observations and from
 personal-profile authentication. Original failures and experimental limits
 remain retained; no issue, merge gate or #816 requirement is waived.
+
+
+### Admission-boundary interruption guard and complete current Make pass
+
+A controlled actual `SIGTERM` delivered after the last successful metadata query
+on source `e0fe718f` invoked the browser callback before handling the queued
+signal. Its original negative control records `admitted: true`. Source
+`4fdf17075662246d4ea9a74460e3ae3263e861de` yields once before admission and
+rechecks interruption, errors, both owned processes and the original deadline.
+The same boundary control records `admitted: false`; the full local native suite
+passes four cases and eight readiness/refusal modes. The
+[boundary admission](validation/private-keyring-916-2026-12-01/admission-signal-admission.json)
+retains exact source/control/log hashes. No original assertion or deadline was
+relaxed.
+
+The complete original Make target also passes at current source `4fdf1707`, tree
+`2083f6439434f6fdcda653ac9e7a30d220a7f642`: server race/plain/VT/Ultraviolet,
+maintained types, 415 frontend cases, 115 helper passes/two existing helper skips,
+and 1,416 browser passes including 1,356 screen cases. Thirteen existing optional
+native integration skips remain separate acceptance work. The
+[current Make receipt](validation/private-keyring-916-2026-12-01/admission-signal-full-make-admission.json)
+records the full log (256140 bytes), SHA256
+`f04ab353d425b0d4de7c20df6621a5cd9ff11e563cb6035e50eb9df18d436644`.
+Latest-head hosted/native checks and integration remain pending; the predecessor
+ARM64 keyring step does not prove the latest full workflow completed.
+
+### Reviewed download component merged into the input branch
+
+[#917](https://github.com/jordanhubbard/webmux/pull/917) passed all 20 applicable
+checks at head `fb17c28e`; the release-only attachment job was the sole expected
+skip. It merged into #914 at `8c6239368a53fecfc5030304ba52c5aac3ec1912` on
+December 1, 2026, 02:56:23 UTC. The
+[merge admission](validation/winsw-download-915-2026-12-01/merge-admission.json)
+retains the checked head and target. The merged target tree exactly equals the
+tested tree (`b006e9ce57402d979f13e0c7deacc3b28b40b34a`). Child #918 was retargeted
+to #914's branch without changing its source. This component merge changes no
+main source and closes no issue. #914's resulting main-bound head and #918's
+current head require their own remaining checks/review. All 121 sources and
+16 ordered #816 gates remain required.

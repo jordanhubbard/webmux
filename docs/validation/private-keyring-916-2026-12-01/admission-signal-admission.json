@@ -1,0 +1,79 @@
+{
+  "source": "4fdf17075662246d4ea9a74460e3ae3263e861de",
+  "baselineSource": "e0fe718f69ba7af035a3406345f3badcca9d3221",
+  "defect": "SIGTERM after final successful metadata query can invoke browser callback before queued signal event is handled",
+  "baseline": "interrupt-at-admission/original.log",
+  "baselineAdmitted": true,
+  "candidate": "interrupt-at-admission/candidate/candidate.log",
+  "candidateAdmitted": false,
+  "startupBudgetMs": 8000,
+  "fix": "yield once and recheck interruption, errors, owned children and original deadline before callback",
+  "localNativeTests": {
+    "passed": 4,
+    "readinessModes": 8,
+    "log": "admission-signal-native.log"
+  },
+  "strictTypecheck": "admission-signal-typecheck.log",
+  "fullMake": {
+    "session": 7946,
+    "status": "completed",
+    "exit": 0,
+    "admission": "admission-signal-full-make-admission.json"
+  },
+  "currentCI": {
+    "CI": 46564425908,
+    "Packaging": 46564425843,
+    "WindowsARM64": 46564426039
+  },
+  "full816Complete": false,
+  "receipts": {
+    "interrupt-at-admission/original.log": {
+      "bytes": 1487,
+      "sha256": "4791504bc2d68dceb62cc73822b9f8887a1145d3721c84feae19df25a18f4839"
+    },
+    "interrupt-at-admission/result.json": {
+      "bytes": 282,
+      "sha256": "d148f1a14a4e8153e95cebab4416df37791ee3feba9cdcbf252dd329c79cfb89"
+    },
+    "interrupt-at-admission/candidate/candidate.log": {
+      "bytes": 337,
+      "sha256": "07b981a42f84cd22ae961c9e501d93eef9129c66f1feb11cb7b6afaf2849fb1f"
+    },
+    "interrupt-at-admission/candidate/result.json": {
+      "bytes": 209,
+      "sha256": "6a8d9e1cf9cca622db29b17b1882ace96b39103e9636a27cd210ed233862161e"
+    },
+    "admission-signal-native.log": {
+      "bytes": 1425,
+      "sha256": "cdb584ffcd283c3e9b0b637fad4c9feb7339993f159a3e650085d8f7729be3a4"
+    },
+    "admission-signal-typecheck.log": {
+      "bytes": 265,
+      "sha256": "a532da0999acc78f26f553c132bbbc45d6dc20d51ae61e6a19ddd9e04d0d7f94"
+    },
+    "interrupt-at-admission/private-browser-keyring.mts": {
+      "bytes": 9448,
+      "sha256": "f111433f3a39c456546e1a7f0203a9c598a0cd6ee2bd9f85b0a99617301eb908"
+    },
+    "interrupt-at-admission/private-browser-keyring.native.test.mts": {
+      "bytes": 9669,
+      "sha256": "a80560da84c5df24c7ae05331ae8ec73806f66ab7800735693d98e5939f351a8"
+    },
+    "interrupt-at-admission/private-keyring-query.py": {
+      "bytes": 3635,
+      "sha256": "adf6055053faedac1e5a4c4590fd60554478ec8ec215da71a2e9c632ab35c83f"
+    },
+    "interrupt-at-admission/candidate/private-browser-keyring.mts": {
+      "bytes": 10151,
+      "sha256": "dbaf8b6b5cd68ab2f5b33f50e1241af36c0195fa522b30dc905b3a0630e6c869"
+    },
+    "interrupt-at-admission/candidate/private-browser-keyring.native.test.mts": {
+      "bytes": 9738,
+      "sha256": "64dd17b47e24e97d436b8a701b2c4cdca001f0f9dde008a4d5d30f7002e8bbbb"
+    },
+    "interrupt-at-admission/candidate/private-keyring-query.py": {
+      "bytes": 3635,
+      "sha256": "adf6055053faedac1e5a4c4590fd60554478ec8ec215da71a2e9c632ab35c83f"
+    }
+  }
+}
