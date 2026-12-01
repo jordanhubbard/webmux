@@ -439,3 +439,41 @@ retain exact source/binary/harness hashes and scopes. Full current-source native
 Windows/macOS suites, supported filesystem/namespace and reboot/power-loss
 boundaries, review, exact-main and all original lifecycle/provider/release/fleet
 requirements remain open. No issue closes from these component passes.
+
+
+## Native per-session recording pause control
+
+The public native qualifier now accepts `--pause-recording --node /absolute/node`
+for an ordinary turn, or together with `--goal` for a persistent goal. It creates
+a fresh owned session, waits for its real first durable effect, and pauses that
+session using the actual public WebSocket `transcript_toggle` protocol. The
+control requires the initial enabled status and host-acknowledged disabled
+status, then closes its viewer before either restart. It does not change an
+operator session, native profile, trust rule, installed runtime or daemon.
+
+Both installed Codex 0.172.0 Linux cases passed crash and planned controller
+restarts after owned-provider loss. The canary work gate is released only after
+its original runtime is gone: a held tool gate cannot explain the idle result.
+Each startup records an unknown `recording-paused` task with no source-file
+metadata, retains the persisted disabled transcript preference, advertises manual
+CLI recovery and invokes the native CLI zero times. Manual eligibility is API
+evidence; this control does not exercise a browser restore gesture or claim
+actual manual continuation. Unfinished owned goals are paused through the
+supported native API during cleanup; no completion is invented.
+
+The goal case also watches goal-store opens. Its first assay failed its positive
+control because it traced only `openat`/`openat2`, while the observed runtime uses
+legacy `open`. A separate owned `SYS_open` fixture demonstrates the omission
+(original filter zero, corrected filter one). The corrected native trace covers
+`open`, `openat` and `openat2`, captures eight active-baseline goal-store opens and
+zero during both paused startups. The original failed qualification remains
+failed; its zero-open readings are not accepted as privacy evidence. All three
+canary controllers settled without cleanup errors and the two owned unfinished
+goals were paused. Raw traces, provider journals and account state stay private.
+
+[Bounded admissions](validation/native-recording-pause-2026-12-01/admission.json)
+retain both successes, the failed assay, exact executable/runtime/harness hashes
+and syscall counterexample. These are pause/idle controls, not task-continuation
+or complete #895/#816 acceptance. Shared-daemon, other providers/platforms,
+actual reboot/upgrade, full concurrency/uncertainty/manual UI, review and
+release/fleet requirements remain open.
