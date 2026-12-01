@@ -1117,3 +1117,32 @@ loss remain distinct.
 
 The index now contains121 sources, with all120 prior entries unchanged; all16
 ordered gates and every original acceptance requirement remain required.
+
+
+## Scoped native WinSW download qualification (#915)
+
+Draft [#917](https://github.com/jordanhubbard/webmux/pull/917), source
+`fb17c28e1b9b310da5ebb5cf807dac3f1752021b`, has passed the original native
+Windows AMD64 and ARM64 packaging, MSI clean install, system/custom-account
+service lifecycle, upgrade-state preservation and uninstall targets. Both
+architectures also passed all ten real HTTP download controls in PowerShell 7
+and Windows PowerShell 5.1 against the extracted shipped service script. The
+whole-body timeout control took 30.005–30.525 seconds across those four runs.
+The [bounded admission](validation/winsw-download-915-2026-12-01/admission.json)
+retains job/artifact identities, hashes and per-interpreter control receipts;
+raw MSI diagnostics remain private and retained.
+
+The tested PR merge commit `2d56212f25f46bbdbcbc91e81da5c46b7cdd18e9` has the
+same tree as that head (`b006e9ce57402d979f13e0c7deacc3b28b40b34a`). The first
+native candidate's duplicate-Node PATH harness failure was reproduced and
+repaired by choosing the first executable. Its successor passed PowerShell 7
+controls but failed Windows PowerShell 5.1 hash-command discovery; explicitly
+loading that interpreter's built-in utility module passed both native targets.
+Every original failure remains retained. The cause of the historical CDN
+expiry remains unknown; a later successful official download does not explain it.
+
+These are scoped component results. Full current-source CI, stacked integration,
+review, corrected original Make/browser qualification and exact-main release
+acceptance remain required. #918 contains the independent #916 readiness
+candidate. All 121 indexed sources and all 16 ordered gates remain in scope;
+no issue or gate is closed by this receipt.
