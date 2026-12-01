@@ -40,6 +40,18 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Native task end ordering and current-source qualification](validation/native-task-ordering-895-2026-12-01/README.md)
+  records production `050db1e8` preventing an older completion/abort from hiding
+  a newer unfinished turn. Six frozen-old-parser/RPC subcases fail on old code
+  and pass after repair, preserving source authentication and intent deduplication.
+  Complete seven-package race/vet, full original Make, fresh lock/audit and four
+  actual installed-native recovery/recall cases pass within their documented
+  Linux/direct-mode scopes. Eight completed-work starts remain idle with zero
+  native execution; cleanup and independent survivor checks pass. The delayed
+  event mechanism is proved by controlled fixtures, without altering native
+  journals. Hosted/current-source/platform and full release acceptance remain
+  required across all 124 sources and 16 open gates.
+
 - [Conversation-only recall after native recovery](validation/native-recovery-recall-895-2026-12-01/README.md)
   records four additional installed-runtime cases on unchanged production
   `27f4471f`: ordinary/persistent-goal planned/crash cache-loss continuation,
