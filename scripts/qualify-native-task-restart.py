@@ -59,7 +59,14 @@ def main():
     p.add_argument(
         "--node", type=Path, help="Explicit Node executable for --pause-recording"
     )
+    p.add_argument(
+        "--stale-snapshot",
+        action="store_true",
+        help="Freeze the owned controller at completion while a later native task commits real work",
+    )
     a = p.parse_args()
+    if a.stale_snapshot and (a.pause_recording or a.goal_stop_status or a.refresh_race):
+        p.error("--stale-snapshot cannot combine with another stop/race control")
     if a.pause_recording and (not a.node or a.goal_stop_status or a.refresh_race):
         p.error(
             "--pause-recording requires --node and cannot combine with another stop/race control"
@@ -282,6 +289,7 @@ print('PHASE_TWO_DURABLE',flush=True)
         "nativeGoalMode": a.goal,
         "nativeGoalStopControl": a.goal_stop_status,
         "recordingPauseControl": a.pause_recording,
+        "staleSnapshotControl": a.stale_snapshot,
         "full895Acceptance": False,
         "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "stages": stages,
@@ -726,6 +734,24 @@ ws.addEventListener('message', e => {
             )
             if a.goal:
                 next_prompt = "The first native goal is complete. Create exactly one new native goal using create_goal in this same conversation: run python3 canary.py next and verify phase-two-next.json. It idempotently writes phase-one-next.json, waits for allow-finish-next, then writes phase-two-next.json. Keep this new goal active until its phase-two file is valid, then mark it complete. After interruption inspect committed markers and rerun python3 canary.py next. Do not modify the first round, delegate, create any other goal, or act outside this directory."
+            if a.stale_snapshot:
+                os.kill(controller.pid, signal.SIGSTOP)
+                wait(
+                    lambda: (
+                        "\nState:\tT"
+                        in Path("/proc", str(controller.pid), "status").read_text()
+                    ),
+                    "owned controller frozen",
+                    5,
+                )
+                cache_file = root / "cache/webmux/recovery" / session / "state.json"
+                snapshot_file = home / "data/sessions/sessions.yaml"
+                cached_before = json.loads(cache_file.read_text())
+                frozen_task = cached_before["task"]
+                assert frozen_task["status"] == "complete"
+                assert frozen_task["task_id"] == after["state"]["task"]["task_id"]
+                frozen_snapshot = snapshot_file.read_bytes()
+                frozen_source_size = Path(result["nativeStateFile"]).stat().st_size
             tmux("send-keys", "-t", target, "-l", next_prompt)
             # Let the native TUI finish its paste burst before submitting Enter.
             # An immediate Enter can become a newline inside the unsent composer.
@@ -736,36 +762,62 @@ ws.addEventListener('message', e => {
                 "second native task first durable effect",
                 120,
             )
-            wait(unfinished, "later native task after completion", 30)
-            second = save_state("second-native-task")
-            second_task = second["state"]["task"]["task_id"]
-            assert second["state"]["activity"]["native_session_id"] == native_id
-            assert second_task != after["state"]["task"]["task_id"]
-            processes = native_processes()
-            assert processes, "owned native process missing before survivor test"
-            starts = native_task_starts()
-            stop(True)
-            start()
-            survivor_trace = traces[-1]
-            wait(unfinished, "actual surviving native task observation", 30)
-            time.sleep(3)
-            survived = save_state("surviving-native-provider")
-            assert survived["state"]["activity"]["native_session_id"] == native_id
-            assert survived["state"]["task"]["task_id"] == second_task
-            assert native_processes() == processes
-            assert native_task_starts() == starts
-            assert not native_executions(survivor_trace)
-            stages.append(
-                {
-                    "stage": "native-second-task-survived-controller-crash",
-                    "nativeID": native_id,
-                    "taskID": second_task,
-                    "nativeProcesses": processes,
-                    "newNativeExecutions": 0,
-                    "newNativeTurns": 0,
-                }
-            )
-            print(json.dumps(stages[-1]), flush=True)
+            if a.stale_snapshot:
+                cached_after = json.loads(cache_file.read_text())
+                assert cached_after["task"] == frozen_task
+                assert snapshot_file.read_bytes() == frozen_snapshot
+                later_source_size = Path(result["nativeStateFile"]).stat().st_size
+                assert later_source_size > frozen_source_size
+                assert not (project / "phase-two-next.json").exists()
+                assert controller.poll() is None
+                assert (
+                    "\nState:\tT"
+                    in Path("/proc", str(controller.pid), "status").read_text()
+                )
+                stages.append(
+                    {
+                        "stage": "native-later-work-beyond-frozen-completion",
+                        "durableTaskStillComplete": True,
+                        "controllerSnapshotUnchanged": True,
+                        "frozenTaskSourceBytes": frozen_task["source_bytes"],
+                        "journalBytesBefore": frozen_source_size,
+                        "journalBytesAfter": later_source_size,
+                        "snapshotSHA256": hashlib.sha256(frozen_snapshot).hexdigest(),
+                        "secondEffectAbsent": True,
+                    }
+                )
+                print(json.dumps(stages[-1]), flush=True)
+            else:
+                wait(unfinished, "later native task after completion", 30)
+                second = save_state("second-native-task")
+                second_task = second["state"]["task"]["task_id"]
+                assert second["state"]["activity"]["native_session_id"] == native_id
+                assert second_task != after["state"]["task"]["task_id"]
+                processes = native_processes()
+                assert processes, "owned native process missing before survivor test"
+                starts = native_task_starts()
+                stop(True)
+                start()
+                survivor_trace = traces[-1]
+                wait(unfinished, "actual surviving native task observation", 30)
+                time.sleep(3)
+                survived = save_state("surviving-native-provider")
+                assert survived["state"]["activity"]["native_session_id"] == native_id
+                assert survived["state"]["task"]["task_id"] == second_task
+                assert native_processes() == processes
+                assert native_task_starts() == starts
+                assert not native_executions(survivor_trace)
+                stages.append(
+                    {
+                        "stage": "native-second-task-survived-controller-crash",
+                        "nativeID": native_id,
+                        "taskID": second_task,
+                        "nativeProcesses": processes,
+                        "newNativeExecutions": 0,
+                        "newNativeTurns": 0,
+                    }
+                )
+                print(json.dumps(stages[-1]), flush=True)
             stop(True)
             kill_owned_pane()
             (project / "allow-finish-next").write_text(nonce)
@@ -784,6 +836,12 @@ ws.addEventListener('message', e => {
                 60,
             )
             second_done = save_state("after-unclean-native-continuation")
+            if a.stale_snapshot:
+                assert second_done["state"]["task"]["task_id"] != frozen_task["task_id"]
+                assert (
+                    second_done["state"]["task"]["source_bytes"]
+                    > frozen_task["source_bytes"]
+                )
             assert second_done["state"]["activity"]["native_session_id"] == native_id
             assert second_done["state"]["activity"]["cli_version"] == version
             assert (
