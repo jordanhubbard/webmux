@@ -1,13 +1,17 @@
 [CmdletBinding()]
 param(
-  [string]$ServiceScript = (Join-Path $PSScriptRoot '../webmux/service/windows-service.ps1'),
-  [string]$SmokeScript = (Join-Path $PSScriptRoot 'smoke-native-service.ps1'),
+  [string]$ServiceScript,
   [string]$NodeExecutable = (Get-Command node -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source,
   [string]$OutputDirectory,
   [ValidateSet('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop')]
-  [string[]]$Cases = @('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop')
+  [string[]]$Cases = @('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop'),
+  [string]$SmokeScript
 )
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell can evaluate optional defaults before PSScriptRoot is set.
+# Resolve definition-relative paths in the body, retaining original positions.
+if (-not $PSBoundParameters.ContainsKey('ServiceScript')) { $ServiceScript = Join-Path $PSScriptRoot '../webmux/service/windows-service.ps1' }
+if (-not $PSBoundParameters.ContainsKey('SmokeScript')) { $SmokeScript = Join-Path $PSScriptRoot 'smoke-native-service.ps1' }
 # Load the utility module belonging to this interpreter explicitly. The 5.1
 # control runs as a child of pwsh and must use its own built-in hash provider.
 Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility') -ErrorAction Stop
