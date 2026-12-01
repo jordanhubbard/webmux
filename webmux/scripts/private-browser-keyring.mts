@@ -105,26 +105,36 @@ export async function withPrivateBrowserKeyring<T>(
     // environment, logs or a plaintext file. No personal keyring is accessed.
     const password = randomBytes(48).toString('base64url');
     keyring.stdin!.end(password);
-    const query = (...args: string[]) => spawnSync('busctl', ['--address', address, ...args], {
-      env: privateEnv, encoding: 'utf8', timeout: 2000, maxBuffer: 8192,
-    });
     const deadline = Date.now() + 8000;
+    const query = (...args: string[]) => spawnSync('busctl', ['--address', address, ...args], {
+      env: privateEnv, encoding: 'utf8', timeout: Math.max(1, Math.min(2000, deadline - Date.now())), maxBuffer: 8192,
+    });
+    let readiness = 'owner-unavailable';
+    const startupTimeout = () => new Error(`Private Secret Service startup timed out (${readiness})`);
     for (;;) {
       if (interrupted) throw new Error('Private keyring startup interrupted');
       if (keyringError) throw keyringError;
       if (keyring.exitCode !== null || keyring.signalCode !== null) throw new Error('Private Secret Service exited');
+      if (Date.now() >= deadline) throw startupTimeout();
       const owner = query('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
         'GetConnectionUnixProcessID', 's', 'org.freedesktop.secrets');
+      if (Date.now() >= deadline) throw startupTimeout();
       if (owner.error) throw owner.error;
       if (owner.status === 0) {
         if (owner.stdout.trim() !== `u ${keyring.pid}`) throw new Error('Private Secret Service owner mismatch');
         const locked = query('get-property', 'org.freedesktop.secrets', '/org/freedesktop/secrets/collection/login',
           'org.freedesktop.Secret.Collection', 'Locked');
-        if (locked.status !== 0 || locked.stdout.trim() !== 'b false') throw new Error('Private encrypted keyring is unavailable or locked');
-        break;
+        if (Date.now() >= deadline) throw startupTimeout();
+        // Owning the bus name alone does not establish collection readiness.
+        // Admit only the owned, unlocked collection within the original budget.
+        // Keep diagnostics value-free: never include D-Bus replies or stderr.
+        readiness = locked.status !== 0 ? 'collection-unavailable'
+          : locked.stdout.trim() === 'b true' ? 'collection-locked'
+          : locked.stdout.trim() === 'b false' ? 'collection-unlocked' : 'collection-invalid';
+        if (readiness === 'collection-unlocked' && Date.now() < deadline) break;
       }
-      if (Date.now() >= deadline) throw new Error('Private Secret Service startup timed out');
-      await delay(50);
+      if (Date.now() >= deadline) throw startupTimeout();
+      await delay(Math.min(50, deadline - Date.now()));
     }
     admitted = true;
     return await run(privateEnv);
