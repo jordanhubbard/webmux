@@ -148,6 +148,8 @@ func TestTaskContinuationNativeArgvPreservesGoalRuntimeAndManualResume(t *testin
 		t.Fatal(err)
 	}
 	t.Setenv("WEBMUX_BROWSER_ORIGINAL_PATH", binaryDir)
+	a.Configuration = captureNativeConfiguration("codex")
+	bindNativeExecutable(a.Configuration, cli)
 	task := observeNativeTask(context.Background(), a, nil)
 	manual, err := prepareNativeResumeContext(context.Background(), NativeResume{Activity: a})
 	if err != nil || len(manual) != 3 || manual[2] != a.NativeSessionID {

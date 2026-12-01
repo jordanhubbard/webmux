@@ -40,6 +40,15 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Legacy automatic runtime binding correction](validation/legacy-executable-binding-907-2026-12-01/README.md)
+  reproduces an additional #907 gap on88a4bdfc: unbound legacy snapshots could
+  probe a replacement runtime automatically. The shared eligibility predicate
+  now requires valid original executable identity, with manual compatibility and
+  an explicit dialog explanation. Frozen-old refusal controls, local race/vet,
+  frontend/helper/strict-type checks pass; native/current-source/integration and
+  full original acceptance remain required. The preceding88 complete Make and
+  two new actual native/manual profiles retain their own source boundaries.
+
 - [Current Windows reservation/repository failure boundaries](validation/windows-coordination-boundaries-834-855-2026-12-01/README.md)
   retain both exact9ce13e72 failures: AMD64 has not reached its remote handler
   at the unchanged three-second barrier; ARM64 records92 explicit repository

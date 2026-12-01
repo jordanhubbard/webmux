@@ -104,7 +104,7 @@ func controlFixture(t *testing.T, logging bool) (*Broker, *controlProcess, Sessi
 	if logging {
 		enableLogging(t, store)
 	}
-	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", task: syntheticUnfinishedTask(t)}
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t), task: syntheticUnfinishedTask(t)}
 	b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
 		p.key = request.RecoveryKey
 		return p, nil

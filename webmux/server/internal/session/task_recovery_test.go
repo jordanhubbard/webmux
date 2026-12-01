@@ -41,7 +41,7 @@ func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			b, store, _ := fixture(t)
 			enableLogging(t, store)
-			p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state"}
+			p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t)}
 			checkpoint := &recovery.TaskCheckpoint{Provider: "codex", NativeSessionID: "cadc08a9-0d73-4b44-af10-084a60b44f5b", TaskID: "turn-one", Status: status,
 				SourceFile: filepath.Join(t.TempDir(), "owned.jsonl"), SourceBytes: 1, BoundaryOffset: 1, Sequence: 2, SourceDigest: strings.Repeat("0", 64)}
 			wrapped := &taskControlProcess{controlProcess: p, task: checkpoint}
@@ -87,7 +87,7 @@ func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
 func TestMissingTaskEvidenceNeverBorrowsCLILiveness(t *testing.T) {
 	b, store, _ := fixture(t)
 	enableLogging(t, store)
-	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state"}
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t)}
 	b.mu.Lock()
 	b.uncleanExit = true
 	b.mu.Unlock()
@@ -132,7 +132,7 @@ func (p *unauthenticatedTaskSnapshotProcess) RecoveryRPC(ctx context.Context, re
 func TestUnauthenticatedSnapshotCannotReusePreviousUnfinishedTask(t *testing.T) {
 	b, store, _ := fixture(t)
 	enableLogging(t, store)
-	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", task: syntheticUnfinishedTask(t)}
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t), task: syntheticUnfinishedTask(t)}
 	wrapped := &unauthenticatedTaskSnapshotProcess{controlProcess: p}
 	b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
 		p.key = request.RecoveryKey

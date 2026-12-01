@@ -71,8 +71,11 @@ func (t *TaskCheckpoint) Clone() *TaskCheckpoint {
 }
 
 func (t *TaskCheckpoint) AllowsAutomaticNative(a *Activity) bool {
-	return t != nil && a != nil && a.CanAutoResumeNative() && t.Status == "in-progress" && t.Validate() == nil &&
-		t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
+	// Legacy snapshots can still be reviewed and resumed manually, but cannot
+	// identify which runtime an unattended continuation would execute.
+	return t != nil && a != nil && a.CanAutoResumeNative() &&
+		a.Configuration != nil && a.Configuration.Version == 2 && a.Configuration.Validate(a.CLI) == nil &&
+		t.Status == "in-progress" && t.Validate() == nil && t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
 }
 
 func (t *TaskCheckpoint) Validate() error {

@@ -128,6 +128,8 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
           Automatically resume interrupted native coding conversations while session logging is enabled
         </label>}
         {value.lifecycle_owner === 'webmux' && <p>After a WebMux restart, verified unfinished tasks resume automatically while logging is enabled. Other tasks remain available for manual recovery.</p>}
+        {value.lifecycle_owner === 'webmux' && activity?.cli && !activity.configuration?.executable &&
+          <p role="status">This older session does not identify its original coding runtime. Automatic recovery is unavailable. Review the installed runtime before resuming manually.</p>}
         {value.waiting && value.lifecycle_owner === 'webmux' && <>
           {value.can_resume_cli && value.history_available && <>
             <label className="recovery-consent"><input type="checkbox" checked={shareContext} disabled={busy}

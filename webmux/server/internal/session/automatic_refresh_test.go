@@ -29,7 +29,7 @@ func (p *refreshControlProcess) RecoveryRPC(ctx context.Context, request recover
 func TestPlannedRecoveryRefreshesExplicitlyRejectedSameTask(t *testing.T) {
 	b, store, _ := fixture(t)
 	enableLogging(t, store)
-	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", task: syntheticUnfinishedTask(t)}
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t), task: syntheticUnfinishedTask(t)}
 	wrapped := &refreshControlProcess{p}
 	b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
 		p.key = request.RecoveryKey
@@ -80,7 +80,9 @@ func TestAutomaticRefreshRequiresOriginalSubjectAndDefiniteLineage(t *testing.T)
 	for _, name := range []string{"advanced", "unchanged", "complete", "paused", "blocked", "unknown", "new task", "reused boundary", "worker", "manual intent", "uncertain", "consumed", "policy pause", "profile", "runtime", "rewritten"} {
 		t.Run(name, func(t *testing.T) {
 			task := syntheticUnfinishedTask(t)
-			a := &recovery.Activity{CLI: "codex", NativeSessionID: task.NativeSessionID, NativeStateFile: task.SourceFile, Cwd: "/original", NativeEvidence: "process-state", Configuration: &recovery.NativeConfiguration{Version: 1, Roots: map[string]string{"HOME": "/original-home"}}}
+			configuration := boundTaskConfiguration(t)
+			configuration.Roots["HOME"] = "/original-home"
+			a := &recovery.Activity{CLI: "codex", NativeSessionID: task.NativeSessionID, NativeStateFile: task.SourceFile, Cwd: "/original", NativeEvidence: "process-state", Configuration: configuration}
 			state := &recovery.State{Activity: a, Task: task.Clone(), Intent: &recovery.Intent{ID: "original-intent", Outcome: "rejected"}}
 			control := &recovery.Event{Mode: "waiting", Instance: "original-worker"}
 			r := &run{recoveryRevision: 8, autoRefresh: &automaticRefresh{intent: "original-intent", instance: control.Instance, hostRevision: 7, task: task.Clone(), activity: automaticSubject(a)}}
@@ -157,7 +159,7 @@ func TestAutomaticRefreshBindsNativeGoalIncarnation(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			task := syntheticUnfinishedTask(t)
 			task.NativeGoal = &recovery.NativeGoalState{ID: "32a3c367-e606-4ad4-8864-9505e91309a4", Store: filepath.Join(t.TempDir(), "goals_1.sqlite"), ThreadID: task.NativeSessionID, CreatedAt: 1000, UpdatedAt: 1001, Status: "active"}
-			a := &recovery.Activity{CLI: "codex", NativeSessionID: task.NativeSessionID, NativeEvidence: "process-state"}
+			a := &recovery.Activity{CLI: "codex", Configuration: boundTaskConfiguration(t), NativeSessionID: task.NativeSessionID, NativeEvidence: "process-state"}
 			state := &recovery.State{Activity: a, Task: task.Clone(), Intent: &recovery.Intent{ID: "original", Outcome: "rejected"}}
 			control := &recovery.Event{Mode: "waiting", Instance: "worker"}
 			r := &run{recoveryRevision: 8, autoRefresh: &automaticRefresh{intent: "original", instance: "worker", hostRevision: 7, task: task.Clone(), activity: automaticSubject(a)}}
@@ -193,7 +195,7 @@ func (p *interveningIntentProcess) RecoveryRPC(ctx context.Context, request reco
 func TestAutomaticRejectionCannotOverwriteInterveningManualIntent(t *testing.T) {
 	b, store, _ := fixture(t)
 	enableLogging(t, store)
-	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", task: syntheticUnfinishedTask(t), actionError: "stale evidence", actionOutcome: "rejected"}
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t), task: syntheticUnfinishedTask(t), actionError: "stale evidence", actionOutcome: "rejected"}
 	wrapped := &interveningIntentProcess{refreshControlProcess: &refreshControlProcess{p}}
 	b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
 		p.key = request.RecoveryKey

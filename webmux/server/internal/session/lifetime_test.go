@@ -260,6 +260,15 @@ func plantLifecycle(t *testing.T, b *Broker, life Lifecycle) {
 func reopen(t *testing.T, previous *Broker) (*Broker, *controlProcess) {
 	t.Helper()
 	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", task: syntheticUnfinishedTask(t)}
+	// A restored lifecycle fixture observes the same recorded runtime identity.
+	previous.mu.Lock()
+	for _, entry := range previous.entries {
+		if state := entry.value.Recovery; state != nil && state.Activity != nil {
+			p.configuration = state.Activity.Configuration.Clone()
+			break
+		}
+	}
+	previous.mu.Unlock()
 	next, err := newBroker(previous.store, nil, func(request terminal.LaunchRequest, _ string) (process, error) {
 		p.key = request.RecoveryKey
 		return p, nil

@@ -2028,9 +2028,10 @@
       ],
       "evidence_start": [
         "docs/task-checkpoints-895.md",
-        "webmux/server/internal/recovery/executable_test.go"
+        "webmux/server/internal/recovery/executable_test.go",
+        "docs/validation/legacy-executable-binding-907-2026-12-01/README.md"
       ],
-      "remaining": "Retain original authenticated 0.172.0-to-0.163.0 PATH drift evidence. Bind and recheck the actual original executable in new observations, qualify same-runtime continued work and completed idle through real restart, define missing/replaced and legacy/intentional-upgrade behavior without silent substitution, and retain full native/account/policy/daemon/platform/source/review/release/fleet acceptance under907/895/816. No original acceptance is waived.",
+      "remaining": "Retain original authenticated 0.172.0-to-0.163.0 PATH drift evidence. Bind and recheck the actual original executable in new observations, qualify same-runtime continued work and completed idle through real restart, define missing/replaced and legacy/intentional-upgrade behavior without silent substitution, and retain full native/account/policy/daemon/platform/source/review/release/fleet acceptance under907/895/816. No original acceptance is waived. Additional88a4bdfc legacy automatic-selection gap is reproduced; valid original executable identity is now required for unattended task recovery while explicit manual compatibility remains. Controlled correction passes local gates; corrected native/current-source/review/integration/exact-main and every original requirement remain required.",
       "full_original_acceptance_required": true
     },
     {

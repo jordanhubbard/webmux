@@ -32,7 +32,17 @@ func taskJournalFixture(t *testing.T, records ...string) (Activity, string) {
 	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}
-	return Activity{CLI: "codex", NativeSessionID: taskNativeID, NativeStateFile: file, NativeEvidence: "process-state", Cwd: project, ShellInstance: "task-shell"}, data
+	// This is an identity-only fixture, never an executable native provider.
+	entrypoint := filepath.Join(t.TempDir(), "native-entrypoint")
+	if err := os.WriteFile(entrypoint, []byte("owned identity fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	configuration := captureNativeConfiguration("codex")
+	bindNativeExecutable(configuration, entrypoint)
+	if configuration.Version != 2 || configuration.ManualReason != "" {
+		t.Fatal("could not bind the owned fixture identity")
+	}
+	return Activity{CLI: "codex", Configuration: configuration, NativeSessionID: taskNativeID, NativeStateFile: file, NativeEvidence: "process-state", Cwd: project, ShellInstance: "task-shell"}, data
 }
 
 func taskBoundary(kind, id string) string {
@@ -202,7 +212,7 @@ func TestNativeTaskJournalIdentityAndResourceRefusals(t *testing.T) {
 
 func installTaskActivity(t *testing.T, a Activity) {
 	t.Helper()
-	if err := RecordHostEvent(Event{Kind: "cli", CLI: a.CLI, SessionID: a.NativeSessionID, StateFile: a.NativeStateFile, NativeEvidence: a.NativeEvidence, Cwd: a.Cwd, Instance: a.ShellInstance}); err != nil {
+	if err := RecordHostEvent(Event{Kind: "cli", CLI: a.CLI, Configuration: a.Configuration.Clone(), SessionID: a.NativeSessionID, StateFile: a.NativeStateFile, NativeEvidence: a.NativeEvidence, Cwd: a.Cwd, Instance: a.ShellInstance}); err != nil {
 		t.Fatal(err)
 	}
 }
