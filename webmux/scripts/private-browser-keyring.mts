@@ -133,13 +133,19 @@ export async function withPrivateBrowserKeyring<T>(
       if (owner.error) throw owner.error;
       if (owner.status === 0) {
         if (owner.stdout.trim() !== `u ${keyring.pid}`) throw new Error('Private Secret Service owner mismatch');
-        const locked = query('get-property', 'org.freedesktop.secrets', '/org/freedesktop/secrets/collection/login',
-          'org.freedesktop.Secret.Collection', 'Locked');
+        const remaining = Math.max(1, Math.min(2000, deadline - Date.now()));
+        const locked = spawnSync('/usr/bin/python3', ['-I', path.join(import.meta.dirname, 'private-keyring-query.py'),
+          address, String(keyring.pid), String(remaining)], {
+          env: privateEnv, encoding: 'utf8', timeout: remaining, maxBuffer: 8192,
+        });
         if (Date.now() >= deadline) throw startupTimeout();
+        if (locked.error) throw locked.error;
+        if (locked.status === 70) throw new Error('Private keyring query requires system Python GIO (python3-gi)');
+        if (locked.status === 77) throw new Error('Private Secret Service owner mismatch');
         // Owning the bus name alone does not establish collection readiness.
         // Admit only the owned, unlocked collection within the original budget.
         // Keep diagnostics value-free: never include D-Bus replies or stderr.
-        readiness = locked.status !== 0 ? 'collection-unavailable'
+        readiness = locked.status === 78 ? 'collection-invalid' : locked.status !== 0 ? 'collection-unavailable'
           : locked.stdout.trim() === 'b true' ? 'collection-locked'
           : locked.stdout.trim() === 'b false' ? 'collection-unlocked' : 'collection-invalid';
         if (readiness === 'collection-unlocked' && Date.now() < deadline) break;
@@ -151,7 +157,7 @@ export async function withPrivateBrowserKeyring<T>(
     return await run(privateEnv);
   } catch (cause) {
     if (admitted) throw cause;
-    throw new Error('Linux browser fixture failed. Install dbus-daemon, busctl (systemd) and gnome-keyring; '
+    throw new Error('Linux browser fixture failed. Install dbus-daemon, busctl (systemd), gnome-keyring and system Python GIO (python3-gi); '
       + 'the fixture requires its own encrypted Secret Service and never falls back to the desktop keyring or basic storage.', { cause });
   } finally {
     await stopOwnedProcess(keyring);
