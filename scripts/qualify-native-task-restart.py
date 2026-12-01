@@ -135,6 +135,7 @@ def main():
         port = s.getsockname()[1]
     base = "http://127.0.0.1:" + str(port)
     controller = None
+    controller_frozen = False
     session = None
     target = None
     stages = []
@@ -213,14 +214,28 @@ def main():
         wait(lambda: api("/api/health").get("status") == "ok", "health", 10)
 
     def stop(crash=False):
+        nonlocal controller_frozen
         if controller and controller.poll() is None:
-            controller.kill() if crash else controller.terminate()
+            # A stopped tracee cannot handle SIGTERM. Settle this owned actor
+            # directly without extending the original stop deadline.
+            controller.kill() if crash or controller_frozen else controller.terminate()
             try:
                 controller.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 controller.kill()
                 controller.wait()
                 raise RuntimeError("owned controller did not stop within15s")
+        controller_frozen = False
+
+    def controller_stopped():
+        state = next(
+            line
+            for line in Path("/proc", str(controller.pid), "status")
+            .read_text()
+            .splitlines()
+            if line.startswith("State:")
+        ).split()[1]
+        return state.lower() == "t"
 
     def tmux(*args, check=True):
         return subprocess.run(
@@ -736,11 +751,9 @@ ws.addEventListener('message', e => {
                 next_prompt = "The first native goal is complete. Create exactly one new native goal using create_goal in this same conversation: run python3 canary.py next and verify phase-two-next.json. It idempotently writes phase-one-next.json, waits for allow-finish-next, then writes phase-two-next.json. Keep this new goal active until its phase-two file is valid, then mark it complete. After interruption inspect committed markers and rerun python3 canary.py next. Do not modify the first round, delegate, create any other goal, or act outside this directory."
             if a.stale_snapshot:
                 os.kill(controller.pid, signal.SIGSTOP)
+                controller_frozen = True
                 wait(
-                    lambda: (
-                        "\nState:\tT"
-                        in Path("/proc", str(controller.pid), "status").read_text()
-                    ),
+                    controller_stopped,
                     "owned controller frozen",
                     5,
                 )
@@ -770,10 +783,7 @@ ws.addEventListener('message', e => {
                 assert later_source_size > frozen_source_size
                 assert not (project / "phase-two-next.json").exists()
                 assert controller.poll() is None
-                assert (
-                    "\nState:\tT"
-                    in Path("/proc", str(controller.pid), "status").read_text()
-                )
+                assert controller_stopped()
                 stages.append(
                     {
                         "stage": "native-later-work-beyond-frozen-completion",
