@@ -1146,3 +1146,35 @@ review, corrected original Make/browser qualification and exact-main release
 acceptance remain required. #918 contains the independent #916 readiness
 candidate. All 121 indexed sources and all 16 ordered gates remain in scope;
 no issue or gate is closed by this receipt.
+
+
+## Keyring candidate local Make pass and retained native ARM64 failure (#916)
+
+Draft [#918](https://github.com/jordanhubbard/webmux/pull/918) source
+`371bf0b8114e14dd10a9f4f1dcf517972e544d03` passed the complete original
+`make test` with the previously qualified explicit `/bin/google-chrome` selection
+and sandbox enabled: server race/plain/VT/Ultraviolet, strict compiler checks,
+415 frontend cases, 115 helper passes (two existing skips), and 1,416 browser
+passes including 1,356 screen cases. The 13 existing optional native integration
+skips remain distinct from actual SSH/Mosh/VNC/RDP qualification. The
+[Make admission](validation/private-keyring-916-2026-12-01/full-make-admission.json)
+retains exact source/tree/configuration and the original full-log hash.
+
+An initial invocation omitted the explicit browser selection and correctly
+refused the managed Chromium sandbox preflight before browser execution. That
+failed log remains retained. Direct system Chrome sandbox preflight passed before
+the complete target was run with the original explicit selection restored. No
+sandbox policy, browser assertion or deadline changed.
+
+Current-source native Linux ARM64 CI then failed a new readiness control:
+[original job](https://github.com/jordanhubbard/webmux/actions/runs/46558549688/job/142339746333).
+The delayed and permanent-locked observations passed, but the owned Secret
+Service exited during the missing-collection control before its expected
+eight-second timeout. The
+[failure admission](validation/private-keyring-916-2026-12-01/ci-arm64-original-failure.json)
+retains the original source/job and full-log hash. Its daemon version was
+40.0-3ubuntu3 ARM64; local native controls used 50.0. The exit cause remains
+unknown. A local passing Make run does not repair or waive that native failure.
+No unchanged failed job rerun, relaxed refusal assertion or longer deadline is
+admitted as a repair. All 121 sources, all 16 gates, current-head review and
+integrated exact-main release acceptance remain open.

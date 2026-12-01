@@ -1,0 +1,23 @@
+{
+  "source": "371bf0b8114e14dd10a9f4f1dcf517972e544d03",
+  "tree": "25b41961e36fc4f8884a401e62d6e3dd010d3b5c",
+  "command": "make test TOOLCHAIN_DIR=/home/jkh/Src/webmux/.build/toolchains",
+  "WEBMUX_BROWSER_EXECUTABLE": "/bin/google-chrome",
+  "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "/bin/google-chrome",
+  "companionSandbox": true,
+  "companionVersion": "158.0.8127.88",
+  "exit": 0,
+  "session": 12909,
+  "browserPassed": 1416,
+  "browserSkipped": 13,
+  "screenReplayPassed": 1356,
+  "frontendPassed": 415,
+  "helperCases": 117,
+  "helperPassed": 115,
+  "helperExistingSkips": 2,
+  "logBytes": 256013,
+  "logSha256": "a99561978b87a73d74f132b066053dea6a09c8c917f810b6f9a865ba87865b27",
+  "historicalKeyringCauseKnown": false,
+  "nativeArm64KeyringCI": "separate current-source failure retained; job142339746333",
+  "full816Complete": false
+}
