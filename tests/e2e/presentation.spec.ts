@@ -8,6 +8,13 @@ import { prebuiltBrowserFixture } from '../../webmux/scripts/prebuilt-browser-fi
 
 test('a scoped request opens one real terminal view in only its enrolled browser window', async ({ browser, playwright }, info) => {
   test.setTimeout(90_000);
+  const cdp = await browser.newBrowserCDPSession();
+  try {
+    const { arguments: args } = await cdp.send('Browser.getBrowserCommandLine');
+    if (!Array.isArray(args) || args.some(arg => arg === '--no-sandbox' || arg.startsWith('--no-sandbox='))) {
+      throw new Error('Actual presentation browser disabled its sandbox');
+    }
+  } finally { await cdp.detach(); }
   const home = info.outputPath('private-presentation-home');
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   fs.cpSync(path.resolve(__dirname, '../../webmux/config.defaults'), path.join(home, 'config'), { recursive: true });
@@ -101,6 +108,7 @@ test('a scoped request opens one real terminal view in only its enrolled browser
     fs.writeFileSync(evidencePath, JSON.stringify({
       target_session: sessionID, target_window: receiver.window_id, original_view: original.view_id,
       receipt: 'rendered', chosen_window_tabs: 1, other_window_tabs: 0, provider_starts: 1,
+      chromium_sandbox: true, sandbox_arguments_checked: true,
     }, null, 2));
     await info.attach('visible-window-evidence', { path: evidencePath, contentType: 'application/json' });
   } finally {

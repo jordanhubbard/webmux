@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 export async function checkBrowser(browserType: Pick<BrowserType, 'launch'> = chromium, executablePath?: string): Promise<void> {
-  const browser = await browserType.launch({ headless: true, timeout: 20_000, ...(executablePath ? { executablePath } : {}) });
+  const browser = await browserType.launch({ headless: true, chromiumSandbox: true, timeout: 20_000, ...(executablePath ? { executablePath } : {}) });
   try {
     for (let round = 0; round < 2; round++) {
       const context = await browser.newContext();
