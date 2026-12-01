@@ -1,0 +1,46 @@
+{
+  "observedUTC": "2026-12-01T05:41:48.409654+00:00",
+  "baseSource": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+  "sourceSHA256": {
+    "webmux/server/internal/httpapi/coordination_admission_trace.go": "4e4124268abcbbdb30416297fe1945a4d3f49612c10db14aa5c18697c5c2baee",
+    "webmux/server/internal/httpapi/coordination_admission_trace_test.go": "0b2fac8b769307bd6443dc18890b13dda8bbc65f60d56df35ccdea0bbcc36734",
+    "webmux/server/internal/httpapi/session_coordination.go": "9364637a49e52e61d7a6dba9f342ff3133e5ece71455f02256a9f69b7aff1b31",
+    ".github/workflows/coordination-native.yml": "23b5b77b93f01d008ddd0508b934c253223b147971cff61804de5153a95965a7"
+  },
+  "focusedRaceLogs": {
+    "844-admission-phases-local.log": {
+      "bytes": 68,
+      "sha256": "7908cac02c8a5020fa17b0d34823bd5289af7f3d6979921cf2b9d38e6f79ce81",
+      "exitCode": 0
+    },
+    "844-admission-phases-original-race.log": {
+      "bytes": 209,
+      "sha256": "312ee5d3f315aec3760a562786e49a5fe82c02b505d2d3fae40521f46995bd97",
+      "exitCode": 0
+    }
+  },
+  "vetPackages": [
+    "internal/httpapi",
+    "internal/session",
+    "internal/coordination"
+  ],
+  "vetExitCode": 0,
+  "loggingUnderBrokerLockNegativeControl": {
+    "mutation": "Move the same log flush into the serialized callback",
+    "expectedExit": 1,
+    "actualExit": 1,
+    "expectedFailureObserved": true,
+    "originalSourceRestoredSHA256": "4e4124268abcbbdb30416297fe1945a4d3f49612c10db14aa5c18697c5c2baee",
+    "mutantSHA256": "e98d31476c2153a10c6da29f3ae4b2c6095961f0864f1c100972dca036d0fd44",
+    "logSHA256": "f46e791a28ce2be8b86b8717964480e74d400b21fe1562a856b13d75e89fa6f1",
+    "original844NativeCauseAttributed": false
+  },
+  "originalNativeFiveSecondClientAndTwelveSecondFixtureUnchanged": true,
+  "existingElevenNativeRepetitionCasesRetained": true,
+  "additionalOriginalNativeCase": "TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts",
+  "repetitionsPerCase": 10,
+  "failfastPreserved": true,
+  "nativeAcceptancePending": true,
+  "original844CauseAttributedOrRepaired": false,
+  "full816Acceptance": false
+}
