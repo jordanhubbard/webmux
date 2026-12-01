@@ -64,7 +64,16 @@ def main():
         action="store_true",
         help="Freeze the owned controller at completion while a later native task commits real work",
     )
+    p.add_argument(
+        "--invalidate-checkpoint",
+        action="store_true",
+        help="Invalidate only the owned host checkpoint signatures and require automatic recovery refusal",
+    )
     a = p.parse_args()
+    if a.invalidate_checkpoint and (
+        a.stale_snapshot or a.pause_recording or a.goal_stop_status or a.refresh_race
+    ):
+        p.error("--invalidate-checkpoint cannot combine with another stop/race control")
     if a.stale_snapshot and (a.pause_recording or a.goal_stop_status or a.refresh_race):
         p.error("--stale-snapshot cannot combine with another stop/race control")
     if a.pause_recording and (not a.node or a.goal_stop_status or a.refresh_race):
@@ -304,6 +313,7 @@ print('PHASE_TWO_DURABLE',flush=True)
         "nativeGoalStopControl": a.goal_stop_status,
         "recordingPauseControl": a.pause_recording,
         "staleSnapshotControl": a.stale_snapshot,
+        "invalidCheckpointControl": a.invalidate_checkpoint,
         "full895Acceptance": False,
         "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "stages": stages,
@@ -578,7 +588,45 @@ print('PHASE_TWO_DURABLE',flush=True)
             }
         )
         print(json.dumps(stages[-1]), flush=True)
-        if a.pause_recording:
+        if a.invalidate_checkpoint:
+            stop(True)
+            kill_owned_pane()
+            cache_file = root / "xdg-cache/webmux/recovery" / session / "state.json"
+            original_cache = cache_file.read_bytes()
+            damaged = json.loads(original_cache)
+            assert damaged["task"]["status"] == "in-progress"
+            original_source_digest = hashlib.sha256(
+                Path(result["nativeStateFile"]).read_bytes()
+            ).hexdigest()
+            fields = ("task", "task_checkpoint", "task_history")
+            for field in fields:
+                assert damaged[field]["signature"]
+                damaged[field]["signature"] = "invalid-owned-checkpoint"
+            # Only this fixture's host cache is damaged, with its actors stopped.
+            # Native journals/stores, controller snapshots and account state are
+            # untouched; the original private cache is retained for diagnosis.
+            original_file = root / "checkpoint-before-fault.private.json"
+            original_file.write_bytes(original_cache)
+            original_file.chmod(0o600)
+            cache_file.write_text(json.dumps(damaged))
+            assert json.loads(cache_file.read_text()) == damaged
+            assert (
+                hashlib.sha256(Path(result["nativeStateFile"]).read_bytes()).hexdigest()
+                == original_source_digest
+            )
+            (project / "allow-finish").write_text(nonce)
+            stages.append(
+                {
+                    "stage": "native-owned-checkpoint-signatures-invalidated",
+                    "fields": list(fields),
+                    "nativeJournalUnchanged": True,
+                    "originalRuntimeGone": not native_processes(),
+                    "releasedWorkGate": True,
+                    "secondEffectAbsent": not (project / "phase-two.json").exists(),
+                }
+            )
+            assert stages[-1]["originalRuntimeGone"]
+        elif a.pause_recording:
             # The browser protocol is used only to pause this fresh owned actor.
             # No viewer is connected during either subsequent startup.
             node = a.node.resolve(strict=True)
@@ -888,7 +936,7 @@ ws.addEventListener('message', e => {
                     ((recovery().get("state") or {}).get("task") or {}).get("status")
                     == (
                         "unknown"
-                        if a.pause_recording
+                        if a.pause_recording or a.invalidate_checkpoint
                         else (a.goal_stop_status or "complete")
                     )
                 ),
@@ -899,8 +947,24 @@ ws.addEventListener('message', e => {
             idle = save_state("complete-idle-" + ("crash" if crash else "planned"))
             assert idle["state"]["activity"]["native_session_id"] == native_id
             assert idle["state"]["task"]["status"] == (
-                "unknown" if a.pause_recording else (a.goal_stop_status or "complete")
+                "unknown"
+                if a.pause_recording or a.invalidate_checkpoint
+                else (a.goal_stop_status or "complete")
             )
+            if a.invalidate_checkpoint:
+                assert (
+                    idle["state"]["task"]["reason"]
+                    == "task-checkpoint-integrity-unavailable"
+                )
+                assert not idle["state"]["task"].get("source_file")
+                assert not (project / "phase-two.json").exists()
+                assert idle["waiting"] and idle["can_resume_cli"]
+                assert (
+                    hashlib.sha256(
+                        Path(result["nativeStateFile"]).read_bytes()
+                    ).hexdigest()
+                    == original_source_digest
+                )
             if a.pause_recording:
                 assert idle["state"]["task"]["reason"] == "recording-paused"
                 assert not idle["state"]["task"].get("source_file")
@@ -931,7 +995,9 @@ ws.addEventListener('message', e => {
                 {
                     "stage": "native-"
                     + (
-                        "recording-paused"
+                        "invalid-checkpoint"
+                        if a.invalidate_checkpoint
+                        else "recording-paused"
                         if a.pause_recording
                         else (a.goal_stop_status or "complete")
                     )
@@ -953,14 +1019,20 @@ ws.addEventListener('message', e => {
                 "goal store open detector missed the original active-goal runtime"
             )
             result["goalStoreOpenPositiveControl"] = positive
+        if a.invalidate_checkpoint:
+            positive = len(native_executions(traces[0]))
+            assert positive > 0, "native execution detector missed the healthy baseline"
+            result["nativeExecutionPositiveControl"] = positive
         result["scopedNativeContinuationPassed"] = not bool(
-            a.goal_stop_status or a.pause_recording
+            a.goal_stop_status or a.pause_recording or a.invalidate_checkpoint
         )
         result["passed"] = True
         print(
             json.dumps(
                 {
-                    "stage": "native-recording-pause-control-passed"
+                    "stage": "native-checkpoint-integrity-control-passed"
+                    if a.invalidate_checkpoint
+                    else "native-recording-pause-control-passed"
                     if a.pause_recording
                     else "native-goal-stop-control-passed"
                     if a.goal_stop_status
