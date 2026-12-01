@@ -69,7 +69,20 @@ def main():
         action="store_true",
         help="Invalidate only the owned host checkpoint signatures and require automatic recovery refusal",
     )
+    p.add_argument(
+        "--checkpoint-cache-loss",
+        choices=["planned", "crash"],
+        help="Remove only the stopped fixture's host cache and qualify native continuation after the selected restart",
+    )
     a = p.parse_args()
+    if a.checkpoint_cache_loss and (
+        a.invalidate_checkpoint
+        or a.stale_snapshot
+        or a.pause_recording
+        or a.goal_stop_status
+        or a.refresh_race
+    ):
+        p.error("--checkpoint-cache-loss cannot combine with another stop/race control")
     if a.invalidate_checkpoint and (
         a.stale_snapshot or a.pause_recording or a.goal_stop_status or a.refresh_race
     ):
@@ -314,6 +327,7 @@ print('PHASE_TWO_DURABLE',flush=True)
         "recordingPauseControl": a.pause_recording,
         "staleSnapshotControl": a.stale_snapshot,
         "invalidCheckpointControl": a.invalidate_checkpoint,
+        "hostCacheLossControl": a.checkpoint_cache_loss,
         "full895Acceptance": False,
         "harnessSHA256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "stages": stages,
@@ -562,7 +576,11 @@ print('PHASE_TWO_DURABLE',flush=True)
             )
 
         wait(unfinished, "actual owned native task binding", 30)
-        before = save_state("before-planned-stop")
+        before = save_state(
+            "before-cache-loss-" + a.checkpoint_cache_loss
+            if a.checkpoint_cache_loss
+            else "before-planned-stop"
+        )
         act = before["state"]["activity"]
         native_id = act["native_session_id"]
         result["originalVersion"] = act["cli_version"]
@@ -580,7 +598,10 @@ print('PHASE_TWO_DURABLE',flush=True)
         result["originalTask"] = before["state"]["task"]
         stages.append(
             {
-                "stage": "native-unfinished-before-planned-stop",
+                "stage": "native-unfinished-before-cache-loss-"
+                + a.checkpoint_cache_loss
+                if a.checkpoint_cache_loss
+                else "native-unfinished-before-planned-stop",
                 "nativeID": native_id,
                 "taskID": before["state"]["task"].get("task_id"),
                 "firstEffect": json.loads((project / "phase-one.json").read_text()),
@@ -715,8 +736,49 @@ ws.addEventListener('message', e => {
                 }
             )
         else:
-            stop()
+            stop(a.checkpoint_cache_loss == "crash")
             kill_owned_pane()
+            if a.checkpoint_cache_loss:
+                cache_file = root / "xdg-cache/webmux/recovery" / session / "state.json"
+                snapshot_file = home / "data/sessions/sessions.yaml"
+                assert cache_file.is_file() and not cache_file.is_symlink()
+                assert snapshot_file.is_file() and not snapshot_file.is_symlink()
+                original_cache = cache_file.read_bytes()
+                assert json.loads(original_cache)["task"]["status"] == "in-progress"
+                original_file = root / "checkpoint-before-loss.private.json"
+                original_file.write_bytes(original_cache)
+                original_file.chmod(0o600)
+                source_file = Path(result["nativeStateFile"])
+                journal_digest = hashlib.sha256(source_file.read_bytes()).hexdigest()
+                snapshot_digest = hashlib.sha256(snapshot_file.read_bytes()).hexdigest()
+                assert not native_processes()
+                # Simulate loss of only the fixture-owned host cache after all
+                # writers stop. Retain private bytes; leave native source and
+                # controller snapshot intact to exercise supported reseeding.
+                cache_file.unlink()
+                assert not cache_file.exists()
+                assert (
+                    hashlib.sha256(source_file.read_bytes()).hexdigest()
+                    == journal_digest
+                )
+                assert (
+                    hashlib.sha256(snapshot_file.read_bytes()).hexdigest()
+                    == snapshot_digest
+                )
+                stages.append(
+                    {
+                        "stage": "native-host-cache-removed-before-restart",
+                        "restart": a.checkpoint_cache_loss,
+                        "originalRuntimeGone": True,
+                        "nativeJournalUnchanged": True,
+                        "controllerSnapshotUnchanged": True,
+                        "originalCacheRetainedPrivately": True,
+                        "cacheAbsentBeforeStartup": True,
+                        "secondEffectAbsent": not (project / "phase-two.json").exists(),
+                    }
+                )
+                assert stages[-1]["secondEffectAbsent"]
+                print(json.dumps(stages[-1]), flush=True)
             (project / "allow-finish").write_text(nonce)
             start()
             print(
@@ -743,7 +805,9 @@ ws.addEventListener('message', e => {
                 result["controlledRejectedIntent"] = original_intent
             wait(
                 lambda: (project / "phase-two.json").exists(),
-                "actual model continued tool effect after planned restart",
+                "actual model continued tool effect after "
+                + (a.checkpoint_cache_loss or "planned")
+                + " restart",
                 120,
             )
             wait(
@@ -754,7 +818,17 @@ ws.addEventListener('message', e => {
                 "native completion record",
                 60,
             )
-            after = save_state("after-planned-continuation")
+            after = save_state(
+                "after-cache-loss-" + a.checkpoint_cache_loss + "-continuation"
+                if a.checkpoint_cache_loss
+                else "after-planned-continuation"
+            )
+            if a.checkpoint_cache_loss:
+                assert (
+                    after["state"]["task"]["task_id"]
+                    == before["state"]["task"]["task_id"]
+                )
+                result["sameTaskAfterHostCacheLoss"] = True
             if a.refresh_race:
                 assert (
                     after["state"]["intent"]["id"] != result["controlledRejectedIntent"]
@@ -778,7 +852,11 @@ ws.addEventListener('message', e => {
             }
             stages.append(
                 {
-                    "stage": "native-planned-restart-continued",
+                    "stage": "native-"
+                    + a.checkpoint_cache_loss
+                    + "-restart-continued-after-cache-loss"
+                    if a.checkpoint_cache_loss
+                    else "native-planned-restart-continued",
                     "nativeID": native_id,
                     "task": after["state"]["task"],
                     "secondEffect": json.loads(
