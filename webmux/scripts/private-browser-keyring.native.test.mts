@@ -182,3 +182,104 @@ test('private service readiness waits within its original budget and refuses uns
     }
   }
 });
+
+test('final collection query budget exhaustion retains the last readiness diagnostic', async () => {
+  assert.equal(process.platform, 'linux');
+  const childProcess = createRequire(import.meta.url)('node:child_process') as typeof import('node:child_process');
+  const realSpawnSync = spawnSync;
+  const wall = Date.now();
+  const started = performance.now();
+  let clock = wall, observedInvalid = false, timedOut = false, admitted = false;
+  let pid = 0, busPid = 0, root = '';
+  // Move only the clock to the last millisecond after an actual encrypted
+  // collection observation. A real-time fallback preserves the original bound
+  // if the provider never becomes ready; this is not an eight-second soak.
+  const controlledClock = mock.method(Date, 'now', () =>
+    performance.now() - started >= 8000 ? wall + 8000 : clock);
+  const controlledSpawn = mock.method(childProcess, 'spawnSync', ((file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => {
+    let result = realSpawnSync(file, args, options);
+    if (file === 'busctl' && args.at(-1) === 'org.freedesktop.secrets' && result.status === 0) {
+      pid = Number(result.stdout.trim().split(' ')[1]);
+      root = path.dirname(options.env!.XDG_DATA_HOME!);
+      if (!busPid) {
+        const bus = realSpawnSync('busctl', ['--address', options.env!.DBUS_SESSION_BUS_ADDRESS!, 'call',
+          'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+          'GetConnectionUnixProcessID', 's', 'org.freedesktop.DBus'], options);
+        assert.equal(bus.status, 0);
+        busPid = Number(bus.stdout.trim().split(' ')[1]);
+      }
+      if (observedInvalid) clock = wall + 7999;
+    }
+    if (file === '/usr/bin/python3' && args.includes(queryScript)) {
+      if (!observedInvalid && result.status === 0) {
+        assert.equal(result.stdout.trim(), 'b false');
+        assert.equal(fs.readFileSync(path.join(root, 'data/keyrings/login.keyring')).subarray(0, 16).toString(),
+          'GnomeKeyring\n\r\0\n');
+        observedInvalid = true;
+        result = { ...result, stdout: 'private-value-must-not-appear-in-errors' };
+      } else if (observedInvalid) {
+        assert.equal(args.at(-1), '1');
+        assert.equal(options.timeout, 1);
+        assert.ok(result.error && 'code' in result.error);
+        assert.equal(result.error.code, 'ETIMEDOUT', 'Require an actual truncated Python query timeout');
+        timedOut = true;
+      }
+    }
+    return result;
+  }) as typeof spawnSync);
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(withPrivateBrowserKeyring(process.env, async () => { admitted = true; }),
+      (error: Error & { cause?: Error }) => {
+        assert.match(error.cause?.message ?? '', /startup timed out \(collection-invalid\)/);
+        assert.ok(!String(error.cause).includes('private-value-must-not-appear-in-errors'));
+        return true;
+      });
+    assert.ok(observedInvalid);
+    assert.ok(timedOut);
+    assert.equal(admitted, false);
+  } finally {
+    controlledSpawn.mock.restore();
+    controlledClock.mock.restore();
+    syncBuiltinESMExports();
+    console.log(JSON.stringify({ readinessControl: 'final-query-budget', admitted, observedInvalid, timedOut,
+      actualElapsedMs: Math.round(performance.now() - started), controlledElapsedMs: clock - wall }));
+    if (pid) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    if (busPid) assert.throws(() => process.kill(busPid, 0), { code: 'ESRCH' });
+    if (root) assert.equal(fs.existsSync(root), false);
+  }
+});
+
+test('early collection transport timeout remains the original error', async () => {
+  assert.equal(process.platform, 'linux');
+  const childProcess = createRequire(import.meta.url)('node:child_process') as typeof import('node:child_process');
+  const realSpawnSync = spawnSync;
+  let transportError: Error | undefined, admitted = false, root = '', pid = 0;
+  const controlled = mock.method(childProcess, 'spawnSync', ((file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => {
+    if (file !== '/usr/bin/python3' || !args.includes(queryScript)) return realSpawnSync(file, args, options);
+    assert.equal(options.timeout, 2000, 'This query still has its full per-query budget');
+    const ready = realSpawnSync(file, args, options);
+    assert.equal(ready.status, 0);
+    assert.equal(ready.stdout.trim(), 'b false');
+    root = path.dirname(options.env!.XDG_DATA_HOME!);
+    pid = Number(args[3]);
+    // Inject a genuine transport timeout from the same owned GIO query, while
+    // leaving the fixture's full startup/per-query budget untouched.
+    const failed = realSpawnSync(file, args, { ...options, timeout: 1 });
+    assert.ok(failed.error && 'code' in failed.error);
+    assert.equal(failed.error.code, 'ETIMEDOUT');
+    transportError = failed.error;
+    return failed;
+  }) as typeof spawnSync);
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(withPrivateBrowserKeyring(process.env, async () => { admitted = true; }),
+      (error: Error & { cause?: Error }) => error.cause === transportError && transportError !== undefined);
+    assert.equal(admitted, false);
+  } finally {
+    controlled.mock.restore();
+    syncBuiltinESMExports();
+    if (pid) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    if (root) assert.equal(fs.existsSync(root), false);
+  }
+});
