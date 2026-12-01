@@ -40,6 +40,17 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- The [subsequent checked-main integration](validation/recovery-main-2026-12-01/README.md)
+  records PR #920's normal merge at `8423dea8` after 21 applicable checks passed,
+  canonical parity and equality with tested `8c309ca6`. Recovery candidate
+  `cff07950` incorporates it without conflicts; complete seven-package
+  race/vet and fresh lock/audit checks pass. Before that integration, source
+  `8957c1ef` passed the original full Make and actual installed-native
+  ordinary-turn/planned-cache-loss continuation, surviving-provider, unclean
+  continuation and completed-cache-loss idle controls. Those results keep
+  their source/direct-mode/Linux boundaries; fresh current-source Make/native
+  and full retained recovery acceptance remain required. The ledger stays at
+  124 sources with all 16 gates open.
 - [Checked-main/recovery integration](validation/recovery-main-2026-12-01/README.md)
   records PR #914's normal merge at `8dddf0dd` after 22 applicable checks passed,
   canonical upstream parity and equality with tested tree `1479282f`. Recovery
