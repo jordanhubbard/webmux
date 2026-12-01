@@ -1,0 +1,29 @@
+{
+  "observedUTC": "2026-12-01T03:51:09.835930+00:00",
+  "scope": "All tracked text file contents including hidden build/workflow files and documentation, and all tracked path names at each exact source. Whole deprecated provider names, case insensitive. No generated/untracked artifacts or installed fleet states included.",
+  "results": [
+    {
+      "sourceHead": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+      "trackedFiles": 1931,
+      "matchingContentLines": 0,
+      "matchingPaths": [],
+      "matchingFiles": []
+    },
+    {
+      "sourceHead": "fbc105661731a39238c9a8ca11124b12904e40e1",
+      "trackedFiles": 1937,
+      "matchingContentLines": 0,
+      "matchingPaths": [],
+      "matchingFiles": []
+    },
+    {
+      "sourceHead": "ba3619841028b2905b1dfd0f9f34828abadefa0e",
+      "trackedFiles": 1972,
+      "matchingContentLines": 0,
+      "matchingPaths": [],
+      "matchingFiles": []
+    }
+  ],
+  "upgradeAndFleetAcceptance": false,
+  "full816Acceptance": false
+}

@@ -1337,3 +1337,40 @@ partial or corrupt full cache/native state, lost deduplication or uncertainty
 fences, concurrent or cross-host recovery, managed fleet, or release acceptance.
 All original #895 criteria, 121 indexed #816 sources and 16 ordered gates remain
 required.
+
+### Actual native startup refusal after a truncated host cache
+
+The [truncated-cache admission](validation/native-cache-loss-895-2026-12-01/truncated-cache-admission.json)
+records four passing controls at source `ba361984`: ordinary turns and persistent
+goals, with both planned and crash interruption. Each begins with actual native
+unfinished work, stops only its owned actors, privately retains the original
+cache, and truncates that fixture's cache into invalid JSON. The native journal
+and controller snapshot remain unchanged before startup. The work gate is
+released after the original runtime is gone, so a held gate cannot explain
+refusal.
+
+Each control checks both planned and crash startup with the same damaged cache:
+eight starts launch no native executable, preserve the damaged cache, journal
+and first durable effect, and leave the second effect absent. Retained recovery
+history/message contains the truncation diagnostic; history stays available and
+native resume/shell replay are unavailable. The detector observes each original
+healthy native runtime. All controllers terminate and owned cleanup succeeds;
+the two deliberately unfinished fixture goals are paused through the supported
+native goal API during cleanup. No user task or root release goal is paused.
+
+These controls establish refusal for one bounded invalid-JSON truncation shape.
+They do not establish every corruption/trailing-record case, reconstruction or
+quarantine, complete recovery UI behavior, reboot/upgrade, shared-daemon,
+other-provider/OS, concurrency, fleet or release acceptance. Production code is
+unchanged, and all original #895/#816 requirements remain required.
+
+### Retired coordination reference audit
+
+The [tracked-source audit](validation/retired-coordination-2026-12-01/reference-audit.json)
+finds zero retired coordination-tool references in all tracked text contents and
+path names at main `8430f9d3`, combined input head `fbc10566`, and recovery head
+`ba361984`. This includes hidden build/workflow files and documentation. The
+canonical default configuration selects `webmux`; normalization returns that
+sole launch provider with no enabled external providers, and runtime updates
+reject external selections. This source audit does not qualify installed fleet
+configuration, upgrades or user-facing native acceptance.
