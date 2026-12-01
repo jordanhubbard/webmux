@@ -1,0 +1,101 @@
+{
+  "head": "e0fe718f69ba7af035a3406345f3badcca9d3221",
+  "scope": "Linux private encrypted browser fixture metadata query",
+  "observations": {
+    "originalDiagnosticPath": "markers-probe/result.json",
+    "originalFailure": "markers-probe/attempt-2.log",
+    "originalMarkers": [
+      "assertion",
+      "get_property",
+      "gkd_secret_service_get_pkcs11_session"
+    ],
+    "primedGioProbe": "warm-client-probe/result.json",
+    "primedProbeRunsPassed": 4,
+    "unprimedGioControl": "unprimed-gio-control/result.json",
+    "unprimedGioRunsPassed": 2,
+    "soleEffectOfReadAliasIsolated": false,
+    "originalHistorical916CauseKnown": false
+  },
+  "newQuery": {
+    "systemInterpreter": "/usr/bin/python3 -I",
+    "binding": "GIO",
+    "methods": [
+      "GetNameOwner",
+      "GetConnectionUnixProcessID",
+      "ReadAlias",
+      "Properties.Get(Locked)",
+      "GetNameOwner"
+    ],
+    "ownerPinned": true,
+    "allCallsReadOnlyMetadata": true,
+    "startupBudgetMs": 8000,
+    "perQueryMaxMs": 2000
+  },
+  "localNativeTests": {
+    "passed": 4,
+    "readinessControls": 7,
+    "log": "primed-final-native.log"
+  },
+  "protocolPrivacyUnitTests": {
+    "passed": 7,
+    "log": "primed-python-controls.log"
+  },
+  "fullMake": {
+    "session": 25415,
+    "status": "running",
+    "source": "e0fe718f69ba7af035a3406345f3badcca9d3221",
+    "log": "primed-full-make-test.log",
+    "browser": "/bin/google-chrome",
+    "sandbox": true
+  },
+  "currentCI": {
+    "CI": 46562329808,
+    "Packaging": 46562329848,
+    "WindowsARM64": 46562329834
+  },
+  "full816Complete": false,
+  "receipts": {
+    "markers-probe/result.json": {
+      "bytes": 811,
+      "sha256": "b4deaceb222b0331e743575e61ca773045b43042bc2b6c396abbce9fc608863e"
+    },
+    "markers-probe/attempt-2.log": {
+      "bytes": 1676,
+      "sha256": "d5a54447ee417b3d81f86479eed706592ad033db9cda2ceb315bb01dba4d186b"
+    },
+    "warm-client-probe/result.json": {
+      "bytes": 1057,
+      "sha256": "800bf25b855c3ac104434a55b411b740fdac41553a8ae389769f115021da719e"
+    },
+    "unprimed-gio-control/result.json": {
+      "bytes": 698,
+      "sha256": "89073d8c8d9387897aa750f8d180fa2cf243beca304ff5e72ebeb8b1c8e59875"
+    },
+    "primed-final-native.log": {
+      "bytes": 1313,
+      "sha256": "0e8db6bee6addd9e6df7a914a3847860f841fcfbaa4c070acbc3c797eac3f389"
+    },
+    "primed-python-controls.log": {
+      "bytes": 105,
+      "sha256": "fe836cbecd3b6b4f70bec51b58d30c3e45ad72ae7fb3cb63421a0f7337e651ae"
+    },
+    "primed-typecheck.log": {
+      "bytes": 265,
+      "sha256": "a532da0999acc78f26f553c132bbbc45d6dc20d51ae61e6a19ddd9e04d0d7f94"
+    }
+  },
+  "sourceFiles": {
+    "webmux/scripts/private-browser-keyring.mts": {
+      "sha256": "f111433f3a39c456546e1a7f0203a9c598a0cd6ee2bd9f85b0a99617301eb908"
+    },
+    "webmux/scripts/private-browser-keyring.native.test.mts": {
+      "sha256": "7a67e1538c8b498f118b0c4dcab1cc20687ae958fec5a7198f940598b887b6d3"
+    },
+    "webmux/scripts/private-keyring-query.py": {
+      "sha256": "adf6055053faedac1e5a4c4590fd60554478ec8ec215da71a2e9c632ab35c83f"
+    },
+    "webmux/scripts/private-keyring-query.test.py": {
+      "sha256": "23ba8a5a243496642ccf9597b5a431027001566e2a811535f7612879f01ec1c9"
+    }
+  }
+}

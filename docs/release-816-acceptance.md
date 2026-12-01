@@ -1178,3 +1178,35 @@ unknown. A local passing Make run does not repair or waive that native failure.
 No unchanged failed job rerun, relaxed refusal assertion or longer deadline is
 admitted as a repair. All 121 sources, all 16 gates, current-head review and
 integrated exact-main release acceptance remain open.
+
+
+## Owned-client metadata query candidate (#916)
+
+Draft #918 source `e0fe718f69ba7af035a3406345f3badcca9d3221` replaces the
+properties-only subprocess observation with a system GIO connection. It resolves
+and verifies the owned unique service, completes a read-only `ReadAlias` service
+call on the same connection before reading `Locked`, and verifies the unique
+owner again before admission. The original eight-second startup budget and
+remaining-budget query caps remain. The helper uses `/usr/bin/python3 -I` and
+fixed exit statuses; no raw D-Bus exception data is printed. CI explicitly
+installs the system GIO binding. Native controls inject observations in the test
+process after real queries, with no application override or replacement provider.
+
+The original diagnostic path reproduced `SIGABRT` on its second bounded attempt,
+with assertion/property/client-lookup markers. GNOME's
+[client lookup](https://raw.githubusercontent.com/GNOME/gnome-keyring/40.0/daemon/dbus/gkd-secret-service.c)
+requires an existing client record on that path. A GIO query completing the
+service call passed four runs of the original controls. Two GIO probes omitting
+that call also passed, so the experiment does not isolate that call as the sole
+cause. The original historical property response is unavailable, and its cause
+remains unknown. Retain both successful and unsuccessful controls.
+
+The [candidate admission](validation/private-keyring-916-2026-12-01/primed-query-admission.json)
+records source and receipt hashes. Current local native tests pass four cases,
+including seven readiness/refusal modes and owned process/directory cleanup;
+seven Python protocol/privacy controls, strict TypeScript, Ruff lint and format
+also pass. Complete current-source Make and native CI were running at this
+snapshot. Earlier Make passes and later unchanged diagnostic passes do not
+waive the retained native ARM64 failure. All 121 indexed sources, 16 ordered
+gates, original assertions/deadlines, current-head review and integrated
+exact-main release acceptance remain required.
