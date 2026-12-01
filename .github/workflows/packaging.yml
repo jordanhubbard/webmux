@@ -176,6 +176,14 @@ jobs:
           $roots = @(Get-ChildItem $extract -Directory)
           if ($roots.Count -ne 1) { throw 'Expected exactly one extracted installation.' }
           ./scripts/windows-service-runtime.test.ps1 -RuntimeModule (Join-Path $roots[0].FullName 'service/runtime.psm1')
+          . ./scripts/qualification-process.ps1
+          $downloadControls = Join-Path $env:RUNNER_TEMP 'winsw-download-controls'
+          Invoke-QualificationProcess -FilePath ([Environment]::ProcessPath) -Arguments @('-NoProfile', '-File', './scripts/windows-service-download.test.ps1', '-ServiceScript', (Join-Path $roots[0].FullName 'service/windows-service.ps1'), '-OutputDirectory', (Join-Path $downloadControls 'pwsh')) `
+            -TimeoutSeconds 120 -DiagnosticsDirectory $downloadControls -Phase 'verified-download-pwsh'
+          $windowsPowerShell = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          if (-not (Test-Path -LiteralPath $windowsPowerShell)) { throw 'Windows PowerShell download-control target is missing.' }
+          Invoke-QualificationProcess -FilePath $windowsPowerShell -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', './scripts/windows-service-download.test.ps1', '-ServiceScript', (Join-Path $roots[0].FullName 'service/windows-service.ps1'), '-OutputDirectory', (Join-Path $downloadControls 'windows-powershell')) `
+            -TimeoutSeconds 120 -DiagnosticsDirectory $downloadControls -Phase 'verified-download-windows-powershell'
           Push-Location webmux/server
           try {
             $race = @()
@@ -237,6 +245,7 @@ jobs:
             ${{ runner.temp }}/webmux-msi-diagnostics/**/progress.jsonl
             ${{ runner.temp }}/webmux-msi-diagnostics/**/*.log
             ${{ runner.temp }}/webmux-msi-diagnostics/**/service-status.json
+            ${{ runner.temp }}/winsw-download-controls/**
       - name: Set up Homebrew for native installation
         if: runner.os != 'Windows' && runner.environment != 'self-hosted'
         uses: Homebrew/actions/setup-homebrew@3b81d438eda92ee13b5849940d993be027717ecf
