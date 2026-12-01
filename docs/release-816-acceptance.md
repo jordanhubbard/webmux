@@ -46,8 +46,9 @@ explicit supersession names the retained native requirements.
   Linux final-query diagnostic, dependency-audit and macOS module-download
   failures. Input PR source `1479282f` contains a compatible patched dependency
   and a causally reproduced startup-budget diagnostic fix. Local native and
-  strict-source controls pass; complete current-head hosted/Make/integrated
-  acceptance is tracked separately. The 122-source index and all 16 open gates
+  strict-source controls and the complete original Make target pass, with
+  existing optional native integration skips retained. Complete current-head
+  hosted/integrated acceptance is tracked separately. The 122-source index and all 16 open gates
   are unchanged.
 - Baseline main CI, Packaging and Windows ARM64 qualification passed on this
   exact revision. Those results do not qualify subsequent source or a release.

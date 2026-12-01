@@ -851,6 +851,20 @@
       ],
       "alternativeBranchMerged": false,
       "nativeTLSAcceptanceCompletedByThisAudit": false
+    },
+    "merge-only-retained-heads": {
+      "retainedHeads": [
+        "cbd5ac47ba771ee0c45578b789a586f91e7470a8",
+        "26e393ca1e6a55ad34922966f44c05efc9ae7931"
+      ],
+      "main": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+      "offMainNonMergeCommits": 0,
+      "offMainMerges": 2,
+      "nonemptyRemergeDiffs": 0,
+      "disposition": "Both heads retain only clean merge topology over source already ancestral to current main. No additional unique patch or manual merge-resolution content found. Preserve the historical refs; broader original runtime requirements remain open.",
+      "originalBranchesCalledMerged": false,
+      "refsDeleted": false,
+      "runtimeAcceptanceProved": false
     }
   },
   "exactSubmittedHeadsRecordedMergedInMain": 20,

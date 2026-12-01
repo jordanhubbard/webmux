@@ -52,7 +52,10 @@ An early full-budget transport error retains its original identity. Actual
 native service tests pass, including every original readiness mode, unchanged
 eight-second startup/two-second query limits, ownership, encryption, privacy,
 callback refusal and cleanup assertions. The original native test prefix is
-unchanged; two separate regression tests are appended. Full Make/current-source
+unchanged; two separate regression tests are appended. The complete original
+Make target also passes on `1479282f`: 1,416 browser cases, 415 frontend cases
+and 118 helpers (116 pass, two existing skips), with 13 existing optional native
+integration skips. Its admission retains the complete log digest. Current-source
 hosted and integrated release acceptance remain separate gates.
 
 ## Dependency and transport failures
@@ -79,12 +82,25 @@ The full original Make target passes on `329befec`: 1,416 browser cases,
 Thirteen existing optional native integration skips remain explicit gaps.
 This receipt does not qualify later source.
 
+All five native bundle jobs and final combined artifact verification pass on
+`1479282f`. This includes the previously failed macOS bundle module-acquisition
+step on the new source, without establishing the underlying historical DNS
+cause. The current hosted snapshot retains the still-running application/server
+suites explicitly; packaging success does not authorize merging failed or
+unfinished required checks.
+
 All three fleet WebMux health endpoints were healthy at the receipt's timestamp;
 authenticated MAC worker observations show Bullwinkle and Natasha healthy with
 their existing dispatch holds preserved. Service revision fields were absent,
 so these are operational prerequisite checks, without exact-source deployment
 or complete three-host workflow acceptance. Original native federation and
 branch custody admissions remain in their adjacent validation directories.
+
+The additional source scan finds zero tracked text matches for the retired
+provider selectors in main and both named PR evidence heads. This does not
+qualify running-session or configuration migration. Madmax's active Wayland
+display is unlocked, with screen locking and lock-on-suspend disabled; these
+settings observations do not establish remote desktop transport acceptance.
 
 Raw native logs, artifact ZIPs, service diagnostics, signed URLs, binaries and
 operator configuration stay private. Public receipts contain scoped observations
