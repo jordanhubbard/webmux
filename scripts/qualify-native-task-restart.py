@@ -743,6 +743,7 @@ ws.addEventListener('message', e => {
                 snapshot_file = home / "data/sessions/sessions.yaml"
                 assert cache_file.is_file() and not cache_file.is_symlink()
                 assert snapshot_file.is_file() and not snapshot_file.is_symlink()
+                first_effect_before_loss = (project / "phase-one.json").read_bytes()
                 original_cache = cache_file.read_bytes()
                 assert json.loads(original_cache)["task"]["status"] == "in-progress"
                 original_file = root / "checkpoint-before-loss.private.json"
@@ -824,11 +825,32 @@ ws.addEventListener('message', e => {
                 else "after-planned-continuation"
             )
             if a.checkpoint_cache_loss:
+                original_task = before["state"]["task"]
+                continued_task = after["state"]["task"]
                 assert (
-                    after["state"]["task"]["task_id"]
-                    == before["state"]["task"]["task_id"]
-                )
-                result["sameTaskAfterHostCacheLoss"] = True
+                    project / "phase-one.json"
+                ).read_bytes() == first_effect_before_loss
+                assert after["state"]["intent"]["outcome"] == "consumed"
+                assert continued_task["source_file"] == original_task["source_file"]
+                assert continued_task["sequence"] > original_task["sequence"]
+                if a.goal:
+                    assert continued_task["task_id"] == original_task["task_id"]
+                    result["sameGoalAfterHostCacheLoss"] = True
+                else:
+                    # Native resume submits a continuation turn in the same
+                    # conversation. A turn ID is not the durable logical work
+                    # identity; require its actual new boundary and effects.
+                    assert original_task["scope"] == continued_task["scope"] == "turn"
+                    assert continued_task["task_id"] != original_task["task_id"]
+                    assert native_task_starts() == [
+                        original_task["task_id"],
+                        continued_task["task_id"],
+                    ]
+                    result["nativeTurnAdvancedWithinSameConversation"] = True
+                resumed_exec = len(native_executions(traces[-1]))
+                assert resumed_exec > 0, "trace missed actual cache-loss continuation"
+                result["nativeExecutionsAfterHostCacheLoss"] = resumed_exec
+                result["firstEffectPreservedAfterHostCacheLoss"] = True
             if a.refresh_race:
                 assert (
                     after["state"]["intent"]["id"] != result["controlledRejectedIntent"]
@@ -1003,6 +1025,57 @@ ws.addEventListener('message', e => {
         for crash in (True, False):
             stop(crash)
             kill_owned_pane()
+            if a.checkpoint_cache_loss:
+                cache_file = root / "xdg-cache/webmux/recovery" / session / "state.json"
+                snapshot_file = home / "data/sessions/sessions.yaml"
+                assert cache_file.is_file() and not cache_file.is_symlink()
+                complete_cache = cache_file.read_bytes()
+                assert json.loads(complete_cache)["task"]["status"] == "complete"
+                retained = root / (
+                    "checkpoint-complete-before-"
+                    + ("crash" if crash else "planned")
+                    + ".private.json"
+                )
+                retained.write_bytes(complete_cache)
+                retained.chmod(0o600)
+                journal_file = Path(result["nativeStateFile"])
+                complete_journal_digest = hashlib.sha256(
+                    journal_file.read_bytes()
+                ).hexdigest()
+                complete_snapshot_digest = hashlib.sha256(
+                    snapshot_file.read_bytes()
+                ).hexdigest()
+                completed_effects = {
+                    name: (project / name).read_bytes()
+                    for name in (
+                        "phase-one.json",
+                        "phase-two.json",
+                        "phase-one-next.json",
+                        "phase-two-next.json",
+                    )
+                }
+                assert not native_processes()
+                cache_file.unlink()
+                assert not cache_file.exists()
+                assert (
+                    hashlib.sha256(journal_file.read_bytes()).hexdigest()
+                    == complete_journal_digest
+                )
+                assert (
+                    hashlib.sha256(snapshot_file.read_bytes()).hexdigest()
+                    == complete_snapshot_digest
+                )
+                stages.append(
+                    {
+                        "stage": "native-complete-host-cache-removed-before-"
+                        + ("crash" if crash else "planned"),
+                        "completedTaskBeforeLoss": True,
+                        "nativeJournalUnchanged": True,
+                        "controllerSnapshotUnchanged": True,
+                        "originalCacheRetainedPrivately": True,
+                        "originalRuntimeGone": True,
+                    }
+                )
             if a.pause_recording:
                 # Make work runnable only after its original runtime is gone.
                 # Pause, rather than a held canary gate, must prevent recovery.
@@ -1029,6 +1102,18 @@ ws.addEventListener('message', e => {
                 if a.pause_recording or a.invalidate_checkpoint
                 else (a.goal_stop_status or "complete")
             )
+            if a.checkpoint_cache_loss:
+                assert all(
+                    (project / name).read_bytes() == data
+                    for name, data in completed_effects.items()
+                )
+                assert (
+                    hashlib.sha256(journal_file.read_bytes()).hexdigest()
+                    == complete_journal_digest
+                )
+                assert not native_processes(), (
+                    "completed cache-loss startup launched native provider"
+                )
             if a.invalidate_checkpoint:
                 assert (
                     idle["state"]["task"]["reason"]
@@ -1097,7 +1182,7 @@ ws.addEventListener('message', e => {
                 "goal store open detector missed the original active-goal runtime"
             )
             result["goalStoreOpenPositiveControl"] = positive
-        if a.invalidate_checkpoint:
+        if a.invalidate_checkpoint or a.checkpoint_cache_loss:
             positive = len(native_executions(traces[0]))
             assert positive > 0, "native execution detector missed the healthy baseline"
             result["nativeExecutionPositiveControl"] = positive
