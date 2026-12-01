@@ -80,11 +80,22 @@ test('native Go keeps its implicit compiled-package cache across private credent
     assert.equal(child.status, 0, child.stderr);
     return child.stdout.trim();
   };
+  const telemetry = (childEnv: NodeJS.ProcessEnv) => {
+    const child = spawnSync('go', ['env', '-json', 'GOTELEMETRYDIR', 'GOTELEMETRY'],
+      { env: childEnv, encoding: 'utf8', timeout: 5000 });
+    assert.equal(child.status, 0, child.stderr);
+    return JSON.parse(child.stdout) as { GOTELEMETRYDIR: string; GOTELEMETRY: string };
+  };
   const before = cache(env);
+  const originalTelemetry = telemetry(env);
+  let root = '';
   await withPrivateBrowserKeyring(env, async privateEnv => {
+    root = path.dirname(privateEnv.XDG_CONFIG_HOME!);
     assert.notEqual(privateEnv.XDG_CACHE_HOME, env.XDG_CACHE_HOME);
     assert.equal(cache(privateEnv), before);
+    assert.deepEqual(telemetry(privateEnv), originalTelemetry);
   });
+  assert.equal(fs.existsSync(root), false);
 });
 
 // Inject observations after real queries, never replace the private provider.

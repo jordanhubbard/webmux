@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 export function privateKeyringEnvironment(env: NodeJS.ProcessEnv, directory: string): NodeJS.ProcessEnv {
   const result = { ...env };
   const originalCacheHome = env.XDG_CACHE_HOME || path.join(env.HOME || os.homedir(), '.cache');
+  const originalConfigHome = env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), '.config');
   for (const name of Object.keys(result)) {
     if (name.startsWith('DBUS_') || name.startsWith('GNOME_KEYRING_')
       || ['SESSION_MANAGER', 'DESKTOP_STARTUP_ID', 'KDE_FULL_SESSION', 'KDE_SESSION_VERSION'].includes(name)) delete result[name];
@@ -25,6 +26,9 @@ export function privateKeyringEnvironment(env: NodeJS.ProcessEnv, directory: str
     // Each application file builds its server fixture. Moving Go's implicit
     // cache would discard those compiled packages after every private vault.
     GOCACHE: env.GOCACHE || path.join(originalCacheHome, 'go-build'),
+    // Go may launch a telemetry sidecar after its command exits. Preserve its
+    // original store and mode rather than redirecting it into this owned vault.
+    TEST_TELEMETRY_DIR: env.TEST_TELEMETRY_DIR || path.join(originalConfigHome, 'go', 'telemetry'),
     XDG_DATA_HOME: path.join(directory, 'data'),
     XDG_CONFIG_HOME: path.join(directory, 'config'),
     XDG_CACHE_HOME: path.join(directory, 'cache'),
