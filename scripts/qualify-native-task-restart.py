@@ -57,6 +57,22 @@ def validate_tool_free_recall(records, expected):
     assert completions[0].get("last_agent_message") == expected
 
 
+def native_turn_settled(records):
+    """Goal completion can precede the final answer of its enclosing turn."""
+    last_start = None
+    last_complete = None
+    for record in records:
+        payload = record.get("payload") or {}
+        if record.get("type") != "event_msg":
+            continue
+        if payload.get("type") in ("task_started", "turn_started"):
+            last_start = payload.get("turn_id") or payload.get("task_id")
+            last_complete = None
+        elif payload.get("type") in ("task_complete", "turn_complete"):
+            last_complete = payload.get("turn_id") or payload.get("task_id")
+    return bool(last_start and last_complete == last_start)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--binary", type=Path, required=True)
@@ -1201,8 +1217,26 @@ ws.addEventListener('message', e => {
             print(json.dumps(stages[-1]), flush=True)
             if a.tool_free_recall:
                 journal_file = Path(result["nativeStateFile"])
-                before_recall = journal_file.read_bytes()
-                assert before_recall.endswith(b"\n")
+
+                def settled_journal():
+                    data = journal_file.read_bytes()
+                    if len(data) > 16 << 20:
+                        raise RuntimeError("owned native canary journal exceeds qualification bound")
+                    if data.endswith(b"\n") and native_turn_settled(
+                        [json.loads(line) for line in data.splitlines()]
+                    ):
+                        return data
+
+                # A goal's store may say complete before the native enclosing
+                # turn emits its answer/completion. Capture after that boundary
+                # so the recall waiter cannot consume the previous completion.
+                before_recall = wait(
+                    settled_journal, "native enclosing turn settled before recall", 60
+                )
+                (root / "recall-boundary.private.json").write_text(json.dumps({
+                    "sourceBytes": len(before_recall),
+                    "sourceSHA256": hashlib.sha256(before_recall).hexdigest(),
+                }))
                 # The memory value is intentionally unrelated to the on-disk
                 # canary nonce. No project file may be a recall source.
                 assert all(

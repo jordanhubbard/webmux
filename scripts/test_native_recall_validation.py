@@ -61,6 +61,22 @@ class RecallValidation(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 native_restart.validate_tool_free_recall(records, self.value)
 
+    def test_goal_completion_is_not_enclosing_turn_completion(self):
+        records = [record("event_msg", type="task_started", turn_id="goal-turn")]
+        self.assertFalse(native_restart.native_turn_settled(records))
+        records.append(record("response_item", type="custom_tool_call_output",
+                              output="goal complete"))
+        self.assertFalse(native_restart.native_turn_settled(records))
+        records.append(record("event_msg", type="task_complete", turn_id="goal-turn"))
+        self.assertTrue(native_restart.native_turn_settled(records))
+        records.append(record("event_msg", type="task_started", turn_id="recall-turn"))
+        self.assertFalse(native_restart.native_turn_settled(records))
+        # An older completion cannot satisfy a new active turn.
+        records.append(record("event_msg", type="task_complete", turn_id="goal-turn"))
+        self.assertFalse(native_restart.native_turn_settled(records))
+        records.append(record("event_msg", type="task_complete", turn_id="recall-turn"))
+        self.assertTrue(native_restart.native_turn_settled(records))
+
 
 if __name__ == "__main__":
     unittest.main()
