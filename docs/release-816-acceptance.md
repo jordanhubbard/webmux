@@ -40,6 +40,16 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Completed #921 fixture component audit](validation/closed-port-fixture-921-2026-12-01/completion-admission.json)
+  verifies its original criteria on merged main `8423dea8`, identical to tested
+  `8c309ca6`: preserved original/controlled failures, unchanged production and
+  original close assertions, complete corrected Make, five native OS/architecture
+  targets, normal reviewed/check-gated integration and exact-main qualification.
+  The inventory retains all 124 sources: #921 is verified on main and the other
+  123 retain their recorded requirements/status. All 16 ordered release gates
+  remain open; #839 and #844 are unaffected. Component completion is recorded
+  separately from full #816 release acceptance.
+
 - [Native browser qualifier strict-source correction](validation/manual-helper-typescript-895-2026-12-01/README.md)
   retains both `6a575108` CI source-policy failures and a matching local control.
   The `.mts` conversion is covered by all five unchanged strict projects, with

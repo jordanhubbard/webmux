@@ -2200,7 +2200,7 @@
       "title": "Isolate recently closed IPv6 port fixture from live IPv4 owners",
       "body_sha256": "7f26c01f5ac6dc813cafac8cd35146727de93e12043d3ed6640cb054ca6d735c",
       "scope": "Globally available native closed-port fixture allocation",
-      "state": "Unverified",
+      "state": "Verified on main",
       "implementation_start": [
         "webmux/server/cmd/find-free-port/main_test.go",
         "webmux/server/cmd/find-free-port/main.go"
@@ -2208,8 +2208,16 @@
       "evidence_start": [
         "docs/release-816-acceptance.md"
       ],
-      "remaining": "Retain original f3e6c26d full Make IPv6 closed-port failure and operator IPv4 socket observation. Prove owned cross-family mechanism, isolate fixture allocation before exercise without retrying/changing the original close/TIME_WAIT assertion or deadlines, preserve native live-owner traffic/refusal and original839 acceptance, and require complete corrected Make/native/current-source/review/integration. No production finder relaxation, operator service interference, skip or unchanged green rerun.",
-      "full_original_acceptance_required": true
+      "remaining": "The original #921 fixture component criteria are verified on main8423dea8. Distinct #839/#844 requirements and all16 ordered #816 release gates remain required; no parent release acceptance is inferred.",
+      "full_original_acceptance_required": true,
+      "verification": {
+        "main": "8423dea89a34d4f5e54c2d6ac454cbea54beec6d",
+        "tested_head": "8c309ca6fd52890301b89557fc29f17241bbada2",
+        "tree": "19ae413e571441d4b59d7fdd72f3bd8f55c5758b",
+        "evidence": "docs/validation/closed-port-fixture-921-2026-12-01/completion-admission.json",
+        "full_original_component_acceptance": true,
+        "parent_release_acceptance": false
+      }
     },
     {
       "number": 922,
