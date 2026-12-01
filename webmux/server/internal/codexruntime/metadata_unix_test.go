@@ -20,9 +20,10 @@ import (
 )
 
 type fixture struct {
-	path  string
-	mu    sync.Mutex
-	calls []string
+	path       string
+	mu         sync.Mutex
+	calls      []string
+	afterReply func(*websocket.Conn, string)
 }
 
 func daemon(t *testing.T, respond func(string, map[string]json.RawMessage) string) *fixture {
@@ -88,6 +89,12 @@ func daemon(t *testing.T, respond func(string, map[string]json.RawMessage) strin
 			if raw != "" {
 				if c.WriteMessage(websocket.TextMessage, []byte(raw)) != nil {
 					return
+				}
+				f.mu.Lock()
+				after := f.afterReply
+				f.mu.Unlock()
+				if after != nil {
+					after(c, method)
 				}
 			}
 		}

@@ -54,7 +54,14 @@ The normal daemon socket symlink is supported only through protected owned
 directories and a resolved owned non-writable socket. Socket replacement or
 identity loss invalidates the connection before requests and after replies.
 Each RPC has a maximum five-second deadline, a one-MiB response limit and a
-32-notification limit. Requests serialize with cancellable admission. A timed-out
+32-notification limit while awaiting its response. A sole reader validates and
+discards ordinary notifications between RPCs, so idle daemon traffic cannot
+accumulate against the next request's notification budget. Notifications never
+become catalog history or execution-state evidence. Idle malformed frames,
+duplicate keys, server requests and unsolicited responses invalidate the native
+connection. There is one serialized pending reply with one buffered result;
+there is no notification queue. Reader shutdown follows connection close.
+Requests serialize with cancellable admission. A timed-out
 or cancelled dispatched read closes the connection; a later explicit request
 can establish a new incarnation without replaying the old request.
 

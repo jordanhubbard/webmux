@@ -79,6 +79,21 @@ type Client struct {
 	gate         chan struct{}
 	closeOnce    sync.Once
 	closed       atomic.Bool
+	readMu       sync.Mutex
+	pending      *metadataRead
+	readErr      error
+	readerDone   chan struct{}
+}
+
+type metadataReply struct {
+	result json.RawMessage
+	failed bool
+	err    error
+}
+type metadataRead struct {
+	id            uint64
+	notifications int
+	reply         chan metadataReply
 }
 
 func safeText(value string, limit int) bool {
@@ -153,7 +168,7 @@ func Dial(ctx context.Context, path string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{endpoint: path, realEndpoint: real, endpointInfo: info, gate: make(chan struct{}, 1)}
+	c := &Client{endpoint: path, realEndpoint: real, endpointInfo: info, gate: make(chan struct{}, 1), readerDone: make(chan struct{})}
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 5 * time.Second,
 		NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -176,6 +191,7 @@ func Dial(ctx context.Context, path string) (*Client, error) {
 		c.Close()
 		return nil, err
 	}
+	go c.readLoop()
 	var initialized struct {
 		UserAgent string `json:"userAgent"`
 	}
@@ -207,6 +223,77 @@ func (c *Client) Close() error {
 		}
 	})
 	return err
+}
+
+func (c *Client) failRead(err error) {
+	c.readMu.Lock()
+	if c.readErr == nil {
+		c.readErr = err
+	}
+	if pending := c.pending; pending != nil {
+		c.pending = nil
+		pending.reply <- metadataReply{err: c.readErr}
+	}
+	c.readMu.Unlock()
+	c.Close()
+}
+
+// Keep the sole socket reader alive between requests. Idle daemon notifications
+// are validated and discarded, never retained as history or execution evidence.
+// The existing message ceiling and active-request notification budget remain.
+func (c *Client) readLoop() {
+	defer close(c.readerDone)
+	for {
+		kind, raw, err := c.conn.ReadMessage()
+		if err != nil {
+			c.failRead(ErrUnavailable)
+			return
+		}
+		if kind != websocket.TextMessage || !uniqueJSON(raw) {
+			c.failRead(ErrProtocol)
+			return
+		}
+		var envelope map[string]json.RawMessage
+		if json.Unmarshal(raw, &envelope) != nil || envelope == nil {
+			c.failRead(ErrProtocol)
+			return
+		}
+		if method, notification := envelope["method"]; notification {
+			var name string
+			if envelope["id"] != nil || envelope["result"] != nil || envelope["error"] != nil || json.Unmarshal(method, &name) != nil || !safeText(name, 128) {
+				c.failRead(ErrProtocol)
+				return
+			}
+			c.readMu.Lock()
+			flood := false
+			if c.pending != nil {
+				c.pending.notifications++
+				flood = c.pending.notifications > maxNotifications
+			}
+			c.readMu.Unlock()
+			if flood {
+				c.failRead(ErrProtocol)
+				return
+			}
+			continue
+		}
+		var id uint64
+		hasResult, hasError := envelope["result"] != nil, envelope["error"] != nil
+		if json.Unmarshal(envelope["id"], &id) != nil || hasResult == hasError {
+			c.failRead(ErrProtocol)
+			return
+		}
+		c.readMu.Lock()
+		pending := c.pending
+		if pending == nil || pending.id != id {
+			c.readMu.Unlock()
+			c.failRead(ErrProtocol)
+			return
+		}
+		c.pending = nil
+		pending.reply <- metadataReply{result: envelope["result"], failed: hasError}
+		c.readMu.Unlock()
+	}
 }
 
 // uniqueJSON rejects duplicate identities at every nesting level. The byte
@@ -327,69 +414,57 @@ func (c *Client) call(ctx context.Context, id uint64, method string, params any,
 		c.Close()
 		return ErrUnavailable
 	}
-	stop := context.AfterFunc(ctx, func() { c.Close() })
-	defer stop()
-	defer func() {
-		if err != nil {
-			c.Close()
-		}
-	}()
 	deadline := time.Now().Add(5 * time.Second)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() { c.Close() })
+	defer stop()
+	pending := &metadataRead{id: id, reply: make(chan metadataReply, 1)}
+	c.readMu.Lock()
+	if c.readErr != nil || c.closed.Load() {
+		c.readMu.Unlock()
+		return ErrUnavailable
+	}
+	c.pending = pending
+	c.readMu.Unlock()
+	defer func() {
+		c.readMu.Lock()
+		if c.pending == pending {
+			c.pending = nil
+		}
+		c.readMu.Unlock()
+		if err != nil {
+			c.Close()
+		}
+	}()
 	c.conn.SetWriteDeadline(deadline)
-	c.conn.SetReadDeadline(deadline)
 	if len(assertions) == 1 && assertions[0]() != nil {
 		return ErrUnavailable
 	}
 	if c.conn.WriteJSON(map[string]any{"id": id, "method": method, "params": params}) != nil {
 		return ErrUnavailable
 	}
-	for n := 0; n <= maxNotifications; n++ {
-		kind, raw, e := c.conn.ReadMessage()
-		if e != nil {
+	select {
+	case reply := <-pending.reply:
+		if reply.err != nil {
+			return reply.err
+		}
+		if reply.failed {
 			return ErrUnavailable
-		}
-		if kind != websocket.TextMessage || !uniqueJSON(raw) {
-			return ErrProtocol
-		}
-		var envelope map[string]json.RawMessage
-		if json.Unmarshal(raw, &envelope) != nil || envelope == nil {
-			return ErrProtocol
-		}
-		if _, hasMethod := envelope["method"]; hasMethod {
-			if envelope["id"] != nil || envelope["result"] != nil || envelope["error"] != nil {
-				return ErrProtocol
-			}
-			var name string
-			if json.Unmarshal(envelope["method"], &name) != nil || !safeText(name, 128) {
-				return ErrProtocol
-			}
-			// Bounded native notifications are ignored, never execution-state evidence.
-			continue
-		}
-		var got uint64
-		if json.Unmarshal(envelope["id"], &got) != nil || got != id {
-			return ErrProtocol
-		}
-		hasResult := envelope["result"] != nil
-		hasError := envelope["error"] != nil
-		if hasResult == hasError {
-			return ErrProtocol
-		}
-		if hasError {
-			return ErrUnavailable
-		} // Do not expose private native error text.
-		if bytes.Equal(bytes.TrimSpace(envelope["result"]), []byte("null")) || json.Unmarshal(envelope["result"], result) != nil {
+		} // No private native error text.
+		if bytes.Equal(bytes.TrimSpace(reply.result), []byte("null")) || json.Unmarshal(reply.result, result) != nil {
 			return ErrProtocol
 		}
 		if ctx.Err() != nil || c.current() != nil {
 			return ErrUnavailable
 		}
 		return nil
+	case <-ctx.Done():
+		return ErrUnavailable
 	}
-	return ErrProtocol
 }
 func validThread(t Thread) bool {
 	return safeText(t.ID, 200) && safeText(t.Cwd, 4096) && filepath.IsAbs(t.Cwd) && t.CreatedAt >= 0 &&
