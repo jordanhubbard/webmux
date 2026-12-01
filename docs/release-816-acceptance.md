@@ -40,6 +40,17 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Actual native manual browser recovery](validation/native-manual-recovery-895-2026-12-01/README.md)
+  covers two explicit installed-runtime profiles on unchanged production
+  `050db1e8`. The actual Recover dialog retains completed-task manual resume,
+  stays idle at a pre-click gate and submits one bound native intent after an
+  explicit click, without sharing terminal context. Conversation/executable/
+  version identity and tool-free recall survive manual restore. Four completed
+  startups launch no native process; cleanup and native survivor checks pass.
+  The first unsettled-preview assay is retained, with a corrected readiness
+  precondition within the unchanged startup deadline. These Linux/direct-mode,
+  settled-provider cases leave broader manual/platform/release coverage open.
+
 - [Native task end ordering and current-source qualification](validation/native-task-ordering-895-2026-12-01/README.md)
   records production `050db1e8` preventing an older completion/abort from hiding
   a newer unfinished turn. Six frozen-old-parser/RPC subcases fail on old code
