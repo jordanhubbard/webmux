@@ -25,8 +25,17 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 	coordinationGit(t, directory, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "private-inspection-canary")
 	remote := "https://example.test/private-inspection-canary/project.git"
 	coordinationGit(t, directory, "remote", "add", "origin", remote)
-	baseline, err := plane.InspectRepository(t.Context(), directory)
+	var baselineEvents []gitobserve.Event
+	baselineContext := gitobserve.WithTrace(t.Context(), func(event gitobserve.Event) {
+		baselineEvents = append(baselineEvents, event)
+	})
+	baseline, err := plane.InspectRepository(baselineContext, directory)
 	if err != nil {
+		// Emit fixed fields only, after the original two-second witness ends.
+		for _, event := range baselineEvents {
+			t.Logf("baseline repository witness: phase=%s prepare_ns=%d start_ns=%d wait_ns=%d remaining_ns=%d has_deadline=%t outcome=%s exit_code=%d",
+				event.Phase, event.Prepare.Nanoseconds(), event.Start.Nanoseconds(), event.Wait.Nanoseconds(), event.Remaining.Nanoseconds(), event.HasDeadline, event.Outcome, event.ExitCode)
+		}
 		t.Fatal(err)
 	}
 	for _, mode := range []string{"verified", "late-cancel", "already-canceled"} {

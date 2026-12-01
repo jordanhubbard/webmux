@@ -40,12 +40,23 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Current Windows reservation/repository failure boundaries](validation/windows-coordination-boundaries-834-855-2026-12-01/README.md)
+  retain both exact9ce13e72 failures: AMD64 has not reached its remote handler
+  at the unchanged three-second barrier; ARM64 records92 explicit repository
+  command deadlines before the unchanged package timeout. Bounded deferred
+  resolver/Git diagnostics and failure-only baseline observations pass local
+  race/vet checks. They do not repair or close #834/#855/#913/#922. Original
+  assertions, budgets, concurrency,125 source criteria and16 gates are retained.
+
 - [Original native ARM guacd connection failure and corrected release route](validation/guacd-fetch-923-2026-12-01/README.md)
   adds #923 as the 125th retained source. Original three connection timeouts and
   artifact/log hashes remain preserved. The published ASF route verifies the
   identical archive and original signer, with five entry-point trust/route
-  controls and unchanged retry/deadline/build/test constraints. Actual corrected
-  AMD64/ARM64 guacd/RDP/current-source qualification remains pending. #921 stays
+  controls and unchanged retry/deadline/build/test constraints. Exact9ce13e72
+  AMD64/ARM64 native build, inventory, startup and real RDP steps now pass, with
+  independently checked original signatures and startup receipts. Current-head
+  checks, review/integration, exact-main and full release acceptance remain
+  pending. #921 stays
   verified on main; all other rows are unchanged and all 16 release gates remain
   open. [Matched fresh native catalog evidence](validation/native-catalog-context-761-2026-12-01/README.md)
   reproduces #761's mismatch with equal common account-response fields and zero
@@ -57,8 +68,9 @@ explicit supersession names the retained native requirements.
   `8c309ca6`: preserved original/controlled failures, unchanged production and
   original close assertions, complete corrected Make, five native OS/architecture
   targets, normal reviewed/check-gated integration and exact-main qualification.
-  The inventory retains all 124 sources: #921 is verified on main and the other
-  123 retain their recorded requirements/status. All 16 ordered release gates
+  At that component checkpoint the inventory retained124 sources: #921 was
+  verified on main and the other123 retained their recorded requirements/status.
+  The subsequent #923 addition brings the current inventory to125 sources. All 16 ordered release gates
   remain open; #839 and #844 are unaffected. Component completion is recorded
   separately from full #816 release acceptance.
 

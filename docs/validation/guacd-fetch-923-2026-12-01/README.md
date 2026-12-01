@@ -29,9 +29,21 @@ compiler or installer runs in these controls, and no original bound is enlarged.
 The controlled old transport models the retained exhausted failure; it does not
 prove why the original remote connection was unavailable.
 
-Local FreeRDP2 development headers are absent, so these are acquisition/trust
-controls, not a local native guacd/RDP build admission. Complete corrected native
-AMD64/ARM64 CI and RDP workflows, current-source checks, review/integration and
-full #923/#816 acceptance remain required. Original #915 and #922 findings are
+Local FreeRDP2 development headers are absent on Ubuntu26, so the local controls
+remain acquisition/trust evidence. The original, complete Linux AMD64 and ARM64
+Go Server jobs now pass on exact source `9ce13e72`, including the corrected RDP
+proxy build, live component inventory, controlled startup registration and real
+RDP interoperability steps. The [native admission](native-ci-admission.json)
+checks each original build receipt's pinned source hash, signer and architecture,
+the retained GPG valid-signature status, artifact CRC/hashes, both startup
+outcomes, all original pixel phases and both responsive/unresponsive previous
+viewer cases. Startup admissions are independently recomputed using the original
+validator. Successful original browser steps execute native X keyboard press and
+release assertions; an observer-start event alone does not prove key delivery.
+
+These results qualify the recorded native build/RDP steps. They do not establish
+why the original archive connection timed out. PR906 still has two Windows test
+failures, so current-source checks, review/integration, exact-main and full
+#923/#816 acceptance remain required. Original #915 and #922 findings are
 distinct. Every previous source and release gate is retained; #921 remains the
 verified component. No unchanged failed CI rerun is requested.

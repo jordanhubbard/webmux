@@ -1,0 +1,62 @@
+{
+  "baseline": "9ce13e727fc197ea6d2d432ff49e61469a66b500",
+  "changed_go_sources": {
+    "coordination_reservation_trace.go": "69825a14edb7615eb1dcf4dc56a7691638a79921d456d244880f7d5f937dad29",
+    "coordination_reservation_trace_test.go": "20f127f5d48d52adc218c31f7d1cfc8a673ec0196f430044c73563a6a3b88d0b",
+    "coordination_reservations.go": "de0d2013c3a82db77e1cd9854c64ae3f68309d531391b05084fb5d6f34a2efa6",
+    "coordination_inspection_trace_test.go": "8f8d46be1ccb0cc6de5dd7a5feeb71cc61c466b3d8d9460f0a34b112fe08d7d0",
+    "session_coordination.go": "0bee7488ac645362715c2c3bfa1400e3ebd1c875731191da0f7f10a12a24b26a"
+  },
+  "checks": {
+    "targeted_httpapi_race": "pass",
+    "final_complete_httpapi_coordination_session_race": "pass, including deferred resolver Git witnesses",
+    "final_httpapi_coordination_session_vet": "pass, including deferred resolver Git witnesses",
+    "git_diff_check": "pass"
+  },
+  "new_diagnostic_tests": [
+    "TestCoordinationReservationTraceBuffersUntilCleanup",
+    "TestCoordinationReservationTraceBoundsAndCancellation",
+    "TestCoordinationReservationTraceDisabled"
+  ],
+  "original_context": "Initial root-directory Go invocation stopped before running tests because the module is webmux/server; corrected module-directory invocations pass. An initial full race run used the new diagnostic test parent-context fixture with a one-second deadline; the final run uses its unchanged inherited test deadline capped at one hour, avoiding a new one-second scheduling assumption. No preexisting test deadline changed.",
+  "logs": [
+    {
+      "file": "834-855-resolution-targeted-race.log",
+      "bytes": 68,
+      "sha256": "7bde29fce803b30cb89e527aae440d648ee42f415dab4cfde88a2115a980e249"
+    },
+    {
+      "file": "834-855-resolution-full-race.log",
+      "bytes": 213,
+      "sha256": "09fd59e41c0bdee8d92cdfa60ee91ff199700a878c46a3f036490ad80926a2a6"
+    },
+    {
+      "file": "834-855-resolution-vet.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "834-855-resolution-final-full-race.log",
+      "bytes": 214,
+      "sha256": "5cad39ca58d089ef4e1c0d87a79697bab00c5d1b0180c8ab21fdaf2448592393"
+    },
+    {
+      "file": "834-855-resolution-final-vet.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "834-855-resolution-with-witness-full-race.log",
+      "bytes": 214,
+      "sha256": "a8b66d21839130be9c3aa4b2e9853e050ae87dc5bd9d4401d6e9bf36fb958043"
+    },
+    {
+      "file": "834-855-resolution-with-witness-vet.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "native_windows_acceptance": false,
+  "causal_repair": false,
+  "full_816_complete": false
+}

@@ -665,7 +665,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if result, ok := response.(plane.Result); ok && result.Shared != nil {
 		phase("shared-resolution-begin")
-		result, err = s.resolveCoordinationReservation(r.Context(), node, token, operation)
+		result, err = s.resolveCoordinationReservation(r.Context(), node, token, operation, started.UnixNano())
 		phase("shared-resolution-end")
 		if err != nil {
 			s.coordinationError(w, err)

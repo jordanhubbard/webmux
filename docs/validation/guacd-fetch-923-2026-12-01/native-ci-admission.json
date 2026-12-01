@@ -1,0 +1,164 @@
+{
+  "source": "9ce13e727fc197ea6d2d432ff49e61469a66b500",
+  "results": [
+    {
+      "architecture": "arm64",
+      "job": 142517841223,
+      "run": 46611564761,
+      "source": "9ce13e727fc197ea6d2d432ff49e61469a66b500",
+      "job_conclusion": "success",
+      "required_steps": {
+        "Build verified RDP proxy": "success",
+        "Verify live native component inventory": "success",
+        "Verify RDP startup registration ordering": "success",
+        "Verify real RDP interoperability through Go": "success"
+      },
+      "build": {
+        "version": "1.6.0",
+        "source": "https://apache.org/dyn/closer.lua/guacamole/1.6.0/source/guacamole-server-1.6.0.tar.gz?action=download",
+        "source_sha256": "8bc45675da96d7b6f39728160181e3d4ff3c08f460f6d26de5805b642bf13f2b",
+        "signer": "F467E54ACC52F1D2778826865B2977AEE5E4518F",
+        "architecture": "aarch64",
+        "guacd_sha256": "76175669b56229b918e9ff2abb4c459db244a9034242e73bdcf2609731055b23",
+        "rdp_plugin_sha256": "ddc446e268bf41494801c5008018b40315be51e649a5c82a831945140898be0e"
+      },
+      "original_signature_status_verified": true,
+      "startup": {
+        "results": [
+          {
+            "daemon": "legacy",
+            "exit": 1,
+            "admitted": true
+          },
+          {
+            "daemon": "qualified",
+            "exit": 0,
+            "admitted": true
+          }
+        ]
+      },
+      "startup_admission_independently_recomputed": true,
+      "rdp_cases": [
+        {
+          "unresponsive_previous_viewer": true,
+          "all_original_pixel_phases_present": true,
+          "x_keyboard_observer_started": true,
+          "failure_events": 0
+        },
+        {
+          "unresponsive_previous_viewer": false,
+          "all_original_pixel_phases_present": true,
+          "x_keyboard_observer_started": true,
+          "failure_events": 0
+        }
+      ],
+      "keyboard_acceptance_scope": "Successful original Playwright step executes verifyXKeyboard; retained receipt proves observer start, not key delivery alone",
+      "inventory_summary": {
+        "passed": true,
+        "mappedELFFiles": 78,
+        "packageRecords": 75,
+        "plugins": [
+          "libguac-client-rdp.so.0.0.0"
+        ],
+        "versionProbeMatchesExecutable": true,
+        "duplicateOutputRefused": true,
+        "differentPathToolRefused": true,
+        "pluginWorkerPausedForSnapshot": true,
+        "scope": "Private guacd/plugin inventory only; not functional RDP, authentication, vulnerability or complete-deployment acceptance",
+        "ownedParentExited": true,
+        "ownedListenerStopped": true
+      },
+      "artifact": {
+        "id": 15470100683,
+        "bytes": 18528509,
+        "sha256": "112a4d3b576c1c998e212a80020f852d12f3772ef5367a6d13ecf97b8264a4fc",
+        "members": 2970,
+        "crc_verified": true
+      }
+    },
+    {
+      "architecture": "amd64",
+      "job": 142517841373,
+      "run": 46611564761,
+      "source": "9ce13e727fc197ea6d2d432ff49e61469a66b500",
+      "job_conclusion": "success",
+      "required_steps": {
+        "Build verified RDP proxy": "success",
+        "Verify live native component inventory": "success",
+        "Verify RDP startup registration ordering": "success",
+        "Verify real RDP interoperability through Go": "success"
+      },
+      "build": {
+        "version": "1.6.0",
+        "source": "https://apache.org/dyn/closer.lua/guacamole/1.6.0/source/guacamole-server-1.6.0.tar.gz?action=download",
+        "source_sha256": "8bc45675da96d7b6f39728160181e3d4ff3c08f460f6d26de5805b642bf13f2b",
+        "signer": "F467E54ACC52F1D2778826865B2977AEE5E4518F",
+        "architecture": "x86_64",
+        "guacd_sha256": "6413de217362f11bbf17995228918bd329b870e0c2f2bd5d429260ec94e2d086",
+        "rdp_plugin_sha256": "471049cacf370a91a2af3eb971f9d2ff310733c4b258086f552e9b87febc68a5"
+      },
+      "original_signature_status_verified": true,
+      "startup": {
+        "results": [
+          {
+            "daemon": "legacy",
+            "exit": 1,
+            "admitted": true
+          },
+          {
+            "daemon": "qualified",
+            "exit": 0,
+            "admitted": true
+          }
+        ]
+      },
+      "startup_admission_independently_recomputed": true,
+      "rdp_cases": [
+        {
+          "unresponsive_previous_viewer": true,
+          "all_original_pixel_phases_present": true,
+          "x_keyboard_observer_started": true,
+          "failure_events": 0
+        },
+        {
+          "unresponsive_previous_viewer": false,
+          "all_original_pixel_phases_present": true,
+          "x_keyboard_observer_started": true,
+          "failure_events": 0
+        }
+      ],
+      "keyboard_acceptance_scope": "Successful original Playwright step executes verifyXKeyboard; retained receipt proves observer start, not key delivery alone",
+      "inventory_summary": {
+        "passed": true,
+        "mappedELFFiles": 78,
+        "packageRecords": 75,
+        "plugins": [
+          "libguac-client-rdp.so.0.0.0"
+        ],
+        "versionProbeMatchesExecutable": true,
+        "duplicateOutputRefused": true,
+        "differentPathToolRefused": true,
+        "pluginWorkerPausedForSnapshot": true,
+        "scope": "Private guacd/plugin inventory only; not functional RDP, authentication, vulnerability or complete-deployment acceptance",
+        "ownedParentExited": true,
+        "ownedListenerStopped": true
+      },
+      "artifact": {
+        "id": 15468818655,
+        "bytes": 19515532,
+        "sha256": "e87a44ca7d75249b12bf6bf11bc6ff3435cf24a0aaade10d203abb0036f177d4",
+        "members": 2970,
+        "crc_verified": true
+      }
+    }
+  ],
+  "local_ubuntu26_freerdp2_headers_available": false,
+  "acceptance": {
+    "native_amd64_arm64_build_inventory_startup_rdp_steps_pass": true,
+    "original_archive_route_root_cause_established": false,
+    "all_required_PR906_checks_pass": false,
+    "merged_current_main": false,
+    "full_923_complete": false,
+    "full_816_complete": false
+  }
+}
