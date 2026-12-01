@@ -40,6 +40,17 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Native browser qualifier strict-source correction](validation/manual-helper-typescript-895-2026-12-01/README.md)
+  retains both `6a575108` CI source-policy failures and a matching local control.
+  The `.mts` conversion is covered by all five unchanged strict projects, with
+  no ignore/coverage exception. Complete helpers pass (116 passes/two existing
+  skips), and five recall validators plus syntax checks pass. A separate local
+  missing-Go invocation failure is retained with its corrected toolchain input.
+  Both actual manual-browser profiles pass again on unchanged `050db1e8`, with
+  four idle starts making zero native launches. Current-head CI and all broader
+  manual/platform/release requirements remain required across 124 sources and
+  16 open gates.
+
 - [Actual native manual browser recovery](validation/native-manual-recovery-895-2026-12-01/README.md)
   covers two explicit installed-runtime profiles on unchanged production
   `050db1e8`. The actual Recover dialog retains completed-task manual resume,
