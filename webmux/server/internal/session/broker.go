@@ -43,37 +43,39 @@ type terminalInput struct {
 }
 
 type run struct {
-	externalInputReady chan struct{}
+	inputReady         chan struct{}
 	restartOldInstance string
 	inputEpoch         atomic.Uint64
 	restarting         atomic.Bool
 	inputGate          chan struct{}
 
-	recoveryPolling  bool
-	recoveryReady    bool
-	recoveryRevision uint64
-	recoveryControl  *recovery.Event
-	recoveryError    string
-	recoveryWarning  string
-	autoAttempted    string
-	recoveryDecoder  recovery.Decoder
-	clipboardDecoder terminalclipboard.Decoder
-	clipboardRead    *clipboardRead
-	browserDecoder   browseropen.Decoder
-	process          process
-	initial          string
-	timer            *time.Timer
-	first            bool
-	input            chan terminalInput
-	stopped          chan struct{}
-	stopOnce         sync.Once
-	inputBytes       atomic.Int64
-	generation       uint64
-	log              *transcriptLog
-	replayUntil      time.Time
-	moshOutput       string
-	moshScreen       bool
-	moshFailed       bool
+	recoveryPolling     bool
+	recoveryReady       bool
+	recoveryRevision    uint64
+	recoveryControl     *recovery.Event
+	recoveryError       string
+	recoveryWarning     string
+	autoAttempted       string
+	autoRefresh         *automaticRefresh
+	startupTaskRecovery bool
+	recoveryDecoder     recovery.Decoder
+	clipboardDecoder    terminalclipboard.Decoder
+	clipboardRead       *clipboardRead
+	browserDecoder      browseropen.Decoder
+	process             process
+	initial             string
+	timer               *time.Timer
+	first               bool
+	input               chan terminalInput
+	stopped             chan struct{}
+	stopOnce            sync.Once
+	inputBytes          atomic.Int64
+	generation          uint64
+	log                 *transcriptLog
+	replayUntil         time.Time
+	moshOutput          string
+	moshScreen          bool
+	moshFailed          bool
 }
 
 func (r *run) stop() {
@@ -263,6 +265,9 @@ func (b *Broker) Restore() error {
 		}
 		if e.value.Persistent && e.value.Hostname != "" && !e.value.Agent() && (!e.value.HasSavedFields() || ExternalTmuxAttach(e.value.ExecArgv)) {
 			_ = b.startLocked(e, "", "")
+			if e.run != nil {
+				e.run.startupTaskRecovery = true
+			}
 		}
 	}
 	if len(b.order) > 0 {
@@ -687,13 +692,13 @@ func (b *Broker) installProcessLocked(e *entry, p process, request terminal.Laun
 		e.value.BrowserLocal = source.BrowserOnServer()
 	}
 	r := &run{process: p, log: transcript, initial: initial, first: true, input: make(chan terminalInput, 256), inputGate: make(chan struct{}, 1), stopped: make(chan struct{}), generation: e.generation, replayUntil: time.Now().Add(1500 * time.Millisecond)}
-	if e.value.HasSavedFields() {
-		// A validated external tmux attach produces its initial terminal output
-		// after configuring the new PTY. Earlier input can be echoed locally and
-		// then discarded by that configuration (notably tmux 3.2a). Keep it in
-		// this run's bounded queue until native output, without replay on a later
-		// viewer. Ordinary terminals may legitimately wait for input silently.
-		r.externalInputReady = make(chan struct{})
+	inputProvider, _ := p.(interface{ InputAfterOutput() bool })
+	if e.value.HasSavedFields() || inputProvider != nil && inputProvider.InputAfterOutput() {
+		// Local and validated external tmux attach can discard input while
+		// configuring the PTY. Keep it in this run's bounded queue until actual
+		// terminal output, without replay on a later run. Other providers may
+		// legitimately wait for input silently.
+		r.inputReady = make(chan struct{})
 	}
 	e.run = r
 	logging := b.loggingEnabledLocked()
@@ -1026,11 +1031,34 @@ var ErrRecoveryWaiting = errors.New("This session is waiting for recovery. Open 
 
 func (b *Broker) writeInput(r *run) {
 	defer b.workers.Done()
-	if r.externalInputReady != nil {
-		select {
-		case <-r.externalInputReady:
-		case <-r.stopped:
-			return
+	if r.inputReady != nil {
+		// Drain the existing bounded channel while startup waits. A fast stream of
+		// single-character frames must not fill its slots before tmux is ready.
+		// These bytes stay charged to the same inputBytes budget until written.
+		var pending strings.Builder
+		var epoch uint64
+	waiting:
+		for {
+			select {
+			case <-r.stopped:
+				return
+			case data := <-r.input:
+				if data.epoch != r.inputEpoch.Load() {
+					r.inputBytes.Add(-int64(len(data.data)))
+					continue
+				}
+				if pending.Len() != 0 && epoch != data.epoch {
+					r.inputBytes.Add(-int64(pending.Len()))
+					pending.Reset()
+				}
+				epoch = data.epoch
+				pending.WriteString(data.data)
+			case <-r.inputReady:
+				if pending.Len() != 0 && !b.writeQueuedInput(r, terminalInput{data: pending.String(), epoch: epoch}) {
+					return
+				}
+				break waiting
+			}
 		}
 	}
 	for {
@@ -1043,22 +1071,26 @@ func (b *Broker) writeInput(r *run) {
 		case <-r.stopped:
 			return
 		case data := <-r.input:
-			r.inputBytes.Add(-int64(len(data.data)))
-			select {
-			case r.inputGate <- struct{}{}:
-			case <-r.stopped:
-				return
-			}
-			var err error
-			if !r.restarting.Load() && data.epoch == r.inputEpoch.Load() {
-				_, err = r.process.Write([]byte(data.data))
-			}
-			<-r.inputGate
-			if err != nil {
+			if !b.writeQueuedInput(r, data) {
 				return
 			}
 		}
 	}
+}
+
+func (b *Broker) writeQueuedInput(r *run, data terminalInput) bool {
+	r.inputBytes.Add(-int64(len(data.data)))
+	select {
+	case r.inputGate <- struct{}{}:
+	case <-r.stopped:
+		return false
+	}
+	var err error
+	if !r.restarting.Load() && data.epoch == r.inputEpoch.Load() {
+		_, err = r.process.Write([]byte(data.data))
+	}
+	<-r.inputGate
+	return err == nil
 }
 func (b *Broker) Resize(owner, id string, cols, rows int) error {
 	return b.resize(owner, id, cols, rows, nil)
@@ -1212,6 +1244,15 @@ func (b *Broker) output(id string, r *run, data string) {
 			b.transcriptErrorLocked(id, r, r.log, err)
 		}
 	}
+	// A signed provider packet can arrive before tmux configures its PTY.
+	// Protocol-only output must not release the early-input queue.
+	if data != "" && r.inputReady != nil {
+		select {
+		case <-r.inputReady:
+		default:
+			close(r.inputReady)
+		}
+	}
 	b.markConnectedLocked(id, e, r)
 	e.appendReplay(data)
 	b.broadcastLocked(e, Event{"type": "output", "session_id": id, "data": data})
@@ -1222,9 +1263,6 @@ func (b *Broker) output(id string, r *run, data string) {
 func (b *Broker) markConnectedLocked(id string, e *entry, r *run) {
 	if r.first {
 		r.first = false
-		if r.externalInputReady != nil {
-			close(r.externalInputReady)
-		}
 		e.value.State = "connected"
 		e.value.UpdatedAt = now()
 		status := Event{"type": "status", "session_id": id, "state": "connected"}

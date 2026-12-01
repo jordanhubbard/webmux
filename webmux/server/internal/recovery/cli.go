@@ -85,6 +85,10 @@ func RunCLI(name string, args []string) error {
 	if err != nil {
 		return err
 	}
+	return runCLI(name, args, binary)
+}
+
+func runCLI(name string, args []string, binary string) error {
 	cli := CLIName(name)
 	if cli == "" {
 		return errors.New("unknown coding CLI")
@@ -135,6 +139,7 @@ func RunCLI(name string, args []string) error {
 		event.StateFile = codexStateFile(id, cwd, "")
 	}
 	event.Configuration = captureNativeInvocationConfiguration(cli, event.Argv)
+	bindNativeExecutable(event.Configuration, binary)
 	event.NativeEvidence = "unavailable"
 	if id != "" {
 		event.NativeEvidence = "launch-selector"

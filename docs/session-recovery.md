@@ -111,8 +111,10 @@ revision, waiting-worker instance and action UUID. The controller saves intent
 before dispatch; the host consumes the UUID before launch. Repeating a consumed
 request returns its receipt. A lost response is retained as an uncertain outcome.
 `PATCH` persists the terminal's explicit automatic-native-resume preference.
-Automatic resume requires active logging and a recorded running native
-conversation; it never shares a transcript or replays a shell command.
+Automatic continuation requires active logging, a qualified exact native
+identity and a fresh authenticated unfinished provider-task checkpoint. CLI
+liveness alone is insufficient. It never shares a transcript or replays a
+shell command; see [task checkpoints](task-checkpoints-895.md).
 
 A kill, panic, crash, or reboot is not that preference and is not a clean
 shutdown. The same session document records a lifecycle marker: phase
@@ -123,13 +125,17 @@ next start treats a leftover `running` marker as an unclean exit when that
 process is gone, its start time was reused, or the boot id changed. A process
 that is still alive is not treated as killed.
 
-Only an unclean exit automatically submits the same native resume the Recover
-dialog uses. It runs only for a waiting shell whose last checkpoint has a
-running conversation with `process-state` evidence, active logging, and no
-in-flight or uncertain recovery intent. A surviving tmux session or native
-provider is reattached and left alone. A provider that is already running is
-not launched again. A clean exit keeps the manual Recover dialog, including
-the opt-in preference above.
+On startup after a crash, reboot, update or deliberate clean restart, a restored
+ordinary persistent session can submit a task-bound continuation without a
+browser visit. Its first settled authenticated observation consumes this startup
+admission. The worker requires a waiting shell, qualified native identity,
+active logging and no in-flight or uncertain intent, and rechecks the exact
+unfinished task before preparation and durable consumption. Completed, paused,
+blocked, missing and unverified task evidence stays manual. A surviving tmux
+session or native provider is reattached and left alone. The explicit per-terminal
+preference also permits recovery outside startup. Actual native/provider and
+supported-platform acceptance remains tracked in #895; an idle CLI selector is
+not proof of continued work.
 
 The checkpoint is the recovery record the manual path already uses, plus the
 provider identity derived from the session id (`webmux-<id>` on Unix, the
@@ -137,8 +143,8 @@ native provider session on Windows): last command, working directory, shell
 instance, coding-CLI name, and native session id. It cannot restore a
 conversation with no resume handle. That includes a launch selector or hook
 observation without process-state evidence, a CLI WebMux cannot address with
-an exact session id, inline OpenCode settings, a finished command, a shell
-command that would have to be replayed, paused logging, and a managed seat
+an exact session id, inline OpenCode settings, completed or unverified task
+evidence, a shell command that would have to be replayed, paused logging, and a managed seat
 whose own manager did not reattach. Retained terminal history stays available
 for a manual choice.
 

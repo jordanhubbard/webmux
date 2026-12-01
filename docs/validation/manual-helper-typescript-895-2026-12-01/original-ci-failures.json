@@ -1,0 +1,22 @@
+{
+  "sourceHead": "6a5751082203d9d2b1e33a8239dddfdd250b31a9",
+  "run": 46602811965,
+  "jobs": [
+    {
+      "job": 142488031106,
+      "bytes": 18946,
+      "sha256": "060c5416d163bf57f98cbe21358edbb9ab8744f5932d0d327bc0bd80c2a6c3a6",
+      "failure": "maintained JavaScript helper rejected by strict TypeScript source inventory"
+    },
+    {
+      "job": 142488031353,
+      "bytes": 27239,
+      "sha256": "77738d8181a9aa5a518b1c9594370b422c38f42371e9f6c2d9d226b2f025da89",
+      "failure": "maintained JavaScript helper rejected by strict TypeScript source inventory"
+    }
+  ],
+  "localOldSourceFailureReproduced": true,
+  "sourceGateUnchanged": true,
+  "noIgnoreOrCoverageExceptionAdded": true,
+  "full816Acceptance": false
+}

@@ -1,0 +1,219 @@
+{
+  "scope": "Original complete native source-observation suites on88; successful new-grant resolver measurements, not reproduction/repair of historical834/855 failures",
+  "results": [
+    {
+      "architecture": "amd64",
+      "source": "88a4bdfc39a56f9224bdbbc79289847f84e6927e",
+      "go": "go version go1.27.4 windows/amd64",
+      "git": "git version 2.56.1.windows.1",
+      "original_full_native_invocation_passed": true,
+      "race": true,
+      "new_grant_resolution_samples": [
+        {
+          "stages": [
+            {
+              "phase": "intent",
+              "elapsed_ns": 0
+            },
+            {
+              "phase": "peer",
+              "elapsed_ns": 7290000
+            },
+            {
+              "phase": "snapshot",
+              "elapsed_ns": 7290000
+            },
+            {
+              "phase": "bindings",
+              "elapsed_ns": 7290000
+            },
+            {
+              "phase": "attempt",
+              "elapsed_ns": 115208200
+            },
+            {
+              "phase": "admit-scope",
+              "elapsed_ns": 123919700
+            },
+            {
+              "phase": "admit-rpc",
+              "elapsed_ns": 123919700
+            },
+            {
+              "phase": "admit-apply",
+              "elapsed_ns": 366976100
+            },
+            {
+              "phase": "current-scope",
+              "elapsed_ns": 375676500
+            },
+            {
+              "phase": "unavailable",
+              "elapsed_ns": 375676500
+            },
+            {
+              "phase": "result",
+              "elapsed_ns": 378215500
+            }
+          ],
+          "return": {
+            "elapsed_ns": 392292000,
+            "parent_canceled": false,
+            "dropped": 0
+          },
+          "pre_admit_rpc_ns": 123919700,
+          "bindings_to_attempt_ns": 107918200
+        },
+        {
+          "stages": [
+            {
+              "phase": "intent",
+              "elapsed_ns": 0
+            },
+            {
+              "phase": "peer",
+              "elapsed_ns": 8261500
+            },
+            {
+              "phase": "status-rpc",
+              "elapsed_ns": 8261500
+            },
+            {
+              "phase": "status-apply",
+              "elapsed_ns": 28487300
+            },
+            {
+              "phase": "current-scope",
+              "elapsed_ns": 38625200
+            },
+            {
+              "phase": "result",
+              "elapsed_ns": 38625200
+            }
+          ],
+          "return": {
+            "elapsed_ns": 53357200,
+            "parent_canceled": false,
+            "dropped": 0
+          },
+          "pre_admit_rpc_ns": null,
+          "bindings_to_attempt_ns": null
+        }
+      ],
+      "artifact": {
+        "id": 15471121944,
+        "bytes": 230048,
+        "sha256": "64b406ef8a5072116d230031d0df5fecea5dff10f6af6ed847ceaa6adeb83650",
+        "crc_verified": true
+      }
+    },
+    {
+      "architecture": "arm64",
+      "source": "88a4bdfc39a56f9224bdbbc79289847f84e6927e",
+      "go": "go version go1.27.4 windows/arm64",
+      "git": "git version 2.56.1.windows.1",
+      "original_full_native_invocation_passed": true,
+      "race": false,
+      "new_grant_resolution_samples": [
+        {
+          "stages": [
+            {
+              "phase": "intent",
+              "elapsed_ns": 0
+            },
+            {
+              "phase": "peer",
+              "elapsed_ns": 8141400
+            },
+            {
+              "phase": "snapshot",
+              "elapsed_ns": 8694800
+            },
+            {
+              "phase": "bindings",
+              "elapsed_ns": 8694800
+            },
+            {
+              "phase": "attempt",
+              "elapsed_ns": 172275200
+            },
+            {
+              "phase": "admit-scope",
+              "elapsed_ns": 178480400
+            },
+            {
+              "phase": "admit-rpc",
+              "elapsed_ns": 178480400
+            },
+            {
+              "phase": "admit-apply",
+              "elapsed_ns": 535345300
+            },
+            {
+              "phase": "current-scope",
+              "elapsed_ns": 542607700
+            },
+            {
+              "phase": "unavailable",
+              "elapsed_ns": 543119800
+            },
+            {
+              "phase": "result",
+              "elapsed_ns": 547800600
+            }
+          ],
+          "return": {
+            "elapsed_ns": 555616900,
+            "parent_canceled": false,
+            "dropped": 0
+          },
+          "pre_admit_rpc_ns": 178480400,
+          "bindings_to_attempt_ns": 163580400
+        },
+        {
+          "stages": [
+            {
+              "phase": "intent",
+              "elapsed_ns": 0
+            },
+            {
+              "phase": "peer",
+              "elapsed_ns": 7554000
+            },
+            {
+              "phase": "status-rpc",
+              "elapsed_ns": 7554000
+            },
+            {
+              "phase": "status-apply",
+              "elapsed_ns": 21329300
+            },
+            {
+              "phase": "current-scope",
+              "elapsed_ns": 27231500
+            },
+            {
+              "phase": "result",
+              "elapsed_ns": 27231500
+            }
+          ],
+          "return": {
+            "elapsed_ns": 34636200,
+            "parent_canceled": false,
+            "dropped": 0
+          },
+          "pre_admit_rpc_ns": null,
+          "bindings_to_attempt_ns": null
+        }
+      ],
+      "artifact": {
+        "id": 15470647236,
+        "bytes": 212522,
+        "sha256": "09f6fb4cd0b91d967d754cf5f44edaa8a076ca155120d02e6e3ab2765efcc20a",
+        "crc_verified": true
+      }
+    }
+  ],
+  "causal_834_855_repair": false,
+  "full_816_complete": false
+}

@@ -1,0 +1,253 @@
+{
+  "scope": "Actual installed Codex0.172 Linux direct/no-daemon task and native-goal continuation from later real journal work beyond a frozen completed checkpoint and unchanged controller snapshot. Includes original qualification failures; not full895/816, shared-daemon, upgrade, reboot, fleet, other-provider or other-platform acceptance.",
+  "productionCodeCommit": "19887c4c0f5db5f84ea39208a5763a4e5e107033",
+  "productionCodeUnchanged": true,
+  "full895Acceptance": false,
+  "cases": [
+    {
+      "sourceHead": "067a6edaef8cf609219d77e16864d68491067c4a",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "9589342da2fe1880053f4f3867d4911652a55b9543106a039b581b5c25825c32",
+      "nativeGoalMode": true,
+      "staleSnapshotControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": false,
+      "originalVersion": "codex-cli 0.172.0",
+      "sameExecutableAndVersion": true,
+      "controllerTerminal": true,
+      "cleanupErrors": [
+        "controller: owned controller did not stop within15s"
+      ],
+      "goalCleanup": {
+        "nativeStatus": "complete"
+      },
+      "case": "native-stale-complete-goal-20261201T0045Z",
+      "receiptSHA256": "fef31e010d07566443b8f68cdea8e3a375e634beb9941e9838989ef197ee2ee5",
+      "errorClass": "RuntimeError",
+      "failureBoundary": "fixture-traced-stop-check-before-second-prompt",
+      "originalErrorSHA256": "dae2a97eb884b09e1412800b913b84a5eba6619e4bd5084b8e3e66f10628b062",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued"
+        }
+      ]
+    },
+    {
+      "sourceHead": "36d3caa83cf42b6506c64a238051ea3d4e9632ef",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "9607294f634c280dd64eceeecef349de03b1d170706f878d026d634fcb718b5e",
+      "nativeGoalMode": true,
+      "staleSnapshotControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": false,
+      "originalVersion": "codex-cli 0.172.0",
+      "sameExecutableAndVersion": true,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": {
+        "nativeStatus": "complete"
+      },
+      "case": "native-stale-complete-goal-traced-20261201T0050Z",
+      "receiptSHA256": "2f7bda517edd4e2803fb81721b5e296de0752d2abf67a14627c6cd0bfe2099dd",
+      "errorClass": "FileNotFoundError",
+      "failureBoundary": "fixture-cache-namespace-before-second-prompt",
+      "originalErrorSHA256": "08df19f8ea883204fb44600d909c2a47db4dd70498c61897aade79e0f0e8755d",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued"
+        }
+      ]
+    },
+    {
+      "sourceHead": "36d3caa83cf42b6506c64a238051ea3d4e9632ef",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "12069b26614365809960bb82667df94f125316ad974aca19458ca009aafad8f2",
+      "nativeGoalMode": true,
+      "staleSnapshotControl": true,
+      "scopedNativeContinuationPassed": true,
+      "passed": true,
+      "originalVersion": "codex-cli 0.172.0",
+      "sameExecutableAndVersion": true,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": {
+        "nativeStatus": "complete"
+      },
+      "case": "native-stale-complete-goal-xdg-20261201T0040Z",
+      "receiptSHA256": "820faa835e6f7b98b044f1671829cde6faf6bb24c6d8a5773e3e6ba0c183b0f2",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued"
+        },
+        {
+          "stage": "native-later-work-beyond-frozen-completion",
+          "durableTaskStillComplete": true,
+          "controllerSnapshotUnchanged": true,
+          "frozenTaskSourceBytes": 211416,
+          "journalBytesBefore": 211416,
+          "journalBytesAfter": 218646,
+          "snapshotSHA256": "eca96d4fc7491cb888cd999c71db19c2340245d04f83ad338df8f1cd51851560",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-second-task-continued-after-unclean-restart"
+        },
+        {
+          "stage": "native-complete-idle-after-crash",
+          "nativeExecutableInvocations": 0
+        },
+        {
+          "stage": "native-complete-idle-after-planned",
+          "nativeExecutableInvocations": 0
+        }
+      ],
+      "admittedHarnessCommit": "7f7493b9f3b9e9f5c03b67c31cb653b3a81e3f1c",
+      "sourceHeadExplanation": "Launched while the XDG harness correction was uncommitted; the recorded harness hash exactly matches admittedHarnessCommit.",
+      "newTaskDistinctFromFrozenCompletion": true,
+      "sameNativeConversation": true,
+      "newTaskSourceBytes": 247264,
+      "completedTaskScope": "goal"
+    },
+    {
+      "sourceHead": "067a6edaef8cf609219d77e16864d68491067c4a",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "9589342da2fe1880053f4f3867d4911652a55b9543106a039b581b5c25825c32",
+      "nativeGoalMode": false,
+      "staleSnapshotControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": false,
+      "originalVersion": "codex-cli 0.172.0",
+      "sameExecutableAndVersion": true,
+      "controllerTerminal": true,
+      "cleanupErrors": [
+        "controller: owned controller did not stop within15s"
+      ],
+      "case": "native-stale-complete-turn-20261201T0045Z",
+      "receiptSHA256": "e3c1de34f6563660d089fc9b7b272a2d86bc9f88f5e550a45df837e6d2a48e62",
+      "errorClass": "RuntimeError",
+      "failureBoundary": "fixture-traced-stop-check-before-second-prompt",
+      "originalErrorSHA256": "dae2a97eb884b09e1412800b913b84a5eba6619e4bd5084b8e3e66f10628b062",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued"
+        }
+      ]
+    },
+    {
+      "sourceHead": "36d3caa83cf42b6506c64a238051ea3d4e9632ef",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "9607294f634c280dd64eceeecef349de03b1d170706f878d026d634fcb718b5e",
+      "nativeGoalMode": false,
+      "staleSnapshotControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": false,
+      "originalVersion": "codex-cli 0.172.0",
+      "sameExecutableAndVersion": true,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "case": "native-stale-complete-turn-traced-20261201T0050Z",
+      "receiptSHA256": "e428e38c5bc83363df26cb39b9777e663d057b9d1e3683087f5dedc3851ee913",
+      "errorClass": "FileNotFoundError",
+      "failureBoundary": "fixture-cache-namespace-before-second-prompt",
+      "originalErrorSHA256": "98284990e2eaf0bef43440f65672cf49d6198f99e2b9e01cfc72c8b2b8e23e13",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued"
+        }
+      ]
+    },
+    {
+      "sourceHead": "36d3caa83cf42b6506c64a238051ea3d4e9632ef",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "12069b26614365809960bb82667df94f125316ad974aca19458ca009aafad8f2",
+      "nativeGoalMode": false,
+      "staleSnapshotControl": true,
+      "scopedNativeContinuationPassed": true,
+      "passed": true,
+      "originalVersion": "codex-cli 0.172.0",
+      "sameExecutableAndVersion": true,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "case": "native-stale-complete-turn-xdg-20261201T0040Z",
+      "receiptSHA256": "a546ccfc61efb31f01616dcac2d7e1c58241ffb7fdf453d99aaf125aa3ad909c",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued"
+        },
+        {
+          "stage": "native-later-work-beyond-frozen-completion",
+          "durableTaskStillComplete": true,
+          "controllerSnapshotUnchanged": true,
+          "frozenTaskSourceBytes": 207244,
+          "journalBytesBefore": 207244,
+          "journalBytesAfter": 220815,
+          "snapshotSHA256": "c1638f56d5c88b7beabb4cf1eb57f8d6c52a9414ba71b2086e9b634bd8f08fc3",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-second-task-continued-after-unclean-restart"
+        },
+        {
+          "stage": "native-complete-idle-after-crash",
+          "nativeExecutableInvocations": 0
+        },
+        {
+          "stage": "native-complete-idle-after-planned",
+          "nativeExecutableInvocations": 0
+        }
+      ],
+      "admittedHarnessCommit": "7f7493b9f3b9e9f5c03b67c31cb653b3a81e3f1c",
+      "sourceHeadExplanation": "Launched while the XDG harness correction was uncommitted; the recorded harness hash exactly matches admittedHarnessCommit.",
+      "newTaskDistinctFromFrozenCompletion": true,
+      "sameNativeConversation": true,
+      "newTaskSourceBytes": 248323,
+      "completedTaskScope": "turn"
+    }
+  ],
+  "tracedStopControl": {
+    "receiptSHA256": "2fe155cdd6f2466b9ce278e7b2e1660a2bd2166547143538d0997e77335d2095",
+    "scope": "Owned traced sleep process only; actual Linux process-state spelling after explicit SIGSTOP.",
+    "states": [
+      "State:\tt (tracing stop)",
+      "State:\tt (tracing stop)",
+      "State:\tt (tracing stop)",
+      "State:\tt (tracing stop)",
+      "State:\tt (tracing stop)"
+    ],
+    "terminal": true
+  },
+  "corrections": [
+    "Linux strace reports lowercase t (tracing stop) after SIGSTOP; accept that stopped state and kill the frozen owned controller during cleanup.",
+    "Server startup clears inherited provider cache pins; use the isolated XDG_CACHE_HOME namespace containing the actual state file. No native journal/cache/snapshot edits were used to create staleness."
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "job": 142410950497,
+  "run": 46579726378,
+  "sourceHead": "41aea2ff62677dc0ddc0fe8a2703fcac5585bd15",
+  "conclusion": "failure",
+  "failedSteps": [
+    "Run npm ci && npm run check:lock && npm audit --audit-level=low"
+  ],
+  "logBytes": 22085,
+  "logSHA256": "b34369f8658513fc618e969cd52ab39ee860caa3db2fad9ad5fdb13136d1d2a1",
+  "rawPrivateLocalOnly": true,
+  "rerunRequested": false
+}

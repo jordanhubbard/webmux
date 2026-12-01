@@ -20,6 +20,7 @@ const recoveryWorkerTimeout = 25 * time.Second
 // RPCRequest travels through a local pipe or authenticated SSH stdin. Keys must
 // never appear in a URL, command-line argument, terminal input or transcript.
 type RPCRequest struct {
+	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
 	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
 	CoordinationDirectory string                     `json:"coordination_directory,omitempty"`
@@ -34,16 +35,24 @@ type RPCRequest struct {
 	Seed                  *Activity                  `json:"seed,omitempty"`
 }
 
+// NativeTaskAction is versioned so old workers reject instead of ignoring task evidence.
+const NativeTaskAction = "native-task-v1"
+
+// RefreshSameTask is emitted only for a refusal known to precede consumption.
+const RefreshSameTask = "refresh-same-task"
+
 type RecoveryAction struct {
-	ID       string `json:"id"`
-	Instance string `json:"instance"`
-	Revision uint64 `json:"revision"`
-	Kind     string `json:"kind"` // native, replay, or shell
-	Confirm  bool   `json:"confirm"`
-	Context  string `json:"context,omitempty"`
+	Task     *TaskCheckpoint `json:"task,omitempty"`
+	ID       string          `json:"id"`
+	Instance string          `json:"instance"`
+	Revision uint64          `json:"revision"`
+	Kind     string          `json:"kind"` // native, replay, or shell
+	Confirm  bool            `json:"confirm"`
+	Context  string          `json:"context,omitempty"`
 }
 
 type RPCResponse struct {
+	Retry                 string                `json:"retry,omitempty"`
 	RestartSelection      string                `json:"restart_selection,omitempty"`
 	CoordinationDirectory string                `json:"coordination_directory,omitempty"`
 	CoordinationPlatform  string                `json:"coordination_platform,omitempty"`
@@ -212,7 +221,19 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	if err != nil {
 		return RPCResponse{}, err
 	}
-	events, err := SignedHostEvents(state, request.Key)
+	if request.TaskEvidence && (request.Operation == "snapshot" || request.Operation == "policy") {
+		state, err = reconcileHostTask(ctx, request.SessionID, request.Key, state)
+		if err != nil {
+			return RPCResponse{}, err
+		}
+	}
+	wireState := state
+	if !request.TaskEvidence {
+		// Older readers cannot verify signatures on an unknown event schema.
+		// Negotiation adds observations, never execution authority.
+		wireState.Task = nil
+	}
+	events, err := SignedHostEvents(wireState, request.Key)
 	var observedAt int64
 	if state.BrowserRequest != nil {
 		observedAt = time.Now().UnixMilli()

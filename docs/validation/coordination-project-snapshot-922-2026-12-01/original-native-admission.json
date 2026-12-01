@@ -1,0 +1,23 @@
+{
+  "observedUTC": "2026-12-01T06:04:08.675682+00:00",
+  "job": 142432383545,
+  "run": 46586138244,
+  "head": "ebf3f598c24239d5f11bcfc3cbf4069736b97b45",
+  "name": "Native Windows Git phase timings (amd64)",
+  "conclusion": "failure",
+  "failedSteps": [
+    "Observe original tests under full native package concurrency"
+  ],
+  "failedTests": [
+    "TestCoordinationPeerAuthorizationProjectIsolationAndTLS"
+  ],
+  "logBytes": 4774735,
+  "logSHA256": "10bba28a17a65086d07362428d5997648a124119507ad05c497e95741e94e3ba",
+  "rawLogPrivate": true,
+  "rerunRequested": false,
+  "testFailureExtraction": "Independently parsed standard Go JSON fail events, excluding the package-level fail event",
+  "originalLocation": "coordination_peers_test.go:146",
+  "observedMessage": "unrelated project was inferred from matching folders",
+  "originalStateMemberClaimCountsNotLogged": true,
+  "projectDataLeakProved": false
+}

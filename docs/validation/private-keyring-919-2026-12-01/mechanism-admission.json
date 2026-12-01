@@ -1,0 +1,233 @@
+{
+  "observedUTC": "2026-12-01T04:04:33.498769+00:00",
+  "issue": 919,
+  "baselineSourceHead": "fbc105661731a39238c9a8ca11124b12904e40e1",
+  "baselineFixtureSHA256": "dbaf8b6b5cd68ab2f5b33f50e1241af36c0195fa522b30dc905b3a0630e6c869",
+  "candidateFixtureSHA256": "2bb7abbb0a5ac2fe8c3e7e880ab30445c4c26657f46652a258a5876b28178f60",
+  "goVersion": "go version go1.27.4 linux/amd64",
+  "baselineMaximumAttempts": 12,
+  "baselineStoppedOnFirstThrownFailure": true,
+  "baselineObservedAttempts": 9,
+  "baselineRows": [
+    {
+      "attempt": 1,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 2,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 3,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "rootRemoved": false
+    },
+    {
+      "attempt": 4,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 5,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 6,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 7,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 8,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 9,
+      "passed": false,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": false,
+      "errorCode": "ENOTEMPTY",
+      "rootRemoved": false
+    }
+  ],
+  "baselineTraceBindsLateWriterToActualGoTelemetrySidecar": true,
+  "baselineTraceReproducesRootENOTEMPTY": true,
+  "baselineTraceRecreatesRootAfterSuccessfulRemoval": true,
+  "candidateAttempts": 12,
+  "candidateRows": [
+    {
+      "attempt": 1,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 2,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 3,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 4,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 5,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 6,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 7,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 8,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 9,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 10,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 11,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    },
+    {
+      "attempt": 12,
+      "passed": true,
+      "callback": true,
+      "sameCache": true,
+      "sameTelemetry": true,
+      "rootRemoved": true
+    }
+  ],
+  "candidatePrivateTelemetryMutatingSyscalls": 0,
+  "modeChangedOrDisabled": false,
+  "cleanupErrorsSuppressed": false,
+  "cleanupRetriesAdded": false,
+  "startupBudgetChanged": false,
+  "sameNativeDirectoryComparisonFailsOriginalSource": true,
+  "originalHostedFailureDirectTraceAvailable": false,
+  "originalHostedFailureAttribution": "Original ENOTEMPTY is retained. Local trace proves the same Go-sidecar cleanup failure mechanism; the historical hosted job did not retain writer traces.",
+  "rawTracesAndTemporaryDataPrivateLocalOnly": true,
+  "fileCustody": {
+    "fixture-original.source.txt": {
+      "bytes": 10151,
+      "sha256": "dbaf8b6b5cd68ab2f5b33f50e1241af36c0195fa522b30dc905b3a0630e6c869"
+    },
+    "telemetry-probe.mts": {
+      "bytes": 1562,
+      "sha256": "ac1074364c2342b72cfd9ce09b6eac8bcecd13385bed124e342a950d4bd391f1"
+    },
+    "telemetry-probe.private.trace": {
+      "bytes": 1427829,
+      "sha256": "5a204f750705a09926301fcebb30ca8e63f281440c35ea4e5597bfe34199eae7"
+    },
+    "telemetry-probe.private.json": {
+      "bytes": 1862,
+      "sha256": "3c3d267373ad3cb8490911b70c49248e1f9d99f7bad67aec182c7b33dd02f2f4"
+    },
+    "telemetry-candidate-probe.mts": {
+      "bytes": 1589,
+      "sha256": "7dd164660e59ee7e76e9267d86408709c39e997a94106c6e91b1b94bc71e6c57"
+    },
+    "telemetry-candidate-probe.private.trace": {
+      "bytes": 1809283,
+      "sha256": "7ce4f61bd4ea269e7d2d4a8647060b994767d298e902d8fe08df203ec9586a16"
+    },
+    "telemetry-candidate-probe.private.json": {
+      "bytes": 2387,
+      "sha256": "724496ff6bad84664202c31ed5196475c00811977220b0611527758de381bda4"
+    },
+    "regression-final-baseline.private.log": {
+      "bytes": 1766,
+      "sha256": "88c50fac63a73c69fe98b3352920b8dd923b39859b9f5e4ad7782c87862c63b7"
+    }
+  },
+  "full919Acceptance": false,
+  "full816Acceptance": false
+}

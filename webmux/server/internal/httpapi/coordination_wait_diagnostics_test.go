@@ -38,7 +38,7 @@ func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
 	var logs bytes.Buffer
 	blocked := false
 	s.logger = slog.New(slog.NewJSONHandler(coordinationDiagnosticWriter(func(data []byte) (int, error) {
-		if bytes.Contains(data, []byte(`"msg":"coordination admission waits"`)) {
+		if bytes.Contains(data, []byte(`"msg":"coordination admission timing"`)) {
 			done := make(chan struct{})
 			go func() { _ = broker.WithCoordinationSnapshot(func([]session.Session) error { return nil }); close(done) }()
 			select {
@@ -78,7 +78,7 @@ func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
 			t.Fatal(err)
 		}
 		msg, _ := entry["msg"].(string)
-		if msg != "coordination launch wait" && msg != "coordination admission waits" {
+		if msg != "coordination launch wait" && msg != "coordination admission timing" {
 			continue
 		}
 		if seen[msg] || entry["trace"] != trace {
@@ -86,8 +86,14 @@ func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
 		}
 		seen[msg] = true
 		fields := []string{"broker_lock_ns", "publication_ns"}
-		if msg == "coordination admission waits" {
-			fields = []string{"snapshot_wait_ns", "inputs_ns", "ledger_ns"}
+		if msg == "coordination admission timing" {
+			fields = []string{"broker_snapshot_ns", "input_projection_ns", "authority_ns", "release_ns", "total_ns"}
+			if entry["snapshot_acquired"] != true || entry["canceled"] != false {
+				t.Fatal("admission diagnostics lost snapshot/cancellation state", entry)
+			}
+			if request, ok := entry["request"].(float64); !ok || request <= 0 {
+				t.Fatal("admission diagnostics lost internal request correlation", entry)
+			}
 		} else if entry["lock_acquisitions"] != float64(1) || entry["publication_waits"] != float64(0) || entry["publication_ns"] != float64(0) {
 			t.Fatal("live provider reported an unpublished launch", entry)
 		}

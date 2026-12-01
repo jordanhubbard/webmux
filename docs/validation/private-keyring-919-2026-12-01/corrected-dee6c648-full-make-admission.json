@@ -1,0 +1,24 @@
+{
+  "observedUTC": "2026-12-01T04:18:30.947656+00:00",
+  "sourceHead": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+  "tree": "8792da373b288860b5ce67e9fecef2dca0de8027",
+  "command": "make test TOOLCHAIN_DIR=/home/jkh/Src/webmux/.build/toolchains",
+  "exitCode": 0,
+  "WEBMUX_BROWSER_EXECUTABLE": "/bin/google-chrome",
+  "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "/bin/google-chrome",
+  "logBytes": 256843,
+  "logSHA256": "bde68fa77eb9e69c216295a50b00aa6300c3b494d5dcd073f22fe70730c4c48d",
+  "browserPasses": 1416,
+  "frontendTests": 415,
+  "helperTests": {
+    "tests": 118,
+    "pass": 116,
+    "fail": 0,
+    "skipped": 2
+  },
+  "optionalNativeIntegrationSkips": 13,
+  "originalHostedFailurePreserved": true,
+  "fullCurrentHostedNativeAndReviewPending": true,
+  "full919Acceptance": false,
+  "full816Acceptance": false
+}

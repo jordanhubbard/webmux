@@ -1,0 +1,109 @@
+{
+  "observedUTC": "2026-12-01T04:40:40.870513+00:00",
+  "sourceHead": "329befecdc772c4f2736a8e11544e559ee1a2f57",
+  "legacyRepairCommit": "329befec",
+  "portablePathRepairCommit": "a9a3285f",
+  "testedFilesMatchCommittedHead": true,
+  "sourceSHA256": {
+    "scripts/smoke-native-service.ps1": "4227ee6c9b4378c10e7582de5e84fa78bd5bc64068798cbe81a526e7140934ce",
+    "scripts/windows-service-download.test.ps1": "99a43b4b32d2cfe2e58de35bf662df4108a654f913891eafc8916a1626cb843f",
+    "webmux/scripts/private-browser-keyring.test.mts": "89ef10612943186557eb9fbdbdd95bbd9f2e1ef78202255574a081c9792eae6e"
+  },
+  "scope": "Actual Linux PowerShell7.7.0 loader and HTTP controls plus a single official pinned legacy download; no Windows service lifecycle or PowerShell5.1 acceptance inferred.",
+  "loaderControls": {
+    "passed": true,
+    "cases": [
+      "installed-function-and-original-pins-without-lifecycle",
+      "missing",
+      "malformed",
+      "duplicate"
+    ]
+  },
+  "httpControls": [
+    {
+      "case": "success",
+      "requests": 1,
+      "expectedSuccess": true,
+      "refused": false,
+      "elapsedSeconds": 0.0930044
+    },
+    {
+      "case": "expiry",
+      "requests": 2,
+      "expectedSuccess": true,
+      "refused": false,
+      "elapsedSeconds": 0.0075836
+    },
+    {
+      "case": "persistent-expiry",
+      "requests": 2,
+      "expectedSuccess": false,
+      "refused": true,
+      "elapsedSeconds": 0.0078246
+    },
+    {
+      "case": "checksum",
+      "requests": 1,
+      "expectedSuccess": false,
+      "refused": true,
+      "elapsedSeconds": 0.0041624
+    },
+    {
+      "case": "not-found",
+      "requests": 1,
+      "expectedSuccess": false,
+      "refused": true,
+      "elapsedSeconds": 0.0015331
+    },
+    {
+      "case": "oversize",
+      "requests": 1,
+      "expectedSuccess": false,
+      "refused": true,
+      "elapsedSeconds": 0.0066072
+    },
+    {
+      "case": "slow-body",
+      "requests": 1,
+      "expectedSuccess": false,
+      "refused": true,
+      "elapsedSeconds": 30.004275
+    },
+    {
+      "case": "redirect-host",
+      "requests": 1,
+      "expectedSuccess": false,
+      "refused": true,
+      "elapsedSeconds": 0.0019782
+    },
+    {
+      "case": "redirect-scheme",
+      "requests": 1,
+      "expectedSuccess": false,
+      "refused": true,
+      "elapsedSeconds": 0.0025199
+    },
+    {
+      "case": "redirect-loop",
+      "requests": 6,
+      "expectedSuccess": false,
+      "refused": true,
+      "elapsedSeconds": 0.0020121
+    }
+  ],
+  "actualOfficialLegacyFetch": {
+    "passed": true,
+    "nativeServiceLifecycleRun": false,
+    "scope": "One actual official legacy WinSW fetch through the unchanged shipped downloader; no executable run or service operation.",
+    "observedHash": "B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F",
+    "bytes": 655872
+  },
+  "originalTenHTTPControlsPreserved": true,
+  "originalLegacyPinsAndRollbackAssertionsPreserved": true,
+  "newProductionDownloaderOrTimeoutOverride": false,
+  "newCleanupOrChecksumBypass": false,
+  "rawBinaryExcludedFromPublicAndCold": true,
+  "nativeCurrentWindowsMSIAndServiceQualificationPending": true,
+  "full915Acceptance": false,
+  "full816Acceptance": false
+}

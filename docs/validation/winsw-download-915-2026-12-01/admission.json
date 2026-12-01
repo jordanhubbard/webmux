@@ -1,0 +1,58 @@
+{
+  "head": "fb17c28e1b9b310da5ebb5cf807dac3f1752021b",
+  "testedPRMerge": "2d56212f25f46bbdbcbc91e81da5c46b7cdd18e9",
+  "testedTree": "b006e9ce57402d979f13e0c7deacc3b28b40b34a",
+  "headTreeMatchesTestedTree": true,
+  "nativeWindowsJobs": [
+    {
+      "arch": "amd64",
+      "job": 142338482876,
+      "conclusion": "success",
+      "logSha256": "780c6abc95e22c5ff3e87cd9a98ac2be4c1628e2e5da1ef030c1a83e3d71db7c",
+      "artifact": 15445360443,
+      "zipBytes": 823323,
+      "zipSha256": "92e43b194dfd2e6ef25a262e49be5d66da7ad8731c973cf09672c754a5104088",
+      "members": 27,
+      "controls": [
+        {
+          "member": "winsw-download-controls/pwsh/download-controls.json",
+          "sha256": "c5807e395b3fcc441f37283124460dcc728cb19f265a553263ed1fbe795ead85",
+          "cases": 10,
+          "slowBodySeconds": 30.0050931
+        },
+        {
+          "member": "winsw-download-controls/windows-powershell/download-controls.json",
+          "sha256": "126f9892dd73f6643ff3d1b7cbfde3af2aa37a926ad958755ed66e74fd505555",
+          "cases": 10,
+          "slowBodySeconds": 30.010666699999998
+        }
+      ]
+    },
+    {
+      "arch": "arm64",
+      "job": 142338482587,
+      "conclusion": "success",
+      "logSha256": "b48451e08ff829823a64986f0c52af4435b259383dfc7cdbdbe12d2010544586",
+      "artifact": 15445590352,
+      "zipBytes": 841072,
+      "zipSha256": "fc91bae48dd098d0f54f4dcd1eef033c7264f24141f6c0744f2ab50d885e4d8f",
+      "members": 27,
+      "controls": [
+        {
+          "member": "winsw-download-controls/pwsh/download-controls.json",
+          "sha256": "6612c17537f45ccb6d45c4e028a018816d56c696489676c932a2a775d43b4313",
+          "cases": 10,
+          "slowBodySeconds": 30.5252335
+        },
+        {
+          "member": "winsw-download-controls/windows-powershell/download-controls.json",
+          "sha256": "9e97b036987e3adac74a2b85b508fba75cd681414ea3443c39283db80a86bb8b",
+          "cases": 10,
+          "slowBodySeconds": 30.055592899999997
+        }
+      ]
+    }
+  ],
+  "full816Complete": false,
+  "fullSourceCIComplete": false
+}

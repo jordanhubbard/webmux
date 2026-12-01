@@ -1,0 +1,94 @@
+{
+  "baseline": "88a4bdfc39a56f9224bdbbc79289847f84e6927e",
+  "controlled_old_production_regression": "Four permanent regression test functions fail against frozen original production",
+  "corrected_source_checks": {
+    "complete_recovery_session_race": "pass",
+    "recovery_session_vet": "pass",
+    "complete_plain_server_vt_cell_frontend_helpers": "pass",
+    "frontend_total_before_four_new_ui_cases": 416,
+    "helpers": {
+      "total": 118,
+      "passed": 116,
+      "existing_skips": 2
+    },
+    "final_recovery_dialog_cases": 20,
+    "strict_types_all_maintained_projects": "pass",
+    "preserved_original_profile_subject_control_race": "pass",
+    "diff_check": "pass"
+  },
+  "new_refusal_paths": 11,
+  "existing_original_go_condition_assertion_skip_occurrences_preserved": 409,
+  "logs": [
+    {
+      "file": "frozen-88-negative.log",
+      "bytes": 1021,
+      "sha256": "e8450cccf64a2de083b900a3b13ac7394a793252a3af632fb25e09424e62235f"
+    },
+    {
+      "file": "fixed-overlay-positive.log",
+      "bytes": 69,
+      "sha256": "14114434425c8e426cce0755956e5367268984d15f86de51b8c7c7becb491e3c"
+    },
+    {
+      "file": "fixed-gate-original-fixtures.log",
+      "bytes": 2902,
+      "sha256": "8bed13bab5bfd4282f5361f2f3cea4ab88e4b95811e1d2b2e7dd8e88ae641961"
+    },
+    {
+      "file": "fixed-recovery-session-race.log",
+      "bytes": 1007,
+      "sha256": "726a3189838e3bf7d5764c483e8e5e7c5d30637c993b5dc620ba485b2e1a77f3"
+    },
+    {
+      "file": "final-recovery-session-race.log",
+      "bytes": 1079,
+      "sha256": "f4f312fe6dc164ebc474bf81ea313cd171b6a87367d833b6a0566e7f21f0c647"
+    },
+    {
+      "file": "validated-recovery-session-race.log",
+      "bytes": 139,
+      "sha256": "42e1f23683ed2183e650a2a26fd4159e15704eed07397f1c8e13d8c3635f5697"
+    },
+    {
+      "file": "validated-vet.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "frontend-helpers.log",
+      "bytes": 4137,
+      "sha256": "9aef7a721d1c344e43c72d48c5555f7feac08fbe4c573222ab80ffcc67fcbe45"
+    },
+    {
+      "file": "validated-frontend-helpers.log",
+      "bytes": 16384,
+      "sha256": "8136f61c9340344b1c8c264e501d7b847ff015232974742fb41432c53ededbd3"
+    },
+    {
+      "file": "permanent-tests-frozen-old.log",
+      "bytes": 2363,
+      "sha256": "280c2c69ba0a48f343c8c79c966679e714d6484774251625fed8e75de43b6d20"
+    },
+    {
+      "file": "preserved-profile-subject-race.log",
+      "bytes": 68,
+      "sha256": "f9f9e0d6e477900f2d1aaa6371b5fb3348abdd0efbbc77e8c94ed6d96c3d44be"
+    },
+    {
+      "file": "legacy-ui-tests.log",
+      "bytes": 341,
+      "sha256": "10ab42d534b5c6f70932c88a3aea08a663a28fae2b773fe236669586eff0b90c"
+    },
+    {
+      "file": "final-typecheck.log",
+      "bytes": 265,
+      "sha256": "a532da0999acc78f26f553c132bbbc45d6dc20d51ae61e6a19ddd9e04d0d7f94"
+    }
+  ],
+  "final_integrated_corrected_make": "required",
+  "actual_corrected_native_continuation": "required",
+  "current_native_platform_checks": "required",
+  "merged_exact_main": "required",
+  "full_907_complete": false,
+  "full_816_complete": false
+}
