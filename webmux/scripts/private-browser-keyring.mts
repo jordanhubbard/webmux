@@ -119,11 +119,10 @@ export async function withPrivateBrowserKeyring<T>(
     const password = randomBytes(48).toString('base64url');
     keyring.stdin!.end(password);
     const deadline = Date.now() + 8000;
-    const query = (...args: string[]) => spawnSync('busctl', ['--address', address, ...args], {
-      env: privateEnv, encoding: 'utf8', timeout: Math.max(1, Math.min(2000, deadline - Date.now())), maxBuffer: 8192,
-    });
     let readiness = 'owner-unavailable';
     const startupTimeout = () => new Error(`Private Secret Service startup timed out (${readiness})`);
+    const exhaustedStartupQuery = (error: Error, budget: number) =>
+      budget < 2000 && 'code' in error && error.code === 'ETIMEDOUT';
     const serviceExit = () => {
       const child = keyring!;
       return new Error(`Private Secret Service exited (pid=${child.pid}; code=${child.exitCode}; signal=${child.signalCode}; last=${readiness}; markers=${[...failureMarkers].sort().join(',')})`);
@@ -135,10 +134,13 @@ export async function withPrivateBrowserKeyring<T>(
         throw serviceExit();
       }
       if (Date.now() >= deadline) throw startupTimeout();
-      const owner = query('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-        'GetConnectionUnixProcessID', 's', 'org.freedesktop.secrets');
+      const ownerBudget = Math.max(1, Math.min(2000, deadline - Date.now()));
+      const owner = spawnSync('busctl', ['--address', address, 'call', 'org.freedesktop.DBus',
+        '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID', 's', 'org.freedesktop.secrets'], {
+        env: privateEnv, encoding: 'utf8', timeout: ownerBudget, maxBuffer: 8192,
+      });
       if (Date.now() >= deadline) throw startupTimeout();
-      if (owner.error) throw owner.error;
+      if (owner.error) throw exhaustedStartupQuery(owner.error, ownerBudget) ? startupTimeout() : owner.error;
       if (owner.status === 0) {
         if (owner.stdout.trim() !== `u ${keyring.pid}`) throw new Error('Private Secret Service owner mismatch');
         const remaining = Math.max(1, Math.min(2000, deadline - Date.now()));
@@ -147,7 +149,10 @@ export async function withPrivateBrowserKeyring<T>(
           env: privateEnv, encoding: 'utf8', timeout: remaining, maxBuffer: 8192,
         });
         if (Date.now() >= deadline) throw startupTimeout();
-        if (locked.error) throw locked.error;
+        // A query truncated by the remaining startup budget can time out just
+        // before Date.now reaches the deadline. Preserve the last readiness
+        // observation instead of replacing it with a transport-only error.
+        if (locked.error) throw exhaustedStartupQuery(locked.error, remaining) ? startupTimeout() : locked.error;
         if (locked.status === 70) throw new Error('Private keyring query requires system Python GIO (python3-gi)');
         if (locked.status === 77) throw new Error('Private Secret Service owner mismatch');
         // Owning the bus name alone does not establish collection readiness.
