@@ -4,6 +4,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { prebuiltBrowserFixture } from '../../webmux/scripts/prebuilt-browser-fixture.mts';
 
 test('a scoped request opens one real terminal view in only its enrolled browser window', async ({ browser, playwright }, info) => {
   test.setTimeout(90_000);
@@ -18,11 +19,14 @@ test('a scoped request opens one real terminal view in only its enrolled browser
   const port = (listener.address() as net.AddressInfo).port;
   await new Promise<void>((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
   const baseURL = 'http://127.0.0.1:' + port;
-  const child = spawn(path.resolve(__dirname, '../../webmux/bin/webmux'), [], {
+  const binary = prebuiltBrowserFixture(process.env, process.platform) ??
+    path.resolve(__dirname, '.test-home', process.platform === 'win32' ? 'webmux.exe' : 'webmux');
+  const child = spawn(binary, [], {
     env: { ...process.env, WEBMUX_HOME: home, WEBMUX_ROOT: '', HTTP_PORT: String(port),
       WEBMUX_COORDINATION_DISABLED: '1', NODE_ENV: 'test' },
     stdio: 'ignore',
   });
+  await new Promise<void>((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
   const anon = await playwright.request.newContext({ baseURL });
   const password = randomBytes(24).toString('hex');
   const grantToken = randomBytes(32).toString('hex');
