@@ -1,8 +1,8 @@
 name: Packaging
 
 on:
+  # Stacked changes need the same checks before merging into their parent PR.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   release:
