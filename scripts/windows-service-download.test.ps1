@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
   [string]$ServiceScript = (Join-Path $PSScriptRoot '../webmux/service/windows-service.ps1'),
-  [string]$NodeExecutable = (Get-Command node -CommandType Application -ErrorAction Stop).Source,
+  [string]$NodeExecutable = (Get-Command node -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source,
   [string]$OutputDirectory,
   [ValidateSet('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop')]
   [string[]]$Cases = @('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop')
