@@ -7,6 +7,11 @@ param(
   [string[]]$Cases = @('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop')
 )
 $ErrorActionPreference = 'Stop'
+# Load the utility module belonging to this interpreter explicitly. The 5.1
+# control runs as a child of pwsh and must use its own built-in hash provider.
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility') -ErrorAction Stop
+$hashCommand = Get-Command Get-FileHash -ErrorAction Stop
+Write-Host "Download controls: PowerShell $($PSVersionTable.PSVersion); SHA256 provider $($hashCommand.Source)."
 $fixture = Join-Path ([IO.Path]::GetTempPath()) "WinSW fetch & spaces [$([Guid]::NewGuid())]"
 [IO.Directory]::CreateDirectory($fixture) | Out-Null
 $server = $null
