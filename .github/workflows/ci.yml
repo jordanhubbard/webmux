@@ -232,11 +232,13 @@ jobs:
         working-directory: webmux
         run: |
           npx playwright install --with-deps chromium
-          sudo -n apt-get install -y tmux dbus gnome-keyring systemd
+          sudo -n apt-get install -y tmux dbus gnome-keyring systemd python3-gi
       - name: Verify private encrypted browser fixture
         if: runner.os == 'Linux'
         working-directory: webmux
-        run: node --test scripts/private-browser-keyring.native.test.mts
+        run: |
+          /usr/bin/python3 -I scripts/private-keyring-query.test.py
+          node --test scripts/private-browser-keyring.native.test.mts
       - name: Update Ubuntu C library security baseline
         if: runner.os == 'Linux'
         shell: bash
