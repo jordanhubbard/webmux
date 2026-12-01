@@ -220,9 +220,11 @@ func (b *Broker) programStatusLocked(e *entry, r *run, data string) {
 	case view != nil:
 		e.value.ProgramStatus = view
 		b.broadcastLocked(e, view.event(e.value.ID))
+		b.emitLocked(e, "program.status_changed", view.feedData())
 	case cleared:
 		e.value.ProgramStatus = nil
 		b.broadcastLocked(e, Event{"type": "program_status", "session_id": e.value.ID, "cleared": true})
+		b.emitLocked(e, "program.status_changed", map[string]any{"cleared": true})
 	}
 }
 
@@ -233,5 +235,23 @@ func (b *Broker) resetProgramStatusLocked(e *entry) {
 	if e.value.ProgramStatus != nil {
 		e.value.ProgramStatus = nil
 		b.broadcastLocked(e, Event{"type": "program_status", "session_id": e.value.ID, "cleared": true})
+		b.emitLocked(e, "program.status_changed", map[string]any{"cleared": true})
 	}
+}
+
+// feedData is the event-feed projection of a status. It deliberately omits
+// title and message (and never carries terminal output); clients that need
+// them refetch GET /api/sessions.
+func (v *ProgramStatusView) feedData() map[string]any {
+	d := map[string]any{"cleared": false, "state": v.State, "source": v.Source, "updated_at": v.UpdatedAt, "stale": v.Stale, "records": v.Records}
+	if v.Kind != "" {
+		d["kind"] = v.Kind
+	}
+	if v.Progress != nil {
+		d["progress"] = *v.Progress
+	}
+	if v.App != "" {
+		d["app"] = v.App
+	}
+	return d
 }

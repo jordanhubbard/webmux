@@ -67,6 +67,24 @@ The server lives in `webmux/server/`, with its entry point in `cmd/webmux`.
 
 Desktop sessions follow the same REST-managed lifecycle, but their interactive streams use protocol-specific WebSocket handlers. VNC traffic is proxied directly; RDP traffic is translated through `guacd`. Agent sessions are internal terminal sessions created only after the requested tmux target passes access and existence checks.
 
+## Event feed
+
+`GET /api/events` is an authenticated Server-Sent Events stream of transient session lifecycle observations for headless clients and CLIs. It uses the same bearer authentication and owner scoping as `GET /api/sessions` (an account only ever receives events for its own, non-agent sessions). It is built on the `Broker` (`internal/session/events.go`); nothing is persisted, and coordination events are out of scope.
+
+Envelope (the SSE `data:` line; `id:` is `<epoch>:<seq>`, `event:` is the type):
+
+```json
+{"seq":12,"epoch":"9f3c1a7b2d4e6a80","type":"session.connected","time":"2026-01-02T03:04:05.678Z","session_id":"...","data":{"state":"connected"}}
+```
+
+Types: `session.created` (`state`), `session.connected`, `session.exited` (`exit_code`; process ended, state `disconnected`), `session.disconnected` (`reason`; state forced to disconnected without a process exit, e.g. revocation), `session.deleted`, `program.status_changed` (`cleared:true`, or `state`, `kind`, `progress`, `app`, `stale`, `records`, `updated_at`; title and message text are omitted, refetch `GET /api/sessions`), `viewer.joined` / `viewer.left` (`viewer_id`, `viewer_count`), plus the control event `stream.resync`. Terminal output is never included.
+
+Query: `after=<seq>` (resume), `epoch=<epoch>`, `types=a,b` (exact name, or prefix when it ends in `.`, e.g. `session.`), `session=<id>`. `Last-Event-ID` (`<epoch>:<seq>` or bare `<seq>`) is honoured when `after` is absent. Without `after`, the stream is live-only. Keepalive comments (`: keepalive`) are sent every 20 s.
+
+`stream.resync` (`data.reason`: `epoch_changed`, `after_too_old`, `after_ahead`, `slow_consumer`, `closed`) tells the client that continuity is lost: refetch `GET /api/sessions`, then reconnect. For the first three reasons the stream stays open and the envelope `seq` is the owner's current head, so the client may keep reading; for `slow_consumer` and `closed` the server then ends the stream and `seq` is 0 (reconnect without `after`).
+
+Semantics: `seq` is strictly increasing and gap-free per owner within an epoch (per owner, not per server, so one account cannot infer another's activity from gaps; filtered streams see gaps by design). `epoch` is random per process start; a new epoch invalidates all earlier sequence numbers. Live delivery is at-most-once and best-effort; there is no exactly-once delivery and no ordering across servers. Each owner retains the last 1024 events in memory for resume. Each subscriber has a 256-event queue; a consumer that falls behind is disconnected with `slow_consumer` and never blocks the broker. Limits: 8 concurrent streams per owner, 256 total (HTTP 429 beyond that).
+
 ## Configuration
 
 Runtime configuration is YAML under `WEBMUX_HOME/config/`, which defaults to `~/.config/webmux/config/`. Files in `webmux/config.defaults/` are templates copied on first run, not live configuration. Operators can edit allowlisted runtime-safe fields through `SettingsDialog` and `PUT /api/config`; the backend requires an administrator in secure mode and permits the operator in trusted mode. Startup-sensitive and security-sensitive fields remain file-managed. See the main README for formats and deployment details.
