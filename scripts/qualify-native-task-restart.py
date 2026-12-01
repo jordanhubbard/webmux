@@ -119,7 +119,6 @@ def main():
         XDG_CONFIG_HOME=str(root / "xdg-config"),
         WEBMUX_HOME=str(home),
         WEBMUX_ROOT=str(repo / "webmux"),
-        WEBMUX_RECOVERY_CACHE_HOME=str(root / "cache"),
         WEBMUX_COORDINATION_DISABLED="1",
         TMUX_TMPDIR=str(tmuxroot),
         SHELL="/bin/bash",
@@ -757,7 +756,9 @@ ws.addEventListener('message', e => {
                     "owned controller frozen",
                     5,
                 )
-                cache_file = root / "cache/webmux/recovery" / session / "state.json"
+                # Server startup clears inherited provider cache pins; on Linux
+                # its own namespace follows this fixture's XDG_CACHE_HOME.
+                cache_file = root / "xdg-cache/webmux/recovery" / session / "state.json"
                 snapshot_file = home / "data/sessions/sessions.yaml"
                 cached_before = json.loads(cache_file.read_text())
                 frozen_task = cached_before["task"]
