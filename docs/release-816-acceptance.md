@@ -1474,6 +1474,19 @@ the cause. The original five-second client and twelve-second fixture deadlines,
 membership/revocation rules and all remote-message assertions remain required.
 The two qualifier fixes above do not repair or close #844.
 
+Draft [PR #920](https://github.com/jordanhubbard/webmux/pull/920) now adds
+prospective debug timing for the broker snapshot, input projection and authority
+intervals on top of input source `1479282f`. The serialized callback and its
+error identity are preserved; logging waits until after lock release. A blocked
+log sink permits an independent real broker snapshot, while moving that flush
+under the lock fails the control. Focused original race tests and vet pass on
+both the initial main base and combined input source. The native repetition
+workflow retains its eleven cases and adds the original lost-HTTPS-reply case,
+still requiring ten passes per case and the original deadlines/concurrency.
+Full Make and current-head hosted/native checks are running. These diagnostics
+do not establish the historical timeout's cause or repair; all original #844
+and #816 acceptance remains open.
+
 ### Dedicated actual Windows federation acceptance
 
 The normal ARM64 job explicitly skipped
