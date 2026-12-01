@@ -2140,6 +2140,24 @@
       ],
       "remaining": "Bounded value-free debug witness/projection diagnostics and Linux identity/cancellation/privacy controls are prepared. Original978122db native Windows authority loss remains unattributed; preserve original bounds/isolation/deduplication and require causal native evidence, justified repair, full current-source/review/exact-main/release acceptance.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 915,
+      "url": "https://github.com/jordanhubbard/webmux/issues/915",
+      "title": "Diagnose expired WinSW release-asset authorization during native MSI service install",
+      "body_sha256": "899d544e02c6b4e645f81b4f4e410a74503fdf8dc3115cb27843ac9500b34ce9",
+      "scope": "Windows packaging and service qualification",
+      "state": "Unverified",
+      "implementation_start": [
+        "webmux/service/windows-service.ps1",
+        "scripts/windows-service-runtime.test.ps1",
+        ".github/workflows/packaging.yml"
+      ],
+      "evidence_start": [
+        "docs/release-816-acceptance.md"
+      ],
+      "remaining": "Originald9b62c7f nativeAMD64 MSI service installation failed while the pinned WinSW download returnedHTTP618 jwt:expired. Preserve original logs/diagnostics/hash/phase and job bounds, diagnose safe expiry/status metadata, justify bounded recovery without identity/checksum bypass, qualify negative controls and complete nativeAMD64/ARM64/current-source acceptance. Why the original authorization expired remains unestablished;572 cancellation and832 stop findings remain distinct.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

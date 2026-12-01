@@ -1070,3 +1070,27 @@ invariants. They do not
 reproduce or attribute the Windows failure. Complete current-source native
 qualification and causal diagnosis/repair remain required; #913 and all119 rows/
 16 ordered gates remain open.
+
+
+## WinSW release-asset authorization expiry (#915)
+
+[#915](https://github.com/jordanhubbard/webmux/issues/915) retains native Windows
+AMD64 Packaging46551055198/job142314230768 on `d9b62c7f`. Its installed-runtime
+phase passed, then service installation failed when the pinned WinSW download
+returned HTTP618 `jwt:expired`. Complete original logs and the four-member MSI
+diagnostics artifact are retained; ZIP SHA256
+`f6085fa9d7586cec5a393d9b5bcda5d3017fff16ee3e64015285b440d581bc28`.
+
+The failure is at the dependency download. Why the original authorization expired
+is not established: a later official-endpoint probe returned fresh redirects for
+both stable and fresh-query URLs. That probe does not reproduce or repair the
+original failure. Preserve fixed version, official HTTPS source, pinned checksum,
+installed wrappers and download cleanup. Require justified bounded recovery,
+negative controls and complete corrected native AMD64/ARM64 package/service,
+current-source/review and release acceptance without changing original phase/job
+deadlines or MSI/account/runtime/drain/upgrade assertions. Original #572 MSI
+cancellation and #832 stop findings remain distinct.
+
+The index now contains120 sources, with all119 prior entries unchanged. All16
+ordered gates and every original acceptance requirement remain required. This
+adds a failure to the release scope; it does not close or supersede another item.
