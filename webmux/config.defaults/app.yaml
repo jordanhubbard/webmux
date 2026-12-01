@@ -14,6 +14,8 @@ app:
   terminal_grid:
     max_cols: null
     max_rows: null
+  session_timeout:
+    idle_minutes: 0 # Never; browser idle sign-out only, not login expiry or terminal lifetime
   session_logging:
     enabled: false
   coordination:

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './hooks/useAuth';
+import { useIdleSessionTimeout } from './hooks/useIdleSessionTimeout';
 import type { AuthState } from './hooks/useAuth';
 import { LoginPage } from './components/LoginPage';
 import { PresentationReceiver } from './components/PresentationReceiver';
@@ -290,6 +291,7 @@ function saveTermSettings(fs: number, cols: number, rows: number, fontFamily: st
 export default function App() {
   const auth = useAuth();
   const [appName, setAppName] = useState('WebMux');
+  const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(0);
   const [fontSize, setFontSize] = useState(14);
   const [fontFamily, setFontFamily] = useState(DEFAULT_TERMINAL_FONT_FAMILY);
   const [termCols, setTermCols] = useState(80);
@@ -316,10 +318,12 @@ export default function App() {
     () => (auth.isAuthenticated ? (auth.username ?? parseTokenUser()) : null),
     [auth.isAuthenticated, auth.username],
   );
+  useIdleSessionTimeout(idleTimeoutMinutes, auth.isAuthenticated && !auth.sessionExpired && auth.authStatus?.mode === 'local' ? currentUser : null, auth.logout);
   const canManageSettings = auth.authStatus?.mode === 'none' || auth.isAdmin;
 
   const applyConfig = useCallback((config: AppConfig) => {
     setAppName(config.app.name);
+    setIdleTimeoutMinutes(config.app.session_timeout?.idle_minutes ?? 0);
     setSecureMode(config.app.secure_mode);
     setFontSize(config.app.default_term.font_size);
     setFontFamily(normalizeTerminalFontFamily(config.app.default_term.font_family));

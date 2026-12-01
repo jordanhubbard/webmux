@@ -24,6 +24,7 @@ interface SettingsForm {
   maxCols: string;
   maxRows: string;
   sessionLogging: boolean;
+  idleTimeout: string;
   preferMosh: boolean;
   sshFallback: boolean;
   moshServerPath: string;
@@ -54,6 +55,7 @@ function formFromConfig(config: AppConfig): SettingsForm {
     maxCols: config.app.terminal_grid?.max_cols ? String(config.app.terminal_grid.max_cols) : '',
     maxRows: config.app.terminal_grid?.max_rows ? String(config.app.terminal_grid.max_rows) : '',
     sessionLogging: config.app.session_logging?.enabled === true,
+    idleTimeout: String(config.app.session_timeout?.idle_minutes ?? 0),
     preferMosh: config.app.transport?.prefer_mosh === true,
     sshFallback: config.app.transport?.ssh_fallback !== false,
     moshServerPath: config.app.transport?.mosh_server_path ?? '',
@@ -163,6 +165,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
       const cols = boundedInteger(form.cols, 'Columns', 40, 240);
       const rows = boundedInteger(form.rows, 'Rows', 10, 80);
       const fontSize = boundedInteger(form.fontSize, 'Font size', 8, 32);
+      const idleMinutes = boundedInteger(form.idleTimeout, 'Idle timeout', 0, 10080);
       const maxCols = gridLimit(form.maxCols, 'Maximum grid columns');
       const maxRows = gridLimit(form.maxRows, 'Maximum grid rows');
       for (const face of form.fontFaces) {
@@ -184,6 +187,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
       const fontFacesChanged = JSON.stringify(form.fontFaces) !== JSON.stringify(originalForm.fontFaces);
 
       const appUpdate = {
+        ...(form.idleTimeout !== originalForm.idleTimeout ? { session_timeout: { idle_minutes: idleMinutes } } : {}),
         ...(form.name !== originalForm.name ? { name } : {}),
         ...(terminalChanged ? {
           default_term: {
@@ -301,6 +305,19 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
                   <input style={styles.input} inputMode="numeric" value={form.maxRows} onChange={event => update('maxRows', event.target.value)} />
                 </Field>
               </div>
+            </Section>
+
+            <Section title="Session timeout">
+              <Field label="Idle session timeout" hint="Signs out an inactive browser. Running terminal and agent sessions continue. Activity in another tab keeps this browser active.">
+                <select aria-label="Idle session timeout" style={styles.input} value={form.idleTimeout === '0' ? 'never' : 'custom'} onChange={event => update('idleTimeout', event.target.value === 'never' ? '0' : '15')}>
+                  <option value="never">Never</option>
+                  <option value="custom">After inactivity</option>
+                </select>
+              </Field>
+              {form.idleTimeout !== '0' && <Field label="Idle timeout (minutes)" hint="Between 1 minute and 7 days.">
+                <input aria-label="Idle timeout (minutes)" style={styles.input} type="number" min="1" max="10080" step="1" value={form.idleTimeout} onChange={event => update('idleTimeout', event.target.value)} />
+              </Field>}
+              <span style={styles.hint}>Never disables idle sign-out. The eight-hour login expiry still applies. Requires sign-in to be enabled.</span>
             </Section>
 
             <Section title="Session transcripts">
