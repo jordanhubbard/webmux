@@ -3,7 +3,10 @@ package cli_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -14,39 +17,67 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/cli"
 )
 
-func TestSessionCreateAndTerminateOnRealServer(t *testing.T) {
-	url, token, _ := realServer(t)
+func TestSessionCreateSendsExpectedRequests(t *testing.T) {
+	var posted []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/api/sessions" || r.Header.Get("Authorization") != "Bearer tok-create" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		posted = append(posted, body)
+		w.WriteHeader(http.StatusCreated)
+		io.WriteString(w, `{"id":"new-session-id","kind":"terminal","transport":"local","state":"connecting"}`)
+	}))
+	defer srv.Close()
+	env := map[string]string{"WEBMUX_SERVER": srv.URL, "WEBMUX_TOKEN": "tok-create"}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		args []string
+		want map[string]any
+	}{
+		{[]string{"--local", "--cols", "100", "--rows", "30"}, map[string]any{"transport": "local", "cols": 100.0, "rows": 30.0}},
+		{[]string{"--template", "tpl-1"}, map[string]any{"template_id": "tpl-1"}},
+		{[]string{"--host", "host-1"}, map[string]any{"host_id": "host-1"}},
+	} {
+		posted = nil
+		code, out, errOut := run(t, ctx, env, append([]string{"session", "create"}, tc.args...)...)
+		if code != 0 || strings.TrimSpace(out) != "new-session-id" || len(posted) != 1 {
+			t.Fatalf("%v: %d %q %q posted=%v", tc.args, code, out, errOut, posted)
+		}
+		if !reflect.DeepEqual(posted[0], tc.want) {
+			t.Fatalf("%v posted %v, want %v", tc.args, posted[0], tc.want)
+		}
+		for _, secret := range []string{"password", "key_id", "username"} {
+			if _, ok := posted[0][secret]; ok {
+				t.Fatalf("create must never send %q", secret)
+			}
+		}
+	}
+}
+
+func TestSessionTerminateAndInputErrorsOnRealServer(t *testing.T) {
+	url, token, create := realServer(t)
 	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
 	ctx := context.Background()
-
-	code, out, errOut := run(t, ctx, env, "session", "create", "--local", "--json")
-	if code != 0 {
-		t.Fatalf("create: %d %s", code, errOut)
+	id := create()
+	if code, out, errOut := run(t, ctx, env, "session", "inspect", id, "--json"); code != 0 {
+		t.Fatalf("inspect: %d %q %q", code, out, errOut)
 	}
-	var created struct {
-		ID        string `json:"id"`
-		Transport string `json:"transport"`
-	}
-	if err := json.Unmarshal([]byte(out), &created); err != nil || created.ID == "" || created.Transport != "local" {
-		t.Fatalf("create output %q: %v", out, err)
-	}
-	id := created.ID
-	if code, out, _ = run(t, ctx, env, "session", "inspect", id, "--json"); code != 0 {
-		t.Fatalf("inspect: %d %q", code, out)
-	}
-	if code, _, _ = run(t, ctx, env, "session", "input", "no-such-session", "--text", "x"); code == 0 {
+	if code, _, _ := run(t, ctx, env, "session", "input", "no-such-session", "--text", "x"); code == 0 {
 		t.Fatal("input to an unknown session succeeded")
 	}
-	if code, _, _ = run(t, ctx, map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": "bogus"}, "session", "input", id, "--text", "x"); code != cli.ExitAuth {
+	if code, _, _ := run(t, ctx, map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": "bogus"}, "session", "input", id, "--text", "x"); code != cli.ExitAuth {
 		t.Fatalf("bad token input exit %d, want auth", code)
 	}
-	if code, out, _ = run(t, ctx, env, "session", "terminate", id); code != 0 || !strings.Contains(out, "terminated") {
-		t.Fatalf("terminate: %d %q", code, out)
+	if code, out, errOut := run(t, ctx, env, "session", "terminate", id); code != 0 || !strings.Contains(out, "terminated") {
+		t.Fatalf("terminate: %d %q %q", code, out, errOut)
 	}
-	if code, _, _ = run(t, ctx, env, "session", "inspect", id); code != cli.ExitNotFound {
+	if code, _, _ := run(t, ctx, env, "session", "inspect", id); code != cli.ExitNotFound {
 		t.Fatalf("inspect after terminate: %d", code)
 	}
-	if code, _, _ = run(t, ctx, env, "session", "terminate", id); code != cli.ExitNotFound {
+	if code, _, _ := run(t, ctx, env, "session", "terminate", id); code != cli.ExitNotFound {
 		t.Fatalf("second terminate: %d", code)
 	}
 }
