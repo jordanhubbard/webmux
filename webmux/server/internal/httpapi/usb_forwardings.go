@@ -10,7 +10,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/usbforward"
 )
 
-func (s *Server) registerUSBForwardings(mux *http.ServeMux) {
+func (s *Server) registerUSBForwardings(mux *router) {
 	mux.Handle("GET /api/usb-forwardings", s.protected(false, s.listUSBForwardings))
 	mux.Handle("POST /api/usb-forwardings", newLimiter(60, time.Minute).wrap(s.protected(false, s.createUSBForwarding)))
 	mux.Handle("POST /api/usb-forwardings/{id}/stop", s.protected(false, s.stopUSBForwarding))
