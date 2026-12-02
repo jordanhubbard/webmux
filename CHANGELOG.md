@@ -5,6 +5,192 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-02
+
+### Added
+- owner messages to sessions, coordination events and 'session send' CLI
+- catalog-derived OpenAPI, /api/help and /llms.txt with route drift test (WM-R01)
+- read-only headless session list/inspect/wait and events client (WM-R02)
+- owner-scoped resumable SSE event feed at GET /api/events (WM-R03)
+- surface OSC 7501 program status as live reported session state (WM-R04)
+- show program-reported status in terminal tile header
+- resume sessions after an unclean webmux exit
+- share scoped credentials through native WebMux hubs (#804)
+- enforce FIFO admission at the fenced worker authority (#790)
+
+### Fixed
+- bump minimatch to 11.0.10 for high-severity advisories
+- allow program states on WebSocketMessage and narrow connection states
+- allocate a globally unclaimed closed-port fixture (refs #921, #816)
+- retain readiness at final query budget exhaustion (refs #916)
+- update cross-spawn to patched 7.1.2 (refs #91, #816)
+- verify and refresh legacy WinSW fixture downloads for #915
+- preserve Go telemetry routing across private fixtures for #919
+- handle queued startup interruption before #916 browser admission
+- query private keyring through an owned initialized client for #916
+- wait for owned encrypted collection within #916 startup budget
+- drain startup frames within the existing byte budget (#110)
+- retain input until local tmux configures its PTY (#110)
+- refresh expired WinSW authorization within verified download bounds (#915)
+- retain readiness at final query budget exhaustion (refs #916)
+- update cross-spawn to patched 7.1.2 (refs #91, #816)
+- verify and refresh legacy WinSW fixture downloads for #915
+- preserve Go telemetry routing across private fixtures for #919
+- handle queued startup interruption before #916 browser admission
+- query private keyring through an owned initialized client for #916
+- wait for owned encrypted collection within #916 startup budget
+- refresh expired WinSW authorization within verified download bounds (#915)
+- drain startup frames within the existing byte budget (#110)
+- retain input until local tmux configures its PTY (#110)
+- join the USB relay cancellation closer before release (refs #900, #816)
+- isolate parallel native screen fixture outputs (#857)
+- observe remote MAC hubs from worker hosts (#848)
+- keep TCP owners reachable throughout port probing (#839)
+- preserve saved Make listener ports across restart (#839)
+- retain compiled Go cache across browser credential fixtures (#828)
+- migrate stopped legacy service wrappers with rollback (#832)
+- preserve installed Playwright cache in private keyring fixtures (#828)
+- adopt WinSW process-lifetime stop fix for qualification (#832)
+- validate legacy tmux reattachment before restoring viewers (Closes #821, Refs #816)
+- remove retired coordinators from installation guidance (#819)
+- include private daemon qualifier in strict TypeScript coverage (Refs #264, #816)
+- normalize VNC fixture data with updated Node types (#369)
+- keep macOS privacy grants on a stable WebMux.app signature
+- stop mDNS advertisements from claiming the hostname
+- advertise explicit bound discovery addresses [skip ci]
+
+### Other
+- docs: record R01 disposition
+- docs: architectural review and disposition matrix for WM-R01..R14
+- docs: retain admission timing checks with current input fixes (refs #844)
+- docs: retain admission timing checks with current input fixes (refs #844)
+- test(qualification): resolve WinSW fixture defaults after legacy binding for #915
+- test(qualification): use platform-native expected path for #919
+- diagnose(test): retain private keyring exit classification for #916
+- test(windows): load interpreter utility module for #915 controls
+- test(windows): resolve first Node executable for #915 controls
+- ci: qualify stacked pull requests with original source and packaging gates (#915)
+- test(terminal): verify startup input order and stale epoch isolation (#110)
+- diagnostics: distinguish coordination admission waits (refs #844, #816)
+- test(qualification): resolve WinSW fixture defaults after legacy binding for #915
+- test(qualification): use platform-native expected path for #919
+- diagnose(test): retain private keyring exit classification for #916
+- test(windows): load interpreter utility module for #915 controls
+- test(windows): resolve first Node executable for #915 controls
+- ci: qualify stacked pull requests with original source and packaging gates (#915)
+- test(terminal): verify startup input order and stale epoch isolation (#110)
+- docs: retain Node24 build compatibility acceptance (refs #905, #816)
+- build: align Node24 minimum with jsdom31 (refs #905, #894, #816)
+- build(deps-dev): bump jsdom from 24.1.3 to 31.0.1 in /webmux
+- test: retain authentication handoff phases and failure artifacts (refs #110, #816)
+- docs: retain exact-window presentation acceptance (refs #902, #816)
+- docs: reconcile recovery source and retain USB shutdown acceptance (refs #895, #900, #816)
+- build(deps-dev): bump @vitejs/plugin-react in /webmux
+- docs: retain any-host cluster continuity acceptance (refs #898, #816)
+- docs: retain task-aware restart acceptance in release scope (refs #895, #816)
+- build(deps-dev): bump @testing-library/jest-dom in /webmux
+- build(deps): bump github.com/chromedp/chromedp in /webmux/server
+- build(deps-dev): bump vite from 8.3.5 to 8.4.0 in /webmux
+- build(deps): bump github.com/chromedp/cdproto in /webmux/server
+- build(deps): bump github.com/charmbracelet/x/ansi in /webmux/server
+- build(deps): bump github.com/modelcontextprotocol/go-sdk
+- build(deps-dev): bump the vitest group in /webmux with 2 updates
+- build(deps): bump golang.org/x/crypto in /webmux/server
+- build(deps): bump actions/setup-go from 7.0.0 to 7.1.0
+- docs: retain Core timeout and native policy-close failure (#816, #880, #881)
+- docs: preserve new native feature-discovery failures (#816, #877, #878)
+- docs: retain complete GNU proof and additional acceptance criteria (#816)
+- Verify Linux ARM64 archives and preserve complete acceptance inventory (#870)
+- docs: retain native timer failure and current qualification boundaries (#867)
+- ci: use native ARM64 runner on existing Linux baseline (#870)
+- ci: preserve per-release libc floors and ARM64 receipts (#870)
+- ci: add Linux ARM64 native packaging gates (#870)
+- docs: retain native timer failure and current qualification boundaries (#867)
+- docs: preserve recovered native qualification evidence for #816
+- docs: retain new native findings and integration boundaries for #816
+- Scope native fixture privilege changes to explicit child modes (Refs #863)
+- Attribute installed Homebrew tools and separate SBOM declarations (Refs #91)
+- Retain native ARM64 witness phases under full package concurrency (#855)
+- Remove inherited debug bypass from native permission fixture (#837)
+- Check Windows descendant ownership before requesting duplicate rights (#837)
+- Archive the remaining obsolete producer report without altering its evidence (#846)
+- ci: repeat the native Windows owned-journal inventory (#837)
+- diagnostics: retain native repository witness phases (#855)
+- Record composed source admission and preserve all 91 acceptance sources (#816)
+- diagnostics: identify refused Windows ownership scan operations (#837)
+- Retain label correction controls and new native acceptance findings (#816)
+- test: isolate coordination clients from inherited sessions (#847)
+- Describe unverified saved attachments without claiming a live tmux process (#846)
+- Record integrated cleanup checks and retained failure controls (#846)
+- Preserve reviewed socket pinning with current attachment bindings (#846)
+- Archive merged historical receipts and reconcile all release sources (#846)
+- Remove retired coordinators and retain private saved-session data (#846)
+- Isolate coordination client fixtures from live session identity (#847)
+- Trace bounded coordination request phases for native timeout diagnosis (Refs #844)
+- Reject unsupported APT config paths before writing output (Closes #842)
+- Bind native and Make receipts to the final port-ownership repair (#839)
+- Retain TCP ownership regression and final Make receipts (#839)
+- Record native listener and public Make acceptance (#839)
+- test: make private keyring path assertions portable (#828)
+- test: retain combined qualification and bounded native failure phases (#816)
+- docs: retain full current merge and defect acceptance scope (#816)
+- test: retain reservation reply barrier phases on failure (#834)
+- docs: retain native encrypted-keyring qualification and original failures (#828)
+- docs: reconcile partial branch custody and retired host guidance (#816)
+- test: isolate Linux browser fixtures in encrypted keyrings (#828)
+- Isolate upload gate deadline from closed-service assertion (#813)
+- Archive historical browser driver as evidence text (#464)
+- Require owner-reviewed native tmux bindings before replacing external viewers (#464)
+- Queue legacy tmux input until native PTY setup completes (#826)
+- Retain phase and native output on legacy restore timeout (#826)
+- Retain native reused-socket restore failure under #464 and #816
+- docs: freeze release acceptance sources and branch custody for #816
+- Remove Agent Deck and OpenRig integrations (Refs #809)
+- Show Hermes sessions when a local mac is discovered (#815)
+- Restore verified CWD for reattached local providers (#808)
+- test: distinguish terminal soft wraps from application hard breaks (#801)
+- test: qualify duplicate-host discovery isolation [skip ci]
+- docs: reconcile Make workflow acceptance for #762 [skip ci] (#798)
+- docs: reconcile browser storage and relocation acceptance [skip ci]
+- docs: reconcile discovery evidence and active coordination tracker [skip ci]
+- docs: retain native unavailable-discovery qualification [skip ci]
+- test: qualify manual peers with unavailable discovery [skip ci]
+- docs: bind browser preflight gates to current main integration
+- docs: retain native IPv6 endpoint qualification and original failure [skip ci]
+- test: admit explicit native IPv6 discovery qualification [skip ci]
+- docs: reconcile completed USB acceptance guidance (#120) (#792)
+- docs: bind corrected application preflight scope and regression proof
+- test: keep browser-free Playwright invocations independent
+- test: preserve same-actor queue ticket across fresh request IDs (#790)
+- Read canonical MAC project registrations through scoped bindings (#789)
+- test: qualify native Linux discovered-peer application lifecycle (#794) [skip ci]
+- test: preflight Linux companion sandbox before E2E (#784)
+- Qualify Linux native baseline and reproduce owner config drift (#788)
+- Update Homebrew to WebMux 1.4.7 (#786)
+- docs: qualify full native Windows core target (#760) [skip ci]
+- docs: record installed backend handoff compatibility (#707) [skip ci]
+- docs: record native Windows MCP cohort comparison (#760) [skip ci]
+- docs: record scoped four-session continuity proof (#752) [skip ci]
+- test: check model availability before coding proof (Refs #736, #752) [skip ci]
+- test: isolate qualification SSH host trust (Refs #736, #752) [skip ci]
+- test: qualify controller image cutovers (Refs #736, #752) [skip ci]
+- docs: describe backward daemon compatibility qualification (Refs #752) [skip ci]
+- test: qualify private native daemon upgrades (Refs #752) [skip ci]
+- build(deps): bump actions/setup-go from 7.0.0 to 7.1.0
+- build(deps): bump actions/cache from 5.1.0 to 6.1.0
+- build(deps): bump golang.org/x/text in /webmux/server
+- build(deps): bump github.com/charmbracelet/x/ansi in /webmux/server
+- diagnostics: preserve reserve control UTF-8 bytes on Windows (#450)
+- diagnostics: compare pinned Windows exception reserve for #450
+- build(deps-dev): bump ws from 8.22.1 to 8.23.0 in /webmux
+- build(deps-dev): bump @typescript-eslint/parser in /webmux
+- build(deps): bump github.com/chromedp/cdproto in /webmux/server
+- build(deps): bump golang.org/x/sys in /webmux/server
+- build(deps): bump golang.org/x/term in /webmux/server
+- build(deps-dev): bump argon2 from 0.45.1 to 0.45.2 in /webmux
+- build(deps-dev): bump @typescript-eslint/eslint-plugin in /webmux
+- build(deps-dev): bump @types/node from 24.19.2 to 26.6.6 in /webmux
+
 ### Changed
 - Source UI/tooling builds require Node.js 24.x >= 24.15.0 for jsdom31 compatibility. `make` selects its existing private, checksum-verified 24.22.3 toolchain for older default runtimes; explicit incompatible overrides fail. Direct npm installs enforce the same build policy. Installed Go-only applications gain no Node dependency (#905).
 
