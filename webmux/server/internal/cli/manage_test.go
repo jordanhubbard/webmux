@@ -155,3 +155,32 @@ func TestSessionManageUsageErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionTerminateLocalSession pins the Windows behaviour behind #934.
+// Windows local sessions are owner-managed: DELETE /api/sessions/{id} answers
+// 409 ErrLocalStopRequired until the original stop is confirmed through
+// POST /api/sessions/{id}/local-stop, so a bare `session terminate` must fail
+// there and say why. Elsewhere it succeeds.
+func TestSessionTerminateLocalSession(t *testing.T) {
+	url, token, _ := realServer(t)
+	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
+	ctx := context.Background()
+	code, out, errOut := run(t, ctx, env, "session", "create", "--local", "--json")
+	if code != 0 {
+		t.Skipf("local session unavailable on this host: %d %q %q", code, out, errOut)
+	}
+	var created struct{ ID string }
+	if err := json.Unmarshal([]byte(out), &created); err != nil || created.ID == "" {
+		t.Fatalf("create output %q: %v", out, err)
+	}
+	code, out, errOut = run(t, ctx, env, "session", "terminate", created.ID)
+	if runtime.GOOS == "windows" {
+		if code == 0 || !strings.Contains(out+errOut, "original stop") {
+			t.Fatalf("windows local terminate: %d %q %q; want a refusal naming the required stop", code, out, errOut)
+		}
+		return
+	}
+	if code != 0 || !strings.Contains(out, "terminated") {
+		t.Fatalf("terminate: %d %q %q", code, out, errOut)
+	}
+}
