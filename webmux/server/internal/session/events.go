@@ -228,3 +228,10 @@ func (b *Broker) emitLocked(e *entry, typ string, data map[string]any) {
 	}
 	b.events.publish(e.value.Owner, typ, e.value.ID, data)
 }
+
+// PublishOwnerEvent records a non-lifecycle observation (for example a
+// coordination message receipt) on the owner's feed. Callers must not put
+// message text, credentials or other secrets in data.
+func (b *Broker) PublishOwnerEvent(owner, typ, sessionID string, data map[string]any) {
+	b.events.publish(owner, typ, sessionID, data)
+}

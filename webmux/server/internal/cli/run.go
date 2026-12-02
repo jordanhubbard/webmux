@@ -2,11 +2,14 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -29,6 +32,7 @@ const usageText = `usage:
   webmux session list [--json]
   webmux session inspect <id> [--json]
   webmux session wait <id> (--state <state> | --status <status>) [--timeout 60s] [--json]
+  webmux session send <id> [--text TEXT | stdin] [--kind message|handoff] [--request-id ID] [--json]
   webmux events [--types a,b] [--session id] [--after N] [--json]
 
 common flags:
@@ -40,6 +44,9 @@ states:   connecting, connected, disconnected (alias: exited), error
 statuses: working, idle, done, blocked, error (terminal-reported, untrusted)
 exit codes: 0 ok, 1 error, 2 usage, 3 timeout, 4 auth, 5 not found
 `
+
+// stdinReader supplies message text when --text is absent; tests replace it.
+var stdinReader io.Reader = os.Stdin
 
 // minCheckInterval bounds how often wait refetches a session.
 var minCheckInterval = 250 * time.Millisecond
@@ -123,6 +130,8 @@ func (e *env) dispatch(args []string) error {
 			return e.inspect(args[2:])
 		case "wait":
 			return e.wait(args[2:])
+		case "send":
+			return e.send(args[2:])
 		}
 		return errf(CodeUsage, "unknown session subcommand %q", Sanitize(args[1]))
 	}
@@ -528,4 +537,59 @@ func Sanitize(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// send leaves a durable message in a session's coordination inbox. It never
+// writes to the terminal. Reuse --request-id to retry safely.
+func (e *env) send(args []string) error {
+	var c common
+	var text, kind, requestID string
+	fs := flag.NewFlagSet("session send", flag.ContinueOnError)
+	c.register(fs)
+	fs.StringVar(&text, "text", "", "")
+	fs.StringVar(&kind, "kind", "message", "")
+	fs.StringVar(&requestID, "request-id", "", "")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	e.json = c.json
+	if len(pos) != 1 {
+		return errf(CodeUsage, "session send requires exactly one session id")
+	}
+	if kind != "message" && kind != "handoff" {
+		return errf(CodeUsage, "--kind must be message or handoff")
+	}
+	if text == "" {
+		b, rerr := io.ReadAll(io.LimitReader(stdinReader, 8193))
+		if rerr != nil {
+			return errf(CodeError, "reading stdin: %v", rerr)
+		}
+		text = strings.TrimRight(string(b), "\n")
+	}
+	if strings.TrimSpace(text) == "" || len(text) > 8192 {
+		return errf(CodeUsage, "message text must be 1-8192 bytes (use --text or stdin)")
+	}
+	if requestID == "" {
+		raw := make([]byte, 16)
+		if _, rerr := rand.Read(raw); rerr != nil {
+			return errf(CodeError, "request id: %v", rerr)
+		}
+		requestID = "cli-" + hex.EncodeToString(raw)
+	}
+	if err := e.connect(c); err != nil {
+		return err
+	}
+	res, err := e.client.SendMessage(e.ctx, pos[0], kind, requestID, text)
+	if err != nil {
+		return err
+	}
+	if e.json {
+		return e.emitJSON(map[string]any{"status": res.Status, "record_id": res.Record, "state": res.State, "request_id": requestID})
+	}
+	_, err = fmt.Fprintf(e.out, "%s record=%s request-id=%s\n", Sanitize(res.Status), Sanitize(res.Record), requestID)
+	if err == nil && res.Status != "admitted" {
+		return errf(CodeNotFound, "message not delivered: %s", Sanitize(res.Status))
+	}
+	return err
 }

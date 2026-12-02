@@ -60,7 +60,6 @@ GET /api/servers
 GET /api/servers/{server}/mac/bridge
 GET /api/servers/{server}/sessions
 GET /api/servers/{server}/term/{id}
-GET /api/session-coordination
 GET /api/session-coordination/policy
 GET /api/session-external-attachments/{id}
 GET /api/session-recovery/{id}

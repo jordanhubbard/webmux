@@ -365,3 +365,63 @@ func ReadTokenFile(path string) (string, error) {
 	}
 	return tok, nil
 }
+
+// SendResult is the server's answer to a message send.
+type SendResult struct {
+	Status string `json:"status"`
+	Record string `json:"record_id,omitempty"`
+	State  string `json:"state,omitempty"`
+}
+
+// SendMessage leaves a durable message in a session's coordination inbox:
+// GET /api/session-coordination to find the member, then POST
+// /api/session-coordination/messages. Nothing is typed into the terminal.
+func (c *Client) SendMessage(ctx context.Context, sessionID, kind, requestID, text string) (SendResult, error) {
+	var view struct {
+		Members []struct {
+			Ref     json.RawMessage `json:"ref"`
+			Present bool            `json:"present"`
+		} `json:"members"`
+	}
+	if err := c.getJSON(ctx, "/api/session-coordination", &view); err != nil {
+		return SendResult{}, err
+	}
+	var target json.RawMessage
+	for _, m := range view.Members {
+		var ref struct {
+			Session string `json:"session_id"`
+		}
+		if json.Unmarshal(m.Ref, &ref) == nil && ref.Session == sessionID && m.Present {
+			target = m.Ref
+			break
+		}
+	}
+	if target == nil {
+		return SendResult{}, errf(CodeNotFound, "session %s is not an active coordination member", Sanitize(sessionID))
+	}
+	body, err := json.Marshal(map[string]any{"request_id": requestID, "kind": kind, "text": text, "target": target})
+	if err != nil {
+		return SendResult{}, errf(CodeError, "bad request: %v", err)
+	}
+	req, err := c.newRequest(ctx, "/api/session-coordination/messages", nil)
+	if err != nil {
+		return SendResult{}, errf(CodeError, "bad request: %v", err)
+	}
+	req.Method = http.MethodPost
+	req.Body = io.NopCloser(strings.NewReader(string(body)))
+	req.ContentLength = int64(len(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return SendResult{}, transportError(ctx, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return SendResult{}, statusError(resp)
+	}
+	var out SendResult
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&out); err != nil {
+		return SendResult{}, errf(CodeError, "invalid server response: %v", err)
+	}
+	return out, nil
+}

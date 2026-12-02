@@ -40,8 +40,8 @@ unless marked *measured* or *unverified*.
 | Req | Class | Evidence | Disposition |
 |---|---|---|---|
 | R01 API discovery | MISSING | no OpenAPI, `/api/help`, `/llms.txt`; 98 hand-registered routes | **Implemented**: single catalog (9 operations) rendering `/api/openapi.json`, `/api/help`, `/llms.txt`; route drift test over all registered routes (116 others on an explicit undocumented allowlist); no new dependency |
-| R02 CLI | PARTIAL | `coordinate`, `usb-forward` only | **Implemented read-only slice**: `session list/inspect/wait`, `events`. Create/send/terminate deferred (authorization design needed) |
-| R03 Events | MISSING | no stream; audit JSONL and coordination cursors exist | **Implemented**: `GET /api/events` SSE, per-owner seq, epoch, ring 1024, bounded subscribers. Coordination events deferred (reuse coordination cursors) |
+| R02 CLI | PARTIAL | `coordinate`, `usb-forward` only | **Implemented read-only slice**: `session list/inspect/wait`, `events`. `session send` added: durable inbox message through the coordination ledger, never terminal input. Create/terminate and raw terminal input remain deferred (authorization design needed) |
+| R03 Events | MISSING | no stream; audit JSONL and coordination cursors exist | **Implemented**: `GET /api/events` SSE, per-owner seq, epoch, ring 1024, bounded subscribers. `coordination.message` / `coordination.receipt` added (content-free). |
 | R04 Program status | PARTIAL | vendored emulator parsed OSC 7501 but nothing consumed it | **Implemented**: broker extractor, `program_status` on session JSON/events/CLI/tile badge. Transport passthrough unqualified |
 | R05 Resume (OSC 7577) | Native resume COMPLETE; protocol MISSING | `internal/recovery` | **Defer.** Spec 0.5 needs a per-pane token and MAC; remote sessions cannot verify it. Existing adapters already cover Claude/Codex |
 | R06 Provider consolidation | PARTIAL | small `process` interface; no capability metadata | **Defer** code change; expose read-only capability flags via R01 when a client needs them. Interface is already minimal |

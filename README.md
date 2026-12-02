@@ -507,14 +507,15 @@ Three unauthenticated, static endpoints describe the API for scripts and coding 
 
 Only a vetted subset of operations is documented so far (sessions list/get, events, health, server-info, auth status); other routes still exist. The documents contain no configuration, hosts, users or paths.
 
-### Headless CLI (read-only)
+### Headless CLI
 
-The `webmux` binary includes a read-only client of the REST and SSE API for scripts and agents. It adds no server logic: ownership, state and status are decided by the server (see `docs/ARCHITECTURE.md`, "Event feed").
+The `webmux` binary includes a client of the REST and SSE API for scripts and agents. `session send` leaves a durable inbox message for one of your sessions (it never types into the terminal); everything else is read-only. It adds no server logic: ownership, state and status are decided by the server (see `docs/ARCHITECTURE.md`, "Event feed").
 
 ```bash
 webmux session list [--json]
 webmux session inspect <id> [--json]
 webmux session wait <id> (--state connecting|connected|disconnected|exited|error | --status working|idle|done|blocked|error) [--timeout 60s] [--json]
+webmux session send <id> [--text TEXT | stdin] [--kind message|handoff] [--request-id ID] [--json]
 webmux events [--types session.,program.status_changed] [--session <id>] [--after N] [--json]
 ```
 

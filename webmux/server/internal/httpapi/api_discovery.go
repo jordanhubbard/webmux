@@ -38,7 +38,9 @@ type apiOperation struct {
 	Method, Path, ID, Summary, Description string
 	Bearer                                 bool
 	Params                                 []apiParam
-	Responses                              []apiResponse
+	// Body, when set, is the JSON request body schema.
+	Body      schema
+	Responses []apiResponse
 	// EventEnvelope, when set, describes the JSON in each SSE `data:` line.
 	EventEnvelope schema
 }
@@ -126,7 +128,7 @@ func schemaOf(t reflect.Type, depth int) schema {
 
 var eventTypes = []string{
 	"session.created", "session.connected", "session.exited", "session.disconnected", "session.deleted",
-	"program.status_changed", "viewer.joined", "viewer.left", "stream.resync",
+	"program.status_changed", "viewer.joined", "viewer.left", "coordination.message", "coordination.receipt", "stream.resync",
 }
 
 var resyncReasons = []string{"epoch_changed", "after_too_old", "after_ahead", "slow_consumer", "closed"}
@@ -186,6 +188,22 @@ var catalogOperations = []apiOperation{
 			unauthorized(),
 			{Status: 429, Description: "Too many event streams.", Mime: jsonMime, Schema: errorSchema}},
 		EventEnvelope: eventEnvelope()},
+	{Method: "GET", Path: "/api/session-coordination", ID: "getSessionCoordination", Summary: "List the caller's coordination members, claims and messages", Bearer: true,
+		Description: "Owner view of the durable coordination ledger. Each member has a `ref` ({node_id, owner, session_id, incarnation}); pass one as `target` to POST /api/session-coordination/messages.",
+		Responses:   []apiResponse{{Status: 200, Description: "Coordination view.", Mime: jsonMime, Schema: typ("object")}, unauthorized()}},
+	{Method: "POST", Path: "/api/session-coordination/messages", ID: "sendSessionMessage", Summary: "Leave a durable message for one of the caller's sessions", Bearer: true,
+		Description: "Admits a message from the authenticated account (sender session_id \"owner-api\") into the target session's inbox. Nothing is typed into the terminal: the session reads it with `webmux coordinate view` or the MCP tool, then advances receipt state. " +
+			"`request_id` (8-128 chars) makes retries idempotent; reusing it with different content is refused with 400. The target must be a present, project-verified session of this server owned by the caller, otherwise status is `recipient-unavailable` or `project-unavailable` (HTTP 200). " +
+			"Text is at most 8192 bytes. Publishes a content-free `coordination.message` event on GET /api/events.",
+		Body: obj(map[string]any{
+			"request_id": schema{"type": "string", "minLength": 8, "maxLength": 128},
+			"kind":       schema{"type": "string", "enum": []string{"message", "handoff"}, "default": "message"},
+			"text":       schema{"type": "string", "maxLength": 8192},
+			"target":     obj(map[string]any{"node_id": typ("string"), "owner": typ("string"), "session_id": typ("string"), "incarnation": typ("string")}, "node_id", "owner", "session_id", "incarnation"),
+		}, "request_id", "text", "target"),
+		Responses: []apiResponse{{Status: 200, Description: "Result.", Mime: jsonMime, Schema: obj(map[string]any{"status": schema{"type": "string", "enum": []string{"admitted", "recipient-unavailable", "project-unavailable"}}, "record_id": typ("string"), "state": typ("string")}, "status")},
+			{Status: 400, Description: "Invalid request or reused request_id.", Mime: jsonMime, Schema: errorSchema}, unauthorized(),
+			{Status: 503, Description: "Coordination disabled or unavailable.", Mime: jsonMime, Schema: errorSchema}}},
 	{Method: "GET", Path: "/api/health", ID: "getHealth", Summary: "Liveness probe",
 		Responses: []apiResponse{{Status: 200, Description: "Server is up.", Mime: jsonMime, Schema: obj(map[string]any{"status": schema{"type": "string", "enum": []string{"ok"}}, "name": typ("string")}, "status", "name")}}},
 	{Method: "GET", Path: "/api/server-info", ID: "getServerInfo", Summary: "Compiled contracts, build identity and access limits", Bearer: true,
@@ -244,6 +262,9 @@ func openAPIDocument() map[string]any {
 			out["security"] = []any{map[string]any{"bearerAuth": []any{}}}
 		} else {
 			out["security"] = []any{}
+		}
+		if op.Body != nil {
+			out["requestBody"] = map[string]any{"required": true, "content": map[string]any{jsonMime: map[string]any{"schema": op.Body}}}
 		}
 		if op.EventEnvelope != nil {
 			out["x-event-envelope"] = op.EventEnvelope

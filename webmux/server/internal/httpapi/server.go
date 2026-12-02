@@ -173,6 +173,7 @@ func (s *Server) routes() *router {
 	s.registerMacBridge(mux)
 	s.registerCredentialHub(mux)
 	mux.Handle("GET /api/session-coordination", s.protected(false, s.getSessionCoordination))
+	mux.Handle("POST /api/session-coordination/messages", s.protected(false, s.sendSessionCoordinationMessage))
 	mux.Handle("GET /api/session-coordination/policy", s.protected(false, s.getSessionCoordinationPolicy))
 	mux.Handle("PUT /api/session-coordination/policy", s.protected(false, s.setSessionCoordinationPolicy))
 	mux.HandleFunc("POST "+nodeIdentityPath, s.proveNodeIdentity)
