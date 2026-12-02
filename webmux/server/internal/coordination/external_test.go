@@ -70,3 +70,30 @@ func TestSendFromOwnerRefusals(t *testing.T) {
 		t.Fatalf("disabled error = %v", err)
 	}
 }
+
+// An owner message addresses a session by (node, session); the recipient needs
+// no project binding to receive it or to advance its receipt.
+func TestSendFromOwnerToSessionWithoutProject(t *testing.T) {
+	h := fixture(t)
+	h.inputs[0].Project = nil
+	target := h.inputs[0].Ref
+	res, _, err := h.s.SendFromOwner(testNode, "owner", h.inputs, ownerMessage("ext-req-010", "no project here", target))
+	if err != nil || res.Status != "admitted" {
+		t.Fatalf("send = %+v, %v", res, err)
+	}
+	found := false
+	for _, m := range h.view(t, 0).Inbox {
+		found = found || m.Text == "no project here"
+	}
+	if !found {
+		t.Fatal("projectless recipient does not see the owner message")
+	}
+	if r := h.execute(t, 0, Request{ID: "ack-req-0010", Action: "delivered", Record: res.Record}); r.Status != "recorded" || r.State != "delivered" {
+		t.Fatalf("receipt = %+v", r)
+	}
+	for _, m := range h.view(t, 1).Inbox {
+		if m.Text == "no project here" {
+			t.Fatal("another session saw it")
+		}
+	}
+}

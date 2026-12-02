@@ -16,7 +16,7 @@ func externalSender(node, owner string) Ref {
 
 // SendFromOwner admits one message from the authenticated owner (not a session)
 // to one of that owner's present local members. The request uses the same
-// validation as the in-session "message" action. A retry of the same request ID
+// validation as the in-session "message" action; the recipient needs no project. A retry of the same request ID
 // with identical content returns the original record; changed content is refused.
 // Nothing is typed into the terminal: the recipient reads it from its inbox.
 func (s *Service) SendFromOwner(node, owner string, inputs []MemberInput, request Request) (Result, Message, error) {
@@ -54,11 +54,10 @@ func (s *Service) SendFromOwner(node, owner string, inputs []MemberInput, reques
 			result = Result{Status: "recipient-unavailable"}
 			return nil
 		}
+		// An owner message is addressed by (node, session), not by project: the
+		// recipient may have no verified project binding. It is then admitted with an
+		// empty project and shown to the recipient by its owner-api sender.
 		project := projectID(target)
-		if project == "" {
-			result = Result{Status: "project-unavailable"}
-			return nil
-		}
 		from := externalSender(node, owner)
 		id := digest([]byte("message\n" + from.Key() + "\n" + request.ID))
 		old, exists, err := get[Message](bucket(tx, "messages"), id)
