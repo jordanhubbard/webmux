@@ -49,9 +49,11 @@ func TestSessionCreateSendsExpectedRequests(t *testing.T) {
 		if !reflect.DeepEqual(posted[0], tc.want) {
 			t.Fatalf("%v posted %v, want %v", tc.args, posted[0], tc.want)
 		}
-		for _, secret := range []string{"password", "key_id", "username"} {
-			if _, ok := posted[0][secret]; ok {
-				t.Fatalf("create must never send %q", secret)
+		// Only these keys may ever be sent: no credential or identity fields.
+		allowed := map[string]bool{"transport": true, "cols": true, "rows": true, "template_id": true, "host_id": true}
+		for key := range posted[0] {
+			if !allowed[key] {
+				t.Fatalf("create sent unexpected field %q", key)
 			}
 		}
 	}
@@ -103,7 +105,7 @@ func TestSessionInputReachesLongLivedProcess(t *testing.T) {
 		}
 		return resp
 	}
-	resp := auth("POST", "/api/sessions", `{"hostname":"localhost","username":"fixture","transport":"exec","exec_command":"echo ready; cat","password":"x"}`)
+	resp := auth("POST", "/api/sessions", `{"hostname":"localhost","username":"fixture","transport":"exec","exec_command":"echo ready; cat"}`)
 	var created struct{ ID string }
 	_ = json.NewDecoder(resp.Body).Decode(&created)
 	resp.Body.Close()
