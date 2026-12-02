@@ -20,6 +20,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // DefaultServer is the documented local listen address (README Quick Start).
@@ -424,4 +426,131 @@ func (c *Client) SendMessage(ctx context.Context, sessionID, kind, requestID, te
 		return SendResult{}, errf(CodeError, "invalid server response: %v", err)
 	}
 	return out, nil
+}
+
+// doJSON sends an authenticated JSON request and decodes a JSON reply into out
+// when out is non-nil. A 204 or empty body is not an error.
+func (c *Client) doJSON(ctx context.Context, method, path string, body, out any, ok ...int) error {
+	var reader io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return errf(CodeError, "bad request: %v", err)
+		}
+		reader = strings.NewReader(string(b))
+	}
+	req, err := c.newRequest(ctx, path, nil)
+	if err != nil {
+		return errf(CodeError, "bad request: %v", err)
+	}
+	req.Method = method
+	if reader != nil {
+		req.Body = io.NopCloser(reader)
+		req.GetBody = nil
+		req.ContentLength = int64(reader.(*strings.Reader).Len())
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return transportError(ctx, err)
+	}
+	defer resp.Body.Close()
+	accepted := false
+	for _, code := range ok {
+		accepted = accepted || resp.StatusCode == code
+	}
+	if !accepted {
+		return statusError(resp)
+	}
+	if out != nil && resp.StatusCode != http.StatusNoContent {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(out); err != nil {
+			return errf(CodeError, "invalid server response: %v", err)
+		}
+	}
+	return nil
+}
+
+// CreateOptions selects what a new session runs. There is deliberately no
+// password field: use a saved host, a template, or the local shell.
+type CreateOptions struct {
+	TemplateID string `json:"template_id,omitempty"`
+	HostID     string `json:"host_id,omitempty"`
+	Transport  string `json:"transport,omitempty"`
+	Cols       int    `json:"cols,omitempty"`
+	Rows       int    `json:"rows,omitempty"`
+}
+
+// CreateSession is POST /api/sessions.
+func (c *Client) CreateSession(ctx context.Context, opts CreateOptions) (Session, error) {
+	var w wireSession
+	if err := c.doJSON(ctx, http.MethodPost, "/api/sessions", opts, &w, http.StatusCreated, http.StatusOK); err != nil {
+		return Session{}, err
+	}
+	return w.view(), nil
+}
+
+// TerminateSession is DELETE /api/sessions/{id}.
+func (c *Client) TerminateSession(ctx context.Context, id string) error {
+	return c.doJSON(ctx, http.MethodDelete, "/api/sessions/"+url.PathEscape(id), nil, nil, http.StatusNoContent, http.StatusOK)
+}
+
+// InputResult reports what happened to terminal input.
+type InputResult struct{ Delivered bool }
+
+// SendInput writes raw text to a session's terminal over the terminal
+// WebSocket. It authenticates with a one-time ticket so the bearer token never
+// appears in a URL. Returns an error if the server reports input_error within
+// settle, or the socket is refused.
+func (c *Client) SendInput(ctx context.Context, id, text string, settle time.Duration) error {
+	var ticket struct {
+		Ticket string `json:"ticket"`
+	}
+	if err := c.doJSON(ctx, http.MethodPost, "/api/auth/ticket", nil, &ticket, http.StatusOK); err != nil {
+		return err
+	}
+	u := *c.base
+	if u.Scheme == "https" {
+		u.Scheme = "wss"
+	} else {
+		u.Scheme = "ws"
+	}
+	u.Path += "/api/term/" + url.PathEscape(id)
+	q := url.Values{}
+	q.Set("ticket", ticket.Ticket)
+	u.RawQuery = q.Encode()
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
+	conn, resp, err := dialer.DialContext(ctx, u.String(), nil)
+	if err != nil {
+		if resp != nil {
+			defer resp.Body.Close()
+			return statusError(resp)
+		}
+		return transportError(ctx, err)
+	}
+	defer conn.Close()
+	conn.SetReadLimit(4 << 20)
+	if err := conn.WriteJSON(map[string]string{"type": "input", "data": text}); err != nil {
+		return errf(CodeError, "sending input: %v", err)
+	}
+	deadline := time.Now().Add(settle)
+	for {
+		_ = conn.SetReadDeadline(deadline)
+		var msg struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		}
+		if err := conn.ReadJSON(&msg); err != nil {
+			var closeErr *websocket.CloseError
+			if errors.As(err, &closeErr) && closeErr.Code != websocket.CloseNormalClosure && closeErr.Code != websocket.CloseGoingAway {
+				return errf(CodeError, "terminal closed: %s", Sanitize(closeErr.Text))
+			}
+			return nil // deadline reached or normal close: no refusal observed
+		}
+		switch msg.Type {
+		case "input_error":
+			return errf(CodeError, "input not delivered: %s", Sanitize(msg.Message))
+		case "error":
+			return errf(CodeNotFound, "%s", Sanitize(msg.Message))
+		}
+	}
 }
