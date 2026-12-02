@@ -529,6 +529,11 @@ func (c *Client) SendInput(ctx context.Context, id, text string, settle time.Dur
 	}
 	defer conn.Close()
 	conn.SetReadLimit(4 << 20)
+	// Attaching is what starts a session's connection, and input is refused until
+	// it is connected, so wait for the server to say so first.
+	if err := waitConnected(ctx, conn, connectTimeout); err != nil {
+		return err
+	}
 	if err := conn.WriteJSON(map[string]string{"type": "input", "data": text}); err != nil {
 		return errf(CodeError, "sending input: %v", err)
 	}
@@ -551,6 +556,40 @@ func (c *Client) SendInput(ctx context.Context, id, text string, settle time.Dur
 			return errf(CodeError, "input not delivered: %s", Sanitize(msg.Message))
 		case "error":
 			return errf(CodeNotFound, "%s", Sanitize(msg.Message))
+		}
+	}
+}
+
+// connectTimeout bounds how long SendInput waits for a session to connect.
+var connectTimeout = 20 * time.Second
+
+func waitConnected(ctx context.Context, conn *websocket.Conn, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		if err := ctx.Err(); err != nil {
+			return transportError(ctx, err)
+		}
+		_ = conn.SetReadDeadline(deadline)
+		var msg struct {
+			Type    string `json:"type"`
+			State   string `json:"state"`
+			Message string `json:"message"`
+		}
+		if err := conn.ReadJSON(&msg); err != nil {
+			var closeErr *websocket.CloseError
+			if errors.As(err, &closeErr) {
+				return errf(CodeError, "terminal closed: %s", Sanitize(closeErr.Text))
+			}
+			return errf(CodeTimeout, "session did not connect within %s", timeout)
+		}
+		if msg.Type != "status" {
+			continue
+		}
+		switch msg.State {
+		case "connected":
+			return nil
+		case "disconnected", "error":
+			return errf(CodeError, "session is %s: %s", Sanitize(msg.State), Sanitize(msg.Message))
 		}
 	}
 }

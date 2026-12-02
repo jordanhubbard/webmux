@@ -509,7 +509,7 @@ Only a vetted subset of operations is documented so far (sessions list/get, even
 
 ### Headless CLI
 
-The `webmux` binary includes a client of the REST and SSE API for scripts and agents. `session send` leaves a durable inbox message for one of your sessions (it never types into the terminal). `session create`, `session terminate` and `session input` wrap the REST/WebSocket calls the browser already makes and need the same owner token; `session input` types into the running program immediately, authenticating the WebSocket with a one-time ticket (the bearer token never appears in a URL), and `session create` never accepts a password (use a template, saved host or `--local`). The rest is read-only. It adds no server logic: ownership, state and status are decided by the server (see `docs/ARCHITECTURE.md`, "Event feed").
+The `webmux` binary includes a client of the REST and SSE API for scripts and agents. `session send` leaves a durable inbox message for one of your sessions (it never types into the terminal). `session create`, `session terminate` and `session input` wrap the REST/WebSocket calls the browser already makes and need the same owner token; `session input` types into the running program immediately, authenticating the WebSocket with a one-time ticket (the bearer token never appears in a URL) and waiting up to 20 s for the session to connect (a session connects on its first output, so a program that prints nothing until it receives input cannot be typed into), and `session create` never accepts a password (use a template, saved host or `--local`). The rest is read-only. It adds no server logic: ownership, state and status are decided by the server (see `docs/ARCHITECTURE.md`, "Event feed").
 
 ```bash
 webmux session list [--json]
