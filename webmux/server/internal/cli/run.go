@@ -33,6 +33,9 @@ const usageText = `usage:
   webmux session inspect <id> [--json]
   webmux session wait <id> (--state <state> | --status <status>) [--timeout 60s] [--json]
   webmux session send <id> [--text TEXT | stdin] [--kind message|handoff] [--request-id ID] [--json]
+  webmux session create (--template ID | --host ID | --local) [--cols N --rows N] [--json]
+  webmux session terminate <id> [--json]
+  webmux session input <id> [--text TEXT | stdin] [--enter] [--json]
   webmux events [--types a,b] [--session id] [--after N] [--json]
 
 common flags:
@@ -132,6 +135,12 @@ func (e *env) dispatch(args []string) error {
 			return e.wait(args[2:])
 		case "send":
 			return e.send(args[2:])
+		case "create":
+			return e.create(args[2:])
+		case "terminate":
+			return e.terminate(args[2:])
+		case "input":
+			return e.input(args[2:])
 		}
 		return errf(CodeUsage, "unknown session subcommand %q", Sanitize(args[1]))
 	}
@@ -591,5 +600,122 @@ func (e *env) send(args []string) error {
 	if err == nil && res.Status != "admitted" {
 		return errf(CodeNotFound, "message not delivered: %s", Sanitize(res.Status))
 	}
+	return err
+}
+
+func (e *env) create(args []string) error {
+	var c common
+	var o CreateOptions
+	fs := flag.NewFlagSet("session create", flag.ContinueOnError)
+	c.register(fs)
+	fs.StringVar(&o.TemplateID, "template", "", "")
+	fs.StringVar(&o.HostID, "host", "", "")
+	var local bool
+	fs.BoolVar(&local, "local", false, "")
+	fs.IntVar(&o.Cols, "cols", 0, "")
+	fs.IntVar(&o.Rows, "rows", 0, "")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	e.json = c.json
+	chosen := 0
+	for _, v := range []bool{o.TemplateID != "", o.HostID != "", local} {
+		if v {
+			chosen++
+		}
+	}
+	if len(pos) != 0 || chosen != 1 {
+		return errf(CodeUsage, "session create requires exactly one of --template, --host or --local")
+	}
+	if local {
+		o.Transport = "local"
+	}
+	if o.Cols < 0 || o.Rows < 0 || o.Cols > 1000 || o.Rows > 1000 {
+		return errf(CodeUsage, "--cols and --rows must be between 0 and 1000")
+	}
+	if err := e.connect(c); err != nil {
+		return err
+	}
+	s, err := e.client.CreateSession(e.ctx, o)
+	if err != nil {
+		return err
+	}
+	if e.json {
+		return e.emitJSON(s)
+	}
+	_, err = fmt.Fprintf(e.out, "%s\n", Sanitize(s.ID))
+	return err
+}
+
+func (e *env) terminate(args []string) error {
+	var c common
+	fs := flag.NewFlagSet("session terminate", flag.ContinueOnError)
+	c.register(fs)
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	e.json = c.json
+	if len(pos) != 1 {
+		return errf(CodeUsage, "session terminate requires exactly one session id")
+	}
+	if err := e.connect(c); err != nil {
+		return err
+	}
+	if err := e.client.TerminateSession(e.ctx, pos[0]); err != nil {
+		return err
+	}
+	if e.json {
+		return e.emitJSON(map[string]any{"terminated": pos[0]})
+	}
+	_, err = fmt.Fprintf(e.out, "terminated %s\n", Sanitize(pos[0]))
+	return err
+}
+
+// maxInput bounds one input command; the server accepts far more per message.
+const maxInput = 64 << 10
+
+// input types raw text into a session's terminal. Unlike send, this reaches the
+// running program immediately, so it needs the same owner token as the browser.
+func (e *env) input(args []string) error {
+	var c common
+	var text string
+	var enter bool
+	fs := flag.NewFlagSet("session input", flag.ContinueOnError)
+	c.register(fs)
+	fs.StringVar(&text, "text", "", "")
+	fs.BoolVar(&enter, "enter", false, "")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	e.json = c.json
+	if len(pos) != 1 {
+		return errf(CodeUsage, "session input requires exactly one session id")
+	}
+	if text == "" {
+		b, rerr := io.ReadAll(io.LimitReader(stdinReader, maxInput+1))
+		if rerr != nil {
+			return errf(CodeError, "reading stdin: %v", rerr)
+		}
+		text = string(b)
+	}
+	if enter {
+		text += "\r"
+	}
+	if text == "" || len(text) > maxInput {
+		return errf(CodeUsage, "input must be 1-%d bytes (use --text or stdin)", maxInput)
+	}
+	if err := e.connect(c); err != nil {
+		return err
+	}
+	if err := e.client.SendInput(e.ctx, pos[0], text, 750*time.Millisecond); err != nil {
+		return err
+	}
+	if e.json {
+		return e.emitJSON(map[string]any{"session_id": pos[0], "bytes": len(text)})
+	}
+	_, err = fmt.Fprintf(e.out, "sent %d bytes to %s\n", len(text), Sanitize(pos[0]))
 	return err
 }

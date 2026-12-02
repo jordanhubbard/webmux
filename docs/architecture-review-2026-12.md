@@ -33,14 +33,14 @@ unless marked *measured* or *unverified*.
 
 - Two session-visibility paths: REST list plus per-session viewer WebSocket events. R03 adds a third (owner feed) but derives it from the same broker transitions, so it does not add a second source of truth.
 - The agent-facing coordination instructions are one large inline string in `coordinationmcp`, separate from the CLI help and docs. No machine-readable contract ties them together (addressed by R01 catalog, later R09).
-- Frontend polls (10-15 s timers in `App`, `ServersDialog`, `MacBridgePanel`, `Workspace`) overlap what the event feed can now provide. Not yet migrated.
+- Frontend timers (`App` servers directory, `ServersDialog` discovery, `MacBridgePanel`, `Workspace` managed clients, `AgentWorkspace` agent sessions) poll domains the event feed does not carry: agent sessions are excluded from it by design and the others are not session lifecycle. They are not duplicates, so migrating them to the feed would need new event domains, not just a client. (An earlier draft of this review said otherwise; that was wrong.)
 
 ## Disposition matrix
 
 | Req | Class | Evidence | Disposition |
 |---|---|---|---|
 | R01 API discovery | MISSING | no OpenAPI, `/api/help`, `/llms.txt`; 98 hand-registered routes | **Implemented**: single catalog (9 operations) rendering `/api/openapi.json`, `/api/help`, `/llms.txt`; route drift test over all registered routes (116 others on an explicit undocumented allowlist); no new dependency |
-| R02 CLI | PARTIAL | `coordinate`, `usb-forward` only | **Implemented read-only slice**: `session list/inspect/wait`, `events`. `session send` added: durable inbox message through the coordination ledger, never terminal input. Create/terminate and raw terminal input remain deferred (authorization design needed) |
+| R02 CLI | PARTIAL | `coordinate`, `usb-forward` only | **Implemented read-only slice**: `session list/inspect/wait`, `events`. `session send` (durable inbox message, never terminal input), `session create` (template, saved host or local; no password flag), `session terminate` and `session input` added. They use the same owner bearer authority as the REST/WebSocket calls the browser makes; session-scoped coordination credentials are still never consulted. |
 | R03 Events | MISSING | no stream; audit JSONL and coordination cursors exist | **Implemented**: `GET /api/events` SSE, per-owner seq, epoch, ring 1024, bounded subscribers. `coordination.message` / `coordination.receipt` added (content-free). |
 | R04 Program status | PARTIAL | vendored emulator parsed OSC 7501 but nothing consumed it | **Implemented**: broker extractor, `program_status` on session JSON/events/CLI/tile badge. Transport passthrough unqualified |
 | R05 Resume (OSC 7577) | Native resume COMPLETE; protocol MISSING | `internal/recovery` | **Defer.** Spec 0.5 needs a per-pane token and MAC; remote sessions cannot verify it. Existing adapters already cover Claude/Codex |
@@ -58,7 +58,7 @@ unless marked *measured* or *unverified*.
 
 - OSC 7501 through tmux needs `allow-passthrough` (3.3+) and mosh likely drops it (*unverified*). Status works for direct local and SSH PTYs; tmux/mosh/Windows ConPTY paths are not qualified.
 - The vendored `tuios.dev/progstatus` library claims Rex spec revision 0.2; the current spec is 0.4 (2026-10-10). Every limit and state matched in the text reviewed, but the 0.3/0.4 changes were not seen. The Rex pages state no license; no Rex implementation code was used.
-- The browser still polls; `EventSource` cannot send bearer headers, so a fetch-based SSE client is needed to adopt the feed.
+- The browser has no consumer of the feed: it already gets live session and program-status updates over the per-session viewer WebSocket, and its timers poll domains the feed does not carry (see Duplication findings). A fetch-based SSE client is only worth building if a consumer appears, because `EventSource` cannot send bearer headers.
 - Event feed is transient and per-owner; `session.disconnected` is emitted only on revocation paths. Exit emits `session.exited`.
 - Tests live beside Go packages, following the repository's existing layout, not under `tests/`.
 
