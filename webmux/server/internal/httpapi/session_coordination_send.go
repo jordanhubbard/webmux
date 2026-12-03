@@ -32,6 +32,17 @@ func (s *Server) sendSessionCoordinationMessage(w http.ResponseWriter, r *http.R
 		s.coordinationError(w, err)
 		return
 	}
+	// A target on another host is delivered through that peer's federation grant.
+	if request.Target != nil && request.Target.Node != node {
+		result, status, message := s.sendRemoteOwnerMessage(r.Context(), owner, request)
+		if status != 200 {
+			writeError(w, status, message)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, result)
+		return
+	}
 	snapshots, err := s.coordinationSnapshots()
 	if err != nil {
 		s.coordinationError(w, err)
