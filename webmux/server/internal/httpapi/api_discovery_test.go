@@ -92,6 +92,7 @@ POST /api/credentials/grants
 POST /api/credentials/secrets
 POST /api/credentials/setup
 POST /api/federation/coordination/messages
+POST /api/federation/coordination/owner-messages
 POST /api/federation/coordination/reservations
 POST /api/federation/coordination/snapshot
 POST /api/federation/credentials

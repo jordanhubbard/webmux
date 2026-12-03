@@ -20,6 +20,21 @@ func externalSender(node, owner string) Ref {
 // with identical content returns the original record; changed content is refused.
 // Nothing is typed into the terminal: the recipient reads it from its inbox.
 func (s *Service) SendFromOwner(node, owner string, inputs []MemberInput, request Request) (Result, Message, error) {
+	return s.sendFromOwner(node, owner, externalSender(node, owner), inputs, request)
+}
+
+// SendFromPeerOwner admits an owner message that arrived from a granted peer
+// server. The sender is the peer's owner-api identity (its node and account), so
+// the same request ID from two origins never collides. Target and validation
+// rules are those of SendFromOwner, with owner naming the receiving account.
+func (s *Service) SendFromPeerOwner(node, owner string, sender SenderScope, inputs []MemberInput, request Request) (Result, Message, error) {
+	if !ValidSenderScope(sender.Node, sender.Owner) || sender.Node == node {
+		return Result{}, Message{}, ErrInvalid
+	}
+	return s.sendFromOwner(node, owner, externalSender(sender.Node, sender.Owner), inputs, request)
+}
+
+func (s *Service) sendFromOwner(node, owner string, from Ref, inputs []MemberInput, request Request) (Result, Message, error) {
 	if request.Action != "message" || !validateRequest(request) || request.Target.Owner != owner {
 		return Result{}, Message{}, ErrInvalid
 	}
@@ -58,7 +73,6 @@ func (s *Service) SendFromOwner(node, owner string, inputs []MemberInput, reques
 		// recipient may have no verified project binding. It is then admitted with an
 		// empty project and shown to the recipient by its owner-api sender.
 		project := projectID(target)
-		from := externalSender(node, owner)
 		id := digest([]byte("message\n" + from.Key() + "\n" + request.ID))
 		old, exists, err := get[Message](bucket(tx, "messages"), id)
 		if err != nil {
