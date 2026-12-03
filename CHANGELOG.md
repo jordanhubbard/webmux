@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-03
+
+### Added
+- Idle session timeout setting (Settings, `app.ui.idle_timeout_minutes`): sign a browser out after N whole minutes (1-10080) of keyboard, mouse, touch or wheel inactivity; `0`/blank means Never (the default). Browser sign-out only: terminals, agent sessions and recovery checkpoints keep running and the login token lifetime is unchanged. Activity is shared across same-owner tabs, the deadline uses wall-clock time, and malformed values are rejected with HTTP 400 (#926, #938)
+
 ## [1.6.0] - 2026-12-02
 
 ### Added
