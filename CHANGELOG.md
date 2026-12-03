@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-02
+
+### Added
+- Owner messages are addressed by (host, session) and need no project binding: `session send` / `POST /api/session-coordination/messages` now reaches sessions without a verified project, and a target on another node is forwarded over the peer's `coordination_messages` grant via the new `POST /api/federation/coordination/owner-messages` (synchronous, idempotent on `request_id`) (#929, #936)
+
+### Other
+- test(cli): pin Windows local-session terminate refusal (#934) (#935)
+
 ## [1.5.1] - 2026-12-02
 
 ### Added
