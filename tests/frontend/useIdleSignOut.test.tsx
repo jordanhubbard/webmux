@@ -40,6 +40,22 @@ describe('useIdleSignOut', () => {
     expect(onIdle).toHaveBeenCalledTimes(1);
   });
 
+  it('signing in again after an idle sign-out starts a fresh window instead of re-expiring', () => {
+    const onIdle = vi.fn();
+    const first = mount(onIdle, 10);
+    act(() => { vi.advanceTimersByTime(11 * MIN); });
+    expect(onIdle).toHaveBeenCalledTimes(1);
+    // The app drops auth, which disables the hook; later the user signs in again.
+    first.rerender({ minutes: 10, enabled: false });
+    expect(localStorage.getItem(KEY)).toBeNull();
+    act(() => { vi.advanceTimersByTime(3 * 60 * MIN); });
+    first.rerender({ minutes: 10, enabled: true });
+    act(() => { vi.advanceTimersByTime(9 * MIN); });
+    expect(onIdle).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(2 * MIN); });
+    expect(onIdle).toHaveBeenCalledTimes(2);
+  });
+
   it('human input defers sign-out; output-like events and timers do not', () => {
     const onIdle = vi.fn();
     mount(onIdle, 10);

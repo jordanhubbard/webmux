@@ -100,4 +100,16 @@ export function useIdleSignOut({ enabled, minutes, owner, onIdle }: IdleOptions)
       window.removeEventListener('focus', schedule);
     };
   }, [enabled, minutes, owner]);
+
+  // Signing out (idle or manual) ends this activity window: a stale stamp would
+  // make the next sign-in look idle already. Changing the duration keeps the
+  // stamp, and a page reload does not run this, so a reloaded stale session is
+  // still signed out.
+  useEffect(() => {
+    if (!enabled) return;
+    const key = `${IDLE_ACTIVITY_KEY}:${owner ?? ''}`;
+    return () => {
+      try { localStorage.removeItem(key); } catch { /* storage may be blocked */ }
+    };
+  }, [enabled, owner]);
 }
