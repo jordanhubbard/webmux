@@ -461,7 +461,7 @@ async function settingsContract(): Promise<void> {
       terminal_grid: { max_cols: 4, max_rows: 'unlimited' }, session_logging: { enabled: true },
       font_faces: [{ family: 'Fixture Font', source: 'fonts/fixture.woff2', weight: 400, style: 'ITALIC', display: 'SWAP' }],
       transport: { mosh_server_path: '/usr/local/bin/mosh-server' },
-      ui: { default_pane: ' desktops ', host_switcher: { enabled: true, suffixes: ['.example', 2, ' '], hosts: [{ id: 'local', hostname: 'localhost', label: 'Local' }, { id: 7 }] } },
+      ui: { default_pane: ' desktops ', idle_timeout_minutes: 30, host_switcher: { enabled: true, suffixes: ['.example', 2, ' '], hosts: [{ id: 'local', hostname: 'localhost', label: 'Local' }, { id: 7 }] } },
     } });
     assert.equal(update.status, 200);
     const updatedApp = record(record(update.body).app);
@@ -469,7 +469,7 @@ async function settingsContract(): Promise<void> {
     assert.deepEqual(updatedApp.terminal_grid, { max_cols: 3, max_rows: null });
     assert.deepEqual(updatedApp.session_logging, { enabled: true });
     assert.deepEqual(updatedApp.font_faces, [{ family: 'Fixture Font', source: 'fonts/fixture.woff2', weight: '400', style: 'italic', display: 'swap', url: '/api/config/fonts/0' }]);
-    assert.deepEqual(updatedApp.ui, { default_pane: 'desktops', host_switcher: { enabled: true, suffixes: ['.example'], hosts: [{ id: 'local', hostname: 'localhost', label: 'Local' }] } });
+    assert.deepEqual(updatedApp.ui, { default_pane: 'desktops', idle_timeout_minutes: 30, host_switcher: { enabled: true, suffixes: ['.example'], hosts: [{ id: 'local', hostname: 'localhost', label: 'Local' }] } });
     assert.deepEqual(updatedApp.transport, { ...record(initialApp.transport), mosh_server_path: '/usr/local/bin/mosh-server' });
     const persisted = record(record(yaml.load(await readFile(appPath, 'utf8'))).app);
     assert.deepEqual(persisted.terminal_grid, { max_cols: 4, max_rows: 'unlimited' });

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -98,4 +99,39 @@ func TestFontServingRequiresAuthAndHonorsLinkedConfigRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireStatus(t, request(handler, "GET", "/api/config/fonts/0", "", owner), 404)
+}
+
+func TestIdleSessionTimeoutSettingPersistsAndRejectsMalformedValues(t *testing.T) {
+	s, handler := settingsFixture(t, "none")
+	get := func() map[string]any {
+		var body struct{ App struct{ UI map[string]any } }
+		response := request(handler, "GET", "/api/config", "", "")
+		requireStatus(t, response, 200)
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.App.UI
+	}
+	// The explicit default preserves current behaviour: Never.
+	if got := get()["idle_timeout_minutes"]; got != float64(0) {
+		t.Fatalf("default idle timeout = %v, want 0 (Never)", got)
+	}
+	requireStatus(t, request(handler, "PUT", "/api/config", `{"app":{"ui":{"idle_timeout_minutes":45}}}`, ""), 200)
+	if got := get()["idle_timeout_minutes"]; got != float64(45) {
+		t.Fatalf("saved idle timeout = %v", got)
+	}
+	// An unrelated ui change keeps it; a malformed one is refused and changes nothing.
+	requireStatus(t, request(handler, "PUT", "/api/config", `{"app":{"ui":{"default_pane":"terminals"}}}`, ""), 200)
+	before, _ := os.ReadFile(s.store.ConfigPath("app.yaml"))
+	for _, bad := range []string{`-1`, `1.5`, `"30"`, `10081`, `true`} {
+		requireStatus(t, request(handler, "PUT", "/api/config", `{"app":{"ui":{"idle_timeout_minutes":`+bad+`}}}`, ""), 400)
+	}
+	after, _ := os.ReadFile(s.store.ConfigPath("app.yaml"))
+	if string(before) != string(after) || get()["idle_timeout_minutes"] != float64(45) {
+		t.Fatal("a malformed idle timeout changed the saved configuration")
+	}
+	requireStatus(t, request(handler, "PUT", "/api/config", `{"app":{"ui":{"idle_timeout_minutes":0}}}`, ""), 200)
+	if got := get()["idle_timeout_minutes"]; got != float64(0) {
+		t.Fatalf("Never = %v", got)
+	}
 }
