@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-03
+
+### Fixed
+- Signing in again after an idle sign-out no longer signs the browser straight back out: the stored last-activity time is now cleared on sign-out (#926, #940)
+
 ## [1.7.0] - 2026-12-03
 
 ### Added
