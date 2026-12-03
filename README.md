@@ -303,7 +303,7 @@ make start SECURE_MODE=true JWT_SECRET=$(openssl rand -hex 32)
 
 Runtime configuration lives in `~/.config/webmux/` (override with `WEBMUX_HOME`). On first run, missing configuration files are initialized from defaults embedded in the executable. Existing configuration is preserved.
 
-Administrators can edit runtime-safe application settings from **More → Settings**. In trusted mode, Settings is available to the local operator; in secure mode, Settings is visible only to administrator accounts. The dialog manages application identity, terminal defaults and grid limits, session logging, transport preferences, hosted fonts, the default workspace, and the host switcher. Startup and security settings—ports, bind addresses, authentication mode, and secrets—remain file-managed.
+Administrators can edit runtime-safe application settings from **More → Settings**. In trusted mode, Settings is available to the local operator; in secure mode, Settings is visible only to administrator accounts. The dialog manages application identity, terminal defaults and grid limits, session logging, transport preferences, hosted fonts, the default workspace, the idle session timeout, and the host switcher. Startup and security settings—ports, bind addresses, authentication mode, and secrets—remain file-managed.
 
 ### `app.yaml` — Application Settings
 
@@ -334,6 +334,8 @@ app:
   transport:
     prefer_mosh: false
     ssh_fallback: true
+  ui:
+    idle_timeout_minutes: 0   # 0 = Never (default); whole minutes 1-10080 signs the browser out when idle
   guacd:
     host: 127.0.0.1
     port: 4822
@@ -354,6 +356,8 @@ Click **Log** in a terminal's toolbar to pause or resume transcript logging for 
 Use the magnifying glass in the terminal toolbar to search scrollback. WebMux does not intercept `Ctrl+F`, `Ctrl+Shift+L`, terminal-cycling chords, or function keys; those remain available to editors and other terminal applications. Enter, Shift+Enter, and Escape operate the search UI only while its input has focus.
 
 Transcripts contain raw terminal output, including ANSI control sequences and commands echoed by the remote shell. They can contain paths, tokens, and other secrets; access and retention are the operator's responsibility. WebMux does not rotate or delete transcript files. Changing this setting affects newly launched or reconnected terminals, not PTYs that are already running. VNC and RDP pixel streams are not recorded.
+
+`ui.idle_timeout_minutes` (Settings → **Idle session timeout**) signs a browser out after that many whole minutes with no keyboard, mouse, touch or wheel activity in any of the owner's tabs on that browser; `0` or blank means Never, which is the default and the behaviour before the setting existed. It is a browser sign-out only: it does not shorten the eight-hour login token, and it never stops or changes terminals, agent sessions or recovery checkpoints, which keep running on the server and are available again after signing in. Terminal output and background polling do not count as activity, tabs share activity so a background tab cannot sign out an active one, and the deadline is computed from wall-clock time so a suspended tab still signs out on resume. It does nothing when `auth.mode` is `none`. Values that are not whole numbers from 0 to 10080 are rejected with HTTP 400.
 
 Optional tmux-backed agent views are configured under `app.agents` and are disabled by default. See [Agent Views](docs/agent-views.md) and the sample config at [webmux/examples/agent-views/app.yaml](webmux/examples/agent-views/app.yaml).
 

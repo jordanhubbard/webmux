@@ -290,6 +290,8 @@ export interface AppConfig {
     };
     ui?: {
       default_pane?: WorkspaceName;
+      // Minutes of browser inactivity before sign-out; 0 or absent means Never.
+      idle_timeout_minutes?: number;
       host_switcher?: HostSwitcherConfig;
     };
     agents?: AgentsConfig;
