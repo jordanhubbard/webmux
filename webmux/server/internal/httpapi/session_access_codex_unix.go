@@ -62,7 +62,9 @@ func (c *codexCatalogAdapter) Read(ctx context.Context, owner, id string, assert
 	if err != nil {
 		return codexNativeThread{}, "", err
 	}
-	return projectCodexThread(thread), revision, nil
+	row := projectCodexThread(thread)
+	row.ObservedStatus = thread.ObservedStatus()
+	return row, revision, nil
 }
 
 func (c *codexCatalogAdapter) Queue(ctx context.Context, owner string, t codexNativeThread, clientID, text string, assert func() error) error {
