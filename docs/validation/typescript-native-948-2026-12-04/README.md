@@ -49,3 +49,9 @@ all test assertions and dependency trust checks are unchanged. The frontend
 Go cache now names its actual checksum file; security cache keys include both
 application and compiler graphs. Cold current-head native builds must pass;
 no failed test is retried for admission and no original test budget is raised.
+
+The native Go-server runner matrix and Windows ARM64 application job also run
+`audit-native-typescript.mts`: it records actual OS/architecture, artifact SHA256,
+Go build info with module checksums, and a fail-closed binary scan. The original
+workflow deadlines remain unchanged. Cross-built scans support diagnosis;
+actual native runner artifacts are required for platform admission.
