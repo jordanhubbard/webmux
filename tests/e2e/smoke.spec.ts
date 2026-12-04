@@ -89,7 +89,7 @@ test.describe('UI loads', () => {
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     let dialog = page.getByRole('dialog', { name: 'Settings' });
-    await dialog.getByLabel('Idle session timeout (minutes)', { exact: true }).fill('45');
+    await dialog.getByLabel(/^Idle session timeout \(minutes\)/).fill('45');
     await dialog.getByRole('button', { name: 'Save settings' }).click();
     await expect(dialog.getByText('Settings saved')).toBeVisible();
     expect((await (await request.get('/api/config')).json()).app.ui.idle_timeout_minutes).toBe(45);
@@ -102,8 +102,8 @@ test.describe('UI loads', () => {
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     dialog = page.getByRole('dialog', { name: 'Settings' });
-    await expect(dialog.getByLabel('Idle session timeout (minutes)', { exact: true })).toHaveValue('45');
-    await dialog.getByLabel('Idle session timeout (minutes)', { exact: true }).fill('');
+    await expect(dialog.getByLabel(/^Idle session timeout \(minutes\)/)).toHaveValue('45');
+    await dialog.getByLabel(/^Idle session timeout \(minutes\)/).fill('');
     await dialog.getByRole('button', { name: 'Save settings' }).click();
     await expect(dialog.getByText('Settings saved')).toBeVisible();
     expect((await (await request.get('/api/config')).json()).app.ui.idle_timeout_minutes).toBe(0);
