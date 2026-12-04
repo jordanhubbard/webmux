@@ -353,7 +353,7 @@ Evidence to recheck: [roadmap.md](roadmap.md), [packaging.md](packaging.md).
 
 ### Interaction / source coverage
 
-Original physical/input/provider/platform and strict source-coverage requirements remain open.
+Original physical/input/provider/platform requirements remain open; the compiler/source migration has separately bound evidence below.
 
 Starting implementation: `webmux/frontend/src`, `tests/e2e`, `tests/frontend`.
 
@@ -362,11 +362,20 @@ Evidence to recheck: [browser-companion.md](browser-companion.md), [roadmap.md](
 | Issue | Original acceptance source | State |
 | --- | --- | --- |
 | [#110](https://github.com/jordanhubbard/webmux/issues/110) | Qualify remote browser authentication and extend companion UX | Unverified |
-| [#264](https://github.com/jordanhubbard/webmux/issues/264) | Migrate strict source coverage checks before upgrading to TypeScript 7 | Unverified |
+| [#264](https://github.com/jordanhubbard/webmux/issues/264) | Migrate strict source coverage checks before upgrading to TypeScript 7 | Native7 CLI and supported6 ESLint API qualified on df77; strict/refusal, five native artifact scans, complete Make and22 applicable exact-main checks pass. Broader91/948/816 acceptance remains open. |
 | [#282](https://github.com/jordanhubbard/webmux/issues/282) | Investigate intermittent browser-companion initial navigation timeout | Unverified |
 | [#828](https://github.com/jordanhubbard/webmux/issues/828) | Diagnose native browser read_page refusal immediately after navigation | Linux encrypted-fixture repair passes full Make at56821c54; current-head admission/merge pending. Owner-profile and broader #282 acceptance remain open. |
 | [#661](https://github.com/jordanhubbard/webmux/issues/661) | Route two-finger scrolling to the selected window; Shift pans the grid | Unverified |
 | [#800](https://github.com/jordanhubbard/webmux/issues/800) | Preserve logical line breaks when copying soft-wrapped terminal text | Unverified |
+
+
+Compiler checkpoint (2026-12-04): [Exact-main compiler evidence](validation/typescript-native-948-2026-12-04/completed-admission.json)
+records the native7 CLI/supported6 ESLint API, original strict/identity/refusal
+controls, five actual native artifact scans, complete df77 Make and22 successful
+exact-main checks across all five workflows. Only optional attachment skips.
+Original published findings/cold preparation/Windows publication failures retain
+their own source/log boundaries. No original acceptance-inventory row is rewritten;
+broader91/948 and every816 native/fleet/release requirement remain required.
 
 ### Distribution / provenance
 

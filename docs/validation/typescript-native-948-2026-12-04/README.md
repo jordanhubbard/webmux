@@ -1,5 +1,20 @@
 # TypeScript native compiler artifact qualification (#948)
 
+## Completed compiler-component evidence
+
+Merged compiler source `df77fb7703fc79e9c191e23a0d6abb163a25e10b` passes the
+complete `make test lint`, all five hosted workflows and22 applicable exact-main
+checks (only optional release attachment skips). The final reviewed head and
+actual merge have the same tree. All five actual native compiler artifacts
+(LinuxAMD64/ARM64, macOSARM64 and WindowsAMD64/ARM64) use Go1.27.4 and pass the
+binary scanner. [Completed source/artifact/job evidence](completed-admission.json)
+retains their exact hashes, source boundaries and the original failures below.
+The native7 CLI plus supported TypeScript6 ESLint API migration is implemented;
+strict source inventory, aliases, compiler controls and original budgets remain.
+Original broader #91/#948/#816 acceptance stays open; no release, installed
+service, signing or fleet acceptance is inferred. The earlier pending statements
+below describe their original checkpoints, now supplemented by this evidence.
+
 The published TypeScript 7.0.2 Linux x64 artifact installed at source
 `7eb3e554f6705e7dc535c4bf82f2ac866bda2a12` embeds Go 1.26.4 and
 `golang.org/x/text` 0.38.0. Its [retained binary scan](published-binary-vuln.txt)
