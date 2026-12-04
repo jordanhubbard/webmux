@@ -1,0 +1,33 @@
+# TypeScript native compiler artifact qualification (#948)
+
+The published TypeScript 7.0.2 Linux x64 artifact installed at source
+`7eb3e554f6705e7dc535c4bf82f2ac866bda2a12` embeds Go 1.26.4 and
+`golang.org/x/text` 0.38.0. Its [retained binary scan](published-binary-vuln.txt)
+has 26 conservative version/symbol findings. This does not establish that all
+26 findings are exploitable through WebMux builds. Vendor backports and
+supported-mode exposure were unqualified. Passing npm and application Go
+source audits did not cover this executable.
+
+[comparison.json](comparison.json) retains the exact original package integrity,
+artifact and report hashes. The original artifact and full local command logs
+remain in private validation custody. Stable npm still resolved to 7.0.2 at
+this checkpoint; no beta, suppression or peer-dependency bypass was substituted.
+
+The replacement builds unmodified upstream compiler source at
+[`2bd066d87f5b`](https://github.com/microsoft/typescript-go/tree/2bd066d87f5bafd315be9f40889d0a60b9e58e0b)
+using the checked-in `tools/typescript/go.mod` and `go.sum`. Go 1.27.4 and
+`x/text` 0.41.0 replace the affected runtime/dependency; the latter selects
+`x/sync` 0.22.0. The result honestly reports `7.0.2+webmux.1`. No upstream
+source or package version is rewritten. The source's own standard libraries,
+LICENSE and complete NOTICE.txt accompany the noembed executable. npm no
+longer installs any native TypeScript platform executable. ESLint retains the
+supported TypeScript 6.0 compatibility API under the explicit npm alias.
+
+The initial rebuilt Linux artifact passes the same scanner with no findings;
+the actual source-built compiler also passes all five strict projects, the
+tracked/untracked source inventory, the real type-error/corrected-source pair,
+workspace identity guard and npm audit. The new CI audit scans the actual
+compiler binary separately from the application. Original discovery and
+strictness refusal controls, native platform checks and their existing
+workflow deadlines remain required. Full composed Make and exact-source
+hosted native results are pending; issues #948, #264, #91 and #816 remain open.

@@ -46,7 +46,6 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^26.6.6",
     "@types/ws": "^8.5.12",
-    "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/coverage-v8": "^5.1.2",
     "argon2": "^0.45.2",
     "js-yaml": "^5.5.0",

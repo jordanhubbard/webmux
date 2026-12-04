@@ -23,6 +23,6 @@ const problems = sourceCoverageProblems(root, files, covered);
 if (problems.length) throw new Error(problems.join('\n'));
 for (const project of projects) {
   console.log(`Checking ${project}`);
-  execFileSync(process.execPath, [compiler, '--noEmit', '--project', resolve(root, project)], { cwd: root, stdio: 'inherit' });
+  execFileSync(compiler, ['--noEmit', '--project', resolve(root, project)], { cwd: root, stdio: 'inherit' });
 }
 console.log('All maintained TypeScript sources are covered by strict compiler checks.');

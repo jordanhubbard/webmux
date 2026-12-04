@@ -163,7 +163,7 @@ toolchain-node:
 toolchain-go:
 	@sh scripts/bootstrap-toolchain.sh go "$(GO)" "$(TOOLCHAIN_DIR)" "$(WEBMUX_DIR)/server/go.mod"
 
-deps: toolchain-node
+deps: toolchain-node toolchain-go
 	@cd "$(WEBMUX_DIR)" && $(NPM) ci $(NPM_WORKSPACES) --include=dev --no-audit --no-fund
 
 build: build-server build-client

@@ -2,14 +2,20 @@
 
 Source builds use TypeScript 7's native compiler. Both the emitted terminal
 helpers and the frontend build invoke `webmux/scripts/run-typescript.mts`;
-strict source-inventory checks select the same compiler. The runner resolves
-its declared executable through the public `@typescript/native/package.json`
-metadata, because the package does not export its `bin/tsc` subpath.
+strict source-inventory checks select the same compiler. The build compiles the
+pinned `microsoft/typescript-go` module in `tools/typescript/go.mod` with Go
+1.27.4, and identifies the result as `7.0.2+webmux.1`. The upstream compiler
+source is unchanged; the build uses the fixed Go runtime and `x/text` 0.41.0.
+Upstream's `noembed` build mode retains real standard-library paths for source
+inventory checks. Library declarations, LICENSE and NOTICE.txt come from the
+same checksum-verified source module, beside the generated executable in
+`.build/typescript`. No prebuilt compiler executable is installed from npm.
+See [the artifact audit](validation/typescript-native-948-2026-12-04/README.md).
 
 ESLint still needs the JavaScript compiler API. The `typescript` dependency is
 therefore an alias for Microsoft's `@typescript/typescript6` compatibility
-package, within the parser's supported TypeScript 6.0 range. The separate
-`@typescript/native` alias supplies TypeScript 7. This follows Microsoft's
+package, within the parser's supported TypeScript 6.0 range. The separate source-built
+compiler supplies TypeScript 7. This follows Microsoft's
 [side-by-side migration guidance](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0).
 No peer dependency bypass is used. Build scripts explicitly select the native
 compiler rather than relying on npm's executable-link ordering.
@@ -25,6 +31,8 @@ native type error before correcting it.
 
 Node's source-build minimum and private bootstrap remain unchanged. Installed
 Go-only servers and clients do not acquire a Node or TypeScript dependency.
-Native compiler platform packages are locked build dependencies; full native
-platform checks and the broader #91/#816 provenance/release gates remain required.
+The compiler module and dependency checksums are locked build inputs. CI scans
+the actual native compiler executable in addition to npm and application Go
+audits. Full native platform checks and the broader #91/#816 provenance/release
+gates remain required.
 Refs #264 and #816.

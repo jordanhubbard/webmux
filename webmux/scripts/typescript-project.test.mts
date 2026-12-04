@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { checkedProjectSources, nativeCompilerCLI, sourceCoverageProblems } from './typescript-project.mts';
 
-const compiler = process.env.WEBMUX_TEST_TYPESCRIPT_CLI || nativeCompilerCLI();
+const compiler = nativeCompilerCLI();
 test('build entry point selects native TypeScript while ESLint retains its supported API', () => {
   const version = execFileSync(process.execPath, [path.join(import.meta.dirname, 'run-typescript.mts'), '--version'], { encoding: 'utf8' });
   assert.match(version, /^Version 7\./);
@@ -46,14 +46,14 @@ test('real compiler discovery resolves inherited strict config and preserves Git
     // Discovery must use the same native compiler that enforces strict types.
     // Keep a real type error inside the discovered graph, then correct it.
     write('source/retained.ts', 'export const retained: number = "wrong";');
-    assert.throws(() => execFileSync(process.execPath, [compiler, '--noEmit', '--project', project],
+    assert.throws(() => execFileSync(compiler, ['--noEmit', '--project', project],
       { encoding: 'utf8', stdio: 'pipe' }), error => {
       assert(error && typeof error === 'object' && 'stdout' in error);
       assert.match(String(error.stdout), /TS2322/);
       return true;
     });
     write('source/retained.ts', 'export const retained: number = 1;');
-    execFileSync(process.execPath, [compiler, '--noEmit', '--project', project], { stdio: 'pipe' });
+    execFileSync(compiler, ['--noEmit', '--project', project], { stdio: 'pipe' });
     write('config/tsconfig.json', JSON.stringify({ extends: '../base.json', compilerOptions: { strict: false }, include: ['../source/**/*.ts'] }));
     assert.throws(() => checkedProjectSources(compiler, project), /must enable strict/);
     write('config/tsconfig.json', '{"extends":"./missing.json","compilerOptions":{"strict":true},"files":["../source/retained.ts"]}');

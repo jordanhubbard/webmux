@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '../..');
+const moduleDirectory = join(root, 'tools/typescript');
+export const nativeCompilerVersion = '7.0.2+webmux.1';
+
+/** Build the pinned upstream compiler, with authenticated source/library data. */
+export function buildNativeCompiler(): string {
+  const manifest = readFileSync(join(moduleDirectory, 'go.mod'), 'utf8');
+  const goVersion = /^go (\S+)$/m.exec(manifest)?.[1];
+  const actual = execFileSync('go', ['version'], { encoding: 'utf8' }).split(/\s+/)[2];
+  assert.equal(actual, `go${goVersion}`, 'Use the pinned Go toolchain (make toolchain-go) to build TypeScript');
+  const output = join(root, '.build/typescript');
+  mkdirSync(output, { recursive: true });
+  const stage = mkdtempSync(join(output, 'stage-'));
+  const executable = process.platform === 'win32' ? 'tsc.exe' : 'tsc';
+  const targets: Record<string, string> = { x64: 'amd64', arm64: 'arm64', arm: 'arm', ia32: '386' };
+  const target = targets[process.arch];
+  assert(target, `Unsupported native compiler architecture: ${process.arch}`);
+  const options = { cwd: moduleDirectory, env: { ...process.env, CGO_ENABLED: '0', GOWORK: 'off',
+    GOTOOLCHAIN: 'local', GOFLAGS: '', GOOS: process.platform === 'win32' ? 'windows' : process.platform,
+    GOARCH: target }, timeout: 120_000 };
+  const before = ['go.mod', 'go.sum'].map(name => readFileSync(join(moduleDirectory, name)));
+  try {
+    execFileSync('go', ['build', '-mod=readonly', '-trimpath', '-buildvcs=false', '-tags=noembed',
+      `-ldflags=-X=github.com/microsoft/typescript-go/internal/core.version=${nativeCompilerVersion}`,
+      '-o', join(stage, executable), 'github.com/microsoft/typescript-go/cmd/tsgo'], { ...options, stdio: 'inherit' });
+    const metadata = JSON.parse(execFileSync('go', ['list', '-mod=readonly', '-m', '-json', 'github.com/microsoft/typescript-go'],
+      { ...options, encoding: 'utf8' })) as { Dir: string; Version: string; Sum: string };
+    assert(metadata.Dir && metadata.Sum && manifest.includes(metadata.Version), 'Compiler source must match the locked module');
+    // noembed is upstream's npm build mode. Standard libraries come from the
+    // same SumDB-verified module, alongside its complete license and notices.
+    const libraries = join(metadata.Dir, 'internal/bundled/libs');
+    for (const name of readdirSync(libraries).filter(name => name.endsWith('.d.ts'))) {
+      copyFileSync(join(libraries, name), join(stage, name));
+    }
+    assert(readFileSync(join(stage, 'lib.d.ts')).length > 0);
+    for (const name of ['LICENSE', 'NOTICE.txt']) copyFileSync(join(metadata.Dir, name), join(stage, name));
+    // Publish complete files atomically. Concurrent source checks may build the
+    // same immutable inputs; each keeps its own staging directory.
+    for (const name of readdirSync(stage)) renameSync(join(stage, name), join(output, name));
+    return join(output, executable);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+    for (const [index, name] of ['go.mod', 'go.sum'].entries()) {
+      assert(readFileSync(join(moduleDirectory, name)).equals(before[index]!), `Compiler build changed locked ${name}`);
+    }
+  }
+}
