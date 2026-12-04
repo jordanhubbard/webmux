@@ -551,9 +551,13 @@ func (s *Server) CoordinationAgentHandler() http.Handler {
 }
 func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
+	trace := r.Header.Get(coordinationclient.RequestTraceHeader)
+	if !coordinationclient.ValidRequestTrace(trace) {
+		trace = ""
+	}
 	phase := func(name string) {
 		s.logger.Debug("coordination request phase", "request", started.UnixNano(), "phase", name,
-			"elapsed_ms", time.Since(started).Milliseconds(), "canceled", r.Context().Err() != nil)
+			"elapsed_ms", time.Since(started).Milliseconds(), "canceled", r.Context().Err() != nil, "trace", trace)
 	}
 	phase("entered")
 	defer phase("returned")
@@ -565,11 +569,13 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	phase("resolve-begin")
 	node, err := s.coordinationNode()
+	phase("resolve-node-end")
 	if err != nil {
 		s.coordinationError(w, err)
 		return
 	}
 	ref, err := s.sessionCoord.service.ResolveCapabilitySubject(node, token)
+	phase("resolve-capability-end")
 	if err != nil {
 		s.coordinationError(w, err)
 		return
@@ -580,7 +586,11 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	phase("resolve-end")
 	phase("launch-wait-begin")
-	if err := s.sessions.WaitCoordinationLaunch(r.Context(), ref.Owner, ref.Session); err != nil {
+	wait, err := s.sessions.WaitCoordinationLaunchReport(r.Context(), ref.Owner, ref.Session)
+	s.logger.Debug("coordination launch wait", "trace", trace,
+		"broker_lock_ns", wait.BrokerLock.Nanoseconds(), "publication_ns", wait.Publication.Nanoseconds(),
+		"lock_acquisitions", wait.LockAcquisitions, "publication_waits", wait.PublicationWaits)
+	if err != nil {
 		if errors.Is(err, session.ErrNotFound) {
 			err = plane.ErrUnauthorized
 		}
@@ -648,7 +658,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	var response any
 	phase("admission-begin")
-	err = s.withCoordinationAdmission(r.Context(), started.UnixNano(), node, func(inputs []plane.MemberInput) error {
+	err = s.withCoordinationAdmission(context.WithValue(r.Context(), coordinationAdmissionCorrelationKey{}, trace), started.UnixNano(), node, func(inputs []plane.MemberInput) error {
 		if r.Method == "GET" {
 			view, e := s.sessionCoord.service.AgentView(node, token, inputs, after)
 			response = view
@@ -657,7 +667,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		result, e := s.sessionCoord.service.ExecuteWithPeers(node, token, inputs, operation, route, peers)
 		response = result
 		return e
-	})
+	}, trace)
 	phase("admission-end")
 	if err != nil {
 		s.coordinationError(w, err)

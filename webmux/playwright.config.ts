@@ -27,6 +27,9 @@ export default defineConfig({
       use: {
         browserName: 'chromium',
         launchOptions: {
+          chromiumSandbox: true,
+          // Permit the actual-runtime sandbox argument admission check.
+          args: ['--enable-automation'],
           ...(CHROMIUM_EXECUTABLE ? { executablePath: CHROMIUM_EXECUTABLE } : {}),
           // Partial raster reuse in Chromium 145 can change rounded-border
           // channels between identical runs. Render whole tiles for this exact

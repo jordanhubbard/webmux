@@ -26,6 +26,7 @@ type Session struct {
 	// Unrecognized persisted metadata is retained privately, never interpreted as launch authority.
 	SavedFields          map[string]any             `json:"-" yaml:",inline"`
 	ExternalTmux         *ExternalTmuxBinding       `json:"-" yaml:"external_tmux,omitempty"`
+	OriginalAdmission    string                     `json:"-" yaml:"original_admission,omitempty"` // Private provenance for one explicitly admitted creation.
 	CoordinationChannel  string                     `json:"-" yaml:"-"`
 	CoordinationActivity *CoordinationObservation   `json:"-" yaml:"-"`
 	CoordinationRun      uint64                     `json:"-" yaml:"-"` // Live broker generation, never persisted as authority.
@@ -109,20 +110,24 @@ func (s Session) launchRequest() terminal.LaunchRequest {
 }
 
 type CreateRequest struct {
-	HostID         string `json:"host_id"`
-	Hostname       string `json:"hostname"`
-	Port           int    `json:"port"`
-	Username       string `json:"username"`
-	Password       string `json:"password"`
-	KeyID          string `json:"key_id"`
-	Transport      string `json:"transport"`
-	ExecCommand    string `json:"exec_command"`
-	Cols           int    `json:"cols"`
-	Rows           int    `json:"rows"`
-	Row            *int   `json:"row"`
-	Col            *int   `json:"col"`
-	InitialCommand string `json:"initial_cmd"`
-	TemplateID     string `json:"template_id"`
+	AuthorizeFirstLaunch func() error `json:"-"`
+	// ResolvedKeyPath is a server-only immutable selection for the first launch.
+	// It is never accepted from JSON or persisted in a session.
+	ResolvedKeyPath *string `json:"-"`
+	HostID          string  `json:"host_id"`
+	Hostname        string  `json:"hostname"`
+	Port            int     `json:"port"`
+	Username        string  `json:"username"`
+	Password        string  `json:"password"`
+	KeyID           string  `json:"key_id"`
+	Transport       string  `json:"transport"`
+	ExecCommand     string  `json:"exec_command"`
+	Cols            int     `json:"cols"`
+	Rows            int     `json:"rows"`
+	Row             *int    `json:"row"`
+	Col             *int    `json:"col"`
+	InitialCommand  string  `json:"initial_cmd"`
+	TemplateID      string  `json:"template_id"`
 }
 
 type Patch struct {

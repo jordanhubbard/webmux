@@ -20,7 +20,7 @@ export function idleRemainingMs(lastActivity: number, now: number, minutes: numb
 function readActivity(key: string): number | null {
   try {
     const value = Number(localStorage.getItem(key));
-    return Number.isFinite(value) && value > 0 ? value : null;
+    return Number.isFinite(value) && value > 0 && value <= Date.now() ? value : null;
   } catch {
     return null;
   }
@@ -50,7 +50,7 @@ export function useIdleSignOut({ enabled, minutes, owner, onIdle }: IdleOptions)
   onIdleRef.current = onIdle;
 
   useEffect(() => {
-    if (!enabled || !Number.isInteger(minutes) || minutes <= 0) return;
+    if (!enabled || !Number.isInteger(minutes) || minutes < 0 || minutes > 10080) return;
     const key = `${IDLE_ACTIVITY_KEY}:${owner ?? ''}`;
     let last = readActivity(key) ?? Date.now();
     let lastWrite = 0;
@@ -59,6 +59,7 @@ export function useIdleSignOut({ enabled, minutes, owner, onIdle }: IdleOptions)
 
     const schedule = () => {
       window.clearTimeout(timer);
+      if (minutes === 0 || done) return;
       const shared = readActivity(key);
       if (shared !== null && shared > last) last = shared;
       const remaining = idleRemainingMs(last, Date.now(), minutes);
@@ -69,10 +70,12 @@ export function useIdleSignOut({ enabled, minutes, owner, onIdle }: IdleOptions)
         }
         return;
       }
-      timer = window.setTimeout(schedule, Math.min(Math.max(remaining + 50, 250), MAX_TIMER_MS));
+      timer = window.setTimeout(schedule, Math.min(remaining, MAX_TIMER_MS));
     };
     const activity = () => {
       const now = Date.now();
+      // A suspended tab must enforce its elapsed deadline before accepting input.
+      schedule();
       if (done || now - lastWrite < WRITE_THROTTLE_MS) return;
       lastWrite = now;
       last = now;

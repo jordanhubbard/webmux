@@ -99,3 +99,27 @@ func TestCoordinationAdmissionWithoutDebugPreservesCallback(t *testing.T) {
 		t.Fatal("diagnostics changed callback/error behavior", called, err)
 	}
 }
+
+func TestCoordinationAdmissionCorrelationIsBounded(t *testing.T) {
+	for _, correlation := range []string{"0123456789abcdef0123456789abcdef", "private-input-must-not-reach-logs"} {
+		t.Run(correlation[:8], func(t *testing.T) {
+			base, _ := fixture(t, "local")
+			var record map[string]any
+			logger := slog.New(slog.NewJSONHandler(admissionLogWriter(func(data []byte) (int, error) {
+				return len(data), json.Unmarshal(data, &record)
+			}), &slog.HandlerOptions{Level: slog.LevelDebug}))
+			s := &Server{store: base.store, sessions: base.sessions, logger: logger}
+			ctx := context.WithValue(context.Background(), coordinationAdmissionCorrelationKey{}, correlation)
+			if err := s.withCoordinationAdmission(ctx, 42, "private-node", func([]plane.MemberInput) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if correlation == "0123456789abcdef0123456789abcdef" {
+				if record["trace"] != correlation {
+					t.Fatal("bounded correlation was lost", record)
+				}
+			} else if _, leaked := record["trace"]; leaked {
+				t.Fatal("untrusted correlation reached diagnostics", record)
+			}
+		})
+	}
+}

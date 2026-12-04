@@ -160,4 +160,17 @@ describe('SettingsDialog', () => {
     expect(await screen.findByText('Admin privileges required')).toBeDefined();
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeDefined();
   });
+  it('saves a custom idle timeout and explicitly restores Never', async () => {
+    render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await screen.findByDisplayValue('WebMux');
+    expect((screen.getByLabelText(/Idle session timeout/) as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText(/Idle session timeout/), { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenCalledWith({ app: { ui: { idle_timeout_minutes: 45 } } }));
+    await screen.findByText('Settings saved');
+    fireEvent.change(screen.getByLabelText(/Idle session timeout/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenLastCalledWith({ app: { ui: { idle_timeout_minutes: 0 } } }));
+  });
+
 });
