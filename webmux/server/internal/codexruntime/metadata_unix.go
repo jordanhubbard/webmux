@@ -181,7 +181,7 @@ func Dial(ctx context.Context, path string) (*Client, error) {
 	}
 	err = c.call(ctx, 1, "initialize", map[string]any{
 		"clientInfo":   map[string]string{"name": "webmux_common_sessions", "version": "1"},
-		"capabilities": map[string]bool{"experimentalApi": true},
+		"capabilities": map[string]any{"experimentalApi": true, "optOutNotificationMethods": metadataNotificationOptOut},
 	}, &initialized)
 	if err != nil {
 		c.Close()
