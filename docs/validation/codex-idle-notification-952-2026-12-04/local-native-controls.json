@@ -1,0 +1,104 @@
+{
+  "schema": "webmux.codex.idle-notifications.v1",
+  "base_main": "df77fb7703fc79e9c191e23a0d6abb163a25e10b",
+  "production_sha256": {
+    "webmux/server/internal/codexruntime/metadata_unix.go": "5cc7054d0ee196958e111727db6fda74ee41d53c8647498fda644099fe87a478",
+    "webmux/server/internal/codexruntime/notifications_unix.go": "3e17b50fa96f87a0e693b4ef8e98a13ec1305665ad74c09f8562116bc9cfc6f6"
+  },
+  "original_wip_sha256": "1434fedd465c97e78ff83b3594ce9466604e40e1acc31b6f9e702c16f6bd1031",
+  "original_controlled_fixture": {
+    "exit": 1,
+    "error": "codex_runtime_protocol_invalid",
+    "log_sha256": "456d73b8e024cf06d9cdd83b3648a65caf91399920352be26d43cf4241e0fc36"
+  },
+  "actual_native_results": [
+    {
+      "label": "original-df77",
+      "runtime": "Codex0.174.0",
+      "platform": "LinuxAMD64",
+      "binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+      "go_exit": 1,
+      "metadata_updates": 33,
+      "owned_daemon_stopped": true,
+      "log_sha256": "a290742fa59ec779cc4b43c8163f3fd68dda189bb1dcf855f8cf52c0318f4903",
+      "production_sha256": {
+        "webmux/server/internal/codexruntime/metadata_unix.go": "38ac69432bea964da94c1a0be5389f09f310b702737b43e795264e0eb1262209"
+      }
+    },
+    {
+      "label": "corrected-optout",
+      "runtime": "Codex0.174.0",
+      "platform": "LinuxAMD64",
+      "binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+      "go_exit": 0,
+      "metadata_updates": 33,
+      "owned_daemon_stopped": true,
+      "log_sha256": "25363b6dbde87fbbf52234cb07ecf53fcb40744ce8bd1009c36adc50b9b2c4d6",
+      "production_sha256": {
+        "webmux/server/internal/codexruntime/metadata_unix.go": "5cc7054d0ee196958e111727db6fda74ee41d53c8647498fda644099fe87a478",
+        "webmux/server/internal/codexruntime/notifications_unix.go": "3e17b50fa96f87a0e693b4ef8e98a13ec1305665ad74c09f8562116bc9cfc6f6"
+      }
+    }
+  ],
+  "raw_native_notification_control": {
+    "binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+    "schema_methods": 87,
+    "scope": "Fresh owned no-auth/no-model-turn daemon; private thread metadata only. No personal daemon/home/credentials used.",
+    "notifications": {
+      "reader_before": {
+        "remoteControl/status/changed": 1
+      },
+      "writer": {
+        "remoteControl/status/changed": 1,
+        "thread/started": 1,
+        "thread/name/updated": 32
+      },
+      "reader_after": {
+        "thread/started": 1,
+        "thread/name/updated": 33
+      }
+    },
+    "thread_metadata_updates": 33,
+    "completed": true,
+    "owned_daemon_stopped": true
+  },
+  "original_bounds_unchanged": true,
+  "full_release_accepted": false,
+  "remaining": "Other supported native architecture/runtime coverage, complete current-source/review/main integration, retained803/895/816 acceptance. Original uncooperative fixture remains refused intentionally.",
+  "portable_native_control": {
+    "path": "webmux/server/internal/codexruntime/idle_notifications_native_unix_test.go",
+    "sha256": "102838e313520d8af11e978b1352a7f4b0617535954e4ea5ff499c014515b072",
+    "go": "go1.27.4",
+    "linux": {
+      "architecture": "AMD64",
+      "runtime": "Codex0.174.0",
+      "race": true,
+      "original_exit": 1,
+      "corrected_exit": 0,
+      "original_log_sha256": "e495c172eec32ab80cb36dca60e3ef052147328d82b3a7f83b9b48f089cc8ce7",
+      "corrected_log_sha256": "c064b9e14526e89ef3b8e999ffe7a4a618af60064d57fba3acf350dd90a9cad6"
+    },
+    "macos": {
+      "architecture": "ARM64",
+      "runtime": "Codex0.173.0",
+      "runtime_sha256": "c1b28ffe0db1902e6b4e0c8c7df8c028cd0f4509e248ed13e0008bd3923df6f2",
+      "race": false,
+      "built_on": "Linux cross-compile; both binaries actually executed on native Puck",
+      "controls": [
+        {
+          "artifact": "original952-darwin-arm64.test",
+          "artifact_sha256": "55324c0d8415a732c103e97b09ffc8c05c127d22e328aa617c53013b750b7f97",
+          "exit": 1,
+          "log_sha256": "eaf8b0f7bdc213312c57e8add743965cc8a2b309e5661772a71b32e86c070cbb"
+        },
+        {
+          "artifact": "native952-darwin-arm64.test",
+          "artifact_sha256": "601414b65e47437661eabb9293a70e839bf5cfb97ea257e29ef4b487311f33c9",
+          "exit": 0,
+          "log_sha256": "bf7f0947dc95bbd5cdc0015f96346b744aee491143ca4854dd721dcc0b5fd5d1"
+        }
+      ],
+      "copied_artifacts_verified": true
+    }
+  }
+}

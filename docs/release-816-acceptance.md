@@ -1720,3 +1720,16 @@ complete current-source/review/integration remain required in
 [#922](https://github.com/jordanhubbard/webmux/issues/922). The ledger now contains
 124 sources, preserving all 123 previous rows and all non-issue metadata. All
 16 ordered gates and every original #844/#834/#913/#921 requirement remain open.
+
+
+## Preserved idle metadata notification experiment (#952)
+
+The distinct original WIP experiment and exact-main failure are retained under
+[#952](https://github.com/jordanhubbard/webmux/issues/952).
+[Source-bound local/native controls](validation/codex-idle-notification-952-2026-12-04/README.md)
+record actual Codex0.174 LinuxAMD64/race and Codex0.173 macOSARM64 original
+failures and exact-name producer opt-out positives, while uncooperative floods
+retain the original refusal.
+All129 merged-main source objects and metadata plus proposed950 remain exact;
+952 is the131st criterion. Full native/current/review/integration and original
+803/895/816 acceptance remain required. All16 ordered gates remain open.
