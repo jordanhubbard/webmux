@@ -107,5 +107,57 @@
     "clean_after": true,
     "log_sha256": "cf1dceb507f215b4ba7eafa241a40016680283fbface4b0ff293e413fdafbbbc"
   },
-  "api_discovery_correction": "Document all four fixed routes with receiving grant/scope/audience, actual bounded question page and202 uncertain-submission schemas; real review HTTP responses validate against them. Original route-completeness test and undocumented allowlist remain byte-identical."
+  "api_discovery_correction": "Document all four fixed routes with receiving grant/scope/audience, actual bounded question page and202 uncertain-submission schemas; real review HTTP responses validate against them. Original route-completeness test and undocumented allowlist remain byte-identical.",
+  "later_installed_source_scope_correction": {
+    "observed_at": "2026-12-04T23:18:39.764535+00:00",
+    "manifest_sha256": "7314563c9d71cf82a84bfb5bb67dd5658694274c32c80b6138e553c3fbe0c015",
+    "manifest_revision": "8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+    "manifest_source_clean_claim": true,
+    "manifest_started_at": "2026-12-04T22:22:29.591922+00:00",
+    "matching_running_binaries": [
+      {
+        "host": "madmax",
+        "binary_sha256": "3f1309fa8fdb9eac39819396257a4d4f7fcd020e9a60719bc1fb846b4f7d99be",
+        "manifest_artifact": "webmux-linux-amd64",
+        "binary_matches_manifest": true
+      },
+      {
+        "host": "sparky",
+        "binary_sha256": "f372dae0629b89e0c89bc31c7230f2cd349c21753c5c6e0f1a559b2ef8493595",
+        "manifest_artifact": "webmux-linux-arm64",
+        "binary_matches_manifest": true
+      },
+      {
+        "host": "puck",
+        "binary_sha256": "631e9bba4d19c6afefad6148e7ba45463d30d563bc2203c231a9ee261cd0464d",
+        "manifest_artifact": "webmux-darwin-arm64",
+        "binary_matches_manifest": true
+      }
+    ],
+    "scope": "Read-only running-file hash/manifest correlation. Built-in Go metadata omits VCS revision; source attribution is the retained release manifest, not independent reproducible-build attestation. Current installed8206 supersedes earlier uninstalled assumption. No restart, installation, profile/session change or exploit claim."
+  },
+  "corrected_full_make": {
+    "head": "2adfe6d59cae010f16059e1334f4df6bd3bdc373",
+    "tree": "5b2f2a39bf8da9a4ee298f750525b28f7ae8c012",
+    "started_at": "2026-12-04T23:08:02.941413+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 0,
+    "completed_at": "2026-12-04T23:20:42.617017+00:00",
+    "head_after": "2adfe6d59cae010f16059e1334f4df6bd3bdc373",
+    "clean_after": true,
+    "log_sha256": "8b61d0ac088ec059bda284aaabf0e6d0cf2b190739a535d8fe55f827fe895c63"
+  },
+  "loaded_original_subscriber_native_variant": {
+    "source": "2adfe6d5",
+    "variant": "Keep original native control client subscribed; remove only the initial unsubscribe/notLoaded wait and relabel final scoped diagnostic. All original execution/cancel/no-execution/persisted-completion assertions remain.",
+    "log_sha256": "faa284d59a8855ce40dd32a44500154039b156686c753d51d87af914a7bb4973",
+    "overlay_sha256": "7687a67d86edcffb2c980b7e0faffbeb7409a48d91dfdd5ac5a673e6c4a214bb",
+    "actual_linux_amd64_race_pass": true,
+    "scope": "Actual loaded thread with existing native subscriber; not a physical native TUI/phone or enrolled end-to-end consumer acceptance."
+  },
+  "windows_http_discovery_compile": [
+    "amd64 pass",
+    "arm64 pass"
+  ]
 }

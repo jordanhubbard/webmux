@@ -69,3 +69,11 @@ does not deliver it. Every remaining custody and native consumer gap stays open.
 All original133 release source requirements, the16 ordered816 gates and their
 native/consumer/signing/MAC prerequisites remain required. These component and
 custody records do not establish release readiness.
+
+A later23:16 readback correlates all3 running binaries with the installed8206
+release manifest. Those installed services remain intact. The subsequent
+[native owner integration record](../native-owner-reviews-961-2026-12-04/README.md)
+retains this scope correction, source134, its original negative, and corrected
+full Make/native evidence. Earlier unchanged-service receipts keep their exact
+observation windows; they do not imply that another owner never changed a
+service later. No deployment by this thread is inferred.
