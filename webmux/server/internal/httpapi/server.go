@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -34,49 +35,53 @@ import (
 )
 
 type Server struct {
-	credentialVault    *credentialhub.Vault
-	credentialGate     credentialExchangeGate
-	sessionCoord       sessionCoordination
-	nodePeersCancel    context.CancelFunc
-	nodePeersDone      chan struct{}
-	peerRoots          *x509.CertPool // nil uses the OS trust store; isolated embedded clients may supply roots.
-	nodes              *discovery.NodeBrowser
-	nodePolicy         discovery.NodePolicy
-	nodeDiscoveryError string
-	macMu              sync.Mutex
-	macStatus          macbridge.Status
-	macCancel          context.CancelFunc
-	macDone            chan struct{}
-	macClient          *http.Client
-	browserProfileMu   sync.Mutex
-	clientMu           sync.Mutex
-	clientSockets      map[string]*clientConnection
-	clientFacts        map[string]clientSnapshot
-	macSetup           macsetup.Manager
-	usbLeases          usbforward.LeaseManager
-	restart            func() error
-	handoffs           authhandoff.Manager
-	browsers           browser.Manager
-	store              *storage.Store
-	auth               *auth.Service
-	name               string
-	secure             bool
-	webDir             string
-	webFS              fs.FS
-	passwordSlots      chan struct{}
-	logger             *slog.Logger
-	sessions           *session.Broker
-	vnc                *desktop.Broker
-	rdp                *desktop.Broker
-	targets            *netguard.Guard
-	uploads            *upload.Service
-	ai                 *ai.Service
-	socketMu           sync.Mutex
-	sockets            map[*websocket.Conn]struct{}
-	socketWorkers      sync.WaitGroup
-	closing            bool
-	closeOnce          sync.Once
-	closeErr           error
+	presentation        presentationWindows
+	credentialVault     *credentialhub.Vault
+	credentialGate      credentialExchangeGate
+	sessionCoord        sessionCoordination
+	nodePeersCancel     context.CancelFunc
+	nodePeersDone       chan struct{}
+	peerRoots           *x509.CertPool // nil uses the OS trust store; isolated embedded clients may supply roots.
+	nodes               *discovery.NodeBrowser
+	nodePolicy          discovery.NodePolicy
+	nodeDiscoveryError  string
+	macMu               sync.Mutex
+	macStatus           macbridge.Status
+	macCancel           context.CancelFunc
+	macDone             chan struct{}
+	macClient           *http.Client
+	browserProfileMu    sync.Mutex
+	clientMu            sync.Mutex
+	clientSockets       map[string]*clientConnection
+	clientFacts         map[string]clientSnapshot
+	macSetup            macsetup.Manager
+	usbLeases           usbforward.LeaseManager
+	restart             func() error
+	handoffs            authhandoff.Manager
+	browsers            browser.Manager
+	store               *storage.Store
+	auth                *auth.Service
+	name                string
+	secure              bool
+	webDir              string
+	webFS               fs.FS
+	passwordSlots       chan struct{}
+	logger              *slog.Logger
+	sessions            *session.Broker
+	vnc                 *desktop.Broker
+	rdp                 *desktop.Broker
+	targets             *netguard.Guard
+	uploads             *upload.Service
+	ai                  *ai.Service
+	socketMu            sync.Mutex
+	sockets             map[*websocket.Conn]struct{}
+	socketWorkers       sync.WaitGroup
+	closing             bool
+	closeOnce           sync.Once
+	closeErr            error
+	commonCodex         commonCodexState
+	nativeBridgeSecret  [32]byte
+	nativeBridgeStreams map[string]int
 }
 
 type Options struct {
@@ -95,6 +100,10 @@ type Options struct {
 }
 
 func New(store *storage.Store, options Options) (*Server, error) {
+	var nativeSecret [32]byte
+	if _, err := rand.Read(nativeSecret[:]); err != nil {
+		return nil, err
+	}
 	service, err := auth.New(store, options.JWTSecret)
 	if err != nil {
 		return nil, err
@@ -115,7 +124,7 @@ func New(store *storage.Store, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}, nil
+	return &Server{nativeBridgeSecret: nativeSecret, sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}, nil
 }
 
 // MarkCleanShutdown records a deliberate process exit in the session
@@ -135,6 +144,7 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	s.closeCommonCodex()
 	if s.sessionCoord.cancel != nil {
 		s.sessionCoord.cancel()
 		<-s.sessionCoord.done
@@ -170,6 +180,11 @@ func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Re
 func (s *Server) routes() *router {
 	mux := &router{ServeMux: http.NewServeMux()}
 	s.registerFederation(mux)
+	s.registerNativeBridge(mux)
+	s.registerSessionAccess(mux)
+	s.registerPresentation(mux)
+	s.registerCommonPeers(mux)
+	mux.Handle("GET /api/saved-connections", s.protected(false, s.listSavedConnections))
 	s.registerMacBridge(mux)
 	s.registerCredentialHub(mux)
 	mux.Handle("GET /api/session-coordination", s.protected(false, s.getSessionCoordination))

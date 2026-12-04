@@ -2,6 +2,8 @@ package coordinationclient
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -9,11 +11,29 @@ import (
 	"sync/atomic"
 )
 
+// RequestTraceHeader carries only an opaque diagnostic nonce. It grants no
+// authority and is unrelated to operation IDs, sessions, or capabilities.
+const RequestTraceHeader = "X-Webmux-Coordination-Trace"
+
+// ValidRequestTrace bounds untrusted diagnostic input before it reaches logs.
+func ValidRequestTrace(value string) bool {
+	if len(value) != 32 {
+		return false
+	}
+	for _, c := range []byte(value) {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // UnavailableError identifies the last observed transport stage without
 // printing an endpoint, local socket path, capability, or underlying error.
 // Unwrap retains the cause for callers using errors.Is or errors.As.
 type UnavailableError struct {
 	Stage    string
+	Trace    string
 	TimedOut bool
 	Canceled bool
 	cause    error
@@ -26,15 +46,24 @@ func (e *UnavailableError) Error() string {
 	} else if e.Canceled {
 		reason = "canceled"
 	}
-	return fmt.Sprintf("local coordination service is unavailable (%s; stage=%s)", reason, e.Stage)
+	trace := ""
+	if ValidRequestTrace(e.Trace) {
+		trace = "; trace=" + e.Trace
+	}
+	return fmt.Sprintf("local coordination service is unavailable (%s; stage=%s%s)", reason, e.Stage, trace)
 }
 
 func (e *UnavailableError) Unwrap() error { return e.cause }
 
-type requestProgress struct{ stage atomic.Value }
+type requestProgress struct {
+	stage   atomic.Value
+	traceID string
+}
 
 func newRequestProgress() *requestProgress {
-	p := &requestProgress{}
+	var nonce [16]byte
+	_, _ = rand.Read(nonce[:])
+	p := &requestProgress{traceID: hex.EncodeToString(nonce[:])}
 	p.stage.Store("connection-acquisition")
 	return p
 }
@@ -62,5 +91,5 @@ func (p *requestProgress) trace() *httptrace.ClientTrace {
 func (p *requestProgress) failure(err error) error {
 	var networkError net.Error
 	timedOut := errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkError) && networkError.Timeout())
-	return &UnavailableError{Stage: p.stage.Load().(string), TimedOut: timedOut, Canceled: errors.Is(err, context.Canceled), cause: err}
+	return &UnavailableError{Stage: p.stage.Load().(string), Trace: p.traceID, TimedOut: timedOut, Canceled: errors.Is(err, context.Canceled), cause: err}
 }

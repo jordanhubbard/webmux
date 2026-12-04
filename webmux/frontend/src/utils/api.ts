@@ -119,8 +119,8 @@ export interface MacSetup {
 
 export interface ConnectedServer { id: string; name: string }
 
-export interface ManagedServer extends ConnectedServer { coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
-export interface ServerGrant { credential_sharing?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string; coordination?: boolean; id: string; owner: string; token_env: string; credential_ready: boolean }
+export interface ManagedServer extends ConnectedServer { saved_connections?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
+export interface ServerGrant { credential_sharing?: boolean; kind?: 'server' | 'native-bridge'; native_bridge?: boolean; expires_at?: string; saved_connections?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string; coordination?: boolean; id: string; owner: string; token_env: string; credential_ready: boolean }
 export interface DiscoveredNode { instance: string; claimed_id: string; host: string; address: string; port: number; tls: boolean; last_seen: string; expires: string }
 export interface NodeDiscovery { contract: string; started: boolean; error: string; policy: { version: number; id: string; browse: boolean; advertise: boolean; interfaces: string[] | null }; candidates: DiscoveredNode[] }
 export type CredentialConsumer = 'ai.openai' | 'ai.nvidia';
@@ -175,9 +175,9 @@ export const api = {
   selectCredentialHub: (value: { peer: string; secret_id: string; consumer: CredentialConsumer }) => request<void>('/credentials/selection', { method: 'PUT', body: JSON.stringify(value) }),
   clearCredentialHub: () => request<void>('/credentials/selection', { method: 'DELETE' }),
   getServerDirectory: () => request<ServerDirectory>('/server-directory'),
-  saveServer: (id: string, input: ServerCredentialInput & { name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServer: (id: string, input: ServerCredentialInput & { saved_connections?: boolean; name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServer: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  saveServerGrant: (id: string, input: ServerCredentialInput & { owner: string; credential_sharing?: boolean; coordination?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServerGrant: (id: string, input: ServerCredentialInput & { kind?: 'server' | 'native-bridge'; native_bridge?: boolean; expires_at?: string; saved_connections?: boolean; credential_sharing?: boolean; owner: string; coordination?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServerGrant: (id: string) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getMacBridge: () => request<MacBridgeStatus>('/mac/bridge'),
   getPeerMacBridge: (server: string) => request<MacBridgeStatus>(`/servers/${encodeURIComponent(server)}/mac/bridge`),
@@ -351,13 +351,14 @@ export const api = {
     request<Session>(`/agents/${agentId}/scratch`, { method: 'POST', body: JSON.stringify(req) }),
 };
 
-export function buildWsUrl(sessionId: string): string {
+export function buildWsUrl(sessionId: string, presentationOperation?: string): string {
   const token = getToken();
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.host;
   const query = token ? `?token=${encodeURIComponent(token)}` : '';
   const remote = /^@([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)$/.exec(sessionId);
-  const endpoint = remote ? `/api/servers/${remote[1]}/term/${remote[2]}` : `/api/term/${encodeURIComponent(sessionId)}`;
+  if (presentationOperation && !/^[a-f0-9]{64}$/.test(presentationOperation)) throw new Error('Invalid presentation operation');
+  const endpoint = presentationOperation ? '/api/presentation/views/' + presentationOperation + '/terminal' : remote ? `/api/servers/${remote[1]}/term/${remote[2]}` : `/api/term/${encodeURIComponent(sessionId)}`;
   return `${proto}//${host}${endpoint}${query}`;
 }
 
@@ -376,3 +377,28 @@ export function buildRdpWsUrl(sessionId: string): string {
   const query = token ? `?token=${encodeURIComponent(token)}` : '';
   return `${proto}//${host}/api/rdp/ws/${sessionId}${query}`;
 }
+
+export interface PresentationWindow {
+  window_id: string; window_incarnation: string; token: string; label: string;
+}
+export interface PresentationRequest {
+  operation_id: string; view_id: string; session_id: string; title: string;
+  phase: 'review' | 'queued' | 'claimed' | 'rendered' | 'rejected';
+  requester: string; expires_at_ms: number;
+}
+export const presentationApi = {
+  register: (label: string) => request<PresentationWindow>('/presentation/windows', { method: 'POST', body: JSON.stringify({ label }) }),
+  poll: (receiver: PresentationWindow) => request<{ requests: PresentationRequest[] }>(
+    '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/poll',
+    { method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token } }),
+  action: (receiver: PresentationWindow, operation: PresentationRequest, action: 'approve' | 'deny' | 'claim' | 'rendered') =>
+    request<{ first: boolean; request: PresentationRequest }>(
+      '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/actions', {
+        method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token },
+        body: JSON.stringify({ operation_id: operation.operation_id, action,
+          ...(action === 'rendered' ? { view_id: operation.view_id, visible: true } : {}) }),
+      }),
+  close: (receiver: PresentationWindow) => request<void>(
+    '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/close',
+    { method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token } }),
+};

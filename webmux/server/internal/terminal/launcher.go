@@ -31,6 +31,7 @@ type CoordinationAccess struct {
 // again before constructing a terminal or companion SSH command.
 // Passwords are separate so they cannot accidentally enter persisted sessions.
 type LaunchRequest struct {
+	ResolvedKeyPath                      *string             `json:"-"`
 	controlPath                          string              // Private to this run, never serialized or persisted.
 	Coordination                         *CoordinationAccess `json:"-"`
 	RecoveryKey                          string              `json:"-"`
@@ -58,7 +59,9 @@ func (l Launcher) Launch(request LaunchRequest, password string) (*Process, erro
 		request.controlPath = SSHControlPath(l.ControlDir, request.SessionID+"/"+generation)
 	}
 	keyPath, moshServer := "", ""
-	if request.Transport != "exec" && request.Transport != "local" && request.KeyID != "" {
+	if request.ResolvedKeyPath != nil {
+		keyPath = *request.ResolvedKeyPath
+	} else if request.Transport != "exec" && request.Transport != "local" && request.KeyID != "" {
 		var document struct {
 			Keys []struct {
 				ID   string `yaml:"id"`

@@ -183,6 +183,7 @@ func Request(ctx context.Context, access Access, method, path string, body io.Re
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(LeaseProtocolHeader, "1")
 	progress := newRequestProgress()
+	request.Header.Set(RequestTraceHeader, progress.traceID)
 	request = request.WithContext(httptrace.WithClientTrace(request.Context(), progress.trace()))
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil

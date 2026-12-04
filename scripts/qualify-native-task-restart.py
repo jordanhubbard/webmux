@@ -25,6 +25,41 @@ import uuid
 from pathlib import Path
 
 
+def native_editor_frame(screen, cursor_y, cursor_x):
+    """Observe this owned native TUI's current editor, never historical prompts."""
+    if (not isinstance(screen, str) or len(screen.encode()) > 64 << 10
+            or type(cursor_y) is not int or type(cursor_x) is not int
+            or cursor_y < 0 or cursor_x < 0):
+        return None
+    rows = screen.splitlines()
+    if cursor_y >= len(rows) or cursor_x > len(rows[cursor_y]):
+        return None
+    for row in range(cursor_y, -1, -1):
+        marker = re.match(r"^\s*[›❯] ", rows[row])
+        if marker:
+            return {"empty_cursor": row == cursor_y and cursor_x == marker.end(),
+                    "text": "\n".join([rows[row][marker.end():], *rows[row + 1:cursor_y + 1]])}
+    return None
+
+
+def paste_native_recall_once(tmux, target, prompt):
+    """Use normal bracketed paste; failure never permits a second submission."""
+    name = "webmux-recall-" + uuid.uuid4().hex
+    failed = True
+    try:
+        tmux("set-buffer", "-b", name, prompt)
+        tmux("paste-buffer", "-p", "-d", "-b", name, "-t", target)
+        failed = False
+    finally:
+        # Only this fixture's named buffer, including an uncertain paste result.
+        # A cleanup error cannot replace the original delivery uncertainty.
+        try:
+            tmux("delete-buffer", "-b", name, check=False)
+        except Exception:
+            if not failed:
+                raise
+
+
 def validate_tool_free_recall(records, expected):
     """Accept an exact completed native answer, never a prompt echo or tool result."""
     starts = []
@@ -520,6 +555,22 @@ print('PHASE_TWO_DURABLE',flush=True)
     def qualify_tool_free_recall(stage, previous_sequence):
         journal_file = Path(result["nativeStateFile"])
 
+        def editor_frame():
+            cursor = tmux("display-message", "-p", "-t", target,
+                          "#{pane_dead} #{cursor_y} #{cursor_x}", check=False)
+            if cursor.returncode != 0:
+                return None
+            fields = cursor.stdout.split()
+            if len(fields) != 3 or fields[0] != "0":
+                return None
+            try:
+                y, x = int(fields[1]), int(fields[2])
+            except ValueError:
+                return None
+            screen = tmux("capture-pane", "-p", "-t", target, check=False)
+            return (native_editor_frame(screen.stdout, y, x)
+                    if screen.returncode == 0 else None)
+
         def settled_journal():
             data = journal_file.read_bytes()
             if len(data) > 16 << 20:
@@ -527,13 +578,15 @@ print('PHASE_TWO_DURABLE',flush=True)
             if data.endswith(b"\n") and native_turn_settled(
                 [json.loads(line) for line in data.splitlines()]
             ):
-                return data
+                frame = editor_frame()
+                if frame and frame["empty_cursor"]:
+                    return data
 
         # A goal's store may say complete before the native enclosing
         # turn emits its answer/completion. Capture after that boundary
         # so the recall waiter cannot consume the previous completion.
         before_recall = wait(
-            settled_journal, "native enclosing turn settled before recall", 60
+            settled_journal, "native enclosing turn and editor settled before recall", 60
         )
         boundary_name = (
             "recall-boundary.private.json"
@@ -567,8 +620,19 @@ print('PHASE_TWO_DURABLE',flush=True)
             "Return only that value with no formatting or explanation."
         )
         assert recall_value not in recall_prompt
-        tmux("send-keys", "-t", target, "-l", recall_prompt)
-        time.sleep(0.5)
+        # Observe complete draft rendering before the sole Enter. The normal
+        # bracketed-paste protocol avoids native rapid-typing paste heuristics.
+        # Rendering and completion share the original total 60-second budget.
+        recall_deadline = time.monotonic() + 60
+        paste_native_recall_once(tmux, target, recall_prompt)
+        normalized_prompt = "".join(recall_prompt.split())
+
+        def draft_rendered():
+            frame = editor_frame()
+            return frame and "".join(frame["text"].split()) == normalized_prompt
+
+        wait(draft_rendered, "complete native recall draft rendered",
+             max(0, recall_deadline - time.monotonic()))
         tmux("send-keys", "-t", target, "Enter")
 
         def recall_records():
@@ -585,7 +649,8 @@ print('PHASE_TWO_DURABLE',flush=True)
                     "task_complete", "turn_complete"
                 ) for r in recall_records()
             ),
-            "native tool-free recall completion", 60,
+            "native tool-free recall completion",
+            max(0, recall_deadline - time.monotonic()),
         )
         records = recall_records()
         validate_tool_free_recall(records, recall_value)

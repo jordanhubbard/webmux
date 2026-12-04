@@ -25,11 +25,18 @@ type NativeGoalState struct {
 	CreatedAt int64  `json:"created_at" yaml:"created_at"`
 	UpdatedAt int64  `json:"updated_at" yaml:"updated_at"`
 	Status    string `json:"status" yaml:"status"`
+	// The attributed native turn and end offset of its start record, observed
+	// while this exact durable goal was active. Never infer this from a stop.
+	ObservedTurnID     string `json:"observed_turn_id,omitempty" yaml:"observed_turn_id,omitempty"`
+	ObservedTurnOffset int64  `json:"observed_turn_offset,omitempty" yaml:"observed_turn_offset,omitempty"`
 }
 
 func (g *NativeGoalState) validate(id string) error {
 	if g == nil || !nativeUUID.MatchString(g.ID) || !filepath.IsAbs(g.Store) || filepath.Base(g.Store) != "goals_1.sqlite" || len(g.Store) > 4096 || strings.ContainsFunc(g.Store, unicode.IsControl) || g.ThreadID != id || g.CreatedAt <= 0 || g.UpdatedAt < g.CreatedAt {
 		return errors.New("invalid native goal identity")
+	}
+	if g.ObservedTurnID == "" && g.ObservedTurnOffset != 0 || g.ObservedTurnID != "" && (!validTaskID(g.ObservedTurnID) || g.ObservedTurnOffset <= 0) {
+		return errors.New("invalid native goal turn witness")
 	}
 	switch g.Status {
 	case "active", "paused", "blocked", "usage_limited", "budget_limited", "complete":
@@ -46,7 +53,10 @@ func (g *NativeGoalState) validate(id string) error {
 func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoalState, error) {
 	// A future runtime may retain an obsolete goals_1 beside a newer store.
 	// Matching columns alone must never select that stale database as authority.
-	if a.CLIVersion != "codex-cli 0.172.0" {
+	switch a.CLIVersion {
+	case "codex-cli 0.172.0", "codex-cli 0.174.0":
+		// Both admitted runtimes use goals_1 and its checked revision schema.
+	default:
 		return nil, errors.New("unqualified native goal store version")
 	}
 	if a.Configuration == nil || a.Configuration.Executable == nil {
@@ -139,7 +149,7 @@ func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoal
 	return goal, nil
 }
 
-func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *TaskCheckpoint, hintOffset int64, hintSequence uint64, hintTurn, turnTrigger, home string) *TaskCheckpoint {
+func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *TaskCheckpoint, hintOffset int64, hintSequence uint64, hintTurn, turnTrigger, lastTurn string, turnOffset int64, home string) *TaskCheckpoint {
 	goal, err := readCodexGoal(ctx, a, home)
 	if err != nil {
 		checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-store-unavailable"
@@ -151,11 +161,28 @@ func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *T
 			checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-history-conflict"
 			return checkpoint
 		}
+		if goal.ID == old.ID && goal.CreatedAt == old.CreatedAt && goal.Store == old.Store {
+			goal.ObservedTurnID, goal.ObservedTurnOffset = old.ObservedTurnID, old.ObservedTurnOffset
+		}
+	}
+	// Only an active, exact-store observation establishes the turn-to-goal
+	// witness. A later stop, missing hint or arbitrary goal-attributed turn alone
+	// cannot manufacture it. The enclosing checkpoint authenticates this journal
+	// prefix, and its continuity fence is checked before reconciliation.
+	if goal.Status == "active" && turnTrigger == "goal" && validTaskID(lastTurn) && turnOffset > hintOffset &&
+		previous != nil && previous.Status == "in-progress" && previous.Scope == "goal" && previous.NativeGoal != nil &&
+		previous.NativeGoal.ID == goal.ID && previous.NativeGoal.CreatedAt == goal.CreatedAt && previous.NativeGoal.Store == goal.Store &&
+		previous.NativeGoal.Status == "active" && turnOffset > previous.SourceBytes {
+		goal.ObservedTurnID, goal.ObservedTurnOffset = lastTurn, turnOffset
 	}
 	checkpoint.NativeGoal = goal
+	knownContinuation := turnTrigger == "goal" && goal.ObservedTurnID != "" && goal.ObservedTurnID == lastTurn && goal.ObservedTurnOffset == turnOffset
+	if knownContinuation && (checkpoint.Status == "paused" || checkpoint.Status == "blocked") {
+		return checkpoint // the goal's later stop cannot erase an explicit turn interruption/error
+	}
 	// A later explicit user turn is independent of a stopped prior goal. Its
 	// structured attribution and distinct turn identity establish that boundary.
-	if goal.Status != "active" && checkpoint.Scope == "turn" && checkpoint.TaskID != hintTurn && checkpoint.BoundaryOffset > hintOffset {
+	if goal.Status != "active" && checkpoint.Scope == "turn" && checkpoint.TaskID != hintTurn && checkpoint.BoundaryOffset > hintOffset && !knownContinuation {
 		if turnTrigger != "user" {
 			checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-later-turn-ambiguous"
 		}

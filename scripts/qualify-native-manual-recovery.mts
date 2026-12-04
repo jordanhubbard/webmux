@@ -17,12 +17,18 @@ assert.match(session, /^[A-Za-z0-9_-]{1,128}$/);
 assert.ok(executablePath?.startsWith('/'));
 assert.ok(controlRoot && isAbsolute(controlRoot));
 
-const browser = await chromium.launch({ executablePath, headless: true });
+const browser = await chromium.launch({ executablePath, headless: true, chromiumSandbox: true, args: ['--enable-automation'] });
 let stopping = false;
 const stop = () => { stopping = true; void browser.close(); };
 process.once('SIGTERM', stop);
 const deadline = setTimeout(stop, 80_000);
 try {
+  const cdp = await browser.newBrowserCDPSession();
+  try {
+    const { arguments: args } = await cdp.send('Browser.getBrowserCommandLine');
+    assert.ok(Array.isArray(args) && !args.some(arg => arg === '--no-sandbox' || arg.startsWith('--no-sandbox=')),
+      'Actual manual-recovery browser disabled its sandbox');
+  } finally { await cdp.detach(); }
   const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
@@ -78,7 +84,7 @@ try {
     completedTaskPreview: true, manualRecoveryAvailable: true,
     previewRecoveryPosts: 0, explicitNativeRecoveryPosts: 1,
     nativeIntentConsumed: true, revisionAndInstanceBound: true,
-    sharedTerminalContext: false, browserVersion: browser.version(),
+    sharedTerminalContext: false, browserVersion: browser.version(), chromiumSandbox: true, sandboxArgumentsChecked: true,
   }));
 } finally {
   clearTimeout(deadline);

@@ -38,7 +38,9 @@ func TestUnavailableReportsTransportStageAndPreservesCancellation(t *testing.T) 
 	for _, deadline := range []bool{false, true} {
 		t.Run(fmt.Sprintf("deadline=%v", deadline), func(t *testing.T) {
 			arrived, written := make(chan struct{}), make(chan struct{})
+			var requestTrace string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requestTrace = r.Header.Get(RequestTraceHeader)
 				close(arrived)
 				<-r.Context().Done()
 			}))
@@ -82,10 +84,28 @@ func TestUnavailableReportsTransportStageAndPreservesCancellation(t *testing.T) 
 			if unavailable.Stage != "awaiting-response-headers" || unavailable.TimedOut != deadline || unavailable.Canceled == deadline {
 				t.Fatal("incorrect stage or cause", err)
 			}
+			if !ValidRequestTrace(requestTrace) || unavailable.Trace != requestTrace || !strings.Contains(err.Error(), "trace="+requestTrace) {
+				t.Fatal("transport failure lost its server correlation nonce")
+			}
 			if strings.Contains(err.Error(), server.URL) || strings.Contains(err.Error(), "wmc1.") {
 				t.Fatal("transport diagnostic exposed private endpoint or capability")
 			}
 		})
+	}
+}
+
+func TestRequestTraceIsBoundedAndIndependent(t *testing.T) {
+	first, second := newRequestProgress(), newRequestProgress()
+	if !ValidRequestTrace(first.traceID) || !ValidRequestTrace(second.traceID) || first.traceID == second.traceID {
+		t.Fatal("requests did not receive independent opaque nonces")
+	}
+	for _, trace := range []string{"", strings.Repeat("a", 31), strings.Repeat("a", 33), strings.Repeat("A", 32), "wmc1.private-capability", strings.Repeat("a", 31) + "\n"} {
+		if ValidRequestTrace(trace) {
+			t.Fatal("accepted an invalid diagnostic nonce")
+		}
+		if strings.Contains((&UnavailableError{Stage: "connecting", Trace: trace}).Error(), "trace=") {
+			t.Fatal("invalid diagnostic input reached an error message")
+		}
 	}
 }
 

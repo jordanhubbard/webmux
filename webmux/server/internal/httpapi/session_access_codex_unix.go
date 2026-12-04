@@ -1,0 +1,115 @@
+//go:build unix
+
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"os"
+
+	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
+)
+
+type codexCatalogAdapter struct {
+	client  *native.Client
+	catalog *native.AuthorizedCatalog
+}
+
+func openCodexCatalog(ctx context.Context, p codexRuntimeProfile) (codexCatalog, error) {
+	if p.NativeUID == nil || *p.NativeUID != uint32(os.Geteuid()) {
+		return nil, errCodexUnavailable
+	}
+	sources := make([]native.ReservationSource, 0, len(p.Reservations))
+	for _, source := range p.Reservations {
+		sources = append(sources, native.ReservationSource{Path: source.Path, ApplicationID: source.ApplicationID, Contract: source.Contract})
+	}
+	client, err := native.Dial(ctx, p.SocketPath)
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := native.NewAuthorizedCatalog(client, native.Enrollment{WebMuxOwner: p.WebMuxOwner, NativeUID: *p.NativeUID, Reservations: sources})
+	if err != nil {
+		client.Close()
+		return nil, err
+	}
+	return &codexCatalogAdapter{client, catalog}, nil
+}
+func (c *codexCatalogAdapter) Current() error { return c.catalog.Current() }
+func (c *codexCatalogAdapter) Close() error   { return c.client.Close() }
+func (c *codexCatalogAdapter) Check(owner string, assert func() error) (string, error) {
+	return c.catalog.Check(owner, assert)
+}
+func projectCodexThread(t native.Thread) codexNativeThread {
+	name := ""
+	if t.Name != nil {
+		name = *t.Name
+	}
+	return codexNativeThread{ID: t.ID, Name: name, Cwd: t.Cwd, CreatedAt: t.CreatedAt}
+}
+func (c *codexCatalogAdapter) List(ctx context.Context, owner, cursor string, assert func() error) (codexNativePage, error) {
+	page, err := c.catalog.List(ctx, owner, cursor, assert)
+	if err != nil {
+		return codexNativePage{}, err
+	}
+	rows := []codexNativeThread{}
+	for _, thread := range page.Data {
+		rows = append(rows, projectCodexThread(thread))
+	}
+	return codexNativePage{Threads: rows, NextCursor: page.NextCursor, ReservationRevision: page.ReservationRevision, ObservedAtMS: page.ObservedAtMS}, nil
+}
+func (c *codexCatalogAdapter) Read(ctx context.Context, owner, id string, assert func() error) (codexNativeThread, string, error) {
+	thread, revision, err := c.catalog.ReadThread(ctx, owner, id, assert)
+	if err != nil {
+		return codexNativeThread{}, "", err
+	}
+	return projectCodexThread(thread), revision, nil
+}
+
+func (c *codexCatalogAdapter) Queue(ctx context.Context, owner string, t codexNativeThread, clientID, text string, assert func() error) error {
+	_, err := c.catalog.QueueMessage(ctx, owner, native.Thread{ID: t.ID, Cwd: t.Cwd, CreatedAt: t.CreatedAt}, clientID, text, assert)
+	if errors.Is(err, native.ErrNotDispatched) {
+		return errCodexNotDispatched
+	}
+	return err
+}
+func (c *codexCatalogAdapter) Evidence(ctx context.Context, owner, id, cursor string, assert func() error) ([]codexQueueEvidence, *string, error) {
+	_, revision, err := c.catalog.ReadThread(ctx, owner, id, assert)
+	if err != nil {
+		return nil, nil, err
+	}
+	guard := func() error {
+		fresh, err := c.catalog.Check(owner, assert)
+		if err != nil || fresh != revision {
+			return errCodexUnavailable
+		}
+		return nil
+	}
+	page, err := c.client.QueueEvidence(ctx, id, cursor, guard)
+	if err != nil {
+		return nil, nil, err
+	}
+	result := []codexQueueEvidence{}
+	for _, item := range page.Data {
+		result = append(result, codexQueueEvidence{ClientMessageID: item.ClientMessageID, TextSHA256: item.TextSHA256})
+	}
+	return result, page.NextCursor, nil
+}
+
+func (c *codexCatalogAdapter) Inventory(ctx context.Context, owner string, assert func() error) (codexNativeInventory, error) {
+	snapshot, err := c.catalog.Inventory(ctx, owner, assert)
+	if errors.Is(err, native.ErrInventoryChanged) {
+		return codexNativeInventory{}, errCodexInventoryChanged
+	}
+	if err != nil {
+		return codexNativeInventory{}, err
+	}
+	pages := make([][]codexNativeThread, 0, len(snapshot.Pages))
+	for _, page := range snapshot.Pages {
+		values := []codexNativeThread{}
+		for _, thread := range page {
+			values = append(values, projectCodexThread(thread))
+		}
+		pages = append(pages, values)
+	}
+	return codexNativeInventory{Partial: snapshot.Partial, Pages: pages, Membership: snapshot.Membership, ReservationRevision: snapshot.ReservationRevision, ObservedAtMS: snapshot.ObservedAtMS}, nil
+}
