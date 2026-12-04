@@ -1,0 +1,351 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/jordanhubbard/webmux/server/internal/buildinfo"
+	"github.com/jordanhubbard/webmux/server/internal/session"
+)
+
+// The operation catalog is the single source for GET /api/openapi.json,
+// GET /api/help and GET /llms.txt. It deliberately documents only a vetted
+// subset of the routes; api_discovery_test.go forces every registered route to be
+// either listed here or in an explicit undocumented allowlist, so a new route
+// cannot ship without a decision. Discovery output is static: it never
+// includes configuration, hosts, users, keys or paths, only the build version.
+
+type schema = map[string]any
+
+type apiParam struct {
+	Name, In, Description string
+	Schema                schema
+}
+
+type apiResponse struct {
+	Status      int
+	Description string
+	Mime        string // empty: no body
+	Schema      schema
+}
+
+type apiOperation struct {
+	Method, Path, ID, Summary, Description string
+	Bearer                                 bool
+	Params                                 []apiParam
+	// Body, when set, is the JSON request body schema.
+	Body      schema
+	Responses []apiResponse
+	// EventEnvelope, when set, describes the JSON in each SSE `data:` line.
+	EventEnvelope schema
+}
+
+func (o apiOperation) Route() string { return o.Method + " " + o.Path }
+
+// authSteps is the shared authentication guidance.
+var authSteps = []string{
+	"GET /api/auth/status returns {mode, bootstrap_required}. mode \"none\" is a trusted deployment where bearer tokens are not required.",
+	"Otherwise POST /api/auth/login with JSON {username, password} returns {token}.",
+	"Send the token on every authenticated request as the header `Authorization: Bearer <token>`.",
+	"Sessions and events are scoped to the authenticated account.",
+}
+
+const jsonMime = "application/json"
+
+func obj(props map[string]any, required ...string) schema {
+	s := schema{"type": "object", "properties": props}
+	if len(required) > 0 {
+		s["required"] = required
+	}
+	return s
+}
+func typ(t string) schema { return schema{"type": t} }
+
+var errorSchema = obj(map[string]any{"error": typ("string")}, "error")
+
+// schemaOf derives a JSON Schema from a Go type's json tags so response
+// schemas for session objects follow the real struct. Required properties are
+// the non-pointer fields without omitempty. Depth-limited; unknown shapes
+// become {} (anything).
+func schemaOf(t reflect.Type, depth int) schema {
+	nullable := false
+	if t.Kind() == reflect.Pointer {
+		t, nullable = t.Elem(), true
+	}
+	wrap := func(name string) schema {
+		if nullable {
+			return schema{"type": []string{name, "null"}}
+		}
+		return typ(name)
+	}
+	switch t.Kind() {
+	case reflect.String:
+		return wrap("string")
+	case reflect.Bool:
+		return wrap("boolean")
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return wrap("integer")
+	case reflect.Float32, reflect.Float64:
+		return wrap("number")
+	case reflect.Slice, reflect.Array:
+		if depth <= 0 {
+			return schema{}
+		}
+		return schema{"type": []string{"array", "null"}, "items": schemaOf(t.Elem(), depth-1)}
+	case reflect.Struct:
+		if depth <= 0 {
+			return schema{"type": "object"}
+		}
+		props, required := map[string]any{}, []string{}
+		for i := 0; i < t.NumField(); i++ {
+			f := t.Field(i)
+			name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if !f.IsExported() || name == "-" {
+				continue
+			}
+			if name == "" {
+				name = f.Name
+			}
+			props[name] = schemaOf(f.Type, depth-1)
+			if !strings.Contains(opts, "omitempty") && f.Type.Kind() != reflect.Pointer {
+				required = append(required, name)
+			}
+		}
+		sort.Strings(required)
+		s := schema{"type": "object", "properties": props}
+		if len(required) > 0 {
+			s["required"] = required
+		}
+		return s
+	}
+	return schema{}
+}
+
+var eventTypes = []string{
+	"session.created", "session.connected", "session.exited", "session.disconnected", "session.deleted",
+	"program.status_changed", "viewer.joined", "viewer.left", "coordination.message", "coordination.receipt", "stream.resync",
+}
+
+var resyncReasons = []string{"epoch_changed", "after_too_old", "after_ahead", "slow_consumer", "closed"}
+
+func sessionSchema() schema {
+	s := schemaOf(reflect.TypeOf(session.Session{}), 4)
+	props := s["properties"].(map[string]any)
+	if ps, ok := props["program_status"].(schema); ok {
+		ps["description"] = "Terminal-reported and untrusted (source is \"reported\"); title and message are attacker-controlled text."
+	}
+	s["description"] = "A terminal session. Unrecognized fields may appear; clients must ignore them."
+	return s
+}
+
+func eventEnvelope() schema {
+	return obj(map[string]any{
+		"seq":        schema{"type": "integer", "description": "Strictly increasing, gap-free per owner within an epoch; filtered streams see gaps by design. After a resync it is the owner's current head, or 0 when the server ends the stream."},
+		"epoch":      schema{"type": "string", "description": "Random per server process start; a new epoch invalidates all earlier seq values."},
+		"type":       schema{"type": "string", "enum": eventTypes},
+		"time":       typ("string"),
+		"session_id": typ("string"),
+		"data":       schema{"type": "object", "description": "Type-specific. session.created: state. session.exited: exit_code. session.disconnected: reason. program.status_changed: cleared or state, kind, progress, app, stale, records, updated_at (no title/message; refetch the session). viewer.joined/left: viewer_id, viewer_count. stream.resync: reason, one of " + strings.Join(resyncReasons, ", ") + "."},
+	}, "seq", "epoch", "type", "time", "data")
+}
+
+func idParam() apiParam {
+	return apiParam{Name: "id", In: "path", Description: "Session id.", Schema: typ("string")}
+}
+
+func unauthorized() apiResponse {
+	return apiResponse{Status: 401, Description: "Missing or invalid bearer token.", Mime: jsonMime, Schema: errorSchema}
+}
+
+var catalogOperations = []apiOperation{
+	{Method: "GET", Path: "/api/sessions", ID: "listSessions", Summary: "List the caller's terminal sessions", Bearer: true,
+		Description: "Returns the authenticated account's non-agent sessions. program_status is terminal-reported and untrusted.",
+		Responses:   []apiResponse{{Status: 200, Description: "Sessions.", Mime: jsonMime, Schema: schema{"type": "array", "items": sessionSchema()}}, unauthorized()}},
+	{Method: "GET", Path: "/api/sessions/{id}", ID: "getSession", Summary: "Get one terminal session", Bearer: true,
+		Params: []apiParam{idParam()},
+		Responses: []apiResponse{{Status: 200, Description: "The session.", Mime: jsonMime, Schema: sessionSchema()}, unauthorized(),
+			{Status: 404, Description: "No such session for this account.", Mime: jsonMime, Schema: errorSchema}}},
+	{Method: "GET", Path: "/api/events", ID: "streamEvents", Summary: "Stream session lifecycle events (Server-Sent Events)", Bearer: true,
+		Description: "text/event-stream. Each event has `id: <epoch>:<seq>`, `event: <type>` and a `data:` line holding the JSON envelope (see x-event-envelope). " +
+			"Without `after` the stream is live-only. Delivery is at-most-once and best-effort; each owner retains the last 1024 events for resume. " +
+			"Types: " + strings.Join(eventTypes, ", ") + ". A `stream.resync` event (data.reason: " + strings.Join(resyncReasons, ", ") + ") means continuity is lost: refetch GET /api/sessions, then reconnect. " +
+			"For slow_consumer and closed the server ends the stream. Keepalive comments (`: keepalive`) arrive every 20 s. At most 8 streams per owner (HTTP 429 beyond that). Terminal output is never included.",
+		Params: []apiParam{
+			{Name: "after", In: "query", Description: "Resume after this seq.", Schema: typ("integer")},
+			{Name: "epoch", In: "query", Description: "Epoch that `after` belongs to.", Schema: typ("string")},
+			{Name: "types", In: "query", Description: "Comma list of exact types, or prefixes ending in '.' (e.g. session.).", Schema: typ("string")},
+			{Name: "session", In: "query", Description: "Only events for this session id.", Schema: typ("string")},
+			{Name: "Last-Event-ID", In: "header", Description: "`<epoch>:<seq>`; used when `after` is absent.", Schema: typ("string")},
+		},
+		Responses: []apiResponse{
+			{Status: 200, Description: "Event stream.", Mime: "text/event-stream", Schema: typ("string")},
+			{Status: 400, Description: "Invalid after or Last-Event-ID.", Mime: jsonMime, Schema: errorSchema},
+			unauthorized(),
+			{Status: 429, Description: "Too many event streams.", Mime: jsonMime, Schema: errorSchema}},
+		EventEnvelope: eventEnvelope()},
+	{Method: "GET", Path: "/api/session-coordination", ID: "getSessionCoordination", Summary: "List the caller's coordination members, claims and messages", Bearer: true,
+		Description: "Owner view of the durable coordination ledger. Each member has a `ref` ({node_id, owner, session_id, incarnation}); pass one as `target` to POST /api/session-coordination/messages.",
+		Responses:   []apiResponse{{Status: 200, Description: "Coordination view.", Mime: jsonMime, Schema: typ("object")}, unauthorized()}},
+	{Method: "POST", Path: "/api/session-coordination/messages", ID: "sendSessionMessage", Summary: "Leave a durable message for one of the caller's sessions", Bearer: true,
+		Description: "Admits a message from the authenticated account (sender session_id \"owner-api\") into the target session's inbox. Nothing is typed into the terminal: the session reads it with `webmux coordinate view` or the MCP tool, then advances receipt state. " +
+			"`request_id` (8-128 chars) makes retries idempotent; reusing it with different content is refused with 400. The target must be a present, project-verified session of this server owned by the caller, otherwise status is `recipient-unavailable` or `project-unavailable` (HTTP 200). " +
+			"Text is at most 8192 bytes. Publishes a content-free `coordination.message` event on GET /api/events.",
+		Body: obj(map[string]any{
+			"request_id": schema{"type": "string", "minLength": 8, "maxLength": 128},
+			"kind":       schema{"type": "string", "enum": []string{"message", "handoff"}, "default": "message"},
+			"text":       schema{"type": "string", "maxLength": 8192},
+			"target":     obj(map[string]any{"node_id": typ("string"), "owner": typ("string"), "session_id": typ("string"), "incarnation": typ("string")}, "node_id", "owner", "session_id", "incarnation"),
+		}, "request_id", "text", "target"),
+		Responses: []apiResponse{{Status: 200, Description: "Result.", Mime: jsonMime, Schema: obj(map[string]any{"status": schema{"type": "string", "enum": []string{"admitted", "recipient-unavailable", "project-unavailable"}}, "record_id": typ("string"), "state": typ("string")}, "status")},
+			{Status: 400, Description: "Invalid request or reused request_id.", Mime: jsonMime, Schema: errorSchema}, unauthorized(),
+			{Status: 503, Description: "Coordination disabled or unavailable.", Mime: jsonMime, Schema: errorSchema}}},
+	{Method: "GET", Path: "/api/health", ID: "getHealth", Summary: "Liveness probe",
+		Responses: []apiResponse{{Status: 200, Description: "Server is up.", Mime: jsonMime, Schema: obj(map[string]any{"status": schema{"type": "string", "enum": []string{"ok"}}, "name": typ("string")}, "status", "name")}}},
+	{Method: "GET", Path: "/api/server-info", ID: "getServerInfo", Summary: "Compiled contracts, build identity and access limits", Bearer: true,
+		Responses: []apiResponse{{Status: 200, Description: "Server info.", Mime: jsonMime, Schema: obj(map[string]any{
+			"contract":  schema{"type": "string", "enum": []string{"webmux-server-info/v1"}},
+			"build":     schemaOf(reflect.TypeOf(buildinfo.Info{}), 2),
+			"contracts": typ("object"), "access": typ("object"), "limits": typ("object"),
+		}, "contract", "build", "contracts", "access", "limits")}, unauthorized()}},
+	{Method: "GET", Path: "/api/auth/status", ID: "getAuthStatus", Summary: "Authentication mode and whether first-user bootstrap is needed",
+		Responses: []apiResponse{{Status: 200, Description: "Status.", Mime: jsonMime, Schema: obj(map[string]any{"mode": typ("string"), "bootstrap_required": typ("boolean")}, "mode", "bootstrap_required")}}},
+	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI", Summary: "This API's OpenAPI 3.1 description (documented subset only)",
+		Responses: []apiResponse{{Status: 200, Description: "OpenAPI 3.1 document.", Mime: jsonMime, Schema: obj(map[string]any{"openapi": typ("string"), "info": typ("object"), "paths": typ("object")}, "openapi", "info", "paths")}}},
+	{Method: "GET", Path: "/api/help", ID: "getHelp", Summary: "Concise machine-readable index: version, authentication, documented operations",
+		Responses: []apiResponse{{Status: 200, Description: "Help index.", Mime: jsonMime, Schema: obj(map[string]any{
+			"contract": typ("string"), "version": schema{"type": []string{"string", "null"}}, "capabilities": typ("object"),
+			"authentication": schema{"type": "array", "items": typ("string")}, "links": typ("object"), "operations": typ("array"), "coverage": typ("string"),
+		}, "contract", "capabilities", "authentication", "links", "operations")}}},
+	{Method: "GET", Path: "/llms.txt", ID: "getLLMsTxt", Summary: "Short markdown guide for coding agents",
+		Responses: []apiResponse{{Status: 200, Description: "Markdown.", Mime: "text/markdown", Schema: typ("string")}}},
+}
+
+const coverageNote = "Only the operations listed here are documented; other routes exist and are intentionally undocumented for now. Unsupported operations return explicit 404/405 JSON errors."
+
+func apiVersion() string {
+	if v := buildinfo.Current().Version; v != nil {
+		return *v
+	}
+	return "unversioned"
+}
+
+func openAPIDocument() map[string]any {
+	paths := map[string]any{}
+	for _, op := range catalogOperations {
+		item, _ := paths[op.Path].(map[string]any)
+		if item == nil {
+			item = map[string]any{}
+			paths[op.Path] = item
+		}
+		params := []any{}
+		for _, p := range op.Params {
+			params = append(params, map[string]any{"name": p.Name, "in": p.In, "description": p.Description, "required": p.In == "path", "schema": p.Schema})
+		}
+		responses := map[string]any{}
+		for _, r := range op.Responses {
+			entry := map[string]any{"description": r.Description}
+			if r.Mime != "" {
+				entry["content"] = map[string]any{r.Mime: map[string]any{"schema": r.Schema}}
+			}
+			responses[strconv.Itoa(r.Status)] = entry
+		}
+		out := map[string]any{"operationId": op.ID, "summary": op.Summary, "parameters": params, "responses": responses}
+		if op.Description != "" {
+			out["description"] = op.Description
+		}
+		if op.Bearer {
+			out["security"] = []any{map[string]any{"bearerAuth": []any{}}}
+		} else {
+			out["security"] = []any{}
+		}
+		if op.Body != nil {
+			out["requestBody"] = map[string]any{"required": true, "content": map[string]any{jsonMime: map[string]any{"schema": op.Body}}}
+		}
+		if op.EventEnvelope != nil {
+			out["x-event-envelope"] = op.EventEnvelope
+		}
+		item[strings.ToLower(op.Method)] = out
+	}
+	return map[string]any{
+		"openapi": "3.1.0",
+		"info": map[string]any{"title": "WebMux API", "version": apiVersion(),
+			"description": coverageNote + " " + strings.Join(authSteps, " ")},
+		"paths": paths,
+		"components": map[string]any{
+			"securitySchemes": map[string]any{"bearerAuth": map[string]any{"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}},
+		},
+	}
+}
+
+func helpDocument() map[string]any {
+	ops := []any{}
+	for _, op := range catalogOperations {
+		auth := "none"
+		if op.Bearer {
+			auth = "bearer"
+		}
+		ops = append(ops, map[string]any{"method": op.Method, "path": op.Path, "id": op.ID, "summary": op.Summary, "auth": auth})
+	}
+	var version any
+	if v := buildinfo.Current().Version; v != nil {
+		version = *v
+	}
+	return map[string]any{
+		"contract":       "webmux-api-help/v1",
+		"version":        version,
+		"capabilities":   map[string]any{"events": true, "program_status": true, "openapi": "3.1", "llms_txt": true},
+		"authentication": authSteps,
+		"links":          map[string]string{"openapi": "/api/openapi.json", "llms": "/llms.txt", "events": "/api/events"},
+		"operations":     ops,
+		"coverage":       coverageNote,
+	}
+}
+
+func llmsText() string {
+	var b strings.Builder
+	b.WriteString("# WebMux\n\n> Terminal session server with a REST and Server-Sent Events API. Version: " + apiVersion() + ".\n\n## Authenticate\n\n")
+	for _, s := range authSteps {
+		b.WriteString("- " + s + "\n")
+	}
+	b.WriteString("\n## Operations\n\n")
+	for _, op := range catalogOperations {
+		auth := ""
+		if op.Bearer {
+			auth = " (bearer)"
+		}
+		b.WriteString("- `" + op.Route() + "`" + auth + ": " + op.Summary + "\n")
+	}
+	b.WriteString("\n## More\n\n- Full schemas: /api/openapi.json (OpenAPI 3.1)\n- Index and capabilities: /api/help\n- " + coverageNote + "\n")
+	return b.String()
+}
+
+// Documents are static per build, so render each once.
+var discoveryBodies = sync.OnceValue(func() map[string][]byte {
+	enc := func(v any) []byte {
+		b, _ := json.MarshalIndent(v, "", "  ")
+		return append(b, '\n')
+	}
+	return map[string][]byte{"openapi": enc(openAPIDocument()), "help": enc(helpDocument()), "llms": []byte(llmsText())}
+})
+
+func serveDiscovery(key, mime string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(discoveryBodies()[key])
+	}
+}
+
+// registerDiscovery serves the catalog-derived documents. They are
+// unauthenticated because they are static and carry no configuration.
+func (s *Server) registerDiscovery(mux *router) {
+	mux.HandleFunc("GET /api/openapi.json", serveDiscovery("openapi", "application/json; charset=utf-8"))
+	mux.HandleFunc("GET /api/help", serveDiscovery("help", "application/json; charset=utf-8"))
+	mux.HandleFunc("GET /llms.txt", serveDiscovery("llms", "text/markdown; charset=utf-8"))
+}

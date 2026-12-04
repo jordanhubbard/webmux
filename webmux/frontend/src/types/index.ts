@@ -6,7 +6,25 @@ export type AgentSessionRole = 'attach' | 'scratch';
 export type AgentRuntimeStatus = 'waiting' | 'working' | 'unknown' | 'stale';
 export type AgentStatusSource = 'hook' | 'tmux' | 'webmux' | 'none';
 
+export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error';
+export type ProgramStatusKind = 'permission' | 'question' | 'auth';
+
+/** Program-reported status; untrusted terminal-emitted data, render as plain text only. */
+export interface ProgramStatus {
+  state: ProgramState;
+  kind?: ProgramStatusKind;
+  progress?: number;
+  app?: string;
+  title?: string;
+  message?: string;
+  source: 'reported';
+  updated_at: string;
+  stale: boolean;
+  records: number;
+}
+
 export interface Session {
+  program_status?: ProgramStatus;
 	local_lifecycle?: {
 	  contract: 'webmux-local-provider-lifecycle/v1';
 	  state: 'running' | 'unavailable' | 'requested' | 'uncertain' | 'stopped';
@@ -139,12 +157,12 @@ export interface AuthUserInfo {
 export interface WebSocketMessage {
   snapshot_profile?: string;
   snapshot_token?: string;
-  type: 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error';
+  type: 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error' | 'program_status';
   session_id?: string;
   data?: string;
   cols?: number;
   rows?: number;
-  state?: ConnectionState;
+  state?: ConnectionState | ProgramState;
   viewer_id?: string;
   viewer_count?: number;
   focus_owner?: string;
@@ -153,6 +171,15 @@ export interface WebSocketMessage {
   transcript_file?: string;
   url?: string;
   request_id?: string;
+  cleared?: boolean;
+  kind?: ProgramStatusKind;
+  progress?: number;
+  app?: string;
+  title?: string;
+  source?: 'reported';
+  updated_at?: string;
+  stale?: boolean;
+  records?: number;
 }
 
 export interface CreateSessionRequest {
@@ -263,6 +290,8 @@ export interface AppConfig {
     };
     ui?: {
       default_pane?: WorkspaceName;
+      // Minutes of browser inactivity before sign-out; 0 or absent means Never.
+      idle_timeout_minutes?: number;
       host_switcher?: HostSwitcherConfig;
     };
     agents?: AgentsConfig;

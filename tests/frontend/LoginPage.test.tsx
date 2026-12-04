@@ -95,3 +95,23 @@ describe('LoginPage', () => {
     expect(auth.login).not.toHaveBeenCalled();
   });
 });
+
+describe('LoginPage idle sign-out notice', () => {
+  it('explains an idle sign-out, says sessions kept running, and clears it on sign-in', async () => {
+    sessionStorage.setItem('webmux_idle_signout', '1');
+    const auth = makeAuth();
+    render(<LoginPage auth={auth} />);
+    expect(screen.getByRole('status').textContent).toMatch(/signed out after a period of inactivity.*not stopped/);
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'admin' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    await waitFor(() => expect(auth.login).toHaveBeenCalled());
+    expect(sessionStorage.getItem('webmux_idle_signout')).toBeNull();
+  });
+
+  it('shows no notice on an ordinary visit', () => {
+    sessionStorage.clear();
+    render(<LoginPage auth={makeAuth()} />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});

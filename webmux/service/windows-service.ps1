@@ -75,14 +75,109 @@ $ServiceAccountXml</service>
 
 function Save-VerifiedWinSW([string]$Destination) {
   $downloadPath = "$Destination.download"
+  $downloadClock = [Diagnostics.Stopwatch]::StartNew()
+  $downloadUri = [Uri]$WinSWUrl
   try {
+    Add-Type -AssemblyName System.Net.Http
     Write-Host "Downloading WinSW $WinSWVersion..."
-    Invoke-WebRequest -UseBasicParsing -Uri $WinSWUrl -OutFile $downloadPath
-    $actualHash = (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash
-    if ($actualHash -ne $WinSWHash) {
-      throw "WinSW checksum verification failed: expected $WinSWHash, received $actualHash"
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+      $remaining = [Math]::Min(30, 60 - $downloadClock.Elapsed.TotalSeconds)
+      if ($remaining -le 0) { throw 'WinSW download time budget exhausted.' }
+      $handler = [Net.Http.HttpClientHandler]::new()
+      $handler.AllowAutoRedirect = $false
+      $client = [Net.Http.HttpClient]::new($handler)
+      $client.Timeout = [TimeSpan]::FromSeconds($remaining)
+      $client.MaxResponseContentBufferSize = 4MB
+      $client.DefaultRequestHeaders.CacheControl = [Net.Http.Headers.CacheControlHeaderValue]::new()
+      $client.DefaultRequestHeaders.CacheControl.NoCache = $true
+      $client.DefaultRequestHeaders.Pragma.ParseAdd('no-cache')
+      $client.DefaultRequestHeaders.UserAgent.ParseAdd("WebMux-WinSW/$WinSWVersion")
+      $requestDeadline = [Threading.CancellationTokenSource]::new()
+      $requestDeadline.CancelAfter([TimeSpan]::FromSeconds($remaining))
+      $response = $null
+      try {
+        # ResponseContentRead and one shared token bound all redirects and
+        # the whole body. No certificate, proxy authentication or hash bypass.
+        $nextUri = $downloadUri
+        for ($redirect = 0; $redirect -le 5; $redirect++) {
+          try {
+            $response = $client.GetAsync($nextUri, $requestDeadline.Token).GetAwaiter().GetResult()
+          } catch {
+            # Exception messages can contain a signed redirect URL. Retain only
+            # the exception type; never print the raw URL, headers or body.
+            $failureType = $_.Exception.GetBaseException().GetType().Name
+            Write-Host ("WinSW download transport failure: " + $failureType)
+            throw 'WinSW download failed before a complete response (transport or timeout).'
+          }
+          if ([int]$response.StatusCode -notin @(301, 302, 303, 307, 308)) { break }
+          if ($redirect -eq 5 -or $null -eq $response.Headers.Location) {
+            throw 'WinSW download redirect limit or location is invalid.'
+          }
+          try { $nextUri = [Uri]::new($nextUri, $response.Headers.Location) }
+          catch { throw 'WinSW download redirect location is invalid.' }
+          $originalAuthority = $nextUri.DnsSafeHost -eq $downloadUri.DnsSafeHost -and $nextUri.Port -eq $downloadUri.Port
+          $officialAsset = $nextUri.DnsSafeHost -eq 'release-assets.githubusercontent.com' -and $nextUri.IsDefaultPort
+          if ($nextUri.Scheme -ne $downloadUri.Scheme -or $nextUri.UserInfo -or (-not $originalAuthority -and -not $officialAsset)) {
+            throw 'WinSW download redirect authority is not allowed.'
+          }
+          $response.Dispose()
+          $response = $null
+        }
+        $status = [int]$response.StatusCode
+        $diagnostic = [ordered]@{
+          component = 'WinSW'; attempt = $attempt; status = $status
+          downloadHost = $response.RequestMessage.RequestUri.DnsSafeHost
+          elapsedMs = $downloadClock.ElapsedMilliseconds
+        }
+        if ($response.Headers.Date) {
+          $diagnostic.serverDateUTC = $response.Headers.Date.ToUniversalTime().ToString('o')
+        }
+        # Public release-asset authorization may expire before delivery. These
+        # numeric claims help diagnose that boundary without retaining tokens.
+        $finalQuery = $response.RequestMessage.RequestUri.Query
+        if ($finalQuery -match '(?:[?&])jwt=([^&]{1,8192})(?:&|$)') {
+          try {
+            $parts = [Uri]::UnescapeDataString($Matches[1]).Split('.')
+            if ($parts.Length -eq 3) {
+              $encoded = $parts[1].Replace('-', '+').Replace('_', '/')
+              $encoded += '=' * ((4 - $encoded.Length % 4) % 4)
+              $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded)) | ConvertFrom-Json
+              foreach ($claimName in @('nbf', 'exp')) {
+                $seconds = [long]0
+                if ([long]::TryParse([string]$claims.$claimName, [ref]$seconds)) {
+                  $diagnostic["jwt_$claimName"] = $seconds
+                }
+              }
+            }
+          } catch { <# Optional untrusted metadata must not alter admission. #> }
+        }
+        Write-Host ('WinSW download response: ' + ($diagnostic | ConvertTo-Json -Compress))
+        if ($status -eq 618 -and $attempt -eq 1) {
+          # Request a fresh authorization from the same pinned official URL,
+          # rather than replaying a possibly expired signed asset redirect.
+          $fresh = [UriBuilder]::new($WinSWUrl)
+          $query = $fresh.Query.TrimStart('?')
+          if ($query) { $query += '&' }
+          $fresh.Query = $query + 'webmux_download=' + [Guid]::NewGuid().ToString('N')
+          $downloadUri = $fresh.Uri
+          continue
+        }
+        if (-not $response.IsSuccessStatusCode) {
+          throw "WinSW download failed (HTTP $status); no wrapper was installed."
+        }
+        [IO.File]::WriteAllBytes($downloadPath, $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
+        $actualHash = (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash
+        if ($actualHash -ne $WinSWHash) {
+          throw "WinSW checksum verification failed: expected $WinSWHash, received $actualHash"
+        }
+        Move-Item -LiteralPath $downloadPath -Destination $Destination
+        return
+      } finally {
+        if ($null -ne $response) { $response.Dispose() }
+        $requestDeadline.Dispose()
+        $client.Dispose()
+      }
     }
-    Move-Item -LiteralPath $downloadPath -Destination $Destination
   } finally {
     if (Test-Path -LiteralPath $downloadPath) {
       Remove-Item -LiteralPath $downloadPath -Force

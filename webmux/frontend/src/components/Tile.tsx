@@ -12,7 +12,9 @@ import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { clipboardFiles } from '../utils/terminalClipboard';
 import { sessionIdentity } from '../utils/sessionIdentity';
 import { api } from '../utils/api';
-import type { Session, ConnectionState, NamedTheme, ManagedClient } from '../types';
+import { ProgramStatusBadge } from './ProgramStatusBadge';
+import { applyProgramStatusEvent } from '../utils/programStatus';
+import type { Session, ConnectionState, NamedTheme, ManagedClient, ProgramStatus, WebSocketMessage } from '../types';
 
 interface TileProps {
   session: Session;
@@ -90,6 +92,11 @@ export function Tile({
   const [projectDraft, setProjectDraft] = useState('');
   const [projectError, setProjectError] = useState('');
   const [savingProject, setSavingProject] = useState(false);
+  const [programStatus, setProgramStatus] = useState<ProgramStatus | undefined>(session.program_status);
+  useEffect(() => { setProgramStatus(session.program_status); }, [session.program_status]);
+  const handleProgramStatus = useCallback((msg: WebSocketMessage) => {
+    setProgramStatus(prev => applyProgramStatusEvent(msg, prev));
+  }, []);
   const identity = sessionIdentity({ ...session, project_label: projectLabel });
   useEffect(() => { setProjectLabel(session.project_label); }, [session.project_label]);
   const editProject = () => { setProjectDraft(projectLabel || ''); setProjectError(''); setShowTools(false); setShowProject(true); };
@@ -226,6 +233,7 @@ export function Tile({
             >{identity.label}</span>
           )}
           <span style={styles.transport}>{session.transport.toUpperCase()}</span>
+          <ProgramStatusBadge status={programStatus} />
           {session.transport === 'ssh' && managedClient && <span style={{ ...styles.transport, color: managedClient.online ? '#50fa7b' : '#aaa' }} title={`Managed host ${managedClient.online ? 'connected' : 'offline'}`}>Host {managedClient.online ? '●' : '○'}</span>}
           {session.external_attachment && <span aria-label="Saved attachment" title={`${identity.source} · ${identity.project} · ${identity.name} · ${identity.host} · ${session.id}`} style={{ ...styles.transport, color: '#c5b8ff' }}>{identity.source}</span>}
           <button style={{ ...styles.browserBtn, flexShrink: 0 }} onClick={editProject}>{identity.project ? 'Edit project' : 'Set project'}</button>
@@ -340,6 +348,7 @@ export function Tile({
             theme={themes.find(t => t.name === (themeOverride ?? globalTheme))?.theme}
             onBell={() => onBell?.(session.id)}
             onTranscriptChange={setTranscriptEnabled}
+            onProgramStatus={handleProgramStatus}
           />
         </div>
         {/* Touch-only scroll strip */}

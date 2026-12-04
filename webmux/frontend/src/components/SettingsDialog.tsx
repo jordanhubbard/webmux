@@ -28,6 +28,7 @@ interface SettingsForm {
   sshFallback: boolean;
   moshServerPath: string;
   defaultPane: WorkspaceName;
+  idleTimeout: string;
   fontFaces: Array<{
     family: string;
     source: string;
@@ -58,6 +59,7 @@ function formFromConfig(config: AppConfig): SettingsForm {
     sshFallback: config.app.transport?.ssh_fallback !== false,
     moshServerPath: config.app.transport?.mosh_server_path ?? '',
     defaultPane: config.app.ui?.default_pane ?? 'terminals',
+    idleTimeout: config.app.ui?.idle_timeout_minutes ? String(config.app.ui.idle_timeout_minutes) : '',
     fontFaces: (config.app.font_faces ?? []).map(face => ({
       family: face.family,
       source: face.source,
@@ -181,6 +183,9 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
       const hostSwitcherChanged = form.hostSwitcherEnabled !== originalForm.hostSwitcherEnabled
         || form.hostSwitcherSuffixes !== originalForm.hostSwitcherSuffixes
         || JSON.stringify(form.hostSwitcherHosts) !== JSON.stringify(originalForm.hostSwitcherHosts);
+      const idleChanged = form.idleTimeout.trim() !== originalForm.idleTimeout.trim();
+      // Blank means Never (0); otherwise whole minutes from 1 to 10080.
+      const idleMinutes = form.idleTimeout.trim() === '' ? 0 : boundedInteger(form.idleTimeout, 'Idle session timeout', 1, 10080);
       const fontFacesChanged = JSON.stringify(form.fontFaces) !== JSON.stringify(originalForm.fontFaces);
 
       const appUpdate = {
@@ -213,9 +218,10 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
             ...(face.display ? { display: face.display as 'auto' | 'block' | 'swap' | 'fallback' | 'optional' } : {}),
           })),
         } : {}),
-        ...(form.defaultPane !== originalForm.defaultPane || hostSwitcherChanged ? {
+        ...(form.defaultPane !== originalForm.defaultPane || idleChanged || hostSwitcherChanged ? {
           ui: {
             ...(form.defaultPane !== originalForm.defaultPane ? { default_pane: form.defaultPane } : {}),
+            ...(idleChanged ? { idle_timeout_minutes: idleMinutes } : {}),
             ...(hostSwitcherChanged ? {
               host_switcher: {
                 enabled: form.hostSwitcherEnabled,
@@ -274,6 +280,9 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
                 <select style={styles.input} value={form.defaultPane} onChange={event => update('defaultPane', event.target.value)}>
                   {paneOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
+              </Field>
+              <Field label="Idle session timeout (minutes)" hint="Sign this browser out after this many minutes without keyboard, mouse or touch activity in any tab. Leave blank for Never. Running terminals and agent sessions keep running and can be resumed after signing in; the login token's own eight-hour expiry is separate. Not used when authentication is off.">
+                <input style={styles.input} inputMode="numeric" placeholder="Never" value={form.idleTimeout} onChange={event => update('idleTimeout', event.target.value)} />
               </Field>
             </Section>
 

@@ -359,13 +359,14 @@ func (s *Server) federationMessage(w http.ResponseWriter, r *http.Request, owner
 	s.event(map[string]any{"type": "server_message_queued", "source": source, "owner": owner, "session_id": current.ID})
 	writeJSON(w, 202, map[string]any{"queued": true, "processed": false, "session_id": current.ID, "source": source})
 }
-func (s *Server) registerFederation(mux *http.ServeMux) {
+func (s *Server) registerFederation(mux *router) {
 	mux.Handle("GET /api/federation/native-sessions", s.federationInbound(s.nativeSessions))
 	mux.Handle("GET /api/federation/native-term/{id}", s.federationInbound(s.federatedNativeTerminal))
 	mux.Handle("POST /api/federation/saved-sessions", s.federationInbound(s.createSavedSSH))
 	mux.Handle("GET /api/servers/{server}/saved-connections", s.protected(false, s.proxySavedConnections))
 	mux.Handle("GET /api/federation/saved-connections", s.federationInbound(s.listSavedConnections))
 	mux.Handle("POST "+coordinationMessagesPath, s.federationInbound(s.exchangeCoordinationMessage))
+	mux.Handle("POST "+coordinationOwnerMessagesPath, s.federationInbound(s.exchangeOwnerMessage))
 	mux.Handle("POST "+coordinationReservationsPath, s.federationInbound(s.exchangeCoordinationReservation))
 	mux.Handle("POST "+coordinationSnapshotPath, s.federationInbound(s.exportCoordinationSnapshot))
 	mux.Handle("GET /api/servers", s.protected(false, s.listServers))

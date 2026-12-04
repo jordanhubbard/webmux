@@ -345,3 +345,27 @@ func TestCoordinationEnvironmentDoesNotCrossSessionBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestInputReadinessIsSpecificToUnixLocalTmux(t *testing.T) {
+	for _, platform := range []string{"linux", "darwin", "windows"} {
+		for _, transport := range []string{"local", "exec", "ssh"} {
+			t.Run(platform+"/"+transport, func(t *testing.T) {
+				p := testPlanner()
+				p.platform = platform
+				p.browserShell = "/owned/webmux"
+				r := LaunchRequest{SessionID: "12345678-1234-4234-a234-123456789abc", RecoveryKey: strings.Repeat("a", 32), Hostname: "localhost", Transport: transport, Cols: 80, Rows: 24}
+				if transport == "exec" {
+					r.ExecArgv = []string{"silent-command"}
+				}
+				command, err := p.build(r, "", "", "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := transport == "local" && platform != "windows"
+				if command.InputAfterOutput != want {
+					t.Fatalf("input readiness=%v want %v", command.InputAfterOutput, want)
+				}
+			})
+		}
+	}
+}

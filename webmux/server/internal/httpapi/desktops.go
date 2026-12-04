@@ -24,7 +24,7 @@ func (s *Server) desktopError(w http.ResponseWriter, err error, message string) 
 	}
 }
 
-func (s *Server) registerDesktops(mux *http.ServeMux) {
+func (s *Server) registerDesktops(mux *router) {
 	for kind, broker := range map[string]*desktop.Broker{"vnc": s.vnc, "rdp": s.rdp} {
 		base := "/api/" + kind + "/sessions"
 		label := strings.ToUpper(kind)
