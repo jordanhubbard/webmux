@@ -49,7 +49,7 @@ func presentationScope(owner string, g serverGrant) string {
 	return presentationHash("presentation/v1\x00" + owner + "\x00" + g.ID)
 }
 
-func (s *Server) registerPresentation(mux *http.ServeMux) {
+func (s *Server) registerPresentation(mux *router) {
 	mux.Handle("POST /api/presentation/windows", s.protected(true, s.presentationRegister))
 	mux.Handle("POST /api/presentation/windows/{window}/poll", s.protected(true, s.presentationPoll))
 	mux.Handle("POST /api/presentation/windows/{window}/actions", s.protected(true, s.presentationAction))

@@ -291,7 +291,6 @@ function saveTermSettings(fs: number, cols: number, rows: number, fontFamily: st
 export default function App() {
   const auth = useAuth();
   const [appName, setAppName] = useState('WebMux');
-  const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(0);
   const [fontSize, setFontSize] = useState(14);
   const [fontFamily, setFontFamily] = useState(DEFAULT_TERMINAL_FONT_FAMILY);
   const [termCols, setTermCols] = useState(80);

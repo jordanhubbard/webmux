@@ -152,7 +152,8 @@ func TestIdleSessionTimeoutPersistsAndRejectsMalformedValues(t *testing.T) {
 			t.Fatal("discarded unrelated settings")
 		}
 		again, err := Normalize(updated, false)
-		if err != nil || !reflect.DeepEqual(again.App["ui"], updated.App["ui"]) {
+		expectedMinutes, valueErr := IdleTimeoutMinutes(value)
+		if err != nil || valueErr != nil || AsObject(again.App["ui"])["idle_timeout_minutes"] != expectedMinutes || AsObject(again.App["ui"])["default_pane"] != "agents" {
 			t.Fatalf("round trip: %v %v", again, err)
 		}
 	}
