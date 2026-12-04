@@ -55,3 +55,26 @@ The native Go-server runner matrix and Windows ARM64 application job also run
 Go build info with module checksums, and a fail-closed binary scan. The original
 workflow deadlines remain unchanged. Cross-built scans support diagnosis;
 actual native runner artifacts are required for platform admission.
+
+## Windows immutable bundle publication correction
+
+On exact head `90ec5db9`, the original complete
+[Windows tooling job](https://github.com/jordanhubbard/webmux/actions/runs/47385402835/job/145224300849)
+fails when the individual-file publisher replaces an existing `lib.d.ts`:
+Windows returns `EPERM`. The full original log is retained. Go module-cache
+library copies retain their read-only attributes; repeated builds must not
+replace those files or a compiler that another process may be using.
+
+Preparation now hashes the complete staged executable/library/license contents
+and atomically renames the complete directory into an immutable content-named
+location under `.build/typescript`. A concurrent or repeated publisher reuses
+only a byte-identical complete directory; missing or changed cached data is
+refused. Existing files are neither replaced nor made writable. The native
+compiler bytes and all compiler/library inputs are unchanged.
+
+Real filesystem controls cover read-only libraries, concurrent Node publishers,
+complete executable/library/notice reuse and changed/incomplete cache refusal.
+The Windows control additionally reproduces the original `EPERM` from individual
+file replacement before accepting the new directory publisher. Local strict,
+compiler/refusal/publication and binary-audit controls pass; original complete
+corrected Windows tooling and all current native/platform gates remain required.

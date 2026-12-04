@@ -1,13 +1,55 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { checkedProjectSources, nativeCompilerCLI, sourceCoverageProblems } from './typescript-project.mts';
+import { publishCompilerBundle } from './native-typescript.mts';
 
 const compiler = nativeCompilerCLI();
+test('compiler publication preserves complete read-only bundles under concurrent reuse and refuses damaged cache', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux compiler publish '));
+  const output = path.join(root, 'cache');
+  fs.mkdirSync(output);
+  const stage = () => {
+    const directory = fs.mkdtempSync(path.join(root, 'stage-'));
+    for (const [name, value] of [['tsc', 'compiler'], ['lib.d.ts', 'library'], ['NOTICE.txt', 'notice']]) {
+      fs.writeFileSync(path.join(directory, name!), value!);
+      fs.chmodSync(path.join(directory, name!), 0o444);
+    }
+    return directory;
+  };
+  try {
+    const first = publishCompilerBundle(stage(), output);
+    const original = path.join(first, 'lib.d.ts');
+    const before = fs.statSync(original).mtimeMs;
+    if (process.platform === 'win32') {
+      // Reproduce the original individual-file replacement refusal using the
+      // same read-only attribute that Go's module-cache copies preserve.
+      assert.throws(() => fs.renameSync(path.join(stage(), 'lib.d.ts'), original), { code: 'EPERM' });
+    }
+    const worker = `import { publishCompilerBundle } from ${JSON.stringify(new URL('./native-typescript.mts', import.meta.url).href)}; process.stdout.write(publishCompilerBundle(process.argv[1], process.argv[2]));`;
+    const results = await Promise.all([stage(), stage()].map(directory => new Promise<string>((resolve, reject) => {
+      execFile(process.execPath, ['--input-type=module', '-e', worker, directory, output], { encoding: 'utf8' }, (error, stdout) => {
+        if (error) reject(error); else resolve(stdout);
+      });
+    })));
+    assert.deepEqual(results, [first, first]);
+    assert.equal(fs.readFileSync(original, 'utf8'), 'library');
+    assert.equal(fs.statSync(original).mtimeMs, before);
+    assert.equal(fs.readFileSync(path.join(first, 'tsc'), 'utf8'), 'compiler');
+    assert.equal(fs.readFileSync(path.join(first, 'NOTICE.txt'), 'utf8'), 'notice');
+    fs.chmodSync(original, 0o644);
+    fs.writeFileSync(original, 'damaged');
+    assert.throws(() => publishCompilerBundle(stage(), output), /Existing compiler bundle differs/);
+    fs.writeFileSync(original, 'library');
+    fs.unlinkSync(original);
+    assert.throws(() => publishCompilerBundle(stage(), output), /Incomplete existing compiler bundle/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('build entry point selects native TypeScript while ESLint retains its supported API', () => {
   const version = execFileSync(process.execPath, [path.join(import.meta.dirname, 'run-typescript.mts'), '--version'], { encoding: 'utf8' });
   assert.match(version, /^Version 7\./);

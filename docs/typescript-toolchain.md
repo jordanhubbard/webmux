@@ -41,3 +41,8 @@ Compiler preparation uses the normal build/workflow budget. Each project
 configuration and source-inventory command retains its60-second limit, and
 native compiler controls retain their existing workflow deadline. Go's build
 cache avoids repeated compilation without substituting a downloaded executable.
+
+Compiler bundles use immutable directories keyed by the complete executable,
+library and notice contents beneath `.build/typescript`. Repeated/concurrent
+preparation validates an existing complete bundle without replacing read-only
+Windows files or a compiler in use; damaged cached contents remain errors.

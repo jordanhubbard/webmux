@@ -1,11 +1,37 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
 const moduleDirectory = join(root, 'tools/typescript');
 export const nativeCompilerVersion = '7.0.2+webmux.1';
+
+/** Publish a complete bundle without replacing read-only or in-use files. */
+export function publishCompilerBundle(stage: string, output: string): string {
+  const names = readdirSync(stage).sort();
+  const files = names.map(name => ({ name, bytes: readFileSync(join(stage, name)) }));
+  const hash = createHash('sha256');
+  for (const { name, bytes } of files) {
+    hash.update(JSON.stringify([name, bytes.length]) + '\n').update(bytes);
+  }
+  const destination = join(output, hash.digest('hex'));
+  try {
+    // One directory rename publishes the executable, libraries and notices
+    // together. A second publisher never replaces individual Windows files.
+    renameSync(stage, destination);
+  } catch (error) {
+    if (!existsSync(destination)) throw error;
+    // Another publisher may have won. Reuse only a complete, exact bundle;
+    // mismatches remain errors, including a damaged existing cache entry.
+    assert.deepEqual(readdirSync(destination).sort(), names, 'Incomplete existing compiler bundle');
+    for (const { name, bytes } of files) {
+      assert(readFileSync(join(destination, name)).equals(bytes), `Existing compiler bundle differs: ${name}`);
+    }
+  }
+  return destination;
+}
 
 /** Build the pinned upstream compiler, with authenticated source/library data. */
 export function buildNativeCompiler(): string {
@@ -41,10 +67,7 @@ export function buildNativeCompiler(): string {
     }
     assert(readFileSync(join(stage, 'lib.d.ts')).length > 0);
     for (const name of ['LICENSE', 'NOTICE.txt']) copyFileSync(join(metadata.Dir, name), join(stage, name));
-    // Publish complete files atomically. Concurrent source checks may build the
-    // same immutable inputs; each keeps its own staging directory.
-    for (const name of readdirSync(stage)) renameSync(join(stage, name), join(output, name));
-    return join(output, executable);
+    return join(publishCompilerBundle(stage, output), executable);
   } finally {
     rmSync(stage, { recursive: true, force: true });
     for (const [index, name] of ['go.mod', 'go.sum'].entries()) {
