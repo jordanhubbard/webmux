@@ -6,6 +6,7 @@ import { selectBrowserCompanion, preflightBrowserCompanion, needsCompanionPrefli
 import { runWithPrivateTmux } from './private-test-tmux.mts';
 import { withPrivateBrowserKeyring } from './private-browser-keyring.mts';
 import { isolatedPlaywrightRuns, withPlaywrightOutput } from './playwright-runs.mts';
+import { selectPlaywrightPort } from './playwright-port.mts';
 
 const require = createRequire(import.meta.url);
 
@@ -24,6 +25,15 @@ if (process.platform === 'linux' && needsCompanionPreflight(args, webmuxDir)) {
   const selection = selectBrowserCompanion(childEnv);
   console.error('Browser companion preflight:', JSON.stringify(await preflightBrowserCompanion(selection)));
   childEnv.WEBMUX_BROWSER_EXECUTABLE = selection.executablePath;
+}
+
+// Default application runs own an OS-selected endpoint, shared consistently by
+// config discovery, browser baseURL and every per-file child. Custom configs and
+// metadata-only/screen-only runs keep their existing listener-free behavior.
+if (needsCompanionPreflight(args, webmuxDir) && childEnv.WEBMUX_SCREEN_REPLAY_ONLY !== '1') {
+  const selection = await selectPlaywrightPort(childEnv);
+  childEnv.WEBMUX_E2E_PORT = String(selection.port);
+  console.error('Browser fixture port:', JSON.stringify(selection));
 }
 
 // The suite shares one client address. Give each discovered file a fresh server

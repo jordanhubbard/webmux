@@ -1,0 +1,26 @@
+{
+  "sourceHead": "37a573e466118ad4b6da3650e802d45241384464",
+  "run": 46606061655,
+  "job": 142499014469,
+  "artifact": 15466923538,
+  "curlExitCode": 28,
+  "reportedConnectionTimeoutAttempts": 3,
+  "reportedConnectionTimeoutMilliseconds": [
+    7716,
+    7703,
+    7701
+  ],
+  "sourceBytesReceived": 0,
+  "originalConnectionDeadlineSeconds": 15,
+  "originalTransferDeadlineSeconds": 120,
+  "originalRetries": 2,
+  "originalWrapperDeadlineSeconds": 400,
+  "originalRouteCauseEstablished": false,
+  "sourceSHA256": "8bc45675da96d7b6f39728160181e3d4ff3c08f460f6d26de5805b642bf13f2b",
+  "signer": "F467E54ACC52F1D2778826865B2977AEE5E4518F",
+  "jobLogSHA256": "0919d8dde90648560316ca4586b2a56fe0aded3831284f1d4bf15e3ad15a360c",
+  "artifactSHA256": "f76534799209459a6cbaaca303d39b385aebd40d29df0bd648d7c0bd4f92feca",
+  "zipCRCVerified": true,
+  "buildLogSHA256": "e9b4527d5e6ca796576ce5a02e4e1d08239272bdce48537c43edab840437a053",
+  "full816Acceptance": false
+}

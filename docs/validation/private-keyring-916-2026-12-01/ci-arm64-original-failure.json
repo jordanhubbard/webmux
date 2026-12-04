@@ -1,0 +1,15 @@
+{
+  "job": 142339746333,
+  "run": 46558549688,
+  "head": "371bf0b8114e14dd10a9f4f1dcf517972e544d03",
+  "status": "completed",
+  "conclusion": "failure",
+  "failedStep": "Verify private encrypted browser fixture",
+  "observed": "missing observation control saw owned Secret Service exit before eight-second collection-unavailable timeout",
+  "causeKnown": false,
+  "nativeGnomeKeyring": "40.0-3ubuntu3 ARM64",
+  "logBytes": 84334,
+  "logSha256": "9da95eecdc5bed4060436d7b62d7a68ef70d2728819ebd83111cb4a0951c6b86",
+  "unchangedRetryRequested": false,
+  "full816Complete": false
+}

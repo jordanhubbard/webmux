@@ -1,0 +1,34 @@
+[
+  {
+    "retainedHead": "cbd5ac47ba771ee0c45578b789a586f91e7470a8",
+    "main": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+    "uniqueNonMergePatches": 0,
+    "patchEquivalentNonMergePatches": 0,
+    "offMainMerges": [
+      {
+        "commit": "cbd5ac47ba771ee0c45578b789a586f91e7470a8",
+        "remergeDiffBytes": 0,
+        "remergeDiffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "originalBranchCalledMerged": false,
+    "refsOrWorktreesRemoved": false,
+    "runtimeAcceptanceProved": false
+  },
+  {
+    "retainedHead": "26e393ca1e6a55ad34922966f44c05efc9ae7931",
+    "main": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+    "uniqueNonMergePatches": 0,
+    "patchEquivalentNonMergePatches": 0,
+    "offMainMerges": [
+      {
+        "commit": "26e393ca1e6a55ad34922966f44c05efc9ae7931",
+        "remergeDiffBytes": 0,
+        "remergeDiffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "originalBranchCalledMerged": false,
+    "refsOrWorktreesRemoved": false,
+    "runtimeAcceptanceProved": false
+  }
+]

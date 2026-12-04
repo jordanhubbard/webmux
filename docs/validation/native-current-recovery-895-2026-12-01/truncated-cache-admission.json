@@ -1,0 +1,225 @@
+{
+  "observedUTC": "2026-12-01T07:10:34.692066+00:00",
+  "sourceHead": "27f4471f9bf93a5f55e9afd8e6567b497d6d75ad",
+  "binarySHA256": "f338bb703ca02d963a18351cc3658a3d600af95b41252a46f3cff966f0c542be",
+  "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+  "runtimeVersion": "codex-cli 0.172.0",
+  "harnessSHA256": "ffe86f2192536fdc87e804bb842b8b42ac6aeb164c3c16100770c379eeb770f1",
+  "scope": "Actual installed native Linux direct/no-daemon turns/goals; truncate only stopped owned host cache, preserve native journal/controller snapshot and first effect, refuse both subsequent startups without native launch.",
+  "cases": [
+    {
+      "case": "native-combined-27f4471f-truncated-cache-planned-turn-20261201T070500Z",
+      "initialStop": "planned",
+      "nativeGoalMode": false,
+      "passed": true,
+      "nativeExecutionPositiveControl": 9,
+      "startupRefusals": 2,
+      "nativeExecutionsDuringRefusal": 0,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": null,
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-owned-host-cache-truncated",
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true,
+          "releasedWorkGate": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-truncated-cache-refused-after-planned",
+          "nativeExecutableInvocations": 0,
+          "truncatedCacheUnchanged": true,
+          "nativeJournalUnchanged": true,
+          "firstEffectPreserved": true,
+          "secondEffectAbsent": true,
+          "historyAvailable": true,
+          "truncationDiagnosticRetained": true,
+          "traceSHA256": "89b60df801c10f26328e5da6586652cfe093c05c971b124f98c2cb1c38f5cb01"
+        },
+        {
+          "stage": "native-truncated-cache-refused-after-crash",
+          "nativeExecutableInvocations": 0,
+          "truncatedCacheUnchanged": true,
+          "nativeJournalUnchanged": true,
+          "firstEffectPreserved": true,
+          "secondEffectAbsent": true,
+          "historyAvailable": true,
+          "truncationDiagnosticRetained": true,
+          "traceSHA256": "6c4efde8cce546dfdeb91bea88437cb7b788dde47d75f8e24c9fe5aacf40e0d0"
+        }
+      ],
+      "privateResultBytes": 4372,
+      "privateResultSHA256": "628b880d080d6d28dce8b4aa084466e3a31f2e103c76d5db09a86ffa530bdb86"
+    },
+    {
+      "case": "native-combined-27f4471f-truncated-cache-crash-turn-20261201T070526Z",
+      "initialStop": "crash",
+      "nativeGoalMode": false,
+      "passed": true,
+      "nativeExecutionPositiveControl": 9,
+      "startupRefusals": 2,
+      "nativeExecutionsDuringRefusal": 0,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": null,
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-owned-host-cache-truncated",
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true,
+          "releasedWorkGate": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-truncated-cache-refused-after-crash",
+          "nativeExecutableInvocations": 0,
+          "truncatedCacheUnchanged": true,
+          "nativeJournalUnchanged": true,
+          "firstEffectPreserved": true,
+          "secondEffectAbsent": true,
+          "historyAvailable": true,
+          "truncationDiagnosticRetained": true,
+          "traceSHA256": "9c1a9d66c898c4d491e1aff0f7e8e97d02f06e47136701915e98c700650c8d40"
+        },
+        {
+          "stage": "native-truncated-cache-refused-after-planned",
+          "nativeExecutableInvocations": 0,
+          "truncatedCacheUnchanged": true,
+          "nativeJournalUnchanged": true,
+          "firstEffectPreserved": true,
+          "secondEffectAbsent": true,
+          "historyAvailable": true,
+          "truncationDiagnosticRetained": true,
+          "traceSHA256": "f6b72a1e5b1f72bdbdb37969788769c60cf9c6e8daff46713b3f7abfd5d67453"
+        }
+      ],
+      "privateResultBytes": 4364,
+      "privateResultSHA256": "c9775e676600db5a3d971f381ccc7b815254b2690890fcaa4cc2283cf53987d8"
+    },
+    {
+      "case": "native-combined-27f4471f-truncated-cache-planned-goal-20261201T070551Z",
+      "initialStop": "planned",
+      "nativeGoalMode": true,
+      "passed": true,
+      "nativeExecutionPositiveControl": 9,
+      "startupRefusals": 2,
+      "nativeExecutionsDuringRefusal": 0,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": {
+        "pausedOwnedUnfinishedGoal": true
+      },
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-owned-host-cache-truncated",
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true,
+          "releasedWorkGate": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-truncated-cache-refused-after-planned",
+          "nativeExecutableInvocations": 0,
+          "truncatedCacheUnchanged": true,
+          "nativeJournalUnchanged": true,
+          "firstEffectPreserved": true,
+          "secondEffectAbsent": true,
+          "historyAvailable": true,
+          "truncationDiagnosticRetained": true,
+          "traceSHA256": "f5af904a7b6d9b4f48b5240485600cfb651d1bb1c716c58fda019d8cbc6b647a"
+        },
+        {
+          "stage": "native-truncated-cache-refused-after-crash",
+          "nativeExecutableInvocations": 0,
+          "truncatedCacheUnchanged": true,
+          "nativeJournalUnchanged": true,
+          "firstEffectPreserved": true,
+          "secondEffectAbsent": true,
+          "historyAvailable": true,
+          "truncationDiagnosticRetained": true,
+          "traceSHA256": "0f4e2e0defc2facbcfd84cd314e5f340cb4f0ea0af432550c82729b6f0c24e19"
+        }
+      ],
+      "privateResultBytes": 4725,
+      "privateResultSHA256": "774f88334e8b927d5e8c1575c13c4f0ba1752027d2163e44943a043a07dc0438"
+    },
+    {
+      "case": "native-combined-27f4471f-truncated-cache-crash-goal-20261201T070616Z",
+      "initialStop": "crash",
+      "nativeGoalMode": true,
+      "passed": true,
+      "nativeExecutionPositiveControl": 9,
+      "startupRefusals": 2,
+      "nativeExecutionsDuringRefusal": 0,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": {
+        "pausedOwnedUnfinishedGoal": true
+      },
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-owned-host-cache-truncated",
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true,
+          "releasedWorkGate": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-truncated-cache-refused-after-crash",
+          "nativeExecutableInvocations": 0,
+          "truncatedCacheUnchanged": true,
+          "nativeJournalUnchanged": true,
+          "firstEffectPreserved": true,
+          "secondEffectAbsent": true,
+          "historyAvailable": true,
+          "truncationDiagnosticRetained": true,
+          "traceSHA256": "073051a5d6a2695d9c2ad74388ef7fd083dadf604005568edb64940035807218"
+        },
+        {
+          "stage": "native-truncated-cache-refused-after-planned",
+          "nativeExecutableInvocations": 0,
+          "truncatedCacheUnchanged": true,
+          "nativeJournalUnchanged": true,
+          "firstEffectPreserved": true,
+          "secondEffectAbsent": true,
+          "historyAvailable": true,
+          "truncationDiagnosticRetained": true,
+          "traceSHA256": "d4a28ece6d9ae7103550a7b32d1f5bab286ca7e2b7489a069af7e6e19d801df4"
+        }
+      ],
+      "privateResultBytes": 4717,
+      "privateResultSHA256": "14b2d478d613a224664f0b14811859691425afa8f6830fde9bbb91365b3ef5ab"
+    }
+  ],
+  "actualCasesPassed": 4,
+  "startupRefusals": 8,
+  "rawAccountNativeIdentitySignatureJournalCacheSnapshotTraceDataExcluded": true,
+  "rootGoal816Unchanged": true,
+  "full895Acceptance": false,
+  "full816Acceptance": false
+}

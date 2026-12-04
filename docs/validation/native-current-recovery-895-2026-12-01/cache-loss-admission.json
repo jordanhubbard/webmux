@@ -1,0 +1,321 @@
+{
+  "observedUTC": "2026-12-01T07:02:44.672611+00:00",
+  "sourceHead": "27f4471f9bf93a5f55e9afd8e6567b497d6d75ad",
+  "sourceTree": "1a1f2ad78f03009344d001b265308ed50d66a3e7",
+  "binarySHA256": "f338bb703ca02d963a18351cc3658a3d600af95b41252a46f3cff966f0c542be",
+  "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+  "runtimeVersion": "codex-cli 0.172.0",
+  "harnessSHA256": "ffe86f2192536fdc87e804bb842b8b42ac6aeb164c3c16100770c379eeb770f1",
+  "scope": "Actual installed Codex0.172 Linux direct/no-daemon only; planned/crash ordinary turns/persistent goals with host-cache loss, original later-work/provider survival/unclean continuation/completed-cache-loss idle controls.",
+  "cases": [
+    {
+      "case": "native-combined-27f4471f-cache-loss-crash-goal-20261201T064824Z",
+      "mode": "goal",
+      "restart": "crash",
+      "passed": true,
+      "sameNativeConversation": true,
+      "sameGoalAfterHostCacheLoss": true,
+      "nativeTurnAdvancedWithinSameConversation": null,
+      "sameExecutableAndVersion": true,
+      "firstEffectPreserved": true,
+      "nativeExecutionPositiveControl": 9,
+      "nativeExecutionsAfterHostCacheLoss": 18,
+      "liveProviderNewExecutions": 0,
+      "liveProviderNewTurns": 0,
+      "completedCacheLossIdleStarts": 2,
+      "idleNativeExecutions": 0,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "ownedGoalFinalStatus": "complete",
+      "oldSurvivorFingerprintsRemaining": 0,
+      "stages": [
+        {
+          "stage": "native-unfinished-before-cache-loss-crash",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-host-cache-removed-before-restart",
+          "restart": "crash",
+          "originalRuntimeGone": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "cacheAbsentBeforeStartup": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-crash-restart-continued-after-cache-loss"
+        },
+        {
+          "stage": "native-second-task-survived-controller-crash",
+          "newNativeExecutions": 0,
+          "newNativeTurns": 0
+        },
+        {
+          "stage": "native-second-task-continued-after-unclean-restart"
+        },
+        {
+          "stage": "native-complete-host-cache-removed-before-crash",
+          "completedTaskBeforeLoss": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true
+        },
+        {
+          "stage": "native-complete-idle-after-crash",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "14ca31f7ba344918e262520d175a1b85a77e8f595fda2a9570596283c479157e"
+        },
+        {
+          "stage": "native-complete-host-cache-removed-before-planned",
+          "completedTaskBeforeLoss": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true
+        },
+        {
+          "stage": "native-complete-idle-after-planned",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "f120adbba36275f3b543e89ae5b0240b667239cd14a2d41350e256b0278b635b"
+        }
+      ],
+      "privateResultBytes": 9026,
+      "privateResultSHA256": "14961c59901943be078008924fa198e9855fafadff160c2970f4c6249b235ba6"
+    },
+    {
+      "case": "native-combined-27f4471f-cache-loss-planned-turn-20261201T065200Z",
+      "mode": "turn",
+      "restart": "planned",
+      "passed": true,
+      "sameNativeConversation": true,
+      "sameGoalAfterHostCacheLoss": null,
+      "nativeTurnAdvancedWithinSameConversation": true,
+      "sameExecutableAndVersion": true,
+      "firstEffectPreserved": true,
+      "nativeExecutionPositiveControl": 9,
+      "nativeExecutionsAfterHostCacheLoss": 14,
+      "liveProviderNewExecutions": 0,
+      "liveProviderNewTurns": 0,
+      "completedCacheLossIdleStarts": 2,
+      "idleNativeExecutions": 0,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "ownedGoalFinalStatus": null,
+      "oldSurvivorFingerprintsRemaining": 0,
+      "stages": [
+        {
+          "stage": "native-unfinished-before-cache-loss-planned",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-host-cache-removed-before-restart",
+          "restart": "planned",
+          "originalRuntimeGone": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "cacheAbsentBeforeStartup": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued-after-cache-loss"
+        },
+        {
+          "stage": "native-second-task-survived-controller-crash",
+          "newNativeExecutions": 0,
+          "newNativeTurns": 0
+        },
+        {
+          "stage": "native-second-task-continued-after-unclean-restart"
+        },
+        {
+          "stage": "native-complete-host-cache-removed-before-crash",
+          "completedTaskBeforeLoss": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true
+        },
+        {
+          "stage": "native-complete-idle-after-crash",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "38d7bed783ca2d7076cafb470719bb281431d85a686a338370d224bda7337c9a"
+        },
+        {
+          "stage": "native-complete-host-cache-removed-before-planned",
+          "completedTaskBeforeLoss": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true
+        },
+        {
+          "stage": "native-complete-idle-after-planned",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "9dfcd933743f0407ec2ed1961d3c2732865452d5b368de6f60c2f8d9ddd5c7e0"
+        }
+      ],
+      "privateResultBytes": 8062,
+      "privateResultSHA256": "9c4d65fee7685e410271cc01a8cc5226008c8717f1ec9f4f85218d0c0490e699"
+    },
+    {
+      "case": "native-combined-27f4471f-cache-loss-crash-turn-20261201T065317Z",
+      "mode": "turn",
+      "restart": "crash",
+      "passed": true,
+      "sameNativeConversation": true,
+      "sameGoalAfterHostCacheLoss": null,
+      "nativeTurnAdvancedWithinSameConversation": true,
+      "sameExecutableAndVersion": true,
+      "firstEffectPreserved": true,
+      "nativeExecutionPositiveControl": 9,
+      "nativeExecutionsAfterHostCacheLoss": 12,
+      "liveProviderNewExecutions": 0,
+      "liveProviderNewTurns": 0,
+      "completedCacheLossIdleStarts": 2,
+      "idleNativeExecutions": 0,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "ownedGoalFinalStatus": null,
+      "oldSurvivorFingerprintsRemaining": 0,
+      "stages": [
+        {
+          "stage": "native-unfinished-before-cache-loss-crash",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-host-cache-removed-before-restart",
+          "restart": "crash",
+          "originalRuntimeGone": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "cacheAbsentBeforeStartup": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-crash-restart-continued-after-cache-loss"
+        },
+        {
+          "stage": "native-second-task-survived-controller-crash",
+          "newNativeExecutions": 0,
+          "newNativeTurns": 0
+        },
+        {
+          "stage": "native-second-task-continued-after-unclean-restart"
+        },
+        {
+          "stage": "native-complete-host-cache-removed-before-crash",
+          "completedTaskBeforeLoss": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true
+        },
+        {
+          "stage": "native-complete-idle-after-crash",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "01351023b23a809faa523c37a753340b23d115b1f62f49f985576c6dc12032e9"
+        },
+        {
+          "stage": "native-complete-host-cache-removed-before-planned",
+          "completedTaskBeforeLoss": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true
+        },
+        {
+          "stage": "native-complete-idle-after-planned",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "a2dc2fe584d384237a7294238f7e44830af08d404f02cc260ae4be7cc434c792"
+        }
+      ],
+      "privateResultBytes": 8043,
+      "privateResultSHA256": "df7eda2148b8852cd2f3d5d64930bd0dd1557d217c332287bd730d1fa74b3232"
+    },
+    {
+      "case": "native-combined-27f4471f-cache-loss-planned-goal-20261201T065442Z",
+      "mode": "goal",
+      "restart": "planned",
+      "passed": true,
+      "sameNativeConversation": true,
+      "sameGoalAfterHostCacheLoss": true,
+      "nativeTurnAdvancedWithinSameConversation": null,
+      "sameExecutableAndVersion": true,
+      "firstEffectPreserved": true,
+      "nativeExecutionPositiveControl": 9,
+      "nativeExecutionsAfterHostCacheLoss": 12,
+      "liveProviderNewExecutions": 0,
+      "liveProviderNewTurns": 0,
+      "completedCacheLossIdleStarts": 2,
+      "idleNativeExecutions": 0,
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "ownedGoalFinalStatus": "complete",
+      "oldSurvivorFingerprintsRemaining": 0,
+      "stages": [
+        {
+          "stage": "native-unfinished-before-cache-loss-planned",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-host-cache-removed-before-restart",
+          "restart": "planned",
+          "originalRuntimeGone": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "cacheAbsentBeforeStartup": true,
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-planned-restart-continued-after-cache-loss"
+        },
+        {
+          "stage": "native-second-task-survived-controller-crash",
+          "newNativeExecutions": 0,
+          "newNativeTurns": 0
+        },
+        {
+          "stage": "native-second-task-continued-after-unclean-restart"
+        },
+        {
+          "stage": "native-complete-host-cache-removed-before-crash",
+          "completedTaskBeforeLoss": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true
+        },
+        {
+          "stage": "native-complete-idle-after-crash",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "aa644747da33f1d8615ec4a86dbf53f64f04d73a507c328b8ddb7fb9d867876f"
+        },
+        {
+          "stage": "native-complete-host-cache-removed-before-planned",
+          "completedTaskBeforeLoss": true,
+          "nativeJournalUnchanged": true,
+          "controllerSnapshotUnchanged": true,
+          "originalCacheRetainedPrivately": true,
+          "originalRuntimeGone": true
+        },
+        {
+          "stage": "native-complete-idle-after-planned",
+          "nativeExecutableInvocations": 0,
+          "traceSHA256": "311f0e9880cd38c8dd8c97e9abddd850e0eef2accb78b706819e9661db8cc1c3"
+        }
+      ],
+      "privateResultBytes": 9072,
+      "privateResultSHA256": "e113076588a253eaf690813e0229953c0a4918fba531e072aae95a5360b30fc8"
+    }
+  ],
+  "actualCasesPassed": 4,
+  "completedCacheLossIdleStarts": 8,
+  "rawNativeIDsSignaturesJournalsAccountsSnapshotsTracesExcluded": true,
+  "full895Acceptance": false,
+  "full816Acceptance": false
+}

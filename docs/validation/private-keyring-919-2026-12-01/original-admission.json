@@ -1,0 +1,201 @@
+{
+  "observedUTC": "2026-12-01T03:55:40.719450+00:00",
+  "run": 46570483802,
+  "job": 142380107229,
+  "sourceHead": "fbc105661731a39238c9a8ca11124b12904e40e1",
+  "conclusion": "failure",
+  "originalLogBytes": 85863,
+  "originalLogSHA256": "27ead245b903206c471a04e8e595376d9e15444f11145e92add94501dad69c78",
+  "rawLogPrivateLocalOnly": true,
+  "rerunRequested": false,
+  "steps": [
+    {
+      "name": "Set up job",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify temporary macOS runner and record provenance",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "conclusion": "success"
+    },
+    {
+      "name": "Admit native Linux ARM64 kernel and toolchains",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Test Linux ARM64 runner admission refusals",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test native server with race detector",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify terminal engine provenance",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify retained cell model provenance",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test retained cell model",
+      "conclusion": "success"
+    },
+    {
+      "name": "Vet retained cell model",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test retained terminal engine",
+      "conclusion": "success"
+    },
+    {
+      "name": "Vet retained terminal engine",
+      "conclusion": "success"
+    },
+    {
+      "name": "Repeat Windows SSH CLI lifecycle",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Repeat native Windows resize acceptance",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Vet native server",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install test dependencies",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install browser for native screen interoperability",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Collect real ConPTY streams outside the restrictive runner job",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Compare real ConPTY snapshots with the frontend renderer",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Preserve native screen interoperability receipts",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify Go API contracts",
+      "conclusion": "success"
+    },
+    {
+      "name": "Measure backend performance",
+      "conclusion": "success"
+    },
+    {
+      "name": "Preserve backend performance measurements",
+      "conclusion": "success"
+    },
+    {
+      "name": "Build browser application",
+      "conclusion": "success"
+    },
+    {
+      "name": "Configure Ubuntu package mirrors and network bounds",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install browser for Go tests",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify private encrypted browser fixture",
+      "conclusion": "failure"
+    },
+    {
+      "name": "Update Ubuntu C library security baseline",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify native iframe ownership and control dispatch",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify browser workflows against Go",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Check Go screenshot repeatability",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Install real desktop test dependencies",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify real agent workflows and screenshot repeatability",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify real SSH interoperability through Go",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify automatic browser launch through real Mosh",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify real VNC interoperability through Go",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Build verified RDP proxy",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify live native component inventory",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify RDP startup registration ordering",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify real RDP interoperability through Go",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Preserve browser parity evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Post Run actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "conclusion": "success"
+    }
+  ]
+}

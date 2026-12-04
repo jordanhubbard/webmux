@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 )
 
@@ -23,6 +24,9 @@ type HostState struct {
 	Revision       uint64          `json:"revision"`
 	Command        *Event          `json:"command,omitempty"`
 	CLI            *Event          `json:"cli,omitempty"`
+	Task           *TaskCheckpoint `json:"task,omitempty"`
+	TaskCheckpoint *TaskCheckpoint `json:"task_checkpoint,omitempty"`
+	TaskHistory    *TaskCheckpoint `json:"task_history,omitempty"`
 	Complete       *Event          `json:"complete,omitempty"`
 	Shell          *Event          `json:"shell,omitempty"`
 	Provider       *Event          `json:"provider,omitempty"`
@@ -169,6 +173,12 @@ func updateHostState(id, key string, create bool, change func(*HostState) error)
 			return HostState{}, err
 		}
 	}
+	// Publication and its namespace must be stable before a checkpoint or a
+	// consumed intent can be acknowledged. Also repair a previous failed
+	// publication barrier before exposing an unchanged, already-visible state.
+	if err := syncHostPublication(root); err != nil {
+		return HostState{}, err
+	}
 	return state, nil
 }
 
@@ -253,10 +263,21 @@ func RecordHostEvent(event Event) error {
 				event.Command, replayable = SafeCommand(event.Command)
 				event.Redacted = event.Redacted || !replayable
 				state.Command, state.CLI, state.Complete = &event, nil, nil
+				state.Task = nil
 			}
 		case "cli":
 			if state.Recording {
 				event.Argv = safeArgv(event.Argv)
+				for _, checkpoint := range []*TaskCheckpoint{state.TaskCheckpoint, state.TaskHistory} {
+					if checkpoint != nil && ValidNativeID(event.CLI, event.SessionID) &&
+						(checkpoint.Provider != event.CLI || checkpoint.NativeSessionID != event.SessionID) {
+						state.TaskCheckpoint, state.TaskHistory = nil, nil
+						break
+					}
+				}
+				if !reflect.DeepEqual(state.CLI, &event) {
+					state.Task = nil
+				}
 				state.CLI = &event
 				state.Complete = nil
 			}
@@ -272,7 +293,11 @@ func RecordHostEvent(event Event) error {
 
 func SignedHostEvents(state HostState, key string) ([]Event, error) {
 	var result []Event
-	for _, event := range []*Event{state.Provider, state.Command, state.CLI, state.Complete, state.Shell, state.Control} {
+	events := []*Event{state.Provider, state.Command, state.CLI, state.Complete, state.Shell, state.Control}
+	if state.Task != nil {
+		events = append(events, &Event{Kind: "task", Task: state.Task.Clone()})
+	}
+	for _, event := range events {
 		if event == nil {
 			continue
 		}

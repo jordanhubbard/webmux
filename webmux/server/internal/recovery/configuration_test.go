@@ -73,7 +73,7 @@ func TestNativeConfigurationProfileVersionCompatibility(t *testing.T) {
 	if err != nil || environmentMap(environment)["USERPROFILE"] != "/inherited-profile" || environmentMap(environment)["CODEX_HOME"] != "/original" {
 		t.Fatalf("changed legacy snapshot semantics: %v %v", environment, err)
 	}
-	for _, version := range []int{-1, 2} {
+	for _, version := range []int{-1, 3} {
 		if _, err := nativeEnvironment("codex", &NativeConfiguration{Version: version}, nil); err == nil {
 			t.Fatal("accepted unknown root snapshot version", version)
 		}

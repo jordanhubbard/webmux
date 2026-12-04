@@ -67,7 +67,7 @@ export interface RecoveryActivity {
   replayable: boolean; cli?: string; cli_version?: string; native_session_id?: string;
   native_state_file?: string;
   native_evidence?: 'launch-selector' | 'process-state' | 'native-hook' | 'native-selection' | 'unavailable';
-  configuration?: { version?: number; roots: Record<string, string>; manual_reason?: string };
+  configuration?: { version?: number; roots: Record<string, string>; executable?: { path: string; sha256: string }; manual_reason?: string };
 }
 
 export interface SessionRecovery {
@@ -77,7 +77,9 @@ export interface SessionRecovery {
   history: string; history_available: boolean; shell_ready: boolean; message: string;
   can_resume_cli: boolean; can_replay: boolean;
   state?: { revision: number; pending: boolean; disposition?: string; auto_resume: boolean; manager_message?: string;
-    activity?: RecoveryActivity; transcripts?: string[] };
+    activity?: RecoveryActivity; transcripts?: string[];
+    task?: { provider: string; native_session_id?: string; task_id?: string;
+      status: 'in-progress' | 'complete' | 'paused' | 'blocked' | 'unknown'; reason?: string } };
 }
 
 export interface RecoveryRequest {

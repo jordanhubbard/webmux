@@ -1,0 +1,13 @@
+{
+  "source": "41bf6a214f303be3ddbe415ff021b4f4d6922ab8",
+  "issue": 925,
+  "original_make_exit": 2,
+  "bytes": 27047,
+  "sha256": "6bac37c130eaa5f85dce3ace67fb6e411e6d237ad7165bc80ec3a2c821414037",
+  "browser_files_refused": 36,
+  "browser_cases_executed": 0,
+  "initial_post_failure_listener_present": false,
+  "original_listener_owner": "not established",
+  "native_canary_port": 34705,
+  "unchanged_failed_full_make_rerun": false
+}

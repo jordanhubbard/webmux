@@ -1,0 +1,19 @@
+{
+  "observedUTC": "2026-12-01T06:14:57.281496+00:00",
+  "pr": 914,
+  "testedHead": "1479282f9c7822e58ae1ad15cecc6d7f0330925e",
+  "mergedMain": "8dddf0dd2e4497c5ba2b2edcf534ff923df10fa0",
+  "mainTree": "e94799e9136cbe074cc84c8fafeafcde0e2a3b7b",
+  "testedHeadTree": "e94799e9136cbe074cc84c8fafeafcde0e2a3b7b",
+  "treesEqual": true,
+  "applicableChecksPassed": 22,
+  "releaseOnlyAttachmentSkip": true,
+  "normalMergeWithoutAdminBypass": true,
+  "canonicalCleanUpstreamDivergence": [
+    0,
+    0
+  ],
+  "runtimeServiceRestarted": false,
+  "issueClosureClaimed": false,
+  "full816Acceptance": false
+}

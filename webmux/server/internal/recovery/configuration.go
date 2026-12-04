@@ -20,6 +20,7 @@ import (
 type NativeConfiguration struct {
 	Version      int               `json:"version,omitempty" yaml:"version,omitempty"`
 	Roots        map[string]string `json:"roots" yaml:"roots"`
+	Executable   *NativeExecutable `json:"executable,omitempty" yaml:"executable,omitempty"`
 	ManualReason string            `json:"manual_reason,omitempty" yaml:"manual_reason,omitempty"`
 }
 
@@ -27,14 +28,19 @@ func (c *NativeConfiguration) Clone() *NativeConfiguration {
 	if c == nil {
 		return nil
 	}
-	return &NativeConfiguration{Version: c.Version, Roots: maps.Clone(c.Roots), ManualReason: c.ManualReason}
+	copy := &NativeConfiguration{Version: c.Version, Roots: maps.Clone(c.Roots), ManualReason: c.ManualReason}
+	if c.Executable != nil {
+		executable := *c.Executable
+		copy.Executable = &executable
+	}
+	return copy
 }
 
 // Version zero predates USERPROFILE capture. Its missing entry is unknown,
 // rather than evidence that the variable was unset on the execution host.
 func (c *NativeConfiguration) rootNames(cli string) []string {
 	names := nativeRootNames(cli)
-	if c.Version == 1 && len(names) != 0 {
+	if c.Version >= 1 && len(names) != 0 {
 		names = append(names, "USERPROFILE")
 	}
 	return names
@@ -86,8 +92,15 @@ func (c *NativeConfiguration) Validate(cli string) error {
 	if c == nil {
 		return nil
 	}
-	if c.Version < 0 || c.Version > 1 {
+	if c.Version < 0 || c.Version > 2 {
 		return errors.New("unsupported native configuration version")
+	}
+	if c.Version == 2 {
+		if c.Executable == nil || c.Executable.validate() != nil {
+			return errors.New("invalid original native executable identity")
+		}
+	} else if c.Executable != nil {
+		return errors.New("native executable identity requires configuration version 2")
 	}
 	allowed := map[string]bool{}
 	for _, name := range c.rootNames(cli) {
@@ -275,5 +288,9 @@ func RunConfiguredCLI(args []string, cli string, configuration *NativeConfigurat
 		_ = os.Unsetenv("OPENCODE_CONFIG_CONTENT")
 		_ = os.Unsetenv("OPENCODE_PERMISSION")
 	}
-	return RunCLI(args[0], args[1:])
+	binary, err := configuredNativeCLI(context.Background(), args[0], configuration)
+	if err != nil {
+		return err
+	}
+	return runCLI(args[0], args[1:], binary)
 }

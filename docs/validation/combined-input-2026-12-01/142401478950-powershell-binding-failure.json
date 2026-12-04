@@ -1,0 +1,14 @@
+{
+  "job": 142401478950,
+  "run": 46576883299,
+  "sourceHead": "329befecdc772c4f2736a8e11544e559ee1a2f57",
+  "status": "completed",
+  "conclusion": "failure",
+  "failedSteps": [
+    "Exercise extracted Windows native runtime"
+  ],
+  "logBytes": 42785,
+  "logSHA256": "81b2722e9b87f480012b864fc57d627ea8002bd5228fd6e4fcb69ecbcccfd1a9",
+  "rawPrivateLocalOnly": true,
+  "rerunRequested": false
+}

@@ -31,3 +31,35 @@ bytes remain unchanged. Complete corrected Make and native Windows/macOS/Linux
 current-source/review/integration acceptance remain pending. Original #839
 public-runtime saved-port restart and #844 coordination timeout requirements
 remain distinct and required through #816.
+
+## Completed component audit on merged main
+
+The pending Make/platform statements above describe the initial checkpoint.
+The [completion admission](completion-admission.json) now verifies the original
+#921 component criteria against current canonical main `8423dea8`, whose tree
+exactly equals tested `8c309ca6`. The complete corrected Make passes: 1,416
+browser cases, 415 frontend cases and 116 helper passes, retaining two helper
+and 13 optional native integration skips. Original failing and corrected full
+logs are retained and their digests were rechecked. The owned old-fixture
+conflict control remains distinct from the unavailable before/during trace of
+the original operator socket; that original observation is not overstated.
+
+Complete native server targets pass on Linux AMD64/ARM64, macOS ARM64 and
+Windows AMD64/ARM64, with exact checkout, native Go host/target and empty test
+filter environment recorded. Each reports the finder package passing. The
+finder source contains no skips; the Windows ARM64 JSON independently records
+all five top-level finder tests and 14 subtests passing, with zero skips or
+failures. Four targets run the original complete race suite; Windows ARM64
+runs its original complete native JSON suite and vet. No inventory or bound
+was changed to obtain these results.
+
+Review confirms that the original connection/half-close/read/close/TIME_WAIT
+body and final equality assertion are byte-identical after the pre-exercise
+allocation change. Production finder bytes are unchanged. The fixture still
+fails if ownership changes before binding, and never retries the exercised
+assertion. PR #920 merged normally after 21 applicable checks passed; exact
+merged-main CI, Packaging and native ARM64 workflows pass. No operator service
+was stopped, signalled or reconfigured. This completes the #921 fixture
+component. The existing closed #839 tracker is unchanged; #844 remains open.
+Their original requirements remain distinct from this fixture repair, and all
+16 #816 release gates remain open. The 124-source inventory is retained in full.

@@ -1,0 +1,151 @@
+{
+  "sourceHead": "41aea2ff62677dc0ddc0fe8a2703fcac5585bd15",
+  "job": 142410950462,
+  "name": "Native bundle (windows-11-arm)",
+  "conclusion": "success",
+  "url": "https://github.com/jordanhubbard/webmux/actions/runs/46579726340/job/142410950462",
+  "steps": [
+    {
+      "name": "Set up job",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify temporary macOS runner and record provenance",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "conclusion": "success"
+    },
+    {
+      "name": "Admit native Linux ARM64 kernel and toolchains",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify native release version",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Package combined native bundle",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Package separate native client and server archives",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Install tmux for Unix source and service qualification",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify native source build and manual controls",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify native Unix service lifecycle",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify native Make service installation",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify native Make user-service installation",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify Windows qualification deadlines",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install WiX for native MSI",
+      "conclusion": "success"
+    },
+    {
+      "name": "Build native Windows archive and MSI",
+      "conclusion": "success"
+    },
+    {
+      "name": "Retain unqualified Windows package inputs",
+      "conclusion": "success"
+    },
+    {
+      "name": "Exercise extracted native runtime",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Exercise extracted Windows native runtime",
+      "conclusion": "success"
+    },
+    {
+      "name": "Exercise installed native MSI and service",
+      "conclusion": "success"
+    },
+    {
+      "name": "Snapshot interrupted Windows service fixtures",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Retain Windows MSI qualification diagnostics",
+      "conclusion": "success"
+    },
+    {
+      "name": "Set up Homebrew for native installation",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Restore Node 24 after Homebrew PATH setup",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Unlink runner OpenSSL 1.1 before dependency upgrades",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Install and test native Homebrew HEAD default",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Verify native upload set and checksums",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify Linux ARM64 archive binaries",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "conclusion": "success"
+    },
+    {
+      "name": "Remove temporary Homebrew qualification installations",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Post Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "conclusion": "success"
+    }
+  ],
+  "scope": "Exact source native archive/MSI/system/custom-account/service/upgrade/uninstall workflow; not signing or full release acceptance.",
+  "full816Acceptance": false
+}

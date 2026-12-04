@@ -1,0 +1,62 @@
+{
+  "observedUTC": "2026-12-01T06:01:08.683807+00:00",
+  "run": 46586080818,
+  "job": 142432191558,
+  "conclusion": "success",
+  "source": {
+    "goVersion": "go version go1.27.4 windows/amd64",
+    "pullRequestHead": "8c309ca6fd52890301b89557fc29f17241bbada2",
+    "goTarget": [
+      "windows",
+      "amd64"
+    ],
+    "nodeVersion": "v24.22.3",
+    "source": "489b52c827dd621d1ef0f4ada45a777b04d057e6",
+    "repetitions": 10,
+    "run": "46586080818"
+  },
+  "mergeTree": "19ae413e571441d4b59d7fdd72f3bd8f55c5758b",
+  "mergeTreeMatchesHead": true,
+  "independentActualPassCounts": {
+    "TestShutdownDuringCoordinationProvisioningStartsNoProvider": 10,
+    "TestCoordinationSnapshotDoesNotWaitForOtherTerminalLaunch": 10,
+    "TestLaunchProvisionIsAtomicAcrossMembershipRefresh": 10,
+    "TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts": 10,
+    "TestRevokedAgentDuringProvisioningStartsNoProvider": 10,
+    "TestLaunchProvisionDoesNotWithdrawUnrelatedMembers": 10,
+    "TestCoordinationSnapshotDoesNotWaitForInterfaceProvisioning": 10,
+    "TestAtomicLaunchProvisionRetainsAuthorityGuards": 10,
+    "TestCoordinationPeerClaimImmediateConflictAndDurableNotices": 10,
+    "TestPendingTerminalLaunchCannotSurviveDeletionOrShutdown": 10,
+    "TestPendingTerminalLaunchKeepsLatestGeometry": 10,
+    "TestCoordinationProvisioningUsesFreshSerializedSnapshot": 10
+  },
+  "expectedTests": 12,
+  "expectedRepetitions": 10,
+  "actualExpectedPasses": 120,
+  "skips": 0,
+  "failures": 0,
+  "admissionTimingRecords": 397,
+  "fixedStageMaxNanoseconds": {
+    "broker_snapshot_ns": 17286200,
+    "input_projection_ns": 3911700,
+    "authority_ns": 109987200,
+    "release_ns": 5512800,
+    "total_ns": 109987200
+  },
+  "artifact": {
+    "id": 15457222549,
+    "bytes": 81142,
+    "sha256": "799f5deea84867b4b90f31d1bba583844312c1bf858c5fa41d78323e54a833b5",
+    "crcVerified": true,
+    "memberSHA256": {
+      "source.json": "751327a50277a9fa704f836f5f7b64febd63862e658f2de3539c3e377ab8e000",
+      "tests.jsonl": "fe669208e3f4a278327bc8688b9fba1bd0c22c356e7a3a40b777663558938dad",
+      "verification.json": "ed265feac8e8e269f3c0379cd36f2860d0feea1a9952a98baf662cb4df0c3829"
+    }
+  },
+  "rawArtifactPrivateOnly": true,
+  "scope": "Current8c309ca6 WindowsAMD64 prospective admission timing and all12 original repetition cases only; not closed-port fixture native acceptance or full source/release acceptance.",
+  "original844CauseAttributedOrRepaired": false,
+  "full816Acceptance": false
+}

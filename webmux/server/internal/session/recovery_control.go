@@ -62,7 +62,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	browserAck := e.value.LastBrowserAck
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "policy", Recording: &recording, BrowserAck: browserAck})
+	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "policy", Recording: &recording, BrowserAck: browserAck, TaskEvidence: true})
 	cancel()
 	b.mu.Lock()
 	var automatic *RecoveryRequest
@@ -74,19 +74,28 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			r.recoveryError = ""
 			b.applyRecoverySnapshotLocked(e, r, response)
 			state, control := e.value.Recovery, r.recoveryControl
-			// Opt-in auto-resume and an unclean death share one native resume.
+			// Startup, opt-in auto-resume and an unclean death share one task-bound continuation.
 			// A waiting shell is the recovery prompt, not a live coding CLI.
 			// An active provider is left untouched. An uncertain or in-flight
 			// intent is not submitted again; a later death can resume once more.
 			optIn := state != nil && state.AutoResume
-			resumable := state != nil && state.Activity != nil && state.Activity.Running && state.Activity.CanAutoResumeNative()
-			waiting := control != nil && control.Mode == "waiting" && r.autoAttempted != control.Instance
+			// CLI liveness and a clean/unclean marker cannot establish unfinished
+			// work. Missing, completed, paused and unknown task evidence stays manual.
+			resumable := state != nil && state.Activity.CanAutoResumeNative() && state.Task.AllowsAutomaticNative(state.Activity)
+			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
+			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
-			if recording && response.Recording && resumable && waiting && intentOpen && (optIn || b.uncleanExit) {
+			if r.recoveryError == "" && recording && response.Recording && resumable && waiting && intentOpen && (optIn || b.uncleanExit || r.startupTaskRecovery || refresh) {
 				r.autoAttempted = control.Instance
+				r.autoRefresh = nil
 				if actionID, err := uuid(); err == nil {
-					automatic = &RecoveryRequest{ID: actionID, Revision: state.Revision, HostRevision: r.recoveryRevision, Instance: control.Instance, Kind: "native"}
+					automatic = &RecoveryRequest{ID: actionID, Revision: state.Revision, HostRevision: r.recoveryRevision, Instance: control.Instance, Kind: "native", automaticTask: state.Task.Clone()}
 				}
+			}
+			// Consume startup admission at the first authenticated settled observation.
+			// It must not turn a later, unrelated task into a delayed startup action.
+			if r.recoveryError == "" && (control != nil && (control.Mode == "waiting" || control.Ready) || state != nil && state.Disposition == "reattached") {
+				r.startupTaskRecovery = false
 			}
 		}
 	}
@@ -113,7 +122,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		return
 	}
 	r.recoveryRevision = response.Revision
-	var command, native, complete, shell, provider, control *recovery.Event
+	var command, native, complete, shell, provider, control, task *recovery.Event
 	for _, event := range response.Events {
 		copy := event
 		switch event.Kind {
@@ -129,6 +138,8 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			provider = &copy
 		case "control":
 			control = &copy
+		case "task":
+			task = &copy
 		}
 	}
 	if r.restarting.Load() && control != nil && control.Instance != "" && control.Instance != "restart-pending" && control.Instance != r.restartOldInstance {
@@ -153,6 +164,10 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	}
 	state := e.value.Recovery
 	previous := state.Clone()
+	state.Task = nil
+	if task != nil && task.Task != nil {
+		state.Task = task.Task.Clone()
+	}
 	if command != nil || native != nil {
 		a := &recovery.Activity{Running: true, ObservedAt: now()}
 		if command != nil {
@@ -180,6 +195,13 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			}
 		}
 		state.Activity = a
+	}
+	if state.Task != nil && (state.Activity == nil || state.Task.Provider != state.Activity.CLI || state.Task.NativeSessionID != state.Activity.NativeSessionID) {
+		state.Task = nil
+	}
+	if state.Task == nil && state.Activity != nil && state.Activity.CLI != "" {
+		state.Task = &recovery.TaskCheckpoint{Provider: state.Activity.CLI, NativeSessionID: state.Activity.NativeSessionID,
+			Status: "unknown", Reason: "provider-task-evidence-unavailable"}
 	}
 	if control != nil && control.Mode == "waiting" {
 		state.Pending = true
@@ -210,14 +232,16 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 }
 
 type RecoveryRequest struct {
-	Inspect      bool   `json:"inspect,omitempty"`
-	ID           string `json:"id"`
-	Kind         string `json:"kind"`
-	Revision     uint64 `json:"revision"`
-	HostRevision uint64 `json:"host_revision"`
-	Instance     string `json:"instance"`
-	Confirm      bool   `json:"confirm"`
-	Context      string `json:"context,omitempty"`
+	// Only the broker sets this; HTTP JSON cannot supply automatic task authority.
+	automaticTask *recovery.TaskCheckpoint
+	Inspect       bool   `json:"inspect,omitempty"`
+	ID            string `json:"id"`
+	Kind          string `json:"kind"`
+	Revision      uint64 `json:"revision"`
+	HostRevision  uint64 `json:"host_revision"`
+	Instance      string `json:"instance"`
+	Confirm       bool   `json:"confirm"`
+	Context       string `json:"context,omitempty"`
 }
 
 type RecoveryResult struct {
@@ -261,7 +285,14 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		return RecoveryResult{}, &config.ValidationError{Message: "Command replay and transcript handoff require explicit approval."}
 	}
 	state := e.value.Recovery
+
 	data, _ := json.Marshal(input)
+	if input.automaticTask != nil {
+		data, _ = json.Marshal(struct {
+			Request RecoveryRequest          `json:"request"`
+			Task    *recovery.TaskCheckpoint `json:"task"`
+		}{input, input.automaticTask})
+	}
 	digest := sha256.Sum256(data)
 	hash := fmt.Sprintf("%x", digest)
 	retry := state != nil && state.Intent != nil && state.Intent.ID == input.ID
@@ -275,6 +306,11 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 			return RecoveryResult{Outcome: "consumed"}, nil
 		}
 	}
+	if input.automaticTask != nil && (state == nil || input.Kind != "native" || input.Confirm || input.Context != "" ||
+		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNative(state.Activity)) {
+		b.mu.Unlock()
+		return RecoveryResult{}, ErrRecoveryConflict
+	}
 	if !retry && (!r.recoveryReady || state == nil || state.Revision != input.Revision || r.recoveryRevision != input.HostRevision || r.recoveryControl == nil || r.recoveryControl.Mode != "waiting" || r.recoveryControl.Instance != input.Instance) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
@@ -282,6 +318,10 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 	if state == nil {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
+	}
+	var refreshSubject recovery.Activity
+	if input.automaticTask != nil {
+		refreshSubject = automaticSubject(state.Activity)
 	}
 	previous := state.Clone()
 	state.Intent = &recovery.Intent{ID: input.ID, Hash: hash, Outcome: "requested"}
@@ -295,13 +335,20 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "action", Action: &recovery.RecoveryAction{ID: input.ID, Instance: input.Instance, Revision: input.HostRevision, Kind: input.Kind, Confirm: input.Confirm, Context: input.Context}})
+	kind := input.Kind
+	if input.automaticTask != nil {
+		kind = recovery.NativeTaskAction
+	}
+	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "action", Action: &recovery.RecoveryAction{ID: input.ID, Instance: input.Instance, Revision: input.HostRevision, Kind: kind, Confirm: input.Confirm, Context: input.Context, Task: input.automaticTask.Clone()}})
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed || b.entries[id] != e || e.run != r {
 		return RecoveryResult{}, ErrClosed
 	}
 	state = e.value.Recovery
+	if state == nil || state.Intent == nil || state.Intent.ID != input.ID || state.Intent.Hash != hash {
+		return RecoveryResult{}, ErrRecoveryConflict
+	}
 	if response.Error != "" {
 		outcome := response.Outcome
 		if outcome != "rejected" {
@@ -316,6 +363,9 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		state.Revision++
 		if err := b.persistLocked(); err != nil {
 			return RecoveryResult{}, err
+		}
+		if input.automaticTask != nil && outcome == "rejected" && response.Retry == recovery.RefreshSameTask && state.Intent.ID == input.ID && r.autoAttempted == input.Instance {
+			r.autoRefresh = &automaticRefresh{intent: input.ID, instance: input.Instance, hostRevision: input.HostRevision, task: input.automaticTask.Clone(), activity: refreshSubject}
 		}
 		return RecoveryResult{}, &config.ValidationError{Message: response.Error}
 	}

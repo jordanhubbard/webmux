@@ -1,0 +1,252 @@
+package recovery
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const goalStoreID = "32a3c367-e606-4ad4-8864-9505e91309a4"
+
+func attributedStart(id, trigger string) string {
+	data, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]any{"type": "task_started", "turn_id": id, "turn_attribution": map[string]string{"turn_id": id, "turn_trigger": trigger}}})
+	return string(data) + "\n"
+}
+func nativeGoalHint(turn string) string {
+	data, _ := json.Marshal(map[string]any{"type": "response_item", "payload": map[string]any{"type": "function_call_output", "name": "goal_objective", "namespace": "agent", "output": "private-goal-objective-not-authority", "internal_chat_message_metadata_passthrough": map[string]string{"turn_id": turn}}})
+	return string(data) + "\n"
+}
+func nativeGoalFixture(t *testing.T, records ...string) (Activity, *sql.DB, string) {
+	t.Helper()
+	a, source := taskJournalFixture(t, records...)
+	a.CLIVersion = "codex-cli 0.172.0"
+	a.Configuration = captureNativeConfiguration("codex")
+	binary := filepath.Join(t.TempDir(), "entrypoint")
+	if err := os.WriteFile(binary, []byte("not an executable format; metadata reads must never execute this"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	bindNativeExecutable(a.Configuration, binary)
+	home := os.Getenv("CODEX_HOME")
+	storePath := filepath.Join(home, "goals_1.sqlite")
+	uriPath := filepath.ToSlash(storePath)
+	if filepath.VolumeName(storePath) != "" && !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	uri := url.URL{Scheme: "file", Path: uriPath}
+	uri.RawQuery = "_pragma=journal_mode(WAL)&_pragma=busy_timeout(100)"
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	db.SetMaxOpenConns(1)
+	schema := `CREATE TABLE thread_goals(thread_id TEXT PRIMARY KEY NOT NULL,goal_id TEXT NOT NULL,objective TEXT NOT NULL,status TEXT NOT NULL,token_budget INTEGER,tokens_used INTEGER NOT NULL DEFAULT 0,time_used_seconds INTEGER NOT NULL DEFAULT 0,created_at_ms INTEGER NOT NULL,updated_at_ms INTEGER NOT NULL)`
+	if _, err := db.Exec(schema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO thread_goals(thread_id,goal_id,objective,status,created_at_ms,updated_at_ms) VALUES(?,?,?,?,?,?)", a.NativeSessionID, goalStoreID, "private-persisted-objective", "active", 1000000, 1000001); err != nil {
+		t.Fatal(err)
+	}
+	return a, db, source
+}
+func setGoalStatus(t *testing.T, db *sql.DB, status string, updated int64) {
+	t.Helper()
+	if _, err := db.Exec("UPDATE thread_goals SET status=?,updated_at_ms=? WHERE thread_id=?", status, updated, taskNativeID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeGoalStorePreservesActiveGoalAfterTurnCompletion(t *testing.T) {
+	a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"), taskBoundary("task_complete", "one"))
+	task := observeNativeTask(context.Background(), a, nil)
+	if task.Status != "in-progress" || task.Scope != "goal" || task.NativeGoal == nil || task.NativeGoal.ID != goalStoreID || task.Validate() != nil {
+		t.Fatalf("completed turn hid active native goal: %+v", task)
+	}
+	data, _ := json.Marshal(task)
+	if strings.Contains(string(data), "private-") {
+		t.Fatal("retained native objective", string(data))
+	}
+	clone := task.Clone()
+	clone.NativeGoal.Status = "complete"
+	if task.NativeGoal.Status != "active" {
+		t.Fatal("shared mutable goal metadata")
+	}
+	for i, status := range []string{"paused", "blocked", "usage_limited", "budget_limited", "complete"} {
+		setGoalStatus(t, db, status, 1000002+int64(i))
+		got := observeNativeTask(context.Background(), a, task)
+		want := "blocked"
+		if status == "paused" {
+			want = "paused"
+		}
+		if status == "complete" {
+			want = "complete"
+		}
+		if got.Status != want || got.Scope != "goal" || got.Validate() != nil {
+			t.Fatalf("goal lifecycle ignored %s: %+v", status, got)
+		}
+		if got.AllowsAutomaticNative(&a) {
+			t.Fatal("stopped native goal allowed automatic execution")
+		}
+		task = got
+	}
+	// Read actual committed WAL state without closing/checkpointing the live writer.
+	var persisted string
+	if err := db.QueryRow("SELECT status FROM thread_goals WHERE thread_id=?", a.NativeSessionID).Scan(&persisted); err != nil || persisted != "complete" {
+		t.Fatal(persisted, err)
+	}
+}
+
+func TestNativeGoalStoreHistoryAndUnknownFence(t *testing.T) {
+	a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"), taskBoundary("task_complete", "one"))
+	active := observeNativeTask(context.Background(), a, nil)
+	setGoalStatus(t, db, "complete", 1000010)
+	complete := observeNativeTask(context.Background(), a, active)
+	if complete.Status != "complete" {
+		t.Fatal(complete)
+	}
+	setGoalStatus(t, db, "active", 1000009)
+	older := observeNativeTask(context.Background(), a, complete)
+	if older.Status != "unknown" || older.NativeGoal == nil || older.NativeGoal.Status != "complete" {
+		t.Fatal("old store revived completion", older)
+	}
+	setGoalStatus(t, db, "active", 1000010)
+	ambiguous := observeNativeTask(context.Background(), a, older)
+	if ambiguous.Status != "unknown" {
+		t.Fatal("same revision revived stopped goal", ambiguous)
+	}
+	if _, err := db.Exec("DELETE FROM thread_goals"); err != nil {
+		t.Fatal(err)
+	}
+	missing := observeNativeTask(context.Background(), a, ambiguous)
+	if missing.Status != "unknown" || missing.NativeGoal == nil || missing.NativeGoal.Status != "complete" {
+		t.Fatal("missing row discarded stop fence", missing)
+	}
+}
+
+func TestNativeGoalStoreExactThreadAndUnknownSchema(t *testing.T) {
+	for _, mode := range []string{"foreign thread", "schema", "missing", "corrupt", "unbound executable", "paused recording source", "future runtime"} {
+		t.Run(mode, func(t *testing.T) {
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+			switch mode {
+			case "future runtime":
+				a.CLIVersion = "codex-cli 0.173.0"
+			case "foreign thread":
+				_, _ = db.Exec("UPDATE thread_goals SET thread_id='another-thread'")
+			case "schema":
+				_, _ = db.Exec("ALTER TABLE thread_goals RENAME COLUMN updated_at_ms TO unknown_revision")
+			case "missing":
+				db.Close()
+				if err := os.Remove(filepath.Join(os.Getenv("CODEX_HOME"), "goals_1.sqlite")); err != nil {
+					t.Fatal(err)
+				}
+			case "corrupt":
+				db.Close()
+				if err := os.WriteFile(filepath.Join(os.Getenv("CODEX_HOME"), "goals_1.sqlite"), []byte("not SQLite"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "unbound executable":
+				a.Configuration.Executable = nil
+				a.Configuration.Version = 1
+			case "paused recording source":
+				a.NativeEvidence = "unavailable"
+			}
+			got := observeNativeTask(context.Background(), a, nil)
+			if got.Status != "unknown" || got.AllowsAutomaticNative(&a) {
+				t.Fatal("unknown/foreign goal accepted", got)
+			}
+		})
+	}
+}
+
+func TestNativeGoalStoreStoppedGoalThenNewUserTurn(t *testing.T) {
+	for _, trigger := range []string{"user", "goal", ""} {
+		t.Run(trigger, func(t *testing.T) {
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"), taskBoundary("task_complete", "one"), attributedStart("two", trigger))
+			setGoalStatus(t, db, "complete", 1000010)
+			got := observeNativeTask(context.Background(), a, nil)
+			if trigger == "user" {
+				if got.Status != "in-progress" || got.Scope != "turn" || got.TaskID != "two" {
+					t.Fatal("old goal completion hid new explicit user task", got)
+				}
+			} else if got.Status != "unknown" {
+				t.Fatal("ambiguous later task borrowed prior goal authority", got)
+			}
+		})
+	}
+}
+
+func TestNativeGoalHintDoesNotGrantAuthorityOrLaunchProvider(t *testing.T) {
+	a, _ := taskJournalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+	got := observeNativeTask(context.Background(), a, nil)
+	if got.Status != "unknown" {
+		t.Fatal("hint supplied goal execution authority", got)
+	}
+	a, _ = taskJournalFixture(t, attributedStart("one", "user"), `{"type":"event_msg","payload":{"type":"exec_command_end","output":"goal_objective private-persisted-objective"}}`+"\n", taskBoundary("task_complete", "one"))
+	got = observeNativeTask(context.Background(), a, nil)
+	if got.Status != "complete" || got.NativeGoal != nil {
+		t.Fatal("tool output changed lifecycle", got)
+	}
+}
+
+func TestNativeGoalRevisionRecheckedBeforeConsumption(t *testing.T) {
+	for _, change := range []string{"paused-before", "revision-before", "complete-after", "revision-after"} {
+		t.Run(change, func(t *testing.T) {
+			request := waitingFixture(t)
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+			if err := RecordHostEvent(Event{Kind: "cli", CLI: a.CLI, Version: a.CLIVersion, Configuration: a.Configuration, SessionID: a.NativeSessionID, StateFile: a.NativeStateFile, NativeEvidence: a.NativeEvidence, Cwd: a.Cwd, Instance: a.ShellInstance}); err != nil {
+				t.Fatal(err)
+			}
+			proof := taskFromRPC(t, RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey})
+			if proof.NativeGoal == nil || proof.Scope != "goal" {
+				t.Fatal("fixture did not bind native goal", proof)
+			}
+			request.Action.Kind, request.Action.Task, request.Action.Revision = NativeTaskAction, proof, hostSnapshot(t).Revision
+			if change == "paused-before" {
+				setGoalStatus(t, db, "paused", 1000020)
+			}
+			if change == "revision-before" {
+				setGoalStatus(t, db, "active", 1000020)
+			}
+			calls := 0
+			_, err := acceptWaitingAction(request, testHostSession, testHostKey, "current-worker", func(HostState, RecoveryAction) (preparedAction, error) {
+				calls++
+				if change == "complete-after" {
+					setGoalStatus(t, db, "complete", 1000020)
+				}
+				if change == "revision-after" {
+					setGoalStatus(t, db, "active", 1000020)
+				}
+				return preparedAction{Kind: "native"}, nil
+			})
+			expectedCalls := 0
+			if strings.HasSuffix(change, "after") {
+				expectedCalls = 1
+			}
+			if err == nil || calls != expectedCalls || len(hostSnapshot(t).Consumed) != 0 || hostSnapshot(t).Control.Mode != "waiting" {
+				t.Fatal("stale native goal was consumed", change, calls, err)
+			}
+		})
+	}
+}
+
+func TestNativeGoalCheckpointCannotLoseSignedAuthority(t *testing.T) {
+	a, _, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+	task := sealTaskCheckpoint(observeNativeTask(context.Background(), a, nil), testHostKey)
+	if !authenticTaskCheckpoint(task, testHostKey) {
+		t.Fatal("new goal proof not authenticated")
+	}
+	oldReader := task.Clone()
+	oldReader.NativeGoal = nil
+	if authenticTaskCheckpoint(oldReader, testHostKey) {
+		t.Fatal("dropping unknown goal metadata retained execution authority")
+	}
+	task.NativeGoal.UpdatedAt++
+	if authenticTaskCheckpoint(task, testHostKey) {
+		t.Fatal("changed goal revision retained execution authority")
+	}
+}

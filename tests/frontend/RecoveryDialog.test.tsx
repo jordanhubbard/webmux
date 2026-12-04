@@ -21,6 +21,17 @@ function evidence(sessionId = 'one'): SessionRecovery {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('shows provider task completion without starting recovery and preserves the manual action', async () => {
+  const value = waitingEvidence();
+  value.state!.task = { provider: 'codex', native_session_id: 'native-id', task_id: 'turn-one', status: 'complete' };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByRole('region', { name: 'Provider task checkpoint' })).toHaveTextContent('Completed provider task');
+  expect(screen.getByRole('button', { name: 'Resume codex conversation' })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
 it.each(['saved-attachment', 'external-tmux'])('keeps %s history read-only even if stale flags offer native actions', async lifecycleOwner => {
   const value = { ...waitingEvidence(), lifecycle_owner: lifecycleOwner, can_restart: true };
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
@@ -91,6 +102,32 @@ function waitingEvidence(): SessionRecovery {
 }
 
 describe('native conversation evidence', () => {
+  it.each([undefined, 0, 1])('keeps unbound configuration %s manual and explains the runtime uncertainty', async version => {
+    const value = waitingEvidence();
+    value.state!.activity!.configuration = version === undefined ? undefined : { version, roots: { HOME: '/original-home' } };
+    vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+    const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
+    const close = vi.fn();
+    render(<RecoveryDialog sessionId="one" onClose={close} />);
+    expect(await screen.findByText(/older session does not identify its original coding runtime/)).toBeVisible();
+    expect(recover).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume codex conversation' }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(recover).toHaveBeenCalledWith('one', expect.objectContaining({ kind: 'native', revision: 4, host_revision: 17, instance: 'waiting-worker', confirm: false }));
+    expect(recover.mock.calls[0][1]).not.toHaveProperty('context');
+  });
+
+  it('keeps a bound runtime eligible without the legacy warning or a preview-side recovery request', async () => {
+    const value = waitingEvidence();
+    value.state!.activity!.configuration = { version: 2, roots: { HOME: '/original-home' }, executable: { path: '/original/codex', sha256: 'a'.repeat(64) } };
+    vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+    const recover = vi.spyOn(api, 'recoverSession');
+    render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Resume codex conversation' })).toBeEnabled();
+    expect(screen.queryByText(/older session does not identify its original coding runtime/)).toBeNull();
+    expect(recover).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['launch-selector', /Selected at launch.*automatic resume is unavailable/],
     ['process-state', /Observed in the running CLI process/],

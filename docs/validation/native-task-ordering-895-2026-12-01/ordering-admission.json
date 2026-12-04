@@ -1,0 +1,55 @@
+{
+  "observedUTC": "2026-12-01T07:41:01.254920+00:00",
+  "sourceHead": "050db1e892d257cdc975599e8acfa9583144b13b",
+  "frozenOldProduction": "461035cdce0752caa2fcc80a35e7296f4be453a0",
+  "scenario": "an older turn end appears after a newer turn start in the same bound native journal",
+  "olderEndKinds": [
+    "task_complete",
+    "turn_complete",
+    "turn_aborted"
+  ],
+  "oldParserIncorrectlyReplacedNewTask": true,
+  "negativeControlFailedSubcases": 6,
+  "fixedParserRetainsNewBoundaryAndHashesEntireSource": true,
+  "matchingNewCompletionStillEndsNewTask": true,
+  "authenticatedPersistedRPCAndExactlyOnceIntentControlsPass": true,
+  "sevenCompletePackageRaceSuitesPass": true,
+  "sevenPackageVetPass": true,
+  "evidence": [
+    {
+      "name": "task-late-boundary-old-source.log",
+      "bytes": 1906,
+      "sha256": "dad9aacc392a60a1e265205ade6b144527552ebd40a937adc478157c4135fc3f"
+    },
+    {
+      "name": "task-late-boundary-frozen-production-control.log",
+      "bytes": 3452,
+      "sha256": "67cc6b63b96cd9b4fe608c9e5ff2b51d46a76e61f758f4d2b13235dcbdcc90a2"
+    },
+    {
+      "name": "task-late-boundary-fixed-source.log",
+      "bytes": 69,
+      "sha256": "5fc42642a99b7d31bd8453151e0e2d0dd1664fbc1fc2f2440f26f6c468db9eea"
+    },
+    {
+      "name": "task-late-boundary-persisted-control.log",
+      "bytes": 69,
+      "sha256": "cc02a53c166ab19d23bbf0d31d4b31c4cdf4cfabf1572404064e5d3fcfb35fee"
+    },
+    {
+      "name": "task-late-boundary-050db1e8-seven-package-race.log",
+      "bytes": 491,
+      "sha256": "070f055331f47a842a46015fba047eb81aef71916cb4f1932aa9fb315ebbe420"
+    },
+    {
+      "name": "task-late-boundary-050db1e8-seven-package-vet.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "nativeDelayedOldEventInjectionPerformed": false,
+  "full895Acceptance": false,
+  "full816Acceptance": false,
+  "sourceCriteria": 124,
+  "orderedGatesOpen": 16
+}

@@ -610,8 +610,11 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	inspect, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	inspect, flushInspectionTrace := coordinationInspectionTrace(inspect, s.logger, started.UnixNano())
 	phase("bindings-begin")
 	s.refreshCoordinationBindings(inspect, own)
+	flushInspectionTrace()
+	s.traceCoordinationInspectionResult(inspect, started.UnixNano(), ref, own)
 	cancel()
 	phase("bindings-end")
 	var operation plane.Request
@@ -662,7 +665,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if result, ok := response.(plane.Result); ok && result.Shared != nil {
 		phase("shared-resolution-begin")
-		result, err = s.resolveCoordinationReservation(r.Context(), node, token, operation)
+		result, err = s.resolveCoordinationReservation(r.Context(), node, token, operation, started.UnixNano())
 		phase("shared-resolution-end")
 		if err != nil {
 			s.coordinationError(w, err)

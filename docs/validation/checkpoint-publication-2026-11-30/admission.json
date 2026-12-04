@@ -1,0 +1,182 @@
+{
+  "productionCommit": "c1fa82499c4ad69ebe6c789368fe70b09e7a84e7",
+  "scope": "Candidate publication barriers and scoped native/cache component evidence. Windows namespace durability, host/storage power loss, complete original912/895/909/911/816 acceptance, review and release remain open.",
+  "linuxOrdering": {
+    "head": "c1fa82499c4ad69ebe6c789368fe70b09e7a84e7",
+    "scope": "Unmodified existing host capture test under Linux syscall observation. Ordering only, not power-loss/reboot proof.",
+    "originalTraceSHA256": "cbb7a75ab4d7086d58d29a74fbec4d63904f868e38943188da43705a1e694fe9",
+    "currentTraceSHA256": "9f9a896775a9cc6fde904f7af380cde7efec611fc5ee6ea75e91572c0b7d8edc",
+    "renamedPublications": 6,
+    "allRenamesFollowedByContainingDirectoryFsync": true,
+    "fsyncCalls": 126
+  },
+  "macOS": {
+    "host": "puck",
+    "kernel": "Darwin 27.2.0 arm64",
+    "observedBinarySHA256": "a9ac849e68d2df8cf42e7471f77ef3c377af59b82e5da6e2c89aeb4681092663",
+    "focusedProcessDeathPassed": true,
+    "fullRecoveryPackagePassed": true,
+    "fullRecoveryLogSHA256": "be433e6d96fcb94a8ed1f7611529754f5d1b9858db140839ff98bed677fd6e99",
+    "passedTestCases": 118,
+    "skippedTests": [
+      "TestNativeOpenCodeSessionAllocation",
+      "TestCoordinationProjectNativeInitialize",
+      "TestQualifiedNativeConversationPreflight",
+      "TestProviderReattachesAndSerializesConcurrentCreation",
+      "TestLiveRestartSelectsOnlyOriginalPaneAndRetainsEvidence",
+      "TestTaskCheckpointCrashChild"
+    ],
+    "scope": "Native recovery package and killed-process durability test, no native model/provider or host reboot."
+  },
+  "linuxNativeGoal": {
+    "sourceHead": "c1fa82499c4ad69ebe6c789368fe70b09e7a84e7",
+    "binarySHA256": "939b146496956a8b6958c653a49559fa20aad58cdaf0ab2d053b226a7eaa206a",
+    "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+    "harnessSHA256": "5e459c9ec51e0320fec1537a5864b75a8d804de646c2ca5b3bd548e4831decda",
+    "passed": true,
+    "originalVersion": "codex-cli 0.172.0",
+    "resumedVersion": "codex-cli 0.172.0",
+    "sameExecutableAndVersion": true,
+    "controllerTerminal": true,
+    "cleanupErrors": [],
+    "goalCleanup": {
+      "nativeStatus": "complete"
+    }
+  },
+  "linuxNativeGoalStages": [
+    {
+      "stage": "native-unfinished-before-planned-stop",
+      "secondEffectAbsent": true
+    },
+    {
+      "stage": "native-planned-restart-continued"
+    },
+    {
+      "stage": "native-second-task-survived-controller-crash",
+      "newNativeExecutions": 0,
+      "newNativeTurns": 0
+    },
+    {
+      "stage": "native-second-task-continued-after-unclean-restart"
+    },
+    {
+      "stage": "native-complete-idle-after-crash",
+      "nativeExecutableInvocations": 0
+    },
+    {
+      "stage": "native-complete-idle-after-planned",
+      "nativeExecutableInvocations": 0
+    }
+  ],
+  "linuxGuest": {
+    "scope": "Fresh x86_64 Linux guests with ext4; authenticated task/history fixture and consumed-intent persistence across owned QEMU SIGKILL. Host page cache remains powered. No host/storage power-loss, actual provider, other-platform or full912/release acceptance.",
+    "sourceHead": "c1fa82499c4ad69ebe6c789368fe70b09e7a84e7",
+    "kernelSHA256": "c03704b51f9bb8b4803739e4e303db0be18ae545b57e4267e6b6583837fb9dd7",
+    "helperSHA256": "5b7783e5954e78914dffee9fc4dd84c80d36c83bc9d350f065eeb85fa4a1d360",
+    "harnessSHA256": "fb358a840d527b6288b28c5e69d40b9b2bd3e8e4ac055ac1a0ddeb4e6ccc8d49",
+    "cases": [
+      {
+        "stage": "write",
+        "markerObserved": true,
+        "exit": -9,
+        "elapsed": 0.7062377430265769,
+        "logSHA256": "8cd52938d688d5bc103f7564d6dd3837d759c9dccaaa48e43e4ecc84955b9c5b",
+        "pid": 4182254,
+        "terminal": true
+      },
+      {
+        "stage": "verify",
+        "markerObserved": true,
+        "exit": 0,
+        "elapsed": 0.56832795398077,
+        "logSHA256": "f9c1b89339dab8d97e73736f4407dc1bd19f8722dde589300027b8a64b180481",
+        "pid": 4182595,
+        "terminal": true
+      }
+    ],
+    "passed": true,
+    "testBinarySHA256": "2505af9e3bdb9f2e48980c7f59d3dbcd503b5d52c35b4c78679bd78187851f14"
+  },
+  "crossCompilation": {
+    "head": "c1fa82499c4ad69ebe6c789368fe70b09e7a84e7",
+    "scope": "Compile only; native tests and filesystem/reboot acceptance separate.",
+    "results": [
+      {
+        "os": "windows",
+        "arch": "amd64",
+        "exit": 0,
+        "seconds": 1.0032630719942972,
+        "binarySHA256": "e8dd27338903049c76ee5feed70d629565c0a1d48c18940568c5079e49707a72"
+      },
+      {
+        "os": "windows",
+        "arch": "arm64",
+        "exit": 0,
+        "seconds": 0.9688882210175507,
+        "binarySHA256": "f3d304b199d330135b467a329ab6f1432f7894560508db67902be2443acf3bb8"
+      },
+      {
+        "os": "darwin",
+        "arch": "arm64",
+        "exit": 0,
+        "seconds": 0.8916207040310837,
+        "binarySHA256": "a9ac849e68d2df8cf42e7471f77ef3c377af59b82e5da6e2c89aeb4681092663"
+      }
+    ]
+  },
+  "negativeControl": {
+    "source": "1cf0ab7a cache.go overlay with unchanged new regression assertion",
+    "outcome": "Original broker/cache accepts execution without reaching the missing directory publication barrier; test fails with Prepared:true and no error.",
+    "logSHA256": "0164d9f3c6cc9839fb9feb71cf720502f7a6b28400c8ad10d83cb424688ce8d5"
+  },
+  "faultControls": {
+    "scope": "Linux strace EIO injection in an owned locked-thread subprocess; no product fault flags or deadline changes.",
+    "stages": [
+      "temporary file write",
+      "unchanged read directory sync",
+      "temporary file sync",
+      "rooted rename",
+      "published directory sync",
+      "ancestor sync"
+    ],
+    "passed": true,
+    "assertions": [
+      "No prepared execution or automatic refresh after any injected failure",
+      "Visible consumed intent remains non-replayable after publication failure and successful subsequent repair",
+      "Fresh process preserves acknowledged consumed state after hard kill"
+    ]
+  },
+  "guardedPublicGuestHarness": {
+    "scope": "Fresh x86_64 Linux guests with ext4; authenticated task/history fixture and consumed-intent persistence across owned QEMU SIGKILL. Host page cache remains powered. No host/storage power-loss, actual provider, other-platform or full912/release acceptance.",
+    "sourceHead": "d59f40dda7562716754cf6b7e9ac44217fd6a3aa",
+    "kernelSHA256": "c03704b51f9bb8b4803739e4e303db0be18ae545b57e4267e6b6583837fb9dd7",
+    "helperSHA256": "5b7783e5954e78914dffee9fc4dd84c80d36c83bc9d350f065eeb85fa4a1d360",
+    "harnessSHA256": "9f78a49f1218a1f3ddacd01d4c6e07674c8cc48cc4ac834754ba1d4a0383f140",
+    "cases": [
+      {
+        "stage": "write",
+        "markerObserved": true,
+        "exit": -9,
+        "elapsed": 0.5693352569942363,
+        "logSHA256": "34859a40b76fc63248a40ebf97075c06e619279792aa5b8a7c7089d6b3deebaf",
+        "pid": 77126,
+        "terminal": true
+      },
+      {
+        "stage": "verify",
+        "markerObserved": true,
+        "exit": 0,
+        "elapsed": 0.5137348310090601,
+        "logSHA256": "4800364f12f8a7e348d991d5802461dae7147e7a1928758100dc7750312a8539",
+        "pid": 77203,
+        "terminal": true
+      }
+    ],
+    "passed": true,
+    "testBinarySHA256": "2505af9e3bdb9f2e48980c7f59d3dbcd503b5d52c35b4c78679bd78187851f14"
+  },
+  "guestCommandInputControl": {
+    "passed": true,
+    "scope": "QEMU comma-separated drive-option grammar is rejected in the output path before directory/image creation; normal fresh-disk guest qualification still passes."
+  }
+}

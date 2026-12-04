@@ -1,0 +1,80 @@
+{
+  "observedUTC": "2026-12-01T06:43:51.490712+00:00",
+  "sourceHead": "8957c1ef09058256ee2c5f44fbb5cc53fc7c0e7a",
+  "binarySHA256": "93cdde3b09134554a586cb2cabda94f17c1af50329dac5fcd8beee9e9be1b15c",
+  "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+  "runtimeVersion": "codex-cli 0.172.0",
+  "harnessSHA256": "ffe86f2192536fdc87e804bb842b8b42ac6aeb164c3c16100770c379eeb770f1",
+  "profile": "ordinary native turn / planned host-cache loss",
+  "passed": true,
+  "sameNativeConversation": true,
+  "nativeTurnAdvancedWithinSameConversation": true,
+  "sameExecutableAndVersion": true,
+  "firstEffectPreservedAfterHostCacheLoss": true,
+  "nativeExecutionPositiveControl": 9,
+  "nativeExecutionsAfterHostCacheLoss": 28,
+  "completedCacheLossIdleStarts": 2,
+  "nativeExecutionsDuringIdle": 0,
+  "independentlyCheckedOldSurvivorProcessFingerprints": 3,
+  "oldSurvivorProcessesRemaining": 0,
+  "controllerTerminal": true,
+  "cleanupErrors": [],
+  "stages": [
+    {
+      "stage": "native-unfinished-before-cache-loss-planned",
+      "secondEffectAbsent": true
+    },
+    {
+      "stage": "native-host-cache-removed-before-restart",
+      "restart": "planned",
+      "originalRuntimeGone": true,
+      "nativeJournalUnchanged": true,
+      "controllerSnapshotUnchanged": true,
+      "originalCacheRetainedPrivately": true,
+      "cacheAbsentBeforeStartup": true,
+      "secondEffectAbsent": true
+    },
+    {
+      "stage": "native-planned-restart-continued-after-cache-loss"
+    },
+    {
+      "stage": "native-second-task-survived-controller-crash",
+      "newNativeExecutions": 0,
+      "newNativeTurns": 0
+    },
+    {
+      "stage": "native-second-task-continued-after-unclean-restart"
+    },
+    {
+      "stage": "native-complete-host-cache-removed-before-crash",
+      "completedTaskBeforeLoss": true,
+      "nativeJournalUnchanged": true,
+      "controllerSnapshotUnchanged": true,
+      "originalCacheRetainedPrivately": true,
+      "originalRuntimeGone": true
+    },
+    {
+      "stage": "native-complete-idle-after-crash",
+      "nativeExecutableInvocations": 0,
+      "traceSHA256": "0b3e3d297a5de77d0d6ccb8290d8658bf101f19ed46d5b401406894372f67fac"
+    },
+    {
+      "stage": "native-complete-host-cache-removed-before-planned",
+      "completedTaskBeforeLoss": true,
+      "nativeJournalUnchanged": true,
+      "controllerSnapshotUnchanged": true,
+      "originalCacheRetainedPrivately": true,
+      "originalRuntimeGone": true
+    },
+    {
+      "stage": "native-complete-idle-after-planned",
+      "nativeExecutableInvocations": 0,
+      "traceSHA256": "fc41fdfe0cf9a275e98ec80b8a5f9a2061db04669a81a8619b270a75a07a5557"
+    }
+  ],
+  "privateResultBytes": 8006,
+  "privateResultSHA256": "5cec1def4e8117cfedf348a033e67df346c6137956a7a76f11453553bf7dd3d4",
+  "rawJournalsSignaturesTaskIdentitiesAndAccountStateExcluded": true,
+  "sharedDaemonAndFull895Acceptance": false,
+  "full816Acceptance": false
+}

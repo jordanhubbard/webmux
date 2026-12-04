@@ -1,0 +1,13 @@
+{
+  "job": 142410950536,
+  "run": 46579726378,
+  "sourceHead": "41aea2ff62677dc0ddc0fe8a2703fcac5585bd15",
+  "conclusion": "failure",
+  "failedSteps": [
+    "Verify private encrypted browser fixture"
+  ],
+  "logBytes": 85498,
+  "logSHA256": "e27304fbddf8f11862d8e726cdb19be37a8f53a01e8d4bbbd319dcd249b91438",
+  "rawPrivateLocalOnly": true,
+  "rerunRequested": false
+}

@@ -1,0 +1,23 @@
+{
+  "source": "88a4bdfc39a56f9224bdbbc79289847f84e6927e",
+  "command": "make test TOOLCHAIN_DIR=/home/jkh/Src/webmux/.build/toolchains",
+  "node": "24.22.3",
+  "go": "1.27.4",
+  "browser": "explicit installed /bin/google-chrome, both supported browser-selection environment variables",
+  "process_exit": 0,
+  "original_composed_make_pass": true,
+  "browser_cases_passed": 1416,
+  "optional_native_integration_skips": 13,
+  "frontend_cases_passed": 416,
+  "helper_cases_total": 118,
+  "helper_cases_passed": 116,
+  "helper_existing_skips": 2,
+  "source_mutation_began_only_after_terminal_completion": true,
+  "raw_log": {
+    "bytes": 257147,
+    "sha256": "2b5c637fe43c7c1952971cf1fc1d98b6dd2bdfd6bb70ae41eefc184c36297f36"
+  },
+  "legacy_executable_binding_repair_acceptance": false,
+  "full_895_acceptance": false,
+  "full_816_complete": false
+}

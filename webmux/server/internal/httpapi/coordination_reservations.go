@@ -195,17 +195,25 @@ func (s *Server) reservationIntent(node, token string, r plane.Request) (plane.R
 	})
 	return intent, result, err
 }
-func (s *Server) resolveCoordinationReservation(parent context.Context, node, token string, r plane.Request) (plane.Result, error) {
+func (s *Server) resolveCoordinationReservation(parent context.Context, node, token string, r plane.Request, request int64) (plane.Result, error) {
+	parent, flushInspection := coordinationInspectionTrace(parent, s.logger, request)
+	mark, flush := coordinationReservationTrace(parent, s.logger, request)
+	defer flush() // Child cancellation and all broker/authority locks finish before logging.
+	defer flushInspection()
+	mark("intent")
 	intent, result, err := s.reservationIntent(node, token, r)
 	if err != nil || intent.Terminal {
 		return result, err
 	}
+	mark("peer")
 	peer, credential, ok := s.reservationPeer(intent)
 	if !ok {
+		mark("scope-refusal")
 		err = s.sessionCoord.service.MarkSharedUnavailable(node, intent.Envelope, "authorization-unavailable")
 		if err != nil {
 			return result, err
 		}
+		mark("result")
 		_, result, err = s.reservationIntent(node, token, r)
 		return result, err
 	}
@@ -216,26 +224,32 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 		if errors.Is(err, errReservationScope) {
 			state = "authorization-unavailable"
 		}
+		mark("unavailable")
 		if e := s.sessionCoord.service.MarkSharedUnavailable(node, intent.Envelope, state); e != nil {
 			return result, e
 		}
+		mark("result")
 		_, current, e := s.reservationIntent(node, token, r)
 		return current, e
 	}
 	// A status/admission reply may arrive after sharing was revoked. Preserve
 	// its historical outcome, but expose a current lease only under current scope.
 	currentResult := func() (plane.Result, error) {
+		mark("current-scope")
 		if _, _, allowed := s.reservationPeer(intent); !allowed {
 			return unavailable(errReservationScope)
 		}
+		mark("result")
 		_, current, e := s.reservationIntent(node, token, r)
 		return current, e
 	}
 	if intent.Attempted || intent.Resolved {
+		mark("status-rpc")
 		reply, started, e := s.fetchReservationReply(ctx, peer, credential, "status", intent.Envelope)
 		if e != nil {
 			return unavailable(e)
 		}
+		mark("status-apply")
 		if e = s.sessionCoord.service.ApplySharedReply(node, intent.Envelope, reply, started); e != nil {
 			return result, e
 		}
@@ -245,6 +259,7 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 	}
 	// Inspect Git outside locks, then authorize the immutable source immediately
 	// before mutation. A request can never silently switch node/account/history.
+	mark("snapshot")
 	snapshots, err := s.coordinationSnapshots()
 	if err != nil {
 		return result, err
@@ -256,9 +271,11 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 		}
 	}
 	inspect, stop := context.WithTimeout(ctx, 2*time.Second)
+	mark("bindings")
 	s.refreshCoordinationBindings(inspect, own)
 	stop()
 	allowed := false
+	mark("attempt")
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
 		var e error
 		allowed, e = s.sessionCoord.service.BeginSharedAttempt(node, token, s.coordinationInputs(node, all), r)
@@ -268,19 +285,23 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 		return result, err
 	}
 	if !allowed {
+		mark("result")
 		_, result, err = s.reservationIntent(node, token, r)
 		return result, err
 	}
 	// Status recovery and Git inspection can wait while permissions, mappings,
 	// credentials or endpoints change. Resolve them again before a new mutation.
+	mark("admit-scope")
 	peer, credential, ok = s.reservationPeer(intent)
 	if !ok {
 		return unavailable(errReservationScope)
 	}
+	mark("admit-rpc")
 	reply, started, err := s.fetchReservationReply(ctx, peer, credential, "admit", intent.Envelope)
 	if err != nil {
 		return unavailable(err)
 	}
+	mark("admit-apply")
 	if err = s.sessionCoord.service.ApplySharedReply(node, intent.Envelope, reply, started); err != nil {
 		return result, err
 	}
