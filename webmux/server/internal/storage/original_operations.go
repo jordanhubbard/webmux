@@ -165,6 +165,13 @@ func (s *Store) originalLocked(ctx context.Context) (string, string, func(), err
 	if err != nil {
 		return "", "", nil, err
 	}
+	return lockOriginalPaths(ctx, lock, marker, data)
+}
+
+// lockOriginalPaths is shared only by fixed internal journal families. Paths
+// must never be derived from request-supplied names or identifiers.
+func lockOriginalPaths(ctx context.Context, lock, marker, data string) (string, string, func(), error) {
+	var err error
 	if _, err = os.Lstat(lock); err == nil {
 		if _, err = originalPrivateFile(lock, 0); err != nil {
 			return "", "", nil, ErrOriginalUnavailable

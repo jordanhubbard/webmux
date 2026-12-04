@@ -195,21 +195,29 @@ func (s *Server) reservationIntent(node, token string, r plane.Request) (plane.R
 	})
 	return intent, result, err
 }
-func (s *Server) resolveCoordinationReservation(parent context.Context, node, token string, r plane.Request, phase func(string)) (plane.Result, error) {
-	phase("reservation-intent-begin")
+func (s *Server) resolveCoordinationReservation(parent context.Context, node, token string, r plane.Request, request int64) (plane.Result, error) {
+	parent, flushInspection := coordinationInspectionTrace(parent, s.logger, request)
+	mark, flush := coordinationReservationTrace(parent, s.logger, request)
+	defer flush() // Child cancellation and all broker/authority locks finish before logging.
+	defer flushInspection()
+	mark("intent")
+	mark("reservation-intent-begin")
 	intent, result, err := s.reservationIntent(node, token, r)
-	phase("reservation-intent-end")
+	mark("reservation-intent-end")
 	if err != nil || intent.Terminal {
 		return result, err
 	}
-	phase("reservation-peer-begin")
+	mark("peer")
+	mark("reservation-peer-begin")
 	peer, credential, ok := s.reservationPeer(intent)
-	phase("reservation-peer-end")
+	mark("reservation-peer-end")
 	if !ok {
+		mark("scope-refusal")
 		err = s.sessionCoord.service.MarkSharedUnavailable(node, intent.Envelope, "authorization-unavailable")
 		if err != nil {
 			return result, err
 		}
+		mark("result")
 		_, result, err = s.reservationIntent(node, token, r)
 		return result, err
 	}
@@ -220,28 +228,34 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 		if errors.Is(err, errReservationScope) {
 			state = "authorization-unavailable"
 		}
+		mark("unavailable")
 		if e := s.sessionCoord.service.MarkSharedUnavailable(node, intent.Envelope, state); e != nil {
 			return result, e
 		}
+		mark("result")
 		_, current, e := s.reservationIntent(node, token, r)
 		return current, e
 	}
 	// A status/admission reply may arrive after sharing was revoked. Preserve
 	// its historical outcome, but expose a current lease only under current scope.
 	currentResult := func() (plane.Result, error) {
+		mark("current-scope")
 		if _, _, allowed := s.reservationPeer(intent); !allowed {
 			return unavailable(errReservationScope)
 		}
+		mark("result")
 		_, current, e := s.reservationIntent(node, token, r)
 		return current, e
 	}
 	if intent.Attempted || intent.Resolved {
-		phase("reservation-status-rpc-begin")
+		mark("status-rpc")
+		mark("reservation-status-rpc-begin")
 		reply, started, e := s.fetchReservationReply(ctx, peer, credential, "status", intent.Envelope)
-		phase("reservation-status-rpc-end")
+		mark("reservation-status-rpc-end")
 		if e != nil {
 			return unavailable(e)
 		}
+		mark("status-apply")
 		if e = s.sessionCoord.service.ApplySharedReply(node, intent.Envelope, reply, started); e != nil {
 			return result, e
 		}
@@ -251,9 +265,10 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 	}
 	// Inspect Git outside locks, then authorize the immutable source immediately
 	// before mutation. A request can never silently switch node/account/history.
-	phase("reservation-snapshot-begin")
+	mark("snapshot")
+	mark("reservation-snapshot-begin")
 	snapshots, err := s.coordinationSnapshots()
-	phase("reservation-snapshot-end")
+	mark("reservation-snapshot-end")
 	if err != nil {
 		return result, err
 	}
@@ -264,39 +279,45 @@ func (s *Server) resolveCoordinationReservation(parent context.Context, node, to
 		}
 	}
 	inspect, stop := context.WithTimeout(ctx, 2*time.Second)
-	phase("reservation-bindings-begin")
+	mark("bindings")
+	mark("reservation-bindings-begin")
 	s.refreshCoordinationBindings(inspect, own)
-	phase("reservation-bindings-end")
+	mark("reservation-bindings-end")
 	stop()
 	allowed := false
-	phase("reservation-attempt-begin")
+	mark("attempt")
+	mark("reservation-attempt-begin")
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
 		var e error
 		allowed, e = s.sessionCoord.service.BeginSharedAttempt(node, token, s.coordinationInputs(node, all), r)
 		return e
 	})
-	phase("reservation-attempt-end")
+	mark("reservation-attempt-end")
 	if err != nil {
 		return result, err
 	}
 	if !allowed {
+		mark("result")
 		_, result, err = s.reservationIntent(node, token, r)
 		return result, err
 	}
 	// Status recovery and Git inspection can wait while permissions, mappings,
 	// credentials or endpoints change. Resolve them again before a new mutation.
-	phase("reservation-peer-recheck-begin")
+	mark("admit-scope")
+	mark("reservation-peer-recheck-begin")
 	peer, credential, ok = s.reservationPeer(intent)
-	phase("reservation-peer-recheck-end")
+	mark("reservation-peer-recheck-end")
 	if !ok {
 		return unavailable(errReservationScope)
 	}
-	phase("reservation-admit-rpc-begin")
+	mark("admit-rpc")
+	mark("reservation-admit-rpc-begin")
 	reply, started, err := s.fetchReservationReply(ctx, peer, credential, "admit", intent.Envelope)
-	phase("reservation-admit-rpc-end")
+	mark("reservation-admit-rpc-end")
 	if err != nil {
 		return unavailable(err)
 	}
+	mark("admit-apply")
 	if err = s.sessionCoord.service.ApplySharedReply(node, intent.Envelope, reply, started); err != nil {
 		return result, err
 	}

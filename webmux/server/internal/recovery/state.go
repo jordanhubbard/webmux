@@ -33,16 +33,17 @@ func (a *Activity) CanAutoResumeNative() bool {
 }
 
 type State struct {
-	ManagerMessage  string    `json:"manager_message,omitempty" yaml:"manager_message,omitempty"`
-	Intent          *Intent   `json:"intent,omitempty" yaml:"intent,omitempty"`
-	AutoResume      bool      `json:"auto_resume" yaml:"auto_resume"`
-	Version         int       `json:"version" yaml:"version"`
-	Revision        uint64    `json:"revision" yaml:"revision"`
-	Activity        *Activity `json:"activity,omitempty" yaml:"activity,omitempty"`
-	Transcripts     []string  `json:"transcripts,omitempty" yaml:"transcripts,omitempty"`
-	Pending         bool      `json:"pending" yaml:"pending"`
-	Disposition     string    `json:"disposition,omitempty" yaml:"disposition,omitempty"`
-	ProviderSession string    `json:"provider_session,omitempty" yaml:"provider_session,omitempty"`
+	Task            *TaskCheckpoint `json:"task,omitempty" yaml:"task,omitempty"`
+	ManagerMessage  string          `json:"manager_message,omitempty" yaml:"manager_message,omitempty"`
+	Intent          *Intent         `json:"intent,omitempty" yaml:"intent,omitempty"`
+	AutoResume      bool            `json:"auto_resume" yaml:"auto_resume"`
+	Version         int             `json:"version" yaml:"version"`
+	Revision        uint64          `json:"revision" yaml:"revision"`
+	Activity        *Activity       `json:"activity,omitempty" yaml:"activity,omitempty"`
+	Transcripts     []string        `json:"transcripts,omitempty" yaml:"transcripts,omitempty"`
+	Pending         bool            `json:"pending" yaml:"pending"`
+	Disposition     string          `json:"disposition,omitempty" yaml:"disposition,omitempty"`
+	ProviderSession string          `json:"provider_session,omitempty" yaml:"provider_session,omitempty"`
 }
 
 type Intent struct {
@@ -57,6 +58,7 @@ func (s *State) Clone() *State {
 		return nil
 	}
 	copy := *s
+	copy.Task = s.Task.Clone()
 	if s.Intent != nil {
 		intent := *s.Intent
 		copy.Intent = &intent

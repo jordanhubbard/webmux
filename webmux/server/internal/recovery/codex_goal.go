@@ -1,0 +1,180 @@
+package recovery
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	_ "modernc.org/sqlite"
+)
+
+// NativeGoalState retains only identity, lifecycle and the provider's millisecond
+// revision from its versioned durable store. No objective or transcript is
+// selected or retained.
+type NativeGoalState struct {
+	ID        string `json:"id" yaml:"id"`
+	Store     string `json:"store" yaml:"store"`
+	ThreadID  string `json:"thread_id" yaml:"thread_id"`
+	CreatedAt int64  `json:"created_at" yaml:"created_at"`
+	UpdatedAt int64  `json:"updated_at" yaml:"updated_at"`
+	Status    string `json:"status" yaml:"status"`
+}
+
+func (g *NativeGoalState) validate(id string) error {
+	if g == nil || !nativeUUID.MatchString(g.ID) || !filepath.IsAbs(g.Store) || filepath.Base(g.Store) != "goals_1.sqlite" || len(g.Store) > 4096 || strings.ContainsFunc(g.Store, unicode.IsControl) || g.ThreadID != id || g.CreatedAt <= 0 || g.UpdatedAt < g.CreatedAt {
+		return errors.New("invalid native goal identity")
+	}
+	switch g.Status {
+	case "active", "paused", "blocked", "usage_limited", "budget_limited", "complete":
+		return nil
+	}
+	return errors.New("unknown native goal status")
+}
+
+// Read the installed provider's goals_1 store directly: no coding CLI, model,
+// daemon or plugin is started just to discover that completed work is idle.
+// mode=ro and query_only protect the goal data; SQLite's existing WAL locking
+// machinery may update its shared-memory read marks. Never use immutable mode,
+// which could ignore committed WAL state. Schema drift and missing state refuse.
+func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoalState, error) {
+	// A future runtime may retain an obsolete goals_1 beside a newer store.
+	// Matching columns alone must never select that stale database as authority.
+	if a.CLIVersion != "codex-cli 0.172.0" {
+		return nil, errors.New("unqualified native goal store version")
+	}
+	if a.Configuration == nil || a.Configuration.Executable == nil {
+		return nil, errors.New("native goal requires original executable binding")
+	}
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	if _, err := configuredNativeCLI(ctx, "codex", a.Configuration); err != nil {
+		return nil, err
+	}
+	root, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(root, "goals_1.sqlite")
+	before, err := os.Lstat(path)
+	if err != nil || !before.Mode().IsRegular() {
+		return nil, errors.New("native goal store unavailable")
+	}
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		info, e := os.Lstat(path + suffix)
+		if e != nil && !os.IsNotExist(e) || e == nil && !info.Mode().IsRegular() {
+			return nil, errors.New("native goal store sidecar unavailable")
+		}
+	}
+	// Do not create a missing shared-memory sidecar in a read-only observation.
+	if _, err := os.Lstat(path + "-wal"); err == nil {
+		if _, err := os.Lstat(path + "-shm"); err != nil {
+			return nil, errors.New("native goal WAL has no readable shared memory")
+		}
+	}
+	uriPath := filepath.ToSlash(path)
+	if volume := filepath.VolumeName(path); volume != "" && !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	uri := url.URL{Scheme: "file", Path: uriPath}
+	query := url.Values{"mode": {"ro"}, "_pragma": {"query_only(1)", "busy_timeout(100)"}}
+	uri.RawQuery = query.Encode()
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, errors.New("native goal store unavailable")
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, errors.New("native goal store unavailable")
+	}
+	defer tx.Rollback()
+	var kind string
+	if tx.QueryRowContext(ctx, "SELECT type FROM sqlite_schema WHERE name='thread_goals'").Scan(&kind) != nil || kind != "table" {
+		return nil, errors.New("unsupported native goal store schema")
+	}
+	rows, err := tx.QueryContext(ctx, "PRAGMA table_info(thread_goals)")
+	if err != nil {
+		return nil, errors.New("unsupported native goal store schema")
+	}
+	columns := map[string]string{}
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var def any
+		if rows.Scan(&cid, &name, &typ, &notNull, &def, &pk) != nil {
+			rows.Close()
+			return nil, errors.New("unsupported native goal store schema")
+		}
+		columns[name] = strings.ToUpper(typ) + ":" + strconv.Itoa(notNull) + ":" + strconv.Itoa(pk)
+	}
+	scanErr := rows.Err()
+	rows.Close()
+	if scanErr != nil {
+		return nil, errors.New("unsupported native goal store schema")
+	}
+	for name, want := range map[string]string{"thread_id": "TEXT:1:1", "goal_id": "TEXT:1:0", "status": "TEXT:1:0", "created_at_ms": "INTEGER:1:0", "updated_at_ms": "INTEGER:1:0"} {
+		if columns[name] != want {
+			return nil, errors.New("unsupported native goal store schema")
+		}
+	}
+	goal := &NativeGoalState{Store: path}
+	if tx.QueryRowContext(ctx, "SELECT thread_id,goal_id,status,created_at_ms,updated_at_ms FROM thread_goals WHERE thread_id = ?", a.NativeSessionID).Scan(&goal.ThreadID, &goal.ID, &goal.Status, &goal.CreatedAt, &goal.UpdatedAt) != nil {
+		return nil, errors.New("native goal row unavailable")
+	}
+	if goal.validate(a.NativeSessionID) != nil {
+		return nil, errors.New("invalid native goal row")
+	}
+	after, err := os.Lstat(path)
+	if err != nil || !os.SameFile(before, after) {
+		return nil, errors.New("native goal store replaced during observation")
+	}
+	return goal, nil
+}
+
+func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *TaskCheckpoint, hintOffset int64, hintSequence uint64, hintTurn, turnTrigger, home string) *TaskCheckpoint {
+	goal, err := readCodexGoal(ctx, a, home)
+	if err != nil {
+		checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-store-unavailable"
+		return checkpoint
+	}
+	if previous != nil && previous.NativeGoal != nil {
+		old := previous.NativeGoal
+		if goal.CreatedAt < old.CreatedAt || goal.CreatedAt == old.CreatedAt && goal.ID != old.ID || goal.ID == old.ID && (goal.UpdatedAt < old.UpdatedAt || goal.UpdatedAt == old.UpdatedAt && goal.Status == "active" && old.Status != "active") {
+			checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-history-conflict"
+			return checkpoint
+		}
+	}
+	checkpoint.NativeGoal = goal
+	// A later explicit user turn is independent of a stopped prior goal. Its
+	// structured attribution and distinct turn identity establish that boundary.
+	if goal.Status != "active" && checkpoint.Scope == "turn" && checkpoint.TaskID != hintTurn && checkpoint.BoundaryOffset > hintOffset {
+		if turnTrigger != "user" {
+			checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-later-turn-ambiguous"
+		}
+		return checkpoint
+	}
+	if goal.Status == "active" && (checkpoint.Status == "paused" || checkpoint.Status == "blocked") {
+		return checkpoint // explicit turn interruption/errors do not revive work
+	}
+	checkpoint.TaskID, checkpoint.Scope = "goal:"+strconv.FormatInt(goal.CreatedAt, 10), "goal"
+	checkpoint.BoundaryOffset, checkpoint.Sequence = hintOffset, hintSequence
+	switch goal.Status {
+	case "active":
+		checkpoint.Status, checkpoint.Reason = "in-progress", "native-goal-store-active"
+	case "complete":
+		checkpoint.Status, checkpoint.Reason = "complete", "native-goal-store-complete"
+	case "paused":
+		checkpoint.Status, checkpoint.Reason = "paused", "native-goal-store-paused"
+	default:
+		checkpoint.Status, checkpoint.Reason = "blocked", "native-goal-store-stopped"
+	}
+	return checkpoint
+}

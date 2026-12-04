@@ -70,9 +70,13 @@ func (s *Server) commonTerminalRuntime(owner string, g serverGrant) (commonRunti
 	if err != nil || strings.TrimSpace(name) == "" {
 		return commonRuntime{}, errors.New("host_identity_unavailable")
 	}
+	capabilities := commonConnectionCapabilities(terminalCapabilities(g), []string{"connection.list", "connection.open", "operation.read"}, g)
+	if presentationPolicyActive(g, time.Now()) {
+		capabilities = commonConnectionCapabilities(capabilities, []string{"view.list", "view.open"}, g)
+	}
 	value := commonRuntime{AuthorityID: authority, HostID: policy.ID, RuntimeID: terminalRuntimeID,
 		RuntimeIncarnation: incarnation, Owner: protocol.Principal{AuthorityID: authority, SubjectID: "account:" + hex.EncodeToString(subject[:])},
-		Kind: "webmux.terminal", DisplayName: strings.TrimSuffix(name, ".local"), Capabilities: commonConnectionCapabilities(terminalCapabilities(g), []string{"connection.list", "connection.open", "operation.read"}, g)}
+		Kind: "webmux.terminal", DisplayName: strings.TrimSuffix(name, ".local"), Capabilities: capabilities}
 	if !value.Owner.Valid() {
 		return commonRuntime{}, errors.New("runtime_identity_unavailable")
 	}

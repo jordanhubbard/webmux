@@ -40,6 +40,148 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Composed Make default-port failure and isolated endpoint correction](validation/browser-fixture-port-925-2026-12-01/README.md)
+  add #925 as the126th source, preserving all125 earlier row objects and all16
+  ordered gates. Original41 Make unit/build/type/frontend/helper stages pass,
+  but36 browser invocations refuse occupied18080. The vanished listener is not
+  attributed. Default application allocation now selects its own endpoint while
+  explicit ports still refuse occupancy, with no foreign-process control or
+  server reuse. Socket/cleanup/custom controls and a real Go browser conflict
+  case pass; complete corrected Make/native/current-source/integration and full
+  release acceptance remain required. Actual bound41 native/manual recovery
+  passes within its separately recorded Linux direct/no-daemon scope.
+
+- [Legacy automatic runtime binding correction](validation/legacy-executable-binding-907-2026-12-01/README.md)
+  reproduces an additional #907 gap on88a4bdfc: unbound legacy snapshots could
+  probe a replacement runtime automatically. The shared eligibility predicate
+  now requires valid original executable identity, with manual compatibility and
+  an explicit dialog explanation. Frozen-old refusal controls, local race/vet,
+  frontend/helper/strict-type checks pass; native/current-source/integration and
+  full original acceptance remain required. The preceding88 complete Make and
+  two new actual native/manual profiles retain their own source boundaries.
+
+- [Current Windows reservation/repository failure boundaries](validation/windows-coordination-boundaries-834-855-2026-12-01/README.md)
+  retain both exact9ce13e72 failures: AMD64 has not reached its remote handler
+  at the unchanged three-second barrier; ARM64 records92 explicit repository
+  command deadlines before the unchanged package timeout. Bounded deferred
+  resolver/Git diagnostics and failure-only baseline observations pass local
+  race/vet checks. They do not repair or close #834/#855/#913/#922. Original
+  assertions, budgets, concurrency,125 source criteria and16 gates are retained.
+
+- [Original native ARM guacd connection failure and corrected release route](validation/guacd-fetch-923-2026-12-01/README.md)
+  adds #923 as the 125th retained source. Original three connection timeouts and
+  artifact/log hashes remain preserved. The published ASF route verifies the
+  identical archive and original signer, with five entry-point trust/route
+  controls and unchanged retry/deadline/build/test constraints. Exact9ce13e72
+  AMD64/ARM64 native build, inventory, startup and real RDP steps now pass, with
+  independently checked original signatures and startup receipts. Current-head
+  checks, review/integration, exact-main and full release acceptance remain
+  pending. #921 stays
+  verified on main; all other rows are unchanged and all 16 release gates remain
+  open. [Matched fresh native catalog evidence](validation/native-catalog-context-761-2026-12-01/README.md)
+  reproduces #761's mismatch with equal common account-response fields and zero
+  inference requests, without proving routing/provenance or authorizing native
+  activation. No installed service or owner work is changed.
+
+- [Completed #921 fixture component audit](validation/closed-port-fixture-921-2026-12-01/completion-admission.json)
+  verifies its original criteria on merged main `8423dea8`, identical to tested
+  `8c309ca6`: preserved original/controlled failures, unchanged production and
+  original close assertions, complete corrected Make, five native OS/architecture
+  targets, normal reviewed/check-gated integration and exact-main qualification.
+  At that component checkpoint the inventory retained124 sources: #921 was
+  verified on main and the other123 retained their recorded requirements/status.
+  The subsequent #923 addition brings the current inventory to125 sources. All 16 ordered release gates
+  remain open; #839 and #844 are unaffected. Component completion is recorded
+  separately from full #816 release acceptance.
+
+- [Native browser qualifier strict-source correction](validation/manual-helper-typescript-895-2026-12-01/README.md)
+  retains both `6a575108` CI source-policy failures and a matching local control.
+  The `.mts` conversion is covered by all five unchanged strict projects, with
+  no ignore/coverage exception. Complete helpers pass (116 passes/two existing
+  skips), and five recall validators plus syntax checks pass. A separate local
+  missing-Go invocation failure is retained with its corrected toolchain input.
+  Both actual manual-browser profiles pass again on unchanged `050db1e8`, with
+  four idle starts making zero native launches. Current-head CI and all broader
+  manual/platform/release requirements remain required across 124 sources and
+  16 open gates.
+
+- [Actual native manual browser recovery](validation/native-manual-recovery-895-2026-12-01/README.md)
+  covers two explicit installed-runtime profiles on unchanged production
+  `050db1e8`. The actual Recover dialog retains completed-task manual resume,
+  stays idle at a pre-click gate and submits one bound native intent after an
+  explicit click, without sharing terminal context. Conversation/executable/
+  version identity and tool-free recall survive manual restore. Four completed
+  startups launch no native process; cleanup and native survivor checks pass.
+  The first unsettled-preview assay is retained, with a corrected readiness
+  precondition within the unchanged startup deadline. These Linux/direct-mode,
+  settled-provider cases leave broader manual/platform/release coverage open.
+
+- [Native task end ordering and current-source qualification](validation/native-task-ordering-895-2026-12-01/README.md)
+  records production `050db1e8` preventing an older completion/abort from hiding
+  a newer unfinished turn. Six frozen-old-parser/RPC subcases fail on old code
+  and pass after repair, preserving source authentication and intent deduplication.
+  Complete seven-package race/vet, full original Make, fresh lock/audit and four
+  actual installed-native recovery/recall cases pass within their documented
+  Linux/direct-mode scopes. Eight completed-work starts remain idle with zero
+  native execution; cleanup and independent survivor checks pass. The delayed
+  event mechanism is proved by controlled fixtures, without altering native
+  journals. Hosted/current-source/platform and full release acceptance remain
+  required across all 124 sources and 16 open gates.
+
+- [Conversation-only recall after native recovery](validation/native-recovery-recall-895-2026-12-01/README.md)
+  records four additional installed-runtime cases on unchanged production
+  `27f4471f`: ordinary/persistent-goal planned/crash cache-loss continuation,
+  surviving-provider and later unclean continuation, followed by exact recall
+  with no tools and eight completed-work idle starts with zero native launches.
+  Cleanup and independent survivor-fingerprint checks pass. The first goal
+  qualifier's premature enclosing-turn boundary failure is retained and
+  causally distinguished; corrected readiness and five CI validator controls
+  preserve all original assertions/deadlines. These Linux/direct-mode controls
+  do not admit candidate-fork/account/policy parity or any ordered release gate.
+
+- [Current combined-source native recovery controls](validation/native-current-recovery-895-2026-12-01/README.md)
+  record production source `27f4471f` passing the original full Make and eight
+  actual installed-native cases: ordinary/persistent-goal planned/crash
+  cache-loss continuation plus malformed-cache refusal. Positive cases retain
+  conversation/runtime identity, first effects, provider survival and unclean
+  continuation, with eight completed-work idle starts and zero native execution.
+  Negative cases retain source/cache/work/history and refuse eight startups
+  without native execution. Cleanup passes. Additional declared native-context
+  parity observations do not establish live account/provider or enforcement
+  parity. These are Linux/direct-mode controls; all original broader recovery,
+  native-fork, authority and release requirements remain open across 124 sources
+  and all 16 ordered gates.
+- The [subsequent checked-main integration](validation/recovery-main-2026-12-01/README.md)
+  records PR #920's normal merge at `8423dea8` after 21 applicable checks passed,
+  canonical parity and equality with tested `8c309ca6`. Recovery candidate
+  `cff07950` incorporates it without conflicts; complete seven-package
+  race/vet and fresh lock/audit checks pass. Before that integration, source
+  `8957c1ef` passed the original full Make and actual installed-native
+  ordinary-turn/planned-cache-loss continuation, surviving-provider, unclean
+  continuation and completed-cache-loss idle controls. Those results keep
+  their source/direct-mode/Linux boundaries; fresh current-source Make/native
+  and full retained recovery acceptance remain required. The ledger stays at
+  124 sources with all 16 gates open.
+- [Checked-main/recovery integration](validation/recovery-main-2026-12-01/README.md)
+  records PR #914's normal merge at `8dddf0dd` after 22 applicable checks passed,
+  canonical upstream parity and equality with tested tree `1479282f`. Recovery
+  candidate `4874b319` incorporates main without conflicts; complete race/vet
+  checks for six affected packages, strict TypeScript projects, fresh lock
+  identity and the low-threshold dependency audit pass locally. Current-source
+  full Make/native/provider/review/release checks remain required. PR #920 is
+  retargeted to main with an unchanged merge result; its component/native/Make
+  successes do not close #844/#921 or any ordered gate. The index has 124 sources.
+- The [December 1 combined-input checkpoint](validation/combined-input-2026-12-01/README.md)
+  retains the original Windows PowerShell default-binding failures, corrected
+  complete AMD64/ARM64 MSI/service job admissions on `41aea2ff`, and the separate
+  Linux final-query diagnostic, dependency-audit and macOS module-download
+  failures. Input PR source `1479282f` contains a compatible patched dependency
+  and a causally reproduced startup-budget diagnostic fix. Local native and
+  strict-source controls and the complete original Make target pass, with
+  existing optional native integration skips retained. Complete current-head
+  hosted/integrated acceptance is tracked separately. The later #921/#922
+  findings below extend the index to 124 sources; every prior criterion and all
+  16 open gates remain required.
 - Baseline main CI, Packaging and Windows ARM64 qualification passed on this
   exact revision. Those results do not qualify subsequent source or a release.
 - The initially installed Literate AI 1.0.1 lacked worktree placement. The
@@ -942,3 +1084,631 @@ unchanged. This adds to all original #91/#816 acceptance.
 All 16 ordered release gates remain open. The installed worktree-location CLI
 now returns an enforced canonical `.worktrees` root; that specific prerequisite
 is observed working, without claiming complete branch/fleet custody or admission.
+
+
+## Native executable identity during task recovery (#907)
+
+[#907](https://github.com/jordanhubbard/webmux/issues/907) adds an original-runtime
+selection defect discovered by actual native continuation under #895. The first
+model turn used installed Codex0.172.0; the resumed turn completed real work in
+the same conversation using PATH's0.163.0. That is scoped continuation evidence,
+not executable parity. All112 prior source rows remain unchanged; the inventory
+now has113 rows. All16 ordered gates remain open.
+
+Required evidence includes the original resolved executable/digest in new native
+observations, preflight and execution binding despite shell PATH/alias changes,
+explicit missing/replaced/unknown disposition and legacy/intentional-upgrade
+semantics, real same-runtime continuation and completed-idle no-spawn controls,
+source checks/review/exact-main and complete platform/release/fleet acceptance.
+Do not use this entry to close shared-daemon706, model/catalog761 or owner-config787.
+
+
+## Hosted Windows CI runner loss (#908)
+
+[#908](https://github.com/jordanhubbard/webmux/issues/908) retains the first full
+Windows CI failure for868/00456: run46511416536/job142175429920 stopped reporting
+during Lint. The check annotation says the hosted runner lost communication; it
+does not establish a lint assertion failure or its cause. Preserve the complete
+available logs/artifacts, unavailable direct logs, original bounds and pending
+steps/cleanup. Attribute the cause and qualify justified diagnostics/repair on
+Windows before full current-head/exact-main/release acceptance. A later pass
+cannot relabel the original outcome. All113 prior source rows remain unchanged;
+the inventory now contains114 rows and all16 ordered gates remain open.
+
+
+## Native goal lifecycle outside journal events (#909)
+
+[#909](https://github.com/jordanhubbard/webmux/issues/909) retains the first actual
+installed Codex 0.172.0 goal-canary failure: native API state was active while the
+journal omitted goal lifecycle events and WebMux observed only an ordinary turn.
+The finite test goal was paused through the supported native API and its owned
+processes stopped; no continuation success is inferred.
+
+The candidate adds a schema/version-bound read-only goal-row adapter, composed
+with journal history and signed task checkpoints. Actual native-goal continuation,
+completed/paused/blocked idle and revision/foreign/stale/missing controls, source
+and dependency review, exact-main/native-platform/upgrade/release/fleet acceptance
+remain required. All114 prior rows are unchanged; the source index now has115
+rows and all16 ordered gates stay open.
+
+
+## Native executable test path portability (#910)
+
+[#910](https://github.com/jordanhubbard/webmux/issues/910) preserves the original
+78dfc554 macOS and Windows AMD64/ARM64 executable-regression failures. Fixtures
+compared raw temporary-path spellings with canonical bindings. A linked Linux
+temp root reproduces the original failure; corrected assertions retain original
+file identity, complete clone isolation and canonical PATH/alias selection. A
+shallow-clone negative control still fails. All original native targets and
+source/review/exact-main acceptance remain required. The source index contains116
+rows, all115 prior rows unchanged; all16 ordered gates remain open.
+
+
+## Safe refresh after explicit recovery refusal (#911)
+
+[#911](https://github.com/jordanhubbard/webmux/issues/911) preserves a reproduced
+planned-restart failure: after a stale request was explicitly refused before
+consumption, fresh evidence for the original unfinished task remained stranded.
+The candidate adds typed before-consumption refresh proof and original task,
+worker, configuration and rejected-intent binding. Uncertain, legacy, permanent,
+unchanged, stopped, unrelated and manually superseded outcomes do not gain retry
+permission. Actual native race/source/platform/review/release acceptance remains
+required. All116 prior rows are unchanged; the index now contains117 entries and
+all16 ordered gates remain open.
+
+
+## Recovery state directory durability (#912)
+
+[#912](https://github.com/jordanhubbard/webmux/issues/912) retains an unmodified
+978122db syscall observation: six recovery state publications each synced a
+temporary file and renamed it, with no containing-directory sync. This proves a
+missing durability barrier; it is not an observed power-loss data-loss failure.
+Native rooted publication, fresh-directory persistence and sync-failure
+uncertainty require implementation and supported-platform/reboot qualification.
+The index now contains118 entries, all117 prior rows unchanged; all16 ordered
+gates remain open.
+
+
+The #912 candidate now adds checked Unix directory/ancestor barriers, a Darwin
+full device-cache flush and a post-rename Windows file/metadata flush. Causal
+Linux faults, native macOS recovery-package/process-death tests, an isolated
+Linux guest restart with signed cache fixtures and actual Linux native-goal
+restart tests pass within their [recorded scopes](validation/checkpoint-publication-2026-11-30/admission.json).
+Windows namespace durability and full supported-platform/reboot acceptance stay
+open. The inventory remains118 rows and every original criterion remains required.
+
+
+## Native foreign-account claim failure (#913)
+
+[#913](https://github.com/jordanhubbard/webmux/issues/913) preserves the original
+978122db Windows CI46533240439/job142252385687 failure in
+`TestCoordinationPeerClaimImmediateConflictAndDurableNotices`. The existing
+foreign-account local file claim returned `project-unavailable` at line83.
+Its final binding-refresh phase took2590ms; that timing does not establish the
+reason authority was unavailable. Full original logs and all assertion/deadline/
+concurrency/isolation/durable-notice invariants remain required. This is distinct
+from reservation-revocation #834 and terminal-close #880. No unchanged retry or
+later success repairs it. The inventory now has119 rows, every118 prior row
+retained, and all16 ordered gates remain open.
+
+
+### #913 inspection diagnostics candidate
+
+Debug-level coordination requests now retain up to64 value-free Git witness
+events, correlated with the existing request ID. Fixed phase/outcome, executable
+resolution mode, preparation/start/wait/remaining timing and exit code are
+collected synchronously; log-handler I/O is deferred until repository inspection
+finishes, outside its original two-second budget. Excess events are counted.
+The post-inspection caller-presence/active/project-status snapshot helps separate
+observation refusal from subsequent projection/admission changes; it grants no
+authority and logs no actor/account/path/remote/command/output/capability values.
+Info-level requests receive no new observer. Existing trace/cancellation hooks
+remain installed alongside the diagnostic collector.
+
+[Scoped controls](validation/coordination-inspection-diagnostics-2026-11-30/admission.json)
+retain the original Windows failure and demonstrate Linux and native macOS
+identity, early/late cancellation, privacy and unchanged claim/isolation/notice
+invariants. They do not
+reproduce or attribute the Windows failure. Complete current-source native
+qualification and causal diagnosis/repair remain required; #913 and all119 rows/
+16 ordered gates remain open.
+
+
+## WinSW release-asset authorization expiry (#915)
+
+[#915](https://github.com/jordanhubbard/webmux/issues/915) retains native Windows
+AMD64 Packaging46551055198/job142314230768 on `d9b62c7f`. Its installed-runtime
+phase passed, then service installation failed when the pinned WinSW download
+returned HTTP618 `jwt:expired`. Complete original logs and the four-member MSI
+diagnostics artifact are retained; ZIP SHA256
+`f6085fa9d7586cec5a393d9b5bcda5d3017fff16ee3e64015285b440d581bc28`.
+
+The failure is at the dependency download. Why the original authorization expired
+is not established: a later official-endpoint probe returned fresh redirects for
+both stable and fresh-query URLs. That probe does not reproduce or repair the
+original failure. Preserve fixed version, official HTTPS source, pinned checksum,
+installed wrappers and download cleanup. Require justified bounded recovery,
+negative controls and complete corrected native AMD64/ARM64 package/service,
+current-source/review and release acceptance without changing original phase/job
+deadlines or MSI/account/runtime/drain/upgrade assertions. Original #572 MSI
+cancellation and #832 stop findings remain distinct.
+
+The index now contains120 sources, with all119 prior entries unchanged. All16
+ordered gates and every original acceptance requirement remain required. This
+adds a failure to the release scope; it does not close or supersede another item.
+
+
+## Private encrypted collection readiness refusal (#916)
+
+[#916](https://github.com/jordanhubbard/webmux/issues/916) retains full Make source
+`81c337af` / tree `6990e4f1`, which passed server/compiler/frontend/helper stages
+and both authentication handoff cases before a later private encrypted-keyring
+allocation failed. The owned Secret Service PID matched; its login-collection
+property query either failed or was not unlocked. The existing error does not
+distinguish those states. Original log SHA256
+`902665eaae3c1f3c160f87bce77e43f7b5187ec75e6069844577e77d7a725bf0` is retained.
+
+Ten later fresh owned-service observations were already unlocked when queried;
+they do not reproduce, attribute or repair the first failure. Diagnose actual
+readiness without passwords, secret contents or operator-keyring access. Retain
+the original8-second startup budget, own-PID/encryption/privacy/cleanup checks,
+complete original browser inventory and no personal/basic-storage fallback.
+Require causal controls, actual private-service evidence and corrected original
+Make/native/current-source/review acceptance. #915 download expiry and #110 input
+loss remain distinct.
+
+The index now contains121 sources, with all120 prior entries unchanged; all16
+ordered gates and every original acceptance requirement remain required.
+
+
+## Scoped native WinSW download qualification (#915)
+
+Draft [#917](https://github.com/jordanhubbard/webmux/pull/917), source
+`fb17c28e1b9b310da5ebb5cf807dac3f1752021b`, has passed the original native
+Windows AMD64 and ARM64 packaging, MSI clean install, system/custom-account
+service lifecycle, upgrade-state preservation and uninstall targets. Both
+architectures also passed all ten real HTTP download controls in PowerShell 7
+and Windows PowerShell 5.1 against the extracted shipped service script. The
+whole-body timeout control took 30.005–30.525 seconds across those four runs.
+The [bounded admission](validation/winsw-download-915-2026-12-01/admission.json)
+retains job/artifact identities, hashes and per-interpreter control receipts;
+raw MSI diagnostics remain private and retained.
+
+The tested PR merge commit `2d56212f25f46bbdbcbc91e81da5c46b7cdd18e9` has the
+same tree as that head (`b006e9ce57402d979f13e0c7deacc3b28b40b34a`). The first
+native candidate's duplicate-Node PATH harness failure was reproduced and
+repaired by choosing the first executable. Its successor passed PowerShell 7
+controls but failed Windows PowerShell 5.1 hash-command discovery; explicitly
+loading that interpreter's built-in utility module passed both native targets.
+Every original failure remains retained. The cause of the historical CDN
+expiry remains unknown; a later successful official download does not explain it.
+
+These are scoped component results. Full current-source CI, stacked integration,
+review, corrected original Make/browser qualification and exact-main release
+acceptance remain required. #918 contains the independent #916 readiness
+candidate. All 121 indexed sources and all 16 ordered gates remain in scope;
+no issue or gate is closed by this receipt.
+
+
+## Keyring candidate local Make pass and retained native ARM64 failure (#916)
+
+Draft [#918](https://github.com/jordanhubbard/webmux/pull/918) source
+`371bf0b8114e14dd10a9f4f1dcf517972e544d03` passed the complete original
+`make test` with the previously qualified explicit `/bin/google-chrome` selection
+and sandbox enabled: server race/plain/VT/Ultraviolet, strict compiler checks,
+415 frontend cases, 115 helper passes (two existing skips), and 1,416 browser
+passes including 1,356 screen cases. The 13 existing optional native integration
+skips remain distinct from actual SSH/Mosh/VNC/RDP qualification. The
+[Make admission](validation/private-keyring-916-2026-12-01/full-make-admission.json)
+retains exact source/tree/configuration and the original full-log hash.
+
+An initial invocation omitted the explicit browser selection and correctly
+refused the managed Chromium sandbox preflight before browser execution. That
+failed log remains retained. Direct system Chrome sandbox preflight passed before
+the complete target was run with the original explicit selection restored. No
+sandbox policy, browser assertion or deadline changed.
+
+Current-source native Linux ARM64 CI then failed a new readiness control:
+[original job](https://github.com/jordanhubbard/webmux/actions/runs/46558549688/job/142339746333).
+The delayed and permanent-locked observations passed, but the owned Secret
+Service exited during the missing-collection control before its expected
+eight-second timeout. The
+[failure admission](validation/private-keyring-916-2026-12-01/ci-arm64-original-failure.json)
+retains the original source/job and full-log hash. Its daemon version was
+40.0-3ubuntu3 ARM64; local native controls used 50.0. The exit cause remains
+unknown. A local passing Make run does not repair or waive that native failure.
+No unchanged failed job rerun, relaxed refusal assertion or longer deadline is
+admitted as a repair. All 121 sources, all 16 gates, current-head review and
+integrated exact-main release acceptance remain open.
+
+
+## Owned-client metadata query candidate (#916)
+
+Draft #918 source `e0fe718f69ba7af035a3406345f3badcca9d3221` replaces the
+properties-only subprocess observation with a system GIO connection. It resolves
+and verifies the owned unique service, completes a read-only `ReadAlias` service
+call on the same connection before reading `Locked`, and verifies the unique
+owner again before admission. The original eight-second startup budget and
+remaining-budget query caps remain. The helper uses `/usr/bin/python3 -I` and
+fixed exit statuses; no raw D-Bus exception data is printed. CI explicitly
+installs the system GIO binding. Native controls inject observations in the test
+process after real queries, with no application override or replacement provider.
+
+The original diagnostic path reproduced `SIGABRT` on its second bounded attempt,
+with assertion/property/client-lookup markers. GNOME's
+[client lookup](https://raw.githubusercontent.com/GNOME/gnome-keyring/40.0/daemon/dbus/gkd-secret-service.c)
+requires an existing client record on that path. A GIO query completing the
+service call passed four runs of the original controls. Two GIO probes omitting
+that call also passed, so the experiment does not isolate that call as the sole
+cause. The original historical property response is unavailable, and its cause
+remains unknown. Retain both successful and unsuccessful controls.
+
+The [candidate admission](validation/private-keyring-916-2026-12-01/primed-query-admission.json)
+records source and receipt hashes. Current local native tests pass four cases,
+including seven readiness/refusal modes and owned process/directory cleanup;
+seven Python protocol/privacy controls, strict TypeScript, Ruff lint and format
+also pass. Complete current-source Make and native CI were running at this
+snapshot. Earlier Make passes and later unchanged diagnostic passes do not
+waive the retained native ARM64 failure. All 121 indexed sources, 16 ordered
+gates, original assertions/deadlines, current-head review and integrated
+exact-main release acceptance remain required.
+
+
+### Current candidate qualification update
+
+The complete original `make test` has now passed at source
+`e0fe718f69ba7af035a3406345f3badcca9d3221`, tree
+`9d281f0f143c94119000c0dc70c3b18e0ddf4854`. The
+[current Make admission](validation/private-keyring-916-2026-12-01/primed-full-make-admission.json)
+records 415 frontend passes, 115 helper passes/two existing helper skips,
+1,416 browser passes including 1,356 screen cases, and 13 existing optional
+native integration skips. Its full log is 257090 bytes, SHA256
+`91bac4b6c276093e207ccbf6d1406b0a1da2b2651a26e80e1433c3b1f5104e62`.
+
+Current-source native Linux ARM64
+[job142352661950](https://github.com/jordanhubbard/webmux/actions/runs/46562329808/job/142352661950)
+completed its private encrypted-browser-fixture step successfully at 02:44:17 UTC,
+December 1. That step runs the seven Python protocol/privacy tests and four
+native cases, including all seven readiness/refusal modes. The complete job and
+remaining current-head CI were still running at observation; a successful step
+is not a complete job or release result.
+
+A [bounded actual-lock probe](validation/private-keyring-916-2026-12-01/actual-locked-query.source.txt)
+locked a fresh owned encrypted vault, read its actual locked state twice through
+the candidate query without changing the lock or owner, and verified owned
+daemon/bus/directory cleanup. Its source/log hashes are in the updated candidate
+admission. This is separate from the injected readiness observations and from
+personal-profile authentication. Original failures and experimental limits
+remain retained; no issue, merge gate or #816 requirement is waived.
+
+
+### Admission-boundary interruption guard and complete current Make pass
+
+A controlled actual `SIGTERM` delivered after the last successful metadata query
+on source `e0fe718f` invoked the browser callback before handling the queued
+signal. Its original negative control records `admitted: true`. Source
+`4fdf17075662246d4ea9a74460e3ae3263e861de` yields once before admission and
+rechecks interruption, errors, both owned processes and the original deadline.
+The same boundary control records `admitted: false`; the full local native suite
+passes four cases and eight readiness/refusal modes. The
+[boundary admission](validation/private-keyring-916-2026-12-01/admission-signal-admission.json)
+retains exact source/control/log hashes. No original assertion or deadline was
+relaxed.
+
+The complete original Make target also passes at current source `4fdf1707`, tree
+`2083f6439434f6fdcda653ac9e7a30d220a7f642`: server race/plain/VT/Ultraviolet,
+maintained types, 415 frontend cases, 115 helper passes/two existing helper skips,
+and 1,416 browser passes including 1,356 screen cases. Thirteen existing optional
+native integration skips remain separate acceptance work. The
+[current Make receipt](validation/private-keyring-916-2026-12-01/admission-signal-full-make-admission.json)
+records the full log (256140 bytes), SHA256
+`f04ab353d425b0d4de7c20df6621a5cd9ff11e563cb6035e50eb9df18d436644`.
+Latest-head hosted/native checks and integration remain pending; the predecessor
+ARM64 keyring step does not prove the latest full workflow completed.
+
+### Reviewed download component merged into the input branch
+
+[#917](https://github.com/jordanhubbard/webmux/pull/917) passed all 20 applicable
+checks at head `fb17c28e`; the release-only attachment job was the sole expected
+skip. It merged into #914 at `8c6239368a53fecfc5030304ba52c5aac3ec1912` on
+December 1, 2026, 02:56:23 UTC. The
+[merge admission](validation/winsw-download-915-2026-12-01/merge-admission.json)
+retains the checked head and target. The merged target tree exactly equals the
+tested tree (`b006e9ce57402d979f13e0c7deacc3b28b40b34a`). Child #918 was retargeted
+to #914's branch without changing its source. This component merge changes no
+main source and closes no issue. #914's resulting main-bound head and #918's
+current head require their own remaining checks/review. All 121 sources and
+16 ordered #816 gates remain required.
+
+### Checked keyring component merged; combined input branch is pending
+
+[#918](https://github.com/jordanhubbard/webmux/pull/918) head
+`4fdf17075662246d4ea9a74460e3ae3263e861de` completed all 20 applicable checks,
+including the separate complete Windows ARM64 server, ConPTY, renderer and
+application workflow. The release-only attachment step was the sole expected
+skip. It merged into #914 on December 1, 2026, 03:42:26 UTC at
+`fbc105661731a39238c9a8ca11124b12904e40e1`. The
+[merge admission](validation/private-keyring-916-2026-12-01/merge-admission.json)
+binds the checked source to the resulting tree; the
+[Windows ARM64 admission](validation/private-keyring-916-2026-12-01/windows-arm64-complete-admission.json)
+retains every completed step and the private log's size and digest. Original
+historical failures and the experimental limits above remain retained.
+
+The combined #914 head has fresh CI, packaging, Windows ARM64 and native Windows
+coordination workflows running. This component merge changes no main source,
+closes no issue, and does not waive combined-head or exact-main acceptance.
+
+## Actual native continuation after missing host cache (#895)
+
+The [native cache-loss admission](validation/native-cache-loss-895-2026-12-01/admission.json)
+records four passing cases at harness source
+`c5e565a9941049cae1bb7450ff80b1d0f7d5d8b8`: ordinary native turns and persistent
+native goals, each interrupted through planned shutdown and controller SIGKILL.
+The installed Codex 0.172.0 runtime and admitted backend are unchanged. Each
+fixture stops its owned actors, retains the original private host cache, removes
+only that fixture's cache file, and verifies that the native journal and
+controller snapshot remain unchanged before startup. No browser connects during
+recovery. Actual model work continues in the same native conversation with the
+same executable/version, preserving the first durable effect and completing the
+second. Goal identity stays stable; an ordinary continuation advances to a new
+provider turn in the same conversation.
+
+Each case also completes the original later-task, surviving-provider and
+unclean-continuation checks. Before both final crash and planned idle starts,
+the completed host cache is removed again. All eight idle starts observe zero
+native executable invocations, unchanged completed effects and native journal,
+and no running native provider. The execution detector has a positive control
+against each actual initial and resumed runtime. All four controllers terminate
+and owned cleanup succeeds.
+
+The first attempt at source `44efdbc2` remains a failed qualification result.
+It continued the actual task but incorrectly required the provider turn ID to
+stay unchanged. The native resume implementation explicitly submits a new
+continuation turn, and a previously passing ordinary-turn baseline also advances
+its turn ID. The corrected qualifier requires the actual new turn boundary,
+same conversation/runtime, consumed intent, increasing source sequence and
+preserved effects; it still requires identical persistent goal identity. This
+corrects a test expectation and does not establish a product failure. Original
+results and raw provider state remain private and retained; the admission
+publishes bounded metadata and digests only.
+
+This is Linux direct/no-daemon evidence for loss of an entire host-cache file
+with retained native source and controller snapshot. It does not establish
+reboot, executable/service/package upgrade, shared-daemon, other-provider/OS,
+partial or corrupt full cache/native state, lost deduplication or uncertainty
+fences, concurrent or cross-host recovery, managed fleet, or release acceptance.
+All original #895 criteria, 121 indexed #816 sources and 16 ordered gates remain
+required.
+
+### Actual native startup refusal after a truncated host cache
+
+The [truncated-cache admission](validation/native-cache-loss-895-2026-12-01/truncated-cache-admission.json)
+records four passing controls at source `ba361984`: ordinary turns and persistent
+goals, with both planned and crash interruption. Each begins with actual native
+unfinished work, stops only its owned actors, privately retains the original
+cache, and truncates that fixture's cache into invalid JSON. The native journal
+and controller snapshot remain unchanged before startup. The work gate is
+released after the original runtime is gone, so a held gate cannot explain
+refusal.
+
+Each control checks both planned and crash startup with the same damaged cache:
+eight starts launch no native executable, preserve the damaged cache, journal
+and first durable effect, and leave the second effect absent. Retained recovery
+history/message contains the truncation diagnostic; history stays available and
+native resume/shell replay are unavailable. The detector observes each original
+healthy native runtime. All controllers terminate and owned cleanup succeeds;
+the two deliberately unfinished fixture goals are paused through the supported
+native goal API during cleanup. No user task or root release goal is paused.
+
+These controls establish refusal for one bounded invalid-JSON truncation shape.
+They do not establish every corruption/trailing-record case, reconstruction or
+quarantine, complete recovery UI behavior, reboot/upgrade, shared-daemon,
+other-provider/OS, concurrency, fleet or release acceptance. Production code is
+unchanged, and all original #895/#816 requirements remain required.
+
+### Retired coordination reference audit
+
+The [tracked-source audit](validation/retired-coordination-2026-12-01/reference-audit.json)
+finds zero retired coordination-tool references in all tracked text contents and
+path names at main `8430f9d3`, combined input head `fbc10566`, and recovery head
+`ba361984`. This includes hidden build/workflow files and documentation. The
+canonical default configuration selects `webmux`; normalization returns that
+sole launch provider with no enabled external providers, and runtime updates
+reject external selections. This source audit does not qualify installed fleet
+configuration, upgrades or user-facing native acceptance.
+
+## Native fixture cleanup failure and Go telemetry writer (#919)
+
+[#919](https://github.com/jordanhubbard/webmux/issues/919) preserves combined
+`fbc10566` Ubuntu AMD64 CI job
+[142380107229](https://github.com/jordanhubbard/webmux/actions/runs/46570483802/job/142380107229).
+The private fixture's Go-cache control failed while removing its temporary root
+with `ENOTEMPTY`. All eight readiness/refusal modes passed; downstream browser
+and interoperability steps were skipped. The
+[original admission](validation/private-keyring-919-2026-12-01/original-admission.json)
+retains the job, complete log size/digest and step results. This is distinct from
+the earlier collection/provider/admission and browser-profile cleanup findings.
+
+A bounded original-source trace probe stopped on its ninth attempt when the
+same cleanup error occurred. The trace binds a late filesystem writer to the
+actual Go telemetry sidecar. Another attempt returned successfully but the
+sidecar recreated the removed private root. Redirecting `XDG_CONFIG_HOME` gives
+Go a fresh telemetry store whose sidecar can outlive `go env`. The
+[mechanism admission](validation/private-keyring-919-2026-12-01/mechanism-admission.json)
+records those observations and the original-directory comparison failure.
+Historical hosted writer traces were not retained, so this local reproduction
+does not directly identify that historical job's writer. Known leftover probe
+roots were moved into private forensic custody after their writers exited;
+unrelated roots were untouched.
+
+Candidate `dee6c648` preserves the original Go telemetry directory through Go's
+test-directory hook, including an explicitly supplied directory. This keeps the
+existing telemetry mode and does not disable collection, suppress cleanup
+errors, add deletion retries, or extend startup deadlines. Twelve traced
+candidate fixtures retain the original Go cache and telemetry directory, remove
+their roots, and perform no telemetry mutations within the private trees. The
+same directory comparison fails against the original fixture. The
+[local admission](validation/private-keyring-919-2026-12-01/corrected-local-admission.json)
+binds all nine native/unit controls, unchanged eight readiness modes and
+maintained tool types to the committed files. The native Go control also checks
+the actual telemetry mode and final private-root removal.
+
+The complete original Make target passed on pre-fix combined `fbc10566`, including
+1,416 browser cases, 415 frontend cases and 13 existing optional integration
+skips. Its [receipt](validation/private-keyring-919-2026-12-01/combined-pre-fix-full-make-admission.json)
+does not waive the separate native cleanup failure. Corrected `dee6c648` full
+Make subsequently passed with 1,416 browser cases, 415 frontend cases and
+116 helper passes/two existing skips; the 13 optional integration skips remain.
+The [source-scoped receipt](validation/private-keyring-919-2026-12-01/corrected-dee6c648-full-make-admission.json)
+retains its complete log digest. Separate Windows failures below remain required;
+this Make pass is not complete platform acceptance or a main merge.
+
+The source index now has 122 rows. All 121 preceding rows and every non-issue
+metadata field are unchanged from the previous checkpoint. This finding joins
+all original requirements and all 16 ordered #816 gates.
+
+### Distinct Windows follow-ups on `dee6c648`
+
+The new telemetry unit control used a POSIX-only expected path. Native Windows
+returned the correct platform separators, failing that assertion. The
+[retained failure](validation/private-keyring-919-2026-12-01/windows-path-original-failure.json)
+binds the original job and log; `a9a3285f` makes the expected path portable while
+retaining all value, explicit-directory and isolation assertions. Local unit
+and maintained tool-type checks pass; corrected native Windows acceptance is
+still required.
+
+The MSI upgrade's failure is a separate
+[legacy fixture fetch](validation/winsw-download-915-2026-12-01/legacy-fixture-failure-admission.json).
+Every recorded shipped-downloader response in that job was HTTP 200. The
+rollback fixture instead used a direct `Invoke-WebRequest` for pinned WinSW
+2.12.0 and received HTTP 618. Source `329befec` invokes the installed script's
+verified, bounded downloader function without executing its service lifecycle.
+The legacy version, official URL, checksum and subsequent rollback assertions
+are unchanged. The
+[repair admission](validation/winsw-download-915-2026-12-01/legacy-fixture-repair-admission.json)
+records four actual PowerShell loader controls, all ten original real HTTP
+controls, and one actual official legacy fetch matching the original checksum.
+These are Linux PowerShell 7.7 controls, with no service execution; complete
+corrected Windows MSI/system/custom-account/upgrade/uninstall and PowerShell 5.1
+acceptance remain required. Historical authorization expiry causes remain
+unestablished, and no old failed job was rerun.
+
+The Windows race suite also failed ordinary child setup in
+`TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts`, before
+its remote-message assertions. The
+[retained #844 timing admission](validation/coordination-header-844-2026-12-01/admission.json)
+contains six complete value-free request traces. The final handler took
+3,391 ms in bindings, 1,688 ms in admission and returned after 5,201 ms; the
+original five-second client timed out awaiting headers. These phases do not
+distinguish broker snapshot contention from input projection or authority
+view/execute work. Neither Git, TLS, logging nor persistence is established as
+the cause. The original five-second client and twelve-second fixture deadlines,
+membership/revocation rules and all remote-message assertions remain required.
+The two qualifier fixes above do not repair or close #844.
+
+Draft [PR #920](https://github.com/jordanhubbard/webmux/pull/920) now adds
+prospective debug timing for the broker snapshot, input projection and authority
+intervals on top of input source `1479282f`. The serialized callback and its
+error identity are preserved; logging waits until after lock release. A blocked
+log sink permits an independent real broker snapshot, while moving that flush
+under the lock fails the control. Focused original race tests and vet pass on
+both the initial main base and combined input source. The native repetition
+workflow retains its eleven cases and adds the original lost-HTTPS-reply case,
+still requiring ten passes per case and the original deadlines/concurrency.
+Full Make and current-head hosted/native checks are running. These diagnostics
+do not establish the historical timeout's cause or repair; all original #844
+and #816 acceptance remains open.
+
+### Dedicated actual Windows federation acceptance
+
+The normal ARM64 job explicitly skipped
+`TestFederationNativeRendererProfilePreservesOwner` because its outer job forbids
+independent providers. That skip does not qualify the case. On exact
+`dee6c648`, the unchanged dedicated workflow instead records
+[one actual Windows AMD64 pass, zero skips and worker exit zero](validation/native-federation-2026-12-01/46575229363-admission.json).
+The native test preserves the original owner/PID, rejects absent/unknown/v1
+viewers, negotiates v2 replay, continues input/output and rejects a foreign owner.
+
+The separate unchanged browser workflow also completed
+[ten Windows AMD64 federation samples](validation/native-federation-2026-12-01/46575234244-admission.json),
+with its expected-failure and offscreen-replay negative controls validated.
+Both artifacts were downloaded once, CRC checked and independently inspected.
+Pre-cleanup diagnostic receipts are not treated as separate cleanup proof.
+These are source-specific federation results, not ARM64 execution of the skipped
+case or complete native-provider/final-main/release acceptance.
+
+### Current origin source and custody review
+
+The [local custody snapshot](validation/branch-custody-2026-12-01/current-origin-review.json)
+records 645 refs, 274 origin refs and 31 existing local worktrees. All worktree
+status commands succeeded; tracked/untracked/ignored metadata remains private.
+No worktree, source ref or content was removed. Fleet WIP and runtime acceptance
+are separate work.
+
+Of 40 origin heads outside main's ancestry, 20 have exact submitted heads whose
+recorded PR merge commits are already in main. Ancestry and patch counts alone
+therefore overstate missing integration. #801's terminal-wrap test, fixture and
+investigation receipts are byte-identical to main. The additional worker-admission
+document at `c2bcae76`, beyond #500's recorded head, is also byte-identical to main.
+Neither observation completes the original runtime criteria.
+
+The review also preserves three closed alternatives: #495 explicitly defers to
+canonical #493 and retained native controls; #490's intended renderer-profile
+checks are already in the current canonical test, with the dedicated source-bound
+native result above; #554's integration-specific relay fixture is absent after
+owner-directed retirement, without waiving native WebMux TLS/relay requirements.
+The original alternative heads remain retained, rather than being called merged.
+Five open PR refs, non-main component parents, archived failures and unresolved
+merge-resolution/source reviews remain. All 122 sources and 16 gates stay open.
+
+### Closed-port fixture cross-family ownership (#921)
+
+The full original Make target on `f3e6c26d` fails
+`TestRecentlyClosedListenerRetainsPreferredPort/tcp6`: the selected port 43443
+is globally unavailable. Immediate after-failure inspection finds an IPv4
+WebMux listener on that port and no IPv6 listener. Its operator process remains
+untouched; no before/during socket trace was recorded. The original log, source,
+assertion and socket observation are retained in
+[draft PR #920](https://github.com/jordanhubbard/webmux/pull/920), under
+`docs/validation/closed-port-fixture-921-2026-12-01/`.
+
+An owned IPv4 listener plus the original IPv6 fixture close sequence reproduces
+the same assertion failure. The finder correctly refuses the still-live owner.
+The candidate fix checks global availability before exercising a selected
+fixture port, with a bound of 20 allocation candidates. It retains every
+original close/read/deadline assertion and performs the final selected-port
+assertion once. A controlled occupied first candidate is rejected, the selected
+fixture port passes its original close sequence, and the live IPv4 owner still
+refuses allocation and delivers its byte. All five original/additional top-level
+finder cases pass with race detection and no skips; vet passes. Production
+finder bytes remain unchanged. No actual-assertion retry, IPv6 skip, production
+probe relaxation or operator-service change is introduced.
+
+Complete corrected Make/current-source/native/review/integration acceptance
+remains pending. [#921](https://github.com/jordanhubbard/webmux/issues/921) joins
+all 122 prior indexed sources without changing a prior row or non-issue ledger
+metadata. The index now has 123 sources and all 16 ordered gates remain open.
+Original #839 runtime saved-port restart and #844 coordination timeout
+requirements remain distinct and required.
+
+### Native unrelated-project TLS snapshot finding (#922)
+
+The original full native Windows AMD64 package-concurrency/race source-timing
+run on `ebf3f598` fails
+`TestCoordinationPeerAuthorizationProjectIsolationAndTLS` at its unrelated-project
+snapshot assertion. The original message does not identify the fixed reply
+outcome, member/claim counts or whether its three-second context expired. It
+establishes neither data leakage nor a timeout cause. The
+[original admission and failure-only diagnostic](validation/coordination-project-snapshot-922-2026-12-01/README.md)
+retain the original source/run/log and every original predicate, deadline,
+TLS identity/same-connection credential proof, account/project isolation,
+forbidden-field assertion, package concurrency and native inventory.
+
+A local race run of the unchanged original assertion passes with timing enabled;
+this is not native attribution or repair. At diagnostic source `0b9112b1`,
+non-test runtime source, Make and workflow bytes equal `19887c4c`; one test failure message reports only the
+fixed outcome, counts and canceled flag. Native diagnosis/causal repair and
+complete current-source/review/integration remain required in
+[#922](https://github.com/jordanhubbard/webmux/issues/922). The ledger now contains
+124 sources, preserving all 123 previous rows and all non-issue metadata. All
+16 ordered gates and every original #844/#834/#913/#921 requirement remain open.

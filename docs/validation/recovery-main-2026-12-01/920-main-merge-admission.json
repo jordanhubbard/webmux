@@ -1,0 +1,16 @@
+{
+  "observedUTC": "2026-12-01T06:46:11.120004+00:00",
+  "pr": 920,
+  "testedHead": "8c309ca6fd52890301b89557fc29f17241bbada2",
+  "mergedMain": "8423dea89a34d4f5e54c2d6ac454cbea54beec6d",
+  "mergedTree": "19ae413e571441d4b59d7fdd72f3bd8f55c5758b",
+  "testedTree": "19ae413e571441d4b59d7fdd72f3bd8f55c5758b",
+  "treesEqual": true,
+  "applicablePassCount": 21,
+  "releaseOnlyAttachmentSkipped": true,
+  "normalMergeWithoutAdminBypass": true,
+  "sourceCriteria": 124,
+  "issueClosureClaimed": false,
+  "operatorServicesChanged": false,
+  "full816Acceptance": false
+}

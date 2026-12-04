@@ -1,0 +1,104 @@
+{
+  "observedUTC": "2026-12-01T04:05:25.145383+00:00",
+  "issue": 919,
+  "sourceHead": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+  "testsRunBeforeCommit": true,
+  "testedFilesMatchCommittedHead": true,
+  "sourceSHA256": {
+    "webmux/scripts/private-browser-keyring.mts": "2bb7abbb0a5ac2fe8c3e7e880ab30445c4c26657f46652a258a5876b28178f60",
+    "webmux/scripts/private-browser-keyring.native.test.mts": "bfc655eb52d3a730ff93d5ea7986d9f21d569b17f68946b21b0e988cbff940d5",
+    "webmux/scripts/private-browser-keyring.test.mts": "0d5c46bf39aa31e54daacbc214b9dcd93665783dc74cf0fc119b22aaf07e5403"
+  },
+  "nativeAndUnitTests": 9,
+  "passed": 9,
+  "failed": 0,
+  "readinessModes": [
+    {
+      "readinessControl": "delayed",
+      "admitted": true,
+      "elapsedMs": 644,
+      "owners": 4,
+      "collections": 5,
+      "injected": 3
+    },
+    {
+      "readinessControl": "locked",
+      "admitted": false,
+      "elapsedMs": 8020,
+      "owners": 59,
+      "collections": 59,
+      "injected": 58
+    },
+    {
+      "readinessControl": "missing",
+      "admitted": false,
+      "elapsedMs": 8028,
+      "owners": 59,
+      "collections": 59,
+      "injected": 58
+    },
+    {
+      "readinessControl": "invalid",
+      "admitted": false,
+      "elapsedMs": 8009,
+      "owners": 59,
+      "collections": 59,
+      "injected": 58
+    },
+    {
+      "readinessControl": "foreign",
+      "admitted": false,
+      "elapsedMs": 71,
+      "owners": 1,
+      "collections": 0,
+      "injected": 0
+    },
+    {
+      "readinessControl": "exit",
+      "admitted": false,
+      "elapsedMs": 121,
+      "owners": 1,
+      "collections": 0,
+      "injected": 0
+    },
+    {
+      "readinessControl": "interrupt",
+      "admitted": false,
+      "elapsedMs": 125,
+      "owners": 1,
+      "collections": 0,
+      "injected": 0
+    },
+    {
+      "readinessControl": "interrupt-ready",
+      "admitted": false,
+      "elapsedMs": 180,
+      "owners": 1,
+      "collections": 1,
+      "injected": 0
+    }
+  ],
+  "maintainedToolsTypecheckExitCode": 0,
+  "originalControlDirectoryComparisonFailsBaseline": true,
+  "originalControlFailurePreserved": true,
+  "startupBudgetMilliseconds": 8000,
+  "newCleanupRetries": 0,
+  "operatorTelemetryModeChangedOrDisabled": false,
+  "fileCustody": {
+    "corrected-final-native.log": {
+      "bytes": 1870,
+      "sha256": "e77f63b3d1c9ca920636023bd6f803b411a154cfae31d7da7406d19d83ae88f3"
+    },
+    "corrected-final-typecheck.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "regression-final-baseline.private.log": {
+      "bytes": 1766,
+      "sha256": "88c50fac63a73c69fe98b3352920b8dd923b39859b9f5e4ad7782c87862c63b7"
+    }
+  },
+  "completeCorrectedMakeAndHostedChecksPending": true,
+  "full919Acceptance": false,
+  "full816Acceptance": false
+}

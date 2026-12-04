@@ -1,0 +1,136 @@
+{
+  "scope": "Real installed Codex0.172 Linux direct/no-daemon recording-pause controls. Private-session public WebSocket pause acknowledgement, no browser/viewer on subsequent crash/planned startup, released work gate, zero native CLI executions, unknown recording-paused task with no source_file and manual recovery preserved. Goal case also proves zero goal-store opens after a positive capture control. Not continuation or full895/816/shared-daemon/platform/reboot/release acceptance.",
+  "cases": [
+    {
+      "sourceHead": "17ffc0698506cb5115b1068b7acd2a46357fc4ba",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "d6433cb079f80f51b261cc87f9a2de127ce066ca8ac14b3dd6a060c4bda2ef2e",
+      "nativeGoalMode": false,
+      "recordingPauseControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": true,
+      "originalVersion": "codex-cli 0.172.0",
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "case": "native-recording-paused-turn-20261201T0035Z",
+      "receiptSHA256": "c795ac2ef3e5b7ac17d991049a2088ab0a6ef4a5186afa03f7e0602b88b8c108",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-recording-paused-before-completion",
+          "secondEffectAbsent": true,
+          "publicPauseAcknowledged": true
+        },
+        {
+          "stage": "native-recording-paused-idle-after-crash",
+          "nativeExecutableInvocations": 0
+        },
+        {
+          "stage": "native-recording-paused-idle-after-planned",
+          "nativeExecutableInvocations": 0
+        }
+      ]
+    },
+    {
+      "sourceHead": "17ffc0698506cb5115b1068b7acd2a46357fc4ba",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "d6433cb079f80f51b261cc87f9a2de127ce066ca8ac14b3dd6a060c4bda2ef2e",
+      "nativeGoalMode": true,
+      "recordingPauseControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": false,
+      "originalVersion": "codex-cli 0.172.0",
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": {
+        "pausedOwnedUnfinishedGoal": true
+      },
+      "error": "AssertionError: goal store open detector missed the original active-goal runtime",
+      "case": "native-recording-paused-goal-20261201T0035Z",
+      "receiptSHA256": "ee7d6d3dc398ff5b66b0d91b856b3fec2a81e43860e63d4642fa970898dc7599",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-recording-paused-before-completion",
+          "secondEffectAbsent": true,
+          "publicPauseAcknowledged": true
+        },
+        {
+          "stage": "native-recording-paused-idle-after-crash",
+          "nativeExecutableInvocations": 0,
+          "nativeGoalStoreOpens": 0
+        },
+        {
+          "stage": "native-recording-paused-idle-after-planned",
+          "nativeExecutableInvocations": 0,
+          "nativeGoalStoreOpens": 0
+        }
+      ]
+    },
+    {
+      "sourceHead": "7b6ee4c93bb60ac8b271d61642233b6a29372bfd",
+      "binarySHA256": "783cd51e6c3a62f7f4a91cfd8bb34453b99f572264335233e6d58a5f25968f51",
+      "runtimeSHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "harnessSHA256": "993fb86a84e88ee5c51154c96fc24d9e6df1f8a5a2a56d9db166a3e233e514b2",
+      "nativeGoalMode": true,
+      "recordingPauseControl": true,
+      "scopedNativeContinuationPassed": false,
+      "passed": true,
+      "originalVersion": "codex-cli 0.172.0",
+      "controllerTerminal": true,
+      "cleanupErrors": [],
+      "goalCleanup": {
+        "pausedOwnedUnfinishedGoal": true
+      },
+      "goalStoreOpenPositiveControl": 8,
+      "case": "native-recording-paused-goal-open-20261201T0045Z",
+      "receiptSHA256": "ec9b8016cf98c0b40a4dad1c91249ac8339c5483f229139172bdbcd37d0e275f",
+      "stages": [
+        {
+          "stage": "native-unfinished-before-planned-stop",
+          "secondEffectAbsent": true
+        },
+        {
+          "stage": "native-recording-paused-before-completion",
+          "secondEffectAbsent": true,
+          "publicPauseAcknowledged": true
+        },
+        {
+          "stage": "native-recording-paused-idle-after-crash",
+          "nativeExecutableInvocations": 0,
+          "nativeGoalStoreOpens": 0
+        },
+        {
+          "stage": "native-recording-paused-idle-after-planned",
+          "nativeExecutableInvocations": 0,
+          "nativeGoalStoreOpens": 0
+        }
+      ]
+    }
+  ],
+  "probeCoverage": {
+    "scope": "Owned legacy SYS_open assay; demonstrates omitted syscall coverage, not original native provider attribution by itself.",
+    "cases": [
+      {
+        "case": "original",
+        "calls": "openat,openat2",
+        "matchingOpens": 0,
+        "traceSHA256": "3bf5c13b2d3ec7c53ae5870e7304c076dd0368b6e6bf3e111de14f9ef2522e67"
+      },
+      {
+        "case": "complete",
+        "calls": "open,openat,openat2",
+        "matchingOpens": 1,
+        "traceSHA256": "07a5238f3009023084a820b61a1fce817b156adee13f5cf44dfb641bc32011ff"
+      }
+    ]
+  }
+}

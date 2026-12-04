@@ -1,0 +1,18 @@
+{
+  "job": 142388923328,
+  "run": 46573139121,
+  "sourceHead": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+  "conclusion": "failure",
+  "failedSteps": [
+    "Run unit tests"
+  ],
+  "logBytes": 82664,
+  "logSHA256": "0e5ca4087cf1155762ef54336c33077600837f845cf35347db6df01740bf252e",
+  "rawPrivateLocalOnly": true,
+  "rerunRequested": false,
+  "failure": "new unit control expected POSIX separators on native Windows",
+  "affectedTest": "private vault retains Go telemetry directory selection without changing its mode",
+  "repairCommit": "a9a3285f",
+  "repair": "Use platform-native expected path; preserve value, explicit-directory and isolation assertions.",
+  "nativeWindowsRepairAcceptancePending": true
+}

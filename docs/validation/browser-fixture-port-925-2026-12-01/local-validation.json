@@ -1,0 +1,46 @@
+{
+  "source_parent": "41bf6a214f303be3ddbe415ff021b4f4d6922ab8",
+  "targeted_new_controls": {
+    "total": 8,
+    "passed": 8,
+    "skipped": 0
+  },
+  "complete_original_and_new_helpers": {
+    "total": 126,
+    "passed": 124,
+    "existing_skips": 2
+  },
+  "strict_maintained_types": "pass",
+  "logs": [
+    {
+      "file": "925-port-targeted-tests.log",
+      "bytes": 1920,
+      "sha256": "63fdd6bfead765b567e275282bcd0fc297d25143496948eec948ef12a9b6816e"
+    },
+    {
+      "file": "925-custom-port-diagnostic.log",
+      "bytes": 1685,
+      "sha256": "0dc8019ee8e993e844fef7fc49ee68a6fa872a2013164ab9eb720cebbadeb2c6"
+    },
+    {
+      "file": "925-port-corrected-tests.log",
+      "bytes": 891,
+      "sha256": "17723f33880d9b5d9aa3e08d72e088ad03dc0a35d00ce6b2a628ea415016cda8"
+    },
+    {
+      "file": "925-port-typecheck.log",
+      "bytes": 265,
+      "sha256": "a532da0999acc78f26f553c132bbbc45d6dc20d51ae61e6a19ddd9e04d0d7f94"
+    },
+    {
+      "file": "925-complete-helpers.log",
+      "bytes": 12968,
+      "sha256": "192daed8f8b54ff60e8985bcb2b5623a89cd5f30daa8399d55cab38cec8f5149"
+    }
+  ],
+  "initial_authored_custom_control_failure": "ESM generated fixture imported CommonJS named exports; corrected to the existing supported spec.ts fixture convention and basename CLI filter. Original failed log retained. Not a product port-allocation failure.",
+  "full_corrected_composed_make": "required",
+  "current_head_native_checks_review_integration_exact_main": "required",
+  "full_925_complete": false,
+  "full_816_complete": false
+}

@@ -18,6 +18,7 @@ const MaxPacket = 32 << 10
 // Event is emitted by the shell/CLI helper on the execution host. It is
 // evidence for a recovery preview, never an instruction to execute a command.
 type Event struct {
+	Task           *TaskCheckpoint      `json:"task,omitempty"`
 	Coordination   string               `json:"coordination,omitempty"`
 	Configuration  *NativeConfiguration `json:"configuration,omitempty"`
 	Mode           string               `json:"mode,omitempty"`
@@ -56,9 +57,16 @@ func (e Event) Validate() error {
 		return err
 	}
 	switch e.Kind {
-	case "shell", "command", "complete", "cli", "provider", "control", "coordination":
+	case "shell", "command", "complete", "cli", "provider", "control", "coordination", "task":
 	default:
 		return errors.New("unknown recovery event")
+	}
+	if e.Kind == "task" {
+		if err := e.Task.Validate(); err != nil {
+			return err
+		}
+	} else if e.Task != nil {
+		return errors.New("task checkpoint requires a task event")
 	}
 	for _, value := range []string{e.Mode, e.Endpoint, e.Helper, e.Platform, e.Instance, e.Cwd, e.CLI, e.Version, e.SessionID, e.StateFile, e.Warning} {
 		if len(value) > 4096 || strings.ContainsFunc(value, unicode.IsControl) {

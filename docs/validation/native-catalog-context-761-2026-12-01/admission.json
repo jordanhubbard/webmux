@@ -1,0 +1,78 @@
+{
+  "observedUTC": "2026-12-01T08:48:25.890961+00:00",
+  "issue": 761,
+  "scope": "Linux matched fresh profiles, same legitimate qualification client and auth file by reference; read-only native account/catalog RPCs, no installed activation",
+  "clientInfo": {
+    "name": "webmux_catalog_qualification",
+    "title": "WebMux catalog qualification",
+    "version": "1.4.7"
+  },
+  "methods": [
+    "initialize",
+    "account/read",
+    "model/list"
+  ],
+  "modelListParameters": {
+    "limit": 1000,
+    "includeHidden": true
+  },
+  "subjects": [
+    {
+      "role": "installed",
+      "version": "codex-cli 0.172.0",
+      "binarySHA256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "catalogComplete": true,
+      "catalogCount": 9,
+      "visibleCount": 7,
+      "hiddenCount": 2,
+      "requiredGpt62AstraVisible": true,
+      "authSourceStillReferenced": true,
+      "profileConfigUnchanged": true,
+      "cacheFreshBeforeStart": true,
+      "cacheIdentityPresent": true,
+      "appServerChildExitCode": 0
+    },
+    {
+      "role": "candidate",
+      "version": "codex-cli 0.0.0",
+      "binarySHA256": "fa4fea76f1499d12c929a6f4a8f81de237b628ffac1232f597dc84933f514f87",
+      "catalogComplete": true,
+      "catalogCount": 3,
+      "visibleCount": 1,
+      "hiddenCount": 2,
+      "requiredGpt62AstraVisible": false,
+      "authSourceStillReferenced": true,
+      "profileConfigUnchanged": true,
+      "cacheFreshBeforeStart": true,
+      "cacheIdentityPresent": true,
+      "appServerChildExitCode": 0
+    }
+  ],
+  "commonAccountResponseFieldsEqual": true,
+  "commonAccountResponseFieldCount": 4,
+  "commonAccountValuesExcluded": true,
+  "opaqueCacheIdentitiesEqual": false,
+  "opaqueIdentityValuesExcluded": true,
+  "originalAuthFileBeforeAfterEqual": true,
+  "modelRequestsSubmitted": 0,
+  "threadOrTurnRequestsSubmitted": 0,
+  "copiedModelCache": false,
+  "originatorOverrideUsed": false,
+  "effectiveBackendOriginatorOrRoutingParityEstablished": false,
+  "bothAppServerChildrenExited": true,
+  "installedActivationPerformed": false,
+  "candidateSourceAssociation": {
+    "oldSource": "5fdc79dd4fcf89db3006e06a712c31543cc87bd1",
+    "linuxSource": "cdf75ab609e0a82fad4b6622dbcd746349f63672",
+    "equalTrees": {
+      "codex-rs/models-manager": "ee6f54a8bb8e58b7f2bac47ecf28333c9e774ac9",
+      "codex-rs/model-provider": "f2bde46ff9813f1174171919d26dc5212b5c18ae",
+      "codex-rs/login": "6c142f4067f737c0a00064db541a544bf0d77def",
+      "codex-rs/build-info": "56904b3e6921bfdec2c5575367a2ed3fb87241ab"
+    },
+    "compiledBinaryProvenanceFullyQualified": false
+  },
+  "privateProbeScriptSHA256": "b23f6bb72fa8a331bd050f5cb394e612a434011397d4c28cf025b6e51eeac39c",
+  "full761Acceptance": false,
+  "full816Acceptance": false
+}

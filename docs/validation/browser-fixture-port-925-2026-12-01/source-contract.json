@@ -1,0 +1,21 @@
+{
+  "baseline": "41bf6a214f303be3ddbe415ff021b4f4d6922ab8",
+  "original_browser_files_cases_assertions_deadlines_unchanged": true,
+  "original_per_file_invocation_loop_unchanged": true,
+  "backend_and_frontend_production_sources_unchanged": true,
+  "reuse_existing_server": false,
+  "original_server_readiness_timeout_ms": 120000,
+  "proof": [
+    {
+      "file": "webmux/playwright.config.ts",
+      "byte_identical_to_original": true,
+      "sha256": "ed8360194a7fefc1ae238c80167b6df3b688921f5216fb948b1d3b6cea9c7442"
+    },
+    {
+      "file": "tests/e2e/start-server.mts",
+      "byte_identical_to_original": true,
+      "sha256": "fb0ab434632ddaa844d013a37c5440113b5a3d93e2c78261ebd0c999dc75f8af"
+    }
+  ],
+  "bind_race_contract": "Allocation probe is released before original Playwright precheck. A later winner still causes the original refusal; no automatic retry or foreign-server reuse."
+}

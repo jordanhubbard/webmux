@@ -1,0 +1,21 @@
+{
+  "observedUTC": "2026-12-01T06:08:51.662240+00:00",
+  "sourceBeforeDiagnostic": "ebf3f598c24239d5f11bcfc3cbf4069736b97b45",
+  "onlyChangedRuntimeTreeFile": "webmux/server/internal/httpapi/coordination_peers_test.go",
+  "runtimeNonTestSourcesMakeAndWorkflowsRemain19887c4c": true,
+  "testSHA256": "09e8aeb0bbd3d998ddd9f6fcbf1a370ca626bf6f39800b71c3ddf48900a48869",
+  "change": "Failure-only message adds fixed outcome, member/claim counts and context-canceled flag; assertion and all deadlines unchanged.",
+  "localTarget": "go test -race -json ./internal/httpapi -run ^TestCoordinationPeerAuthorizationProjectIsolationAndTLS$ -count=1",
+  "WEBMUX_SOURCE_TIMINGS": "1",
+  "exitCode": 0,
+  "actualPasses": 1,
+  "elapsedSeconds": 0.42,
+  "skips": 0,
+  "failures": 0,
+  "logBytes": 118409,
+  "logSHA256": "42d69908dd55e7b8ee2f430f30f3c29346bdacbb296903c66889595723e04f32",
+  "originalThreeSecondContextUnchanged": true,
+  "nativeAttributionOrRepairClaimed": false,
+  "full922Acceptance": false,
+  "full816Acceptance": false
+}

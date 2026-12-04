@@ -1,0 +1,325 @@
+{
+  "source": "9ce13e727fc197ea6d2d432ff49e61469a66b500",
+  "arm64": {
+    "job": 142517840827,
+    "run": 46611564786,
+    "failures": [
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationPeerClaimsConcurrentBeforeRefreshReconcileAutomatically",
+        "elapsed_seconds": 32.91
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationPeerClaimsReportIncompleteAndLegacyContext",
+        "elapsed_seconds": 34.73
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy",
+        "elapsed_seconds": 5.55
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationMessageRevocationDuringStatusPreventsAdmission",
+        "elapsed_seconds": 61.11
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationRemoteMessagePreservesValidEscapedText",
+        "elapsed_seconds": 44.24
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationRemoteMessageThroughScopedMCP",
+        "elapsed_seconds": 27.61
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationPeerAuthorizationProjectIsolationAndTLS",
+        "elapsed_seconds": 36.2
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationPeerRevocationStalenessAndPolicy",
+        "elapsed_seconds": 48.47
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": "TestCoordinationLateSnapshotCannotResurrectRemovedMapping",
+        "elapsed_seconds": 22.58
+      },
+      {
+        "package": "github.com/jordanhubbard/webmux/server/internal/httpapi",
+        "test": null,
+        "elapsed_seconds": 480.076
+      }
+    ],
+    "repository_observations": [
+      {
+        "phase": "repository.config",
+        "outcome": "deadline",
+        "count": 38,
+        "prepare_ns": {
+          "min": 0,
+          "median": 0.0,
+          "max": 6566600
+        },
+        "start_ns": {
+          "min": 4811000,
+          "median": 15276750.0,
+          "max": 97460200
+        },
+        "wait_ns": {
+          "min": 130851200,
+          "median": 672644200.0,
+          "max": 2155000300
+        }
+      },
+      {
+        "phase": "repository.config",
+        "outcome": "ok",
+        "count": 319,
+        "prepare_ns": {
+          "min": 0,
+          "median": 0,
+          "max": 2052600
+        },
+        "start_ns": {
+          "min": 0,
+          "median": 3650400,
+          "max": 46037900
+        },
+        "wait_ns": {
+          "min": 43581200,
+          "median": 77503000,
+          "max": 1185776600
+        }
+      },
+      {
+        "phase": "repository.layout",
+        "outcome": "deadline",
+        "count": 17,
+        "prepare_ns": {
+          "min": 2010900,
+          "median": 3871400,
+          "max": 52646200
+        },
+        "start_ns": {
+          "min": 5709700,
+          "median": 16039600,
+          "max": 410260300
+        },
+        "wait_ns": {
+          "min": 1256230300,
+          "median": 2042068300,
+          "max": 2519952200
+        }
+      },
+      {
+        "phase": "repository.layout",
+        "outcome": "ok",
+        "count": 357,
+        "prepare_ns": {
+          "min": 517300,
+          "median": 3099400,
+          "max": 48235000
+        },
+        "start_ns": {
+          "min": 698200,
+          "median": 4116000,
+          "max": 149426700
+        },
+        "wait_ns": {
+          "min": 42793500,
+          "median": 86431000,
+          "max": 1882288600
+        }
+      },
+      {
+        "phase": "repository.roots",
+        "outcome": "deadline",
+        "count": 37,
+        "prepare_ns": {
+          "min": 0,
+          "median": 0,
+          "max": 7759700
+        },
+        "start_ns": {
+          "min": 1021900,
+          "median": 6907500,
+          "max": 105636300
+        },
+        "wait_ns": {
+          "min": 35566600,
+          "median": 496084700,
+          "max": 885589000
+        }
+      },
+      {
+        "phase": "repository.roots",
+        "outcome": "ok",
+        "count": 282,
+        "prepare_ns": {
+          "min": 0,
+          "median": 0.0,
+          "max": 3406000
+        },
+        "start_ns": {
+          "min": 1019200,
+          "median": 3745600.0,
+          "max": 48200400
+        },
+        "wait_ns": {
+          "min": 44378300,
+          "median": 73279250.0,
+          "max": 985493200
+        }
+      }
+    ],
+    "tool_admission": {
+      "schema": 1,
+      "platform": "win32",
+      "nodeArchitecture": "arm64",
+      "go": {
+        "GOOS": "windows",
+        "GOARCH": "arm64",
+        "GOHOSTARCH": "arm64"
+      },
+      "images": {
+        "node": {
+          "machine": "arm64",
+          "sha256": "172e320db179ce416fc012b96b9917dacfb442beb081de57c4deaed7b5a24644"
+        },
+        "go": {
+          "machine": "arm64",
+          "sha256": "304e57e24eaa3560004540ac1d597763690789473d73bf21e98c93ba7462cee4"
+        }
+      },
+      "rendererNativeARM64": null,
+      "scope": "Architecture admission only; actual native tests/captures and renderer results are separate evidence. No authenticated conversation acceptance."
+    },
+    "initial_worker_health": {
+      "totalMemoryKiB": 16766980,
+      "osArchitecture": "Arm64",
+      "freeMemoryKiB": 13513076,
+      "drives": [
+        {
+          "Name": "C",
+          "Used": 141354192896,
+          "Free": 132930199552
+        },
+        {
+          "Name": "D",
+          "Used": 134107136,
+          "Free": 236071264256
+        }
+      ]
+    },
+    "git_image_architecture": "not recorded by original architecture artifact",
+    "package_timeout_seconds": 480,
+    "artifact": {
+      "id": 15468318560,
+      "bytes": 170046,
+      "sha256": "e4a27c7e161ee8d211e0e5b6bc1c7c0ea1a3c19a349b1d0cbd4238c66629c4a6",
+      "crc_verified": true
+    }
+  },
+  "amd64": {
+    "job": 142517841338,
+    "run": 46611564761,
+    "failed_test": "TestCoordinationSharedReservationRevocationDuringRecovery/new-grant",
+    "original_barrier_seconds": 3,
+    "barrier_observation": {
+      "status_rpcs": "0",
+      "admit_rpcs": "0",
+      "held_entered": "false",
+      "held_returned": "false",
+      "early_http": "0",
+      "result": "not-completed"
+    },
+    "critical_request_phases": [
+      {
+        "phase": "entered",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "resolve-begin",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "resolve-end",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "launch-wait-begin",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "launch-wait-end",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "snapshot-begin",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "snapshot-end",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "bindings-begin",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "bindings-end",
+        "elapsed_ms": 196
+      },
+      {
+        "phase": "admission-begin",
+        "elapsed_ms": 197
+      },
+      {
+        "phase": "admission-end",
+        "elapsed_ms": 1551
+      },
+      {
+        "phase": "shared-resolution-begin",
+        "elapsed_ms": 1551
+      },
+      {
+        "phase": "shared-resolution-end",
+        "elapsed_ms": 3314
+      },
+      {
+        "phase": "returned",
+        "elapsed_ms": 3314
+      }
+    ],
+    "authority_transaction_interval_ns": 1348353900,
+    "authority_interval_scope": "authority lock acquisition and transaction work combined; no separate I/O or scheduling attribution"
+  },
+  "logs": [
+    {
+      "file": "9ce13e72-windows-arm64-142517840827.private.log",
+      "bytes": 3902958,
+      "sha256": "991433bafba257e0c3e42f6671adb94fc9982285342ccc1e9ff1463454b5f167"
+    },
+    {
+      "file": "9ce13e72-windows-tests-142517841338.private.log",
+      "bytes": 72014,
+      "sha256": "42e95d5f1b76f4257d9e792a420a557d3e9f38071e40520752cea08df1b00833"
+    }
+  ],
+  "acceptance": {
+    "causal_repair": false,
+    "original_deadlines_assertions_concurrency_changed": false,
+    "unchanged_failed_job_rerun": false,
+    "whole_816_complete": false
+  },
+  "next_evidence_required": [
+    "ARM64 witness deadlines are established for recorded events, but Git image architecture, execution versus scheduling and standalone diagnostic-baseline witness failure remain unattributed",
+    "AMD64 resolver subphase timings and same-scope refusal/result evidence before attributing pre-handler delay",
+    "full corrected original native suites, supported current-source review/integration and release gates"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "run": 46575229363,
+  "sourceHead": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+  "conclusion": "success",
+  "artifact": 15452098871,
+  "artifactBytes": 822,
+  "artifactSHA256": "90fea289c27f7fb72e49e0dc861b3f79fc780dd6b2e0961344521b4f3ed48ac7",
+  "members": {
+    "tests.jsonl": {
+      "bytes": 2627,
+      "sha256": "ed265ff0ffd223bec2d572e08b362bdfbc13649f4cb9ab8438109e29a17f3464"
+    },
+    "exit-code.txt": {
+      "bytes": 1,
+      "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+    }
+  },
+  "rawArtifactPrivateLocalOnly": true,
+  "full816Acceptance": false,
+  "nativeCase": {
+    "name": "TestFederationNativeRendererProfilePreservesOwner",
+    "actualPasses": 1,
+    "skips": 0,
+    "fails": 0,
+    "workerExitCode": 0,
+    "platform": "Windows AMD64",
+    "restrictedOuterJobSkipNotUsed": true
+  }
+}

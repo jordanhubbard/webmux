@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -61,8 +63,8 @@ func TestCoordinationReservationPhasesReleaseBrokerAndPreserveSingleAdmission(t 
 	var phases []string
 	phase := func(name string) {
 		phases = append(phases, name)
-		// A phase callback is the existing debug logger. It must run outside
-		// broker critical sections, even when a writer performs a snapshot read.
+		// The real buffered phase logger must run outside broker critical
+		// sections, even when its writer performs a snapshot read.
 		done := make(chan struct{})
 		go func() {
 			_ = p.a.sessions.WithCoordinationSnapshot(func([]session.Session) error { return nil })
@@ -74,7 +76,21 @@ func TestCoordinationReservationPhasesReleaseBrokerAndPreserveSingleAdmission(t 
 			t.Fatal("reservation diagnostics retained the broker lock", name)
 		}
 	}
-	granted, err := p.a.resolveCoordinationReservation(context.Background(), node, p.access[0].Capability, intent, phase)
+	p.a.logger = slog.New(slog.NewJSONHandler(coordinationDiagnosticWriter(func(data []byte) (int, error) {
+		var entry struct {
+			Message string `json:"msg"`
+			Phase   string `json:"phase"`
+		}
+		if err := json.Unmarshal(data, &entry); err != nil {
+			t.Error(err)
+			return 0, err
+		}
+		if entry.Message == "coordination reservation resolution" && strings.HasPrefix(entry.Phase, "reservation-") {
+			phase(entry.Phase)
+		}
+		return len(data), nil
+	}), &slog.HandlerOptions{Level: slog.LevelDebug}))
+	granted, err := p.a.resolveCoordinationReservation(context.Background(), node, p.access[0].Capability, intent, 42)
 	if err != nil || granted.Status != "reserved" || granted.Fence != 1 || granted.Lease == nil || !granted.Lease.Current {
 		t.Fatal("diagnostics changed reservation admission", granted, err)
 	}
@@ -93,7 +109,7 @@ func TestCoordinationReservationPhasesReleaseBrokerAndPreserveSingleAdmission(t 
 	// A repeated resolution must recover the first result through status;
 	// it cannot issue another admission or advance the remote fencing token.
 	phases = nil
-	again, err := p.a.resolveCoordinationReservation(context.Background(), node, p.access[0].Capability, intent, phase)
+	again, err := p.a.resolveCoordinationReservation(context.Background(), node, p.access[0].Capability, intent, 42)
 	if err != nil || again.Fence != granted.Fence || again.Record != granted.Record || again.Lease == nil || !again.Lease.Current {
 		t.Fatal("diagnostics changed recovery of the original reservation", again, err)
 	}

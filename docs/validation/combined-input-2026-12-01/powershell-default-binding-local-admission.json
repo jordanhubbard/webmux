@@ -1,0 +1,92 @@
+{
+  "sourceHead": "41aea2ff62677dc0ddc0fe8a2703fcac5585bd15",
+  "scope": "Linux PowerShell7.7 only; native Windows current-source job admissions are separate.",
+  "originalFourPositionalArgumentsPreserved": true,
+  "actualInvocationFromUnrelatedDirectory": true,
+  "httpControls": [
+    {
+      "case": "success",
+      "requests": 1,
+      "expectedSuccess": true,
+      "elapsedSeconds": 0.0916989,
+      "refused": false
+    },
+    {
+      "case": "expiry",
+      "requests": 2,
+      "expectedSuccess": true,
+      "elapsedSeconds": 0.0074739,
+      "refused": false
+    },
+    {
+      "case": "persistent-expiry",
+      "requests": 2,
+      "expectedSuccess": false,
+      "elapsedSeconds": 0.0045493,
+      "refused": true
+    },
+    {
+      "case": "checksum",
+      "requests": 1,
+      "expectedSuccess": false,
+      "elapsedSeconds": 0.0019708,
+      "refused": true
+    },
+    {
+      "case": "not-found",
+      "requests": 1,
+      "expectedSuccess": false,
+      "elapsedSeconds": 0.0016952,
+      "refused": true
+    },
+    {
+      "case": "oversize",
+      "requests": 1,
+      "expectedSuccess": false,
+      "elapsedSeconds": 0.004911,
+      "refused": true
+    },
+    {
+      "case": "slow-body",
+      "requests": 1,
+      "expectedSuccess": false,
+      "elapsedSeconds": 30.0041645,
+      "refused": true
+    },
+    {
+      "case": "redirect-host",
+      "requests": 1,
+      "expectedSuccess": false,
+      "elapsedSeconds": 0.001822,
+      "refused": true
+    },
+    {
+      "case": "redirect-scheme",
+      "requests": 1,
+      "expectedSuccess": false,
+      "elapsedSeconds": 0.0015021,
+      "refused": true
+    },
+    {
+      "case": "redirect-loop",
+      "requests": 6,
+      "expectedSuccess": false,
+      "elapsedSeconds": 0.0016997,
+      "refused": true
+    }
+  ],
+  "legacyLoaderControls": {
+    "passed": true,
+    "cases": [
+      "installed-function-and-original-pins-without-lifecycle",
+      "missing",
+      "malformed",
+      "duplicate"
+    ]
+  },
+  "defaultInvocationExpiryAndFourLoaderControlsPass": true,
+  "explicitEmptyArgumentsRefuseBeforeHTTP": true,
+  "originalPowerShell51FailuresRetained": true,
+  "full915Acceptance": false,
+  "full816Acceptance": false
+}

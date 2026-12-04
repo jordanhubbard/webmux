@@ -1,0 +1,206 @@
+{
+  "run": 46575234244,
+  "sourceHead": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+  "conclusion": "success",
+  "artifact": 15452109630,
+  "artifactBytes": 91462,
+  "artifactSHA256": "8eb15c94204b75d6b87d0db964fed8ab264cdcff5c3dc0e2742396c6e7cb0dc9",
+  "members": {
+    "webmux/webmux/webmux/test-results/federation-native/control/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-4414940b35cbdfa9b3e12f70dfcfaf7557e94cc8.json": {
+      "bytes": 9197,
+      "sha256": "38460d097ce384276642cb65b81e412c0e1f284d8971faeded8bfc59c1ba287f"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/control/.last-run.json": {
+      "bytes": 96,
+      "sha256": "9ad70576cd62916615d023f38b6be63caa0e4e43752b779ece8c47f26aa6510d"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/offscreen-control/.last-run.json": {
+      "bytes": 96,
+      "sha256": "9ad70576cd62916615d023f38b6be63caa0e4e43752b779ece8c47f26aa6510d"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/control/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 9197,
+      "sha256": "38460d097ce384276642cb65b81e412c0e1f284d8971faeded8bfc59c1ba287f"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/offscreen-control/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-5925622047cbad21e85defe85690e0e3fb4886b6.json": {
+      "bytes": 12676,
+      "sha256": "40a2d0b37fef8c15b772375b5eccc3c23792d4b6a074672f5940ad95286e2f4f"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/offscreen-control/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/offscreen-replay-control.json": {
+      "bytes": 114,
+      "sha256": "b0f4608ca2ed7d38fed028a17a96f41bcf7fd4ca47c11dc1d3e64a3578cb7795"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-1/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/offscreen-control/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 12676,
+      "sha256": "40a2d0b37fef8c15b772375b5eccc3c23792d4b6a074672f5940ad95286e2f4f"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-1/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-82ea94f324d78e2c98d6ccb8cd91cb8b4d199f47.json": {
+      "bytes": 54164,
+      "sha256": "78a194c8f89a01156e402a4fb395d90d04044bcc4e21fc7b0ef9b78905b6e6d1"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-1/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54164,
+      "sha256": "78a194c8f89a01156e402a4fb395d90d04044bcc4e21fc7b0ef9b78905b6e6d1"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-10/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-10/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-c7a4a2865aab1182eae0964e77869cae61b532d7.json": {
+      "bytes": 54167,
+      "sha256": "a2da86f80de8fe15587192c82e7a5876d85c43e278183c92a20bded2e9cde094"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-10/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54167,
+      "sha256": "a2da86f80de8fe15587192c82e7a5876d85c43e278183c92a20bded2e9cde094"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-2/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54166,
+      "sha256": "6688a9edcf8fdc4a7ed5152a24008ed628f8e09e8bb9f76c5243ee9b735609ae"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-2/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-37ccc7f3d1af162a10e2bef34041fcbb777e937f.json": {
+      "bytes": 54166,
+      "sha256": "6688a9edcf8fdc4a7ed5152a24008ed628f8e09e8bb9f76c5243ee9b735609ae"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-2/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-3/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-3/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-ca1028de3fcdefffaa40a622619e4781fe07e753.json": {
+      "bytes": 54373,
+      "sha256": "8703850a3679288acb59bab9eb3a3a807d72e8666e79ea5de599b1d7cfd1bb4f"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-3/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54373,
+      "sha256": "8703850a3679288acb59bab9eb3a3a807d72e8666e79ea5de599b1d7cfd1bb4f"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-4/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-4/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-06d86eef2ff3d80ab5e1b141a2459ed32b229e41.json": {
+      "bytes": 54139,
+      "sha256": "c7598f3f2e2d96584c2c92d4d4a6e4c01a70121210338c5bfbd59f5add441351"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-4/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54139,
+      "sha256": "c7598f3f2e2d96584c2c92d4d4a6e4c01a70121210338c5bfbd59f5add441351"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-5/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-5/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-b1e1c7df65efd6ee786224a890689795c64e460d.json": {
+      "bytes": 54139,
+      "sha256": "61310e6ed8474578882f75b0430540e5d1232c8480eb2fa101aaaac43eedb5e7"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-5/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54139,
+      "sha256": "61310e6ed8474578882f75b0430540e5d1232c8480eb2fa101aaaac43eedb5e7"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-6/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-6/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-e0aea3b9525f1f1ff68002218d870d17dacc1018.json": {
+      "bytes": 54166,
+      "sha256": "b12ba587865843f12f8986de4ebd01a2479f27350bda805f890064b2282a3839"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-6/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54166,
+      "sha256": "b12ba587865843f12f8986de4ebd01a2479f27350bda805f890064b2282a3839"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-7/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-7/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-22aca1e699d24cdf5cf22f9c0c6b78cc06228856.json": {
+      "bytes": 54166,
+      "sha256": "bb9272583ab6095a3343e4e12c4965b6f8408f39cc4e1d2423bb4c5ddac9562d"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-7/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54166,
+      "sha256": "bb9272583ab6095a3343e4e12c4965b6f8408f39cc4e1d2423bb4c5ddac9562d"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-8/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-8/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-4b889a198386e3e572a4df11f4276975a213e748.json": {
+      "bytes": 54166,
+      "sha256": "22d5e6dceb168e99f02726cca91159f5f69c823411e514bad3ecda0fbcd5cb28"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-9/.last-run.json": {
+      "bytes": 45,
+      "sha256": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-8/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54166,
+      "sha256": "22d5e6dceb168e99f02726cca91159f5f69c823411e514bad3ecda0fbcd5cb28"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-9/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/attachments/bounded-federation-lifecycle-0e9b2fb41e96dc03674d9c5262acd2af2b9420d5.json": {
+      "bytes": 54167,
+      "sha256": "5b08181eeb0af58212189f5b4bd0e68de88f53a14b50e820bc27be84264a9c50"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/sample-9/server-federation-two-serv-69ef0-thout-duplicating-providers-chromium/federation-diagnostics.json": {
+      "bytes": 54167,
+      "sha256": "5b08181eeb0af58212189f5b4bd0e68de88f53a14b50e820bc27be84264a9c50"
+    },
+    "_temp/federation-sandbox-scope.json": {
+      "bytes": 338,
+      "sha256": "66cb659d729785af120b1d3b988cad617d3293959a6ec62d7e8275fd3d884997"
+    },
+    "webmux/webmux/webmux/test-results/federation-native/source.json": {
+      "bytes": 169,
+      "sha256": "6593d0cebde7ce0cea8f2f3a2159ddfc36cc9cea8c66b02dbbf3a3938cc81640"
+    },
+    "_temp/federation-sandbox-access.json": {
+      "bytes": 610,
+      "sha256": "6cc76748b84785adb48b628cfd3e22cabe79afaf639f6fb8ac21cc0ab50aafd4"
+    }
+  },
+  "rawArtifactPrivateLocalOnly": true,
+  "full816Acceptance": false,
+  "nativeSource": {
+    "head": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+    "node": "v24.22.3",
+    "goHost": "amd64",
+    "goTarget": "amd64",
+    "nodeArch": "x64",
+    "samples": 10
+  },
+  "browserCases": {
+    "completedSamples": 10,
+    "expectedFailureControls": 1,
+    "offscreenReplayControls": 1,
+    "sampleReceiptFields": [
+      "architecture",
+      "completed",
+      "controller",
+      "diagnosticsBytes",
+      "events",
+      "firstEvents",
+      "lastEvents",
+      "limits",
+      "node",
+      "peer",
+      "phase",
+      "platform",
+      "remote",
+      "scope",
+      "sockets",
+      "starts",
+      "views"
+    ],
+    "originalWorkflowValidatesAllNegativeControlFields": true,
+    "cleanupNotSeparatelyInferredFromPrecleanupDiagnostics": true
+  }
+}

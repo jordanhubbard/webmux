@@ -1,0 +1,67 @@
+{
+  "observedUTC": "2026-12-01T08:52:33.747470+00:00",
+  "issue": 923,
+  "sourceScriptSHA256": "7bf6dfb0b1328ac283c28032ced96864711e6c19914939900b13d8b5983393ee",
+  "frozenOriginal": "37a573e466118ad4b6da3650e802d45241384464",
+  "version": "1.6.0",
+  "source": "https://apache.org/dyn/closer.lua/guacamole/1.6.0/source/guacamole-server-1.6.0.tar.gz?action=download",
+  "signature": "https://downloads.apache.org/guacamole/1.6.0/source/guacamole-server-1.6.0.tar.gz.asc",
+  "sourceSHA256": "8bc45675da96d7b6f39728160181e3d4ff3c08f460f6d26de5805b642bf13f2b",
+  "signer": "F467E54ACC52F1D2778826865B2977AEE5E4518F",
+  "actualOfficialRouteArchiveAndSignatureVerified": true,
+  "sourceBytes": 1252749,
+  "limits": {
+    "retryCount": 2,
+    "connectSeconds": 15,
+    "transferSeconds": 120,
+    "wrapperSeconds": 400
+  },
+  "controls": [
+    {
+      "case": "old-origin-unavailable",
+      "outcome": "refused-original-exhausted-connection-timeout",
+      "curlInvocations": 1,
+      "reachedExtraction": false,
+      "noCompilerOrInstallExecuted": true,
+      "allOriginalCurlAndWrapperLimitsPreserved": true
+    },
+    {
+      "case": "new-published-route",
+      "outcome": "verified-source-reached-extraction",
+      "curlInvocations": 3,
+      "reachedExtraction": true,
+      "noCompilerOrInstallExecuted": true,
+      "allOriginalCurlAndWrapperLimitsPreserved": true
+    },
+    {
+      "case": "bad-checksum",
+      "outcome": "refused-checksum",
+      "curlInvocations": 1,
+      "reachedExtraction": false,
+      "noCompilerOrInstallExecuted": true,
+      "allOriginalCurlAndWrapperLimitsPreserved": true
+    },
+    {
+      "case": "bad-signature",
+      "outcome": "refused-invalid-signature",
+      "curlInvocations": 3,
+      "reachedExtraction": false,
+      "noCompilerOrInstallExecuted": true,
+      "allOriginalCurlAndWrapperLimitsPreserved": true
+    },
+    {
+      "case": "wrong-signer-pin",
+      "outcome": "refused-signer",
+      "curlInvocations": 3,
+      "reachedExtraction": false,
+      "noCompilerOrInstallExecuted": true,
+      "allOriginalCurlAndWrapperLimitsPreserved": true
+    }
+  ],
+  "nativeBuildPerformedLocally": false,
+  "localFreeRDP2HeadersAvailable": false,
+  "fullCorrectedAMD64ARM64RDPWorkflowAcceptance": false,
+  "originalRemoteConnectionRootCauseEstablished": false,
+  "full923Acceptance": false,
+  "full816Acceptance": false
+}

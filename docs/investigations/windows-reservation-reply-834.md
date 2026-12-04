@@ -31,18 +31,25 @@ No unchanged job was retried, deadline extended, or assertion weakened.
 
 ## Resolution diagnostics
 
-The existing request phase logger now marks begin/end boundaries around durable
-intent lookup, saved peer selection, the source snapshot, Git binding refresh,
-pre-admission authorization, current peer revalidation, and each actual status
-or admission RPC. A failure can therefore distinguish a wait before transport
-from a remote response wait. Existing request correlation and validated trace
-handling remain unchanged. Phase names are fixed constants; they contain no
-capability, account, session, endpoint, project path, or operation payload.
+The combined candidate's existing bounded resolver trace now records begin/end
+boundaries around durable intent lookup, saved peer selection, the source
+snapshot, Git binding refresh, pre-admission authorization, current peer
+revalidation, and each actual status or admission RPC. Request correlation and
+validated trace handling remain unchanged. Phase names are fixed constants;
+they contain no capability, account, session, endpoint, project path or payload.
 
-Callbacks execute before or after operations, outside their broker/ledger critical
-sections. A new real-peer control acquires a broker snapshot from every callback,
-then verifies one actual admission and recovery through one status request with
-the same fencing token and record. The original reservation recovery tests and
-all original three-/six-/twelve-second budgets remain unchanged. These additions
-measure a future failure; they do not repair #834, establish the exact historical
-cause, or satisfy complete #803/#816 acceptance.
+The original inline callback integration is superseded by the combined branch's
+buffered resolver diagnostics. Marks capture resolver-local elapsed time at the
+operation boundary. Logging flushes only after resolver work, child cancellation
+and broker/authority locks finish; the existing 32-entry bound remains. The
+outer request trace retains its own request-relative timing. This does not put
+new log-handler I/O into a live resolver deadline or critical section.
+
+The original real-peer control now observes the actual emitted phase records,
+acquires a broker snapshot from every selected log write, and verifies the same
+ordered boundaries, one actual admission and one status recovery with unchanged
+record, fencing token and current lease. Existing buffered-trace cancellation,
+overflow, timing and disabled-logger controls remain. Original reservation tests
+and all three-/six-/twelve-second budgets are unchanged. These additions measure
+a future failure; they do not repair #834, establish its historical cause, or
+satisfy full #803/#816 acceptance.

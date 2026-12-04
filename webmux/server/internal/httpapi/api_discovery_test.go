@@ -60,6 +60,7 @@ GET /api/native-bridge/servers
 GET /api/native-bridge/servers/{server}/saved-connections
 GET /api/native-bridge/servers/{server}/sessions
 GET /api/native-bridge/servers/{server}/term/{id}
+GET /api/presentation/views/{operation}/terminal
 GET /api/rdp/sessions
 GET /api/rdp/sessions/{id}
 GET /api/rdp/ws/{id}
@@ -97,6 +98,7 @@ GET /session-access/v1/runtimes/{runtime}/operations/{request}
 GET /session-access/v1/runtimes/{runtime}/sessions
 GET /session-access/v1/runtimes/{runtime}/sessions/{id}
 GET /session-access/v1/runtimes/{runtime}/sessions/{id}/terminal
+GET /session-access/v1/runtimes/{runtime}/windows
 PATCH /api/rdp/sessions/{id}
 PATCH /api/session-recovery/{id}
 PATCH /api/sessions/{id}
@@ -129,6 +131,10 @@ POST /api/hosts
 POST /api/hosts/{id}/client
 POST /api/keys
 POST /api/native-bridge/servers/{server}/saved-sessions
+POST /api/presentation/windows
+POST /api/presentation/windows/{window}/actions
+POST /api/presentation/windows/{window}/close
+POST /api/presentation/windows/{window}/poll
 POST /api/rdp/sessions
 POST /api/rdp/sessions/{id}/reconnect
 POST /api/servers/{server}/sessions
@@ -154,6 +160,7 @@ POST /session-access/v1/peers/{peer}/runtimes/{runtime}/connections/{id}/open
 POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/messages
 POST /session-access/v1/runtimes/{runtime}/connections/{id}/open
 POST /session-access/v1/runtimes/{runtime}/sessions/{id}/messages
+POST /session-access/v1/runtimes/{runtime}/windows/{window}/views
 PUT /api/config
 PUT /api/config/layout
 PUT /api/credentials/secrets/{secret}

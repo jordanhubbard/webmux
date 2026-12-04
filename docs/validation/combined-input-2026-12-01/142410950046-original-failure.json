@@ -1,0 +1,13 @@
+{
+  "job": 142410950046,
+  "run": 46579726340,
+  "sourceHead": "41aea2ff62677dc0ddc0fe8a2703fcac5585bd15",
+  "conclusion": "failure",
+  "failedSteps": [
+    "Package combined native bundle"
+  ],
+  "logBytes": 32705,
+  "logSHA256": "876907b38be6592f68d6557846fd30a588ec75c0fc663804cf8208dd264efdca",
+  "rawPrivateLocalOnly": true,
+  "rerunRequested": false
+}

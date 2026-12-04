@@ -1,0 +1,12 @@
+[
+  {
+    "explicitEmptyParameter": "ServiceScript",
+    "exitCode": 1,
+    "httpFixtureNotStarted": true
+  },
+  {
+    "explicitEmptyParameter": "SmokeScript",
+    "exitCode": 1,
+    "httpFixtureNotStarted": true
+  }
+]

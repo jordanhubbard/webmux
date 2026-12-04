@@ -351,13 +351,14 @@ export const api = {
     request<Session>(`/agents/${agentId}/scratch`, { method: 'POST', body: JSON.stringify(req) }),
 };
 
-export function buildWsUrl(sessionId: string): string {
+export function buildWsUrl(sessionId: string, presentationOperation?: string): string {
   const token = getToken();
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.host;
   const query = token ? `?token=${encodeURIComponent(token)}` : '';
   const remote = /^@([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)$/.exec(sessionId);
-  const endpoint = remote ? `/api/servers/${remote[1]}/term/${remote[2]}` : `/api/term/${encodeURIComponent(sessionId)}`;
+  if (presentationOperation && !/^[a-f0-9]{64}$/.test(presentationOperation)) throw new Error('Invalid presentation operation');
+  const endpoint = presentationOperation ? '/api/presentation/views/' + presentationOperation + '/terminal' : remote ? `/api/servers/${remote[1]}/term/${remote[2]}` : `/api/term/${encodeURIComponent(sessionId)}`;
   return `${proto}//${host}${endpoint}${query}`;
 }
 
@@ -376,3 +377,28 @@ export function buildRdpWsUrl(sessionId: string): string {
   const query = token ? `?token=${encodeURIComponent(token)}` : '';
   return `${proto}//${host}/api/rdp/ws/${sessionId}${query}`;
 }
+
+export interface PresentationWindow {
+  window_id: string; window_incarnation: string; token: string; label: string;
+}
+export interface PresentationRequest {
+  operation_id: string; view_id: string; session_id: string; title: string;
+  phase: 'review' | 'queued' | 'claimed' | 'rendered' | 'rejected';
+  requester: string; expires_at_ms: number;
+}
+export const presentationApi = {
+  register: (label: string) => request<PresentationWindow>('/presentation/windows', { method: 'POST', body: JSON.stringify({ label }) }),
+  poll: (receiver: PresentationWindow) => request<{ requests: PresentationRequest[] }>(
+    '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/poll',
+    { method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token } }),
+  action: (receiver: PresentationWindow, operation: PresentationRequest, action: 'approve' | 'deny' | 'claim' | 'rendered') =>
+    request<{ first: boolean; request: PresentationRequest }>(
+      '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/actions', {
+        method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token },
+        body: JSON.stringify({ operation_id: operation.operation_id, action,
+          ...(action === 'rendered' ? { view_id: operation.view_id, visible: true } : {}) }),
+      }),
+  close: (receiver: PresentationWindow) => request<void>(
+    '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/close',
+    { method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token } }),
+};

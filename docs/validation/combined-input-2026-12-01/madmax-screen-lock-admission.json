@@ -1,0 +1,12 @@
+{
+  "observedUTC": "2026-12-01T05:33:07.825015+00:00",
+  "hostname": "madmax",
+  "settings": {
+    "lockEnabled": false,
+    "lockOnSuspend": false,
+    "disableLockScreen": true
+  },
+  "activeWaylandDisplayUnlocked": true,
+  "settingsChanged": false,
+  "scope": "Screen-lock settings and active-session hint only; no remote desktop transport or reconnect acceptance inferred."
+}

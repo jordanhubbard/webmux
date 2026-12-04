@@ -147,6 +147,9 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	authorized := func() bool {
+		if bound, selected := r.Context().Value(nativeTerminalSelectionKey{}).(nativeTerminalSelection); selected && (bound.Owner != owner || bound.ID != id) {
+			return false
+		}
 		if !s.nativeTerminalCurrent(r) {
 			return false
 		}
