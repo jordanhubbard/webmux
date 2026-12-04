@@ -307,7 +307,7 @@ func (s *Server) commonTerminalStream(w http.ResponseWriter, r *http.Request, ow
 	bound := nativeTerminalSelection{Owner: owner, ID: native.Session.ID, Generation: native.Generation}
 	s.terminalSocket(w, r.WithContext(context.WithValue(r.Context(), nativeTerminalSelectionKey{}, bound)))
 }
-func (s *Server) registerSessionAccess(mux *http.ServeMux) {
+func (s *Server) registerSessionAccess(mux *router) {
 	mux.Handle("POST /session-access/v1/runtimes/{runtime}/connections/{id}/open", s.sessionAccessInbound(s.commonConnectionOpen, "connection.open", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/connections", s.sessionAccessInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonConnections(w, r, owner, false) }, "connection.list", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/connections/{id}", s.sessionAccessInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonConnections(w, r, owner, true) }, "connection.list", true))
