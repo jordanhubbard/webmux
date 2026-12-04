@@ -2278,6 +2278,42 @@
       ],
       "remaining": "Retain original41bf6a21 Make failure and unknown vanished-listener boundary. Qualify isolated default allocation, explicit occupied-port refusal, IPv4/IPv6/error/cleanup and foreign-listener preservation without reuse/retry/weaker assertions or larger deadlines; complete all36 files/1416 cases and original optional native inventory through corrected composed Make, supported current-head/review/integration/exact-main and all original release/fleet criteria. Eight targeted controls, complete126 helpers and a real Go terminal-connect conflict case pass; complete Make remains required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 942,
+      "url": "https://github.com/jordanhubbard/webmux/issues/942",
+      "title": "Qualify bound native goal authority for installed Codex 0.174.0",
+      "body_sha256": "a90585dd2a0825fec42aed4ce1ba800ea87c437c25677f5b838aef0a57dddccd",
+      "scope": "Explicit installed Codex 0.174 persistent-goal authority",
+      "state": "Scoped correction merged; broader acceptance retained",
+      "implementation_start": [
+        "webmux/server/internal/recovery/codex_goal.go",
+        "webmux/server/internal/recovery/task.go"
+      ],
+      "evidence_start": [
+        "docs/task-checkpoints-895.md",
+        "docs/validation/resumed-integration-2026-12-04/README.md"
+      ],
+      "remaining": "Scoped correction merged via #943 with exact-tree Make, hosted native and actual Linux native goal/recall/stopped/manual evidence. Preserve both original failures and all original version/schema/history/signature/executable/refusal assertions and bounds. Broader #895/#909/#912 provider/platform/daemon/reboot/cluster/phone/release/fleet acceptance remains required.",
+      "full_original_acceptance_required": true
+    },
+    {
+      "number": 944,
+      "url": "https://github.com/jordanhubbard/webmux/issues/944",
+      "title": "Qualify pinned Go module acquisition after native macOS HTTP/2 stream reset",
+      "body_sha256": "522fd5dd174ed0b2dd3a34981102603e354b3c13752d26002dad0b7b69ce12bf",
+      "scope": "Pinned nested Go module acquisition transport",
+      "state": "Combined-source qualification pending",
+      "implementation_start": [
+        "scripts/prefetch-go-modules.mts",
+        ".github/workflows/ci.yml"
+      ],
+      "evidence_start": [
+        "docs/validation/go-module-transport-944-2026-12-04/README.md",
+        "docs/validation/resumed-integration-2026-12-04/README.md"
+      ],
+      "remaining": "Original75f9 macOS HTTP/2 proxy reset remains retained; upstream cause unknown. Actual-Go controlled reset/acquisition/checksum/TLS/permanent-refusal and first corrected complete native macOS job pass on7c2d. Combined-main ef87856e Make/current-head native checks and normal review/integration remain pending. Preserve all original pins/trust/assertions/deadlines and full #816 gates.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

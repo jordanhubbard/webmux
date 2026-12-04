@@ -1,0 +1,231 @@
+{
+  "schema": "webmux.resumed-integration-checkpoint/v1",
+  "main": "962609443077712b5e34efba1e2da397ba8d2981",
+  "testedAndMergedGoalTree": "4de20bcf190e99d6e9ceb3f5815ac9b0821491d1",
+  "newCriterionSources": [
+    {
+      "number": 942,
+      "title": "Qualify bound native goal authority for installed Codex 0.174.0",
+      "body_sha256": "a90585dd2a0825fec42aed4ce1ba800ea87c437c25677f5b838aef0a57dddccd",
+      "state": "open"
+    },
+    {
+      "number": 944,
+      "title": "Qualify pinned Go module acquisition after native macOS HTTP/2 stream reset",
+      "body_sha256": "522fd5dd174ed0b2dd3a34981102603e354b3c13752d26002dad0b7b69ce12bf",
+      "state": "open"
+    }
+  ],
+  "prior126RowsPreserved": true,
+  "orderedReleaseGatesComplete": false,
+  "releaseReady": false,
+  "prs": [
+    {
+      "number": 906,
+      "url": "https://github.com/jordanhubbard/webmux/pull/906",
+      "state": "closed",
+      "draft": false,
+      "head": "ebf3ee64c125c3253eee1d3de2bbfe67061a980c",
+      "base": "main",
+      "merged": true,
+      "merge_commit": "47db8b64e395e52e1cb5663410964910cba6f159"
+    },
+    {
+      "number": 868,
+      "url": "https://github.com/jordanhubbard/webmux/pull/868",
+      "state": "closed",
+      "draft": true,
+      "head": "75f9ff0c9db38c3c3aa6bc475d4c1d166c46e626",
+      "base": "main",
+      "merged": true,
+      "merge_commit": "ac2d946070bbd3a467c92f37822a8eaf65c25396"
+    },
+    {
+      "number": 924,
+      "url": "https://github.com/jordanhubbard/webmux/pull/924",
+      "state": "closed",
+      "draft": false,
+      "head": "9f84a4edbbb49badc2373443ab51ebd2ca5ce23e",
+      "base": "main",
+      "merged": true,
+      "merge_commit": "92ad399405db00a5cb7743fc0e6ed855171c0f7f"
+    },
+    {
+      "number": 943,
+      "url": "https://github.com/jordanhubbard/webmux/pull/943",
+      "state": "closed",
+      "draft": false,
+      "head": "faa8925fa89c1aa3d53270f4ca43aeb9e78112ce",
+      "base": "main",
+      "merged": true,
+      "merge_commit": "962609443077712b5e34efba1e2da397ba8d2981"
+    },
+    {
+      "number": 945,
+      "url": "https://github.com/jordanhubbard/webmux/pull/945",
+      "state": "open",
+      "draft": true,
+      "head": "ef87856ebf57040720a6704b4448ded811e4096b",
+      "base": "main",
+      "merged": false,
+      "merge_commit": null
+    },
+    {
+      "number": 896,
+      "url": "https://github.com/jordanhubbard/webmux/pull/896",
+      "state": "open",
+      "draft": true,
+      "head": "9714294defd2954af101acdfab060ea7b5cfb602",
+      "base": "main",
+      "merged": false,
+      "merge_commit": null
+    },
+    {
+      "number": 682,
+      "url": "https://github.com/jordanhubbard/webmux/pull/682",
+      "state": "open",
+      "draft": true,
+      "head": "58a8bc233f7e7dde0d4b7a61dbd0e59922fd3507",
+      "base": "main",
+      "merged": false,
+      "merge_commit": null
+    }
+  ],
+  "goalHeadChecks": [
+    {
+      "name": "GitGuardian Security Checks",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/runs/145127671137"
+    },
+    {
+      "name": "Attach release bundles",
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145109293876"
+    },
+    {
+      "name": "Verify native release artifacts",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145109105522"
+    },
+    {
+      "name": "Package (ubuntu-22.04-arm)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145101905762"
+    },
+    {
+      "name": "Native bundle (ubuntu-22.04)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145101905712"
+    },
+    {
+      "name": "Package (macos-arm64)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145101905675"
+    },
+    {
+      "name": "Native bundle (ubuntu-22.04-arm)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145101905670"
+    },
+    {
+      "name": "Native bundle (windows-11-arm)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145101905649"
+    },
+    {
+      "name": "Native bundle (windows-2022)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145101905616"
+    },
+    {
+      "name": "Native bundle (macos-arm64)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145101905430"
+    },
+    {
+      "name": "Go Server (windows-2022)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101905098"
+    },
+    {
+      "name": "Package (ubuntu-22.04)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660508/job/145101905085"
+    },
+    {
+      "name": "Go Server (ubuntu-22.04-arm)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101904969"
+    },
+    {
+      "name": "Dependency audit",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101904963"
+    },
+    {
+      "name": "Build",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101904841"
+    },
+    {
+      "name": "Virtual USB kernel integration",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101904673"
+    },
+    {
+      "name": "Go Server (ubuntu-22.04)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101904608"
+    },
+    {
+      "name": "Go Server (macos-arm64)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101904601"
+    },
+    {
+      "name": "Windows Tests and Build",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101904575"
+    },
+    {
+      "name": "Frontend and Tooling Tests",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660623/job/145101904228"
+    },
+    {
+      "name": "Windows ARM64 server and ConPTY",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47350660613/job/145101903772"
+    }
+  ],
+  "localCustody": {
+    "refs": 359,
+    "refsOutsideMain": 50,
+    "refsWithUniqueNonMergePatches": 28,
+    "worktrees": 35,
+    "worktreesWithTrackedOrUntrackedChanges": 5,
+    "stashes": 0,
+    "scope": "Local madmax refs and summarized worktree status, including ignored paths. No cleanup; no claim of complete fleet custody or semantic supersession."
+  }
+}
