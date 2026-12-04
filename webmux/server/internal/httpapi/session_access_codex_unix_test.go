@@ -26,6 +26,9 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
+	emitReview      atomic.Bool
+	reviewResponses atomic.Int64
+	humanReviews    atomic.Bool
 	statusType      atomic.Value
 	indexedExtra    atomic.Bool
 	slowListDelay   atomic.Int64
@@ -122,6 +125,7 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				ID     json.RawMessage `json:"id"`
 				Method string          `json:"method"`
 				Params map[string]any  `json:"params"`
+				Result json.RawMessage `json:"result"`
 			}
 			if c.ReadJSON(&request) != nil {
 				return
@@ -132,8 +136,19 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 			var result any
 			switch request.Method {
 			case "initialize":
+				if capabilities, ok := request.Params["capabilities"].(map[string]any); ok {
+					f.humanReviews.Store(capabilities["requiredHumanApproval"] == true)
+				}
 				result = map[string]any{"userAgent": "owned-fixture"}
 			case "initialized":
+				continue
+			case "":
+				if string(request.ID) != "77" || len(request.Result) == 0 {
+					t.Error("review lost exact native ID/result")
+					return
+				}
+				f.reviewResponses.Add(1)
+				c.WriteJSON(map[string]any{"method": "serverRequest/resolved", "params": map[string]any{"threadId": "public-one", "requestId": 77}})
 				continue
 			case "thread/list":
 				if delay := f.slowListDelay.Load(); delay > 0 && f.slowListCount.Add(1) <= 2 {
@@ -178,6 +193,16 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				id, _ := request.Params["threadId"].(string)
 				result = map[string]any{"thread": f.thread(id)}
+			case "thread/resume":
+				if len(request.Params) != 2 || request.Params["excludeTurns"] != true || request.Params["threadId"] != "public-one" {
+					t.Error("resume changed the exact target or native settings")
+					return
+				}
+				f.statusType.Store("idle")
+				if f.emitReview.CompareAndSwap(true, false) {
+					c.WriteJSON(map[string]any{"id": 77, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "public-one", "turnId": "review-turn", "itemId": "review-item", "availableDecisions": []string{"accept", "decline"}}})
+				}
+				result = map[string]any{"thread": f.thread("public-one")}
 			case "thread/queue/add":
 				if len(request.Params) != 3 {
 					t.Error("native queue actor or policy override")
@@ -200,6 +225,12 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 					continue
 				}
 				result = map[string]any{"queuedSubmission": item}
+			case "thread/queue/start":
+				if len(request.Params) != 2 || request.Params["threadId"] != "public-one" || request.Params["queuedSubmissionId"] != "native-queued-item" {
+					t.Error("native start changed exact original queue identity")
+					return
+				}
+				result = map[string]any{"turn": map[string]any{"id": "fixture-native-start"}}
 			case "thread/queue/list":
 				f.queuedMu.Lock()
 				items := append([]map[string]any{}, f.queued...)

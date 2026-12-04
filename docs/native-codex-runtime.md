@@ -1,6 +1,7 @@
 # Native Codex runtime delivery
 
-This implements owner-bound native inventory and queued-message control for the accepted unified session inventory/control scope
+This implements owner-bound native inventory, queued-message execution and explicit
+owner questions for the accepted unified session inventory/control scope
 (task_d1850a7d23ffcd23446cf87a1c004fa7), including a fresh per-session daemon
 status read. It does not continuously observe execution or inspect isolated
 Codex processes.
@@ -46,10 +47,11 @@ The built-in runtime ID remains reserved from generic HTTP profiles.
 
 ## Native metadata and privacy
 
-The Unix WebSocket transport supports initialization, thread/list with at most 100
+The metadata-only Unix WebSocket connection supports initialization, thread/list with at most 100
 records per native page, and thread/read with includeTurns:false. It never
 starts a daemon, resumes/attaches a thread, requests history, answers approvals,
-starts a turn or replays a request. There is no TCP or proxy fallback.
+starts a turn or replays a request. The explicitly enabled owner connection below
+has a separate control contract. Neither connection has a TCP or proxy fallback.
 
 The normal daemon socket symlink is supported only through protected owned
 directories and a resolved owned non-writable socket. Socket replacement or
@@ -113,6 +115,53 @@ Native notifications, terminal output and transcripts are not projected.
 Reachability remains unknown. session.list and session.status are advertised for reads. Explicitly enabled
 queued-message control additionally advertises session.message; see the current
 message/receipt boundary below.
+
+## Explicit owner execution and questions
+
+Setting the private operator profile's `allow_messages: true` selects the typed
+owner execution/review connection. The caller still needs the Codex runtime
+audience and the applicable receiving-account grant. A new `session.message`
+can attach the exact saved target when needed, submit its one new instruction,
+and request native execution of only that positively acknowledged queue item.
+Native identity, permission and active/idle rules remain authoritative. Attachment,
+queue admission and start outcomes are reported separately; an unknown later
+observation never erases a known admission. No model, permission or tool-policy
+override is accepted from the caller.
+
+Attachment can let the native daemon continue previously admitted queued work.
+The adapter never reconstructs or retransmits that input. Duplicate originals,
+status, receipt and reconciliation reads never request a new start. A queue/start
+acknowledgment identifies a native turn; it is not completion evidence.
+
+The owner connection also supports these fixed routes, including their existing
+one-hop peer equivalents:
+
+| Path | Required grant and runtime audience |
+| --- | --- |
+| GET /session-access/v1/runtimes/codex/sessions/{id}/reviews | session.read and codex |
+| POST /session-access/v1/runtimes/codex/sessions/{id}/reviews/{review}/response | session.respond and codex |
+
+Replies require the separate `session.respond` scope; message authority does not
+supply it. Questions belong to an exact tracked target and native connection.
+Responses must match that observed binding and an offered supported result.
+A consumed response cannot be sent again or changed. Socket submission and a
+native resolved event remain separate observations, neither proving execution
+success. Changed owner, grant, producer, private context or socket authority
+withholds question content and rejects stale replies. Unknown question schemas
+expose no unreviewed parameters and require the native client.
+
+Human questions may outlive the ordinary caller/RPC budget. Only the already-sent
+request and its exact correlation slot remain pending until its native reply or
+connection loss; other RPCs cannot reuse that slot. Public request deadlines and
+ordinary metadata cancellation/refusal bounds are unchanged. Review registration
+state is bounded; exhausted unresolved capacity retires the connection. This
+owner path is separate from ordinary metadata connections, which retain their
+notification opt-out and native server-request rejection.
+
+Source/native qualification and remaining consumer/integration limits are
+recorded in [the961 port evidence](validation/native-owner-reviews-961-2026-12-04/README.md).
+Physical phone approval, productive work, full recovery and fleet enrollment
+remain separate acceptance requirements.
 
 ## Qualification and delivery boundary
 

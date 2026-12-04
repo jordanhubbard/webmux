@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -208,6 +209,13 @@ func (s *Server) commonFixedRequestQuery(ctx context.Context, origin string, hea
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 512*1024+1))
 	if err != nil || len(raw) > 512*1024 || !utf8.Valid(raw) {
 		return response.StatusCode, nil, errors.New("provider_response_unavailable")
+	}
+	if response.StatusCode == 429 {
+		seconds, _ := strconv.Atoi(response.Header.Get("Retry-After"))
+		if seconds < 1 || seconds > 900 {
+			seconds = 0
+		}
+		return response.StatusCode, raw, &commonReviewRateLimit{RetryAfterSeconds: seconds}
 	}
 	return response.StatusCode, raw, nil
 }
@@ -463,6 +471,13 @@ func writeCommonReceipt(w http.ResponseWriter, raw []byte, requestID, nativeID s
 			return false
 		}
 		projected["replayed"] = replayed
+	}
+	if observation := body.Receipt["native_observation"]; observation != nil {
+		var value codexMessageObservation
+		if len(observation) <= 1024 && json.Unmarshal(observation, &value) == nil && value.valid() {
+			projected["native_observation"] = value
+		}
+		// Optional later observations cannot demote a verified admission receipt.
 	}
 	writeJSON(w, status, map[string]any{"contract": protocol.Contract, "receipt": projected})
 	return true

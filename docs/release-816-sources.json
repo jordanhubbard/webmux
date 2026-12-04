@@ -2402,6 +2402,25 @@
       ],
       "remaining": "Preserve d044 run47423208931/job145356869902 original native Homebrew HEAD frontend failure, complete original procedure/platform/strict/package/service assertions and every deadline. Capture the actual full build error, attribute and repair its cause with exact-source negative/positive controls, then qualify full combined native build. A later passing cohort alone does not identify the original failure. All132 earlier source objects and all16 release gates remain required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 961,
+      "url": "https://github.com/jordanhubbard/webmux/issues/961",
+      "title": "Preserve metadata-only refusal while integrating native owner reviews",
+      "body_sha256": "1e26f8f3289a6d0063a21f9131066c7f207e390273d79959ebce8f5e77e0f570",
+      "scope": "Metadata-only refusal while integrating retained native owner execution/reviews",
+      "state": "Uninstalled8206 original negative retained; explicit owner transport port under qualification",
+      "implementation_start": [
+        "webmux/server/internal/codexruntime/metadata_unix.go",
+        "webmux/server/internal/codexruntime/owner_transport_unix.go",
+        "webmux/server/internal/codexruntime/review_transport_unix.go",
+        "webmux/server/internal/httpapi/session_access_reviews.go"
+      ],
+      "evidence_start": [
+        "docs/validation/native-owner-reviews-961-2026-12-04/README.md"
+      ],
+      "remaining": "Preserve8206 original metadata-only acceptance negative and every prior source criterion. Keep ordinary metadata server-request refusal/retirement, negotiated notification opt-out,32-notification/message/JSON/identity/authorization/no-replay/uncertainty and deadline controls. Qualify full explicit owner queue execution and review transport, exact target/private/owner and response latch/late-reply bindings, legitimate foreign-question nonresponse, current/native/API/review/main integration and all original803/895/816 acceptance. A plain-reader guard alone does not complete the retained peer feature. All133 previous sources and all16 release gates remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

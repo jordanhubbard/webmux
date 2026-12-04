@@ -1,0 +1,95 @@
+{
+  "schema": "webmux.native.owner.review.port.v1",
+  "retained_peer_source": "8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+  "retained_idle_source": "ddadd505d274ee00843c5d4ca2ea2ea63f114a88",
+  "current_status_parent": "446e44d3aaf9f5ba1f918c7727e90889a5799f87",
+  "original_metadata_call_body_exact_after_symbol_rename": true,
+  "original_negotiated_notification_optout_file_byte_identical": true,
+  "original_negative": {
+    "source": "8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+    "scope": "Owned fixture against uninstalled retained candidate, not a deployed incident/exploit claim.",
+    "exit": 1,
+    "expected_failure": "metadata-only client accepted a valid foreign native approval request",
+    "log_sha256": "5d9972577ff231af2ace31405921136efd9407855da3acec3a68ceeb08711202",
+    "original_source_unchanged": true
+  },
+  "current_source_sha256": {
+    "webmux/server/internal/codexruntime/metadata_scope_unix_test.go": "5ec92898a314f81d4448e5482f4673ce33301c3393236f60601189ee8b26c6ca",
+    "webmux/server/internal/codexruntime/metadata_unix.go": "29a4546d5fe38bcc72b712fc22fac45cfd75009b247fd3c100ec7e3ddeb3512f",
+    "webmux/server/internal/codexruntime/metadata_unix_test.go": "8f880cdd36396ca57f98e8cea73dfbe2995dbde0a8422566f929ddfa297bf6a9",
+    "webmux/server/internal/codexruntime/native_review_live_unix_test.go": "fdfaa1850d46e9101987defd790929af911d302c4b132442591bdf04bf5460a0",
+    "webmux/server/internal/codexruntime/owner_idle_notifications_unix_test.go": "c36d3304ffe9b7dba1d1cfc90b1c7a8747131ac732c3f5513a4321e19147a447",
+    "webmux/server/internal/codexruntime/owner_transport_unix.go": "1d48600a2ecbea1898d912aac7010648909ecd22cd97c284b9f4aa57ec96f7e9",
+    "webmux/server/internal/codexruntime/queue_unix.go": "9d301375f93fa4455a7406f6561ee2e6591801cc91676719cc0cfc224f5518f7",
+    "webmux/server/internal/codexruntime/resume_unix.go": "2ed9bc1c30c1a407234b4c88117b200eaa32e5be38ca77faedfa300d9e1901e0",
+    "webmux/server/internal/codexruntime/resume_unix_test.go": "ace494533bde035ae1a0e99fc2ad514b4b565451ff6801c11eeb560e5dbc1e16",
+    "webmux/server/internal/codexruntime/review_transport_unix.go": "36c9e25d87a64ac83d2b573e773f50713a253d1869bc5f0438c966b6c8f36f2a",
+    "webmux/server/internal/codexruntime/review_transport_unix_test.go": "0f1af030dc5e54658e7ee8b218a43a5294356e127e088b13a97c8ac474590786",
+    "webmux/server/internal/codexruntime/reviews_unix.go": "e4bd3daa461d3a44cc05c266676f28ef1105b634b06d4f6978047aabb95454b2",
+    "webmux/server/internal/codexruntime/reviews_unix_test.go": "6013b2695dbeaea9d9c8e9aaf1831e0440563ee5890f17c94db57cbd80d88025",
+    "webmux/server/internal/codexruntime/start_queued_unix.go": "f8fa34e4c6230bf95f89fa5c92854602071449cb666191b7e2eb841233a96667",
+    "webmux/server/internal/codexruntime/start_queued_unix_test.go": "80672b73a408e80f6c4df09ec41be6f8ecb44b9d63a3eb154803a7ee41c79e34",
+    "webmux/server/internal/httpapi/session_access.go": "74f864e1eeebc88cefa85396a9bca7d00ef4b68799e11e7bae85995b758aa349",
+    "webmux/server/internal/httpapi/session_access_codex.go": "16fd8b27d67e0fdc076e87879cb5486f8c991688e30993048f0f938c93bfc8d2",
+    "webmux/server/internal/httpapi/session_access_codex_messages.go": "2c3323d89331de699975817677f1ce489c9b599a9da82e6f76788766fecb739e",
+    "webmux/server/internal/httpapi/session_access_codex_messages_unix_test.go": "01ea33f0ba403ebbc9156baf7dd13a93db7ab3619a03ccdaf5909509521f06f1",
+    "webmux/server/internal/httpapi/session_access_codex_unix.go": "10d7e5630804843e269249dbf32ea0bbf932cea27d2409b0af490681a90b5a4f",
+    "webmux/server/internal/httpapi/session_access_codex_unix_test.go": "f1b43b0b7f04bfc77207de5ad1d1b55f96bcaab1af58c115d94bc9b99e887890",
+    "webmux/server/internal/httpapi/session_access_grants.go": "161af74f1af40ceb64525d65447745cad943916a6a368b1d23c188124507770c",
+    "webmux/server/internal/httpapi/session_access_http.go": "ced2461b7ed3f33324879be991623ec955aa6d1d85b575124bb3555c2ea6dc3d",
+    "webmux/server/internal/httpapi/session_access_peer_operations.go": "ad8fd6bd30562757d6cc6c0628ac4eae217509fa0a8f55646606f4bda7d8ed2f",
+    "webmux/server/internal/httpapi/session_access_peers.go": "8a6284284ce6cd396823f4b58e3250edba60cdd0b806bd77e16810ec3dbdaa0a",
+    "webmux/server/internal/httpapi/session_access_reviews.go": "375aeaddacb86e65ffe559b6228514e8f689d3772264132262f1bae6803a1c68",
+    "webmux/server/internal/httpapi/session_access_reviews_unix_test.go": "cc44ccdf47008e1ad188ce9f572d3ad6f8fc48ccec811e77619da9662305169b"
+  },
+  "raw_receipts_sha256": {
+    "peer-metadata-scope-original-negative.log": "5d9972577ff231af2ace31405921136efd9407855da3acec3a68ceeb08711202",
+    "peer-owner-port-initial-native-race.log": "3894f16fe7476d42d07128527d67ea3dab1075110a5d6b5851e1a836e6fe47bc",
+    "peer-owner-port-second-native-race.log": "b33edcc3d97141c54ebcd2e12835a694ec9f81760d21bff341c2d7d6a876d420",
+    "peer-owner-current-http-protocol-race.log": "2e83041d2eea667627d767ac2f047af5edfed791c3a2c3bb08df4e8af3aeb16c",
+    "peer-owner-native-linux-race.log": "0748156e3ace4df946b05d0f862d9a8432ae7ca06c746ba69d1e54de71163008",
+    "961-cross-windows-amd64.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "961-cross-darwin-arm64.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "961-cross-linux-arm64.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "actual_native_remote_controls": [
+    {
+      "host": "puck",
+      "codex_version": "codex-cli 0.174.0",
+      "codex_sha256_before": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+      "codex_sha256_after": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+      "codex_binary_stable": true,
+      "test_binary_sha256": "13c168c386580682e5fae04971accafc9b421e39b4fdf32a0260bccf92c041f7",
+      "installed_service_pid_unchanged": true,
+      "exit": 0,
+      "stdout": "=== RUN   TestNativeReviewIsolatedExecutable\n    native_review_live_unix_test.go:46: isolated native executable codex-cli 0.174.0 sha256=5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7\n    native_review_live_unix_test.go:408: verified isolated native notLoaded -> exact queue admission -> native human command question -> delayed offered cancel; distinct exact-start turn persisted its own completion, native subsequently consumed another previously admitted item, and canceled command did not execute\n--- PASS: TestNativeReviewIsolatedExecutable (10.05s)\nPASS\n",
+      "stderr": "",
+      "scope": "Actual native execution of madmax-crossbuilt current owner transport test; isolated caller/native homes and deterministic local provider, no API credential/personal daemon; separate from phone/reboot/consumer acceptance."
+    },
+    {
+      "host": "sparky",
+      "codex_version": "codex-cli 0.174.0",
+      "codex_sha256_before": "33a9518a5c8a23bb9e6706f57dae81db0dd48c2f7defd024edb3e060411806f7",
+      "codex_sha256_after": "33a9518a5c8a23bb9e6706f57dae81db0dd48c2f7defd024edb3e060411806f7",
+      "codex_binary_stable": true,
+      "test_binary_sha256": "3221199cab5fa1e19dfdf4b5081c25d1eb9d2b2770a8ae749b745cd6c3974d9a",
+      "installed_service_pid_unchanged": true,
+      "exit": 0,
+      "stdout": "=== RUN   TestNativeReviewIsolatedExecutable\n    native_review_live_unix_test.go:46: isolated native executable codex-cli 0.174.0 sha256=33a9518a5c8a23bb9e6706f57dae81db0dd48c2f7defd024edb3e060411806f7\n    native_review_live_unix_test.go:408: verified isolated native notLoaded -> exact queue admission -> native human command question -> delayed offered cancel; distinct exact-start turn persisted its own completion, native subsequently consumed another previously admitted item, and canceled command did not execute\n--- PASS: TestNativeReviewIsolatedExecutable (8.22s)\nPASS\n",
+      "stderr": "",
+      "scope": "Actual native execution of madmax-crossbuilt current owner transport test; isolated caller/native homes and deterministic local provider, no API credential/personal daemon; separate from phone/reboot/consumer acceptance."
+    }
+  ],
+  "linux_actual_native": "Go race, isolated caller/native homes and deterministic local provider; complete exact-admission, delayed offered Cancel/nonexecution and distinct fresh-start persisted completion passes on0.174.0, binary3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f.",
+  "test_setup_deltas": [
+    "Recovered asynchronous idle-reader cases initialize the explicit owner socket, preserving all original assertions/bounds.",
+    "Recovered owner preparation/response fixtures initialize that transport explicitly and isolate fresh queue auto-start; original auto-start fixtures turn it on and retain every assertion.",
+    "The current metadata fixture gains the recovered afterReply hook while retaining current cleanup and all previous tests."
+  ],
+  "known_prequalification_failure": "Initial local split omitted a websocket import and failed compilation; original log retained, import corrected before successful package/native qualification.",
+  "remaining": [
+    "Complete exact-head Make, current-head hosted native checks, source review and main integration.",
+    "Full enrolled native common-API/phone/voice/productive work, reboot/recovery/upgrade/fleet and every original803/895/816 criterion.",
+    "Source134 retains all133 original objects and every original release gate; no source criterion or original failure removed."
+  ]
+}
