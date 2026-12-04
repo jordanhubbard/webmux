@@ -98,6 +98,73 @@ class AptConfigurationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "symlink"):
             module.configure(root)
 
+    def test_ci_snapshot_clears_stale_formats_in_both_directions(self):
+        root = self.fixture()
+        legacy = root / "sources.list"
+        modern = root / "sources.list.d/ubuntu.sources"
+        legacy_text = "deb [signed-by=/keys/ubuntu.gpg] https://archive.ubuntu.com/ubuntu jammy main\n"
+        modern_text = "Types: deb\nURIs: https://security.ubuntu.com/ubuntu\nSuites: jammy-security\nComponents: main\nSigned-By: /keys/ubuntu.gpg\n"
+        legacy.write_text(legacy_text)
+        module.configure(root)
+        selected = root / "webmux-ci-sources"
+        original_selection = (selected / "ubuntu.list").read_bytes()
+        self.assertTrue(original_selection)
+        self.assertEqual(legacy.read_text(), legacy_text)
+        legacy.unlink()
+        modern.write_text(modern_text)
+        module.configure(root)
+        self.assertEqual((selected / "ubuntu.list").read_bytes(), b"")
+        self.assertIn("jammy-security", (selected / "ubuntu.sources").read_text())
+        self.assertIn("Signed-By: /keys/ubuntu.gpg", (selected / "ubuntu.sources").read_text())
+        self.assertEqual(modern.read_text(), modern_text)
+        before = {p.name: p.read_bytes() for p in selected.iterdir()}
+        module.configure(root)
+        self.assertEqual(before, {p.name: p.read_bytes() for p in selected.iterdir()})
+        modern.unlink()
+        legacy.write_text(legacy_text)
+        module.configure(root)
+        self.assertEqual((selected / "ubuntu.sources").read_bytes(), b"")
+        self.assertEqual((selected / "ubuntu.list").read_bytes(), original_selection)
+        self.assertEqual(legacy.read_text(), legacy_text)
+
+    def test_ci_scope_refuses_vendor_only_and_duplicate_uri_fields_without_writes(self):
+        for text, error in [
+            ("Types: deb\nURIs: https://vendor.invalid/ubuntu\nSuites: jammy\nComponents: main\n", "No enabled official Ubuntu"),
+            ("Types: deb\nURIs: https://archive.ubuntu.com/ubuntu\nURIs: https://vendor.invalid/ubuntu\nSuites: jammy\n", "Duplicate deb822 field"),
+        ]:
+            with self.subTest(error=error):
+                root = self.fixture()
+                source = root / "sources.list.d/vendor.sources"
+                source.write_text(text)
+                with self.assertRaisesRegex(ValueError, error):
+                    module.configure(root)
+                self.assertEqual(source.read_text(), text)
+                self.assertFalse((root / "webmux-ci-sources").exists())
+                self.assertFalse((root / "apt.conf.d").exists())
+
+    def test_disabled_mixed_ports_metadata_is_preserved_without_activation(self):
+        root = self.fixture()
+        (root / "sources.list").write_text("deb https://archive.ubuntu.com/ubuntu jammy main\n")
+        source = root / "sources.list.d/mixed.sources"
+        key = "Signed-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----\n .\n fixture-key\n -----END PGP PUBLIC KEY BLOCK-----\n"
+        original = ("Types: deb deb-src\nURIs: http://ports.ubuntu.com/ubuntu-ports\n# alternate mirror\n https://vendor.invalid/packages\n"
+                    "Suites: noble noble-updates\nComponents: main universe\nArchitectures: arm64\nEnabled: no\n" + key)
+        source.write_text(original)
+        module.configure(root)
+        selected = root / "webmux-ci-sources/ubuntu.sources"
+        self.assertEqual(source.read_text(), original)
+        self.assertEqual(selected.read_bytes(), b"")
+        enabled = original.replace("Enabled: no", "Enabled: yes")
+        source.write_text(enabled)
+        module.configure(root)
+        result = selected.read_text()
+        for value in ["Types: deb deb-src\n", "URIs: https://ports.ubuntu.com/ubuntu-ports/\n",
+                      "Suites: noble noble-updates\n", "Components: main universe\n", "Architectures: arm64\n", "Enabled: yes\n",
+                      key.replace("Signed-By:\n", "Signed-By: \n", 1)]:
+            self.assertIn(value, result)
+        self.assertNotIn("vendor.invalid", result)
+        self.assertEqual(source.read_text(), enabled)
+
     def test_system_entrypoint_requires_explicit_ci_context(self):
         env = {key: value for key, value in os.environ.items() if key != "GITHUB_ACTIONS"}
         result = subprocess.run([sys.executable, str(Path(module.__file__)), "/etc/apt"],

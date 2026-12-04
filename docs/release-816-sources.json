@@ -2332,6 +2332,22 @@
       ],
       "remaining": "Retain the original published TypeScript 7.0.2 artifact hash and binary audit findings. Qualify the honestly versioned pinned-source rebuild, original-negative/corrected-positive artifact scans, supported native platforms and complete build/type/source-coverage gates without suppressions, forged versions, peer bypasses, weaker assertions or longer original deadlines. Issues #264/#91/#816 and all16 ordered release gates remain open.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 950,
+      "url": "https://github.com/jordanhubbard/webmux/issues/950",
+      "title": "Restore retained APT source-selection regression controls during branch reconciliation",
+      "body_sha256": "4aef3a5f3b7f71d4fefbf064472a94761f3499c6d0434c3cacf4f4063c489c58",
+      "scope": "Retained APT source-selection regression coverage",
+      "state": "Restored local controls; native signed acquisition pending",
+      "implementation_start": [
+        "tests/test_ci_apt.py"
+      ],
+      "evidence_start": [
+        "docs/validation/apt-retained-controls-950-2026-12-04/README.md"
+      ],
+      "remaining": "Preserve original branch/current source blobs and all current9 assertions while restoring stale-format, vendor-only/ambiguous-URI and effective disabled/commented mixed-source controls. Local12 tests and three owned-fixture negative mutations pass; unchanged complete native Ubuntu22.04/24.04 signed update, controlled429/untrusted-key refusal, review/current-main integration and full816 release acceptance remain required. No APT helper implementation, trust, retries/timeouts or original native job limits changed.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
