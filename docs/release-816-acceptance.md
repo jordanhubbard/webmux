@@ -1720,3 +1720,29 @@ complete current-source/review/integration remain required in
 [#922](https://github.com/jordanhubbard/webmux/issues/922). The ledger now contains
 124 sources, preserving all 123 previous rows and all non-issue metadata. All
 16 ordered gates and every original #844/#834/#913/#921 requirement remain open.
+
+
+### Selected retained branch dispositions (2026-12-04)
+
+The [selected source reconciliation](validation/branch-reconciliation-2026-12-04/README.md)
+compares seven retained source/ref families with frozen main `6737d354`.
+PR932's production/arrival assertions match; the old federation v2 contract is
+preserved; worker-admission documentation matches; source-sampling diagnostics
+retain the original bounded/no-retry intent. The legacy relay fixture is
+superseded only by explicit #846/#849 removal. All99 original bridge-patch paths
+remain present, with74 identical blobs and25 individually reviewed deltas;
+other commits and dirty/ignored data on the same refs remain outside that patch
+audit. No native/phone acceptance is inferred.
+
+The APT review records an original regression-control gap as #950. PR951's
+proposed12 controls preserve all current9 test ASTs and pass the complete native
+Ubuntu22.04/24.04 signed-update/failure/refusal workflows; current-source review
+and integration remain required. No helper/trust/retry/deadline is weakened.
+
+At the frozen main snapshot, #945/#896/#946 are merged, #905/#944 have scoped
+completion audits and #942 remains a scoped completion. Source ledger128 is
+unchanged here. PR947 proposes948 as129th criterion; PR951 retains that identical
+row and adds950 as130th. Exact current heads/results remain in those PRs and the
+parent tracker; proposed source is not silently treated as merged. Full
+branch/fleet custody, native/mobile/platform/signing/release acceptance and all16
+ordered gates remain required. No ref/worktree/WIP is removed by this audit.
