@@ -377,6 +377,19 @@ Original published findings/cold preparation/Windows publication failures retain
 their own source/log boundaries. No original acceptance-inventory row is rewritten;
 broader91/948 and every816 native/fleet/release requirement remain required.
 
+
+### Retained APT regression controls
+
+[#950](https://github.com/jordanhubbard/webmux/issues/950) restores the original
+stale-format, vendor-only/ambiguous URI and disabled/commented metadata intent
+without changing any original nine test ASTs/assertions. All12 controls and three
+owned-fixture negative mutations pass; both complete unchanged native Ubuntu
+workflows pass on exact merged main b8b306de, with22 applicable reviewed-head
+checks and the actual calculated/merged tree verified. See
+[completed source/job evidence](validation/apt-retained-controls-950-2026-12-04/completed-admission.json).
+Original487/816 acceptance and all16 ordered release gates remain required.
+
+
 ### Distribution / provenance
 
 Actual credentials, signing/notarization, publisher acceptance and native installation evidence remain required.

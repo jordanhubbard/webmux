@@ -1,5 +1,19 @@
 # Retained APT source-selection controls (#950)
 
+## Completed retained-control evidence
+
+Merged main `b8b306deeca471957a21e149cc914cea4e13eefb` preserves all nine
+original test ASTs/assertions and passes all12 controls. The reviewed head's22
+applicable hosted checks pass (only optional attachment skips); its calculated
+merge tree matches actual main. Both complete unchanged native Ubuntu22.04/24.04
+APT workflows pass again on that exact main through the existing manual trigger.
+[Completed source/job/report evidence](completed-admission.json) records the
+signed selected-update, controlled429/zero selected requests, untrusted-key
+refusal and original source/configuration preservation. The three isolated
+negative mutations remain retained. No helper, qualifier, trust, retry, deadline
+or original workflow was changed. Earlier pending statements below retain their
+initial checkpoint scope. Broader487/816 and all16 release gates remain required.
+
 The old branch's test blob `6aa4899157b33198a6cd7ebd62023afcce57cca9`
 contains explicit stale-format and vendor-only/duplicate-URI controls that the
 current suite no longer directly exercises. Main6737d354's nine current controls

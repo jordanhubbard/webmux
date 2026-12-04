@@ -1,0 +1,71 @@
+{
+  "schema": "webmux.apt.retained-controls.completed.v1",
+  "source": "b8b306deeca471957a21e149cc914cea4e13eefb",
+  "tree": "856d02b9c3638fa36a1632aff23363340843efbe",
+  "reviewed_head": "7e823ee69063c803e9dbb8d09de0120d0cc1817f",
+  "reviewed_head_successful_checks": 22,
+  "optional_attachment_skips": 1,
+  "reviewed_merge_tree_verified": true,
+  "original9_ASTs_assertions_unchanged": true,
+  "helper_qualifier_workflow_deadlines_unchanged": true,
+  "isolated_negative_mutations": [
+    "stale-legacy",
+    "stale-modern",
+    "disabled-activated"
+  ],
+  "native_results": [
+    {
+      "job": 145305023289,
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47408396037/job/145305023289",
+      "log_sha256": "8fc838290f6af944fc8788dcf798da3fc6b279cd9fced31c37d6eb4e5dc03e22",
+      "unit_tests_passed": 12,
+      "report": {
+        "passed": true,
+        "platform": "Linux",
+        "architecture": "x86_64",
+        "apt": "apt 2.8.4 (amd64)",
+        "suite": "noble",
+        "archiveKeyringSHA256": "80a36b0a6de2f69f49d2df75ef473ccde121e9e190b9ea01d20a4f63778d5c31",
+        "helperSHA256": "5e74add37e084a69389004bfa1ac63533aedf20161c0f382194370dc77b10f4a",
+        "qualifierSHA256": "c42d60e8a01e52cef7841c4bea0279b28d50d5cd6cb763f3e5c9ef6d0506a804",
+        "mixedDeb822URIControl": true,
+        "scope": "Declared signed Ubuntu release/security sources in both APT formats, private configuration/lists/cache and a controlled HTTP 429 feed. System sources, installed trust keyrings and installed packages are unchanged. Full CI separately provisions its original configured Ubuntu entries and mirror aliases.",
+        "unscopedExit": 100,
+        "unscopedVendorRequests": 6,
+        "selectedExit": 0,
+        "selectedVendorRequests": 0,
+        "originalVendorConfigurationRetained": true,
+        "untrustedKeyExit": 100,
+        "nativeNoPublicKeyRefusal": true
+      }
+    },
+    {
+      "job": 145305023837,
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47408396037/job/145305023837",
+      "log_sha256": "bb0f73067420f7c10632640b9f56ec079d19dfe5be3fe8ae6b61f15088d8edbf",
+      "unit_tests_passed": 12,
+      "report": {
+        "passed": true,
+        "platform": "Linux",
+        "architecture": "x86_64",
+        "apt": "apt 2.4.15 (amd64)",
+        "suite": "jammy",
+        "archiveKeyringSHA256": "1a4dd63e5c76728960a2edddae22e2e0fc53df8e8b87806deb971030ac704eb0",
+        "helperSHA256": "5e74add37e084a69389004bfa1ac63533aedf20161c0f382194370dc77b10f4a",
+        "qualifierSHA256": "c42d60e8a01e52cef7841c4bea0279b28d50d5cd6cb763f3e5c9ef6d0506a804",
+        "mixedDeb822URIControl": true,
+        "scope": "Declared signed Ubuntu release/security sources in both APT formats, private configuration/lists/cache and a controlled HTTP 429 feed. System sources, installed trust keyrings and installed packages are unchanged. Full CI separately provisions its original configured Ubuntu entries and mirror aliases.",
+        "unscopedExit": 100,
+        "unscopedVendorRequests": 6,
+        "selectedExit": 0,
+        "selectedVendorRequests": 0,
+        "originalVendorConfigurationRetained": true,
+        "untrustedKeyExit": 100,
+        "nativeNoPublicKeyRefusal": true
+      }
+    }
+  ],
+  "main_workflow_event": "workflow_dispatch",
+  "all_original_source_criteria_retained": true,
+  "scope": "Scoped950 regression controls qualified. Original487/816 requirements and all16 ordered release gates remain required. No release, installed-system APT/trust or fleet acceptance."
+}
