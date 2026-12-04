@@ -1,0 +1,389 @@
+{
+  "schema": "webmux.manual.lifecycle.completed-component.v1",
+  "candidate": "c7677782ae61c0d8e92f0194fc8d868ec5546b25",
+  "actual_main": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+  "reviewed_actual_tree": "a0ba59722da904019f7da8b1d469eefcb1791e35",
+  "all_current_applicable_checks_complete": true,
+  "successful_checks": 23,
+  "checks": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:13:36Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976501/job/145366464450",
+      "name": "Windows first-navigation diagnostics",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "Browser startup diagnostics"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:15:14Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464703",
+      "name": "Virtual USB kernel integration",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:11:38Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976432/job/145366464028",
+      "name": "Linux observation (amd64)",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "Native Codex observation controls"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:19:42Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145366464946",
+      "name": "Native bundle (macos-arm64)",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T22:03:46Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976592/job/145366464485",
+      "name": "Windows ARM64 server and ConPTY",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "Windows ARM64 native qualification"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:11:06Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976432/job/145366464325",
+      "name": "Linux observation (arm64)",
+      "startedAt": "2026-12-04T21:10:39Z",
+      "status": "COMPLETED",
+      "workflowName": "Native Codex observation controls"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:19:18Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145366464965",
+      "name": "Native bundle (ubuntu-22.04)",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:19:26Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145366464849",
+      "name": "Native bundle (ubuntu-22.04-arm)",
+      "startedAt": "2026-12-04T21:11:19Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:18:19Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145366464806",
+      "name": "Native bundle (windows-2022)",
+      "startedAt": "2026-12-04T21:10:37Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:20:14Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145366464901",
+      "name": "Native bundle (windows-11-arm)",
+      "startedAt": "2026-12-04T21:10:37Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:11:15Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464540",
+      "name": "Dependency audit",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:21:52Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145366464984",
+      "name": "Package (macos-arm64)",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:18:51Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145366464490",
+      "name": "Package (ubuntu-22.04)",
+      "startedAt": "2026-12-04T21:10:37Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:18:43Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145366464791",
+      "name": "Package (ubuntu-22.04-arm)",
+      "startedAt": "2026-12-04T21:10:39Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:25:32Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464560",
+      "name": "Go Server (ubuntu-22.04)",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:20:26Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145372097399",
+      "name": "Verify native release artifacts",
+      "startedAt": "2026-12-04T21:20:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:26:32Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464658",
+      "name": "Go Server (ubuntu-22.04-arm)",
+      "startedAt": "2026-12-04T21:11:10Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:26:06Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464623",
+      "name": "Go Server (macos-arm64)",
+      "startedAt": "2026-12-04T21:16:02Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:22:12Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464773",
+      "name": "Go Server (windows-2022)",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:21:52Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976457/job/145373065478",
+      "name": "Attach release bundles",
+      "startedAt": "2026-12-04T21:21:53Z",
+      "status": "COMPLETED",
+      "workflowName": "Packaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:12:50Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464137",
+      "name": "Frontend and Tooling Tests",
+      "startedAt": "2026-12-04T21:10:37Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:13:13Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464585",
+      "name": "Build",
+      "startedAt": "2026-12-04T21:10:37Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:39:29Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47425976426/job/145366464724",
+      "name": "Windows Tests and Build",
+      "startedAt": "2026-12-04T21:10:36Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T21:10:35Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://dashboard.gitguardian.com",
+      "name": "GitGuardian Security Checks",
+      "startedAt": "2026-12-04T21:10:35Z",
+      "status": "COMPLETED",
+      "workflowName": ""
+    }
+  ],
+  "full_make": {
+    "head": "c7677782ae61c0d8e92f0194fc8d868ec5546b25",
+    "tree": "a0ba59722da904019f7da8b1d469eefcb1791e35",
+    "started_at": "2026-12-04T21:11:13.616042+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 0,
+    "completed_at": "2026-12-04T21:19:21.259042+00:00",
+    "head_after": "c7677782ae61c0d8e92f0194fc8d868ec5546b25",
+    "clean_after": true,
+    "log_sha256": "cac06ef2002f8454dc201cd725635782e3df767b48d1486b431fa58c8206934b"
+  },
+  "actual_linux_nested_make": {
+    "source": "c7677782ae61c0d8e92f0194fc8d868ec5546b25",
+    "source_clean_after": true,
+    "installed_service_pid_unchanged": true,
+    "steps": [
+      {
+        "target": "configure",
+        "exit": 0,
+        "seconds": 1.116,
+        "log_sha256": "229bdd6c67290f1beeb2de6d07fdc06376f1cda0f1d6ade62822bf945082d9ad"
+      },
+      {
+        "target": "build",
+        "exit": 0,
+        "seconds": 4.078,
+        "log_sha256": "f3a293ab170e1229da7bec6ef9c042a638fde06468ebd6a0a6c671053dd55467"
+      },
+      {
+        "target": "install",
+        "exit": 0,
+        "seconds": 0.316,
+        "log_sha256": "1d1446fc2da650a3f05388a1d3e3c75b80ec3d57e9468bd2df54b6c1c646e629"
+      },
+      {
+        "target": "start",
+        "exit": 0,
+        "seconds": 4.88,
+        "log_sha256": "ccd7667dc3064e18159dc19a51657894252bcb9ddb72dc8c5675f0baee72b240"
+      },
+      {
+        "target": "status",
+        "exit": 0,
+        "seconds": 0.115,
+        "log_sha256": "3d98b7009264885f0f006f646dcf9c87f2deeead6a01bfba43c2794f682bd528"
+      },
+      {
+        "target": "start",
+        "exit": 2,
+        "seconds": 4.175,
+        "log_sha256": "26f52ee721fd74f9e09462785a8792ca2aab88fbbc87a0ff752d42ba9843b228"
+      },
+      {
+        "target": "restart",
+        "exit": 0,
+        "seconds": 5.127,
+        "log_sha256": "a42e7187b293fe173ee7f2def44052922fca09228b54de8f4718c08859299ae4"
+      },
+      {
+        "target": "status",
+        "exit": 0,
+        "seconds": 0.115,
+        "log_sha256": "83fe067d8abb8b06ee465030aba9134c5086527baabcad9c4ffddac956086255"
+      },
+      {
+        "target": "stop",
+        "exit": 0,
+        "seconds": 0.216,
+        "log_sha256": "a6bb037d41e5d8d07d2ed8de57b5ca4614bb32f7d6534558f496b5b624d62196"
+      },
+      {
+        "target": "status",
+        "exit": 0,
+        "seconds": 0.115,
+        "log_sha256": "27f18bca995df1259a6e61b2fc27376043973cd5d7419c6cb415e5b37bb01a1d"
+      },
+      {
+        "target": "stop",
+        "exit": 0,
+        "seconds": 0.115,
+        "log_sha256": "27f18bca995df1259a6e61b2fc27376043973cd5d7419c6cb415e5b37bb01a1d"
+      },
+      {
+        "target": "uninstall",
+        "exit": 0,
+        "seconds": 0.016,
+        "log_sha256": "1f6d362497ae68ca03f135f6247f76a0116f9975d45701a0d0d6568110f80eab"
+      }
+    ],
+    "deps_or_build_skips": false,
+    "boundary": "actual public nested Make, manual selection against private home; no live OS service control; this does not qualify installed-service/user-job upgrade"
+  },
+  "cached_macos_control": {
+    "source": "c7677782ae61c0d8e92f0194fc8d868ec5546b25",
+    "binary_sha256": "d757f2b71d396383c181649cea589254565a12d0d3e4867c5e90787acaae17ae",
+    "js_yaml_version": "5.5.0",
+    "installed_service_pid_unchanged": true,
+    "steps": [
+      {
+        "target": "configure",
+        "exit": 0
+      },
+      {
+        "target": "start",
+        "exit": 0
+      },
+      {
+        "target": "status",
+        "exit": 0
+      },
+      {
+        "target": "restart",
+        "exit": 0
+      },
+      {
+        "target": "status",
+        "exit": 0
+      },
+      {
+        "target": "stop",
+        "exit": 0
+      },
+      {
+        "target": "status",
+        "exit": 0
+      }
+    ],
+    "skipped_make_targets": [
+      "deps",
+      "build-server"
+    ],
+    "boundary": "cached dependency/read-only existing frontend assets and madmax-crossbuilt executable; no Puck compilation or npm installation; no fresh Mac build/install/upgrade acceptance"
+  },
+  "limits": [
+    "Original failures and narrower previous receipts remain retained.",
+    "Manual private-home workflows do not qualify installed-service/user-job upgrades.",
+    "Issues955,952,803,895 and816 retain their complete original acceptance. No release or full fleet acceptance."
+  ]
+}
