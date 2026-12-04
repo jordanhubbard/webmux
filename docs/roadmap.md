@@ -481,9 +481,12 @@ updates. The dependency-audit gate remains enabled and passed for this release.
 
 
 - [#264](https://github.com/jordanhubbard/webmux/issues/264): the [strict source
-  coverage gate](typescript.md) uses compiler CLIs and is qualified separately
-  against native TypeScript 7; the full compiler upgrade still requires a
-  compatible ESLint toolchain.
+  coverage gate](typescript.md) and builds now use native TypeScript7 while ESLint
+  uses its supported TypeScript6 compatibility API. The [completed compiler
+  qualification](validation/typescript-native-948-2026-12-04/completed-admission.json)
+  binds strict source/refusal controls, all five native compiler artifacts,
+  complete Make and exact-main hosted checks. Broader component/license/deployment
+  provenance under #91/#948 and full release acceptance under #816 remain open.
 
 - [#275](https://github.com/jordanhubbard/webmux/issues/275): source-backed
   [native bridge integration research](native-bridge-integration.md) for Codex iOS
