@@ -1,8 +1,9 @@
 # Native Codex runtime delivery
 
 This implements owner-bound native inventory and queued-message control for the accepted unified session inventory/control scope
-(task_d1850a7d23ffcd23446cf87a1c004fa7). It does not implement the separately
-requested active/idle execution-status observer.
+(task_d1850a7d23ffcd23446cf87a1c004fa7), including a fresh per-session daemon
+status read. It does not continuously observe execution or inspect isolated
+Codex processes.
 
 ## Optional common API
 
@@ -100,9 +101,16 @@ with a thirty-second expiry and the common 512-byte limit. Encryption prevents
 a native cursor from exposing a private ID filtered out of the page. An
 unrepresentable continuation returns unavailable rather than silently truncating.
 
-Execution status, native notifications, terminal output and transcripts are
-not projected. native_status and reachability remain unknown. This metadata
-capability is not the proposed execution-state observer. session.list and session.status are advertised for reads. Explicitly enabled
+Catalog pages retain unknown native_status. An individual session.status read now
+projects only the native daemon's recognized thread/read status type: active,
+idle, notLoaded or systemError. Missing, malformed and future status types remain
+unknown. The existing includeTurns:false read, owner/private exclusions, exact
+thread identity, socket incarnation and fresh grant/producer checks apply. Status
+does not enter catalog membership or selection revisions. This is a point-in-time
+observation scoped to that daemon; it does not establish CPU progress, queued
+message execution, another isolated process's state or an attached terminal.
+Native notifications, terminal output and transcripts are not projected.
+Reachability remains unknown. session.list and session.status are advertised for reads. Explicitly enabled
 queued-message control additionally advertises session.message; see the current
 message/receipt boundary below.
 
