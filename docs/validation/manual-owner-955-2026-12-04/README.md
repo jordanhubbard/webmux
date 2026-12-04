@@ -61,3 +61,26 @@ opens no home, listener or session. An explicitly overridden SERVER_COMMAND keep
 its existing single-invocation contract and supplies its own preparation. No
 startup/query/test/job deadline is increased. Native before/after admission for
 this preparation change remains pending.
+
+At executable source d4ffdafa, the corrected default source Make workflow passed
+on a newly transferred macOS ARM64 executable's first run, followed by the second
+start/status/HTTP200/stop cycle and unchanged duplicate-start/idempotent-stop
+controls. The original first-execution failures remain retained. The same default
+workflow passed on Linux AMD64. Installed service PIDs remained41868 and3595.
+These controls use private homes and read-only existing frontend/default assets;
+they do not establish composed build/install/upgrade or release acceptance.
+
+The first Linux default-workflow fixture precreated its home as0775 through an
+inherited ACL. Preflight correctly refused it before executable preparation.
+Changing only that owned fixture home to0700 let the unchanged assertions pass;
+the original refusal remains retained. Make also explicitly creates fresh homes
+and log directories as0700, including under a permissive umask, while leaving
+existing directory permissions untouched. Four focused client/preparation tests
+and all15 original Make-control tests pass. Native macOS client/preparation
+controls are recorded separately from the non-race native Go protocol suite.
+
+The first full Make test/lint invocation passed1419 browser cases with13 existing
+skips,466 frontend cases,143 helper cases with2 existing skips, all Go stages and
+strict compiler/lint gates. Source changed during that invocation; it is retained
+as scoped evidence and is not exact-final-head admission. The final committed
+source still requires its own full Make run and hosted checks.

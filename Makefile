@@ -194,7 +194,7 @@ configure: deps
 # Authenticated instance start/stop used for dev runs and hosts where webmux is
 # NOT installed as an OS service. Dispatched from start/stop below.
 _start_manual: check-tmux
-	@mkdir -p "$(WEBMUX_HOME)/logs"
+	@mkdir -p -m 700 "$(WEBMUX_HOME)" "$(WEBMUX_HOME)/logs"
 	@$(NODE) scripts/manual-control.mts preflight
 ifeq ($(origin SERVER_COMMAND),file)
 	@$(SERVER_COMMAND) --manual-control-prepare
@@ -231,7 +231,7 @@ _stop_manual:
 # would auto-recover or count as a failure). Otherwise fall back to the
 # manual pidfile helpers above.
 start: check-tmux build-server check-guacd
-	@mkdir -p "$(WEBMUX_HOME)/logs"
+	@mkdir -p -m 700 "$(WEBMUX_HOME)" "$(WEBMUX_HOME)/logs"
 	@if $(SVC_INSTALLED); then \
 		printf "$(C_BLU)▸$(C_RST) Starting webmux via $(SVC_MGR)…\n"; \
 		$(SVC_START) || exit $$?; \

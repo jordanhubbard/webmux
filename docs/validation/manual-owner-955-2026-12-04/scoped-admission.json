@@ -1,0 +1,60 @@
+{
+  "scope": "Scoped ownership controls; original full issue/release acceptance remains open",
+  "original_main": "b8b306deeca471957a21e149cc914cea4e13eefb",
+  "executable_source": "d4ffdafaf744004ef736f9521ad5b88ef5096da5",
+  "reviewed_file_sha256": {
+    "Makefile": "c6056b872f3d7563578cb4cfe08fbc07dc521a4de1ff9ed15b4ba23351941b8d",
+    "scripts/manual-control.mts": "79fd8989702cc16387096436a78948b3449b3dd642af9d042ec5d6c5c0442e8d",
+    "scripts/manual-control-fixture.mts": "cdcf2967cdeaa57fd370696a1ec97a3f34faa6dad88c8c4032aa5a91e5fe63e1",
+    "scripts/manual-control.test.mts": "1094a18981e06a4ba0aa002ece142b93d44cd3d151e0004a39d98bca692f019c",
+    "scripts/make-controls.test.mts": "1eb9b2e1418091b4e2481a318ee9f010d52250ce1baa40de9a991f2c2ec4f1a7",
+    "webmux/package.json": "5c14f1ccd22af07b079cf69075f08c679614aabd81e2771cbc77032f3a375deb",
+    "webmux/server/cmd/webmux/main.go": "618027cdfa0c673423e1b0412967156f05227e2a200f2007676aab27e8bbf26a",
+    "webmux/server/cmd/webmux/main_test.go": "10a923a0e825fc86a0b6f9484d469bcd77633d635221a8c0f80bc25554d3377b",
+    "webmux/server/internal/manualcontrol/owner.go": "9846328577faac8d02017d85dde8229f01d047c7b72f56cb3f961ae1d436c574",
+    "webmux/server/internal/manualcontrol/owner_unix_test.go": "5d8dd467bd92047738ae49580694bb09e76c3f689d4b7c92efcd69a78baba19f",
+    "webmux/server/internal/manualcontrol/files_unix.go": "3e60e1e7a1f23eb8a63b8a9c44302376c66e85bfc4245a875d0c3da62295dff9",
+    "webmux/server/internal/manualcontrol/files_other.go": "fc311d711a8b40450a2d18cfaaa9e13342905222a0d5c30a62227faa4feec074"
+  },
+  "private_receipt_sha256": {
+    "original-main-stop.log": "da330bd54690f69592532cb8044e640ae525c3de824298ab686be5b7a2205ca7",
+    "corrected-foreign-stop.log": "3d99c86b08d3cea3625e2ec66bfac4e62d5d9fac9a42df7176354ea7e8f917be",
+    "owned-pid-lifecycle.json": "12c96d18666bff7b13fb719aa8ac0a30e4ec5bfe9c6be16eea353fb562a0fa99",
+    "puck-lifecycle-first.log": "1c0e162fe63970a6cc75afc08798ddcce497b3888e6d63df7c14bb9f48feb296",
+    "puck-lifecycle-warm.log": "36ecd25e3285d2f7402f74988f5d3c38696cb95c25d085ad4021326706deb027",
+    "puck-530-native-first.log": "dbe97d1a24d40f379fa1f1f10d7fb2ec50a415789ce5c8c9268af22eac8d1d41",
+    "puck-530-native-warm.log": "8a0580ac88efaaa9843f00c29105bc3543c7f2a5d5ea61506107bda3c85d0caa",
+    "puck-first-execution-timing.log": "fd0ab15f6ae6cfbe0a36aedbff8cbfaf4001e3381343f29df49eb367d8411651",
+    "puck-d4f-default-first-lifecycle.log": "d21fc5ad41edb46e96cc44133838eb859491ca3b74f74fdff0bae31ae7c7b06d",
+    "linux-d4f-default-initial-unsafe-fixture-home.json": "a85663c20241b46a1d3b41c8dfb29879b6276b9e8df24ad18fa2d37348e3f724",
+    "linux-d4f-default-lifecycle.json": "6ed7ca652c4b37c710cb4299b01046de95fb26c42d3e2b156c8b8c07de4a4300",
+    "full-make-first.log": "9c91a8fa00989946683dae4108db0504f2bae22d3efb57d2cd8965feadaaa689",
+    "make-controls-d4f.log": "43a68b4be53ae094123104e2c34da9b67a1009ee5215bfe2f6b6f27553274de1",
+    "client-preparation-controls.log": "61e098654e0193ce3ecbb16cb5b757a7bdf25f42a0b62a13ebf6e95e80cb18f9",
+    "script-alias-original.json": "d83bc034769dfe1e6bd338fcd96b22225a6ae4e998e8a94cfd50ea139dd1fdf4",
+    "client-alias-corrected.log": "c224f2037bf0d4f50c4707a04f80d62582a31d12d0c0773459b2569c12bfd7bd"
+  },
+  "native": {
+    "macos_arm64": {
+      "executable_sha256": "13881178e8aa5ddb9f1c67990060cc009455631f2286459c5f3b6a4730b392fc",
+      "default_first_execution_lifecycle": "passed; two cycles, duplicate refusal, HTTP200, idempotent stop",
+      "go_protocol_controls": "native non-race; source530d9ad9",
+      "installed_service_pid_before_and_after": 41868
+    },
+    "linux_amd64": {
+      "executable_sha256": "16b875e165a3a8c6ec1c559b591607862c68bf365cfb9bddb1ae6c7ef62716b0",
+      "default_first_execution_lifecycle": "passed after owned fixture mode correction",
+      "installed_service_pid_before_and_after": 3595
+    }
+  },
+  "preserved_boundaries": {
+    "startup_observation_seconds": 0.5,
+    "stop_grace_seconds": 5,
+    "client_stop_deadline_ms": 5500,
+    "positive_pid_probe_only": true,
+    "numeric_TERM_KILL_used": false,
+    "original_make_controls_removed": 0,
+    "release_gates_satisfied": false,
+    "exact_final_head_full_make_passed": false
+  }
+}

@@ -122,12 +122,13 @@ test('failed default executable preparation prevents manual launch', { skip: pro
     fs.copyFileSync(path.join(source, 'Makefile'), path.join(root, 'Makefile'));
     fs.copyFileSync(path.join(source, 'scripts/manual-control.mts'), path.join(root, 'scripts/manual-control.mts'));
     fs.writeFileSync(path.join(root, 'webmux/bin/webmux'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$WEBMUX_PREPARE_LOG"\nexit 9\n', { mode: 0o700 });
-    const result = spawnSync('make', ['--no-print-directory', '-o', 'check-tmux', '_start_manual', `WEBMUX_HOME=${home}`, `NODE=${process.execPath}`], {
+    const result = spawnSync('/bin/sh', ['-c', 'umask 000; exec make "$@"', 'manual-preparation', '--no-print-directory', '-o', 'check-tmux', '_start_manual', `WEBMUX_HOME=${home}`, `NODE=${process.execPath}`], {
       cwd: root, env: { ...process.env, WEBMUX_PREPARE_LOG: log }, encoding: 'utf8', timeout: 10000,
     });
     assert.ifError(result.error);
     assert.notEqual(result.status, 0);
     assert.equal(fs.readFileSync(log, 'utf8'), '--manual-control-prepare\n', 'application launched after preparation failure');
+    assert.equal(fs.statSync(home).mode & 0o777, 0o700, 'new manual home inherited writable permissions');
     assert(!fs.existsSync(path.join(home, '.webmux.pid')));
     assert(!fs.existsSync(path.join(home, '.webmux-manual.json')));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
