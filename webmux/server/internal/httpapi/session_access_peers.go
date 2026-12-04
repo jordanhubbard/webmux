@@ -261,7 +261,7 @@ func sanitizePeerRuntimeErrors(values []map[string]string, selected commonPeerSe
 	}
 	return result
 }
-func (s *Server) registerCommonPeers(mux *http.ServeMux) {
+func (s *Server) registerCommonPeers(mux *router) {
 	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/connections/{id}/open", s.commonPeerInbound(s.commonPeerConnectionOpen, "connection.open", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/connections", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) {
 		s.commonPeerConnections(w, r, owner, false)

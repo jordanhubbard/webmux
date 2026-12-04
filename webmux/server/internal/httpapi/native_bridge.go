@@ -302,7 +302,7 @@ func nativeTerminalInputAllowed(payload []byte) bool {
 	return false
 }
 
-func (s *Server) registerNativeBridge(mux *http.ServeMux) {
+func (s *Server) registerNativeBridge(mux *router) {
 	mux.Handle("POST /api/native-bridge/servers/{server}/saved-sessions", s.nativeBridgeInbound(s.proxyCreateSavedSSH, true, true))
 	mux.Handle("GET /api/native-bridge/servers/{server}/term/{id}", s.nativeBridgeInbound(s.nativeBridgeTerminal, false, true))
 	mux.Handle("GET /api/native-bridge", s.nativeBridgeInbound(s.nativeBridgeDescribe, false, false))

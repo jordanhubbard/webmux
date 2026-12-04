@@ -14,7 +14,7 @@ type coordinationAdmissionCorrelationKey struct{}
 
 // Preserve the original broker-serialized admission. Timing is diagnostic only:
 // no logging or observer callback runs while the broker/authority locks are held.
-func (s *Server) withCoordinationAdmission(ctx context.Context, request int64, node string, admit func([]plane.MemberInput) error) error {
+func (s *Server) withCoordinationAdmission(ctx context.Context, request int64, node string, admit func([]plane.MemberInput) error, trace ...string) error {
 	logger := s.logger
 	// The opaque external nonce correlates native-client diagnostics. It carries
 	// no authority or owner data and must remain bounded even for internal callers.
@@ -50,6 +50,13 @@ func (s *Server) withCoordinationAdmission(ctx context.Context, request int64, n
 			projection = projected.Sub(snapshot)
 			authority = completed.Sub(projected)
 			release = time.Since(completed)
+		}
+		// Retain the scoped request's original wait-report schema after release.
+		// The caller supplies only its already validated diagnostic nonce.
+		if len(trace) > 0 && !snapshot.IsZero() {
+			s.logger.DebugContext(ctx, "coordination admission waits", "trace", trace[0],
+				"snapshot_wait_ns", broker.Nanoseconds(), "inputs_ns", projection.Nanoseconds(),
+				"ledger_ns", authority.Nanoseconds())
 		}
 		logger.DebugContext(ctx, "coordination admission timing", "request", request,
 			"snapshot_acquired", !snapshot.IsZero(), "broker_snapshot_ns", broker.Nanoseconds(),
