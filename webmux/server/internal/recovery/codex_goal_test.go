@@ -262,3 +262,132 @@ func TestNativeGoalCheckpointCannotLoseSignedAuthority(t *testing.T) {
 		t.Fatal("changed goal revision retained execution authority")
 	}
 }
+
+// A stopped goal's later automatic turn is known only if that exact boundary
+// was observed while this same durable goal was active. Turn IDs can recur.
+func TestNativeGoalStoreBindsObservedContinuationBeforeCompletion(t *testing.T) {
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+		t.Run(version, func(t *testing.T) {
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+			a.CLIVersion = version
+			baseline := observeNativeTask(context.Background(), a, nil)
+			appendGoalJournal(t, a, attributedStart("two", "goal"))
+			active := sealTaskCheckpoint(observeNativeTask(context.Background(), a, baseline), testHostKey)
+			if active.Status != "in-progress" || active.Scope != "goal" {
+				t.Fatal("no active goal witness", active)
+			}
+			raw, err := json.Marshal(active)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var restored TaskCheckpoint
+			if err := json.Unmarshal(raw, &restored); err != nil || !authenticTaskCheckpoint(&restored, testHostKey) {
+				t.Fatal("lost durable goal witness", err)
+			}
+			setGoalStatus(t, db, "complete", 1000010)
+			appendGoalJournal(t, a, taskBoundary("task_complete", "two"))
+			complete := observeNativeTask(context.Background(), a, &restored)
+			if complete.Status != "complete" || complete.Scope != "goal" || complete.NativeGoal == nil || complete.NativeGoal.ID != goalStoreID || complete.Validate() != nil || complete.AllowsAutomaticNative(&a) {
+				t.Fatal("observed goal continuation lost completion", complete)
+			}
+			var wire map[string]any
+			if err := json.Unmarshal(raw, &wire); err != nil {
+				t.Fatal(err)
+			}
+			metadata := wire["native_goal"].(map[string]any)
+			if metadata["observed_turn_id"] != "two" {
+				t.Fatal("turn witness not serialized")
+			}
+			metadata["observed_turn_id"] = "other-turn"
+			tamperedRaw, _ := json.Marshal(wire)
+			var tampered TaskCheckpoint
+			if err := json.Unmarshal(tamperedRaw, &tampered); err != nil || authenticTaskCheckpoint(&tampered, testHostKey) {
+				t.Fatal("turn witness not authenticated", err)
+			}
+			metadata["observed_turn_id"] = "two"
+			metadata["observed_turn_offset"] = active.SourceBytes + 1
+			tamperedRaw, _ = json.Marshal(wire)
+			if err := json.Unmarshal(tamperedRaw, &tampered); err != nil || tampered.Validate() == nil {
+				t.Fatal("turn witness outside journal accepted", err)
+			}
+			// Re-observing that completed prefix is stable and remains idle.
+			repeated := observeNativeTask(context.Background(), a, complete)
+			if repeated.Status != "complete" || repeated.Scope != "goal" || repeated.AllowsAutomaticNative(&a) {
+				t.Fatal("completion lost on readback", repeated)
+			}
+			// The same turn ID at a different byte boundary cannot borrow the witness.
+			appendGoalJournal(t, a, attributedStart("two", "goal"), taskBoundary("task_complete", "two"))
+			later := observeNativeTask(context.Background(), a, repeated)
+			if later.Status != "unknown" || later.AllowsAutomaticNative(&a) {
+				t.Fatal("later automatic turn borrowed a completed goal", later)
+			}
+		})
+	}
+}
+
+func appendGoalJournal(t *testing.T, a Activity, records ...string) {
+	t.Helper()
+	f, err := os.OpenFile(a.NativeStateFile, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, writeErr := f.WriteString(strings.Join(records, ""))
+	closeErr := f.Close()
+	if writeErr != nil || closeErr != nil {
+		t.Fatal(writeErr, closeErr)
+	}
+}
+
+func TestNativeGoalUnwitnessedContinuationCannotBorrowCompletion(t *testing.T) {
+	for _, mode := range []string{"no prior observation", "no active turn observation", "replaced goal"} {
+		t.Run(mode, func(t *testing.T) {
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+			a.CLIVersion = "codex-cli 0.174.0"
+			previous := observeNativeTask(context.Background(), a, nil)
+			appendGoalJournal(t, a, attributedStart("two", "goal"))
+			if mode == "replaced goal" {
+				previous = observeNativeTask(context.Background(), a, previous)
+			}
+			if mode == "no prior observation" {
+				previous = nil
+			}
+			setGoalStatus(t, db, "complete", 1000010)
+			if mode == "replaced goal" {
+				if _, err := db.Exec("UPDATE thread_goals SET goal_id=?,created_at_ms=1000020,updated_at_ms=1000021", "f3c084be-ac57-4d35-99c9-830ea17ebd40"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			appendGoalJournal(t, a, taskBoundary("task_complete", "two"))
+			got := observeNativeTask(context.Background(), a, previous)
+			if got.Status != "unknown" || got.AllowsAutomaticNative(&a) {
+				t.Fatal("unwitnessed turn borrowed goal authority", got)
+			}
+		})
+	}
+}
+
+func TestNativeGoalContinuationDoesNotEraseExplicitTurnStop(t *testing.T) {
+	for _, stop := range []string{"paused", "blocked"} {
+		t.Run(stop, func(t *testing.T) {
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+			a.CLIVersion = "codex-cli 0.174.0"
+			previous := observeNativeTask(context.Background(), a, nil)
+			appendGoalJournal(t, a, attributedStart("two", "goal"))
+			previous = observeNativeTask(context.Background(), a, previous)
+			setGoalStatus(t, db, "complete", 1000010)
+			record := taskBoundary("turn_aborted", "two")
+			if stop == "blocked" {
+				data, err := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]any{"type": "task_complete", "turn_id": "two", "error": map[string]string{"message": "owned failure"}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				record = string(data) + "\n"
+			}
+			appendGoalJournal(t, a, record)
+			got := observeNativeTask(context.Background(), a, previous)
+			if got.Status != stop || got.AllowsAutomaticNative(&a) {
+				t.Fatal("goal completion erased explicit turn stop", got)
+			}
+		})
+	}
+}
