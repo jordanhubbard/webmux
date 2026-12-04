@@ -66,6 +66,11 @@ func run() (resultErr error) {
 	// Register first so completion is published only after every server,
 	// session and temporary asset has finished its existing cleanup.
 	defer func() { resultErr = errors.Join(resultErr, manual.Close()) }()
+	// Let source Make finish first-execution preparation before its bounded
+	// startup observation. This mode opens no home, listener or user session.
+	if len(os.Args) == 2 && os.Args[1] == "--manual-control-prepare" {
+		return nil
+	}
 	if len(os.Args) == 3 && os.Args[1] == "coordinate" && os.Args[2] == "mcp" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()

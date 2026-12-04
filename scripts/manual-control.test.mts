@@ -111,3 +111,24 @@ test('client sends no stop after wrong instance, PID, home, challenge or proof',
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('failed default executable preparation prevents manual launch', { skip: process.platform === 'win32' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wm955-'));
+  const source = path.resolve(import.meta.dirname, '..');
+  const home = path.join(root, 'state'), log = path.join(root, 'calls');
+  try {
+    fs.mkdirSync(path.join(root, 'webmux/bin'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'scripts'));
+    fs.copyFileSync(path.join(source, 'Makefile'), path.join(root, 'Makefile'));
+    fs.copyFileSync(path.join(source, 'scripts/manual-control.mts'), path.join(root, 'scripts/manual-control.mts'));
+    fs.writeFileSync(path.join(root, 'webmux/bin/webmux'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$WEBMUX_PREPARE_LOG"\nexit 9\n', { mode: 0o700 });
+    const result = spawnSync('make', ['--no-print-directory', '-o', 'check-tmux', '_start_manual', `WEBMUX_HOME=${home}`, `NODE=${process.execPath}`], {
+      cwd: root, env: { ...process.env, WEBMUX_PREPARE_LOG: log }, encoding: 'utf8', timeout: 10000,
+    });
+    assert.ifError(result.error);
+    assert.notEqual(result.status, 0);
+    assert.equal(fs.readFileSync(log, 'utf8'), '--manual-control-prepare\n', 'application launched after preparation failure');
+    assert(!fs.existsSync(path.join(home, '.webmux.pid')));
+    assert(!fs.existsSync(path.join(home, '.webmux-manual.json')));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

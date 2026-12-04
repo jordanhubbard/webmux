@@ -196,6 +196,9 @@ configure: deps
 _start_manual: check-tmux
 	@mkdir -p "$(WEBMUX_HOME)/logs"
 	@$(NODE) scripts/manual-control.mts preflight
+ifeq ($(origin SERVER_COMMAND),file)
+	@$(SERVER_COMMAND) --manual-control-prepare
+endif
 	@PORTS="$$($(NODE) "$(CURDIR)/scripts/runtime-ports.mts")" || exit 1; \
 	set -- $$PORTS; WANT_HTTP=$$1; WANT_HTTPS=$$2; \
 	ACTUAL_HTTP=$$WANT_HTTP; ACTUAL_HTTPS=$$WANT_HTTPS; \

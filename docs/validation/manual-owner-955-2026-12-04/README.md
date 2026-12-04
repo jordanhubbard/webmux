@@ -52,3 +52,12 @@ symlink. An owned negative control reproduced exit0 for absent readiness. The
 corrected entry guard resolves the script's real path, and the retained test now
 requires refusal through that alias. Shutdown additionally compares the PID
 file's captured inode and bytes, preserving a same-content replacement.
+
+An additional controlled executable with unchanged530d9ad9 source and a distinct
+linker build ID published ownership after1.30s on its first execution. A proposed
+side-effect-free `--manual-control-prepare` mode lets default source Make complete
+executable preparation before the existing half-second startup observation. It
+opens no home, listener or session. An explicitly overridden SERVER_COMMAND keeps
+its existing single-invocation contract and supplies its own preparation. No
+startup/query/test/job deadline is increased. Native before/after admission for
+this preparation change remains pending.
