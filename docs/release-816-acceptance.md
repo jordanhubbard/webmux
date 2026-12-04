@@ -40,6 +40,14 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Resumed integration and local custody checkpoint](validation/resumed-integration-2026-12-04/README.md)
+  records #906/#868/#924/#943 integrated through main `96260944`, exact-tree
+  full Make/native goal qualification, and the still-pending #945/#896 component
+  gates. It adds #942/#944 as sources 127/128 without changing the preceding126
+  rows. Local custody preserves all35 worktrees and identifies28 refs with
+  non-equivalent patches; fleet/semantic classification remains required. All16
+  ordered release gates remain open; #682 retains its authority/owner stop gate.
+
 - [Composed Make default-port failure and isolated endpoint correction](validation/browser-fixture-port-925-2026-12-01/README.md)
   add #925 as the126th source, preserving all125 earlier row objects and all16
   ordered gates. Original41 Make unit/build/type/frontend/helper stages pass,
