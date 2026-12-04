@@ -84,6 +84,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: webmux/server/go.mod
+          cache-dependency-path: |
+            webmux/server/go.sum
+            tools/typescript/go.sum
       - run: npm ci && npm run check:lock && npm audit --audit-level=low
         working-directory: webmux
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
@@ -387,6 +390,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: tools/typescript/go.mod
+          cache-dependency-path: tools/typescript/go.sum
 
       - name: Install dependencies
         run: npm ci

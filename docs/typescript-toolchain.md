@@ -36,3 +36,8 @@ the actual native compiler executable in addition to npm and application Go
 audits. Full native platform checks and the broader #91/#816 provenance/release
 gates remain required.
 Refs #264 and #816.
+
+Compiler preparation uses the normal build/workflow budget. Each project
+configuration and source-inventory command retains its60-second limit, and
+native compiler controls retain their existing workflow deadline. Go's build
+cache avoids repeated compilation without substituting a downloaded executable.

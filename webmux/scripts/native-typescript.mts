@@ -22,14 +22,16 @@ export function buildNativeCompiler(): string {
   assert(target, `Unsupported native compiler architecture: ${process.arch}`);
   const options = { cwd: moduleDirectory, env: { ...process.env, CGO_ENABLED: '0', GOWORK: 'off',
     GOTOOLCHAIN: 'local', GOFLAGS: '', GOOS: process.platform === 'win32' ? 'windows' : process.platform,
-    GOARCH: target }, timeout: 120_000 };
+    GOARCH: target } };
   const before = ['go.mod', 'go.sum'].map(name => readFileSync(join(moduleDirectory, name)));
   try {
+    // Source compilation is preparation, governed by the calling build/job's
+    // existing deadline. The original timed compiler checks begin afterwards.
     execFileSync('go', ['build', '-mod=readonly', '-trimpath', '-buildvcs=false', '-tags=noembed',
       `-ldflags=-X=github.com/microsoft/typescript-go/internal/core.version=${nativeCompilerVersion}`,
       '-o', join(stage, executable), 'github.com/microsoft/typescript-go/cmd/tsgo'], { ...options, stdio: 'inherit' });
     const metadata = JSON.parse(execFileSync('go', ['list', '-mod=readonly', '-m', '-json', 'github.com/microsoft/typescript-go'],
-      { ...options, encoding: 'utf8' })) as { Dir: string; Version: string; Sum: string };
+      { ...options, timeout: 60_000, encoding: 'utf8' })) as { Dir: string; Version: string; Sum: string };
     assert(metadata.Dir && metadata.Sum && manifest.includes(metadata.Version), 'Compiler source must match the locked module');
     // noembed is upstream's npm build mode. Standard libraries come from the
     // same SumDB-verified module, alongside its complete license and notices.

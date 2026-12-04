@@ -31,3 +31,21 @@ compiler binary separately from the application. Original discovery and
 strictness refusal controls, native platform checks and their existing
 workflow deadlines remain required. Full composed Make and exact-source
 hosted native results are pending; issues #948, #264, #91 and #816 remain open.
+
+## Cold build preparation correction
+
+The first source-build head `3b21d149` introduced an unmeasured120-second
+subprocess limit for compiler preparation. Ten hosted build/tooling jobs hit
+that cutoff during cold Go build preparation. The frontend log records source
+downloads followed by active compilation at the cutoff.
+The separate native-binary security job completed the build and audit, but
+that success does not qualify the failed jobs. Original logs and job IDs are
+retained in private validation custody.
+
+Compiler preparation now follows the calling build/workflow's existing budget,
+as the normal Go/npm build commands do. The60-second project discovery and
+inventory limits, five-minute compiler-control step, original job deadlines,
+all test assertions and dependency trust checks are unchanged. The frontend
+Go cache now names its actual checksum file; security cache keys include both
+application and compiler graphs. Cold current-head native builds must pass;
+no failed test is retried for admission and no original test budget is raised.
