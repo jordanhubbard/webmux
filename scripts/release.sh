@@ -34,7 +34,7 @@ check_gh() {
     if ! command -v gh &>/dev/null; then
         error "GitHub CLI (gh) is not installed. Install with: brew install gh"
     fi
-    if ! gh auth status --active &>/dev/null; then
+    if ! gh auth status &>/dev/null; then
         error "GitHub CLI is not authenticated. Run: gh auth login"
     fi
 }

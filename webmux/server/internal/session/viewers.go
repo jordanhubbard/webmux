@@ -140,6 +140,7 @@ func (b *Broker) joinWithProfile(owner, id, renderer string, expected *uint64) (
 		e.focus = v.ID
 	}
 	b.broadcastLocked(e, b.presenceLocked(e, "viewer_join", v.ID))
+	b.emitLocked(e, "viewer.joined", map[string]any{"viewer_id": v.ID, "viewer_count": len(e.viewers)})
 	status := Event{"type": "status", "session_id": id, "state": e.value.State, "viewer_id": v.ID, "transcript_enabled": e.run != nil && e.run.log.active()}
 	e.snapshotMetadata(status)
 	v.send(status)
@@ -173,6 +174,7 @@ func (b *Broker) Leave(owner, id, viewerID string) {
 		}
 	}
 	b.broadcastLocked(e, b.presenceLocked(e, "viewer_leave", viewerID))
+	b.emitLocked(e, "viewer.left", map[string]any{"viewer_id": viewerID, "viewer_count": len(e.viewers)})
 }
 func (b *Broker) Focus(owner, id, viewerID string) error { return b.focus(owner, id, viewerID, nil) }
 func (b *Broker) FocusAtGeneration(owner, id, viewerID string, generation uint64) error {

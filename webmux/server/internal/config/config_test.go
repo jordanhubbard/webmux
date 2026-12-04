@@ -140,31 +140,31 @@ func TestCoordinationDefaultMigrationAndValidation(t *testing.T) {
 func TestIdleSessionTimeoutPersistsAndRejectsMalformedValues(t *testing.T) {
 	raw := Document{App: Object{"name": "preserved", "ui": Object{"default_pane": "agents"}}}
 	normalized, err := Normalize(raw, false)
-	if err != nil || AsObject(normalized.App["session_timeout"])["idle_minutes"] != 0 {
+	if err != nil || AsObject(normalized.App["ui"])["idle_timeout_minutes"] != 0 {
 		t.Fatalf("default: %v %v", normalized, err)
 	}
 	for _, value := range []any{0, 1, 45, 10080, float64(30)} {
-		updated, err := Update(raw, Object{"session_timeout": Object{"idle_minutes": value}})
+		updated, err := Update(raw, Object{"ui": Object{"idle_timeout_minutes": value}})
 		if err != nil {
 			t.Fatalf("%v: %v", value, err)
 		}
-		if updated.App["name"] != "preserved" || !reflect.DeepEqual(updated.App["ui"], raw.App["ui"]) {
+		if updated.App["name"] != "preserved" || AsObject(updated.App["ui"])["default_pane"] != AsObject(raw.App["ui"])["default_pane"] {
 			t.Fatal("discarded unrelated settings")
 		}
 		again, err := Normalize(updated, false)
-		if err != nil || !reflect.DeepEqual(again.App["session_timeout"], updated.App["session_timeout"]) {
+		if err != nil || !reflect.DeepEqual(again.App["ui"], updated.App["ui"]) {
 			t.Fatalf("round trip: %v %v", again, err)
 		}
 	}
 	for _, value := range []any{-1, 1.5, 10081, "45", true, []any{1}, Object{"minutes": 1}} {
-		if _, err := Update(raw, Object{"session_timeout": Object{"idle_minutes": value}}); err == nil {
+		if _, err := Update(raw, Object{"ui": Object{"idle_timeout_minutes": value}}); err == nil {
 			t.Fatalf("accepted malformed timeout: %v", value)
 		}
 	}
-	if _, err := Update(raw, Object{"session_timeout": "never"}); err == nil {
+	if _, err := Update(raw, Object{"ui": "never"}); err == nil {
 		t.Fatal("accepted scalar timeout")
 	}
-	if _, exists := raw.App["session_timeout"]; exists {
+	if _, exists := AsObject(raw.App["ui"])["idle_timeout_minutes"]; exists {
 		t.Fatal("mutated caller's config")
 	}
 }

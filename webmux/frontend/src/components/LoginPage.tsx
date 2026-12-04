@@ -1,5 +1,6 @@
 import { useState, FormEvent } from 'react';
 import type { AuthState } from '../hooks/useAuth';
+import { IDLE_NOTICE_KEY } from '../hooks/useIdleSignOut';
 
 interface LoginPageProps {
   auth: AuthState;
@@ -11,6 +12,9 @@ export function LoginPage({ auth }: LoginPageProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [idleSignedOut] = useState(() => {
+    try { return sessionStorage.getItem(IDLE_NOTICE_KEY) === '1'; } catch { return false; }
+  });
 
   const isBootstrap = auth.authStatus?.bootstrap_required ?? false;
 
@@ -30,6 +34,7 @@ export function LoginPage({ auth }: LoginPageProps) {
 
     setSubmitting(true);
     try {
+      try { sessionStorage.removeItem(IDLE_NOTICE_KEY); } catch { /* ignore */ }
       if (isBootstrap) {
         await auth.bootstrap(username, password);
       } else {
@@ -54,6 +59,12 @@ export function LoginPage({ auth }: LoginPageProps) {
         <p style={styles.subtitle}>
           {isBootstrap ? 'First-time setup' : 'Sign in to your session'}
         </p>
+
+        {idleSignedOut && !isBootstrap && (
+          <div role="status" style={styles.setupBanner}>
+            You were signed out after a period of inactivity. Your running sessions were not stopped.
+          </div>
+        )}
 
         {isBootstrap && (
           <div style={styles.setupBanner}>

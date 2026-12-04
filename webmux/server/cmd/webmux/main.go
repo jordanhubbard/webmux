@@ -24,6 +24,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/authhandoff"
 	"github.com/jordanhubbard/webmux/server/internal/browser"
 	"github.com/jordanhubbard/webmux/server/internal/browseropen"
+	"github.com/jordanhubbard/webmux/server/internal/cli"
 	appconfig "github.com/jordanhubbard/webmux/server/internal/config"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationmcp"
@@ -65,6 +66,16 @@ func run() (resultErr error) {
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "coordinate" {
 		return coordinationclient.Run(os.Args[2:], os.Stdin, os.Stdout)
+	}
+	if len(os.Args) >= 2 && (os.Args[1] == "session" || os.Args[1] == "events") && recovery.CLIName(filepath.Base(os.Args[0])) == "" {
+		// Read-only headless client; exits with its own documented codes.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := cli.Run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+		stop()
+		if code != 0 {
+			os.Exit(code)
+		}
+		return nil
 	}
 	if len(os.Args) == 2 && os.Args[1] == recovery.CodexFilesHelper {
 		return recovery.RunCodexFilesHelper()

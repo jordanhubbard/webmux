@@ -303,7 +303,7 @@ make start SECURE_MODE=true JWT_SECRET=$(openssl rand -hex 32)
 
 Runtime configuration lives in `~/.config/webmux/` (override with `WEBMUX_HOME`). On first run, missing configuration files are initialized from defaults embedded in the executable. Existing configuration is preserved.
 
-Administrators can edit runtime-safe application settings from **More → Settings**. In trusted mode, Settings is available to the local operator; in secure mode, Settings is visible only to administrator accounts. The dialog manages application identity, terminal defaults and grid limits, session logging, transport preferences, hosted fonts, the default workspace, and the host switcher. Startup and security settings—ports, bind addresses, authentication mode, and secrets—remain file-managed.
+Administrators can edit runtime-safe application settings from **More → Settings**. In trusted mode, Settings is available to the local operator; in secure mode, Settings is visible only to administrator accounts. The dialog manages application identity, terminal defaults and grid limits, session logging, transport preferences, hosted fonts, the default workspace, the idle session timeout, and the host switcher. Startup and security settings—ports, bind addresses, authentication mode, and secrets—remain file-managed.
 
 ### `app.yaml` — Application Settings
 
@@ -334,6 +334,8 @@ app:
   transport:
     prefer_mosh: false
     ssh_fallback: true
+  ui:
+    idle_timeout_minutes: 0   # 0 = Never (default); whole minutes 1-10080 signs the browser out when idle
   guacd:
     host: 127.0.0.1
     port: 4822
@@ -354,6 +356,8 @@ Click **Log** in a terminal's toolbar to pause or resume transcript logging for 
 Use the magnifying glass in the terminal toolbar to search scrollback. WebMux does not intercept `Ctrl+F`, `Ctrl+Shift+L`, terminal-cycling chords, or function keys; those remain available to editors and other terminal applications. Enter, Shift+Enter, and Escape operate the search UI only while its input has focus.
 
 Transcripts contain raw terminal output, including ANSI control sequences and commands echoed by the remote shell. They can contain paths, tokens, and other secrets; access and retention are the operator's responsibility. WebMux does not rotate or delete transcript files. Changing this setting affects newly launched or reconnected terminals, not PTYs that are already running. VNC and RDP pixel streams are not recorded.
+
+`ui.idle_timeout_minutes` (Settings → **Idle session timeout**) signs a browser out after that many whole minutes with no keyboard, mouse, touch or wheel activity in any of the owner's tabs on that browser; `0` or blank means Never, which is the default and the behaviour before the setting existed. It is a browser sign-out only: it does not shorten the eight-hour login token, and it never stops or changes terminals, agent sessions or recovery checkpoints, which keep running on the server and are available again after signing in. Terminal output and background polling do not count as activity, tabs share activity so a background tab cannot sign out an active one, and the deadline is computed from wall-clock time so a suspended tab still signs out on resume. It does nothing when `auth.mode` is `none`. Values that are not whole numbers from 0 to 10080 are rejected with HTTP 400.
 
 Optional tmux-backed agent views are configured under `app.agents` and are disabled by default. See [Agent Views](docs/agent-views.md) and the sample config at [webmux/examples/agent-views/app.yaml](webmux/examples/agent-views/app.yaml).
 
@@ -496,6 +500,39 @@ The browser obtains a short-lived WebSocket ticket and connects to `/api/term/:s
 | `viewer_join` | server -> client | `viewer_id`, `viewer_count`, `focus_owner` |
 | `viewer_leave` | server -> client | `viewer_id`, `viewer_count`, `focus_owner` |
 | `focus` | server -> client | `focus_owner`, `viewer_count` |
+
+### API discovery
+
+Three unauthenticated, static endpoints describe the API for scripts and coding agents. All are rendered from one operation catalog in `webmux/server/internal/httpapi/api_discovery.go`, and a test fails when a registered route is neither in the catalog nor in an explicit undocumented allowlist, so they cannot drift from the server.
+
+- `GET /api/openapi.json`: OpenAPI 3.1 document with request/response schemas, authentication requirements and the event envelope for `GET /api/events`.
+- `GET /api/help`: concise JSON index with the build version, how to authenticate, documented operations and capability flags.
+- `GET /llms.txt`: short markdown version for coding agents (authenticate, operation index, pointer to the OpenAPI document).
+
+Only a vetted subset of operations is documented so far (sessions list/get, events, health, server-info, auth status); other routes still exist. The documents contain no configuration, hosts, users or paths.
+
+### Headless CLI
+
+The `webmux` binary includes a client of the REST and SSE API for scripts and agents. `session send` leaves a durable inbox message for one of your sessions (it never types into the terminal). `session create`, `session terminate` and `session input` wrap the REST/WebSocket calls the browser already makes and need the same owner token; `session input` types into the running program immediately, authenticating the WebSocket with a one-time ticket (the bearer token never appears in a URL) and waiting up to 20 s for the session to connect (a session connects on its first output, so a program that prints nothing until it receives input cannot be typed into), and `session create` never accepts a password (use a template, saved host or `--local`). On Windows a local session is owner-managed, so `session terminate` is refused (409, "retain this local terminal until its original stop is confirmed") until the stop is confirmed through `POST /api/sessions/{id}/local-stop`; this is deliberate, not a CLI fault. The rest is read-only. It adds no server logic: ownership, state and status are decided by the server (see `docs/ARCHITECTURE.md`, "Event feed").
+
+```bash
+webmux session list [--json]
+webmux session inspect <id> [--json]
+webmux session wait <id> (--state connecting|connected|disconnected|exited|error | --status working|idle|done|blocked|error) [--timeout 60s] [--json]
+webmux session send <id> [--text TEXT | stdin] [--kind message|handoff] [--request-id ID] [--json]
+webmux session create (--template ID | --host ID | --local) [--cols N --rows N] [--json]
+webmux session terminate <id> [--json]
+webmux session input <id> [--text TEXT | stdin] [--enter] [--json]
+webmux events [--types session.,program.status_changed] [--session <id>] [--after N] [--json]
+```
+
+- **Node:** `--server URL`, else `WEBMUX_SERVER`, else the local default `http://127.0.0.1:8080`. Plain `http` is refused for non-loopback hosts; use `https`. Redirects are never followed.
+- **Credentials:** a user bearer token from `WEBMUX_TOKEN` or `--token-file PATH` (first line). A token is never accepted as a command-line value and is never printed. These commands do not use the session-scoped coordination capability or any other ambient credential, even inside a WebMux session: they act only with the token you give them.
+- **Output:** a table by default; `--json` prints stable fields (`id, kind, host, transport, state, title, program_status, created_at, updated_at`). `program_status` is terminal-reported (`source: "reported"`) and untrusted; human output strips control, escape and bidi characters and truncates long text. JSON output carries the server's strings unmodified. `wait --status` ignores stale reports; `--state exited` means `disconnected`. `--timeout 0` waits indefinitely.
+- **`wait`** subscribes to `/api/events`, rechecks the session on connect, on each relevant event and after a resync (at most 4 checks per second), and exits when the condition holds. **`events`** tails the feed (one JSON object per line with `--json`), reconnects with `Last-Event-ID`, and on `stream.resync` prints the resync event and then a snapshot (`stream.snapshot` with `--json`) refetched from `GET /api/sessions`. Without `--after` the stream is live only; Ctrl-C ends `events` cleanly.
+- **Exit codes:** 0 success or condition met, 1 error, 2 usage, 3 timeout, 4 authentication failure (401/403 or no token), 5 not found, 130 interrupted. With `--json`, errors are `{"error":{"code","message"}}` on stderr.
+
+Session create, send and terminate are intentionally not available here.
 
 ## Development
 

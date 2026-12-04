@@ -2,6 +2,8 @@ package session
 
 import (
 	"errors"
+	"time"
+
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 )
@@ -35,6 +37,7 @@ type Session struct {
 	LocalOwner           *terminal.LocalOwnerTarget `json:"-" yaml:"local_owner,omitempty"`
 	LocalStop            *LocalStopIntent           `json:"-" yaml:"local_stop,omitempty"`
 	LocalLifecycle       *LocalLifecycle            `json:"local_lifecycle,omitempty" yaml:"-"`
+	ProgramStatus        *ProgramStatusView         `json:"program_status,omitempty" yaml:"-"` // Live, terminal-reported, untrusted; never persisted.
 	LastBrowserAck       string                     `json:"-" yaml:"last_browser_ack,omitempty"`
 	TranscriptEnabled    *bool                      `json:"transcript_enabled,omitempty" yaml:"transcript_enabled,omitempty"`
 	RecoveryKey          string                     `json:"-" yaml:"recovery_key,omitempty"`
@@ -92,6 +95,7 @@ func (s Session) clone() Session {
 		enabled := *s.TranscriptEnabled
 		s.TranscriptEnabled = &enabled
 	}
+	s.ProgramStatus = s.ProgramStatus.clone(time.Now())
 	s.Recovery = s.Recovery.Clone()
 	s.ExecArgv = append([]string(nil), s.ExecArgv...)
 	s.SavedFields = cloneSavedFields(s.SavedFields)

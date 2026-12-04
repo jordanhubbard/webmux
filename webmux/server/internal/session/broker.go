@@ -74,6 +74,7 @@ type run struct {
 	log                 *transcriptLog
 	replayUntil         time.Time
 	moshOutput          string
+	programStatus       programStatusTracker
 	moshScreen          bool
 	moshFailed          bool
 }
@@ -131,6 +132,7 @@ type Broker struct {
 	logger             *slog.Logger
 	launch             launchFunc
 	entries            map[string]*entry
+	events             *eventHub
 	order              []string
 	closed             bool
 	workers            sync.WaitGroup
@@ -201,7 +203,7 @@ func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*B
 	if logger == nil {
 		logger = slog.Default()
 	}
-	b := &Broker{store: store, logger: logger, launch: launch, entries: map[string]*entry{}, openLog: openTranscript, agents: agent.New(store, logger), policyStop: make(chan struct{}), processStarted: currentProcessStarted(), bootID: currentBootID()}
+	b := &Broker{store: store, logger: logger, launch: launch, entries: map[string]*entry{}, events: newEventHub(), openLog: openTranscript, agents: agent.New(store, logger), policyStop: make(chan struct{}), processStarted: currentProcessStarted(), bootID: currentBootID()}
 	var saved document
 	if err := store.ReadSessions(&saved); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("load terminal sessions: %w", err)
@@ -509,6 +511,7 @@ func (b *Broker) createLocked(owner string, request CreateRequest, id, originalA
 		return Session{}, err
 	}
 	b.audit(map[string]any{"type": "session_created", "session_id": id, "hostname": s.Hostname, "username": s.Username})
+	b.emitLocked(e, "session.created", map[string]any{"state": e.value.State})
 	return e.value.clone(), nil
 }
 
@@ -701,6 +704,7 @@ func (b *Broker) installProcessLocked(e *entry, p process, request terminal.Laun
 		r.inputReady = make(chan struct{})
 	}
 	e.run = r
+	b.resetProgramStatusLocked(e)
 	logging := b.loggingEnabledLocked()
 	if e.value.TranscriptEnabled != nil {
 		logging = *e.value.TranscriptEnabled
@@ -924,6 +928,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 			b.closeViewersLocked(e, code, reason)
 			e.value.State = "disconnected"
 			e.value.UpdatedAt = now()
+			b.emitLocked(e, "session.disconnected", map[string]any{"state": "disconnected", "reason": "revoked"})
 			if r != nil {
 				r.stop()
 				r.log.stop("deleted")
@@ -945,6 +950,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 		r.log.stop("deleted")
 	}
 	b.audit(map[string]any{"type": "session_deleted", "session_id": id})
+	b.emitLocked(e, "session.deleted", map[string]any{})
 	b.mu.Unlock()
 	if r != nil {
 		_ = r.process.Close()
@@ -1160,6 +1166,7 @@ func (b *Broker) read(id string, r *run) {
 	e.run = nil
 	r.stop()
 	r.log.stop("process_exit")
+	b.resetProgramStatusLocked(e)
 	// Mosh's client enters the alternate screen before its UDP handshake.
 	// On timeout it prints this explicit failure after leaving that screen.
 	// Do not replace a successfully established session on logout or loss of
@@ -1179,6 +1186,7 @@ func (b *Broker) read(id string, r *run) {
 		b.logger.Error("save terminal exit", "error", err)
 	}
 	b.audit(map[string]any{"type": "session_exited", "session_id": id, "exit_code": exit.Code})
+	b.emitLocked(e, "session.exited", map[string]any{"state": "disconnected", "exit_code": exit.Code})
 }
 func (b *Broker) output(id string, r *run, data string) {
 	b.mu.Lock()
@@ -1253,6 +1261,7 @@ func (b *Broker) output(id string, r *run, data string) {
 			close(r.inputReady)
 		}
 	}
+	b.programStatusLocked(e, r, data)
 	b.markConnectedLocked(id, e, r)
 	e.appendReplay(data)
 	b.broadcastLocked(e, Event{"type": "output", "session_id": id, "data": data})
@@ -1265,6 +1274,7 @@ func (b *Broker) markConnectedLocked(id string, e *entry, r *run) {
 		r.first = false
 		e.value.State = "connected"
 		e.value.UpdatedAt = now()
+		b.emitLocked(e, "session.connected", map[string]any{"state": "connected"})
 		status := Event{"type": "status", "session_id": id, "state": "connected"}
 		e.snapshotMetadata(status)
 		b.broadcastLocked(e, status)
@@ -1379,6 +1389,7 @@ func (b *Broker) Close() error {
 		return nil
 	}
 	b.closed = true
+	b.events.closeAll()
 	close(b.policyStop)
 	var processes []process
 	for _, e := range b.entries {

@@ -72,6 +72,7 @@ interface TerminalProps {
   onBell?: () => void;
   onTranscriptChange?: (enabled: boolean) => void;
   onOpenLink?: (url: string, requestId?: string) => void;
+  onProgramStatus?: (msg: WebSocketMessage) => void;
 }
 
 export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Terminal({
@@ -90,6 +91,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   onBell,
   onTranscriptChange,
   onOpenLink,
+  onProgramStatus,
 }: TerminalProps, ref) {
   const onInitialViewRef = useRef(onInitialView); onInitialViewRef.current = onInitialView;
   const stateRef = useRef(state); stateRef.current = state;
@@ -246,6 +248,8 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   const onViewerUpdateRef = useRef(onViewerUpdate);
   const onFocusGainedRef = useRef(onFocusGained);
   const onBellRef = useRef(onBell);
+  const onProgramStatusRef = useRef(onProgramStatus);
+  useEffect(() => { onProgramStatusRef.current = onProgramStatus; }, [onProgramStatus]);
   useEffect(() => { onStateChangeRef.current = onStateChange; }, [onStateChange]);
   useEffect(() => { onViewerUpdateRef.current = onViewerUpdate; }, [onViewerUpdate]);
   useEffect(() => { onFocusGainedRef.current = onFocusGained; }, [onFocusGained]);
@@ -313,7 +317,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
           snapshotProfileRef.current?.setToken(msg.snapshot_profile ? msg.snapshot_token : undefined, msg.snapshot_profile);
           termRef.current?.write('\x18\x1bc', () => { if (msg.viewer_id) onInitialViewRef.current?.(); });
         }
-        if (msg.state) onStateChangeRef.current(msg.state);
+        if (msg.state === 'connecting' || msg.state === 'connected' || msg.state === 'disconnected' || msg.state === 'error') onStateChangeRef.current(msg.state);
         if (typeof msg.transcript_enabled === 'boolean') setTranscriptEnabled(msg.transcript_enabled);
         break;
       case 'input_error':
@@ -329,6 +333,9 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
         break;
       case 'focus':
         onViewerUpdateRef.current(msg.viewer_count ?? 0, msg.focus_owner);
+        break;
+      case 'program_status':
+        onProgramStatusRef.current?.(msg);
         break;
       default:
         break;

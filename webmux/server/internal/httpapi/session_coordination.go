@@ -689,6 +689,14 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		response = view
 		phase("peer-projection-end")
 	}
+	if result, ok := response.(plane.Result); ok {
+		switch {
+		case operation.Action == "message" && operation.Target != nil && operation.Target.Node == node && result.Status == "admitted":
+			s.publishCoordinationMessage(operation.Target.Owner, operation.Target.Session, "coordination.message", result.Record, result.State, operation.Kind)
+		case (operation.Action == "delivered" || operation.Action == "acknowledge" || operation.Action == "complete") && result.Status == "recorded":
+			s.publishCoordinationMessage(ref.Owner, ref.Session, "coordination.receipt", result.Record, result.State, "")
+		}
+	}
 	if result, ok := response.(plane.Result); ok && (result.Transport == "pending" || operation.Action == "claim" && result.Status == "claimed") {
 		s.wakeCoordinationMessages()
 	}

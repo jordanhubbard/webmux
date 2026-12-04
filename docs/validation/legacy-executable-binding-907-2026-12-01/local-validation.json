@@ -85,8 +85,12 @@
       "sha256": "a532da0999acc78f26f553c132bbbc45d6dc20d51ae61e6a19ddd9e04d0d7f94"
     }
   ],
-  "final_integrated_corrected_make": "required",
-  "actual_corrected_native_continuation": "required",
+  "final_integrated_corrected_make": "41 passes unit/build/type/420frontend/118helper stages; E2E startup blocked by925. Full corrected workflow required.",
+  "actual_corrected_native_continuation": {
+    "source": "41bf6a214f303be3ddbe415ff021b4f4d6922ab8",
+    "bound_ordinary_planned_direct_no_daemon_profile": "pass",
+    "other_original_native_upgrade_platform_provider_requirements": "required"
+  },
   "current_native_platform_checks": "required",
   "merged_exact_main": "required",
   "full_907_complete": false,

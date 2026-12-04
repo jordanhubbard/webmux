@@ -16,6 +16,15 @@ func projectID(member Member) string {
 	}
 	return member.Project.ID
 }
+// visibleToMember reports whether a message belongs in the member's inbox or
+// outbox: same non-empty project, or an owner-API message addressed to or from
+// this exact session.
+func visibleToMember(message Message, self Member) bool {
+	if message.Project != "" && message.Project == projectID(self) {
+		return true
+	}
+	return message.Project == "" && message.From.Session == ExternalSessionID && message.To == self.Ref
+}
 func sameProject(a, b Member) bool {
 	return a.Ref.Owner == b.Ref.Owner && projectID(a) != "" && projectID(a) == projectID(b)
 }
@@ -346,7 +355,7 @@ func buildView(tx *bolt.Tx, owner string, self *Member, after uint64, now time.T
 					return view, fmt.Errorf("invalid inbox reference")
 				}
 				view.NextCursor = message.Index
-				if message.Project == projectID(*self) && message.Project != "" {
+				if visibleToMember(message, *self) {
 					view.Inbox = append(view.Inbox, message)
 					count++
 				}
@@ -364,7 +373,7 @@ func buildView(tx *bolt.Tx, owner string, self *Member, after uint64, now time.T
 				if err != nil || !exists {
 					return view, fmt.Errorf("invalid outbox reference")
 				}
-				if message.Project == projectID(*self) && message.Project != "" {
+				if visibleToMember(message, *self) {
 					view.Outbox = append(view.Outbox, message)
 				}
 			}

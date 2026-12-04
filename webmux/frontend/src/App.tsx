@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './hooks/useAuth';
-import { useIdleSessionTimeout } from './hooks/useIdleSessionTimeout';
+import { IDLE_NOTICE_KEY, useIdleSignOut } from './hooks/useIdleSignOut';
 import type { AuthState } from './hooks/useAuth';
 import { LoginPage } from './components/LoginPage';
 import { PresentationReceiver } from './components/PresentationReceiver';
@@ -312,18 +312,17 @@ export default function App() {
   const [defaultPane, setDefaultPane] = useState<WorkspacePane>('terminals');
   const [agentConfig, setAgentConfig] = useState<AgentsConfig>(DEFAULT_AGENT_CONFIG);
   const [hostSwitcher, setHostSwitcher] = useState<HostSwitcherConfig>(DEFAULT_HOST_SWITCHER);
+  const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(0);
   const [fontFaces, setFontFaces] = useState<AppFontFaceConfig[]>([]);
 
   const currentUser = useMemo(
     () => (auth.isAuthenticated ? (auth.username ?? parseTokenUser()) : null),
     [auth.isAuthenticated, auth.username],
   );
-  useIdleSessionTimeout(idleTimeoutMinutes, auth.isAuthenticated && !auth.sessionExpired && auth.authStatus?.mode === 'local' ? currentUser : null, auth.logout);
   const canManageSettings = auth.authStatus?.mode === 'none' || auth.isAdmin;
 
   const applyConfig = useCallback((config: AppConfig) => {
     setAppName(config.app.name);
-    setIdleTimeoutMinutes(config.app.session_timeout?.idle_minutes ?? 0);
     setSecureMode(config.app.secure_mode);
     setFontSize(config.app.default_term.font_size);
     setFontFamily(normalizeTerminalFontFamily(config.app.default_term.font_family));
@@ -336,8 +335,22 @@ export default function App() {
     setDefaultPane(config.app.ui?.default_pane ?? 'terminals');
     setAgentConfig(config.app.agents ?? DEFAULT_AGENT_CONFIG);
     setHostSwitcher(config.app.ui?.host_switcher ?? DEFAULT_HOST_SWITCHER);
+    setIdleTimeoutMinutes(config.app.ui?.idle_timeout_minutes ?? 0);
     setFontFaces(config.app.font_faces ?? []);
   }, []);
+
+  // Idle sign-out drops only this browser's token: running terminals, agent
+  // sessions and recovery checkpoints stay on the server. Not used without auth.
+  const signOutIdle = useCallback(() => {
+    try { sessionStorage.setItem(IDLE_NOTICE_KEY, '1'); } catch { /* notice is best effort */ }
+    auth.logout();
+  }, [auth.logout]);
+  useIdleSignOut({
+    enabled: auth.isAuthenticated && auth.authStatus?.mode !== 'none',
+    minutes: idleTimeoutMinutes,
+    owner: auth.username,
+    onIdle: signOutIdle,
+  });
 
   useEffect(() => {
     if (auth.isLoading || !auth.isAuthenticated) return;

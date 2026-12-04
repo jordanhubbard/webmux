@@ -89,25 +89,24 @@ test.describe('UI loads', () => {
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     let dialog = page.getByRole('dialog', { name: 'Settings' });
-    await dialog.getByLabel('Idle session timeout', { exact: true }).selectOption('custom');
-    await dialog.getByLabel('Idle timeout (minutes)', { exact: true }).fill('45');
+    await dialog.getByLabel('Idle session timeout (minutes)', { exact: true }).fill('45');
     await dialog.getByRole('button', { name: 'Save settings' }).click();
     await expect(dialog.getByText('Settings saved')).toBeVisible();
-    expect((await (await request.get('/api/config')).json()).app.session_timeout.idle_minutes).toBe(45);
+    expect((await (await request.get('/api/config')).json()).app.ui.idle_timeout_minutes).toBe(45);
     for (const invalid of [-1, 1.5, 10081, '45']) {
-      expect((await request.put('/api/config', { data: { app: { session_timeout: { idle_minutes: invalid } } } })).status()).toBe(400);
+      expect((await request.put('/api/config', { data: { app: { ui: { idle_timeout_minutes: invalid } } } })).status()).toBe(400);
     }
-    expect((await (await request.get('/api/config')).json()).app.session_timeout.idle_minutes).toBe(45);
+    expect((await (await request.get('/api/config')).json()).app.ui.idle_timeout_minutes).toBe(45);
     await dialog.getByRole('button', { name: 'Close settings' }).click();
     await page.reload();
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     dialog = page.getByRole('dialog', { name: 'Settings' });
-    await expect(dialog.getByLabel('Idle timeout (minutes)', { exact: true })).toHaveValue('45');
-    await dialog.getByLabel('Idle session timeout', { exact: true }).selectOption('never');
+    await expect(dialog.getByLabel('Idle session timeout (minutes)', { exact: true })).toHaveValue('45');
+    await dialog.getByLabel('Idle session timeout (minutes)', { exact: true }).fill('');
     await dialog.getByRole('button', { name: 'Save settings' }).click();
     await expect(dialog.getByText('Settings saved')).toBeVisible();
-    expect((await (await request.get('/api/config')).json()).app.session_timeout.idle_minutes).toBe(0);
+    expect((await (await request.get('/api/config')).json()).app.ui.idle_timeout_minutes).toBe(0);
   });
 
   test('idle browser sign-out preserves the server terminal (synthetic login view)', async ({ page, request }) => {
@@ -120,7 +119,7 @@ test.describe('UI loads', () => {
     expect(created.ok()).toBe(true);
     const session = await created.json();
     try {
-      expect((await request.put('/api/config', { data: { app: { session_timeout: { idle_minutes: 1 } } } })).ok()).toBe(true);
+      expect((await request.put('/api/config', { data: { app: { ui: { idle_timeout_minutes: 1 } } } })).ok()).toBe(true);
       await page.clock.install();
       await page.goto('/');
       await expect(page.getByTestId(`tile-cell-${session.id}`)).toBeVisible();
@@ -130,7 +129,7 @@ test.describe('UI loads', () => {
       const sessions = await (await request.get('/api/sessions')).json();
       expect(sessions.some((item: { id: string }) => item.id === session.id)).toBe(true);
     } finally {
-      expect((await request.put('/api/config', { data: { app: { session_timeout: { idle_minutes: 0 } } } })).ok()).toBe(true);
+      expect((await request.put('/api/config', { data: { app: { ui: { idle_timeout_minutes: 0 } } } })).ok()).toBe(true);
       await request.delete(`/api/sessions/${session.id}`);
     }
   });

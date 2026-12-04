@@ -165,7 +165,7 @@ func (s *Server) getPeerMacBridge(w http.ResponseWriter, r *http.Request, owner 
 	writeJSON(w, http.StatusOK, normalizeMacStatus(status))
 }
 
-func (s *Server) registerMacBridge(mux *http.ServeMux) {
+func (s *Server) registerMacBridge(mux *router) {
 	mux.Handle("GET /api/mac/bridge", s.protected(false, s.getMacBridge))
 	mux.Handle("GET /api/servers/{server}/mac/bridge", s.protected(false, s.getPeerMacBridge))
 	mux.Handle("GET /api/federation/mac/bridge", s.federationInbound(s.getMacBridge))

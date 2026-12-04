@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -110,11 +109,6 @@ func Normalize(document Document, environment bool) (Document, error) {
 	}
 	app["font_faces"] = faces
 	app["session_logging"] = Object{"enabled": boolean(AsObject(app["session_logging"])["enabled"], false)}
-	timeout, err := idleTimeoutMinutes(AsObject(app["session_timeout"])["idle_minutes"])
-	if err != nil {
-		return Document{}, err
-	}
-	app["session_timeout"] = Object{"idle_minutes": timeout}
 	coordination, err := normalizeCoordination(AsObject(app["coordination"]))
 	if err != nil {
 		return Document{}, err
@@ -162,7 +156,11 @@ func Normalize(document Document, environment bool) (Document, error) {
 			}
 		}
 	}
-	app["ui"] = Object{"default_pane": text(ui["default_pane"], "terminals"), "host_switcher": Object{
+	idle, err := IdleTimeoutMinutes(ui["idle_timeout_minutes"])
+	if err != nil {
+		return Document{}, err
+	}
+	app["ui"] = Object{"default_pane": text(ui["default_pane"], "terminals"), "idle_timeout_minutes": idle, "host_switcher": Object{
 		"enabled": boolean(switcher["enabled"], false), "suffixes": suffixes, "hosts": hosts,
 	}}
 	return Document{App: app}, nil
@@ -220,7 +218,7 @@ func NormalizeAgents(raw Object) (Object, error) { return normalizeAgents(raw) }
 // Update returns persisted settings; API-only fields and environment overrides
 // are applied separately to the public response.
 func Update(current Document, updates Object) (Document, error) {
-	mutable := []string{"name", "default_term", "font_faces", "terminal_grid", "session_logging", "session_timeout", "transport", "ui", "coordination"}
+	mutable := []string{"name", "default_term", "font_faces", "terminal_grid", "session_logging", "transport", "ui", "coordination"}
 	for _, key := range slices.Sorted(maps.Keys(updates)) {
 		if !slices.Contains(mutable, key) {
 			return Document{}, invalid(fmt.Sprintf("Field '%s' cannot be changed at runtime", key))
@@ -240,7 +238,7 @@ func Update(current Document, updates Object) (Document, error) {
 	}
 	merged := clone(current.App)
 	maps.Copy(merged, updates)
-	for _, field := range []string{"default_term", "terminal_grid", "session_logging", "session_timeout", "transport", "ui", "coordination"} {
+	for _, field := range []string{"default_term", "terminal_grid", "session_logging", "transport", "ui", "coordination"} {
 		if value := updates[field]; value != nil {
 			patch, ok := value.(map[string]any)
 			if !ok {
@@ -259,32 +257,8 @@ func Update(current Document, updates Object) (Document, error) {
 	if err != nil {
 		return Document{}, err
 	}
-	for _, field := range []string{"default_term", "font_faces", "session_logging", "session_timeout", "coordination"} {
+	for _, field := range []string{"default_term", "font_faces", "session_logging", "coordination"} {
 		merged[field] = normalized.App[field]
 	}
 	return Document{App: merged, Extra: current.Extra}, nil
-}
-
-// Zero disables browser idle sign-out; token expiry and terminal lifetime are separate.
-func idleTimeoutMinutes(value any) (int, error) {
-	if value == nil {
-		return 0, nil
-	}
-	var minutes float64
-	switch v := value.(type) {
-	case int:
-		minutes = float64(v)
-	case int64:
-		minutes = float64(v)
-	case uint64:
-		minutes = float64(v)
-	case float64:
-		minutes = v
-	default:
-		return 0, invalid("Idle timeout must be a whole number of minutes from 0 (Never) to 10080")
-	}
-	if math.IsNaN(minutes) || math.IsInf(minutes, 0) || math.Trunc(minutes) != minutes || minutes < 0 || minutes > 10080 {
-		return 0, invalid("Idle timeout must be a whole number of minutes from 0 (Never) to 10080")
-	}
-	return int(minutes), nil
 }
