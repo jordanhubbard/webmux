@@ -135,7 +135,10 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
-          cache-dependency-path: webmux/server/go.sum
+          cache-dependency-path: |
+            webmux/server/go.sum
+            webmux/server/internal/thirdparty/ultraviolet/go.sum
+            webmux/server/internal/thirdparty/vt/go.sum
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
@@ -148,6 +151,8 @@ jobs:
       - name: Test Linux ARM64 runner admission refusals
         if: runner.os != 'Windows'
         run: python3 -m unittest discover -s scripts -p test_linux_arm64_runner.py
+      - name: Prefetch locked Go modules with verified HTTP/1.1 acquisition
+        run: node scripts/prefetch-go-modules.mts
       - name: Test native server with race detector
         working-directory: webmux/server
         run: go test -race ./...
