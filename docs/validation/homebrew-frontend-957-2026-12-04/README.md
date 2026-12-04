@@ -30,3 +30,38 @@ procedure, identify the actual cause, retain exact-source negative/positive
 controls, and qualify the full final native workflow. A later passing cohort
 alone does not identify this original failure. Issues264/948/91/816 and the
 original release requirements remain open.
+
+## Additional native compiler acquisition failure
+
+The first diagnostic [macOS job](https://github.com/jordanhubbard/webmux/actions/runs/47426755244/job/145369165427)
+failed earlier, during combined native packaging, before reaching Homebrew.
+The source-built compiler's Go build downloaded `golang.org/x/text@v0.41.0`
+and received `stream error: stream ID17; INTERNAL_ERROR; received from peer`
+from the HTTPS module proxy. The builder used its caller's default transport,
+while the existing acquisition helper selected HTTP/1.1 for its own children.
+This new failure is observed directly; it does not recover or attribute the
+missing error from the original Homebrew log.
+
+The compiler's Go build and module-metadata children now share that existing
+acquisition environment. They may acquire lazy transitive modules themselves.
+Only those Go children get the HTTP/1.1 selection; the caller and later compiler,
+product and test processes retain their own environment. All original flags,
+Go/module/compiler versions, TLS/SumDB/checksum/proxy behavior, immutable bundle
+checks, retry policy and deadlines remain required and unchanged.
+
+A private cold-cache Linux build with an audited Go launcher verifies the build
+and metadata children receive `http2client=0`, while the caller and initial
+Go-version query retain the original explicit HTTP/2 settings. Locked manifests
+are unchanged. The complete compiler bundle retains content hash
+`18157220e6dca1b57f4a62a8e645b8a7fe9664157d02d3129ff857b94687e9eb` and
+binary SHA256 `b230bcd056ed4c8e284313d5efa6b9b5e368a39f8be934fda1c38f542949157b`,
+identical to the previously audited compiler. The original unmodified cold Linux
+build also passed; this is not a universal failure reproduction.
+
+All7 original prefetch tests pass. Independent real-Go TLS module controls still
+reproduce an owned HTTP/2 reset, accept the valid HTTP/1.1 archive, reject a
+changed archive through Go checksum verification, reject an untrusted certificate
+and preserve a permanent401 refusal. Original pins and global Go configuration
+are unchanged. Those protocol controls do not identify the external proxy's
+underlying cause. Full corrected native packaging and the original Homebrew
+procedure, with retained logs, remain required before acceptance.
