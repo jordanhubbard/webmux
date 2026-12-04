@@ -104,3 +104,20 @@ compiler/APT documentation. The sole merge conflict retained all132 source
 objects byte-for-byte: all131 objects from953 and the additional955 object, with
 unchanged non-issue metadata. The combined candidate requires fresh full Make,
 hosted checks, review and integration; the clean e2f receipt is component evidence.
+
+Clean combined d04485fa also completes full Make test/lint with unchanged HEAD
+and clean source before/after (full log SHA256
+`a01c12c0175b2fa510e86782a5b74a6fe88664ff53e0276e29a1be66fef2a671`).
+That passing suite did not detect a later owned cleanup-deadline negative: eight
+private slow connections each obeyed the original one-second write deadline,
+but Close cancelled the five-second self-exit at entry, allowing8.01s on Linux
+and8.07s on macOS before normal exit. Those original failures remain retained.
+The correction moves timer cancellation to the end of final cleanup; the same
+procedure exits its owned child at5.02s on Linux/race and5.06s on native macOS/
+non-race. All earlier protocol/race controls pass with this correction. No
+external PID signal or increased operation/test/job deadline is used.
+
+A distinct native Homebrew HEAD frontend build failure in d044 Packaging is now
+tracked under [#957](https://github.com/jordanhubbard/webmux/issues/957). Source Make/manual and native service checks pass before
+Homebrew fails. Its actual compiler error is missing from the last15 printed
+build-log lines; no root cause or combined native admission is claimed.

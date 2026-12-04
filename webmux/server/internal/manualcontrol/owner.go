@@ -310,9 +310,6 @@ func (o *Owner) Close() error {
 	o.closeOnce.Do(func() {
 		o.mu.Lock()
 		o.closing = true
-		if o.timer != nil {
-			o.timer.Stop()
-		}
 		if o.currentLocked() {
 			if raw, info, err := readPID(o.root); err == nil && o.pidInfo != nil && os.SameFile(info, o.pidInfo) && bytes.Equal(raw, o.pidRecord) {
 				o.closeErr = errors.Join(o.closeErr, o.root.Remove(".webmux.pid"))
@@ -334,6 +331,12 @@ func (o *Owner) Close() error {
 		}
 		close(o.closed)
 		o.closeErr = errors.Join(o.closeErr, o.root.Close())
+		// Keep self-exit armed across final file/connection cleanup as well.
+		o.mu.Lock()
+		if o.timer != nil {
+			o.timer.Stop()
+		}
+		o.mu.Unlock()
 	})
 	return o.closeErr
 }

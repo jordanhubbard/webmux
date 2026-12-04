@@ -11,8 +11,8 @@
     "webmux/package.json": "5c14f1ccd22af07b079cf69075f08c679614aabd81e2771cbc77032f3a375deb",
     "webmux/server/cmd/webmux/main.go": "618027cdfa0c673423e1b0412967156f05227e2a200f2007676aab27e8bbf26a",
     "webmux/server/cmd/webmux/main_test.go": "10a923a0e825fc86a0b6f9484d469bcd77633d635221a8c0f80bc25554d3377b",
-    "webmux/server/internal/manualcontrol/owner.go": "9846328577faac8d02017d85dde8229f01d047c7b72f56cb3f961ae1d436c574",
-    "webmux/server/internal/manualcontrol/owner_unix_test.go": "5d8dd467bd92047738ae49580694bb09e76c3f689d4b7c92efcd69a78baba19f",
+    "webmux/server/internal/manualcontrol/owner.go": "13e4889f296f215582ea11a4fce400a643bf8f8be6b1956be5c19ec60edeb8a8",
+    "webmux/server/internal/manualcontrol/owner_unix_test.go": "2cef41c082c9a223da5e04e1e511a999514cbfa12e72f7125353a653a2bf2538",
     "webmux/server/internal/manualcontrol/files_unix.go": "3e60e1e7a1f23eb8a63b8a9c44302376c66e85bfc4245a875d0c3da62295dff9",
     "webmux/server/internal/manualcontrol/files_other.go": "fc311d711a8b40450a2d18cfaaa9e13342905222a0d5c30a62227faa4feec074"
   },
@@ -36,7 +36,13 @@
     "linux-e2f-legacy-migration.log": "8dc095491e9c8a26866b49992c7930616141cbe2a30201a38f9dbf5ca960df27",
     "puck-e2f-legacy-migration.log": "eead851a328c62be62c396f5db3cfb8a8e457325845c21970db8f50e763a2ade",
     "exact-e2f-make.log": "d108b3e690f6ecee03e5747734ef2f60ce110043a452ce7561be9ba226e3d6ca",
-    "puck-client-final-mkdir.log": "112337b5d7c6292758b816532dc4267cbee9c109ec06e7a3a780d4de1971555d"
+    "puck-client-final-mkdir.log": "112337b5d7c6292758b816532dc4267cbee9c109ec06e7a3a780d4de1971555d",
+    "close-deadline-original-negative.log": "5179abecb74768001e116c73df98eb1292edcd6c2674dc83521365d5d0a5f61d",
+    "close-deadline-corrected-positive.log": "dae618318e0a8c8e2799f24b8c61d6a23d5cf7a6d5f84cb2fb700c9d71a36eaf",
+    "close-deadline-macos-original-negative.log": "df4ba559c36af08789fb3887e436c38238c8bf3ac06f83ad205c741eebd6c25e",
+    "close-deadline-macos-corrected-positive.log": "3617746ca0b156f070cbabc762f83d3b29173b3bb774c9454fcd67bc8fa1c307",
+    "exact-d04485fa-make.log": "a01c12c0175b2fa510e86782a5b74a6fe88664ff53e0276e29a1be66fef2a671",
+    "d044-macos-packaging-original-failure.log": "6d3b0fd810d7a61af851842be632a90c0e2970fd295f0be5332b412b00be2c77"
   },
   "native": {
     "macos_arm64": {
@@ -98,5 +104,38 @@
       "helper_skip": 2
     },
     "scope": "Exact clean component head before953/954 composition; combined candidate still requires fresh gates"
+  },
+  "combined_d044_full_make": {
+    "head": "d04485fadf83e73eb868aeb616401bf639387fda",
+    "tree": "1f544b20d11f735f9fad660b95e70bafafe7b6d6",
+    "started_at": "2026-12-04T20:54:01.579807+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 0,
+    "completed_at": "2026-12-04T21:05:55.877070+00:00",
+    "head_after": "d04485fadf83e73eb868aeb616401bf639387fda",
+    "clean_after": true,
+    "log_sha256": "a01c12c0175b2fa510e86782a5b74a6fe88664ff53e0276e29a1be66fef2a671",
+    "scope": "Clean full combined Make pass; later cleanup-deadline negative independently remains required"
+  },
+  "cleanup_deadline_review": {
+    "original": "Close disabled self-exit before final cleanup; eight owned slow connections exceeded original five-second grace",
+    "original_seconds": {
+      "linux_amd64": 8.01,
+      "macos_arm64": 8.07
+    },
+    "corrected_owned_child_seconds": {
+      "linux_amd64_race": 5.02,
+      "macos_arm64_nonrace": 5.06
+    },
+    "source_boundary": "Isolated original/corrected overlays on d044; original assertions and deadlines unchanged. Final formatted/committed correction still requires fresh checks."
+  },
+  "open_homebrew_failure": {
+    "issue": 957,
+    "run": 47423208931,
+    "job": 145356869902,
+    "failure_step": "Install and test native Homebrew HEAD default",
+    "underlying_error": "not present in retained last15 build-log lines; cause unknown",
+    "source_make_manual_and_native_service_steps": "passed"
   }
 }

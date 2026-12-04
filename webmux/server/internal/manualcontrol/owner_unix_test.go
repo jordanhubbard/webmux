@@ -5,12 +5,14 @@ package manualcontrol
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -254,5 +256,44 @@ func TestPrivateControlRefusesUnsafeHomeAndExistingRecord(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(target); string(raw) != "retained" {
 		t.Fatal("preexisting data changed")
+	}
+}
+
+func TestManualCloseForceDeadlineCoversFinalConnectionCleanup(t *testing.T) {
+	if os.Getenv("WEBMUX_TEST_MANUAL_CLOSE_DEADLINE") == "1" {
+		o, endpoint, stopped := fixture(t)
+		c, r := connect(t, endpoint)
+		challenge := strings.Repeat("ab", 32)
+		probe(t, o, c, r, challenge)
+		send(t, c, "stop", o.instance, challenge, o.proof("stop", challenge))
+		receive(t, r)
+		<-stopped
+		// These owned connections obey the same per-write deadline as a slow
+		// hijacked peer. Their aggregate cleanup must not disable self-exit.
+		for range 8 {
+			writer, reader := net.Pipe()
+			t.Cleanup(func() { reader.Close() })
+			o.mu.Lock()
+			o.clients[&connection{Conn: writer, stopping: true, challenge: challenge}] = true
+			o.mu.Unlock()
+		}
+		fmt.Println("owned-close-deadline-armed")
+		o.Close()
+		os.Exit(0)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestManualCloseForceDeadlineCoversFinalConnectionCleanup$")
+	child.Env = append(os.Environ(), "WEBMUX_TEST_MANUAL_CLOSE_DEADLINE=1")
+	output, err := child.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatal("owned child exceeded the cleanup watchdog", ctx.Err())
+	}
+	if !bytes.Contains(output, []byte("owned-close-deadline-armed")) {
+		t.Fatalf("owned deadline procedure did not reach cleanup: %v %s", err, output)
+	}
+	exit, ok := err.(*exec.ExitError)
+	if !ok || exit.ExitCode() != 1 {
+		t.Fatalf("five-second self-exit was disabled before cleanup completed: %v %s", err, output)
 	}
 }
