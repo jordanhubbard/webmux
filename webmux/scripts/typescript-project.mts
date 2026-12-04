@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
+
+/** Resolve the native executable through its public package/bin contract. */
+export function nativeCompilerCLI(): string {
+  const manifest = createRequire(import.meta.url).resolve('@typescript/native/package.json');
+  const metadata = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { tsc: string } };
+  assert.equal(typeof metadata.bin?.tsc, 'string', 'Native TypeScript must declare its tsc executable');
+  return resolve(dirname(manifest), metadata.bin.tsc);
+}
 
 /** Use compiler CLIs for resolved options and the actual checked source graph. */
 export function checkedProjectSources(compiler: string, project: string): Set<string> {

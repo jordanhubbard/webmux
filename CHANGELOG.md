@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- Source builds and strict source-inventory checks use native TypeScript 7, with the supported TypeScript 6 compatibility API retained for ESLint (#264).
+
 ## [1.7.1] - 2026-12-03
 
 ### Fixed
