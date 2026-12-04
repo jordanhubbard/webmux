@@ -203,7 +203,7 @@ export async function manualControl(action: string): Promise<void> {
   } else console.log(`webmux is running (pid ${owner.pid})`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   try { await manualControl(process.argv[2] ?? ''); }
   catch { console.error(refused().message); process.exitCode = 1; }
 }

@@ -38,3 +38,17 @@ Full current-source quality gates, native macOS application/Make qualification,
 legacy migration acceptance and review remain open. All132 retained source
 criteria and16 release gates remain required. No user process or service was
 stopped, upgraded or installed by these controls.
+
+At source483fb370, macOS ARM64 completed two additional private lifecycle cycles
+with HTTP200 and duplicate-start refusal; the installed service remained PID41868.
+The first newly transferred executable did not publish readiness inside the
+original half-second startup observation. Its failure is retained: it later
+became ready and was stopped through its authenticated control connection. A
+separate fresh-home timing probe published ownership after75ms. No root cause or
+cold-first-execution acceptance is claimed, and no original deadline was raised.
+
+The original483fb370 client also silently skipped its CLI when invoked through a
+symlink. An owned negative control reproduced exit0 for absent readiness. The
+corrected entry guard resolves the script's real path, and the retained test now
+requires refusal through that alias. Shutdown additionally compares the PID
+file's captured inode and bytes, preserving a same-content replacement.

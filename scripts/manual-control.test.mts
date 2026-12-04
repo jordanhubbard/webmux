@@ -50,6 +50,12 @@ test('manual readiness refuses an absent owner while stop remains idempotent', {
   });
   try {
     assert.notEqual(run('ready').status, 0, 'absent server reported ready');
+    const alias = path.join(home, 'control.mts');
+    fs.symlinkSync(path.join(import.meta.dirname, 'manual-control.mts'), alias);
+    const aliased = spawnSync(process.execPath, [alias, 'ready'], {
+      env: { ...process.env, WEBMUX_HOME: home }, encoding: 'utf8', timeout: 10000,
+    });
+    assert.notEqual(aliased.status, 0, 'symlink invocation skipped the control command');
     assert.equal(run('preflight').status, 0);
     assert.equal(run('stop').status, 0);
     assert.equal(run('stop').status, 0);

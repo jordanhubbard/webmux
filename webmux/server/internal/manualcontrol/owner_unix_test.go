@@ -149,6 +149,28 @@ func TestCompetingBeginPreservesCurrentOwnerAndPID(t *testing.T) {
 	}
 }
 
+func TestClosePreservesReplacedPIDFileEvenWithIdenticalContents(t *testing.T) {
+	o, _, _ := fixture(t)
+	name := filepath.Join(o.home, ".webmux.pid")
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name+".replacement", raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(name+".replacement", name); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Close(); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(name)
+	if err != nil || !bytes.Equal(raw, after) {
+		t.Fatal("replacement PID file was removed or changed", err)
+	}
+}
+
 func TestPrivateControlRefusesForeignOrReplayedProof(t *testing.T) {
 	for _, kind := range []string{"wrong-instance", "wrong-challenge", "proof-domain", "wrong-key", "oversized"} {
 		t.Run(kind, func(t *testing.T) {

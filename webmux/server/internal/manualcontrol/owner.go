@@ -45,7 +45,9 @@ type Owner struct {
 	home      string
 	rootInfo  os.FileInfo
 	info      os.FileInfo
+	pidInfo   os.FileInfo
 	record    []byte
+	pidRecord []byte
 	instance  string
 	key       []byte
 	pid       int
@@ -115,10 +117,12 @@ func Begin(home string) (*Owner, error) {
 	// Competing Make starts must never overwrite the winner's PID file.
 	pidFile, err := root.OpenFile(".webmux.pid", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err == nil {
-		_, err = fmt.Fprintf(pidFile, "%d\n", o.pid)
+		o.pidRecord = []byte(strconv.Itoa(o.pid) + "\n")
+		_, err = pidFile.Write(o.pidRecord)
 		if err == nil {
 			err = pidFile.Sync()
 		}
+		o.pidInfo, _ = pidFile.Stat()
 		pidFile.Close()
 	}
 	if err != nil {
@@ -310,7 +314,7 @@ func (o *Owner) Close() error {
 			o.timer.Stop()
 		}
 		if o.currentLocked() {
-			if raw, _, err := readPID(o.root); err == nil && string(bytes.TrimSpace(raw)) == strconv.Itoa(o.pid) {
+			if raw, info, err := readPID(o.root); err == nil && o.pidInfo != nil && os.SameFile(info, o.pidInfo) && bytes.Equal(raw, o.pidRecord) {
 				o.closeErr = errors.Join(o.closeErr, o.root.Remove(".webmux.pid"))
 			}
 			o.closeErr = errors.Join(o.closeErr, o.root.Remove(Record))
