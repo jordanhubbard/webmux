@@ -664,7 +664,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		result, e := s.sessionCoord.service.ExecuteWithPeers(node, token, inputs, operation, route, peers)
 		response = result
 		return e
-	})
+	}, trace)
 	phase("admission-end")
 	if err != nil {
 		s.coordinationError(w, err)
