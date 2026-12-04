@@ -68,7 +68,7 @@ func Begin(home string) (*Owner, error) {
 		return nil, ErrOwner
 	}
 	home, err = filepath.EvalSymlinks(home)
-	if err != nil {
+	if err != nil || !utf8.ValidString(home) {
 		return nil, ErrOwner
 	}
 	root, err := os.OpenRoot(home)
@@ -107,6 +107,20 @@ func Begin(home string) (*Owner, error) {
 	}
 	o.info, _ = f.Stat()
 	f.Close()
+	if err != nil {
+		o.Close()
+		return nil, ErrOwner
+	}
+	// The instance claims its own PID file after the exclusive owner record.
+	// Competing Make starts must never overwrite the winner's PID file.
+	pidFile, err := root.OpenFile(".webmux.pid", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err == nil {
+		_, err = fmt.Fprintf(pidFile, "%d\n", o.pid)
+		if err == nil {
+			err = pidFile.Sync()
+		}
+		pidFile.Close()
+	}
 	if err != nil {
 		o.Close()
 		return nil, ErrOwner

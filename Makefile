@@ -191,14 +191,11 @@ configure: deps
 	@$(NODE) scripts/configure.mts
 
 # ── Manual (non-service) process control ────────────────────────────
-# Direct pidfile-based start/stop used for dev runs and hosts where webmux is
+# Authenticated instance start/stop used for dev runs and hosts where webmux is
 # NOT installed as an OS service. Dispatched from start/stop below.
 _start_manual: check-tmux
 	@mkdir -p "$(WEBMUX_HOME)/logs"
-	@if [ -f "$(PIDFILE)" ] && kill -0 $$(cat "$(PIDFILE)") 2>/dev/null; then \
-		printf "$(C_YLW)●$(C_RST) webmux is already running $(C_DIM)(pid $$(cat "$(PIDFILE)"))$(C_RST)\n"; \
-		exit 1; \
-	fi
+	@$(NODE) scripts/manual-control.mts preflight
 	@PORTS="$$($(NODE) "$(CURDIR)/scripts/runtime-ports.mts")" || exit 1; \
 	set -- $$PORTS; WANT_HTTP=$$1; WANT_HTTPS=$$2; \
 	ACTUAL_HTTP=$$WANT_HTTP; ACTUAL_HTTPS=$$WANT_HTTPS; \
@@ -207,10 +204,10 @@ _start_manual: check-tmux
 	LOG_START=0; \
 	if [ -f "$(LOGFILE)" ]; then LOG_START=$$(wc -l < "$(LOGFILE)") || exit 1; fi; \
 	cd "$(WEBMUX_DIR)" && HTTP_PORT=$$ACTUAL_HTTP HTTPS_PORT=$$ACTUAL_HTTPS \
-		WEBMUX_ROOT="$(WEBMUX_ROOT)" WEBMUX_HOME="$(WEBMUX_HOME)" \
-		exec $(SERVER_COMMAND) >> "$(LOGFILE)" 2>&1 & echo $$! > "$(PIDFILE)"; \
+		WEBMUX_ROOT="$(WEBMUX_ROOT)" WEBMUX_HOME="$(WEBMUX_HOME)" WEBMUX_MANUAL_CONTROL=1 \
+		exec $(SERVER_COMMAND) >> "$(LOGFILE)" 2>&1 & \
 	sleep 0.5; \
-	if kill -0 $$(cat "$(PIDFILE)") 2>/dev/null; then \
+	if $(NODE) scripts/manual-control.mts ready >/dev/null 2>&1; then \
 		printf "$(C_GRN)●$(C_RST) webmux started $(C_DIM)(pid $$(cat "$(PIDFILE)"))$(C_RST)\n"; \
 		printf "  $(C_DIM)config:$(C_RST) $(WEBMUX_HOME)\n"; \
 		printf "  $(C_DIM)logs:$(C_RST)   $(LOGFILE)\n"; \
@@ -218,32 +215,12 @@ _start_manual: check-tmux
 	else \
 		printf "$(C_RED)✗$(C_RST) webmux failed to start — check $(LOGFILE)\n"; \
 		tail -5 "$(LOGFILE)" 2>/dev/null; \
-		rm -f "$(PIDFILE)"; \
+		$(NODE) scripts/manual-control.mts preflight >/dev/null 2>&1 || true; \
 		exit 1; \
 	fi
 
 _stop_manual:
-	@if [ -f "$(PIDFILE)" ]; then \
-		PID=$$(cat "$(PIDFILE)"); \
-		if kill -0 $$PID 2>/dev/null; then \
-			kill $$PID; \
-			for i in 1 2 3 4 5 6 7 8 9 10; do \
-				kill -0 $$PID 2>/dev/null || break; \
-				sleep 0.5; \
-			done; \
-			if kill -0 $$PID 2>/dev/null; then \
-				printf "$(C_YLW)!$(C_RST) webmux did not stop gracefully, sending SIGKILL\n"; \
-				kill -9 $$PID 2>/dev/null; \
-				sleep 0.5; \
-			fi; \
-			printf "$(C_DIM)●$(C_RST) webmux stopped $(C_DIM)(pid $$PID)$(C_RST)\n"; \
-		else \
-			printf "$(C_DIM)●$(C_RST) webmux was not running $(C_DIM)(stale pidfile)$(C_RST)\n"; \
-		fi; \
-		rm -f "$(PIDFILE)"; \
-	else \
-		printf "$(C_DIM)●$(C_RST) webmux is not running\n"; \
-	fi
+	@$(NODE) scripts/manual-control.mts stop
 
 # ── Service-aware start/stop/restart/status ─────────────────────────
 # When webmux is installed as an OS service, drive the platform's service
@@ -290,10 +267,8 @@ status:
 		STATUS_OUTPUT=$$($(SVC_STATUS) 2>/dev/null); \
 		if [ -n "$$STATUS_OUTPUT" ]; then printf '%s\n' "$$STATUS_OUTPUT" | sed 's/^/  /'; \
 		else printf "  $(C_DIM)●$(C_RST) not running\n"; fi; \
-	elif [ -f "$(PIDFILE)" ] && kill -0 $$(cat "$(PIDFILE)") 2>/dev/null; then \
-		printf "$(C_GRN)●$(C_RST) webmux is running $(C_DIM)(pid $$(cat "$(PIDFILE)"))$(C_RST)\n"; \
 	else \
-		printf "$(C_DIM)●$(C_RST) webmux is not running\n"; \
+		$(NODE) scripts/manual-control.mts status; \
 	fi
 
 # ── Testing ─────────────────────────────────────────────────────────

@@ -12,7 +12,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,9 +21,6 @@ func fixture(t *testing.T) (*Owner, string, <-chan struct{}) {
 	t.Helper()
 	home := filepath.Join(t.TempDir(), "home")
 	if err := os.Mkdir(home, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, ".webmux.pid"), []byte(strconv.Itoa(os.Getpid())+"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	o, err := Begin(home)
@@ -127,6 +123,28 @@ func TestPrivateControlProvesOwnerAndStopsOnlyThroughOwnedCallback(t *testing.T)
 	for _, name := range []string{Record, ".webmux.pid"} {
 		if _, err := os.Lstat(filepath.Join(o.home, name)); !os.IsNotExist(err) {
 			t.Fatal("owned shutdown retained a control file", name, err)
+		}
+	}
+}
+
+func TestCompetingBeginPreservesCurrentOwnerAndPID(t *testing.T) {
+	o, _, _ := fixture(t)
+	before := make(map[string][]byte)
+	for _, name := range []string{Record, ".webmux.pid"} {
+		var err error
+		before[name], err = os.ReadFile(filepath.Join(o.home, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	other, err := Begin(o.home)
+	if err == nil || other != nil {
+		t.Fatal("competing start acquired an active home")
+	}
+	for name, raw := range before {
+		after, err := os.ReadFile(filepath.Join(o.home, name))
+		if err != nil || !bytes.Equal(raw, after) {
+			t.Fatal("competing start changed the current owner", name, err)
 		}
 	}
 }

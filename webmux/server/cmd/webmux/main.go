@@ -30,6 +30,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/coordinationmcp"
 	"github.com/jordanhubbard/webmux/server/internal/httpapi"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
+	"github.com/jordanhubbard/webmux/server/internal/manualcontrol"
 	"github.com/jordanhubbard/webmux/server/internal/nativeobserve"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
@@ -59,6 +60,12 @@ func main() {
 }
 
 func run() (resultErr error) {
+	manualEnabled := os.Getenv("WEBMUX_MANUAL_CONTROL") == "1"
+	_ = os.Unsetenv("WEBMUX_MANUAL_CONTROL")
+	var manual *manualcontrol.Owner
+	// Register first so completion is published only after every server,
+	// session and temporary asset has finished its existing cleanup.
+	defer func() { resultErr = errors.Join(resultErr, manual.Close()) }()
 	if len(os.Args) == 3 && os.Args[1] == "coordinate" && os.Args[2] == "mcp" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -206,6 +213,12 @@ func run() (resultErr error) {
 	if err != nil {
 		return err
 	}
+	if manualEnabled {
+		manual, err = manualcontrol.Begin(store.Home)
+		if err != nil {
+			return fmt.Errorf("initialize manual process ownership: %w", err)
+		}
+	}
 	var config struct {
 		App struct {
 			Name       string `yaml:"name"`
@@ -296,11 +309,18 @@ func run() (resultErr error) {
 	var agentServer *http.Server
 	agentListener, agentErr := net.Listen("tcp", "127.0.0.1:0")
 	if agentErr != nil {
+		if manual != nil {
+			return fmt.Errorf("manual process control listener: %w", agentErr)
+		}
 		slog.Warn("local session coordination interface unavailable", "error", agentErr)
 	} else {
 		defer agentListener.Close()
-		api.EnableSessionCoordination("http://" + agentListener.Addr().String())
-		agentServer = &http.Server{Handler: api.CoordinationAgentHandler(), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+		endpoint := "http://" + agentListener.Addr().String()
+		if err := manual.Publish(endpoint, stop); err != nil {
+			return fmt.Errorf("publish manual process ownership: %w", err)
+		}
+		api.EnableSessionCoordination(endpoint)
+		agentServer = &http.Server{Handler: manual.Wrap(api.CoordinationAgentHandler()), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 		defer agentServer.Close()
 	}
 	// Serve before restoration: an ordinary child may use its interface as soon
