@@ -32,6 +32,16 @@ acknowledged queue item. Reads, duplicates and reconciliation never start input.
 Native continuation may process older already-admitted items; this is not bridge
 retransmission. A start acknowledgment does not establish completion.
 
+The first clean2c7d2422 full Make run fails the unchanged API route-completeness
+control: the four new review routes have no catalog entries. The original log,
+clean-source boundary and failed run remain retained. The correction documents
+all four routes in the shared discovery catalog, including receiving scopes,
+actual question-page schemas and202 uncertain-submission semantics. Real review
+HTTP responses validate against those schemas. Original route-completeness test
+and undocumented allowlist bytes remain unchanged; corrected targeted discovery,
+privacy/scope and review contracts pass under race. Full corrected Make and
+current-head native/review/integration remain required.
+
 The complete native-adapter race suite passes. Targeted current HTTP privacy,
 separate-scope, binding, response-latch, one-hop and rate-limit controls pass.
 The targeted protocol invocation matched no tests; full protocol execution

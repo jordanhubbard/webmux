@@ -25,6 +25,7 @@ func nativeReviewFixture(t *testing.T) *nativeCodexHTTPFixture {
 func reviewHTTPPage(t *testing.T, r *httptest.ResponseRecorder) commonReviewPage {
 	t.Helper()
 	requireStatus(t, r, 200)
+	validateBody(t, "GET /session-access/v1/runtimes/{runtime}/sessions/{id}/reviews", 200, r.Body.Bytes())
 	var page commonReviewPage
 	if json.Unmarshal(r.Body.Bytes(), &page) != nil || len(page.Reviews) != 1 || page.Reviews[0].Binding == "" {
 		t.Fatal("missing bound native question", r.Body.String())
@@ -53,7 +54,9 @@ func TestCommonCodexReviewsRequireSeparateReplyGrantAndNeverReplay(t *testing.T)
 	// A changed receiving grant cannot adopt a previously presented binding.
 	requireStatus(t, request(f.handler, "POST", path, reviewBody(q, "accept"), f.key), 409)
 	q = reviewHTTPPage(t, request(f.handler, "GET", nativeReviewsPath, "", f.key)).Reviews[0]
-	requireStatus(t, request(f.handler, "POST", path, reviewBody(q, "accept"), f.key), 202)
+	response := request(f.handler, "POST", path, reviewBody(q, "accept"), f.key)
+	requireStatus(t, response, 202)
+	validateBody(t, "POST /session-access/v1/runtimes/{runtime}/sessions/{id}/reviews/{review}/response", 202, response.Body.Bytes())
 	for end := time.Now().Add(time.Second); f.reviewResponses.Load() == 0 && time.Now().Before(end); {
 		time.Sleep(time.Millisecond)
 	}

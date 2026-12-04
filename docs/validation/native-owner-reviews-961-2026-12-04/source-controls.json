@@ -29,6 +29,8 @@
     "webmux/server/internal/codexruntime/reviews_unix_test.go": "6013b2695dbeaea9d9c8e9aaf1831e0440563ee5890f17c94db57cbd80d88025",
     "webmux/server/internal/codexruntime/start_queued_unix.go": "f8fa34e4c6230bf95f89fa5c92854602071449cb666191b7e2eb841233a96667",
     "webmux/server/internal/codexruntime/start_queued_unix_test.go": "80672b73a408e80f6c4df09ec41be6f8ecb44b9d63a3eb154803a7ee41c79e34",
+    "webmux/server/internal/httpapi/api_discovery.go": "faf31edbdd8db7c1c89c75d199693f95c606efc1fd826a3c6fead0aea492e411",
+    "webmux/server/internal/httpapi/api_discovery_reviews.go": "4a4170633a5487853dd79c051f7ca0b3f844686572876a728e160b0d38ac52eb",
     "webmux/server/internal/httpapi/session_access.go": "74f864e1eeebc88cefa85396a9bca7d00ef4b68799e11e7bae85995b758aa349",
     "webmux/server/internal/httpapi/session_access_codex.go": "16fd8b27d67e0fdc076e87879cb5486f8c991688e30993048f0f938c93bfc8d2",
     "webmux/server/internal/httpapi/session_access_codex_messages.go": "2c3323d89331de699975817677f1ce489c9b599a9da82e6f76788766fecb739e",
@@ -40,7 +42,7 @@
     "webmux/server/internal/httpapi/session_access_peer_operations.go": "ad8fd6bd30562757d6cc6c0628ac4eae217509fa0a8f55646606f4bda7d8ed2f",
     "webmux/server/internal/httpapi/session_access_peers.go": "8a6284284ce6cd396823f4b58e3250edba60cdd0b806bd77e16810ec3dbdaa0a",
     "webmux/server/internal/httpapi/session_access_reviews.go": "375aeaddacb86e65ffe559b6228514e8f689d3772264132262f1bae6803a1c68",
-    "webmux/server/internal/httpapi/session_access_reviews_unix_test.go": "cc44ccdf47008e1ad188ce9f572d3ad6f8fc48ccec811e77619da9662305169b"
+    "webmux/server/internal/httpapi/session_access_reviews_unix_test.go": "17aa0bdfb6f8d000808fb4d291a9355338336e84fc35aaea7e2452fa9cd70ee6"
   },
   "raw_receipts_sha256": {
     "peer-metadata-scope-original-negative.log": "5d9972577ff231af2ace31405921136efd9407855da3acec3a68ceeb08711202",
@@ -50,7 +52,8 @@
     "peer-owner-native-linux-race.log": "0748156e3ace4df946b05d0f862d9a8432ae7ca06c746ba69d1e54de71163008",
     "961-cross-windows-amd64.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "961-cross-darwin-arm64.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "961-cross-linux-arm64.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    "961-cross-linux-arm64.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "961-discovery-review-contracts-race.log": "9685d4ec112fc354c4c2f3d92e1ba1b473809d61119736548fcfc4692bc1f4dd"
   },
   "actual_native_remote_controls": [
     {
@@ -91,5 +94,18 @@
     "Complete exact-head Make, current-head hosted native checks, source review and main integration.",
     "Full enrolled native common-API/phone/voice/productive work, reboot/recovery/upgrade/fleet and every original803/895/816 criterion.",
     "Source134 retains all133 original objects and every original release gate; no source criterion or original failure removed."
-  ]
+  ],
+  "original_full_make_api_discovery_failure": {
+    "head": "2c7d242234cfc38e327aa15c27c67e32997fab4d",
+    "tree": "ab0d1f99c16ef57cf63784782d1ba7932dc77955",
+    "started_at": "2026-12-04T23:00:06.679707+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 2,
+    "completed_at": "2026-12-04T23:02:25.392254+00:00",
+    "head_after": "2c7d242234cfc38e327aa15c27c67e32997fab4d",
+    "clean_after": true,
+    "log_sha256": "cf1dceb507f215b4ba7eafa241a40016680283fbface4b0ff293e413fdafbbbc"
+  },
+  "api_discovery_correction": "Document all four fixed routes with receiving grant/scope/audience, actual bounded question page and202 uncertain-submission schemas; real review HTTP responses validate against them. Original route-completeness test and undocumented allowlist remain byte-identical."
 }
