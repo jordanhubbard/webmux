@@ -50,6 +50,22 @@ vulnerability assessment or license approval. The remaining91 deployment and
 WiX eligibility requirements stay open. No installed software/service/profile,
 credential or user session was changed.
 
+A [later fleet snapshot](later-fleet-custody.json) inventories565 refs/12 registered
+worktrees on Sparky and552 refs/128 registrations on Puck. It found8 Puck ref
+objects absent locally, including native status and idle-reader work. Exact
+snapshot refs were fetched into a new dated local custody namespace. A peer
+branch advanced during the audit to8206d2ab; both observations remain separately
+retained. The10 captured refs have16865 reachable objects with none missing in
+the non-shallow local repository. This proves those captured graphs are present,
+not that every registered worktree or active intent has been integrated.
+
+Three original dirty/untracked Sparky native source files were stable-read copied
+and hashed; all are byte-identical to retained committedddadd505 source. The
+original files and .local state remain untouched. The newer peer branch and
+parent idle-reader intent require separate owner/source/native review. The
+retained top2bff5184 status patch has its own proposed integration; this doc PR
+does not deliver it. Every remaining custody and native consumer gap stays open.
+
 All original133 release source requirements, the16 ordered816 gates and their
 native/consumer/signing/MAC prerequisites remain required. These component and
 custody records do not establish release readiness.
