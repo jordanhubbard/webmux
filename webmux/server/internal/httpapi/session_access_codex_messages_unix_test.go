@@ -65,6 +65,43 @@ func nativeQueueAdds(f *nativeCodexHTTPFixture) int {
 	}
 	return n
 }
+
+func TestCommonCodexUnloadedMessageResumesOnceWithoutReplayingOriginal(t *testing.T) {
+	f := newNativeCodexHTTPFixture(t)
+	enableNativeCodexMessages(t, f, true)
+	f.statusType.Store("notLoaded")
+	op := nativeCodexMessage(t, f, "unloaded-original", "A new exact native instruction")
+	for _, method := range f.methods() {
+		if method == "thread/resume" {
+			t.Fatal("catalog discovery resumed native work")
+		}
+	}
+	first := nativeCodexReceipt(t, postNativeCodexMessage(f, op), 202, "admitted")
+	observation, ok := first["native_observation"].(map[string]any)
+	if !ok || observation["startOutcome"] != "acknowledged" || observation["startedTurnId"] != "fixture-native-start" {
+		t.Fatal("native start ACK was not kept separate from admission", first)
+	}
+	if !f.humanReviews.Load() {
+		t.Fatal("owner message integration did not declare one-time native human reviews")
+	}
+	// Re-observation of this original must be a receipt read, even if the
+	// native session has subsequently unloaded. It is not a second wake/send.
+	f.statusType.Store("notLoaded")
+	nativeCodexReceipt(t, postNativeCodexMessage(f, op), 202, "admitted")
+	nativeCodexReceipt(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/operations/"+op.RequestID, "", f.key), 200, "admitted")
+	resumes, starts := 0, 0
+	for _, method := range f.methods() {
+		if method == "thread/queue/start" {
+			starts++
+		}
+		if method == "thread/resume" {
+			resumes++
+		}
+	}
+	if resumes != 1 || starts != 1 || nativeQueueAdds(f) != 1 {
+		t.Fatal("original was resumed/replayed", resumes, nativeQueueAdds(f))
+	}
+}
 func TestCommonCodexMessagesDurablyAdmitOnceAndReturnOnlyOriginalProvenance(t *testing.T) {
 	f := newNativeCodexHTTPFixture(t)
 	enableNativeCodexMessages(t, f, true)

@@ -238,6 +238,14 @@ func (s *Server) commonCodexRuntime(r *http.Request, owner string, g serverGrant
 	if p.AllowMessages && g.Scopes.has("session.message") {
 		caps = append(caps, "session.message")
 	}
+	if _, ok := catalog.(codexReviewCatalog); ok && p.AllowMessages {
+		if g.Scopes.has("session.read") {
+			caps = append(caps, "session.reviews")
+		}
+		if g.Scopes.has("session.respond") {
+			caps = append(caps, "session.respond")
+		}
+	}
 	principal := base.Owner
 	v.runtime = commonRuntime{AuthorityID: base.AuthorityID, HostID: base.HostID, Owner: principal, AuthenticatedPrincipal: &principal,
 		RuntimeID: codexRuntimeID, RuntimeIncarnation: incarnation, Kind: "codex.thread", DisplayName: base.DisplayName, Capabilities: caps}
