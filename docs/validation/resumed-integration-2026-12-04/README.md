@@ -57,8 +57,11 @@ values are excluded here. Receipt SHA256 values:
 
 The local madmax snapshot contains 359 refs, 50 outside main by ancestry and
 35 linked worktrees. Of those refs, 28 have non-equivalent non-merge patches;
-22 have only equivalent patches or merge history. This is a Git comparison,
-not proof of semantic equivalence or permission to discard branches. Five
+22 have only equivalent patches or merge history. Individual commit comparisons
+also flag work integrated through squash merges: for example, the CLI/arrival
+branch entered through PR #932 (`92def2da`), and all three compared production
+files match main; across five source files main only adds 29 test lines. Thus the 28-ref count is
+not a count of missing features or permission to discard branches. Five
 worktrees contain tracked/untracked work; no stashes exist. Ignored paths were
 included in summarized status. No branches, worktrees, WIP or receipts were
 removed. Fleet and migrated-source custody remain required.

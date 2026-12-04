@@ -226,6 +226,13 @@
     "worktrees": 35,
     "worktreesWithTrackedOrUntrackedChanges": 5,
     "stashes": 0,
-    "scope": "Local madmax refs and summarized worktree status, including ignored paths. No cleanup; no claim of complete fleet custody or semantic supersession."
+    "scope": "Local madmax refs and summarized worktree status, including ignored paths. No cleanup; no claim of complete fleet custody or semantic supersession.",
+    "squashMergeExample": {
+      "pr": 932,
+      "mergeCommit": "92def2da8b49ef26ad8816f1e2a26a10940cb8bd",
+      "sourceBranch": "feat/cli-manage-and-arrival-events",
+      "comparedProductionFilesMatchMain": true,
+      "mainAdditionalTestLines": 29
+    }
   }
 }
