@@ -16,7 +16,7 @@
     "dev:backend": "npm run build && node scripts/native.mts start",
     "dev:frontend": "npm run dev --workspace=frontend",
     "build": "npm run build:helpers && npm run build --workspace=frontend && node scripts/native.mts build",
-    "build:helpers": "tsc --project tsconfig.helpers.json",
+    "build:helpers": "node scripts/run-typescript.mts --project tsconfig.helpers.json",
     "typecheck": "node scripts/check-typescript.mts",
     "test:contract": "node scripts/server-contract.mts",
     "test:e2e": "node scripts/run-playwright.mts",
@@ -50,7 +50,7 @@
     "argon2": "^0.45.2",
     "js-yaml": "^5.5.0",
     "jsonwebtoken": "^9.0.2",
-    "typescript": "^5.4.0",
+    "typescript": "npm:@typescript/typescript6@~6.0.2",
     "vitest": "^5.0.4",
     "ws": "^8.23.0"
   }

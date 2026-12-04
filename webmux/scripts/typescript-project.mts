@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { buildNativeCompiler } from './native-typescript.mts';
+
+/** Select the compiler built from the pinned, audited upstream source. */
+export function nativeCompilerCLI(): string {
+  return buildNativeCompiler();
+}
 
 /** Use compiler CLIs for resolved options and the actual checked source graph. */
 export function checkedProjectSources(compiler: string, project: string): Set<string> {
   const file = resolve(project);
-  const output = execFileSync(process.execPath, [compiler, '--showConfig', '--project', file],
+  const output = execFileSync(compiler, ['--showConfig', '--project', file],
     { encoding: 'utf8', timeout: 60_000, maxBuffer: 16 << 20 });
   const value: unknown = JSON.parse(output);
   assert(value && typeof value === 'object' && !Array.isArray(value), `${file}: invalid compiler config`);
@@ -15,7 +21,7 @@ export function checkedProjectSources(compiler: string, project: string): Set<st
   assert.equal((config.compilerOptions as Record<string, unknown>).strict, true, `${file} must enable strict checking`);
   // --showConfig may omit files already matched by include patterns. The
   // compiler's actual file graph also includes imports it will type-check.
-  const inventory = execFileSync(process.execPath, [compiler, '--listFilesOnly', '--project', file],
+  const inventory = execFileSync(compiler, ['--listFilesOnly', '--project', file],
     { encoding: 'utf8', timeout: 60_000, maxBuffer: 16 << 20 });
   const files = inventory.split(/\r?\n/).filter(Boolean);
   assert(files.length > 0, `${file}: missing compiler source inventory`);

@@ -131,6 +131,8 @@ jobs:
       - name: Build application frontend
         working-directory: webmux
         run: npm run build --workspace=frontend
+      - name: Audit actual ARM64 native TypeScript executable
+        run: node webmux/scripts/audit-native-typescript.mts
       - name: Qualify native ARM64 local application connection and Stop
         shell: pwsh
         run: |

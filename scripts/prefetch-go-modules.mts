@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const moduleDirectories = [
+  'tools/typescript',
   'webmux/server',
   'webmux/server/internal/thirdparty/ultraviolet',
   'webmux/server/internal/thirdparty/vt',
