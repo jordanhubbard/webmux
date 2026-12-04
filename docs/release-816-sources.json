@@ -2384,6 +2384,24 @@
       ],
       "remaining": "Preserve original b8b306de disposable foreign-process stop negative and all original Make/configuration/ports/delegation/deadlines. Bind legitimate manual lifecycle to its owned live instance/home, reject stale/reused/foreign/malformed/group/replaced ownership, and pass actual native Linux/macOS private application/Make/full-current/review/integration without touching user processes/services/profiles/native jobs. An unused control primitive is not a product repair. All131 earlier sources and all16 release gates remain required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 957,
+      "url": "https://github.com/jordanhubbard/webmux/issues/957",
+      "title": "Diagnose native Homebrew HEAD frontend build failure and retain full logs",
+      "body_sha256": "38e866e92bc127e8aee19f3c814d664530e9cfcb0bb1741da9bae62070698e59",
+      "scope": "Original native Homebrew HEAD frontend build failure",
+      "state": "Original d044 native failure retained; full build-log capture under review",
+      "implementation_start": [
+        ".github/workflows/packaging.yml",
+        "webmux/scripts/native-typescript.mts",
+        "Formula/webmux.rb"
+      ],
+      "evidence_start": [
+        "docs/validation/homebrew-frontend-957-2026-12-04/README.md"
+      ],
+      "remaining": "Preserve d044 run47423208931/job145356869902 original native Homebrew HEAD frontend failure, complete original procedure/platform/strict/package/service assertions and every deadline. Capture the actual full build error, attribute and repair its cause with exact-source negative/positive controls, then qualify full combined native build. A later passing cohort alone does not identify the original failure. All132 earlier source objects and all16 release gates remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
