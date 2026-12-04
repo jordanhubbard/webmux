@@ -30,7 +30,8 @@ func TestNegotiatedIdleNotificationBoundary(t *testing.T) {
 
 func idleNotificationFixture(t *testing.T, ignoreOptOut bool) {
 	t.Helper()
-	root, err := os.MkdirTemp("", "webmux-idle-notifications-")
+	// Darwin's default TMPDIR can exhaust the Unix socket pathname limit.
+	root, err := os.MkdirTemp("/tmp", "wm952-")
 	if err != nil {
 		t.Fatal(err)
 	}

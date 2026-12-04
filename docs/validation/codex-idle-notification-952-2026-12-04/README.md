@@ -38,7 +38,28 @@ Mac test binaries were cross-compiled on madmax and their executed copies were
 hash-verified; no build or coding loop ran on Puck. Each control stops its owned
 empty-home daemon. The recorded executable/test/log hashes preserve these scopes.
 
-Other supported Unix architectures/runtimes, complete current-head/review/integration
+The same native procedure also has an original-negative/corrected-positive on
+Sparky LinuxARM64 with Codex0.171.0, without race detection. Both cross-compiled
+artifacts were hash-verified on the executing host; the private daemons stop.
+
+## Original macOS fixture failure and correction
+
+Exact candidate `a2463acf` [native macOS job145286109562](https://github.com/jordanhubbard/webmux/actions/runs/47402999068/job/145286109562)
+fails binding the new controlled fixture socket before its notification assertions.
+The default Darwin TMPDIR plus its long random prefix produces a105-byte socket
+path. An actual native boundary probe accepts103 bytes and refuses104/105.
+The complete original job log/hash and source file remain retained.
+
+The fixture now allocates a short private `/tmp/wm952-*` directory. Only that
+selection and its explanatory comment change: all assertions, both protocol cases,
+notification limits and deadlines remain byte-for-byte unchanged. On actual
+Darwin with the same deliberately long TMPDIR, the original fixture fails and
+the corrected fixture passes both protocol cases plus the actual Codex0.173
+metadata control. The complete corrected Linux package race suite also passes.
+Fresh corrected-head hosted macOS and all other applicable gates remain required;
+no unchanged green retry is treated as repair.
+
+Other supported runtime coverage, complete corrected-head/review/integration
 and actual retained #803/#895/#816 requirements remain open. All16 ordered release
 gates remain required. No personal daemon, conversation, service, keychain,
 credential, installed profile or cohort was changed.
