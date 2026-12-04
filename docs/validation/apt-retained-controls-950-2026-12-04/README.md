@@ -29,6 +29,12 @@ signed selected update, original controlled unrelated-feed failure/zero selected
 requests and untrusted-key refusal, with existing retries/timeouts/deadlines.
 Current-source/review/main integration remains pending. This is regression-control
 reconciliation, not proof of a new production APT failure or release acceptance.
-The ledger retains all128 current-main objects, appends PR947's identical948 row
-and this additional950 criterion, for130 retained sources. All16 #816 release
+The ledger retains all128 baseline objects, preserves main's identical948 row
+and adds950 as the130th retained source. All16 #816 release
 gates and original #487 requirements remain required.
+
+After PR947 integration, main `df77fb77` is composed into this candidate. The
+sole conflict is the shared948 ledger insertion; all129 main objects/non-issue
+metadata are preserved exactly and950 remains the additional130th row. APT test,
+helper, qualifier and workflow bytes are identical to the native-qualified
+`fcc2c9d9` checkpoint above; fresh combined-head checks remain required.
