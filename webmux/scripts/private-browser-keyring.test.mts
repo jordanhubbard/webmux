@@ -29,12 +29,21 @@ test('private browser credentials cannot inherit desktop bus routing or vault di
   assert.equal(env.XDG_CURRENT_DESKTOP, 'GNOME');
   assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, path.join(original.XDG_CACHE_HOME, 'ms-playwright'));
   assert.equal(env.GOCACHE, path.join(original.XDG_CACHE_HOME, 'go-build'));
+  assert.equal(env.TEST_TELEMETRY_DIR, path.join(original.XDG_CONFIG_HOME, 'go', 'telemetry'));
   assert.equal(original.DBUS_SESSION_BUS_ADDRESS, 'personal-bus');
 });
 
 test('private vault retains an explicitly selected Go cache', () => {
   assert.equal(privateKeyringEnvironment({ GOCACHE: '/compiled/packages' }, '/fixture').GOCACHE, '/compiled/packages');
   assert.equal(privateKeyringEnvironment({ GOCACHE: 'off' }, '/fixture').GOCACHE, 'off');
+});
+
+test('private vault retains Go telemetry directory selection without changing its mode', () => {
+  assert.equal(privateKeyringEnvironment({ HOME: '/owner' }, '/fixture').TEST_TELEMETRY_DIR,
+    path.join('/owner', '.config', 'go', 'telemetry'));
+  for (const directory of ['/selected/telemetry', './relative-telemetry']) {
+    assert.equal(privateKeyringEnvironment({ TEST_TELEMETRY_DIR: directory }, '/fixture').TEST_TELEMETRY_DIR, directory);
+  }
 });
 
 test('private vault preserves explicit and hermetic Playwright registries', () => {

@@ -156,7 +156,11 @@ func Normalize(document Document, environment bool) (Document, error) {
 			}
 		}
 	}
-	app["ui"] = Object{"default_pane": text(ui["default_pane"], "terminals"), "host_switcher": Object{
+	idle, err := IdleTimeoutMinutes(ui["idle_timeout_minutes"])
+	if err != nil {
+		return Document{}, err
+	}
+	app["ui"] = Object{"default_pane": text(ui["default_pane"], "terminals"), "idle_timeout_minutes": idle, "host_switcher": Object{
 		"enabled": boolean(switcher["enabled"], false), "suffixes": suffixes, "hosts": hosts,
 	}}
 	return Document{App: app}, nil

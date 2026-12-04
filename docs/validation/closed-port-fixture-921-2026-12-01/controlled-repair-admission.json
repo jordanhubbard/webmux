@@ -1,0 +1,41 @@
+{
+  "observedUTC": "2026-12-01T05:51:44.096824+00:00",
+  "issue": 921,
+  "productionFinderUnchanged": true,
+  "fixtureSHA256": "608baebfc028823a4629c5b32a2b52299a28d0585d05634beccfb34c05081ae3",
+  "originalControlledConflict": {
+    "expectedExitCode": 1,
+    "actualExitCode": 1,
+    "assertion": "closed listener moved",
+    "ownedIPv4ListenerHeldWhileOriginalIPv6CloseSequenceRan": true,
+    "originalConnectionAndCloseAssertionsPreserved": true,
+    "logBytes": 248,
+    "logSHA256": "108c0a1f574eb3a72d720e5a4b3ff58137c1474437df18b5fc6fede816499fee"
+  },
+  "correctedNativeLinux": {
+    "raceExitCode": 0,
+    "vetExitCode": 0,
+    "topLevelPasses": [
+      "TestLiveListenerIsNotAvailable",
+      "TestRecentlyClosedListenerRetainsPreferredPort",
+      "TestClosedIPv6FixtureRespectsLiveIPv4Owner",
+      "TestInvalidPortDoesNotProduceAListener",
+      "TestProbesNeverInterceptExistingOwnerTraffic"
+    ],
+    "failures": 0,
+    "skips": 0,
+    "controlledFirstCandidateIPv4Occupied": true,
+    "globallyFreeCandidateSelectedBeforeOriginalExercise": true,
+    "maximumAllocationCandidates": 20,
+    "actualCloseAssertionRetried": false,
+    "originalConnectionDeadlinesSeconds": 2,
+    "liveIPv4OwnerRefusalAndByteDeliveryPreserved": true,
+    "logBytes": 18878,
+    "logSHA256": "ebc5f0a9f0e76bf22f7b26ca99348fa3a0569b597093d67780912d5b2761ba03"
+  },
+  "operatorServiceChangedOrSignalled": false,
+  "originalFailureNativeBeforeDuringSocketTraceAvailable": false,
+  "fullCorrectedMakeAndSupportedNativeChecksPending": true,
+  "full921Acceptance": false,
+  "full816Acceptance": false
+}

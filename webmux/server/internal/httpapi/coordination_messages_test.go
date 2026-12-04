@@ -18,6 +18,7 @@ import (
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/session"
 )
 
 func (p *coordinationPair) messaging(t *testing.T, enabled bool) {
@@ -79,6 +80,11 @@ func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t 
 		next.ServeHTTP(w, r)
 	})
 	p.messaging(t, true)
+	arrivals, _, _, _, err := p.b.sessions.SubscribeEvents("owner", 0, "", session.EventFilter{Types: []string{"coordination."}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arrivals.Close()
 	target := p.remote[1].Subject
 	operation := plane.Request{ID: "https-remote-handoff", Action: "message", Target: &target, Kind: "handoff", Text: "Remote inbox task: review ownership."}
 	response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
@@ -88,6 +94,17 @@ func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t 
 		t.Fatal(result, err)
 	}
 	coordinationMessageWait(t, p, result.Record, "admitted", "remote-admitted")
+	select {
+	case ev := <-arrivals.C:
+		if ev.Type != "coordination.message" || ev.SessionID != target.Session || ev.Data["record_id"] != result.Record {
+			t.Fatalf("arrival event = %+v", ev)
+		}
+		if _, leaked := ev.Data["text"]; leaked {
+			t.Fatal("arrival event carries message text")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("receiving server published no coordination.message event")
+	}
 	if admits.Load() != 1 || statuses.Load() < 1 {
 		t.Fatal("lost reply replayed admission instead of querying status", admits.Load(), statuses.Load())
 	}

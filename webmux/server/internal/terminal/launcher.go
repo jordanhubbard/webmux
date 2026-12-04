@@ -218,6 +218,9 @@ func (p planner) build(request LaunchRequest, password, keyPath, moshServer stri
 			command.Path, command.Args = p.browserShell, []string{"--browser-shell"}
 			break
 		}
+		// tmux may flush input while configuring its attaching PTY. The broker
+		// must retain early keystrokes until actual terminal output follows.
+		command.InputAfterOutput = true
 		command.Path, err = resolve("tmux")
 		if err != nil {
 			return Command{}, errors.New("Local terminals require tmux installed on the WebMux server and available on PATH")
