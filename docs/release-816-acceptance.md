@@ -1746,3 +1746,16 @@ row and adds950 as130th. Exact current heads/results remain in those PRs and the
 parent tracker; proposed source is not silently treated as merged. Full
 branch/fleet custody, native/mobile/platform/signing/release acceptance and all16
 ordered gates remain required. No ref/worktree/WIP is removed by this audit.
+
+
+## Preserved idle metadata notification experiment (#952)
+
+The distinct original WIP experiment and exact-main failure are retained under
+[#952](https://github.com/jordanhubbard/webmux/issues/952).
+[Source-bound local/native controls](validation/codex-idle-notification-952-2026-12-04/README.md)
+record actual Codex0.174 LinuxAMD64/race and Codex0.173 macOSARM64 original
+failures and exact-name producer opt-out positives, while uncooperative floods
+retain the original refusal.
+All129 merged-main source objects and metadata plus proposed950 remain exact;
+952 is the131st criterion. Full native/current/review/integration and original
+803/895/816 acceptance remain required. All16 ordered gates remain open.

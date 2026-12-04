@@ -2348,6 +2348,23 @@
       ],
       "remaining": "Preserve original branch/current source blobs and all current9 assertions while restoring stale-format, vendor-only/ambiguous-URI and effective disabled/commented mixed-source controls. Local12 tests and three owned-fixture negative mutations pass; unchanged complete native Ubuntu22.04/24.04 signed update, controlled429/untrusted-key refusal, review/current-main integration and full816 release acceptance remain required. No APT helper implementation, trust, retries/timeouts or original native job limits changed.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 952,
+      "url": "https://github.com/jordanhubbard/webmux/issues/952",
+      "title": "Reconcile idle daemon notifications with bounded metadata RPC reads",
+      "body_sha256": "dac63e24e0f6178b84b8a9103922beada9a728b3e52591a589d5942f4f29adb3",
+      "scope": "Native metadata idle-notification availability and original WIP disposition",
+      "state": "Local supported-protocol and native Linux controls; full qualification pending",
+      "implementation_start": [
+        "webmux/server/internal/codexruntime/metadata_unix.go",
+        "webmux/server/internal/codexruntime/notifications_unix.go"
+      ],
+      "evidence_start": [
+        "docs/validation/codex-idle-notification-952-2026-12-04/README.md"
+      ],
+      "remaining": "Preserve original uncommitted experiment/failure and all original32-notification/message/JSON/identity/authorization/no-replay/deadline protections. Actual Codex0.174 LinuxAMD64/race and Codex0.173 macOSARM64 original failures and producer-opt-out positives pass; paired uncooperative peer remains refused. Full supported native/current-source/review/main integration and803/895/816 acceptance remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {
