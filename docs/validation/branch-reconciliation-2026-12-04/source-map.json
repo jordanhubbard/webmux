@@ -1,0 +1,95 @@
+{
+  "schema": "webmux.branch.reconciliation.v1",
+  "main": "6737d354cb5a61f1431b57ef9c77e8e12f960fbd",
+  "scope": "Three selected historical refs; this is not the full local/fleet custody audit or a platform qualification receipt.",
+  "branches": [
+    {
+      "main": "6737d354cb5a61f1431b57ef9c77e8e12f960fbd",
+      "ref": "refs/remotes/origin/feat/cli-manage-and-arrival-events",
+      "tip": "2b91818e264585114ecd9f8a0ced8f51a49d4454",
+      "commits": [
+        "3b353232c4e2fddc15a25e2809732c962f5325ab",
+        "d7ba01c6582f98042c6b0e8679a0d868ec735a43",
+        "1b5ce97aaf492b1c708e5772127ccace1174f425",
+        "2b91818e264585114ecd9f8a0ced8f51a49d4454"
+      ],
+      "pr": 932,
+      "merge": "92def2da8b49ef26ad8816f1e2a26a10940cb8bd",
+      "pr_state": "MERGED",
+      "paths": [
+        {
+          "path": "README.md",
+          "branchBlob": "bcb89261da08bc9623750ec5c3da2785f0828e4d",
+          "mainBlob": "95ca3411f4ab58d631f774f90db7c7fbc746de31",
+          "identical": false
+        },
+        {
+          "path": "docs/ARCHITECTURE.md",
+          "branchBlob": "481b57e49777d9a8ddbc5bd3ddf34408da15340c",
+          "mainBlob": "175f3ac2d401002194a6a933ff445c99ce195b4f",
+          "identical": false
+        },
+        {
+          "path": "docs/architecture-review-2026-12.md",
+          "branchBlob": "236ab1d8b7d4d0cac17f2a448c61391c5adfcd5f",
+          "mainBlob": "236ab1d8b7d4d0cac17f2a448c61391c5adfcd5f",
+          "identical": true
+        },
+        {
+          "path": "webmux/server/internal/cli/client.go",
+          "branchBlob": "404861ae6a34e30b0003ccdbff1e88185d5d6c2a",
+          "mainBlob": "404861ae6a34e30b0003ccdbff1e88185d5d6c2a",
+          "identical": true
+        },
+        {
+          "path": "webmux/server/internal/cli/manage_test.go",
+          "branchBlob": "8606d0c93a4e562b0e7cfa5086810ece9c91c4aa",
+          "mainBlob": "a99543a1584c29a47c20cc02210c51fec0c3468a",
+          "identical": false
+        },
+        {
+          "path": "webmux/server/internal/cli/run.go",
+          "branchBlob": "ec63b5236de6404aa4b9effb51a2104908c13d09",
+          "mainBlob": "ec63b5236de6404aa4b9effb51a2104908c13d09",
+          "identical": true
+        },
+        {
+          "path": "webmux/server/internal/httpapi/coordination_messages.go",
+          "branchBlob": "bea2ed25e7fcce7987ec86c98a11fd839235c620",
+          "mainBlob": "bea2ed25e7fcce7987ec86c98a11fd839235c620",
+          "identical": true
+        },
+        {
+          "path": "webmux/server/internal/httpapi/coordination_messages_test.go",
+          "branchBlob": "d69deed5f50e4a5153d4c0204357bbc53af76d77",
+          "mainBlob": "d69deed5f50e4a5153d4c0204357bbc53af76d77",
+          "identical": true
+        }
+      ],
+      "rule": "Ancestry/non-equivalent patch lists do not establish missing features. Production blob matches are direct source evidence; changed tests/docs require semantic review. No ref is deleted.",
+      "assessment": "Delivered through merged PR932; all three production files and original message-arrival assertions are byte-identical on main. The only manage_test.go delta adds a Windows original-stop refusal test. Documentation retains the CLI contract and adds subsequent owner messaging/idle-timeout behavior. All four historical commits and their ref remain retained; no ancestry-merge claim is made."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/native-federation-profile-484",
+      "tip": "95f25424de17967b67338b6eb6f74f0cf508b9dd",
+      "paths": [
+        "webmux/server/internal/httpapi/federation_renderer_windows_test.go"
+      ],
+      "branchBlob": "823e7340936425fd6104dee44c1a77f042ebb37a",
+      "mainBlob": "f04c244a712708faffc9d6c6faa6ef37eaf28e91",
+      "assessment": "The original patch selects the current v2 renderer profile for initial/rejoined native connections and status/owner checks. Main preserves those assertions through a local profile alias, retains absent/unknown/v1 refusal, and adds explanatory comments. Only comments and equivalent local names differ; no old renderer downgrade is restored. This is source-semantic reconciliation, not fresh native Windows qualification."
+    },
+    {
+      "ref": "refs/remotes/origin/fix/relay-system-ca-549",
+      "tip": "ade44230fb25724261380ca3dac8f99b1e5a9d78",
+      "original_changed_paths": 4,
+      "original_paths_present_on_main": 0,
+      "decision_source": "https://github.com/jordanhubbard/webmux/issues/846",
+      "merged_removal_pr": 849,
+      "assessment": "All four changed files belong to the retired integration relay fixture/evidence. The explicit owner decision requires removal of obsolete integration fixtures and historical documentation from the current tree while preserving source/raw evidence in Git history. Do not restore this patch. This supersession covers only the removed fixture; retained native recovery/transport requirements remain required. Original ref and commits remain retained."
+    }
+  ],
+  "refs_deleted": [],
+  "worktrees_removed": [],
+  "release_accepted": false
+}

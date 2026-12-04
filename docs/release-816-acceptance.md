@@ -1720,3 +1720,25 @@ complete current-source/review/integration remain required in
 [#922](https://github.com/jordanhubbard/webmux/issues/922). The ledger now contains
 124 sources, preserving all 123 previous rows and all non-issue metadata. All
 16 ordered gates and every original #844/#834/#913/#921 requirement remain open.
+
+
+### Selected retained branch dispositions (2026-12-04)
+
+The [selected source reconciliation](validation/branch-reconciliation-2026-12-04/README.md)
+compares three historical refs with main `6737d354`. PR932's CLI/arrival-event
+production files and original arrival assertions match exactly; its remaining
+management-test/documentation differences preserve and extend the original
+contract. The old native federation test's current-renderer assertions are
+preserved through main's equivalent v2 profile alias. The retired relay fixture
+patch is superseded only by the explicit #846/#849 removal decision, with old
+source/evidence retained in Git history. No ref/worktree/WIP is removed and no
+new native-platform acceptance is inferred. Full branch/fleet custody and all16
+ordered gates remain required.
+
+Separate scoped progress: #945/#896/#946 are merged on this main, #905 and #944
+have source-bound completion audits, and #942's earlier completion remains
+scoped. PR947 at `90ec5db9` remains draft pending its current native compiler
+artifact/platform checks and review. Its full local Make/application result,
+current139 helpers and strict/audit checks do not establish final release
+acceptance. The additional #948 criterion is present in the parent tracker and
+in PR947's proposed129-row ledger; this main retains its existing128-row ledger.
