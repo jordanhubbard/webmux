@@ -95,7 +95,7 @@ func (t *TaskCheckpoint) Validate() error {
 	if t.Scope != "" && t.Scope != "turn" && t.Scope != "goal" {
 		return errors.New("invalid task checkpoint scope")
 	}
-	if t.NativeGoal != nil && (t.Provider != "codex" || !ValidNativeID("codex", t.NativeSessionID) || t.NativeGoal.validate(t.NativeSessionID) != nil) {
+	if t.NativeGoal != nil && (t.Provider != "codex" || !ValidNativeID("codex", t.NativeSessionID) || t.NativeGoal.validate(t.NativeSessionID) != nil || t.NativeGoal.ObservedTurnOffset > t.SourceBytes) {
 		return errors.New("invalid native goal checkpoint")
 	}
 	if t.Status != "unknown" {
@@ -227,6 +227,7 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	var hintOffset int64
 	var hintSequence uint64
 	var hintTurn, lastTurn, turnTrigger string
+	var turnOffset int64
 	for {
 		line, committed, readErr := taskRecord(ctx, reader)
 		if len(line) == 0 && readErr == io.EOF {
@@ -322,6 +323,7 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			case "task_started", "turn_started":
 				checkpoint.Status = "in-progress"
 				lastTurn, turnTrigger = record.Payload.TurnID, ""
+				turnOffset = offset
 				if record.Payload.Attribution.TurnID == lastTurn {
 					turnTrigger = record.Payload.Attribution.Trigger
 				}
@@ -369,7 +371,7 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		checkpoint.Reason = "native-journal-continuity-only"
 	}
 	if hintOffset != 0 && checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
-		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, home)
+		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, home)
 	}
 	return checkpoint
 }
