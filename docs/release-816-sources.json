@@ -2365,6 +2365,25 @@
       ],
       "remaining": "Preserve original uncommitted experiment/failure and all original32-notification/message/JSON/identity/authorization/no-replay/deadline protections. Actual Codex0.174 LinuxAMD64/race and Codex0.173 macOSARM64 original failures and producer-opt-out positives pass; paired uncooperative peer remains refused. Full supported native/current-source/review/main integration and803/895/816 acceptance remain required.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 955,
+      "url": "https://github.com/jordanhubbard/webmux/issues/955",
+      "title": "Bind manual Make stop to its owned process instance instead of a bare PID",
+      "body_sha256": "8410a63714e4b8893e94bea90366b9a2ce9547b862f6abb403233fb18fa79ee3",
+      "scope": "Manual Make original process-instance ownership",
+      "state": "Original owned negative retained; control primitive under development",
+      "implementation_start": [
+        "Makefile",
+        "scripts/manual-control.mts",
+        "webmux/server/internal/manualcontrol",
+        "webmux/server/cmd/webmux/main.go"
+      ],
+      "evidence_start": [
+        "docs/validation/manual-owner-955-2026-12-04/README.md"
+      ],
+      "remaining": "Preserve original b8b306de disposable foreign-process stop negative and all original Make/configuration/ports/delegation/deadlines. Bind legitimate manual lifecycle to its owned live instance/home, reject stale/reused/foreign/malformed/group/replaced ownership, and pass actual native Linux/macOS private application/Make/full-current/review/integration without touching user processes/services/profiles/native jobs. An unused control primitive is not a product repair. All131 earlier sources and all16 release gates remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

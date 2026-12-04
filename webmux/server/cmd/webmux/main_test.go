@@ -68,3 +68,21 @@ func TestPrivateClaudeHookModePrecedesCompanionAliasDispatch(t *testing.T) {
 		}
 	}
 }
+
+func TestManualPreparationDoesNotOpenHomeOrDispatchCompanion(t *testing.T) {
+	previous := os.Args
+	t.Cleanup(func() { os.Args = previous })
+	home := filepath.Join(t.TempDir(), "uncreated-home")
+	t.Setenv("WEBMUX_HOME", home)
+	t.Setenv("WEBMUX_MANUAL_CONTROL", "1")
+	t.Setenv("WEBMUX_ROOT", filepath.Join(home, "missing-assets"))
+	for _, name := range []string{"webmux", "webmux-open", "claude"} {
+		os.Args = []string{name, "--manual-control-prepare"}
+		if err := run(); err != nil {
+			t.Fatal("preparation entered application or companion startup", name, err)
+		}
+		if _, err := os.Stat(home); !os.IsNotExist(err) {
+			t.Fatal("preparation initialized user state", err)
+		}
+	}
+}

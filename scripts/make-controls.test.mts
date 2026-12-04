@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { registerService } from './check-launchd.mts';
 import { prepareLaunchdFixture } from './launchd-fixture.mts';
 
@@ -333,9 +334,11 @@ test('manual Make startup preserves literal runtime data, zero ports and fresh l
       const receipt = path.join(base, 'runtime.json');
       const marker = path.join(base, 'must-not-exist');
       const worker = path.join(base, 'fixture worker.mjs');
-      // Observe the Make-to-runtime boundary. The worker never opens sockets or
-      // allocates a PTY; native server lifecycle is qualified separately.
+      // Observe the Make-to-runtime boundary. Only the private control socket
+      // opens; application ports and PTYs are qualified with the native server.
       fs.writeFileSync(worker, `import fs from 'node:fs';
+import { fixtureOwner } from ${JSON.stringify(pathToFileURL(path.join(root, 'scripts/manual-control-fixture.mts')).href)};
+await fixtureOwner();
 fs.writeFileSync(process.env.WEBMUX_ENV_RECEIPT, JSON.stringify({
   pid: process.pid, jwt: process.env.JWT_SECRET ?? '',
   http: process.env.HTTP_PORT, https: process.env.HTTPS_PORT,
