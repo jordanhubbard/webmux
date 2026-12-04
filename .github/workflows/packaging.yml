@@ -274,6 +274,8 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          HOMEBREW_LOGS: ${{ runner.temp }}/webmux-homebrew-head-logs
+          HOMEBREW_FAIL_LOG_LINES: '1000'
         run: |
           brew tap-new --no-git webmux/native-test
           git clone --bare . "$RUNNER_TEMP/webmux-head.git"
@@ -288,6 +290,13 @@ jobs:
           node scripts/smoke-native-package.mts "$(brew --prefix webmux/native-test/webmux)/libexec"
           brew services info webmux/native-test/webmux --json > "$RUNNER_TEMP/webmux-service.json"
           node scripts/packaging-checks.mts service
+      - name: Retain native Homebrew HEAD build logs
+        if: always() && runner.os != 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: homebrew-head-build-logs-${{ matrix.os }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/webmux-homebrew-head-logs
+          if-no-files-found: warn
       - name: Verify native upload set and checksums
         run: node scripts/verify-native-artifacts.mts
       - name: Verify Linux ARM64 archive binaries

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { goModuleDownloadEnvironment } from '../../scripts/prefetch-go-modules.mts';
 
 const root = resolve(import.meta.dirname, '../..');
 const moduleDirectory = join(root, 'tools/typescript');
@@ -46,9 +47,9 @@ export function buildNativeCompiler(): string {
   const targets: Record<string, string> = { x64: 'amd64', arm64: 'arm64', arm: 'arm', ia32: '386' };
   const target = targets[process.arch];
   assert(target, `Unsupported native compiler architecture: ${process.arch}`);
-  const options = { cwd: moduleDirectory, env: { ...process.env, CGO_ENABLED: '0', GOWORK: 'off',
+  const options = { cwd: moduleDirectory, env: goModuleDownloadEnvironment({ ...process.env, CGO_ENABLED: '0', GOWORK: 'off',
     GOTOOLCHAIN: 'local', GOFLAGS: '', GOOS: process.platform === 'win32' ? 'windows' : process.platform,
-    GOARCH: target } };
+    GOARCH: target }) };
   const before = ['go.mod', 'go.sum'].map(name => readFileSync(join(moduleDirectory, name)));
   try {
     // Source compilation is preparation, governed by the calling build/job's
