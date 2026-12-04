@@ -4,6 +4,8 @@ Reviewed 2026-11-19 against the implementation, qualification receipts and GitHu
 issue states. GitHub issues track implementation and remaining acceptance work.
 The #318 and #630 tracker dispositions below were reconciled on 2026-11-23;
 historical qualification dates and limits remain attached to their own evidence.
+The programmability/observability review (events, CLI, program status, API
+discovery) is recorded in [architecture-review-2026-12.md](architecture-review-2026-12.md).
 
 
 

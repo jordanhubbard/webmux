@@ -132,6 +132,14 @@ The default is
 Transcripts contain raw terminal output, may include secrets, and are not
 automatically rotated or deleted.
 .TP
+.B app.ui.idle_timeout_minutes
+Minutes of browser inactivity (no keyboard, mouse, touch or wheel input in any
+tab) before the browser signs itself out. A whole number from 1 to 10080, or
+.B 0
+for Never, which is the default.
+This does not change the login token lifetime and never stops terminal or agent
+sessions. It is ignored when authentication is off.
+.TP
 .B app.transport.prefer_mosh
 When
 .BR true ,
