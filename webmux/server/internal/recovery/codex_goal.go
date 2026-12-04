@@ -46,7 +46,10 @@ func (g *NativeGoalState) validate(id string) error {
 func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoalState, error) {
 	// A future runtime may retain an obsolete goals_1 beside a newer store.
 	// Matching columns alone must never select that stale database as authority.
-	if a.CLIVersion != "codex-cli 0.172.0" {
+	switch a.CLIVersion {
+	case "codex-cli 0.172.0", "codex-cli 0.174.0":
+		// Both admitted runtimes use goals_1 and its checked revision schema.
+	default:
 		return nil, errors.New("unqualified native goal store version")
 	}
 	if a.Configuration == nil || a.Configuration.Executable == nil {

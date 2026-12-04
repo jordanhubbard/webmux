@@ -62,42 +62,47 @@ func setGoalStatus(t *testing.T, db *sql.DB, status string, updated int64) {
 }
 
 func TestNativeGoalStorePreservesActiveGoalAfterTurnCompletion(t *testing.T) {
-	a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"), taskBoundary("task_complete", "one"))
-	task := observeNativeTask(context.Background(), a, nil)
-	if task.Status != "in-progress" || task.Scope != "goal" || task.NativeGoal == nil || task.NativeGoal.ID != goalStoreID || task.Validate() != nil {
-		t.Fatalf("completed turn hid active native goal: %+v", task)
-	}
-	data, _ := json.Marshal(task)
-	if strings.Contains(string(data), "private-") {
-		t.Fatal("retained native objective", string(data))
-	}
-	clone := task.Clone()
-	clone.NativeGoal.Status = "complete"
-	if task.NativeGoal.Status != "active" {
-		t.Fatal("shared mutable goal metadata")
-	}
-	for i, status := range []string{"paused", "blocked", "usage_limited", "budget_limited", "complete"} {
-		setGoalStatus(t, db, status, 1000002+int64(i))
-		got := observeNativeTask(context.Background(), a, task)
-		want := "blocked"
-		if status == "paused" {
-			want = "paused"
-		}
-		if status == "complete" {
-			want = "complete"
-		}
-		if got.Status != want || got.Scope != "goal" || got.Validate() != nil {
-			t.Fatalf("goal lifecycle ignored %s: %+v", status, got)
-		}
-		if got.AllowsAutomaticNative(&a) {
-			t.Fatal("stopped native goal allowed automatic execution")
-		}
-		task = got
-	}
-	// Read actual committed WAL state without closing/checkpointing the live writer.
-	var persisted string
-	if err := db.QueryRow("SELECT status FROM thread_goals WHERE thread_id=?", a.NativeSessionID).Scan(&persisted); err != nil || persisted != "complete" {
-		t.Fatal(persisted, err)
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+		t.Run(version, func(t *testing.T) {
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"), taskBoundary("task_complete", "one"))
+			a.CLIVersion = version
+			task := observeNativeTask(context.Background(), a, nil)
+			if task.Status != "in-progress" || task.Scope != "goal" || task.NativeGoal == nil || task.NativeGoal.ID != goalStoreID || task.Validate() != nil {
+				t.Fatalf("completed turn hid active native goal: %+v", task)
+			}
+			data, _ := json.Marshal(task)
+			if strings.Contains(string(data), "private-") {
+				t.Fatal("retained native objective", string(data))
+			}
+			clone := task.Clone()
+			clone.NativeGoal.Status = "complete"
+			if task.NativeGoal.Status != "active" {
+				t.Fatal("shared mutable goal metadata")
+			}
+			for i, status := range []string{"paused", "blocked", "usage_limited", "budget_limited", "complete"} {
+				setGoalStatus(t, db, status, 1000002+int64(i))
+				got := observeNativeTask(context.Background(), a, task)
+				want := "blocked"
+				if status == "paused" {
+					want = "paused"
+				}
+				if status == "complete" {
+					want = "complete"
+				}
+				if got.Status != want || got.Scope != "goal" || got.Validate() != nil {
+					t.Fatalf("goal lifecycle ignored %s: %+v", status, got)
+				}
+				if got.AllowsAutomaticNative(&a) {
+					t.Fatal("stopped native goal allowed automatic execution")
+				}
+				task = got
+			}
+			// Read actual committed WAL state without closing/checkpointing the live writer.
+			var persisted string
+			if err := db.QueryRow("SELECT status FROM thread_goals WHERE thread_id=?", a.NativeSessionID).Scan(&persisted); err != nil || persisted != "complete" {
+				t.Fatal(persisted, err)
+			}
+		})
 	}
 }
 
@@ -129,35 +134,42 @@ func TestNativeGoalStoreHistoryAndUnknownFence(t *testing.T) {
 }
 
 func TestNativeGoalStoreExactThreadAndUnknownSchema(t *testing.T) {
-	for _, mode := range []string{"foreign thread", "schema", "missing", "corrupt", "unbound executable", "paused recording source", "future runtime"} {
-		t.Run(mode, func(t *testing.T) {
-			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
-			switch mode {
-			case "future runtime":
-				a.CLIVersion = "codex-cli 0.173.0"
-			case "foreign thread":
-				_, _ = db.Exec("UPDATE thread_goals SET thread_id='another-thread'")
-			case "schema":
-				_, _ = db.Exec("ALTER TABLE thread_goals RENAME COLUMN updated_at_ms TO unknown_revision")
-			case "missing":
-				db.Close()
-				if err := os.Remove(filepath.Join(os.Getenv("CODEX_HOME"), "goals_1.sqlite")); err != nil {
-					t.Fatal(err)
-				}
-			case "corrupt":
-				db.Close()
-				if err := os.WriteFile(filepath.Join(os.Getenv("CODEX_HOME"), "goals_1.sqlite"), []byte("not SQLite"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			case "unbound executable":
-				a.Configuration.Executable = nil
-				a.Configuration.Version = 1
-			case "paused recording source":
-				a.NativeEvidence = "unavailable"
-			}
-			got := observeNativeTask(context.Background(), a, nil)
-			if got.Status != "unknown" || got.AllowsAutomaticNative(&a) {
-				t.Fatal("unknown/foreign goal accepted", got)
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+		t.Run(version, func(t *testing.T) {
+			for _, mode := range []string{"foreign thread", "schema", "missing", "corrupt", "unbound executable", "paused recording source", "future runtime", "unqualified next runtime"} {
+				t.Run(mode, func(t *testing.T) {
+					a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+					a.CLIVersion = version
+					switch mode {
+					case "unqualified next runtime":
+						a.CLIVersion = "codex-cli 0.175.0"
+					case "future runtime":
+						a.CLIVersion = "codex-cli 0.173.0"
+					case "foreign thread":
+						_, _ = db.Exec("UPDATE thread_goals SET thread_id='another-thread'")
+					case "schema":
+						_, _ = db.Exec("ALTER TABLE thread_goals RENAME COLUMN updated_at_ms TO unknown_revision")
+					case "missing":
+						db.Close()
+						if err := os.Remove(filepath.Join(os.Getenv("CODEX_HOME"), "goals_1.sqlite")); err != nil {
+							t.Fatal(err)
+						}
+					case "corrupt":
+						db.Close()
+						if err := os.WriteFile(filepath.Join(os.Getenv("CODEX_HOME"), "goals_1.sqlite"), []byte("not SQLite"), 0600); err != nil {
+							t.Fatal(err)
+						}
+					case "unbound executable":
+						a.Configuration.Executable = nil
+						a.Configuration.Version = 1
+					case "paused recording source":
+						a.NativeEvidence = "unavailable"
+					}
+					got := observeNativeTask(context.Background(), a, nil)
+					if got.Status != "unknown" || got.AllowsAutomaticNative(&a) {
+						t.Fatal("unknown/foreign goal accepted", got)
+					}
+				})
 			}
 		})
 	}
