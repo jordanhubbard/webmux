@@ -32,19 +32,41 @@
     "make-controls-d4f.log": "43a68b4be53ae094123104e2c34da9b67a1009ee5215bfe2f6b6f27553274de1",
     "client-preparation-controls.log": "61e098654e0193ce3ecbb16cb5b757a7bdf25f42a0b62a13ebf6e95e80cb18f9",
     "script-alias-original.json": "d83bc034769dfe1e6bd338fcd96b22225a6ae4e998e8a94cfd50ea139dd1fdf4",
-    "client-alias-corrected.log": "c224f2037bf0d4f50c4707a04f80d62582a31d12d0c0773459b2569c12bfd7bd"
+    "client-alias-corrected.log": "c224f2037bf0d4f50c4707a04f80d62582a31d12d0c0773459b2569c12bfd7bd",
+    "linux-e2f-legacy-migration.log": "8dc095491e9c8a26866b49992c7930616141cbe2a30201a38f9dbf5ca960df27",
+    "puck-e2f-legacy-migration.log": "eead851a328c62be62c396f5db3cfb8a8e457325845c21970db8f50e763a2ade",
+    "exact-e2f-make.log": "d108b3e690f6ecee03e5747734ef2f60ce110043a452ce7561be9ba226e3d6ca",
+    "puck-client-final-mkdir.log": "112337b5d7c6292758b816532dc4267cbee9c109ec06e7a3a780d4de1971555d"
   },
   "native": {
     "macos_arm64": {
       "executable_sha256": "13881178e8aa5ddb9f1c67990060cc009455631f2286459c5f3b6a4730b392fc",
       "default_first_execution_lifecycle": "passed; two cycles, duplicate refusal, HTTP200, idempotent stop",
       "go_protocol_controls": "native non-race; source530d9ad9",
-      "installed_service_pid_before_and_after": 41868
+      "installed_service_pid_before_and_after": 41868,
+      "e2f_legacy_migration": {
+        "source": "e2f95627",
+        "legacy_source": "b8b306de",
+        "legacy_binary_sha256": "3af4765e2b10e08a1571cdc2a6df28f489e75adbe59ed2cb2ef5ad75195f61e4",
+        "new_binary_sha256": "8e2fac774114ccb2ecd995f666be60632173496ac1488ef4f7f6485d0a99e554",
+        "installed_service_before": "41868",
+        "installed_service_after": "41868",
+        "result": "alive legacy start/stop refused, original launcher stops own child, stale-PID migration/new HTTP200 lifecycle passed"
+      }
     },
     "linux_amd64": {
       "executable_sha256": "16b875e165a3a8c6ec1c559b591607862c68bf365cfb9bddb1ae6c7ef62716b0",
       "default_first_execution_lifecycle": "passed after owned fixture mode correction",
-      "installed_service_pid_before_and_after": 3595
+      "installed_service_pid_before_and_after": 3595,
+      "e2f_legacy_migration": {
+        "source": "e2f95627",
+        "legacy_source": "b8b306de",
+        "legacy_binary_sha256": "7cf2acd4450c167b003fcaeeda2938c505c80f032ef4ef1c8354e8bf51e99756",
+        "new_binary_sha256": "3d876d5b12e80795ba89f0a3134ab94d7a44802194e124ed7d65716da4cd333e",
+        "installed_service_before": "3595",
+        "installed_service_after": "3595",
+        "result": "alive legacy start/stop refused, original launcher stops own child, stale-PID migration/new HTTP200 lifecycle passed"
+      }
     }
   },
   "preserved_boundaries": {
@@ -56,5 +78,25 @@
     "original_make_controls_removed": 0,
     "release_gates_satisfied": false,
     "exact_final_head_full_make_passed": false
+  },
+  "component_clean_e2f_make": {
+    "head": "e2f9562773bdc02541b6c11a2c087b1afe525a4e",
+    "tree": "64d7dc9c0d98a940f049e64e490886ca1a614f8b",
+    "started_at": "2026-12-04T20:44:08.841873+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 0,
+    "completed_at": "2026-12-04T20:52:07.577112+00:00",
+    "head_after": "e2f9562773bdc02541b6c11a2c087b1afe525a4e",
+    "clean_after": true,
+    "log_sha256": "d108b3e690f6ecee03e5747734ef2f60ce110043a452ce7561be9ba226e3d6ca",
+    "counts": {
+      "browser_pass": 1419,
+      "browser_skip": 13,
+      "frontend_pass": 466,
+      "helper_pass": 144,
+      "helper_skip": 2
+    },
+    "scope": "Exact clean component head before953/954 composition; combined candidate still requires fresh gates"
   }
 }

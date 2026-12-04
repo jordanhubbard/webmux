@@ -84,3 +84,23 @@ skips,466 frontend cases,143 helper cases with2 existing skips, all Go stages an
 strict compiler/lint gates. Source changed during that invocation; it is retained
 as scoped evidence and is not exact-final-head admission. The final committed
 source still requires its own full Make run and hosted checks.
+
+Clean e2f9562773bdc02541b6c11a2c087b1afe525a4e completed the full `make test lint`
+with unchanged HEAD and clean source before/after:1419 browser passes/13 existing
+skips,466 frontend passes,144 helper passes/2 existing skips, Go race/plain/vet/
+build stages and all5 strict compiler projects. Its full log SHA256 is
+`d108b3e690f6ecee03e5747734ef2f60ce110043a452ce7561be9ba226e3d6ca`.
+
+That same source also passes actual owned legacy migration on Linux AMD64 and
+macOS ARM64. Baseline b8b306de app binaries run without the new protocol and have
+only PID files. New Make start/stop refuse while those original processes remain
+alive with HTTP200 and unchanged PID files. Only the original Popen launcher
+stops its own legacy child. New default Make then clears the unchanged stale PID
+and completes authenticated start/status/HTTP200/stop. Installed service PIDs
+remain3595/41868. Native macOS client/preparation controls pass all4 cases.
+
+The combined candidate now includes PR953 idle-notification source and PR954
+compiler/APT documentation. The sole merge conflict retained all132 source
+objects byte-for-byte: all131 objects from953 and the additional955 object, with
+unchanged non-issue metadata. The combined candidate requires fresh full Make,
+hosted checks, review and integration; the clean e2f receipt is component evidence.
