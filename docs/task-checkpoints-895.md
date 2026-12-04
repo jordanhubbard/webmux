@@ -257,8 +257,9 @@ qualify this installed TUI behavior.
 This candidate uses an embedded, CGO-free SQLite reader. A native goal projection
 is only a verification hint, bound to its structured turn ID. The reader queries
 exactly the selected thread's goal ID, status and millisecond creation/update
-revision; it does not select or retain objectives. It requires the captured
-0.172.0 version, original executable binding and expected versioned table schema.
+revision; it does not select or retain objectives. It requires an explicitly admitted captured runtime version (0.172.0 or the
+0.174.0 candidate under #942), original executable binding and expected versioned
+table schema.
 A future runtime cannot borrow an obsolete `goals_1` store merely because its
 columns still match. Unknown versions/schema, missing/foreign/corrupt rows and
 unavailable evidence stay manual. No coding CLI, daemon, model or plugin starts
@@ -545,3 +546,32 @@ missing caches, native journal corruption, actual manual continuation, concurren
 recovery, full shared-daemon/provider/platform, reboot/upgrade or release/fleet
 acceptance. Production code is unchanged from `19887c4c`; every original
 #895/#816 requirement remains required.
+
+
+## Observed native goal continuations (#942)
+
+Some native resumes start another structured `goal` turn without repeating the
+goal projection hint. The 0.174.0 qualification on `ff13644b` continued its canary
+and completed the native durable goal, but WebMux reported the later turn as
+ambiguous. That failed receipt remains retained; adding a runtime version alone
+does not qualify goal completion.
+
+The candidate now retains a turn ID and the byte boundary of its attributed
+start in the signed goal checkpoint. This binding requires the same goal ID,
+creation revision and store to have been observed active in the prior committed
+journal prefix, followed by a new structured goal turn observed while that goal
+is still active. It does not infer a binding from a stopped goal or wall-clock
+time. Matching turn IDs at different byte boundaries cannot reuse the binding.
+Once the exact witnessed goal stops, its completion or other stop remains
+recognizable across checkpoint serialization and repeated observation. Explicit
+turn abort/error states remain stopped.
+
+A turn that completed before its active association could be witnessed remains
+unknown/manual; a goal-attributed turn alone cannot borrow an older goal's stop.
+A later explicitly attributed user turn retains its independent task boundary.
+Missing or malformed binding metadata, changed history, replacement goals and
+unqualified runtime/schema versions retain the original refusal controls.
+Older checkpoints have no binding fields and retain their original conservative
+behavior. No objective, tool output or additional transcript is retained, and no
+native executable is launched merely to observe idle state. Native qualification,
+all original #895/#909/#912 acceptance and release/fleet gates remain separate.
