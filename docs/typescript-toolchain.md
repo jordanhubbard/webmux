@@ -13,6 +13,8 @@ package, within the parser's supported TypeScript 6.0 range. The separate
 [side-by-side migration guidance](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0).
 No peer dependency bypass is used. Build scripts explicitly select the native
 compiler rather than relying on npm's executable-link ordering.
+Dependency identity checks bind explicit npm aliases to their declaring graph,
+canonical package names and locked versions; unrelated renames remain refused.
 
 Use the existing `make test lint` and `make build` entry points. All five strict
 projects and the tracked/untracked source-coverage inventory remain required;
