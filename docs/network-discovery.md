@@ -4,6 +4,14 @@ Implementation checkpoint for [#631](https://github.com/jordanhubbard/webmux/iss
 Full native discovery and agent-workflow acceptance remain open. Authenticated
 HTTPS identity enrollment and address reconciliation are implemented.
 
+The [native forged-announcement follow-up](validation/discovery-spoofed-announcement-631-2026-12-05/README.md)
+qualifies an already enrolled peer against an actually discovered forged claim
+with a different TLS key, including a valid isolated certificate trust control,
+zero HTTP/credential delivery, unchanged saved identity and subsequent genuine
+port migration/restart on native Linux AMD64/ARM64 IPv4 and dual-stack IPv6.
+Other spoofing classes, platform/network and complete workflow requirements
+remain open.
+
 WebMux browses `_webmux-node._tcp.local` in the server process, independently of
 open browser tabs or optional agent providers. Eligible network listeners also
 advertise this service. Explicit `--listen` overrides and loopback-only listeners
