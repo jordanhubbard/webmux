@@ -31,9 +31,17 @@ private home, refuses an existing entry and verifies the controller's explicit
 unchanged. Original lifecycle assertions, final socket inspection and observation
 deadlines remain; no MAC bypass flag or authority implementation is added.
 
+The first corrected run at `4aecd647` passes explicit MAC isolation and the first
+three native checks, then fails the unchanged 20-second background port-migration
+predicate. Its failure, source identity and complete cleanup are retained under
+[#965](https://github.com/jordanhubbard/webmux/issues/965); a later passing run
+would not explain it. Bounded failure-only directory/candidate/native TLS
+observations now run after that predicate fails and always rethrow its original
+error. These observations cannot pass or extend the migration gate.
+
 Corrected complete native lifecycle, repository/current-head checks, review and
-actual-main integration remain pending. This adds source 135 while retaining all
-134 prior source objects and all 16 ordered release gates. Original #631/#664/#816
+actual-main integration remain pending. #964 adds source 135; #965 adds source
+136, preserving every preceding criterion object and all 16 ordered gates. Original #631/#664/#816
 requirements, including broader platform, IPv6-only/scoped-link-local, forged-node,
 real-agent/MAC, recovery, consumer and release acceptance, remain open. Installed
 services, profiles, accounts, network policy and user sessions are unchanged.

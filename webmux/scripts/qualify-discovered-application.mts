@@ -439,7 +439,32 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     await stop(localProcess);localProcess=undefined;
     fs.writeFileSync(path.join(localHome,'config/app.yaml'),app(localBind,httpPort,movedPort));
     localProcess=child(receiverImage,[],'receiver.log',localEnv);
-    await expect.poll(async()=>{const entry=(await directory()).servers.find(s=>s.id===enrolled.id);return entry?.url.endsWith(':'+movedPort);},{timeout:20_000,intervals:[200,500,1000]}).toBe(true);
+    try {
+      await expect.poll(async()=>{const entry=(await directory()).servers.find(s=>s.id===enrolled.id);return entry?.url.endsWith(':'+movedPort);},{timeout:20_000,intervals:[200,500,1000]}).toBe(true);
+    } catch (error) {
+      // Failure-only observations never retry or change the original predicate,
+      // deadline or result. Keep network records inside the private receipt.
+      const failure: Record<string, unknown> = { observedAt: new Date().toISOString(), expectedPort: movedPort };
+      receipt.portMigrationFailure = failure;
+      try {
+        const response = await api('/discovered-nodes');
+        failure.discoveryStatus = response.status;
+        if (response.status === 200) failure.discovery = await response.json();
+        failure.directory = await directory();
+        const raw = remote(`import os,sys,json,pathlib,subprocess,hashlib
+p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'tls-diagnostic';assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
+env=dict(os.environ,SSL_CERT_FILE=str(r/'home'/'config'/'fixture-ca.pem'))
+result=subprocess.run([str(b),p['host'],p['address'],str(p['port'])],env=env,capture_output=True,text=True,timeout=12)
+sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.returncode)`,
+          { root: remoteRoot, sha256: diagnosticHash, host: observed!.host, address: localBind, port: movedPort });
+        failure.transportDiagnostic = JSON.parse(raw);
+        failure.afterDiagnosticAt = new Date().toISOString();
+        failure.afterDiagnosticDirectory = await directory();
+      } catch (probeError) {
+        failure.observationError = (probeError instanceof Error ? probeError.message : String(probeError)).slice(-2000);
+      }
+      throw error;
+    }
     const migrated=(await directory()).servers[0];expect(migrated.identity).toEqual(enrolled.identity);
     receipt.migratedIdentity=migrated.identity;
     expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);

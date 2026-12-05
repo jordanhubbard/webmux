@@ -1,7 +1,7 @@
 {
   "schema": "webmux.discovery-mac-socket-isolation-964.v1",
   "issue": 964,
-  "source_requirements": 135,
+  "source_requirements": 136,
   "ordered_gates": 16,
   "all_release_gates_open": true,
   "original_failure": {
@@ -250,9 +250,24 @@
     "scope": "Native same-artifact socket/isolated MAC-state evidence only. Raw candidates, network addresses, MAC observations, private homes and credentials remain private."
   },
   "corrected_qualifier_scope": "Explicit missing owned MAC worker config only; require configuration_invalid/discovered=false. Product and original node assertions/deadlines unchanged.",
-  "strict_source_projects": "All five strict projects pass on the corrected source before committing; complete current-head Make/native qualification remains pending.",
+  "strict_source_projects": "All five strict projects pass with the failure-only migration observations; complete native and Make/current-head/main qualification remains pending.",
   "corrected_complete_native_lifecycle": "pending",
   "full_make": "pending",
   "private_evidence_root": "/mnt/extra/webmux-validation/816-resume-20261204/discovery-current-631",
-  "full_631_664_816_acceptance": false
+  "full_631_664_816_acceptance": false,
+  "first_corrected_native_failure": {
+    "head": "4aecd647a47440a3924b4f20c490c3ae39e789e5",
+    "started_at": "2026-12-05T00:14:43.738675+00:00",
+    "status": "completed",
+    "clean_before": true,
+    "scope": "Complete corrected two-real-host application qualifier, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+    "exit_code": 1,
+    "completed_at": "2026-12-05T00:15:19.747328+00:00",
+    "head_after": "4aecd647a47440a3924b4f20c490c3ae39e789e5",
+    "clean_after": true,
+    "log_sha256": "fb299a394ccee5ff78a0133043a8ca84eaa86b1d212054d64cdaa10256189d13"
+  },
+  "first_corrected_native_checks_passed": 3,
+  "migration_failure_issue": 965,
+  "failure_only_migration_observations": "Directory, candidate and direct native TLS observations run only after the original20-second assertion fails; that original failure is always rethrown. Later observations cannot pass the gate."
 }
