@@ -1,0 +1,85 @@
+{
+  "schema": "webmux.discovery-ipv6-endpoint-968.v1",
+  "issue": 968,
+  "source_requirements": 137,
+  "ordered_gates": 16,
+  "all_release_gates_open": true,
+  "original_admission": {
+    "head": "8534546517ea753646619f3d82baa01822f205f2",
+    "started_at": "2026-12-05T00:55:18.576968+00:00",
+    "status": "completed",
+    "clean_before": true,
+    "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+    "exit_code": 1,
+    "completed_at": "2026-12-05T00:55:33.084588+00:00",
+    "head_after": "8534546517ea753646619f3d82baa01822f205f2",
+    "clean_after": true,
+    "log_sha256": "4ca05b9b0c42e14c1b5eff2edd1649baa1568471b069c2c297fb2734d28a6337"
+  },
+  "receipt_sha256": "3795eed4bf137e6639994f99e79577250e8f90c0d95ca28e0b980d6bb214ea98",
+  "checks": [],
+  "cleanup": [
+    "completed",
+    "completed",
+    "completed"
+  ],
+  "sources_unchanged": true,
+  "initial_observation_count": 18,
+  "each_observation_exact_receiver_candidate_count": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+  ],
+  "candidate_address_shapes": [
+    "IPv4",
+    "scoped IPv6 link-local"
+  ],
+  "selected_ULA_candidate_observed": false,
+  "direct_TLS_reached": false,
+  "cause_established": false,
+  "original_discovery_deadline_ms": 8000,
+  "native_original_artifact_transport_control": {
+    "artifact_sha256": "252f743dd98b4fbe99173c6e13b9ae3c28d36248c527e0bc8103c559b1f49ad8",
+    "original_source": "8534546517ea753646619f3d82baa01822f205f2",
+    "started_at": "2026-12-05T00:57:48.374021+00:00",
+    "scope": "Transport-only original-artifact control using a fresh copied private home; original retained home unchanged. Not discovery/lifecycle acceptance.",
+    "results": [
+      {
+        "case": "selected_ula",
+        "direct_tls_ok": true,
+        "connection_refused": false
+      },
+      {
+        "case": "advertised_ipv4",
+        "direct_tls_ok": false,
+        "connection_refused": true
+      },
+      {
+        "case": "advertised_v6_linklocal",
+        "direct_tls_ok": false,
+        "connection_refused": true
+      }
+    ],
+    "control_passed": true,
+    "cleanup_exit": 0,
+    "alive_after_cleanup": false,
+    "completed_at": "2026-12-05T00:58:07.238957+00:00"
+  },
+  "private_transport_results_sha256": "b1a2dd05a534cf38359bc63b1315b7dbb51ffde89cb06a211f406f4f7b4fb220",
+  "causal_observation": "Actual receiver listener is reachable with TLS at the selected ULA; advertised IPv4 and scoped link-local candidates both refuse the same port. StartNodes validates then discards the explicit listener address before starting the custom mDNS transport. No product repair yet."
+}
