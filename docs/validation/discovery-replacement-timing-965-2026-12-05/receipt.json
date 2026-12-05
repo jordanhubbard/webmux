@@ -1,0 +1,35 @@
+{
+  "schema": "webmux.discovery-replacement-timing-965.v1",
+  "issue": 965,
+  "source_requirements": 137,
+  "ordered_gates_open": 16,
+  "original_4a_failure_retained": true,
+  "native_counterfactual": {
+    "base_head": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+    "production_go_unmodified": true,
+    "overlay_adds_only_diagnostic_test": true,
+    "overlay_sha256": "ee548c89ece55814a127947adc45672aab7c27d0f396ab1ab15bf75a04b19aab",
+    "exit_code": 1,
+    "log_sha256": "fc511c5e6194724035f30271880d56803e49ebdbc0929aadafe46e4d13af7531",
+    "clean_after": true,
+    "report": {
+      "cleanup_complete": true,
+      "late_delivery_diagnostic_positive": true,
+      "new_observed_at": "2026-12-05T02:06:01.913384917Z",
+      "new_port_observed_within_original_gate": false,
+      "new_tcp_endpoint_reachable": true,
+      "old_observed_at": "2026-12-05T02:05:31.912231756Z",
+      "original_gate_seconds": 20,
+      "query_interval_seconds": 30,
+      "replacement_started_at": "2026-12-05T02:05:31.912675418Z",
+      "replacement_to_observation_seconds": 30.0007095,
+      "scope": "Native Linux transport sessions with an owned DNS-SD namespace and TCP metadata ports; not authenticated app/fleet qualification",
+      "service_namespace": "_wmj5vjvuck._tcp"
+    },
+    "expected_timing_negative_verified": true
+  },
+  "maintained_fixture_scope": "Same transport timing predicate, with a fresh/exclusive report path. Must run explicitly through its own overlay; no new default test skip.",
+  "maintained_fixture_native_execution_pending": true,
+  "full_app_or_original_4a_cause_uniquely_established": false,
+  "product_fix_selected": false
+}

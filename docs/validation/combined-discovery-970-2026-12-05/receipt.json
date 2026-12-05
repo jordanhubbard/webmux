@@ -1,0 +1,177 @@
+{
+  "schema": "webmux.combined-discovery-970.v1",
+  "pr": 970,
+  "combined_head": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+  "merge_invariants": {
+    "head": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+    "tree": "ee7ec371f0d802952db3d6e9c6eb751ea89390c2",
+    "main": "e92060e6706ae97ba3c336374acf99ded374569b",
+    "component_head": "50856cccb51d0413c7893de3811355baea09aa8f",
+    "production_go_and_tests_equal_component": true,
+    "qualifier_equal_main_with_refresh_control": true,
+    "original_assertions_retained": 84,
+    "original_timing_passed_lines_retained": 35,
+    "source_requirements": 137,
+    "original_criterion_objects_equal_main": true,
+    "ordered_gates_open": 16
+  },
+  "full_make": {
+    "head": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+    "tree": "ee7ec371f0d802952db3d6e9c6eb751ea89390c2",
+    "started_at": "2026-12-05T01:55:48.222311+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 0,
+    "completed_at": "2026-12-05T02:08:04.561990+00:00",
+    "head_after": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+    "clean_after": true,
+    "log_sha256": "7d254038b925b4a967980acad4483fba8c3c1e4d144532983f11aa5ef05fa50d"
+  },
+  "native_cases": [
+    {
+      "case": "after-refresh",
+      "admission": {
+        "head": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+        "started_at": "2026-12-05T01:55:47.071854+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Controlled migration immediately after fresh discovery; complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 0,
+        "completed_at": "2026-12-05T01:59:39.188427+00:00",
+        "head_after": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+        "clean_after": true,
+        "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+        "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+        "actual receiver restart and changed port migrate in the controller background without an open browser",
+        "actual controller restart retains verified peer identity and migrated endpoint",
+        "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+        "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+        "normal policy restart disables browsing while the verified configured peer remains accessible"
+      ],
+      "source_and_cleanup_verified": true,
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "receipt_sha256": "0819e4395977f384674b661be15e256b606ebbad61a17dee61f10f819938a2a7",
+      "direct_tls_family_confirmed": 4,
+      "refresh_boundary": {
+        "startedAt": "2026-12-05T01:56:03.590Z",
+        "freshLastSeen": "2026-12-04T17:56:20.729912005-08:00",
+        "receiverRestartRequestedAt": "2026-12-05T01:56:21.170Z"
+      },
+      "refresh_observation_count": 20
+    },
+    {
+      "case": "ipv6",
+      "admission": {
+        "head": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+        "started_at": "2026-12-05T01:59:39.232209+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 0,
+        "completed_at": "2026-12-05T02:01:33.688310+00:00",
+        "head_after": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+        "clean_after": true,
+        "log_sha256": "f197d7e39f037923ef0ad7597ecb4898661a5339de80282a1656e6e894b60467"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv6 receiver endpoint",
+        "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+        "actual receiver restart and changed port migrate in the controller background without an open browser",
+        "actual controller restart retains verified peer identity and migrated endpoint",
+        "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+        "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+        "normal policy restart disables browsing while the verified configured peer remains accessible"
+      ],
+      "source_and_cleanup_verified": true,
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "receipt_sha256": "edf409bd42fc79721518402b3cd10ef809cbdbfcac7cb374d3c0fe7f9fed4e6f",
+      "direct_tls_family_confirmed": 6
+    },
+    {
+      "case": "ipv4",
+      "admission": {
+        "head": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+        "started_at": "2026-12-05T02:01:33.723298+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 0,
+        "completed_at": "2026-12-05T02:03:38.766267+00:00",
+        "head_after": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+        "clean_after": true,
+        "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+        "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+        "actual receiver restart and changed port migrate in the controller background without an open browser",
+        "actual controller restart retains verified peer identity and migrated endpoint",
+        "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+        "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+        "normal policy restart disables browsing while the verified configured peer remains accessible"
+      ],
+      "source_and_cleanup_verified": true,
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "receipt_sha256": "7c04939a1b2ca0a23aebc1316d8c8331013ecdbbdf7b7ba7e08586cba626af6f",
+      "direct_tls_family_confirmed": 4
+    },
+    {
+      "case": "ipv6-identity-refusal",
+      "admission": {
+        "head": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+        "started_at": "2026-12-05T02:03:38.808780+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Expected-refusal two-real-host changed-node identity control with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 1,
+        "completed_at": "2026-12-05T02:03:57.302391+00:00",
+        "head_after": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+        "clean_after": true,
+        "log_sha256": "09591cd51f3d6939ad09bc434ca726e53c0786095ca6ffb73bca7bb0e152254d"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv6 receiver endpoint"
+      ],
+      "source_and_cleanup_verified": true,
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "receipt_sha256": "353f2a9bc43bfcf2c1e6766705a9bf0c082cf699f6100d724c8349045e6c7dd7",
+      "direct_tls_family_confirmed": 6,
+      "verification_status": 502,
+      "refused_without_pin": true,
+      "expected_error": "Expected changed-node-proof refusal observed; this negative command must fail"
+    }
+  ],
+  "component_native_arm_step": {
+    "job_id": 145490451122,
+    "source_head": "50856cccb51d0413c7893de3811355baea09aa8f",
+    "server_test_step_succeeded": true,
+    "whole_workflow_pending_at_observation": true,
+    "workflow_tests_all_server_packages": true
+  },
+  "source_requirements": 137,
+  "ordered_gates_open": 16,
+  "current_final_head_ci_and_actual_main_pending": true
+}
