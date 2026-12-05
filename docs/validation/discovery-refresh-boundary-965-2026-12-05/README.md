@@ -18,7 +18,14 @@ the private receipt. All original lifecycle checks and cleanup remain.
 
 This tests a source-derived hypothesis: the custom service transport answers
 queries, its browser queries every 30 seconds, and endpoint maintenance samples
-candidates every 10 seconds. The controlled native result is pending. No cause,
+candidates every 10 seconds. The controlled native run at `fcfcd71a` passes all eight lifecycle checks,
+including unchanged 20-second migration, departure/expiry, rejoin and final
+zero-UDP inspection. The receiver restart is requested 313 milliseconds after
+the fresh observation. Source identity remains clean and unchanged; all three
+cleanup actions complete. The [sanitized receipt](receipt.json) retains source,
+times, hashes and checks while raw addresses and directory records remain
+private. All five strict TypeScript projects pass. This control does not
+reproduce or explain the original timeout; #965 remains open. No cause,
 repair, complete discovery, MAC authority or release acceptance is claimed.
 Production Go, dependency graphs, the 136 source criteria and 16 ordered release
 gates are unchanged. Installed services, real accounts, network policy and user
