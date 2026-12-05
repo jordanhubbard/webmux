@@ -40,6 +40,13 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Accessible destination count observation](validation/accessible-destination-count-977-2026-12-05/README.md)
+  appends #977 as source140, preserving all139 preceding objects and all16 gates.
+  The original exact-main231be901 Windows browser target expected2 destination
+  requests and received3. Native timer controls did not reproduce duplication;
+  the cause remains unestablished. Fixed-field arrival-phase diagnostics retain
+  every original assertion/deadline and do not repair or close the failure.
+
 - [Native forged-announcement refusal](validation/discovery-spoofed-announcement-631-2026-12-05/README.md)
   retains both first fixture failures and two corrected Linux AMD64/ARM64
   application/browser cases. An actually discovered forged node claim with an
