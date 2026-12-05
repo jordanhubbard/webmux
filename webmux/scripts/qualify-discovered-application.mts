@@ -106,16 +106,26 @@ async function freePort(bind: string) {
 type Directory = { servers: Array<{ id: string; url: string; identity?: { node_id: string; owner: string; tls_key_sha256: string } }> };
 type Candidate = { claimed_id: string; host: string; address: string; port: number; tls: boolean; last_seen: string; expires: string };
 const localHome = path.join(output, 'receiver-home');
+const missingMacWorkerName = '.qualification-mac-worker-absent.json';
+const missingMacWorkerConfig = (home: string) => path.join(home, 'config', missingMacWorkerName);
 const receiverImage = path.join(output, 'receiver-webmux');
 const controllerImage = path.join(output, 'controller-webmux');
 let remoteRoot = '', localProcess: ChildProcess | undefined, duplicateProcess: ChildProcess | undefined, remoteProcess: ChildProcess | undefined, tunnel: ChildProcess | undefined;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let token = '', controllerURL = '';
 const localEnv: NodeJS.ProcessEnv = Object.fromEntries(['PATH','HOME','TMPDIR','LANG','TZ'].flatMap(k => process.env[k] ? [[k, process.env[k]]] : []));
+// Node-policy socket assertions must not count the independent MAC browser.
+// Explicitly select an absent, owned worker config: the supported worker path
+// fails closed without browsing or reading a real worker credential.
+localEnv.WEBMUX_MAC_WORKER_CONFIG = missingMacWorkerConfig(localHome);
+const macIsolationObservations: unknown[] = [];
+receipt.macFixtureIsolation = { mode: 'explicit-missing-owned-worker-config', observations: macIsolationObservations };
 const launcher = `import os,sys,json,pathlib,subprocess,hashlib
 p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'webmux'
 assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
 h=r/'home';(h/'config').mkdir(parents=True,exist_ok=True)
+worker=h/'config'/${JSON.stringify(missingMacWorkerName)}
+assert p['env']['WEBMUX_MAC_WORKER_CONFIG']==str(worker) and not worker.exists() and not worker.is_symlink()
 for n,v in p['files'].items():
  f=h/'config'/n
  if not f.exists():f.write_text(v);f.chmod(0o600)
@@ -159,6 +169,16 @@ for sig in (signal.SIGTERM,signal.SIGKILL):
 }
 async function api(endpoint: string, method = 'GET', body?: unknown) {
   return fetch(controllerURL+'/api'+endpoint, { method, headers: { Authorization: 'Bearer '+token, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+}
+async function requireMacFixtureIsolation(phase: string) {
+  let state: { connection?: string; discovered?: boolean } = {};
+  await expect.poll(async () => {
+    const response = await api('/mac/bridge'); expect(response.status).toBe(200);
+    state = await response.json() as { connection?: string; discovered?: boolean };
+    return state.connection;
+  }, { timeout: 5000 }).toBe('configuration_invalid');
+  expect(state.discovered).toBe(false);
+  macIsolationObservations.push({ phase, state });
 }
 async function directory() {
   const r = await api('/server-directory'); expect(r.status).toBe(200); return await r.json() as Directory;
@@ -246,7 +266,7 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
   Object.assign(localEnv,{WEBMUX_HOME:localHome,WEBMUX_ROOT:'',NATIVE_APP_GRANT:grant});
   const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,8443),'fixture-ca.pem':fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8'),
     'node-discovery.yaml':yaml.dump({version:1,id:controllerID,browse:true,advertise:false,interfaces:manualPeerFallback?[unavailableInterface]:values['remote-interface']?[values['remote-interface']]:[]}),
-    'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{} };
+    'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{WEBMUX_MAC_WORKER_CONFIG:missingMacWorkerConfig(path.join(remoteRoot,'home'))} };
   const launchRemote = () => { const p=child('ssh',[...sshArgs,peer,'python3 -c '+quote(launcher)],'controller-ssh.log');p.stdin!.end(JSON.stringify(payload));return p; };
   if (duplicateHost) {
     const duplicateHome = path.join(output, 'duplicate-home');
@@ -259,7 +279,8 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
       'node-discovery.yaml':yaml.dump({version:1,id:duplicateID,browse:false,advertise:true,interfaces:values['local-interface']?[values['local-interface']]:[]}),
       'servers.yaml':yaml.dump({version:1,servers:[],grants:[]}) };
     for (const [name,text] of Object.entries(files)) fs.writeFileSync(path.join(duplicateHome,'config',name),text,{mode:0o600});
-    const duplicateEnv: NodeJS.ProcessEnv = { ...localEnv, WEBMUX_HOME: duplicateHome };
+    const duplicateEnv: NodeJS.ProcessEnv = { ...localEnv, WEBMUX_HOME: duplicateHome, WEBMUX_MAC_WORKER_CONFIG: missingMacWorkerConfig(duplicateHome) };
+    expect(fs.lstatSync(duplicateEnv.WEBMUX_MAC_WORKER_CONFIG!, { throwIfNoEntry: false })).toBeUndefined();
     delete duplicateEnv.NATIVE_APP_GRANT;
     duplicateProcess = child(receiverImage, [], 'duplicate-receiver.log', duplicateEnv);
     duplicateEvidence.claimedIDs = [nodeID, duplicateID];
@@ -267,6 +288,7 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
       !== sha(fs.readFileSync(path.join(duplicateHome,'config/tls/cert.pem')));
     expect(duplicateEvidence.distinctTLSCertificates).toBe(true);
   }
+  expect(fs.lstatSync(localEnv.WEBMUX_MAC_WORKER_CONFIG!, { throwIfNoEntry: false })).toBeUndefined();
   localProcess=child(receiverImage,[],'receiver.log',localEnv);
   remoteProcess=launchRemote();
   controllerURL=`http://127.0.0.1:${forward}`;
@@ -274,6 +296,7 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
   await expect.poll(async()=>{try{return(await fetch(controllerURL+'/api/health',{signal:AbortSignal.timeout(1000)})).status;}catch{return 0;}},{timeout:20_000}).toBe(200);
   const login=await fetch(controllerURL+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'qualifier',password})});
   expect(login.status).toBe(200);token=(await login.json() as {token:string}).token;
+  await requireMacFixtureIsolation('initialization');
   expect((await fetch(controllerURL+'/api/discovered-nodes')).status).toBe(401);
   let observed: Candidate | undefined;
   const initialCandidates: { observedAt: string; candidates: Candidate[] }[] = [];
@@ -416,7 +439,32 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     await stop(localProcess);localProcess=undefined;
     fs.writeFileSync(path.join(localHome,'config/app.yaml'),app(localBind,httpPort,movedPort));
     localProcess=child(receiverImage,[],'receiver.log',localEnv);
-    await expect.poll(async()=>{const entry=(await directory()).servers.find(s=>s.id===enrolled.id);return entry?.url.endsWith(':'+movedPort);},{timeout:20_000,intervals:[200,500,1000]}).toBe(true);
+    try {
+      await expect.poll(async()=>{const entry=(await directory()).servers.find(s=>s.id===enrolled.id);return entry?.url.endsWith(':'+movedPort);},{timeout:20_000,intervals:[200,500,1000]}).toBe(true);
+    } catch (error) {
+      // Failure-only observations never retry or change the original predicate,
+      // deadline or result. Keep network records inside the private receipt.
+      const failure: Record<string, unknown> = { observedAt: new Date().toISOString(), expectedPort: movedPort };
+      receipt.portMigrationFailure = failure;
+      try {
+        const response = await api('/discovered-nodes');
+        failure.discoveryStatus = response.status;
+        if (response.status === 200) failure.discovery = await response.json();
+        failure.directory = await directory();
+        const raw = remote(`import os,sys,json,pathlib,subprocess,hashlib
+p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'tls-diagnostic';assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
+env=dict(os.environ,SSL_CERT_FILE=str(r/'home'/'config'/'fixture-ca.pem'))
+result=subprocess.run([str(b),p['host'],p['address'],str(p['port'])],env=env,capture_output=True,text=True,timeout=12)
+sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.returncode)`,
+          { root: remoteRoot, sha256: diagnosticHash, host: observed!.host, address: localBind, port: movedPort });
+        failure.transportDiagnostic = JSON.parse(raw);
+        failure.afterDiagnosticAt = new Date().toISOString();
+        failure.afterDiagnosticDirectory = await directory();
+      } catch (probeError) {
+        failure.observationError = (probeError instanceof Error ? probeError.message : String(probeError)).slice(-2000);
+      }
+      throw error;
+    }
     const migrated=(await directory()).servers[0];expect(migrated.identity).toEqual(enrolled.identity);
     receipt.migratedIdentity=migrated.identity;
     expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
@@ -425,6 +473,7 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     await expect.poll(async()=>{try{return(await api(`/servers/${enrolled.id}/sessions`)).status;}catch{return 0;}},{timeout:20_000}).toBe(200);
     expect((await directory()).servers[0]).toMatchObject({id:enrolled.id,url:migrated.url,identity:enrolled.identity});
     receipt.controllerRestartRetainedIdentity=true;
+    await requireMacFixtureIsolation('controller-restart');
     passed('actual controller restart retains verified peer identity and migrated endpoint');
     if (values.lifecycle) {
       const lifecycle: Record<string, unknown> = {};
@@ -478,6 +527,7 @@ f.write_text(p['policy']);f.chmod(0o600)`, { root: remoteRoot, policy: disabledP
       expect(disabled.policy.advertise).toBe(false);
       expect(disabled.error).toBe('');
       expect(disabled.candidates).toEqual([]);
+      await requireMacFixtureIsolation('discovery-disabled');
       // `started` means the discovery object initialized, including disabled
       // objects. Independently inspect this owned Linux process's actual sockets.
       const udpSockets = JSON.parse(remote(`import json,pathlib,sys
@@ -507,6 +557,7 @@ print(json.dumps(owned))`, { root: remoteRoot }));
     await expect.poll(async () => { try { return (await api(`/servers/${enrolled.id}/sessions`)).status; } catch { return 0; } },
       { timeout: 20_000 }).toBe(200);
     expect((await directory()).servers).toEqual([enrolled]);
+    await requireMacFixtureIsolation('manual-fallback-controller-restart');
     await unavailableDiscovery('controller-restart');
     fallbackEvidence.controllerRestartRetainedIdentity = true;
     passed('controller restart retains the manually configured peer while discovery remains unavailable');
