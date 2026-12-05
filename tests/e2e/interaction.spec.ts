@@ -61,7 +61,6 @@ test('connection dialog contains focus, dismisses with Escape, and restores its 
 
 test('clicking the backdrop dismisses a dialog without activating the workspace', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'More', exact: true }).click();
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   await settings.click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
@@ -69,6 +68,24 @@ test('clicking the backdrop dismisses a dialog without activating the workspace'
   await page.mouse.click(2, 2);
   await expect(dialog).not.toBeVisible();
   await expect(settings).toBeFocused();
+});
+
+test('Settings gear stays directly available in the toolbar on desktop and narrow screens', async ({ page }) => {
+  await page.goto('/');
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 667 }]) {
+    await page.setViewportSize(viewport);
+    for (const pane of ['Terminals', 'Desktops']) {
+      await page.getByRole('button', { name: pane, exact: true }).click();
+      const gear = page.locator('.webmux-topbar').getByRole('button', { name: 'Settings', exact: true });
+      await expect(gear).toBeInViewport();
+      await gear.click();
+      const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+      await expect(dialog.getByLabel('Application name')).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'More', exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(gear).toBeFocused();
+    }
+  }
 });
 
 test('desktop picker and connection forms share keyboard dismissal and fit narrow screens', async ({ page }) => {

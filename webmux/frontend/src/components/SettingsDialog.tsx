@@ -317,7 +317,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
                 <input type="checkbox" checked={form.sessionLogging} onChange={event => update('sessionLogging', event.target.checked)} />
                 <span>
                   <strong>Log terminal sessions to disk</strong>
-                  <span style={styles.hint}>Applies to new and reconnected terminals. Logs may contain commands, output, tokens, and other secrets.</span>
+                  <span style={styles.hint}>Required to checkpoint and automatically resume unfinished coding tasks after a restart. Applies to new and reconnected terminals. Logs may contain commands, output, tokens, and other secrets. Per-window recording pauses are preserved.</span>
                 </span>
               </label>
             </Section>

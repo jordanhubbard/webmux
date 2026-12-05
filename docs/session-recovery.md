@@ -125,6 +125,22 @@ next start treats a leftover `running` marker as an unclean exit when that
 process is gone, its start time was reused, or the boot id changed. A process
 that is still alive is not treated as killed.
 
+### When windows reconnect but work does not resume
+
+Open the **Settings** gear directly in the top toolbar and check **Log terminal
+sessions to disk**. Recording is required for automatic task recovery and is off
+by default. The setting applies to new and reconnected terminals; each window's
+recording pause is separate and remains respected. Enabling recording now cannot
+reconstruct an interrupted task that was never checkpointed. Logs can contain
+commands, output and secrets, so enable recording deliberately.
+
+**Recover** reports when recording is off. A reattached terminal provider only
+establishes a terminal connection; it does not prove that a coding conversation
+or unfinished task resumed. Automatic continuation also requires the exact
+verified native conversation/runtime and a valid unfinished task checkpoint.
+Missing or unverified identities remain available for manual recovery rather
+than guessing a conversation from its working directory.
+
 On startup after a crash, reboot, update or deliberate clean restart, a restored
 ordinary persistent session can submit a task-bound continuation without a
 browser visit. Its first settled authenticated observation consumes this startup
