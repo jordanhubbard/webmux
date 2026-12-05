@@ -40,6 +40,15 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Native forged-announcement refusal](validation/discovery-spoofed-announcement-631-2026-12-05/README.md)
+  retains both first fixture failures and two corrected Linux AMD64/ARM64
+  application/browser cases. An actually discovered forged node claim with an
+  independently trusted but different TLS key cannot change the enrolled peer
+  or receive HTTP/credentials; original positive migration/restart checks pass.
+  This is one native spoofing class. All139 original source objects, all16
+  ordered gates and complete original platform/network/coordination/release
+  requirements remain retained.
+
 - [Selected discovery identity on direct enrollment](validation/discovery-selected-enrollment-973-2026-12-05/README.md)
   appends #973 as source139, preserving every preceding138 object and all16
   gates. The native changed-node negative returns204 and actually saves the
