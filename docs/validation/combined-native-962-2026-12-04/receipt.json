@@ -1,0 +1,309 @@
+{
+  "schema": "webmux.combined-native-962.observation.v1",
+  "candidate_head": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+  "candidate_tree": "c180482cc9a8af11456dff07dd8512fee814821a",
+  "main_at_observation": "ffce0b43e19ae194f2db279e62953d10e4ca662c",
+  "full_release_accepted": false,
+  "source_requirements": 134,
+  "ordered_release_gates": 16,
+  "all_ordered_gates_open": true,
+  "full_make": {
+    "head": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+    "tree": "c180482cc9a8af11456dff07dd8512fee814821a",
+    "started_at": "2026-12-04T23:24:06.713877+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 0,
+    "completed_at": "2026-12-04T23:31:54.661068+00:00",
+    "head_after": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+    "clean_after": true,
+    "log_sha256": "21d8bad4c5a370b25815166ccc631cbe704969094aaa796fc0af72c19874fa2b"
+  },
+  "native_transport_runs": [
+    {
+      "head": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+      "started_at": "2026-12-04T23:34:11.056569+00:00",
+      "clean_before": true,
+      "status": "completed",
+      "scope": "Unmodified opt-in real VNC fixture, private Xvfb displays/ports/tmux/browser; extracted distro tools only in fixture child environment. No system package installation or live desktop attachment.",
+      "exit_code": 0,
+      "completed_at": "2026-12-04T23:34:20.325562+00:00",
+      "head_after": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+      "clean_after": true,
+      "log_sha256": "5728c4997b347be6a5388cdc4226a65070f25103ccf7fb34ddd04afd65b8a9cd"
+    },
+    {
+      "head": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+      "started_at": "2026-12-04T23:34:40.183176+00:00",
+      "clean_before": true,
+      "status": "completed",
+      "scope": "Unmodified opt-in real OpenSSH fixture, owned loopback sshd/keys/ports/tmux/browser. No personal credentials, system sshd configuration or live user terminal used.",
+      "exit_code": 0,
+      "completed_at": "2026-12-04T23:34:44.315924+00:00",
+      "head_after": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+      "clean_after": true,
+      "log_sha256": "6c731ce1c83f2bf3e71ff7d62f88949409ddd7dc80ca29aa38f1088a6f927020"
+    },
+    {
+      "head": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+      "started_at": "2026-12-04T23:35:27.520614+00:00",
+      "clean_before": true,
+      "status": "completed",
+      "scope": "Unmodified opt-in native Mosh fixture, owned loopback sshd/keys/tmux/browser/callback service. Extracted distro binaries and child-only library wrappers; no system package installation or personal auth provider used.",
+      "exit_code": 0,
+      "completed_at": "2026-12-04T23:35:37.333738+00:00",
+      "head_after": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+      "clean_after": true,
+      "log_sha256": "8202739b6157d456e76783ce936e730d8fa524f63d597e66b271aa0e2f680715"
+    }
+  ],
+  "transport_test_count": 4,
+  "transport_limits": [
+    "Native Linux AMD64 owned fixture controls only",
+    "Not physical input, real provider authentication, productive work, reboot, upgrade, enrolled mobile consumer or full fleet/release acceptance"
+  ],
+  "source_criteria_refresh": {
+    "observed_at": "2026-12-04T23:37:36.345944+00:00",
+    "issue_body_hashes_equal": 134,
+    "current_tracker_states": {
+      "OPEN": 110,
+      "CLOSED": 24
+    },
+    "ledger_sha256": "32e35cba8fb74828ef4d74a3a577a4478847b9719c1e74772a0f8f70be2624dd",
+    "comparison_sha256": "5da269359aea3e11db06e4e7f1bf85c86f6639a7ad94ece49b6f72e141ac4b96",
+    "scope": "Current public issue-body hash and state comparison only. A matching body or closed issue is not acceptance. All frozen criteria preserved; changed bodies require explicit review."
+  },
+  "registered_worktree_status": {
+    "scope": "Bounded read-only registered-worktree status; metadata and original paths retained, not complete ignored-file byte archive or live-session acceptance. No fleet source or registration modified.",
+    "hosts": [
+      {
+        "host": "puck",
+        "observed_at": "2026-12-04T23:27:51.513313+00:00",
+        "worktrees": 128,
+        "states": {
+          "observed": 128
+        },
+        "pending_paths": 0,
+        "raw_sha256": "1b72f6ae05bbf5fef1202e2a8a3ca4009c3561c17133e1634573434b0665fbea",
+        "changed_worktrees": [
+          {
+            "path": "/Users/jkh/Src/webmux/.worktrees/remote-tab-contract-902",
+            "changes": [
+              "?? .mac/"
+            ]
+          }
+        ]
+      },
+      {
+        "host": "sparky",
+        "observed_at": "2026-12-04T23:27:36.153989+00:00",
+        "worktrees": 12,
+        "states": {
+          "observed": 12
+        },
+        "pending_paths": 0,
+        "raw_sha256": "35b3152399a73b42cdd065b77fd5d0c56afa28331e319e689d801ae491c8bb13",
+        "changed_worktrees": [
+          {
+            "path": "/home/jkh/Src/webmux",
+            "changes": [
+              "?? _build/"
+            ]
+          },
+          {
+            "path": "/home/jkh/.worktrees/webmux/native-catalog-refresh-20261201",
+            "changes": [
+              " M webmux/server/internal/codexruntime/metadata_unix.go",
+              " M webmux/server/internal/codexruntime/metadata_unix_test.go",
+              "?? .local/",
+              "?? webmux/server/internal/codexruntime/idle_notifications_unix_test.go"
+            ]
+          },
+          {
+            "path": "/home/jkh/.worktrees/webmux/roadmap-native780-20261127",
+            "changes": [
+              "?? .build"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "installed_server_binary_scans": {
+    "source_revision_manifest_attributed": "8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+    "scanner": "golang.org/x/vuln/cmd/govulncheck@v1.9.0 -mode=binary -show=verbose",
+    "madmax": {
+      "exit_code": 0,
+      "observed_at": "2026-12-04T23:39:30.259138+00:00",
+      "sha256_before": "3f1309fa8fdb9eac39819396257a4d4f7fcd020e9a60719bc1fb846b4f7d99be",
+      "sha256_after": "3f1309fa8fdb9eac39819396257a4d4f7fcd020e9a60719bc1fb846b4f7d99be",
+      "log_sha256": "cc65d1743a76ef35bdc40a6da1fff28d6e9d6dc21f715a79b90e9f07cd4928bb"
+    },
+    "other_hosts": [
+      {
+        "host": "sparky",
+        "artifact_sha256": "f372dae0629b89e0c89bc31c7230f2cd349c21753c5c6e0f1a559b2ef8493595",
+        "matches_original_installed_manifest": true,
+        "exit_code": 0,
+        "observed_at": "2026-12-04T23:40:21.400105+00:00",
+        "sha256_after": "f372dae0629b89e0c89bc31c7230f2cd349c21753c5c6e0f1a559b2ef8493595",
+        "log_sha256": "cc65d1743a76ef35bdc40a6da1fff28d6e9d6dc21f715a79b90e9f07cd4928bb",
+        "scope": "Static cross-platform scan of byte-identical copied installed artifact, not native execution or deployment-wide SBOM/license acceptance."
+      },
+      {
+        "host": "puck",
+        "artifact_sha256": "631e9bba4d19c6afefad6148e7ba45463d30d563bc2203c231a9ee261cd0464d",
+        "matches_original_installed_manifest": true,
+        "exit_code": 0,
+        "observed_at": "2026-12-04T23:40:23.069827+00:00",
+        "sha256_after": "631e9bba4d19c6afefad6148e7ba45463d30d563bc2203c231a9ee261cd0464d",
+        "log_sha256": "0e17c455fe186563414f6b6134c854272e8c32d0ed2036091fb15d7155db0bfa",
+        "scope": "Static cross-platform scan of byte-identical copied installed artifact, not native execution or deployment-wide SBOM/license acceptance."
+      }
+    ],
+    "symbol_findings_per_artifact": 0,
+    "other_imported_package_findings_per_artifact": 0,
+    "module_only_advisory_per_artifact": "GO-2026-5932",
+    "advisory_url": "https://pkg.go.dev/vuln/GO-2026-5932",
+    "scope": "Static scans of installed8206 server artifacts; separate from candidate22307 source and compiler/platform/release checks. Not a full native/dependency/source/license/deployment or reproducible-build attestation."
+  },
+  "external_tools_vendor_review": {
+    "version_comparisons": [
+      {
+        "selected_package": "madmax-openssh",
+        "installed": "1:10.2p1-2ubuntu3.8",
+        "comparison": "eq",
+        "vendor_fixed": "1:10.2p1-2ubuntu3.8",
+        "exit_code": 0
+      },
+      {
+        "selected_package": "sparky-openssh",
+        "installed": "1:9.6p1-3ubuntu13.20",
+        "comparison": "eq",
+        "vendor_fixed": "1:9.6p1-3ubuntu13.20",
+        "exit_code": 0
+      },
+      {
+        "selected_package": "madmax-tmux",
+        "installed": "3.6a-2ubuntu0.2",
+        "comparison": "ge",
+        "vendor_fixed": "3.6a-2ubuntu0.1",
+        "exit_code": 0
+      }
+    ],
+    "primary_sources": [
+      {
+        "name": "openssh-usn",
+        "url": "https://ubuntu.com/security/notices/USN-8928-1",
+        "final_url": "https://ubuntu.com/security/notices/USN-8928-1",
+        "observed_at": "2026-12-04T23:43:23.591533+00:00",
+        "bytes": 84617,
+        "sha256": "6288952d59d9029daa9861ecc25c71bc95a3279f00698a6d382558f87639b301"
+      },
+      {
+        "name": "tmux-cve",
+        "url": "https://ubuntu.com/security/CVE-2026-11623",
+        "final_url": "https://ubuntu.com/security/CVE-2026-11623",
+        "observed_at": "2026-12-04T23:43:24.527860+00:00",
+        "bytes": 96365,
+        "sha256": "0b1879db831aa291aa63d1d99cb30b7cfedb77b9c8a354f0e0d528692409eea7"
+      },
+      {
+        "name": "mosh-ubuntu-cves",
+        "url": "https://ubuntu.com/security/cves?package=mosh",
+        "final_url": "https://ubuntu.com/security/cves?package=mosh",
+        "observed_at": "2026-12-04T23:43:42.426283+00:00",
+        "bytes": 97759,
+        "sha256": "28f73e39558d8c53c8383d9a4ec7b28b11cc59d0d22cac540916474c5251d23d"
+      },
+      {
+        "name": "mosh-ghsa",
+        "url": "https://github.com/mobile-shell/mosh/security/advisories",
+        "final_url": "https://github.com/mobile-shell/mosh/security/advisories",
+        "observed_at": "2026-12-04T23:43:42.862613+00:00",
+        "bytes": 140969,
+        "sha256": "ef8460b78ae381dbf4294f6f0c33c629106f86542a97baafa3120185b6f54d7e"
+      },
+      {
+        "name": "tmux-ghsa",
+        "url": "https://github.com/tmux/tmux/security/advisories",
+        "final_url": "https://github.com/tmux/tmux/security/advisories",
+        "observed_at": "2026-12-04T23:43:43.290774+00:00",
+        "bytes": 140949,
+        "sha256": "246c9703cf01acfb356bd96ab212f0fa914d2ec28ae30c4f3ff5837c394d0cab"
+      }
+    ],
+    "package_verification": [
+      {
+        "host": "madmax",
+        "observed_at": "2026-12-04T23:44:30.414569+00:00",
+        "results": [
+          {
+            "command": [
+              "dpkg-query",
+              "-W",
+              "openssh-client",
+              "tmux"
+            ],
+            "exit_code": 0,
+            "stdout": "openssh-client\t1:10.2p1-2ubuntu3.8\ntmux\t3.6a-2ubuntu0.2\n",
+            "stderr": ""
+          },
+          {
+            "command": [
+              "dpkg",
+              "--verify",
+              "openssh-client",
+              "tmux"
+            ],
+            "exit_code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ]
+      },
+      {
+        "host": "sparky",
+        "observed_at": "2026-12-04T23:44:30.978002+00:00",
+        "results": [
+          {
+            "command": [
+              "dpkg-query",
+              "-W",
+              "openssh-client",
+              "tmux"
+            ],
+            "exit_code": 0,
+            "stdout": "openssh-client\t1:9.6p1-3ubuntu13.20\ntmux\t3.4-1ubuntu0.2\n",
+            "stderr": ""
+          },
+          {
+            "command": [
+              "dpkg",
+              "--verify",
+              "openssh-client",
+              "tmux"
+            ],
+            "exit_code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ]
+      }
+    ],
+    "scope": "Selected paths and the named vendor notices only. Remaining service path, linked-library, Apple/distributor attribution, deployment guacd/plugins, security/license and WiX eligibility acceptance remains open."
+  },
+  "public_evidence": {
+    "transports": "https://github.com/jordanhubbard/webmux/pull/962#issuecomment-7427273790",
+    "registered_worktrees": "https://github.com/jordanhubbard/webmux/issues/816#issuecomment-7427185209",
+    "criteria_refresh": "https://github.com/jordanhubbard/webmux/issues/816#issuecomment-7427305412",
+    "installed_scans": "https://github.com/jordanhubbard/webmux/issues/91#issuecomment-7427350131",
+    "vendor_review": "https://github.com/jordanhubbard/webmux/issues/91#issuecomment-7427430631"
+  },
+  "private_evidence_root": "/mnt/extra/webmux-validation/816-resume-20261204",
+  "pending": [
+    "Current combined head hosted/platform checks and normal checked integration",
+    "Actual main tree and final-source qualification",
+    "All original134 source requirements, retained recovery/authority/credential/mobile/physical/fleet obligations and16 ordered release gates"
+  ]
+}

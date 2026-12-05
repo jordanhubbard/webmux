@@ -40,6 +40,14 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Combined native candidate observations](validation/combined-native-962-2026-12-04/README.md)
+  bind full Make at `22307edc` and four additional actual VNC/SSH/Mosh cases,
+  134 unchanged criterion-body hashes and 140 bounded fleet worktree inspections.
+  Separate installed `8206d2ab` server scans retain zero symbol/package findings and
+  one module-only advisory. Named vendor notice comparisons supplement the
+  existing external-tool declarations. Current hosted/integration/main checks,
+  complete original acceptance and all 16 ordered gates remain required.
+
 - [Resumed integration and local custody checkpoint](validation/resumed-integration-2026-12-04/README.md)
   records #906/#868/#924/#943 integrated through main `96260944`, exact-tree
   full Make/native goal qualification, and the still-pending #945/#896 component
