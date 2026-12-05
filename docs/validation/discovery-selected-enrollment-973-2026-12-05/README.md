@@ -62,3 +62,21 @@ suite passes29 tests. Strict compiler checks cover all five maintained projects.
 Complete original native refusal/lifecycle/manual fallback, full Make, current-head
 CI/review/integration and actual-main acceptance remain required. Original
 failures and all139 requirement objects/all16 ordered gates remain retained.
+
+Review also covers pending selected peers before explicit verification. They
+now refuse HTTP and WebSocket session access locally, before contacting the
+receiver or sending a credential. Manual peers without an expectation retain
+the original behavior. The pre-guard regression makes both transport attempts
+and returns the existing TLS-refusal502; that result is retained as a missing
+local gate, not evidence that TLS was bypassed or a bearer reached the fixture.
+The corrected test requires the explicit503 verification gate, zero receiver
+requests, no implicit pin, and normal session access after explicit enrollment.
+
+The initial selected-expectation candidate3eff1115 passes all five original
+application scenarios: Mac/Linux expected changed-node refusal502/no pin, both
+eight-check lifecycles and Mac five-check unavailable-discovery/manual fallback.
+Those clean-source results remain scoped to3eff. The session-access guard adds
+a further candidate change and requires fresh native/current-source checks.
+The separate virtual response-check mutation is detected by the regression:
+removing only the client comparison admits another valid channel-proof node.
+No repository source is modified by that diagnostic.

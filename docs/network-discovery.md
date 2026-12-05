@@ -32,7 +32,9 @@ Choosing **Configure connection** for a discovered HTTPS node preserves its
 selected ID as an unverified `expected_node_id` in the saved connection. Explicit
 verification must prove that ID through direct hostname resolution or a discovery
 address hint. Saving the expectation grants no authority and does not create a
-verified pin. Renaming a connection preserves the expectation; editing its URL
+verified pin. Selected connections require explicit verification before HTTP or
+WebSocket session access can send their credentials. Renaming a connection
+preserves the expectation; editing its URL
 clears it. Existing verified pins still apply. Manually entered URLs acquire no
 expectation from unsolicited announcements and retain normal TLS/grant enrollment.
 

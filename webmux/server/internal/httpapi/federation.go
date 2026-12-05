@@ -259,6 +259,10 @@ func (s *Server) proxyServer(w http.ResponseWriter, r *http.Request, owner strin
 		writeError(w, 503, err.Error())
 		return
 	}
+	if peer.ExpectedNodeID != "" && peer.Identity == (nodeIdentity{}) {
+		writeError(w, 503, "Verify the selected node identity before accessing its sessions")
+		return
+	}
 	target, _ := url.Parse(peer.URL)
 	path := "/api/federation/sessions"
 	if id != "" {
@@ -424,6 +428,10 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, 503, err.Error())
+		return
+	}
+	if peer.ExpectedNodeID != "" && peer.Identity == (nodeIdentity{}) {
+		writeError(w, 503, "Verify the selected node identity before accessing its sessions")
 		return
 	}
 	target, _ := url.Parse(peer.URL)
