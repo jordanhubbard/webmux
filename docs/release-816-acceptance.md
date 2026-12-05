@@ -40,6 +40,16 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Combined discovery qualification](validation/combined-discovery-970-2026-12-05/README.md)
+  retains normal current-main composition, complete exact-head Make and four
+  distinct native controls. All137 criteria and16 gates remain; current final
+  hosted/main and full original acceptance are still required.
+
+- [Replacement-port timing control](validation/discovery-replacement-timing-965-2026-12-05/README.md)
+  retains a native transport negative: the original 20-second gate fails while
+  the replacement port arrives at the next 30-second query. It is delivery-only
+  evidence; original application failure and all broader criteria remain.
+
 - [Native IPv6 endpoint discovery failure](validation/discovery-ipv6-endpoint-968-2026-12-05/README.md)
   appends #968 as source 137, preserving every preceding source criterion and
   all 16 ordered gates. The original ULA exact-address discovery gate fails;

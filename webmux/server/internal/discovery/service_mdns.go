@@ -490,6 +490,10 @@ func multicastInterfaces(selected []net.Interface) ([]net.Interface, error) {
 }
 
 func startServiceMDNS(parent context.Context, services []mdns.ServiceInstance, ifaces []net.Interface, browse []string, queryEvery time.Duration, onEvent func(mdns.ServiceEvent), failed func(error)) (io.Closer, error) {
+	return startBoundServiceMDNS(parent, services, ifaces, browse, queryEvery, onEvent, failed, nil)
+}
+
+func startBoundServiceMDNS(parent context.Context, services []mdns.ServiceInstance, ifaces []net.Interface, browse []string, queryEvery time.Duration, onEvent func(mdns.ServiceEvent), failed func(error), listenAddress net.IP) (io.Closer, error) {
 	if len(services) == 0 && len(browse) == 0 {
 		return nil, errors.New("mDNS session has nothing to publish or browse")
 	}
@@ -541,6 +545,20 @@ func startServiceMDNS(parent context.Context, services []mdns.ServiceInstance, i
 	if p4 == nil && p6 == nil {
 		return fail(errors.Join(err4, err6, errors.New("could not join an mDNS multicast group")))
 	}
+	var writeBound servicePacketWriter
+	if listenAddress != nil && len(services) > 0 {
+		if (listenAddress.To4() != nil && p4 == nil) || (listenAddress.To4() == nil && p6 == nil) {
+			return fail(errors.New("no multicast transport for the explicit listener address family"))
+		}
+		conn := conn6
+		if listenAddress.To4() != nil {
+			conn = conn4
+		}
+		writeBound, err = boundServiceWriter(conn, listenAddress, ifaces)
+		if err != nil {
+			return fail(err)
+		}
+	}
 	allowed := map[int]bool{}
 	for _, ifi := range ifaces {
 		allowed[ifi.Index] = true
@@ -549,11 +567,54 @@ func startServiceMDNS(parent context.Context, services []mdns.ServiceInstance, i
 	if queryEvery <= 0 {
 		queryEvery = 30 * time.Second
 	}
-	go session.run(ctx, p4, p6, ifaces, allowed, services, browse, queryEvery, assembler, onEvent, failed)
+	go session.run(ctx, p4, p6, ifaces, allowed, services, browse, queryEvery, assembler, onEvent, failed, listenAddress, writeBound)
 	return session, nil
 }
 
+type servicePacketWriter func([]byte, int, *net.UDPAddr)
+
+// Keep replies on the served address using the existing wildcard socket.
+// An additional address-bound socket would divert unicast hostname queries
+// from the system responder, which remains the hostname authority.
+func boundServiceWriter(conn *net.UDPConn, address net.IP, ifaces []net.Interface) (servicePacketWriter, error) {
+	var bound *net.Interface
+	for i := range ifaces {
+		addresses, err := ifaces[i].Addrs()
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range addresses {
+			ip, _, err := net.ParseCIDR(candidate.String())
+			if err == nil && ip.Equal(address) {
+				bound = &ifaces[i]
+				break
+			}
+		}
+		if bound != nil {
+			break
+		}
+	}
+	if bound == nil {
+		return nil, errors.New("explicit discovery listener is outside the selected interfaces")
+	}
+	if conn == nil {
+		return nil, errors.New("no discovery socket for the explicit listener address")
+	}
+	control := serviceSourceControl(address, bound.Index)
+	return func(payload []byte, index int, dst *net.UDPAddr) {
+		if dst == nil || (index != 0 && index != bound.Index) {
+			return
+		}
+		target := *dst
+		if address.To4() == nil && target.IP.IsLinkLocalMulticast() && target.Zone == "" {
+			target.Zone = bound.Name
+		}
+		_, _, _ = conn.WriteMsgUDP(payload, control, &target)
+	}, nil
+}
+
 func prepareIPv4(p *ipv4.PacketConn, ifaces []net.Interface) error {
+	_ = p.SetTTL(255)
 	_ = p.SetControlMessage(ipv4.FlagInterface|ipv4.FlagTTL, true)
 	_ = p.SetMulticastTTL(255)
 	_ = p.SetMulticastLoopback(true)
@@ -577,6 +638,7 @@ func prepareIPv4(p *ipv4.PacketConn, ifaces []net.Interface) error {
 }
 
 func prepareIPv6(p *ipv6.PacketConn, ifaces []net.Interface) error {
+	_ = p.SetHopLimit(255)
 	_ = p.SetControlMessage(ipv6.FlagInterface|ipv6.FlagHopLimit, true)
 	_ = p.SetMulticastHopLimit(255)
 	_ = p.SetMulticastLoopback(true)
@@ -594,22 +656,30 @@ func prepareIPv6(p *ipv6.PacketConn, ifaces []net.Interface) error {
 	return nil
 }
 
-func (s *serviceMDNS) run(ctx context.Context, p4 *ipv4.PacketConn, p6 *ipv6.PacketConn, ifaces []net.Interface, allowed map[int]bool, services []mdns.ServiceInstance, browse []string, queryEvery time.Duration, assembler *serviceAssembler, onEvent func(mdns.ServiceEvent), failed func(error)) {
+func (s *serviceMDNS) run(ctx context.Context, p4 *ipv4.PacketConn, p6 *ipv6.PacketConn, ifaces []net.Interface, allowed map[int]bool, services []mdns.ServiceInstance, browse []string, queryEvery time.Duration, assembler *serviceAssembler, onEvent func(mdns.ServiceEvent), failed func(error), listenAddress net.IP, writeBound servicePacketWriter) {
 	defer close(s.done)
 	defer s.close()
+	services4, services6 := services, services
+	if listenAddress != nil {
+		if listenAddress.To4() != nil {
+			services6 = nil
+		} else {
+			services4 = nil
+		}
+	}
 	var wg sync.WaitGroup
 	if p4 != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			readIPv4(ctx, p4, allowed, services, assembler, onEvent, failed)
+			readIPv4(ctx, p4, allowed, services4, assembler, onEvent, failed, writeBound)
 		}()
 	}
 	if p6 != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			readIPv6(ctx, p6, allowed, services, assembler, onEvent, failed)
+			readIPv6(ctx, p6, allowed, services6, assembler, onEvent, failed, writeBound)
 		}()
 	}
 	wg.Add(1)
@@ -664,7 +734,12 @@ func ptrQuery(name string) ([]byte, error) {
 	}}}).Pack()
 }
 
-func readIPv4(ctx context.Context, p *ipv4.PacketConn, allowed map[int]bool, services []mdns.ServiceInstance, assembler *serviceAssembler, onEvent func(mdns.ServiceEvent), failed func(error)) {
+func readIPv4(ctx context.Context, p *ipv4.PacketConn, allowed map[int]bool, services []mdns.ServiceInstance, assembler *serviceAssembler, onEvent func(mdns.ServiceEvent), failed func(error), write servicePacketWriter) {
+	if write == nil {
+		write = func(payload []byte, index int, dst *net.UDPAddr) {
+			_, _ = p.WriteTo(payload, &ipv4.ControlMessage{IfIndex: index}, dst)
+		}
+	}
 	buf := make([]byte, 9000)
 	for ctx.Err() == nil {
 		_ = p.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
@@ -692,13 +767,16 @@ func readIPv4(ctx context.Context, p *ipv4.PacketConn, allowed map[int]bool, ser
 			continue
 		}
 		udp, _ := src.(*net.UDPAddr)
-		handlePacket(func(payload []byte, index int, dst *net.UDPAddr) {
-			_, _ = p.WriteTo(payload, &ipv4.ControlMessage{IfIndex: index}, dst)
-		}, ifIndex, udp, append([]byte(nil), buf[:n]...), services, assembler, onEvent)
+		handlePacket(write, ifIndex, udp, append([]byte(nil), buf[:n]...), services, assembler, onEvent)
 	}
 }
 
-func readIPv6(ctx context.Context, p *ipv6.PacketConn, allowed map[int]bool, services []mdns.ServiceInstance, assembler *serviceAssembler, onEvent func(mdns.ServiceEvent), failed func(error)) {
+func readIPv6(ctx context.Context, p *ipv6.PacketConn, allowed map[int]bool, services []mdns.ServiceInstance, assembler *serviceAssembler, onEvent func(mdns.ServiceEvent), failed func(error), write servicePacketWriter) {
+	if write == nil {
+		write = func(payload []byte, index int, dst *net.UDPAddr) {
+			_, _ = p.WriteTo(payload, &ipv6.ControlMessage{IfIndex: index}, dst)
+		}
+	}
 	buf := make([]byte, 9000)
 	for ctx.Err() == nil {
 		_ = p.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
@@ -726,9 +804,7 @@ func readIPv6(ctx context.Context, p *ipv6.PacketConn, allowed map[int]bool, ser
 			continue
 		}
 		udp, _ := src.(*net.UDPAddr)
-		handlePacket(func(payload []byte, index int, dst *net.UDPAddr) {
-			_, _ = p.WriteTo(payload, &ipv6.ControlMessage{IfIndex: index}, dst)
-		}, ifIndex, udp, append([]byte(nil), buf[:n]...), services, assembler, onEvent)
+		handlePacket(write, ifIndex, udp, append([]byte(nil), buf[:n]...), services, assembler, onEvent)
 	}
 }
 

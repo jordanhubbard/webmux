@@ -81,5 +81,361 @@
     "completed_at": "2026-12-05T00:58:07.238957+00:00"
   },
   "private_transport_results_sha256": "b1a2dd05a534cf38359bc63b1315b7dbb51ffde89cb06a211f406f4f7b4fb220",
-  "causal_observation": "Actual receiver listener is reachable with TLS at the selected ULA; advertised IPv4 and scoped link-local candidates both refuse the same port. StartNodes validates then discards the explicit listener address before starting the custom mDNS transport. No product repair yet."
+  "causal_observation": "Actual receiver listener is reachable with TLS at the selected ULA; advertised IPv4 and scoped link-local candidates both refuse the same port. StartNodes validates then discards the explicit listener address before starting the custom mDNS transport. No product repair yet.",
+  "first_candidate_62e6f34d": {
+    "ipv6_lifecycle": {
+      "admission": {
+        "head": "62e6f34da60375da5205be9dd2d010167ba86f22",
+        "started_at": "2026-12-05T01:04:37.155050+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 0,
+        "completed_at": "2026-12-05T01:07:08.366339+00:00",
+        "head_after": "62e6f34da60375da5205be9dd2d010167ba86f22",
+        "clean_after": true,
+        "log_sha256": "f197d7e39f037923ef0ad7597ecb4898661a5339de80282a1656e6e894b60467"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv6 receiver endpoint",
+        "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+        "actual receiver restart and changed port migrate in the controller background without an open browser",
+        "actual controller restart retains verified peer identity and migrated endpoint",
+        "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+        "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+        "normal policy restart disables browsing while the verified configured peer remains accessible"
+      ],
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "sources_unchanged": true
+    },
+    "ipv4_lifecycle": {
+      "admission": {
+        "head": "62e6f34da60375da5205be9dd2d010167ba86f22",
+        "started_at": "2026-12-05T01:07:38.623092+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 0,
+        "completed_at": "2026-12-05T01:10:49.674708+00:00",
+        "head_after": "62e6f34da60375da5205be9dd2d010167ba86f22",
+        "clean_after": true,
+        "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+        "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+        "actual receiver restart and changed port migrate in the controller background without an open browser",
+        "actual controller restart retains verified peer identity and migrated endpoint",
+        "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+        "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+        "normal policy restart disables browsing while the verified configured peer remains accessible"
+      ],
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "sources_unchanged": true
+    },
+    "expected_ipv6_identity_refusal": {
+      "admission": {
+        "head": "62e6f34da60375da5205be9dd2d010167ba86f22",
+        "started_at": "2026-12-05T01:07:21.285129+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Expected-refusal two-real-host changed-node identity control with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 1,
+        "completed_at": "2026-12-05T01:07:38.582012+00:00",
+        "head_after": "62e6f34da60375da5205be9dd2d010167ba86f22",
+        "clean_after": true,
+        "log_sha256": "04c1005b9090b82b07c8141463b9da06c2844f13fae7d46458e9057b7a164b5b"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv6 receiver endpoint"
+      ],
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "sources_unchanged": true,
+      "verification_status": 502,
+      "refused_without_pin": true,
+      "expected_error": "Expected changed-node-proof refusal observed; this negative command must fail"
+    },
+    "preparation_failure_before_native_execution": {
+      "admission": {
+        "head": "62e6f34da60375da5205be9dd2d010167ba86f22",
+        "started_at": "2026-12-05T01:03:59.670259+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 1,
+        "completed_at": "2026-12-05T01:04:01.424567+00:00",
+        "head_after": "62e6f34da60375da5205be9dd2d010167ba86f22",
+        "clean_after": true,
+        "log_sha256": "e4df078f490d01a4a54f582b87d342f0c85d89270d0c221a2689e5f079c5efe2"
+      },
+      "checks": [],
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "sources_unchanged": true
+    },
+    "unicast_regression": {
+      "head": "62e6f34da60375da5205be9dd2d010167ba86f22",
+      "exit_code": 1,
+      "log_sha256": "63bfe857c78c4f202a78f57307b087027d8b7140e2f19c74519729b9d97f782b",
+      "clean_after": true
+    },
+    "cross_compile": {
+      "head": "62e6f34da60375da5205be9dd2d010167ba86f22",
+      "scope": "Compile only; no native platform execution or acceptance",
+      "results": [
+        {
+          "goos": "windows",
+          "goarch": "amd64",
+          "exit_code": 0,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "goos": "windows",
+          "goarch": "arm64",
+          "exit_code": 0,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "goos": "darwin",
+          "goarch": "arm64",
+          "exit_code": 0,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    "full_make": {
+      "head": "62e6f34da60375da5205be9dd2d010167ba86f22",
+      "tree": "4b6b59ba47bf9e1f395fe0fa8b866e7061497d66",
+      "started_at": "2026-12-05T01:04:00.819568+00:00",
+      "clean_before": true,
+      "status": "completed",
+      "exit_code": 0,
+      "completed_at": "2026-12-05T01:16:41.087635+00:00",
+      "head_after": "62e6f34da60375da5205be9dd2d010167ba86f22",
+      "clean_after": true,
+      "log_sha256": "ff0e4b89b6c11f31e05ebc659540508d33c7aba5d81e2f6bf9f6a6cc51974d2e"
+    }
+  },
+  "current_candidate": {
+    "mechanism": "Per-packet source/interface on existing wildcard sockets; no additional socket diverts hostname questions.",
+    "production_source": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+    "original_qualifier_unchanged": true,
+    "full_make_and_native_lifecycles_passed_on_production_source": true,
+    "additional_owned_socket_unit_tests_passed": true,
+    "current_head_ci_review_main_pending": true,
+    "all_original_137_requirements_and_16_gates_retained": true
+  },
+  "packet_source_050ac948": {
+    "head": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+    "full_make": {
+      "head": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+      "tree": "047f64ddf6d733448c70a88876b5e1b3fec9f633",
+      "started_at": "2026-12-05T01:16:01.931703+00:00",
+      "clean_before": true,
+      "status": "completed",
+      "exit_code": 0,
+      "completed_at": "2026-12-05T01:28:31.230733+00:00",
+      "head_after": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+      "clean_after": true,
+      "log_sha256": "be7286970cb579c6ad6f0b23d9bfd3e22916fe3e8d1411d5ab8ab95665325cf4"
+    },
+    "cross_compile": {
+      "head": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+      "scope": "Compile only; no native platform execution or acceptance",
+      "results": [
+        {
+          "goos": "windows",
+          "goarch": "amd64",
+          "exit_code": 0,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "goos": "windows",
+          "goarch": "arm64",
+          "exit_code": 0,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "goos": "darwin",
+          "goarch": "arm64",
+          "exit_code": 0,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    "ipv6_lifecycle": {
+      "admission": {
+        "head": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+        "started_at": "2026-12-05T01:16:00.826978+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 0,
+        "completed_at": "2026-12-05T01:18:54.788294+00:00",
+        "head_after": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+        "clean_after": true,
+        "log_sha256": "f197d7e39f037923ef0ad7597ecb4898661a5339de80282a1656e6e894b60467"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv6 receiver endpoint",
+        "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+        "actual receiver restart and changed port migrate in the controller background without an open browser",
+        "actual controller restart retains verified peer identity and migrated endpoint",
+        "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+        "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+        "normal policy restart disables browsing while the verified configured peer remains accessible"
+      ],
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "sources_unchanged": true
+    },
+    "ipv4_lifecycle": {
+      "admission": {
+        "head": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+        "started_at": "2026-12-05T01:20:20.968043+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 0,
+        "completed_at": "2026-12-05T01:23:32.496624+00:00",
+        "head_after": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+        "clean_after": true,
+        "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+        "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+        "actual receiver restart and changed port migrate in the controller background without an open browser",
+        "actual controller restart retains verified peer identity and migrated endpoint",
+        "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+        "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+        "normal policy restart disables browsing while the verified configured peer remains accessible"
+      ],
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "sources_unchanged": true
+    },
+    "expected_ipv6_identity_refusal": {
+      "admission": {
+        "head": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+        "started_at": "2026-12-05T01:20:03.477900+00:00",
+        "status": "completed",
+        "clean_before": true,
+        "scope": "Expected-refusal two-real-host changed-node identity control with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+        "exit_code": 1,
+        "completed_at": "2026-12-05T01:20:20.927248+00:00",
+        "head_after": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+        "clean_after": true,
+        "log_sha256": "04c1005b9090b82b07c8141463b9da06c2844f13fae7d46458e9057b7a164b5b"
+      },
+      "checks": [
+        "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+        "native direct TLS connection reaches the selected IPv6 receiver endpoint"
+      ],
+      "cleanup": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "sources_unchanged": true,
+      "verification_status": 502,
+      "refused_without_pin": true,
+      "expected_error": "Expected changed-node-proof refusal observed; this negative command must fail"
+    }
+  },
+  "puck_original_shared_port_unit_failure": {
+    "runtime": {
+      "os": "Darwin",
+      "arch": "arm64"
+    },
+    "started_at": "2026-12-05T01:25:32.052579+00:00",
+    "completed_at": "2026-12-05T01:25:33.072025+00:00",
+    "exit_code": 1,
+    "binary_sha256": "a081392a057cdc7bd9e0fc03039085b117c7122e0beafb094b2142875a699cca",
+    "log_sha256": "d4b79367f32aedc23133364447d64b70a00a6ec0255db6fdbcc1c5ea41ca168c",
+    "service_pid_before": 70593,
+    "service_pid_after": 70593,
+    "service_running_after": true,
+    "scope": "Native CGO-disabled discovery unit execution only; source cross-built on madmax. No native Bonjour/app, installed-service, authority, signing or full platform acceptance."
+  },
+  "puck_owned_response_control_failure": {
+    "runtime": {
+      "os": "Darwin",
+      "arch": "arm64"
+    },
+    "started_at": "2026-12-05T01:28:26.890637+00:00",
+    "completed_at": "2026-12-05T01:28:29.686042+00:00",
+    "exit_code": 1,
+    "binary_sha256": "4abd6e4e7145cf76e46070804d571563ebd55a2cc1179eae47d628526605d12c",
+    "log_sha256": "eff6eb7098f7901144a1cc6698b05a4d020308c8d649bb51fa7ff01ca80b32a4",
+    "service_pid_before": 70593,
+    "service_pid_after": 70593,
+    "service_running_after": true,
+    "scope": "Native discovery packet-source/owned-unicast unit control; cross-built on madmax, no full native app/Bonjour/fleet/signing acceptance."
+  },
+  "puck_owned_response_observation": {
+    "only_unrelated_ptr_response_observed": true,
+    "owned_service_response_observed": false,
+    "original_two_second_deadline_retained": true
+  },
+  "owned_socket_fixture_cleanup_failure": {
+    "exit_code": 1,
+    "phase": "Owned unit cleanup before context cancellation; no production change",
+    "log_sha256": "26014ade5fafd3ca79813b6e61676aff961ed960468bc0103278d5e121f85ef2",
+    "overlay_sha256": "c106dc515dbda9c4c62df7ee63db8722d5d9d338fea18951bf3571d954550efd"
+  },
+  "final_packet_unit_controls": {
+    "artifact": {
+      "head": "050ac948d1ad2e3da789c858bff74f22fea631cd",
+      "overlay_sha256": "63efcf36010fe1146823c190a469ce582ecc08fe1e1545cc7268003792af0cb5",
+      "binary_sha256": "4b9c3bf9660e68bbf74cf215485ee4b3c4fcc4c891de3ec6fc6efb3468816984",
+      "linux_race_exit_code": 0,
+      "linux_race_log_sha256": "73d3aad2e2ef876599f1c1e8cd2be77ebc5f0b27e192cd8e712f5b98f8dbdf34",
+      "scope": "Owned unicast UDP socket/port; cancellation before closing its reader; original two-second deadline/owned PTR/source/service-only assertions. Additional actual IPv6 source wire test; production unchanged from050."
+    },
+    "native_puck": {
+      "runtime": {
+        "os": "Darwin",
+        "arch": "arm64"
+      },
+      "started_at": "2026-12-05T01:30:51.518260+00:00",
+      "completed_at": "2026-12-05T01:30:52.457055+00:00",
+      "exit_code": 0,
+      "binary_sha256": "4b9c3bf9660e68bbf74cf215485ee4b3c4fcc4c891de3ec6fc6efb3468816984",
+      "log_sha256": "5a6aabbb45e9527a4831ac51eaa976cf104136b0a80e9aef5e996a5347dcc28d",
+      "service_pid_before": 70593,
+      "service_pid_after": 70593,
+      "service_running_after": true,
+      "scope": "Native owned-socket discovery source/unicast unit controls, cross-built on madmax. No full app, native Bonjour registration, fleet/signing or installed service change."
+    },
+    "new_test_file_sha256": "63efcf36010fe1146823c190a469ce582ecc08fe1e1545cc7268003792af0cb5",
+    "production_source_unchanged_from_050ac948": true,
+    "loopback_unit_tests_do_not_replace_original_5353_native_lifecycles": true
+  }
 }
