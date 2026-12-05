@@ -91,3 +91,24 @@ and header paths; the final regression also confirms explicit verification
 restores normal access. Manual peers and already verified pins retain their
 existing paths. The previous4e native five-case suite and complete HTTPAPI
 race/plain/vet/frontend lint pass remain scoped to4e, not this final change.
+
+## Final runtime qualification
+
+Clean unchanged `fbcc50e72a981261b613f9ef3ddffad80bfe6211` passes complete
+`make test lint` with clean before/after state and unchanged HEAD/source (log
+SHA256 `37e729eb09d90f9c61038d98789e37c32484bf2d56f0ad345af1d6cfa94fce33`).
+All seven native scenarios have their expected results: Mac/Linux eight-check
+IPv4 lifecycle, Mac five-check unavailable-discovery/manual fallback, both
+original Mac/Linux changed-node refusal502/no pin, plus the native Linux
+eight-check IPv6 lifecycle and IPv6 refusal502/no pin on a dual-stack LAN.
+Each retains its original command predicates/deadlines, source inventories and
+three completed cleanup operations. Negative commands deliberately exit1 only
+after the expected refusal/no-pin assertions. No original failure is erased.
+
+Windows AMD64/ARM64 HTTPAPI test binaries cross-compile; these builds are not
+native Windows runtime or two-host acceptance. Actual Mac execution uses
+Madmax-crossbuilt application binaries, with no Puck compilation or OS trust
+change. Native Mac builds, IPv6-only/scoped networks, Windows two-host, actual
+agents and complete parent acceptance remain separate. Current final hosted
+checks, review, integration and actual-main proof are still required. All139
+source objects/non-issue metadata and all16 ordered unchecked gates remain.
