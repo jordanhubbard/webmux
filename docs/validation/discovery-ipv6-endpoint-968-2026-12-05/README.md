@@ -39,20 +39,37 @@ open. Original #631/#664/#816 acceptance, scoped-link-local, IPv6-only networks,
 other native platforms and actual-main verification remain separate. Installed
 services, real accounts, network policy, MAC authority and sessions are unchanged.
 
-## Bound-source repair candidate
+## Candidate controls and per-packet source repair
 
-The custom node transport now retains the validated explicit listener IP. Its
-advertisements use a separate source-bound UDP sender on that assigned address,
-scoped to the selected interface and listener address family. This avoids
-relying on source-address control messages that x/net ignores on Windows.
-Wildcard advertisements and browsing retain their existing behavior. The sender
-closes with the discovery transport; the disabled policy adds no sender.
-Unavailable family/interface scope fails closed. Service records remain
-PTR/SRV/TXT only, without hostname address claims or credentials.
+The first candidate `62e6f34d` passes the original eight-check native IPv6
+lifecycle, the eight-check IPv4 lifecycle and the expected IPv6 changed-node
+refusal, with clean unchanged source and complete cleanup. All original
+qualifier bytes remain unchanged. A first attempt stops before native execution
+on frontend preparation while Make reinstalls dependencies in the same worktree;
+that failure is retained separately. Subsequent native execution uses its own
+registered worktree. Windows AMD64/ARM64 and macOS ARM64 discovery tests compile;
+those builds do not establish native runtime acceptance.
 
-A native local wire control verifies the selected source IP/port, refuses a
-reply on another interface, checks service-only records and proves sender
-closure. An out-of-scope listener acquires no sender. Discovery race tests pass;
-complete original IPv6 lifecycle, native refusal controls, full current-head
-checks, other-platform evidence and actual-main qualification remain pending.
-The original failure and transport controls above remain unchanged.
+Review adds a direct unicast service question control. It fails on `62e6f34d`:
+the additional address-bound UDP socket receives the question but has no reader.
+That socket could also divert hostname questions from the system responder.
+The actual negative source/log remains retained. Passing lifecycle checks do
+not establish this missing behavior.
+
+The revised candidate sends with per-packet source/interface selection on the
+existing wildcard discovery sockets, preserving unicast reception and system
+hostname authority. It retains the validated explicit listener IP, assigned
+interface and advertisement family; wildcard browsing and record contents are
+unchanged. Unicast replies retain hop limit/TTL255. Unix uses x/net ancillary
+data; Windows uses Winsock packet-info with Go's `WriteMsgUDP` /
+[`WSASendMsg`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasendmsg).
+No extra socket is allocated. Policy disablement retains normal socket closure.
+
+The retained direct unicast regression now passes in discovery race tests.
+A real local packet control also verifies source IP/port, refuses another
+interface, checks service-only records and proves socket closure; out-of-scope
+listeners are refused. The original candidate negative, original ULA failure,
+all native positive/refusal controls, source hashes and cleanup remain in the
+[sanitized receipt](receipt.json). Revised original two-host/native/current-head
+Make, platform runtime, normal review and actual-main checks remain required.
+All 137 requirements and 16 ordered release gates remain open.

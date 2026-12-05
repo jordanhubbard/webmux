@@ -1,6 +1,8 @@
 package discovery
 
 import (
+	"context"
+	"golang.org/x/net/ipv4"
 	"net"
 	"net/netip"
 	"strings"
@@ -161,12 +163,15 @@ func TestBoundServiceWriterUsesAssignedInterfaceAndCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer receiver.Close()
-	write, closer, err := boundServiceWriter(address, []net.Interface{loopback}, 0)
+	sender, err := net.ListenUDP("udp4", &net.UDPAddr{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer closer.Close()
-	sender := closer.(*net.UDPConn)
+	defer sender.Close()
+	write, err := boundServiceWriter(sender, address, []net.Interface{loopback})
+	if err != nil {
+		t.Fatal(err)
+	}
 	node, err := nodeService(NodeOptions{ID: strings.Repeat("ab", 16), Host: "bound-fixture", Port: 8443, TLS: true})
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +203,7 @@ func TestBoundServiceWriterUsesAssignedInterfaceAndCloses(t *testing.T) {
 		t.Fatalf("service reply source %v differs from bound sender %v", source, sender.LocalAddr())
 	}
 	assertNoHostnameRecord(t, unpacked(t, buf[:n]))
-	if err := closer.Close(); err != nil {
+	if err := sender.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sender.WriteToUDP(raw, destination); err == nil {
@@ -207,11 +212,68 @@ func TestBoundServiceWriterUsesAssignedInterfaceAndCloses(t *testing.T) {
 }
 
 func TestBoundServiceWriterRefusesAddressOutsideInterfaceScope(t *testing.T) {
-	write, closer, err := boundServiceWriter(net.IPv4(127, 0, 0, 1), nil, 0)
-	if err == nil || write != nil || closer != nil {
-		if closer != nil {
-			_ = closer.Close()
-		}
+	write, err := boundServiceWriter(nil, net.IPv4(127, 0, 0, 1), nil)
+	if err == nil || write != nil {
 		t.Fatal("listener address outside selected interfaces acquired an advertisement sender")
 	}
+}
+
+func TestBoundServiceAcceptsUnicastQuestions(t *testing.T) {
+	address := net.IPv4(127, 0, 0, 1)
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loopback net.Interface
+	for _, ifi := range interfaces {
+		assigned, err := ifi.Addrs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, candidate := range assigned {
+			ip, _, err := net.ParseCIDR(candidate.String())
+			if err == nil && ip.Equal(address) {
+				loopback = ifi
+			}
+		}
+	}
+	if loopback.Index == 0 {
+		t.Fatal("IPv4 loopback interface not found")
+	}
+	service, err := nodeService(NodeOptions{ID: strings.Repeat("cd", 16), Host: "unicast-fixture", Port: 8443, TLS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := startBoundServiceMDNS(context.Background(), []mdns.ServiceInstance{service}, []net.Interface{loopback}, nil, 0, nil, nil, address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	query, err := net.ListenUDP("udp4", &net.UDPAddr{IP: address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer query.Close()
+	if err := ipv4.NewPacketConn(query).SetTTL(255); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := query.WriteToUDP(mustQuery(t, NodeService+".local.", dnsmessage.TypePTR), &net.UDPAddr{IP: address, Port: mdnsPort}); err != nil {
+		t.Fatal(err)
+	}
+	if err := query.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 9000)
+	n, source, err := query.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("source-bound service did not answer a direct unicast question: %v", err)
+	}
+	if !source.IP.Equal(address) || source.Port != mdnsPort {
+		t.Fatalf("unicast reply came from %v", source)
+	}
+	msg := unpacked(t, buf[:n])
+	if !msg.Header.Response || len(msg.Answers) == 0 {
+		t.Fatal("unicast service reply is empty")
+	}
+	assertNoHostnameRecord(t, msg)
 }

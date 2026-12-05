@@ -3,7 +3,6 @@ package discovery
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -510,12 +509,8 @@ func startBoundServiceMDNS(parent context.Context, services []mdns.ServiceInstan
 	ctx, cancel := context.WithCancel(parent)
 	session := &serviceMDNS{cancel: cancel, done: make(chan struct{})}
 	var closeOnce sync.Once
-	var boundSender io.Closer
 	session.close = func() {
 		closeOnce.Do(func() {
-			if boundSender != nil {
-				_ = boundSender.Close()
-			}
 			if conn4 != nil {
 				_ = conn4.Close()
 			}
@@ -555,7 +550,11 @@ func startBoundServiceMDNS(parent context.Context, services []mdns.ServiceInstan
 		if (listenAddress.To4() != nil && p4 == nil) || (listenAddress.To4() == nil && p6 == nil) {
 			return fail(errors.New("no multicast transport for the explicit listener address family"))
 		}
-		writeBound, boundSender, err = boundServiceWriter(listenAddress, ifaces, mdnsPort)
+		conn := conn6
+		if listenAddress.To4() != nil {
+			conn = conn4
+		}
+		writeBound, err = boundServiceWriter(conn, listenAddress, ifaces)
 		if err != nil {
 			return fail(err)
 		}
@@ -574,15 +573,15 @@ func startBoundServiceMDNS(parent context.Context, services []mdns.ServiceInstan
 
 type servicePacketWriter func([]byte, int, *net.UDPAddr)
 
-// Keep service replies on the address actually served by an explicit listener.
-// A separately bound sender also works on platforms where WriteTo ignores
-// source-address control messages. Wildcard listeners retain the normal path.
-func boundServiceWriter(address net.IP, ifaces []net.Interface, port int) (servicePacketWriter, io.Closer, error) {
+// Keep replies on the served address using the existing wildcard socket.
+// An additional address-bound socket would divert unicast hostname queries
+// from the system responder, which remains the hostname authority.
+func boundServiceWriter(conn *net.UDPConn, address net.IP, ifaces []net.Interface) (servicePacketWriter, error) {
 	var bound *net.Interface
 	for i := range ifaces {
 		addresses, err := ifaces[i].Addrs()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for _, candidate := range addresses {
 			ip, _, err := net.ParseCIDR(candidate.String())
@@ -596,40 +595,26 @@ func boundServiceWriter(address net.IP, ifaces []net.Interface, port int) (servi
 		}
 	}
 	if bound == nil {
-		return nil, nil, errors.New("explicit discovery listener is outside the selected interfaces")
+		return nil, errors.New("explicit discovery listener is outside the selected interfaces")
 	}
-	network := "udp6"
-	if address.To4() != nil {
-		network = "udp4"
+	if conn == nil {
+		return nil, errors.New("no discovery socket for the explicit listener address")
 	}
-	conn, err := listenMDNS(network, net.JoinHostPort(address.String(), fmt.Sprint(port)))
-	if err != nil {
-		return nil, nil, err
-	}
-	if network == "udp4" {
-		p := ipv4.NewPacketConn(conn)
-		err = errors.Join(p.SetTTL(255), p.SetMulticastTTL(255), p.SetMulticastInterface(bound))
-	} else {
-		p := ipv6.NewPacketConn(conn)
-		err = errors.Join(p.SetHopLimit(255), p.SetMulticastHopLimit(255), p.SetMulticastInterface(bound))
-	}
-	if err != nil {
-		_ = conn.Close()
-		return nil, nil, err
-	}
+	control := serviceSourceControl(address, bound.Index)
 	return func(payload []byte, index int, dst *net.UDPAddr) {
 		if dst == nil || (index != 0 && index != bound.Index) {
 			return
 		}
 		target := *dst
-		if network == "udp6" && target.IP.IsLinkLocalMulticast() && target.Zone == "" {
+		if address.To4() == nil && target.IP.IsLinkLocalMulticast() && target.Zone == "" {
 			target.Zone = bound.Name
 		}
-		_, _ = conn.WriteToUDP(payload, &target)
-	}, conn, nil
+		_, _, _ = conn.WriteMsgUDP(payload, control, &target)
+	}, nil
 }
 
 func prepareIPv4(p *ipv4.PacketConn, ifaces []net.Interface) error {
+	_ = p.SetTTL(255)
 	_ = p.SetControlMessage(ipv4.FlagInterface|ipv4.FlagTTL, true)
 	_ = p.SetMulticastTTL(255)
 	_ = p.SetMulticastLoopback(true)
@@ -653,6 +638,7 @@ func prepareIPv4(p *ipv4.PacketConn, ifaces []net.Interface) error {
 }
 
 func prepareIPv6(p *ipv6.PacketConn, ifaces []net.Interface) error {
+	_ = p.SetHopLimit(255)
 	_ = p.SetControlMessage(ipv6.FlagInterface|ipv6.FlagHopLimit, true)
 	_ = p.SetMulticastHopLimit(255)
 	_ = p.SetMulticastLoopback(true)
