@@ -52,5 +52,34 @@
   "selected_ULA_candidate_observed": false,
   "direct_TLS_reached": false,
   "cause_established": false,
-  "original_discovery_deadline_ms": 8000
+  "original_discovery_deadline_ms": 8000,
+  "native_original_artifact_transport_control": {
+    "artifact_sha256": "252f743dd98b4fbe99173c6e13b9ae3c28d36248c527e0bc8103c559b1f49ad8",
+    "original_source": "8534546517ea753646619f3d82baa01822f205f2",
+    "started_at": "2026-12-05T00:57:48.374021+00:00",
+    "scope": "Transport-only original-artifact control using a fresh copied private home; original retained home unchanged. Not discovery/lifecycle acceptance.",
+    "results": [
+      {
+        "case": "selected_ula",
+        "direct_tls_ok": true,
+        "connection_refused": false
+      },
+      {
+        "case": "advertised_ipv4",
+        "direct_tls_ok": false,
+        "connection_refused": true
+      },
+      {
+        "case": "advertised_v6_linklocal",
+        "direct_tls_ok": false,
+        "connection_refused": true
+      }
+    ],
+    "control_passed": true,
+    "cleanup_exit": 0,
+    "alive_after_cleanup": false,
+    "completed_at": "2026-12-05T00:58:07.238957+00:00"
+  },
+  "private_transport_results_sha256": "b1a2dd05a534cf38359bc63b1315b7dbb51ffde89cb06a211f406f4f7b4fb220",
+  "causal_observation": "Actual receiver listener is reachable with TLS at the selected ULA; advertised IPv4 and scoped link-local candidates both refuse the same port. StartNodes validates then discards the explicit listener address before starting the custom mDNS transport. No product repair yet."
 }
