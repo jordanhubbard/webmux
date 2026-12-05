@@ -40,6 +40,18 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Selected discovery identity on direct enrollment](validation/discovery-selected-enrollment-973-2026-12-05/README.md)
+  appends #973 as source139, preserving every preceding138 object and all16
+  gates. The native changed-node negative returns204 and actually saves the
+  changed pin; positive browser/lifecycle checks do not satisfy its original
+  502/no-pin requirement. Repair, regressions and original acceptance remain.
+
+- [Native Mac controller discovery](validation/discovery-mac-controller-972-2026-12-05/README.md)
+  appends #972 as source 138, retaining all preceding137 objects and16 ordered
+  gates. The original eight-second failure, native packet/hostname control and
+  pre-repair regression remain retained. Full corrected native/current-head/main
+  and original platform/release acceptance remain required.
+
 - [Reactive discovery refresh](validation/discovery-reactive-refresh-965-2026-12-05/README.md)
   retains controlled native migration failures, a hostname-address regression,
   and all eight lifecycle checks on the combined candidate. Exact-source final

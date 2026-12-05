@@ -46,7 +46,7 @@ func (s *Server) enrollNodePeer(w http.ResponseWriter, r *http.Request, owner st
 	if !s.federationAccess(w, owner) {
 		return
 	}
-	peer, secret, err := s.peer(r.PathValue("server"))
+	peer, secret, err := s.configuredPeer(r.PathValue("server"))
 	if err != nil {
 		writeError(w, 404, "Server is unavailable or no longer configured")
 		return
@@ -128,6 +128,9 @@ func (s *Server) proveEnrollmentPeer(ctx context.Context, peer serverPeer, secre
 }
 
 func enrollmentCandidatePeer(previous serverPeer, c discovery.Candidate, now time.Time) (serverPeer, bool) {
+	if previous.ExpectedNodeID != "" && c.ClaimedID != previous.ExpectedNodeID {
+		return serverPeer{}, false
+	}
 	if previous.Identity != (nodeIdentity{}) && !validNodePin(previous.Identity) {
 		return serverPeer{}, false
 	}

@@ -242,3 +242,29 @@ it('keeps a native grant purpose and owner immutable while allowing revocation',
   fireEvent.click(screen.getByRole('button',{name:'Save grant'}));
   await waitFor(()=>expect(mocks.grant).toHaveBeenCalledWith('omni-phone',expect.objectContaining({native_bridge:false,kind:'native-bridge',owner:'owner'})));
 });
+
+it.each([false, true])('retains a selected HTTPS identity until the URL is edited: %s', async changeURL => {
+  const expected = 'a'.repeat(32);
+  mocks.directory.mockResolvedValue({ servers: [], grants: [] });
+  mocks.discovery.mockResolvedValue({ started: true, error: '', policy: { browse: true }, candidates: [
+    { instance: 'selected', claimed_id: expected, host: 'selected.local', address: '192.0.2.10', port: 8443, tls: true },
+  ] });
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Configure connection to selected.local' }));
+  expect(screen.getByText(expected)).toBeVisible();
+  expect(mocks.save).not.toHaveBeenCalled();
+  if (changeURL) fireEvent.change(screen.getByLabelText('Server URL'), { target: { value: 'https://manual.local:8443' } });
+  fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 's'.repeat(40) } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ expected_node_id: changeURL ? '' : expected, url: changeURL ? 'https://manual.local:8443' : 'https://selected.local:8443' })));
+});
+
+it('preserves a saved discovery expectation when editing only its name', async () => {
+  const expected = 'b'.repeat(32);
+  mocks.directory.mockResolvedValue({ servers: [{ ...peer, expected_node_id: expected }], grants: [] });
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Builder' }));
+  fireEvent.change(screen.getByLabelText('Name (optional)'), { target: { value: 'Renamed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('remote', expect.objectContaining({ name: 'Renamed', expected_node_id: expected })));
+});

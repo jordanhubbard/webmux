@@ -39,6 +39,7 @@ type serverPeer struct {
 	TokenEnv                 string             `yaml:"token_env,omitempty" json:"-"`
 	Credential               string             `yaml:"credential,omitempty" json:"-"`
 	AllowHTTP                bool               `yaml:"allow_http" json:"-"`
+	ExpectedNodeID           string             `yaml:"expected_node_id,omitempty" json:"expected_node_id,omitempty"`
 	Identity                 nodeIdentity       `yaml:"identity,omitempty" json:"identity"`
 	DiscoveredAddress        string             `yaml:"discovered_address,omitempty" json:"-"`
 }
@@ -104,6 +105,9 @@ func validateServerDirectory(d serverDirectory) error {
 		}
 		if p.CoordinationOwner != "" && (len(p.CoordinationOwner) > 256 || strings.ContainsFunc(p.CoordinationOwner, unicode.IsControl) || p.Identity == (nodeIdentity{}) || u.Scheme != "https") {
 			return errors.New("coordination requires an enrolled HTTPS peer and a local account mapping")
+		}
+		if p.ExpectedNodeID != "" && (!validNodeHex(p.ExpectedNodeID, 16) || u.Scheme != "https" || (p.Identity != (nodeIdentity{}) && p.ExpectedNodeID != p.Identity.NodeID)) {
+			return errors.New("invalid expected node identity; use the selected HTTPS node or enter a manual connection")
 		}
 		if p.Identity != (nodeIdentity{}) && (!validNodePin(p.Identity) || u.Scheme != "https") {
 			return errors.New("invalid pinned server identity; HTTPS is required")
@@ -219,6 +223,16 @@ func (s *Server) listServers(w http.ResponseWriter, r *http.Request, owner strin
 	writeJSON(w, 200, map[string]any{"version": 1, "servers": peers})
 }
 func (s *Server) peer(id string) (serverPeer, string, error) {
+	peer, credential, err := s.configuredPeer(id)
+	if err == nil && peer.ExpectedNodeID != "" && peer.Identity == (nodeIdentity{}) {
+		return serverPeer{}, "", errors.New("Verify the selected node identity before accessing its sessions")
+	}
+	return peer, credential, err
+}
+
+// Enrollment alone can read a pending selection's grant for the TLS challenge.
+// Ordinary peer consumers must pass through peer's explicit-verification gate.
+func (s *Server) configuredPeer(id string) (serverPeer, string, error) {
 	d, err := s.serverDirectory()
 	if err != nil {
 		return serverPeer{}, "", err

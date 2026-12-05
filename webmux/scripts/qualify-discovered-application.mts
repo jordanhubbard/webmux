@@ -10,12 +10,14 @@ import { chromium, expect } from '@playwright/test';
 import argon2 from 'argon2';
 import * as yaml from 'js-yaml';
 import { discoveryFixtureFamily, fixtureHostPort } from './discovery-fixture-endpoints.mts';
+import { discoveryPeerTarget, ownedPeerAuditPython } from './discovery-fixture-peer.mts';
 
 const { values } = parseArgs({ options: {
   output: { type: 'string' }, peer: { type: 'string' },
   'local-bind': { type: 'string' }, 'remote-bind': { type: 'string' },
   'local-interface': { type: 'string' }, 'remote-interface': { type: 'string' },
   'ip-family': { type: 'string' },
+  'peer-platform': { type: 'string' },
   'manual-peer-fallback': { type: 'boolean', default: false },
   'duplicate-host': { type: 'boolean', default: false },
   'changed-node-proof': { type: 'boolean', default: false },
@@ -26,8 +28,9 @@ const output = values.output, peer = values.peer;
 const localBind = values['local-bind'], remoteBind = values['remote-bind'];
 if (!output || !path.isAbsolute(output) || !peer || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(peer)
   || !localBind || !remoteBind) {
-  throw new Error('Require --output FRESH_ABSOLUTE_DIRECTORY --peer AUTHORIZED_LINUX_ARM64_SSH_HOST --local-bind RECEIVER_LAN_IP --remote-bind LINUX_ARM64_LAN_IP');
+  throw new Error('Require --output FRESH_ABSOLUTE_DIRECTORY --peer AUTHORIZED_NATIVE_ARM64_SSH_HOST --local-bind RECEIVER_LAN_IP --remote-bind CONTROLLER_LAN_IP');
 }
+const peerTarget = discoveryPeerTarget(values['peer-platform']);
 const ipFamily = discoveryFixtureFamily(values['ip-family'], localBind, remoteBind);
 const manualPeerFallback = values['manual-peer-fallback'];
 const duplicateHost = values['duplicate-host'];
@@ -45,7 +48,7 @@ if (!((process.platform === 'darwin' && process.arch === 'arm64') || (process.pl
   throw new Error('Native macOS ARM64 or Linux x86_64 primary required');
 }
 const receiverTarget = { role: 'receiver', goos: process.platform, goarch: process.arch === 'arm64' ? 'arm64' : 'amd64' };
-const controllerTarget = { role: 'controller', goos: 'linux', goarch: 'arm64' };
+const controllerTarget = { role: 'controller', goos: peerTarget.goos, goarch: peerTarget.goarch };
 const receiverLabel = process.platform === 'darwin' ? 'macOS ARM64' : 'Linux x86_64';
 
 process.umask(0o077);
@@ -79,7 +82,8 @@ const receipt: Record<string, unknown> = { passed: false, revision, sourcesBefor
   duplicateHost,
   migrationAfterRefresh,
   ipFamily,
-  scope: 'Actual protected cmd/webmux processes and browser enrollment; isolated homes and process-local Linux fixture certificate trust. Not installed-service, OS trust or real-agent/MAC acceptance.' };
+  peerPlatform: `${peerTarget.goos}-${peerTarget.goarch}`,
+  scope: 'Actual protected cmd/webmux processes and browser enrollment; isolated homes and owned process-local fixture certificate trust. Not installed-service, OS trust or real-agent/MAC acceptance.' };
 const passed = (name: string) => { checks.push(name); console.log(`PASS ${name}`); };
 const fallbackSnapshots: unknown[] = [];
 const fallbackEvidence: Record<string, unknown> = { snapshots: fallbackSnapshots };
@@ -158,15 +162,18 @@ func main(){
 `;
 async function stopRemote() {
   if (!remoteProcess || !remoteRoot) return;
-  remote(`import os,sys,json,pathlib,signal,time
-r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());exe=r/'webmux'
+  remote(`import signal,time
+${ownedPeerAuditPython}
+r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());exe=(r/'webmux').resolve(strict=True)
 for sig in (signal.SIGTERM,signal.SIGKILL):
  try:
-  if (pathlib.Path('/proc')/str(pid)/'exe').resolve(strict=True)!=exe:raise RuntimeError('owned executable mismatch')
+  actual=peer_executable(pid)
+  if actual is None:break
+  if actual!=exe:raise RuntimeError('owned executable mismatch')
   os.kill(pid,sig)
  except (ProcessLookupError,FileNotFoundError):break
  for _ in range(50):
-  if not (pathlib.Path('/proc')/str(pid)/'exe').exists():break
+  if peer_executable(pid) is None:break
   time.sleep(.1)
  else:continue
  break`, { root: remoteRoot });
@@ -196,27 +203,16 @@ async function unavailableDiscovery(phase: string) {
   expect(view.started).toBe(false);
   expect(view.error).toBe(unavailableDiscoveryMessage);
   expect(view.candidates).toEqual([]);
-  const udpSockets = JSON.parse(remote(`import json,pathlib,sys
-r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());proc=pathlib.Path('/proc')/str(pid)
-assert (proc/'exe').resolve(strict=True)==r/'webmux'
-inodes=set()
-for fd in (proc/'fd').iterdir():
- try:target=fd.readlink().as_posix()
- except FileNotFoundError:continue
- if target.startswith('socket:['):inodes.add(target[8:-1])
-owned=[]
-for family in ('udp','udp6'):
- for row in (proc/'net'/family).read_text().splitlines()[1:]:
-  fields=row.split()
-  if fields[9] in inodes:owned.append({'family':family,'port':int(fields[1].split(':')[1],16)})
-print(json.dumps(owned))`, { root: remoteRoot }));
+  const udpSockets = JSON.parse(remote(`${ownedPeerAuditPython}
+r=pathlib.Path(json.load(sys.stdin)['root'])
+print(json.dumps(owned_peer_udp(r)))`, { root: remoteRoot }));
   expect(udpSockets).toEqual([]);
   fallbackSnapshots.push({ phase, view, udpSockets });
   return true;
 }
 try {
   const native = JSON.parse(remote(`import os,json;print(json.dumps({'kernel':os.uname().sysname,'machine':os.uname().machine}))`));
-  expect(native).toEqual({ kernel: 'Linux', machine: 'aarch64' });
+  expect(native).toEqual({ kernel: peerTarget.kernel, machine: peerTarget.machine });
   receipt.remoteRuntime = native;
   const unavailableInterface = manualPeerFallback ? 'wm-no-' + randomBytes(3).toString('hex') : '';
   if (manualPeerFallback) {
@@ -233,7 +229,7 @@ p=json.load(sys.stdin);print(json.dumps(not any(name==p['name'] for _,name in so
   }
   receipt.binarySHA256 = { receiver: sha(fs.readFileSync(receiverImage)), controller: sha(fs.readFileSync(controllerImage)) };
   fs.writeFileSync(path.join(output,'tls-diagnostic.go'),tlsDiagnostic);
-  const diagnosticBuild=spawnSync('go',['build','-trimpath','-o',path.join(output,'tls-diagnostic'),path.join(output,'tls-diagnostic.go')],{env:{...process.env,GOOS:'linux',GOARCH:'arm64',CGO_ENABLED:'0'},encoding:'utf8',timeout:120_000});
+  const diagnosticBuild=spawnSync('go',['build','-trimpath','-o',path.join(output,'tls-diagnostic'),path.join(output,'tls-diagnostic.go')],{env:{...process.env,GOOS:peerTarget.goos,GOARCH:peerTarget.goarch,CGO_ENABLED:'0'},encoding:'utf8',timeout:120_000});
   fs.writeFileSync(path.join(output,'tls-diagnostic-build.log'),diagnosticBuild.stdout+diagnosticBuild.stderr);
   if(diagnosticBuild.error)throw diagnosticBuild.error;
   if(diagnosticBuild.status!==0)throw new Error('Native TLS diagnostic build failed; retain private log');
@@ -241,8 +237,12 @@ p=json.load(sys.stdin);print(json.dumps(not any(name==p['name'] for _,name in so
   const prepared = JSON.parse(remote(`import os,tempfile,json,pathlib,socket
 base=pathlib.Path.home()/'.cache'/'webmux';base.mkdir(exist_ok=True)
 r=tempfile.mkdtemp(prefix='discovered-app-',dir=base);os.chmod(r,0o700)
-s=socket.socket(socket.AF_INET6 if ${ipFamily}==6 else socket.AF_INET,socket.SOCK_STREAM);s.bind((${JSON.stringify(remoteBind)},0));port=s.getsockname()[1];s.close()
-print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
+s=socket.socket(socket.AF_INET6 if ${ipFamily}==6 else socket.AF_INET,socket.SOCK_STREAM);s.bind((${JSON.stringify(remoteBind)},0));port=s.getsockname()[1]
+tls_port=8443
+if ${peerTarget.goos === 'darwin' ? 'True' : 'False'}:
+ other=socket.socket(socket.AF_INET6 if ${ipFamily}==6 else socket.AF_INET,socket.SOCK_STREAM);other.bind((${JSON.stringify(remoteBind)},0));tls_port=other.getsockname()[1];other.close()
+s.close()
+print(json.dumps({'root':r,'port':port,'tls_port':tls_port}))`)) as { root: string; port: number; tls_port: number };
   remoteRoot = prepared.root;
   if (!/^\/[A-Za-z0-9_./-]+\/discovered-app-[A-Za-z0-9_]+$/.test(remoteRoot)) throw new Error('Unexpected owned remote path');
   receipt.remoteRoot = remoteRoot;
@@ -270,7 +270,7 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
     'servers.yaml':yaml.dump({version:1,servers:[],grants:[{id:'native-application',owner:'qualifier',token_env:'NATIVE_APP_GRANT'}]}) };
   for (const [name,text] of Object.entries(receiverFiles)) fs.writeFileSync(path.join(localHome,'config',name),text,{mode:0o600});
   Object.assign(localEnv,{WEBMUX_HOME:localHome,WEBMUX_ROOT:'',NATIVE_APP_GRANT:grant});
-  const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,8443),'fixture-ca.pem':fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8'),
+  const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,...(peerTarget.goos === 'darwin' ? { 'macos-setup.yaml': 'skipped: true\n' } : {}),'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,prepared.tls_port),'fixture-ca.pem':fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8'),
     'node-discovery.yaml':yaml.dump({version:1,id:controllerID,browse:true,advertise:false,interfaces:manualPeerFallback?[unavailableInterface]:values['remote-interface']?[values['remote-interface']]:[]}),
     'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{WEBMUX_MAC_WORKER_CONFIG:missingMacWorkerConfig(path.join(remoteRoot,'home'))} };
   const launchRemote = () => { const p=child('ssh',[...sshArgs,peer,'python3 -c '+quote(launcher)],'controller-ssh.log');p.stdin!.end(JSON.stringify(payload));return p; };
@@ -320,7 +320,7 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
   } else {
     await expect.poll(async()=>{const r=await api('/discovered-nodes');expect(r.status).toBe(200);const view=await r.json() as {candidates:Candidate[]};initialCandidates.push({observedAt:new Date().toISOString(),candidates:view.candidates.filter(c=>c.claimed_id===nodeID)});observed=view.candidates.find(c=>c.claimed_id===nodeID&&c.port===tlsPort&&c.address===localBind&&c.tls);return !!observed;},{timeout:8000,intervals:[100,200,500]}).toBe(true);
     expect((await directory()).servers).toEqual([]);
-    passed(`actual Linux ARM64 application discovers ${receiverLabel} HTTPS application without enrolling it`);
+    passed(`actual ${peerTarget.label} application discovers ${receiverLabel} HTTPS application without enrolling it`);
   }
   const diagnostic=remote(`import os,sys,json,pathlib,subprocess,hashlib
 p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'tls-diagnostic';assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
@@ -561,21 +561,10 @@ f.write_text(p['policy']);f.chmod(0o600)`, { root: remoteRoot, policy: disabledP
       expect(disabled.candidates).toEqual([]);
       await requireMacFixtureIsolation('discovery-disabled');
       // `started` means the discovery object initialized, including disabled
-      // objects. Independently inspect this owned Linux process's actual sockets.
-      const udpSockets = JSON.parse(remote(`import json,pathlib,sys
-r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());proc=pathlib.Path('/proc')/str(pid)
-assert (proc/'exe').resolve(strict=True)==r/'webmux'
-inodes=set()
-for fd in (proc/'fd').iterdir():
- try:target=fd.readlink().as_posix()
- except FileNotFoundError:continue
- if target.startswith('socket:['):inodes.add(target[8:-1])
-owned=[]
-for family in ('udp','udp6'):
- for row in (proc/'net'/family).read_text().splitlines()[1:]:
-  fields=row.split()
-  if fields[9] in inodes:owned.append({'family':family,'port':int(fields[1].split(':')[1],16)})
-print(json.dumps(owned))`, { root: remoteRoot }));
+      // objects. Independently inspect this owned native process's actual sockets.
+      const udpSockets = JSON.parse(remote(`${ownedPeerAuditPython}
+r=pathlib.Path(json.load(sys.stdin)['root'])
+print(json.dumps(owned_peer_udp(r)))`, { root: remoteRoot }));
       lifecycle.disabledControllerUDPSockets = udpSockets;
       expect(udpSockets).toEqual([]);
       expect((await directory()).servers).toEqual([migrated]);
