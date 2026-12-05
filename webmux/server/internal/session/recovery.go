@@ -52,6 +52,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	var hostReady bool
 	var warning string
 	live := e.run != nil
+	recording := live && e.run.log.active()
 	restarting := live && e.run.restarting.Load()
 	var restartController recoveryController
 	if live && ordinaryLocal(e.value) && !e.value.LocalOwnerManaged && e.value.LocalStop == nil {
@@ -87,6 +88,9 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	}
 	if s.Agent() {
 		view.LifecycleOwner = "agent"
+	}
+	if live && view.LifecycleOwner == "webmux" && !recording {
+		view.Warning = strings.TrimSpace(view.Warning + " Automatic task recovery is unavailable while session recording is off. Enable session logging in Settings, or resume recording for this window, to capture future work.")
 	}
 	if s.Recovery != nil && s.Recovery.Activity != nil && view.Waiting && view.LifecycleOwner == "webmux" {
 		a := s.Recovery.Activity
@@ -126,7 +130,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 		view.Message = "Previous terminal output is available; no reliable command was recorded."
 	}
 	if s.Recovery.Disposition == "reattached" {
-		view.Message = "Reattached to the surviving session. Its running work was preserved."
+		view.Message = "Reattached to the terminal provider. Reattachment alone does not establish that an interrupted task resumed."
 		if !live {
 			// The disposition records the last restore; the viewer can end later.
 			view.Message = "This session was reattached, but its terminal has since ended. Retained terminal history remains available; reconnect to check whether the original process is still running."
