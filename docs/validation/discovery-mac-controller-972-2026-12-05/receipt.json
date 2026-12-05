@@ -1,0 +1,80 @@
+{
+  "schema": "webmux.discovery.native-mac-controller.v1",
+  "issue": 972,
+  "original_head": "0c59534a2d10a23acec334d5eee2490c8ef13c00",
+  "original_failure_log_sha256": "6d55ea1dd2ca61e9a472d159ae9a96f5debb54760347e11f14291fad5e0b6dd6",
+  "original_timeout_ms": 8000,
+  "empty_matching_candidate_snapshots": 18,
+  "original_lifecycle_checks_passed": 0,
+  "original_cleanup": [
+    "completed",
+    "completed",
+    "completed"
+  ],
+  "controls": [
+    {
+      "name": "mac-controller-972-causal-control",
+      "before_hostname_query": {
+        "events": 0,
+        "packets": 0
+      },
+      "after_hostname_query": {
+        "events": 0,
+        "packets": 1
+      },
+      "queried_system_hostname": false,
+      "seconds": 11.02300725,
+      "raw_receipt_sha256": "6146c800b4d42ac0431523118588057f140dd4760f2748757df6ec47ce4b3bb3",
+      "admission": {
+        "original_binary_sha256": "4b78f7a4d043af55aad973dfe7b46dd89dc055115feefbcd43e38760e2fa35b0",
+        "matches_original_binary": true,
+        "head": "0c59534a2d10a23acec334d5eee2490c8ef13c00",
+        "clean": true,
+        "receiver_exit": 0,
+        "remote_probe_exit": 0
+      }
+    },
+    {
+      "name": "mac-controller-972-causal-control-explicit-ptr",
+      "before_hostname_query": {
+        "events": 0,
+        "packets": 1
+      },
+      "after_hostname_query": {
+        "events": 2,
+        "packets": 3
+      },
+      "queried_system_hostname": true,
+      "seconds": 11.531287166,
+      "raw_receipt_sha256": "625a61dfac4f84bc4a743b96a2b32a3d169c3b6f1dedfe3c7fb1abda00c68649",
+      "admission": {
+        "original_binary_sha256": "4b78f7a4d043af55aad973dfe7b46dd89dc055115feefbcd43e38760e2fa35b0",
+        "matches_original_binary": true,
+        "head": "0c59534a2d10a23acec334d5eee2490c8ef13c00",
+        "clean": true,
+        "receiver_exit": 0,
+        "remote_probe_exit": 0
+      }
+    }
+  ],
+  "pre_repair_regression": {
+    "native": "darwin-arm64",
+    "exit_code": 1,
+    "timeout_ms": 3000,
+    "expected_failure_retained": true,
+    "log_sha256": "9c6e797d3e7f961876237a2d7ab01c638d1e275aa7f3b8292c1f1c00d11a69e4"
+  },
+  "all_preceding_137_source_objects_and_metadata_preserved": true,
+  "ordered_release_gates_remaining": 16,
+  "corrected_application_acceptance": "pending",
+  "corrected_native_regression": {
+    "native": "darwin-arm64",
+    "exit_code": 0,
+    "runtime_seconds": 0.01,
+    "timeout_ms": 3000,
+    "no_skip": true,
+    "owned_service_without_hostname_address": true,
+    "browser_closed_and_refresh_refused": true,
+    "log_sha256": "54b81c6df4bfaa137d42c8082ac1fad167b6343bdc0c3230f8317ff9d0c719af"
+  }
+}

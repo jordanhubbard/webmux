@@ -135,10 +135,11 @@ verify both HTTPS and HTTP refusal separately from exact per-instance discovery.
 
 ## Expiry and bounds
 
-The native macOS Pion browser reports additions/changes, deduplicates identical
-announcements, and has no departure callback. It queries at Pion's existing
-one-second cadence and starts a fresh browse round every 30 seconds. The custom
-Linux/Windows browser issues idle queries every 30 seconds. After a configured,
+Node browsing on all platforms assembles PTR/SRV/TXT records using the service
+packet source. It does not wait for hostname A/AAAA records or let unrelated
+hostname traffic replace the listener endpoint. macOS retains its one-second
+query cadence and native Bonjour publication; Linux/Windows issue idle queries
+every 30 seconds. After a configured,
 pinned peer fails its existing endpoint proof, reconciliation requests a fresh
 query and consumes new observations inside the existing eight-second round.
 Refresh requests coalesce to at most one extra query per second per browser;

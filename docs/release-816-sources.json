@@ -2473,6 +2473,24 @@
       ],
       "remaining": "Preserve original native ULA failure, every candidate observation, exact-address predicate and eight-second bound. Establish causal endpoint-reachability versus advertisement/candidate/fixture semantics; preserve hostname authority, TLS/node/account proof, interface scope and no implicit enrollment. Qualify corrected original IPv6 lifecycle and negatives/current-head/main. IPv6-only network and scoped-link-local acceptance remain separately open.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 972,
+      "url": "https://github.com/jordanhubbard/webmux/issues/972",
+      "title": "Investigate native macOS controller missing Linux node advertisements",
+      "body_sha256": "ebe885b382786806c9965fa755b5f3636354f8fc1666520a8b00a66af5fef626",
+      "scope": "Native macOS controller service-record discovery failure",
+      "state": "Original clean0c59534a eight-second native Mac controller discovery failure retained; paired native control and three-second regression isolate dependency on hostname address records",
+      "implementation_start": [
+        "webmux/server/internal/discovery/nodes.go",
+        "webmux/server/internal/discovery/node_browser_no_address_test.go",
+        "webmux/scripts/qualify-discovered-application.mts"
+      ],
+      "evidence_start": [
+        "docs/validation/discovery-mac-controller-972-2026-12-05/README.md"
+      ],
+      "remaining": "Retain original failure, all predicates/deadlines, native paired packet/resolution controls and pre-repair failing regression. Qualify complete repaired reverse native Mac-controller lifecycle, identity refusal, unavailable-discovery/manual fallback and Linux default; pass full quality gates/current-head CI, normal review/integration and actual main. Preserve system hostname authority, interface scope, identity/TLS/account proof and cleanup. All original #631/#664/#816 platform and release criteria remain required.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

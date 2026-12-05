@@ -55,7 +55,7 @@ type NodeBrowser struct {
 	mu            sync.Mutex
 	candidates    map[string]Candidate
 	cancel        context.CancelFunc
-	conn          *mdns.Conn
+	transport     io.Closer
 	advertiser    io.Closer
 	err           error
 	done          chan struct{}
@@ -120,8 +120,8 @@ func nodeListenAddress(value string) (net.IP, error) {
 	return net.IP(address.AsSlice()), nil
 }
 
-// StartNodes makes no HTTP requests and sends no credentials. Short browse
-// rounds compensate for library deduplication and absent departure events.
+// StartNodes makes no HTTP requests and sends no credentials. Node browsing
+// uses service packet sources without requiring system hostname address records.
 func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 	b := &NodeBrowser{candidates: make(map[string]Candidate), done: make(chan struct{})}
 	if o.Browse {
@@ -171,12 +171,21 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 	}
 	// macOS hands the service to Bonjour and leaves the hostname alone. Other
 	// platforms publish PTR/SRV/TXT only, so Avahi is not asked to yield the host name.
-	if !nativeNodeAnnouncements {
+	if !nativeNodeAnnouncements || o.Browse {
 		var browse []string
 		if o.Browse {
 			browse = []string{NodeService}
 		}
-		b.advertiser, err = startBoundServiceMDNS(ctx, services, interfaces, browse, 30*time.Second, func(e mdns.ServiceEvent) {
+		published := services
+		queryEvery := 30 * time.Second
+		if nativeNodeAnnouncements {
+			// Bonjour retains publication and hostname ownership. Browse with
+			// the same service-only assembler as other nodes, preserving the
+			// native browser's existing one-second query cadence.
+			published = nil
+			queryEvery = time.Second
+		}
+		b.transport, err = startBoundServiceMDNS(ctx, published, interfaces, browse, queryEvery, func(e mdns.ServiceEvent) {
 			b.observe(e, o.ID, time.Now())
 		}, b.fail, listenAddress)
 		if err != nil {
@@ -184,33 +193,15 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 			return nil, err
 		}
 		if o.Browse {
-			b.refresh = b.advertiser.(*serviceMDNS).refresh
+			b.refresh = b.transport.(*serviceMDNS).refresh
 		}
-	}
-	if o.Browse && nativeNodeAnnouncements {
-		options := []mdns.ServerOption{mdns.WithCacheRefresh(false)}
-		if len(interfaces) > 0 {
-			options = append(options, mdns.WithInterfaces(interfaces...))
-		}
-		v4, v6, err := multicastSockets()
-		if err != nil {
-			cancel()
-			return nil, err
-		}
-		b.conn, err = mdns.NewServer(packet4(v4), packet6(v6), options...)
-		if err != nil {
-			cancel()
-			closeSockets(v4, v6)
-			return nil, err
-		}
-		b.conn.OnServiceDiscovered(func(e mdns.ServiceEvent) { b.observe(e, o.ID, time.Now()) })
 	}
 	if o.Advertise && nativeNodeAnnouncements {
 		b.advertiser, err = startNativeNodeAnnouncements(ctx, services, interfaces, b.fail)
 		if err != nil {
 			cancel()
-			if b.conn != nil {
-				_ = b.conn.Close()
+			if b.transport != nil {
+				_ = b.transport.Close()
 			}
 			return nil, err
 		}
@@ -218,25 +209,7 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 	go func() {
 		defer close(b.done)
 		defer b.closeTransports()
-		if !o.Browse || b.conn == nil {
-			<-ctx.Done()
-			return
-		}
-		for ctx.Err() == nil {
-			round, finish := context.WithTimeout(ctx, 30*time.Second)
-			if err := b.conn.Browse(round, NodeService); err != nil {
-				finish()
-				if ctx.Err() == nil {
-					b.fail(err)
-				}
-				return
-			}
-			select {
-			case <-round.Done():
-			case <-b.refresh:
-			}
-			finish()
-		}
+		<-ctx.Done()
 	}()
 	return b, nil
 }
@@ -252,8 +225,8 @@ func (b *NodeBrowser) Close() error {
 
 func (b *NodeBrowser) closeTransports() {
 	b.transportOnce.Do(func() {
-		if b.conn != nil {
-			b.closeErr = b.conn.Close()
+		if b.transport != nil {
+			b.closeErr = b.transport.Close()
 		}
 		if b.advertiser != nil {
 			b.closeErr = errors.Join(b.closeErr, b.advertiser.Close())

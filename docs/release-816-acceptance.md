@@ -40,6 +40,12 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Native Mac controller discovery](validation/discovery-mac-controller-972-2026-12-05/README.md)
+  appends #972 as source 138, retaining all preceding137 objects and16 ordered
+  gates. The original eight-second failure, native packet/hostname control and
+  pre-repair regression remain retained. Full corrected native/current-head/main
+  and original platform/release acceptance remain required.
+
 - [Reactive discovery refresh](validation/discovery-reactive-refresh-965-2026-12-05/README.md)
   retains controlled native migration failures, a hostname-address regression,
   and all eight lifecycle checks on the combined candidate. Exact-source final
