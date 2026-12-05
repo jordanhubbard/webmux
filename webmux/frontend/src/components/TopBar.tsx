@@ -248,21 +248,10 @@ export function TopBar({
         </>}
         </div>
       </Dialog>}
-      {showOptions && <Dialog title="More" subtitle="Host tools, settings and your account" onClose={() => setShowOptions(false)} width={520}>
+      {showOptions && <Dialog title="More" subtitle="Host tools and your account" onClose={() => setShowOptions(false)} width={520}>
         <div className="toolbar-options">
           <button style={styles.iconBtn} onClick={() => setShowUSB(true)} title="Set up USB redirection" aria-label="USB redirection">USB redirection</button>
           {canManageSettings && <MacPermissions compact />}
-        {canManageSettings && (
-          <button
-            style={styles.settingsBtn}
-            onClick={onManageSettings}
-            title="Application settings"
-            aria-label="Settings"
-          >
-            ⚙
-          </button>
-        )}
-
         <div style={{
           ...styles.modeBadge,
           background: secureMode ? '#1a3a2a' : '#3a2a0a',
@@ -423,6 +412,16 @@ export function TopBar({
 
             <button style={styles.iconBtn} onClick={() => setShowDisplay(true)}>Display</button>
           </>}
+          {canManageSettings && (
+            <button
+              style={styles.settingsBtn}
+              onClick={onManageSettings}
+              title="Application settings"
+              aria-label="Settings"
+            >
+              <span aria-hidden="true">⚙</span>
+            </button>
+          )}
           <button style={styles.iconBtn} onClick={() => setShowOptions(true)}>More</button>
         </div>
       </div>
@@ -462,11 +461,13 @@ const styles: Record<string, React.CSSProperties> = {
   settingsBtn: {
     border: '1px solid #44446a',
     borderRadius: 4,
-    padding: '3px 9px',
+    padding: '4px 9px',
+    minWidth: 36,
+    minHeight: 32,
     background: '#20203b',
     color: '#d8d8e8',
     cursor: 'pointer',
-    fontSize: 17,
+    fontSize: 20,
     lineHeight: 1.1,
   },
   broadcastBtn: {

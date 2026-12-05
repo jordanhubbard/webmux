@@ -67,7 +67,6 @@ test.describe('UI loads', () => {
     await page.goto('/');
     await expect(page.locator('text=Click to add a session').first()).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const dialog = page.getByRole('dialog', { name: 'Settings' });
     await expect(dialog).toBeVisible();
@@ -86,7 +85,6 @@ test.describe('UI loads', () => {
   });
   test('settings persists an idle timeout and can restore Never', async ({ page, request }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     let dialog = page.getByRole('dialog', { name: 'Settings' });
     await dialog.getByLabel(/^Idle session timeout \(minutes\)/).fill('45');
@@ -99,7 +97,6 @@ test.describe('UI loads', () => {
     expect((await (await request.get('/api/config')).json()).app.ui.idle_timeout_minutes).toBe(45);
     await dialog.getByRole('button', { name: 'Close settings' }).click();
     await page.reload();
-    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     dialog = page.getByRole('dialog', { name: 'Settings' });
     await expect(dialog.getByLabel(/^Idle session timeout \(minutes\)/)).toHaveValue('45');

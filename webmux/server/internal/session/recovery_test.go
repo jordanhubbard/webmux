@@ -102,6 +102,32 @@ func TestRecoveryEvidenceSurvivesWithoutBrokerShutdown(t *testing.T) {
 	}
 }
 
+func TestRecoveryExplainsDisabledRecordingWithoutClaimingTaskResumption(t *testing.T) {
+	for _, logging := range []bool{false, true} {
+		t.Run(map[bool]string{false: "disabled", true: "enabled"}[logging], func(t *testing.T) {
+			b, store, launched := fixture(t)
+			if logging {
+				enableLogging(t, store)
+			}
+			s := create(t, b, "owner")
+			<-launched
+			b.mu.Lock()
+			b.entries[s.ID].value.Recovery = &recovery.State{Version: 1, Disposition: "reattached"}
+			b.mu.Unlock()
+			view, err := b.Recovery("owner", s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(view.Warning, "recording is off") != !logging {
+				t.Fatalf("recording diagnostic disagrees with active transcript: %+v", view)
+			}
+			if !strings.Contains(view.Message, "does not establish") {
+				t.Fatalf("reattachment must not claim interrupted task continuation: %q", view.Message)
+			}
+		})
+	}
+}
+
 func TestPausedLoggingDoesNotCaptureCommandsAndNewShellCannotCompleteOldActivity(t *testing.T) {
 	b, store, launched := fixture(t)
 	enableLogging(t, store)
