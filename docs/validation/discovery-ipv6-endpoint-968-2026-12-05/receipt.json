@@ -1,0 +1,56 @@
+{
+  "schema": "webmux.discovery-ipv6-endpoint-968.v1",
+  "issue": 968,
+  "source_requirements": 137,
+  "ordered_gates": 16,
+  "all_release_gates_open": true,
+  "original_admission": {
+    "head": "8534546517ea753646619f3d82baa01822f205f2",
+    "started_at": "2026-12-05T00:55:18.576968+00:00",
+    "status": "completed",
+    "clean_before": true,
+    "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on explicit native IPv6 endpoints on a scoped dual-stack LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+    "exit_code": 1,
+    "completed_at": "2026-12-05T00:55:33.084588+00:00",
+    "head_after": "8534546517ea753646619f3d82baa01822f205f2",
+    "clean_after": true,
+    "log_sha256": "4ca05b9b0c42e14c1b5eff2edd1649baa1568471b069c2c297fb2734d28a6337"
+  },
+  "receipt_sha256": "3795eed4bf137e6639994f99e79577250e8f90c0d95ca28e0b980d6bb214ea98",
+  "checks": [],
+  "cleanup": [
+    "completed",
+    "completed",
+    "completed"
+  ],
+  "sources_unchanged": true,
+  "initial_observation_count": 18,
+  "each_observation_exact_receiver_candidate_count": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+  ],
+  "candidate_address_shapes": [
+    "IPv4",
+    "scoped IPv6 link-local"
+  ],
+  "selected_ULA_candidate_observed": false,
+  "direct_TLS_reached": false,
+  "cause_established": false,
+  "original_discovery_deadline_ms": 8000
+}

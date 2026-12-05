@@ -2455,6 +2455,24 @@
       ],
       "remaining": "Preserve original20-second native failure, first three checks and explicit MAC isolation. Distinguish announcement/update delivery from authenticated background selection/proof/persistence with bounded private witnesses. Establish causation, retain all original identity/security/deadline controls, then original two-host/current-source/native/main qualification. Later passes alone do not explain this failure; full631/664/816 acceptance remains separate.",
       "full_original_acceptance_required": true
+    },
+    {
+      "number": 968,
+      "url": "https://github.com/jordanhubbard/webmux/issues/968",
+      "title": "Investigate native IPv6 discovery missing the bound ULA endpoint",
+      "body_sha256": "e8c302db8e379fe3a969a054efef47ca35a9104313a7eb8922ab0f0f9fb7ccb0",
+      "scope": "Native IPv6 bound endpoint discovery failure",
+      "state": "Original clean85345465 eight-second ULA candidate failure retained; endpoint versus source-address semantics under investigation",
+      "implementation_start": [
+        "webmux/server/internal/discovery/service_mdns.go",
+        "webmux/server/internal/discovery/nodes.go",
+        "webmux/scripts/qualify-discovered-application.mts"
+      ],
+      "evidence_start": [
+        "docs/validation/discovery-ipv6-endpoint-968-2026-12-05/README.md"
+      ],
+      "remaining": "Preserve original native ULA failure, every candidate observation, exact-address predicate and eight-second bound. Establish causal endpoint-reachability versus advertisement/candidate/fixture semantics; preserve hostname authority, TLS/node/account proof, interface scope and no implicit enrollment. Qualify corrected original IPv6 lifecycle and negatives/current-head/main. IPv6-only network and scoped-link-local acceptance remain separately open.",
+      "full_original_acceptance_required": true
     }
   ],
   "owner_amendment": {

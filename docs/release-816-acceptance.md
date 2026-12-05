@@ -40,6 +40,11 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Native IPv6 endpoint discovery failure](validation/discovery-ipv6-endpoint-968-2026-12-05/README.md)
+  appends #968 as source 137, preserving every preceding source criterion and
+  all 16 ordered gates. The original ULA exact-address discovery gate fails;
+  endpoint reachability and advertisement/fixture semantics remain unproven.
+
 - [Discovery qualifier socket ownership](validation/discovery-mac-socket-isolation-964-2026-12-05/README.md)
   adds #964/#965 as sources 135/136 with the original current-source policy-disable
   failure and first corrected-source migration deadline retained. Native controls separate node discovery from the
