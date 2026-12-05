@@ -55,3 +55,27 @@ The same native regression on the candidate passes in0.01s with no skip and
 confirms closure/refusal of further refresh requests. Discovery and coordination
 race tests pass. This proves the focused service-record regression only; complete
 application/current-head/main requirements above remain pending.
+
+## Complete candidate application results
+
+Clean unchanged `bc6fe58b83cb757e1d619d8a184b9f4e917d97c0` passes all eight
+original native Mac-controller lifecycle checks, including expiry, rejoin and
+policy-disable zero-owned-UDP assertions, plus all five unavailable-discovery /
+manual-peer fallback checks. The original default Linux ARM64-controller
+eight-check lifecycle also passes. All three scenarios retain exact predicates
+and deadlines, source inventories and three completed cleanup operations each.
+
+The original native Mac changed-node refusal instead fails: verification returns
+204 where its unchanged assertion requires502, and the actual saved pin matches
+the changed receiver ID. The [distinct #973 receipt](../discovery-selected-enrollment-973-2026-12-05/receipt.json)
+retains that result. Successful discovery and lifecycle do not qualify this
+negative; #972/#631/#664/#816 remain open. No unchanged retry or relaxed refusal
+is admitted. The next repair must preserve explicit selected identity on direct
+hostname enrollment while retaining manual URL semantics.
+
+The platform audit's initial native Python-child unit correctly refuses a
+framework launcher whose declared executable differs from the kernel image.
+The revised test uses Node's actual executable and retains kernel-path checking;
+its two native Mac tests pass with no skip. Neither executable ownership nor
+the two original zero-UDP assertions is relaxed. Raw preparation failures and
+positive logs remain retained privately.

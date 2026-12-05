@@ -1,0 +1,40 @@
+{
+  "schema": "webmux.discovery.selected-node-refusal.v1",
+  "issue": 973,
+  "head": "bc6fe58b83cb757e1d619d8a184b9f4e917d97c0",
+  "native_runtime": {
+    "kernel": "Darwin",
+    "machine": "arm64"
+  },
+  "original_timeout_ms": 8000,
+  "expected_verification_status": 502,
+  "actual_verification_status": 204,
+  "original_no_pin_assertion_reached": false,
+  "post_failure_saved_pin_classification": {
+    "rows": [
+      {
+        "hasIdentity": true,
+        "identityMatchesOriginallyAdvertised": false,
+        "identityMatchesChangedReceiver": true,
+        "https": true
+      }
+    ],
+    "originalAndChangedIDsDiffer": true
+  },
+  "checks_passed_before_refusal": [
+    "actual macOS ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+    "native direct TLS connection reaches the selected IPv4 receiver endpoint"
+  ],
+  "sources_unchanged": true,
+  "clean_before": true,
+  "clean_after": true,
+  "cleanup": [
+    "completed",
+    "completed",
+    "completed"
+  ],
+  "original_failure_log_sha256": "097936cf97e04c26d7b50e00c66fcd9b378e34d0d4f99ae54b6e6fda18c1f8f8",
+  "raw_private_receipt_sha256": "827817cbc1d8a8ae668db00e94acd6bb7a4591bf9e610e4a34cd44c4618b254b",
+  "repair": "not implemented",
+  "scope": "Actual native direct-DNS enrollment saved changed identity despite selected startup advertisement; no evidence of TLS/grant bypass; original predicate retained."
+}

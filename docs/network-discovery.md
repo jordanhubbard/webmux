@@ -107,15 +107,16 @@ collision. Startup waits up to three seconds for registration acknowledgments
 after submitting the requests; rejection or a later daemon/socket failure
 reports discovery unavailable. Cancellation releases only this server's
 registrations. The standalone build remains `CGO_ENABLED=0` using pinned
-PureGo bindings; no `dns-sd` helper process is launched. Browsing continues
-through Pion.
+PureGo bindings; no `dns-sd` helper process is launched. Node browsing uses the
+service-record transport described below; host-only listener lookup retains its
+existing platform resolver.
 
 On Linux and Windows, WebMux publishes DNS-SD PTR, SRV, and TXT records only.
 It does not register the host name and does not answer or announce A or AAAA
 records. Avahi, or the platform mDNS responder, remains the hostname authority.
 SRV targets still name that host. Generic listener lookup uses an address record
 when the system responder supplies one, and otherwise the service response source.
-The custom Linux/Windows node browser keeps the service response source instead:
+The node browser on every platform keeps the service response source instead:
 a hostname A/AAAA record may describe another interface where an explicitly bound
 node listener is unavailable. Hostname-only traffic neither moves that node's
 endpoint nor refreshes a departed node. Publishing an address record for the hostname is what made Avahi
