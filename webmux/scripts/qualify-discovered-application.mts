@@ -19,6 +19,7 @@ const { values } = parseArgs({ options: {
   'manual-peer-fallback': { type: 'boolean', default: false },
   'duplicate-host': { type: 'boolean', default: false },
   'changed-node-proof': { type: 'boolean', default: false },
+  'migration-after-refresh': { type: 'boolean', default: false },
   lifecycle: { type: 'boolean', default: false },
 } });
 const output = values.output, peer = values.peer;
@@ -30,6 +31,10 @@ if (!output || !path.isAbsolute(output) || !peer || !/^[a-zA-Z0-9][a-zA-Z0-9._-]
 const ipFamily = discoveryFixtureFamily(values['ip-family'], localBind, remoteBind);
 const manualPeerFallback = values['manual-peer-fallback'];
 const duplicateHost = values['duplicate-host'];
+const migrationAfterRefresh = values['migration-after-refresh'];
+if (migrationAfterRefresh && (!values.lifecycle || manualPeerFallback || duplicateHost || values['changed-node-proof'])) {
+  throw new Error('Migration-after-refresh control requires --lifecycle and no other scenario mode');
+}
 if (duplicateHost && (manualPeerFallback || values.lifecycle || values['changed-node-proof'])) {
   throw new Error('Duplicate-host qualification is a separate scenario; do not combine it with other scenario modes');
 }
@@ -72,6 +77,7 @@ const receipt: Record<string, unknown> = { passed: false, revision, sourcesBefor
   lifecycle: values.lifecycle,
   manualPeerFallback,
   duplicateHost,
+  migrationAfterRefresh,
   ipFamily,
   scope: 'Actual protected cmd/webmux processes and browser enrollment; isolated homes and process-local Linux fixture certificate trust. Not installed-service, OS trust or real-agent/MAC acceptance.' };
 const passed = (name: string) => { checks.push(name); console.log(`PASS ${name}`); };
@@ -436,6 +442,32 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     passed('departed duplicate expires independently while the live primary stays discovered, uniquely enrolled and authorized');
   }
   if (!manualPeerFallback) {
+    if (migrationAfterRefresh) {
+      // Restart just after a fresh service observation, rather than allowing
+      // unrelated startup/UI time to choose a favorable refresh boundary.
+      // This additional precondition does not change the migration deadline.
+      const samples: unknown[] = [];
+      const phase: Record<string, unknown> = { startedAt: new Date().toISOString(), observations: samples };
+      receipt.migrationRefreshBoundary = phase;
+      const observe = async () => {
+        const response = await api('/discovered-nodes'); expect(response.status).toBe(200);
+        const view = await response.json() as { candidates: Candidate[] };
+        const candidate = view.candidates.find(c => c.claimed_id === nodeID && c.port === tlsPort && c.address === localBind && c.tls);
+        if (samples.length < 64) samples.push({ observedAt: new Date().toISOString(), candidate });
+        return candidate;
+      };
+      const initial = await observe(); expect(initial).toBeDefined();
+      let lastSeen = initial!.last_seen;
+      const settledAt = Date.now() + 5000;
+      await expect.poll(async () => {
+        const candidate = await observe();
+        const fresh = candidate !== undefined && candidate.last_seen !== lastSeen;
+        if (candidate) lastSeen = candidate.last_seen;
+        return Date.now() >= settledAt && fresh;
+      }, { timeout: 38_000, intervals: [500, 1000] }).toBe(true);
+      phase.freshLastSeen = lastSeen;
+      phase.receiverRestartRequestedAt = new Date().toISOString();
+    }
     await stop(localProcess);localProcess=undefined;
     fs.writeFileSync(path.join(localHome,'config/app.yaml'),app(localBind,httpPort,movedPort));
     localProcess=child(receiverImage,[],'receiver.log',localEnv);

@@ -39,6 +39,11 @@ would not explain it. Bounded failure-only directory/candidate/native TLS
 observations now run after that predicate fails and always rethrow its original
 error. These observations cannot pass or extend the migration gate.
 
+A separate [controlled refresh observation](../discovery-refresh-boundary-965-2026-12-05/README.md)
+shifts the receiver restart to immediately after a fresh service response while
+retaining that original migration predicate and deadline. Its native result
+remains pending; it does not replace the original failed command.
+
 The complete original lifecycle command passes all eight checks at `4669d984`,
 including policy disablement with zero controller UDP sockets. All three MAC
 isolation observations show the explicit unavailable state; source identity,

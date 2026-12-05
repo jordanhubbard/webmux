@@ -1,0 +1,49 @@
+{
+  "schema": "webmux.discovery-refresh-boundary-965.v1",
+  "issue": 965,
+  "source_requirements": 136,
+  "ordered_gates": 16,
+  "all_release_gates_open": true,
+  "scope": "Optional IPv4 lifecycle control on native Linux AMD64 receiver and Linux ARM64 controller; real-provider, other-platform, IPv6-only and MAC-authority acceptance remain separate.",
+  "native_admission": {
+    "head": "fcfcd71a4319d2f8dedb87bc1fd4b2d8ff37cb4a",
+    "started_at": "2026-12-05T00:50:28.615154+00:00",
+    "status": "completed",
+    "clean_before": true,
+    "scope": "Controlled two-real-host lifecycle immediately after fresh discovery response, with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+    "exit_code": 0,
+    "completed_at": "2026-12-05T00:53:54.357754+00:00",
+    "head_after": "fcfcd71a4319d2f8dedb87bc1fd4b2d8ff37cb4a",
+    "clean_after": true,
+    "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+  },
+  "native_receipt_sha256": "30f230ac5f663c5bd15ddcecbad30e3597aec9f19043160b4ed78d8996869080",
+  "checks": [
+    "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+    "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+    "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+    "actual receiver restart and changed port migrate in the controller background without an open browser",
+    "actual controller restart retains verified peer identity and migrated endpoint",
+    "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+    "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+    "normal policy restart disables browsing while the verified configured peer remains accessible"
+  ],
+  "cleanup": [
+    "completed",
+    "completed",
+    "completed"
+  ],
+  "sources_unchanged": true,
+  "migration_after_refresh": true,
+  "refresh_boundary": {
+    "observations": 9,
+    "started_at": "2026-12-05T00:50:44.490Z",
+    "fresh_last_seen": "2026-12-04T16:50:50.720570598-08:00",
+    "receiver_restart_requested_at": "2026-12-05T00:50:51.033Z"
+  },
+  "cause_established": false,
+  "original_4a_failure_retained": true,
+  "original_migration_deadline_ms": 20000,
+  "strict_types_passed": true,
+  "production_go_unchanged": true
+}
