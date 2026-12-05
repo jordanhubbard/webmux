@@ -37,3 +37,10 @@ Broader #631/#664/#816, IPv6-only/scoped-link-local, native application/consumer
 MAC authority, recovery, security, signing and release gates remain separate.
 No installed service, real account, user session, MAC dispatch, network policy
 or disk cleanup changes occur.
+
+The original508 component cohort subsequently completes all20 applicable checks
+(only optional release attachment skipped). Its retained Windows ARM64 artifact
+pins the exact508 source and native Arm64 OS, and reports explicit pass events
+for all four source/interface/unicast/IPv6 packet controls. This supplements the
+earlier step observation; it does not admit the combined or final current head.
+Fresh hosted checks are required when the combined source advances draft970.

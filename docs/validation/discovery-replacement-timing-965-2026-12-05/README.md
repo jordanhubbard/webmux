@@ -49,3 +49,10 @@ cover probing and announcements. A repair must preserve unique service and
 system hostname ownership as well as identity, deadline and resource bounds;
 this observation does not select or admit a product repair. Full #965/#631/#816,
 all137 source requirements and all16 ordered release gates remain required.
+
+The maintained fixture and preparer also reproduce the negative on committed
+`769739b9`: replacement delivery occurs after30.001334225 seconds, with new TCP
+reachability, the failed20-second gate, positive late delivery and complete
+cleanup. Its Go exit remains1. Reusing the output directory is refused and all
+existing file digests stay unchanged; no virtual Go file is created in the
+repository. Production Go remains identical to the originalc8cb control.

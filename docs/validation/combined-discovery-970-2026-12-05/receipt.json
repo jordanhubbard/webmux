@@ -173,5 +173,260 @@
   },
   "source_requirements": 137,
   "ordered_gates_open": 16,
-  "current_final_head_ci_and_actual_main_pending": true
+  "current_final_head_ci_and_actual_main_pending": true,
+  "component_completed_checks": {
+    "headRefOid": "50856cccb51d0413c7893de3811355baea09aa8f",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:39:58Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490451925",
+        "name": "Virtual USB kernel integration",
+        "startedAt": "2026-12-05T01:35:09Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:54:58Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145490451999",
+        "name": "Native bundle (macos-arm64)",
+        "startedAt": "2026-12-05T01:43:06Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T02:11:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273535/job/145490451122",
+        "name": "Windows ARM64 server and ConPTY",
+        "startedAt": "2026-12-05T01:35:09Z",
+        "status": "COMPLETED",
+        "workflowName": "Windows ARM64 native qualification"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:44:23Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145490452160",
+        "name": "Native bundle (ubuntu-22.04)",
+        "startedAt": "2026-12-05T01:35:10Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:43:27Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145490452104",
+        "name": "Native bundle (ubuntu-22.04-arm)",
+        "startedAt": "2026-12-05T01:35:12Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:44:01Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145490452064",
+        "name": "Native bundle (windows-2022)",
+        "startedAt": "2026-12-05T01:35:09Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:45:57Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145490452228",
+        "name": "Native bundle (windows-11-arm)",
+        "startedAt": "2026-12-05T01:35:09Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:35:47Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490452051",
+        "name": "Dependency audit",
+        "startedAt": "2026-12-05T01:35:09Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:46:10Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145490451755",
+        "name": "Package (macos-arm64)",
+        "startedAt": "2026-12-05T01:35:10Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:45:57Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145490452025",
+        "name": "Package (ubuntu-22.04)",
+        "startedAt": "2026-12-05T01:35:10Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:42:52Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145490452105",
+        "name": "Package (ubuntu-22.04-arm)",
+        "startedAt": "2026-12-05T01:35:12Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:54:12Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490451909",
+        "name": "Go Server (ubuntu-22.04)",
+        "startedAt": "2026-12-05T01:35:10Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:55:19Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145497288992",
+        "name": "Verify native release artifacts",
+        "startedAt": "2026-12-05T01:55:01Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:53:43Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490451918",
+        "name": "Go Server (ubuntu-22.04-arm)",
+        "startedAt": "2026-12-05T01:35:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:46:37Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490452080",
+        "name": "Go Server (macos-arm64)",
+        "startedAt": "2026-12-05T01:35:10Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:48:27Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490451912",
+        "name": "Go Server (windows-2022)",
+        "startedAt": "2026-12-05T01:35:09Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:55:19Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273687/job/145497406636",
+        "name": "Attach release bundles",
+        "startedAt": "2026-12-05T01:55:19Z",
+        "status": "COMPLETED",
+        "workflowName": "Packaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:37:05Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490451709",
+        "name": "Frontend and Tooling Tests",
+        "startedAt": "2026-12-05T01:35:09Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:38:18Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490452006",
+        "name": "Build",
+        "startedAt": "2026-12-05T01:35:10Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T02:10:01Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/jordanhubbard/webmux/actions/runs/47462273660/job/145490452026",
+        "name": "Windows Tests and Build",
+        "startedAt": "2026-12-05T01:35:09Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-05T01:51:25Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://dashboard.gitguardian.com",
+        "name": "GitGuardian Security Checks",
+        "startedAt": "2026-12-05T01:51:24Z",
+        "status": "COMPLETED",
+        "workflowName": ""
+      }
+    ]
+  },
+  "component_native_windows_arm_packet_proof": {
+    "source_head": "50856cccb51d0413c7893de3811355baea09aa8f",
+    "artifact_id": 15909041899,
+    "artifact_sha256": "88cc8fc5b07a3a0d936510f91e4df0801685bba2a6903e52b07af9d7f9ed3929",
+    "server_events_sha256": "cb6f81c9d615fcbe9ff5c35a9673e64724ad01bb507822830dcc222cceebaf3e",
+    "architecture_fields": {
+      "osArchitecture": "Arm64"
+    },
+    "native_tests": [
+      {
+        "Time": "2026-12-04T17:36:36.6332545-08:00",
+        "Action": "pass",
+        "Package": "github.com/jordanhubbard/webmux/server/internal/discovery",
+        "Test": "TestBoundServiceWriterUsesAssignedInterfaceAndCloses",
+        "Elapsed": 0.11
+      },
+      {
+        "Time": "2026-12-04T17:36:36.6332545-08:00",
+        "Action": "pass",
+        "Package": "github.com/jordanhubbard/webmux/server/internal/discovery",
+        "Test": "TestBoundServiceWriterRefusesAddressOutsideInterfaceScope",
+        "Elapsed": 0
+      },
+      {
+        "Time": "2026-12-04T17:36:36.642853-08:00",
+        "Action": "pass",
+        "Package": "github.com/jordanhubbard/webmux/server/internal/discovery",
+        "Test": "TestBoundServiceAcceptsUnicastQuestions",
+        "Elapsed": 0.01
+      },
+      {
+        "Time": "2026-12-04T17:36:36.6480773-08:00",
+        "Action": "pass",
+        "Package": "github.com/jordanhubbard/webmux/server/internal/discovery",
+        "Test": "TestServiceSourceControlIPv6Wire",
+        "Elapsed": 0.01
+      }
+    ],
+    "scope": "Exact508 component native Windows ARM64 source/interface/unicast/IPv6 packet controls. No real two-host Windows multicast or combined-head/fleet/release admission."
+  }
 }

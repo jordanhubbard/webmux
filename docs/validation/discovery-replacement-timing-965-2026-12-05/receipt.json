@@ -29,7 +29,31 @@
     "expected_timing_negative_verified": true
   },
   "maintained_fixture_scope": "Same transport timing predicate, with a fresh/exclusive report path. Must run explicitly through its own overlay; no new default test skip.",
-  "maintained_fixture_native_execution_pending": true,
+  "maintained_fixture_native_execution_pending": false,
   "full_app_or_original_4a_cause_uniquely_established": false,
-  "product_fix_selected": false
+  "product_fix_selected": false,
+  "maintained_fixture_native": {
+    "head": "769739b977a53202cfd0f1a16181f4f2c30d8ea1",
+    "fixture_sha256": "ae4b11ceab0c1edfd28f7a2e73ec950df1c5495610b4e813ebd536e73e7221bc",
+    "go_exit_code": 1,
+    "expected_timing_negative_verified": true,
+    "report": {
+      "cleanup_complete": true,
+      "late_delivery_diagnostic_positive": true,
+      "new_observed_at": "2026-12-05T02:17:38.334298092Z",
+      "new_port_observed_within_original_gate": false,
+      "new_tcp_endpoint_reachable": true,
+      "old_observed_at": "2026-12-05T02:17:08.33249578Z",
+      "original_gate_seconds": 20,
+      "query_interval_seconds": 30,
+      "replacement_started_at": "2026-12-05T02:17:08.332963915Z",
+      "replacement_to_observation_seconds": 30.001334225,
+      "scope": "Native Linux transport sessions with an owned DNS-SD namespace and TCP metadata ports; not authenticated app/fleet qualification",
+      "service_namespace": "_wms1t2rqv2._tcp"
+    },
+    "log_sha256": "2325c3052991d7cbeb87747133d1956bf962548ece60c97cd5def7e47431db61",
+    "existing_output_refused_without_changes": true,
+    "virtual_package_file_not_created": true,
+    "clean_after": true
+  }
 }
