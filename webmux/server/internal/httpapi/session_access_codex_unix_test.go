@@ -26,6 +26,8 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
+	itemsOverride   atomic.Value
+	itemsHook       atomic.Value
 	createHook      atomic.Value
 	loseCreateReply atomic.Bool
 	createdCwd      atomic.Value
@@ -226,6 +228,25 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 					c.WriteJSON(map[string]any{"id": 77, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "public-one", "turnId": "review-turn", "itemId": "review-item", "availableDecisions": []string{"accept", "decline"}}})
 				}
 				result = map[string]any{"thread": f.thread("public-one")}
+			case "thread/items/list":
+				if request.Params["limit"] != float64(20) || request.Params["sortDirection"] != "desc" {
+					t.Error("unbounded native items read")
+					return
+				}
+				if hook := f.itemsHook.Load(); hook != nil {
+					hook.(func())()
+				}
+				if value := f.itemsOverride.Load(); value != nil {
+					result = value
+				} else {
+					clientID := "queued:fixture"
+					f.queuedMu.Lock()
+					if len(f.queued) > 0 {
+						clientID = f.queued[0]["clientUserMessageId"].(string)
+					}
+					f.queuedMu.Unlock()
+					result = map[string]any{"data": []any{map[string]any{"turnId": "fixture-native-start", "item": map[string]any{"id": "reply", "type": "agentMessage", "text": "fixture reply", "secret": "NATIVE_SECRET"}}, map[string]any{"turnId": "fixture-native-start", "item": map[string]any{"id": "user", "type": "userMessage", "clientId": clientID, "content": []any{map[string]any{"type": "text", "text": "fixture task"}}}}}, "nextCursor": nil}
+				}
 			case "thread/queue/add":
 				if len(request.Params) != 3 {
 					t.Error("native queue actor or policy override")
@@ -326,7 +347,7 @@ func TestCommonCodexInventoryKeepsUnknownAndFreshStatusRetainsNativeIdentity(t *
 			runtime = r
 		}
 	}
-	if runtime.RuntimeID != "codex" || runtime.HostID == "" || runtime.RuntimeIncarnation == "" || runtime.Kind != "codex.thread" || len(runtime.Capabilities) != 2 {
+	if runtime.RuntimeID != "codex" || runtime.HostID == "" || runtime.RuntimeIncarnation == "" || runtime.Kind != "codex.thread" || len(runtime.Capabilities) != 3 || !containsCapability(runtime.Capabilities, "session.items") {
 		t.Fatal("native runtime not explicitly described")
 	}
 	rows, cursor := codexHTTPPage(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", f.key))
@@ -636,7 +657,7 @@ func TestCommonCodexActualBridgeClientInterop(t *testing.T) {
  assert.ok(first.nextCursor);assert.equal(first.reachability,'unknown');
  assert.equal(first.sessions[0].nativeStatus,'unknown');
  assert.equal(first.sessions[0].executionState,undefined);
- assert.deepEqual(first.sessions[0].capabilities,['session.list','session.status']);
+ assert.deepEqual(first.sessions[0].capabilities,['session.list','session.status','session.items']);
  const second=await client.listRuntimeSessions(peer.id,'codex',context,peer.peerSelection,first.nextCursor);
  assert.deepEqual(second.sessions.map(t=>t.id),['public-two']);assert.equal(second.nextCursor,null);
  const current=await client.readRuntimeSession(peer.id,'codex','public-one',context,peer.peerSelection);

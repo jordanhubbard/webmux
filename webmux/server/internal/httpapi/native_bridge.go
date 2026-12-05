@@ -54,7 +54,9 @@ func validServerGrantPurpose(g serverGrant) bool {
 	if kind == nativeBridgeGrantKind && (g.Scopes != "" || g.Runtimes != "") {
 		return false
 	}
-	if kind == sessionClientGrantKind && (g.ExpiresAt == "" || g.Scopes == "" || g.Runtimes == "" || g.CredentialSharing || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.SourceNode != "" || g.SourceOwner != "" || g.SavedConnections) {
+	// A local administrator may deliberately choose a non-expiring scoped
+	// session client. Omitted expiry never changes its purpose or audiences.
+	if kind == sessionClientGrantKind && (g.Scopes == "" || g.Runtimes == "" || g.CredentialSharing || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.SourceNode != "" || g.SourceOwner != "" || g.SavedConnections) {
 		return false
 	}
 	if kind != nativeBridgeGrantKind && g.NativeBridge {

@@ -73,7 +73,7 @@ func TestSessionGrantSetsAreCanonicalComparableAndBounded(t *testing.T) {
 		t.Fatal("YAML altered authority")
 	}
 }
-func TestSessionClientPurposeRequiresScopesAudienceExpiryAndNoAdministrativeFlags(t *testing.T) {
+func TestSessionClientPurposeRequiresScopesAudienceAndNoAdministrativeFlags(t *testing.T) {
 	base := serverGrant{Kind: sessionClientGrantKind, Scopes: fixtureSessionSet(t, "session.read"),
 		Runtimes: fixtureSessionSet(t, "mac"), ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano)}
 	if !validServerGrantPurpose(base) {
@@ -82,7 +82,7 @@ func TestSessionClientPurposeRequiresScopesAudienceExpiryAndNoAdministrativeFlag
 	tests := map[string]func(*serverGrant){
 		"missing-scopes":       func(g *serverGrant) { g.Scopes = "" },
 		"missing-audience":     func(g *serverGrant) { g.Runtimes = "" },
-		"no-expiry":            func(g *serverGrant) { g.ExpiresAt = "" },
+		"malformed-expiry":     func(g *serverGrant) { g.ExpiresAt = "not-a-date" },
 		"unknown-scope":        func(g *serverGrant) { g.Scopes = fixtureSessionSet(t, "admin") },
 		"wildcard-runtime":     func(g *serverGrant) { g.Runtimes = fixtureSessionSet(t, "all") },
 		"native-route":         func(g *serverGrant) { g.NativeBridge = true },
@@ -252,5 +252,41 @@ func TestCommonSessionResponsesBindReceivingAccount(t *testing.T) {
 		if response.Header().Get("X-WebMux-Native-Account") != "b3duZXI" {
 			t.Fatal("missing authenticated receiving account binding")
 		}
+	}
+}
+
+func TestNonExpiringSessionClientRetainsScopeAudiencePurposeAndRevocation(t *testing.T) {
+	s, h := fixture(t, "local")
+	federationAccounts(t, s)
+	key := sessionClientGrantFixture(t, s, "owner")
+	d, _ := s.serverDirectory()
+	d.Grants[0].ExpiresAt = ""
+	d.Grants[0].Scopes = fixtureSessionSet(t, "fleet.read", "session.read")
+	d.Grants[0].Runtimes = fixtureSessionSet(t, "webmux")
+	federationConfig(t, s, d)
+	if !activeServerGrant(d.Grants[0], time.Now().AddDate(100, 0, 0)) {
+		t.Fatal("explicit non-expiring session client refused")
+	}
+	requireStatus(t, request(h, "GET", "/session-access/v1", "", key), 200)
+	requireStatus(t, request(h, "GET", "/session-access/v1/peers", "", key), 200)
+	requireStatus(t, request(h, "GET", "/session-access/v1/runtimes/codex/sessions", "", key), 403)
+	requireStatus(t, request(h, "POST", "/session-access/v1/runtimes/webmux/sessions/exact/messages", `{}`, key), 403)
+	for _, path := range []string{"/api/federation/sessions", "/api/native-bridge", "/api/servers"} {
+		if response := request(h, "GET", path, "", key); response.Code == 200 {
+			t.Fatal("non-expiring session client gained unrelated routes", path)
+		}
+	}
+	d.Grants[0].ExpiresAt = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+	federationConfig(t, s, d)
+	requireStatus(t, request(h, "GET", "/session-access/v1/peers", "", key), 401)
+	d.Grants[0].ExpiresAt = ""
+	federationConfig(t, s, d)
+	requireStatus(t, request(h, "GET", "/session-access/v1/peers", "", key), 200)
+	d.Grants = nil
+	federationConfig(t, s, d)
+	requireStatus(t, request(h, "GET", "/session-access/v1/peers", "", key), 401)
+	legacy := serverGrant{Kind: nativeBridgeGrantKind, NativeBridge: true}
+	if validServerGrantPurpose(legacy) || activeServerGrant(legacy, time.Now()) {
+		t.Fatal("native bridge expiry boundary changed")
 	}
 }
