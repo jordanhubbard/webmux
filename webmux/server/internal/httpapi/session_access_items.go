@@ -150,6 +150,9 @@ func (s *Server) commonPeerItems(w http.ResponseWriter, r *http.Request, owner s
 		return
 	}
 	runtime, err := s.commonPeerRuntime(r, peer)
+	if writeReviewRateLimit(w, err) {
+		return
+	}
 	if err != nil {
 		writeError(w, 502, "peer_api_unavailable")
 		return

@@ -50,3 +50,12 @@ proximity, active-to-idle status or a receipt. Actual command success requires
 native completed output with exit code zero; other execution claims must identify
 their actual evidence. A read may be repeated; a failed/uncertain send is never
 repeated to obtain a reply.
+
+
+Session-client expiry is an administrator lifetime choice. An omitted expiry is
+non-expiring; a supplied date must parse correctly and remains enforced. This
+never changes owner, scope, runtime audiences, route restrictions or revocation.
+Native-bridge credentials retain their existing mandatory-expiry contract.
+Existing finite grants are never extended or converted automatically. Runtime
+activation must precede an approved expiry removal when upgrading an older
+receiver which requires finite session-client grants.

@@ -200,3 +200,28 @@ func TestCommonItemsCursorDoesNotCrossSessionGrantPrivacyOrExpiry(t *testing.T) 
 		})
 	}
 }
+
+func TestCommonItemsPreservesRuntimeDiscoveryRateLimit(t *testing.T) {
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "7")
+		writeError(w, 429, "busy")
+	}))
+	t.Cleanup(remote.Close)
+	source, h := fixture(t, "local")
+	federationAccounts(t, source)
+	key := commonTerminalGrant(t, source)
+	d, _ := source.serverDirectory()
+	runtime, err := source.commonTerminalRuntime("owner", d.Grants[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Grants[0].Runtimes = fixtureSessionSet(t, "webmux", "codex")
+	d.Servers = []serverPeer{{ID: "remote", Name: "rate-limited fixture", URL: remote.URL, AllowHTTP: true, Credential: strings.Repeat("r", 48), SessionOwner: "owner", SessionPrincipal: runtime.Owner, SessionRuntimes: fixtureSessionSet(t, "codex")}}
+	federationConfig(t, source, d)
+	rev := peerSelection(t, h, key, "remote")
+	w := commonPeerReadRequest(h, key, "/session-access/v1/peers/remote/runtimes/codex/sessions/exact/items", rev)
+	requireStatus(t, w, 429)
+	if w.Header().Get("Retry-After") != "7" {
+		t.Fatal("receiver limit was hidden")
+	}
+}

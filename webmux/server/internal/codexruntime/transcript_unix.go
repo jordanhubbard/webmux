@@ -52,6 +52,15 @@ func projectTranscriptItem(raw json.RawMessage) (protocol.TranscriptItem, bool, 
 	if !uniqueJSON(raw) || !canonicalTranscriptFields(raw, "turnId", "item") || json.Unmarshal(raw, &row) != nil || row.Item == nil {
 		return protocol.TranscriptItem{}, false, ErrProtocol
 	}
+	var header struct {
+		Type string `json:"type"`
+	}
+	if !canonicalTranscriptFields(row.Item, "id", "type", "text", "clientId", "status", "exitCode", "aggregatedOutput", "content") || json.Unmarshal(row.Item, &header) != nil || !safeText(header.Type, 128) {
+		return protocol.TranscriptItem{}, false, ErrProtocol
+	}
+	if header.Type != "agentMessage" && header.Type != "userMessage" && header.Type != "commandExecution" {
+		return protocol.TranscriptItem{}, false, nil
+	}
 	var item struct {
 		ID       string            `json:"id"`
 		Type     string            `json:"type"`
@@ -72,14 +81,19 @@ func projectTranscriptItem(raw json.RawMessage) (protocol.TranscriptItem, bool, 
 	case "userMessage":
 		texts := []string{}
 		for _, raw := range item.Content {
-			var c struct {
+			var part struct {
 				Type string `json:"type"`
-				Text string `json:"text"`
 			}
-			if !canonicalTranscriptFields(raw, "type", "text") || json.Unmarshal(raw, &c) != nil {
+			if !canonicalTranscriptFields(raw, "type", "text") || json.Unmarshal(raw, &part) != nil || !safeText(part.Type, 128) {
 				return v, false, ErrProtocol
 			}
-			if c.Type == "text" {
+			if part.Type == "text" {
+				var c struct {
+					Text string `json:"text"`
+				}
+				if json.Unmarshal(raw, &c) != nil {
+					return v, false, ErrProtocol
+				}
 				texts = append(texts, c.Text)
 			}
 		}

@@ -130,3 +130,15 @@ func TestTranscriptRejectsCaseVariantProjectedFields(t *testing.T) {
 		}
 	}
 }
+
+func TestTranscriptOmitsUnsupportedKindsBeforeDecodingTheirPrivateFields(t *testing.T) {
+	raw := json.RawMessage(`{"turnId":"turn","item":{"id":"future","type":"futureItem","text":{"private":"not conversation text"},"content":{"opaque":true}}}`)
+	if _, include, err := projectTranscriptItem(raw); err != nil || include {
+		t.Fatal("unsupported item fields must be omitted", err)
+	}
+	raw = json.RawMessage(`{"turnId":"turn","item":{"id":"user","type":"userMessage","content":[{"type":"text","text":"owned text"},{"type":"futureAttachment","text":{"private":"not text"}}]}}`)
+	value, include, err := projectTranscriptItem(raw)
+	if err != nil || !include || value.Text != "owned text" {
+		t.Fatal("attachment fields affected public text", err)
+	}
+}
