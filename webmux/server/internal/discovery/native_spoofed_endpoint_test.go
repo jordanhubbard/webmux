@@ -16,6 +16,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/pion/mdns/v2"
+	"golang.org/x/net/ipv4"
+	"golang.org/x/net/ipv6"
 )
 
 // TestNodeNativeSpoofedEndpoint is an opt-in, bounded adversarial endpoint for
@@ -53,6 +57,7 @@ func TestNodeNativeSpoofedEndpoint(t *testing.T) {
 	}
 	type observation struct {
 		Ready                         bool `json:"ready"`
+		AnnouncementPackets           int  `json:"announcementPackets"`
 		ControllerCertificateRequests int  `json:"controllerCertificateRequests"`
 		Requests                      int  `json:"requests"`
 		AuthorizationHeaders          int  `json:"authorizationHeaders"`
@@ -149,11 +154,102 @@ func TestNodeNativeSpoofedEndpoint(t *testing.T) {
 			t.Error(err)
 		}
 	}()
+	// The production Linux publisher answers queries; startup does not itself
+	// send an unsolicited announcement. This adversary deliberately emits real
+	// forged PTR/SRV/TXT packets instead of waiting for the periodic query phase.
+	service, err := nodeService(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query, err := ptrQuery(NodeService + ".local.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, _, ok := responseToQuery([]mdns.ServiceInstance{service}, query, &net.UDPAddr{Port: mdnsPort})
+	if !ok {
+		t.Fatal("cannot construct owned service-only forged announcement")
+	}
+	var selected []net.Interface
+	if name := os.Getenv("WEBMUX_TEST_SPOOF_INTERFACE"); name != "" {
+		iface, err := net.InterfaceByName(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		selected = []net.Interface{*iface}
+	}
+	selected, err = multicastInterfaces(selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := net.ParseIP(bind)
+	var index int
+	for _, iface := range selected {
+		addresses, err := iface.Addrs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range addresses {
+			ip, _, err := net.ParseCIDR(entry.String())
+			if err == nil && ip.Equal(address) {
+				index = iface.Index
+			}
+		}
+	}
+	if index == 0 {
+		t.Fatal("owned listener is outside selected multicast interfaces")
+	}
+	network, wildcard := "udp6", mdns.DefaultAddressIPv6
+	destination := &net.UDPAddr{IP: net.ParseIP("ff02::fb"), Port: mdnsPort}
+	if address.To4() != nil {
+		network, wildcard = "udp4", mdns.DefaultAddressIPv4
+		destination.IP = net.ParseIP("224.0.0.251")
+	} else {
+		iface, err := net.InterfaceByIndex(index)
+		if err != nil {
+			t.Fatal(err)
+		}
+		destination.Zone = iface.Name
+	}
+	sender, err := listenMDNS(network, wildcard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sender.Close()
+	if address.To4() != nil {
+		if err := ipv4.NewPacketConn(sender).SetMulticastTTL(255); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := ipv6.NewPacketConn(sender).SetMulticastHopLimit(255); err != nil {
+		t.Fatal(err)
+	}
+	announce := func() {
+		t.Helper()
+		if err := sender.SetWriteDeadline(time.Now().Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		n, _, err := sender.WriteMsgUDP(wire, serviceSourceControl(address, index), destination)
+		if err != nil || n != len(wire) {
+			t.Fatal("owned forged announcement send failed")
+		}
+		if err := update(func(s *observation) { s.AnnouncementPackets++ }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	announce()
 	if err := update(func(s *observation) { s.Ready = true }); err != nil {
 		t.Fatal(err)
 	}
-	<-ctx.Done()
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		t.Fatal("adversarial fixture exceeded its 60-second owner lifetime")
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			announce()
+		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				t.Fatal("adversarial fixture exceeded its 60-second owner lifetime")
+			}
+			return
+		}
 	}
 }

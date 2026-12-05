@@ -445,7 +445,7 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
       WEBMUX_TEST_SPOOF_INTERFACE: values['local-interface'] ?? '',
     };
     delete spoofedEnv.NATIVE_APP_GRANT;
-    type SpoofedObservation = { ready:boolean; controllerCertificateRequests:number; requests:number;
+    type SpoofedObservation = { ready:boolean; announcementPackets:number; controllerCertificateRequests:number; requests:number;
       authorizationHeaders:number; proxyAuthorizationHeaders:number; cookies:number; closed:boolean };
     const observation = () => JSON.parse(fs.readFileSync(path.join(spoofedOutput,'observation.json'),'utf8')) as SpoofedObservation;
     const evidence: Record<string, unknown> = { independentKey:true, grantSupplied:false, samples:[] };
@@ -473,6 +473,7 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     expect(diagnostic.direct_address_tls).toBe('ok');
     evidence.independentCertificateTrustedForHostname = true;
     const before = observation();
+    expect(before.announcementPackets).toBeGreaterThan(0);
     expect(before.controllerCertificateRequests).toBeGreaterThan(0);
     evidence.afterTLSOnlyControl = before;
     const unchanged = async () => {
