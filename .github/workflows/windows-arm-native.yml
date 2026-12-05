@@ -55,6 +55,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 tool admission failed' }
           git rev-parse HEAD | Set-Content -Encoding utf8 "$env:WEBMUX_ARM_RECEIPTS/source-head.txt"
       - name: Test native ARM64 server
+        id: native_server_target
         env:
           # Match standard CI: timings contain no Git arguments, paths or values.
           WEBMUX_SOURCE_TIMINGS: '1'
@@ -161,3 +162,18 @@ jobs:
             ${{ runner.temp }}/webmux-arm64-native
             webmux/test-results
             test-results
+      - name: Record post-target Windows Git image inventory
+        if: always() && (steps.native_server_target.outcome == 'success' || steps.native_server_target.outcome == 'failure')
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $machine = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          node scripts/windows-git-inventory.mts --output "$env:RUNNER_TEMP/webmux-arm64-git-inventory/inventory.json" --native-machine $machine
+          if ($LASTEXITCODE -ne 0) { throw 'Post-target Git image inventory failed; original server outcome remains separate' }
+      - name: Preserve Windows Git image inventory
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-arm64-git-inventory
+          path: ${{ runner.temp }}/webmux-arm64-git-inventory
+          if-no-files-found: warn
