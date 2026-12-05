@@ -55,6 +55,38 @@ release gates remain required. #834/#855/#913/#922 stay open; #921 remains the
 previously verified component. No native service, owner conversation, provider,
 credential, dispatch hold or fleet configuration is changed.
 
+## Post-target Git image inventory
+
+The original `a04db9c7` repository witness already uses the same three commands
+and scoped executable lookup as current main. Those optimizations cannot be
+claimed as a new repair for this finding. The retained failed ARM64 artifact
+does not establish Git's PE machine type; later green runs do not reconstruct it.
+
+`scripts/windows-git-inventory.mts` adds bounded file evidence after **all**
+original Windows job steps. Collection cannot warm the original unit/server
+repository fixtures or prevent a remaining original test from running. The
+original target IDs are used only to run this final collection after either
+target success or failure. All original workflow steps, commands, environments,
+concurrency and budgets remain structurally identical.
+
+The one-minute collection step records the checked-out source, validated Git
+version, native OS architecture, PE machine and SHA256 of the post-target
+`where.exe git.exe` launcher and conventional execution-payload locations.
+Queries have five-second/16KiB bounds; image preflight refuses files larger than
+64MiB and rejects changes observed during inspection. The observer uses an empty
+private query directory, removes inherited Git trace/config selectors and makes
+no fetch, installation or configuration change. Raw paths, environment values,
+child errors and command output are excluded from its receipt and console.
+Failures retain a fixed phase rather than an unclassified exception.
+
+The separate artifacts are `windows-amd64-git-inventory` and
+`windows-arm64-git-inventory`. A different machine type is recorded, not treated
+as proof of performance failure. This is post-target file/header/hash evidence,
+not an executed-process image witness, signature verification, historical image
+attestation or causal repair. Native receipts for the new observer must still be
+read and admitted; portable PE/ordering/privacy tests alone cannot supply them.
+All139 original source objects and all16 ordered release gates remain retained.
+
 [Local validation](local-validation.json) records passing targeted race checks,
 complete HTTP API/coordination/session race suites, vet and diff checks. Three
 new controls verify deferred I/O after cleanup, preserved parent context,
