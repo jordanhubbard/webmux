@@ -132,7 +132,8 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 		cancel()
 		return nil, err
 	}
-	if _, err := nodeListenAddress(o.ListenAddress); err != nil {
+	listenAddress, err := nodeListenAddress(o.ListenAddress)
+	if err != nil {
 		cancel()
 		return nil, err
 	}
@@ -169,9 +170,9 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 		if o.Browse {
 			browse = []string{NodeService}
 		}
-		b.advertiser, err = startServiceMDNS(ctx, services, interfaces, browse, 30*time.Second, func(e mdns.ServiceEvent) {
+		b.advertiser, err = startBoundServiceMDNS(ctx, services, interfaces, browse, 30*time.Second, func(e mdns.ServiceEvent) {
 			b.observe(e, o.ID, time.Now())
-		}, b.fail)
+		}, b.fail, listenAddress)
 		if err != nil {
 			cancel()
 			return nil, err

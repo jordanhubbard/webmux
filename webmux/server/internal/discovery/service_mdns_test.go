@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pion/mdns/v2"
 	"golang.org/x/net/dns/dnsmessage"
@@ -130,5 +131,87 @@ func TestServiceAdvertisementDoesNotClaimHostname(t *testing.T) {
 	}
 	if len(events[0].Instance.Text) != 3 {
 		t.Fatalf("txt = %+v", events[0].Instance.Text)
+	}
+}
+
+func TestBoundServiceWriterUsesAssignedInterfaceAndCloses(t *testing.T) {
+	address := net.IPv4(127, 0, 0, 1)
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loopback net.Interface
+	for _, candidate := range interfaces {
+		addresses, err := candidate.Addrs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, assigned := range addresses {
+			ip, _, err := net.ParseCIDR(assigned.String())
+			if err == nil && ip.Equal(address) {
+				loopback = candidate
+			}
+		}
+	}
+	if loopback.Index == 0 {
+		t.Fatal("IPv4 loopback interface not found")
+	}
+	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receiver.Close()
+	write, closer, err := boundServiceWriter(address, []net.Interface{loopback}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	sender := closer.(*net.UDPConn)
+	node, err := nodeService(NodeOptions{ID: strings.Repeat("ab", 16), Host: "bound-fixture", Port: 8443, TLS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := receiver.LocalAddr().(*net.UDPAddr)
+	raw, _, ok := responseToQuery([]mdns.ServiceInstance{node}, mustQuery(t, NodeService+".local.", dnsmessage.TypePTR), destination)
+	if !ok {
+		t.Fatal("service reply not generated")
+	}
+	write(raw, loopback.Index+1, destination)
+	if err := receiver.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 9000)
+	if _, _, err := receiver.ReadFromUDP(buf); err == nil {
+		t.Fatal("advertised outside the listener interface")
+	} else if timeout, ok := err.(net.Error); !ok || !timeout.Timeout() {
+		t.Fatal(err)
+	}
+	write(raw, loopback.Index, destination)
+	if err := receiver.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	n, source, err := receiver.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !source.IP.Equal(address) || source.Port != sender.LocalAddr().(*net.UDPAddr).Port {
+		t.Fatalf("service reply source %v differs from bound sender %v", source, sender.LocalAddr())
+	}
+	assertNoHostnameRecord(t, unpacked(t, buf[:n]))
+	if err := closer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.WriteToUDP(raw, destination); err == nil {
+		t.Fatal("bound advertisement sender survived close")
+	}
+}
+
+func TestBoundServiceWriterRefusesAddressOutsideInterfaceScope(t *testing.T) {
+	write, closer, err := boundServiceWriter(net.IPv4(127, 0, 0, 1), nil, 0)
+	if err == nil || write != nil || closer != nil {
+		if closer != nil {
+			_ = closer.Close()
+		}
+		t.Fatal("listener address outside selected interfaces acquired an advertisement sender")
 	}
 }

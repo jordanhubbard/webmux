@@ -38,3 +38,21 @@ preceding 136 objects or non-issue metadata. All 16 ordered release gates remain
 open. Original #631/#664/#816 acceptance, scoped-link-local, IPv6-only networks,
 other native platforms and actual-main verification remain separate. Installed
 services, real accounts, network policy, MAC authority and sessions are unchanged.
+
+## Bound-source repair candidate
+
+The custom node transport now retains the validated explicit listener IP. Its
+advertisements use a separate source-bound UDP sender on that assigned address,
+scoped to the selected interface and listener address family. This avoids
+relying on source-address control messages that x/net ignores on Windows.
+Wildcard advertisements and browsing retain their existing behavior. The sender
+closes with the discovery transport; the disabled policy adds no sender.
+Unavailable family/interface scope fails closed. Service records remain
+PTR/SRV/TXT only, without hostname address claims or credentials.
+
+A native local wire control verifies the selected source IP/port, refuses a
+reply on another interface, checks service-only records and proves sender
+closure. An out-of-scope listener acquires no sender. Discovery race tests pass;
+complete original IPv6 lifecycle, native refusal controls, full current-head
+checks, other-platform evidence and actual-main qualification remain pending.
+The original failure and transport controls above remain unchanged.
