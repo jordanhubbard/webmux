@@ -164,3 +164,8 @@ func (c *codexCatalogAdapter) CreateIndependent(ctx context.Context, owner, cwd 
 	}
 	return projectCodexThread(t), err
 }
+
+func (c *codexCatalogAdapter) Items(ctx context.Context, owner string, t codexNativeThread, cursor string, assert func() error) (codexTranscriptPage, error) {
+	page, err := c.catalog.Items(ctx, owner, native.Thread{ID: t.ID, Cwd: t.Cwd, CreatedAt: t.CreatedAt}, cursor, assert)
+	return codexTranscriptPage{Items: page.Data, NextCursor: page.NextCursor, ScannedItems: page.ScannedItems, OmittedItems: page.OmittedItems}, err
+}
