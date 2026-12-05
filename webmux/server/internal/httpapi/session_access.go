@@ -312,12 +312,14 @@ func (s *Server) commonTerminalStream(w http.ResponseWriter, r *http.Request, ow
 	s.terminalSocket(w, r.WithContext(context.WithValue(r.Context(), nativeTerminalSelectionKey{}, bound)))
 }
 func (s *Server) registerSessionAccess(mux *router) {
+	mux.Handle("GET /session-access/v1/runtimes/{runtime}/creations/{request}", s.sessionAccessInbound(s.commonCodexCreateReceipt, "operation.read", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/sessions/{id}/reviews", s.sessionAccessInbound(s.commonNativeReviews, "session.read", true))
 	mux.Handle("POST /session-access/v1/runtimes/{runtime}/sessions/{id}/reviews/{review}/response", s.sessionAccessInbound(s.commonNativeReviews, "session.respond", true))
 	mux.Handle("POST /session-access/v1/runtimes/{runtime}/connections/{id}/open", s.sessionAccessInbound(s.commonConnectionOpen, "connection.open", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/connections", s.sessionAccessInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonConnections(w, r, owner, false) }, "connection.list", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/connections/{id}", s.sessionAccessInbound(func(w http.ResponseWriter, r *http.Request, owner string) { s.commonConnections(w, r, owner, true) }, "connection.list", true))
 
+	mux.Handle("POST /session-access/v1/runtimes/{runtime}/sessions", s.sessionAccessInbound(s.commonCodexCreate, "session.create", true))
 	mux.Handle("POST /session-access/v1/runtimes/{runtime}/sessions/{id}/messages", s.sessionAccessInbound(s.commonHTTPMessage, "session.message", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/operations/{request}", s.sessionAccessInbound(s.commonHTTPReceipt, "session.read|operation.read", true))
 

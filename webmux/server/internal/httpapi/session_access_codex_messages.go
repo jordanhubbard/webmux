@@ -39,6 +39,8 @@ func codexTextDigest(text string) string {
 func codexEnrollmentDigest(p codexRuntimeProfile) string {
 	// The control toggle changes admission, not the historical native identity.
 	p.AllowMessages = false
+	p.AllowCreate = false
+	p.WorkInbox = ""
 	return codexDigest(p)
 }
 func (s *Server) codexOriginalScope(g serverGrant) (string, error) {

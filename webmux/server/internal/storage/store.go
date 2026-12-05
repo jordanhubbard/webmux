@@ -18,6 +18,8 @@ import (
 // Store serializes read/modify/write operations within one server process.
 // Running multiple servers against the same home is not supported.
 type Store struct {
+	originalResultMu     sync.Mutex
+	originalResults      map[string]originalResultCustody
 	Home                 string
 	mu                   sync.Mutex
 	eventMu              sync.Mutex

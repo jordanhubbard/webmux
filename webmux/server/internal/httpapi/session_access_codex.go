@@ -34,6 +34,8 @@ type codexReservationProfile struct {
 	Contract      string `yaml:"contract,omitempty"`
 }
 type codexRuntimeProfile struct {
+	WorkInbox     string                    `yaml:"work_inbox,omitempty" json:"WorkInbox,omitempty"`
+	AllowCreate   bool                      `yaml:"allow_create" json:"AllowCreate,omitempty"`
 	AllowMessages bool                      `yaml:"allow_messages"`
 	Version       int                       `yaml:"version"`
 	WebMuxOwner   string                    `yaml:"webmux_owner"`
@@ -120,6 +122,15 @@ func (s *Server) codexRuntimeProfile(owner string) (codexRuntimeProfile, string,
 	if err != nil || p.Version != 1 || p.NativeUID == nil || !safeCodexOwner(p.WebMuxOwner) ||
 		!filepath.IsAbs(p.SocketPath) || filepath.Clean(p.SocketPath) != p.SocketPath || len(p.Reservations) < 1 || len(p.Reservations) > 8 {
 		return p, "", errCodexUnavailable
+	}
+	if p.AllowCreate {
+		home, e := filepath.EvalSymlinks(s.store.Home)
+		if e != nil {
+			return p, "", errCodexUnavailable
+		}
+		if !filepath.IsAbs(p.WorkInbox) || filepath.Clean(p.WorkInbox) != p.WorkInbox || p.WorkInbox == home || strings.HasPrefix(p.WorkInbox, home+string(os.PathSeparator)) {
+			return p, "", errCodexUnavailable
+		}
 	}
 	if p.WebMuxOwner != owner {
 		return p, "", errCodexNotEnrolled
@@ -234,6 +245,9 @@ func (s *Server) commonCodexRuntime(r *http.Request, owner string, g serverGrant
 	caps := []string{}
 	if g.Scopes.has("session.read") {
 		caps = []string{"session.list", "session.status"}
+	}
+	if _, ok := catalog.(codexCreateCatalog); ok && p.AllowCreate && g.Scopes.has("session.create") {
+		caps = append(caps, "session.create")
 	}
 	if p.AllowMessages && g.Scopes.has("session.message") {
 		caps = append(caps, "session.message")

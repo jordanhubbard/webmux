@@ -80,7 +80,7 @@ func validSessionGrantScopes(g serverGrant) bool {
 	}
 	for _, scope := range g.Scopes.values() {
 		switch scope {
-		case "fleet.read", "session.read", "session.items", "session.message", "session.respond", "session.steer", "session.interrupt",
+		case "fleet.read", "session.read", "session.create", "session.items", "session.message", "session.respond", "session.steer", "session.interrupt",
 			"terminal.observe", "terminal.input", "connection.list", "connection.open", "operation.read", "view.list", "view.open":
 		default:
 			return false

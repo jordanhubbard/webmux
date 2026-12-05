@@ -250,12 +250,60 @@ func loadOriginal(marker, data string, initialize bool) (originalDocument, error
 	return value, nil
 }
 
+// Positive native IDs are retained in bounded process custody before a fallible
+// settlement write. They overlay only a still-valid matching durable original;
+// missing/corrupt journals never become permission to dispatch or disclose.
+type originalResultCustody struct {
+	reservedNativeID string
+	record           OriginalAdmission
+}
+
+func (s *Store) rememberOriginalResult(storeID, reservedNativeID string, record OriginalAdmission) {
+	s.originalResultMu.Lock()
+	defer s.originalResultMu.Unlock()
+	if s.originalResults == nil {
+		s.originalResults = make(map[string]originalResultCustody)
+	}
+	key := storeID + ":" + originalKey(record.Scope, record.RequestID)
+	if _, ok := s.originalResults[key]; !ok && len(s.originalResults) >= originalLimit {
+		return
+	}
+	s.originalResults[key] = originalResultCustody{reservedNativeID: reservedNativeID, record: record}
+}
+func (s *Store) originalResult(storeID string, record OriginalAdmission) (OriginalAdmission, error) {
+	s.originalResultMu.Lock()
+	defer s.originalResultMu.Unlock()
+	custody, ok := s.originalResults[storeID+":"+originalKey(record.Scope, record.RequestID)]
+	if !ok {
+		return record, nil
+	}
+	known := custody.record
+	if known.Scope != record.Scope || known.RequestID != record.RequestID || known.Digest != record.Digest || known.Context != record.Context || known.CreatedAtMS != record.CreatedAtMS ||
+		record.Disposition == "rejected" || record.NativeID != known.NativeID && (record.Disposition != "uncertain" || record.NativeID != custody.reservedNativeID) {
+		return OriginalAdmission{}, ErrOriginalUnavailable
+	}
+	if record.Disposition == "uncertain" {
+		return known, nil
+	}
+	return record, nil
+}
+
 // AdmitOriginal reserves an uncertain original durably BEFORE effect. Existing
 // originals (including uncertain ones) never invoke effect again, across native
 // process restarts, Store instances, concurrent requests or session deletion.
 // The callback must not recursively enter this journal. Do not use this as a
 // general untrusted callback or claim that admission proves remote execution.
 func (s *Store) AdmitOriginal(ctx context.Context, input OriginalAdmission, effect func() error) (OriginalAdmission, error) {
+	if effect == nil {
+		return OriginalAdmission{}, ErrOriginalConflict
+	}
+	return s.AdmitOriginalResult(ctx, input, func() (string, error) { return input.NativeID, effect() })
+}
+
+// AdmitOriginalResult preserves the same durable once-only reservation while
+// recording an ID allocated by the native service. A lost/invalid result remains
+// uncertain; neither readback nor a duplicate original invokes effect again.
+func (s *Store) AdmitOriginalResult(ctx context.Context, input OriginalAdmission, effect func() (string, error)) (OriginalAdmission, error) {
 	if ctx == nil || effect == nil || input.Disposition != "" || input.CreatedAtMS != 0 {
 		return OriginalAdmission{}, ErrOriginalConflict
 	}
@@ -281,7 +329,7 @@ func (s *Store) AdmitOriginal(ctx context.Context, input OriginalAdmission, effe
 		if prior.Digest != input.Digest || prior.Context != input.Context {
 			return OriginalAdmission{}, ErrOriginalConflict
 		}
-		return prior, nil
+		return s.originalResult(value.StoreID, prior)
 	}
 	if len(value.Records) >= originalLimit {
 		return OriginalAdmission{}, ErrOriginalCapacity
@@ -298,18 +346,28 @@ func (s *Store) AdmitOriginal(ctx context.Context, input OriginalAdmission, effe
 	if err = ctx.Err(); err != nil {
 		return input, err
 	}
-	if err = effect(); err != nil {
+	reservedNativeID := input.NativeID
+	nativeID, effectErr := effect()
+	if err = effectErr; err != nil {
 		if !errors.Is(err, ErrOriginalRejected) {
 			return input, nil
 		}
 		input.Disposition = "rejected"
 	} else {
+		if !originalID(nativeID) {
+			return input, nil
+		}
+		input.NativeID = nativeID
 		input.Disposition = "admitted"
+		s.rememberOriginalResult(value.StoreID, reservedNativeID, input)
 	}
 	value.Records[key] = input
 	// Finish original admission even if the request ended while effect ran.
 	if originalWrite(data, value) != nil {
 		input.Disposition = "uncertain"
+		if effectErr == nil {
+			s.rememberOriginalResult(value.StoreID, reservedNativeID, input)
+		}
 		return input, ErrOriginalUnavailable
 	}
 	return input, nil
@@ -334,7 +392,7 @@ func (s *Store) ReadOriginal(ctx context.Context, scope, requestID string) (Orig
 	if !ok {
 		return OriginalAdmission{}, ErrOriginalNotFound
 	}
-	return record, nil
+	return s.originalResult(value.StoreID, record)
 }
 
 // ReconcileOriginal may persist positive native admission evidence only. Absence

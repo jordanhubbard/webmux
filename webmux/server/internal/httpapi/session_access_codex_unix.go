@@ -25,7 +25,7 @@ func openCodexCatalog(ctx context.Context, p codexRuntimeProfile) (codexCatalog,
 		sources = append(sources, native.ReservationSource{Path: source.Path, ApplicationID: source.ApplicationID, Contract: source.Contract})
 	}
 	dial := native.Dial
-	if p.AllowMessages {
+	if p.AllowMessages || p.AllowCreate {
 		dial = native.DialForOwnerReviews
 	}
 	client, err := dial(ctx, p.SocketPath)
@@ -152,4 +152,15 @@ func (c *codexCatalogAdapter) RespondReview(ctx context.Context, owner, thread, 
 		err = errNativeReviewResolved
 	}
 	return projectCodexReview(q), err
+}
+
+func (c *codexCatalogAdapter) CreateIndependent(ctx context.Context, owner, cwd string, assert func() error) (codexNativeThread, error) {
+	t, err := c.catalog.CreateIndependent(ctx, owner, cwd, assert)
+	if errors.Is(err, native.ErrCreateAcknowledged) {
+		err = errCodexCreateAcknowledged
+	}
+	if errors.Is(err, native.ErrNotDispatched) {
+		err = errCodexNotDispatched
+	}
+	return projectCodexThread(t), err
 }
