@@ -70,6 +70,42 @@ A real local packet control also verifies source IP/port, refuses another
 interface, checks service-only records and proves socket closure; out-of-scope
 listeners are refused. The original candidate negative, original ULA failure,
 all native positive/refusal controls, source hashes and cleanup remain in the
-[sanitized receipt](receipt.json). Revised original two-host/native/current-head
-Make, platform runtime, normal review and actual-main checks remain required.
+[sanitized receipt](receipt.json). The source-bound revised observations below add two-host/native/Make evidence;
+current-head hosted, broader platform, review and actual-main checks remain required.
 All 137 requirements and 16 ordered release gates remain open.
+
+## Revised native evidence and unit isolation
+
+Clean unchanged `050ac948` passes the complete original IPv4 and IPv6 eight-check
+lifecycles between native Linux AMD64 and ARM64 hosts. The IPv6 changed-node
+control returns the expected verification502, saves no pin, deliberately exits1
+and completes cleanup. Complete `make test lint` passes on that exact source
+with unchanged HEAD and clean before/after state (log SHA256
+`be7286970cb579c6ad6f0b23d9bfd3e22916fe3e8d1411d5ab8ab95665325cf4`).
+All original qualifier bytes, assertions and deadlines remain unchanged.
+Windows AMD64/ARM64 and macOS ARM64 discovery test binaries compile only.
+
+Native Puck packet-source controls pass for both IP families. The initial raw
+shared-port unicast unit instead receives a system Bonjour response containing
+hostname addresses. A paired control retains the two-second deadline and proves
+that response does not describe the owned instance; no owned reply arrives.
+Both failures remain retained. Native macOS node publication delegates to
+Bonjour; this raw shared-port unit cannot establish its behavior.
+
+The unit now owns a loopback socket/port and exercises the production read loop
+and per-packet source writer. It still requires the exact owned PTR instance,
+source IP/port, service-only records and reader/socket cleanup under the original
+two-second deadline. A first fixture-close ordering failure is retained; cleanup
+now cancels before closing the reader. All discovery race tests pass with that
+fixture. Four actual native macOS ARM64 packet/unicast/scope/cleanup controls
+pass using the same test source and production Go. The binary is cross-built
+on Madmax; no build runs on Puck. Installed service PID70593 remains running and
+unchanged before/after each native observation. This unit does not establish
+native Bonjour registration, full macOS application, signing or fleet admission.
+
+The final tracked test file matches the qualified owned-socket test bytes;
+production Go remains byte-identical to `050ac948`. Original actual-port5353
+lifecycle and failure controls remain separate from these isolated unit tests.
+Current-head hosted checks, normal review/merge and actual-main validation remain
+required. Full #631/#664/#816, IPv6-only networks, scoped-link-local and all137
+source requirements with16 ordered release gates remain in scope.

@@ -226,11 +226,11 @@ func TestBoundServiceAcceptsUnicastQuestions(t *testing.T) {
 	}
 	var loopback net.Interface
 	for _, ifi := range interfaces {
-		assigned, err := ifi.Addrs()
+		addresses, err := ifi.Addrs()
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, candidate := range assigned {
+		for _, candidate := range addresses {
 			ip, _, err := net.ParseCIDR(candidate.String())
 			if err == nil && ip.Equal(address) {
 				loopback = ifi
@@ -244,11 +244,43 @@ func TestBoundServiceAcceptsUnicastQuestions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := startBoundServiceMDNS(context.Background(), []mdns.ServiceInstance{service}, []net.Interface{loopback}, nil, 0, nil, nil, address)
+	// Own the socket and port: macOS delegates real publication to Bonjour,
+	// which can answer or consume questions sent to its shared port 5353.
+	server, err := net.ListenUDP("udp4", &net.UDPAddr{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close()
+	t.Cleanup(func() { _ = server.Close() })
+	packets := ipv4.NewPacketConn(server)
+	_ = packets.SetControlMessage(ipv4.FlagInterface|ipv4.FlagTTL, true)
+	if err := packets.SetTTL(255); err != nil {
+		t.Fatal(err)
+	}
+	write, err := boundServiceWriter(server, address, []net.Interface{loopback})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	failed := make(chan error, 1)
+	go func() {
+		defer close(done)
+		readIPv4(ctx, packets, map[int]bool{loopback.Index: true}, []mdns.ServiceInstance{service}, nil, nil, func(err error) { failed <- err }, write)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = server.Close()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Error("owned discovery reader survived close")
+		}
+		select {
+		case err := <-failed:
+			t.Error("owned discovery reader failed", err)
+		default:
+		}
+	})
 	query, err := net.ListenUDP("udp4", &net.UDPAddr{IP: address})
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +289,8 @@ func TestBoundServiceAcceptsUnicastQuestions(t *testing.T) {
 	if err := ipv4.NewPacketConn(query).SetTTL(255); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := query.WriteToUDP(mustQuery(t, NodeService+".local.", dnsmessage.TypePTR), &net.UDPAddr{IP: address, Port: mdnsPort}); err != nil {
+	port := server.LocalAddr().(*net.UDPAddr).Port
+	if _, err := query.WriteToUDP(mustQuery(t, NodeService+".local.", dnsmessage.TypePTR), &net.UDPAddr{IP: address, Port: port}); err != nil {
 		t.Fatal(err)
 	}
 	if err := query.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
@@ -266,14 +299,88 @@ func TestBoundServiceAcceptsUnicastQuestions(t *testing.T) {
 	buf := make([]byte, 9000)
 	n, source, err := query.ReadFromUDP(buf)
 	if err != nil {
-		t.Fatalf("source-bound service did not answer a direct unicast question: %v", err)
+		t.Fatalf("source-controlled service did not answer a direct unicast question: %v", err)
 	}
-	if !source.IP.Equal(address) || source.Port != mdnsPort {
+	if !source.IP.Equal(address) || source.Port != port {
 		t.Fatalf("unicast reply came from %v", source)
 	}
 	msg := unpacked(t, buf[:n])
 	if !msg.Header.Response || len(msg.Answers) == 0 {
 		t.Fatal("unicast service reply is empty")
+	}
+	instance, _, _ := advertisedNames(service)
+	owned := false
+	for _, rr := range msg.Answers {
+		if ptr, ok := rr.Body.(*dnsmessage.PTRResource); ok && strings.EqualFold(ptr.PTR.String(), instance) {
+			owned = true
+		}
+	}
+	if !owned {
+		t.Fatal("unicast reply did not describe the owned service instance")
+	}
+	assertNoHostnameRecord(t, msg)
+}
+
+func TestServiceSourceControlIPv6Wire(t *testing.T) {
+	address := net.IPv6loopback
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loopback net.Interface
+	for _, ifi := range interfaces {
+		addresses, err := ifi.Addrs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, candidate := range addresses {
+			ip, _, err := net.ParseCIDR(candidate.String())
+			if err == nil && ip.Equal(address) {
+				loopback = ifi
+			}
+		}
+	}
+	if loopback.Index == 0 {
+		t.Fatal("IPv6 loopback interface not found")
+	}
+	receiver, err := net.ListenUDP("udp6", &net.UDPAddr{IP: address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receiver.Close()
+	sender, err := net.ListenUDP("udp6", &net.UDPAddr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sender.Close()
+	write, err := boundServiceWriter(sender, address, []net.Interface{loopback})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := nodeService(NodeOptions{ID: strings.Repeat("ef", 16), Host: "ipv6-wire-fixture", Port: 8443, TLS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := receiver.LocalAddr().(*net.UDPAddr)
+	raw, _, ok := responseToQuery([]mdns.ServiceInstance{service}, mustQuery(t, NodeService+".local.", dnsmessage.TypePTR), destination)
+	if !ok {
+		t.Fatal("service reply not generated")
+	}
+	write(raw, loopback.Index, destination)
+	if err := receiver.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 9000)
+	n, source, err := receiver.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("explicit IPv6 source control did not send a service reply: %v", err)
+	}
+	if !source.IP.Equal(address) || source.Port != sender.LocalAddr().(*net.UDPAddr).Port {
+		t.Fatalf("IPv6 service reply source %v differs from sender %v", source, sender.LocalAddr())
+	}
+	msg := unpacked(t, buf[:n])
+	if !msg.Header.Response || len(msg.Answers) == 0 {
+		t.Fatal("IPv6 service reply is empty")
 	}
 	assertNoHostnameRecord(t, msg)
 }
