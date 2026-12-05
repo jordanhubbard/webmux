@@ -260,7 +260,11 @@ func (s *Server) nodeRequestScope(r *http.Request, grant serverGrant) bool {
 	return err == nil && policy.ID == node
 }
 func nodeScopeHeaders(peer serverPeer, secret string) http.Header {
-	headers := http.Header{"Authorization": {"Bearer " + secret}}
+	headers := http.Header{}
+	if peer.ExpectedNodeID != "" && peer.Identity == (nodeIdentity{}) {
+		return headers
+	}
+	headers.Set("Authorization", "Bearer "+secret)
 	if peer.Identity != (nodeIdentity{}) {
 		headers.Set("X-WebMux-Node-ID", peer.Identity.NodeID)
 		headers.Set("X-WebMux-Owner", peer.Identity.Owner)

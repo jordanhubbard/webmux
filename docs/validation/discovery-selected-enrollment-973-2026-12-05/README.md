@@ -80,3 +80,14 @@ a further candidate change and requires fresh native/current-source checks.
 The separate virtual response-check mutation is detected by the regression:
 removing only the client comparison admits another valid channel-proof node.
 No repository source is modified by that diagnostic.
+
+The final guard is centralized in ordinary peer lookup, so saved-connection,
+native-session, common-peer and browser session consumers share the same
+verification requirement. The explicit enrollment handler alone reads the
+pending configured grant to construct its TLS challenge. Outgoing node-scope
+headers also withhold the bearer for any pending selection. A retained
+pre-centralization regression detects ordinary/native lookup, saved metadata
+and header paths; the final regression also confirms explicit verification
+restores normal access. Manual peers and already verified pins retain their
+existing paths. The previous4e native five-case suite and complete HTTPAPI
+race/plain/vet/frontend lint pass remain scoped to4e, not this final change.

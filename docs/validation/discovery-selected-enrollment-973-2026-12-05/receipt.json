@@ -44,8 +44,414 @@
     "existing_pins_and_config_CAS_preserved": true,
     "frontend_dialog_tests_passed": 29,
     "strict_projects_passed": 5,
-    "original_native_acceptance": "pending",
-    "full_make": "pending",
-    "current_head_hosted_review_main": "pending"
+    "original_native_acceptance": "intermediate3eff/4e pass all5; final shared guard candidate pending fresh native",
+    "full_make": "exact3eff pass; final shared guard candidate requires fresh full Make",
+    "current_head_hosted_review_main": "pending",
+    "shared_peer_lookup_blocks_pending_selection": true,
+    "outgoing_headers_withhold_pending_bearer": true,
+    "explicit_enrollment_uses_pending_grant_only_for_channel_proof": true
+  },
+  "qualified_intermediate_stages": [
+    {
+      "label": "3eff1115",
+      "original_scenarios_all_expected_results_verified": true,
+      "cases": [
+        {
+          "case": "mac-identity-refusal",
+          "admission": {
+            "head": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "started_at": "2026-12-05T04:23:30.778324+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 1,
+            "completed_at": "2026-12-05T04:23:45.089658+00:00",
+            "head_after": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "clean_after": true,
+            "log_sha256": "c5a3e70218d56871026047046a7d4b456eaff5f3c92a4538a69bed72c52b5092"
+          },
+          "checks": [
+            "actual macOS ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 502,
+          "changed_node_refused_without_pin": true,
+          "raw_private_receipt_sha256": "7ef529b1d55c88bdf0bf196dac74e4f7b98ae24e19a890edebf8fba060f71dca"
+        },
+        {
+          "case": "mac-controller",
+          "admission": {
+            "head": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "started_at": "2026-12-05T04:23:45.135968+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 0,
+            "completed_at": "2026-12-05T04:25:41.343957+00:00",
+            "head_after": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "clean_after": true,
+            "log_sha256": "f3d5e8e3d6497aa08e5b298dba5d74f99abdac14febe7ac093f3e32e900207fb"
+          },
+          "checks": [
+            "actual macOS ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+            "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+            "actual receiver restart and changed port migrate in the controller background without an open browser",
+            "actual controller restart retains verified peer identity and migrated endpoint",
+            "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+            "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+            "normal policy restart disables browsing while the verified configured peer remains accessible"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 204,
+          "changed_node_refused_without_pin": null,
+          "raw_private_receipt_sha256": "3b16fdb8e31d0b1b198ae25569b4baa09cf4fc86ad86691c3c29c6717fed351a"
+        },
+        {
+          "case": "mac-manual-fallback",
+          "admission": {
+            "head": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "started_at": "2026-12-05T04:25:41.382535+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 0,
+            "completed_at": "2026-12-05T04:25:57.295214+00:00",
+            "head_after": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "clean_after": true,
+            "log_sha256": "ad3a9f4e2625b6831bd9616ac200ba9dc03a089ffe2afafce1fed553ae0f3746"
+          },
+          "checks": [
+            "requested discovery fails explicitly without candidates or owned UDP sockets; manual configuration stays available",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+            "human browser manually configures the HTTPS endpoint with unavailable discovery and verifies node/account identity",
+            "controller restart retains the manually configured peer while discovery remains unavailable",
+            "manual HTTPS peer rejoins with its original identity and one configured entry without discovery"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 204,
+          "changed_node_refused_without_pin": null,
+          "raw_private_receipt_sha256": "e155b7a9429a5ce09e2ffe4501531399cffc277c22492da7c4737503c86d4cd6"
+        },
+        {
+          "case": "linux-default",
+          "admission": {
+            "head": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "started_at": "2026-12-05T04:25:57.334270+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 0,
+            "completed_at": "2026-12-05T04:28:18.875654+00:00",
+            "head_after": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "clean_after": true,
+            "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+          },
+          "checks": [
+            "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+            "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+            "actual receiver restart and changed port migrate in the controller background without an open browser",
+            "actual controller restart retains verified peer identity and migrated endpoint",
+            "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+            "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+            "normal policy restart disables browsing while the verified configured peer remains accessible"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 204,
+          "changed_node_refused_without_pin": null,
+          "raw_private_receipt_sha256": "906b25e67a69dbee50713237c6d8b00b31dd500a788c3391551917ad382cad7b"
+        },
+        {
+          "case": "linux-identity-refusal",
+          "admission": {
+            "head": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "started_at": "2026-12-05T04:28:18.910317+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 1,
+            "completed_at": "2026-12-05T04:28:34.478737+00:00",
+            "head_after": "3eff1115d972ef872b979e72cac10d29cf88750d",
+            "clean_after": true,
+            "log_sha256": "a537afc65d6757161c7242facbe7a532772e87afb58a1bce77206c877a811ee9"
+          },
+          "checks": [
+            "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 502,
+          "changed_node_refused_without_pin": true,
+          "raw_private_receipt_sha256": "668c5f57e2e9ffefe43b9a2b2ed960441f9b3c0877d58c65541bdd55e16db930"
+        }
+      ]
+    },
+    {
+      "label": "4e876cc3",
+      "original_scenarios_all_expected_results_verified": true,
+      "cases": [
+        {
+          "case": "mac-identity-refusal",
+          "admission": {
+            "head": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "started_at": "2026-12-05T04:29:52.026204+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 1,
+            "completed_at": "2026-12-05T04:30:06.328102+00:00",
+            "head_after": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "clean_after": true,
+            "log_sha256": "c5a3e70218d56871026047046a7d4b456eaff5f3c92a4538a69bed72c52b5092"
+          },
+          "checks": [
+            "actual macOS ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 502,
+          "changed_node_refused_without_pin": true,
+          "raw_private_receipt_sha256": "573f9367e4b4f28da8ee0820f4d9048498c72c82bfed58efeaafa37682c061cb"
+        },
+        {
+          "case": "mac-controller",
+          "admission": {
+            "head": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "started_at": "2026-12-05T04:30:06.369507+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 0,
+            "completed_at": "2026-12-05T04:32:02.778641+00:00",
+            "head_after": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "clean_after": true,
+            "log_sha256": "f3d5e8e3d6497aa08e5b298dba5d74f99abdac14febe7ac093f3e32e900207fb"
+          },
+          "checks": [
+            "actual macOS ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+            "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+            "actual receiver restart and changed port migrate in the controller background without an open browser",
+            "actual controller restart retains verified peer identity and migrated endpoint",
+            "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+            "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+            "normal policy restart disables browsing while the verified configured peer remains accessible"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 204,
+          "changed_node_refused_without_pin": null,
+          "raw_private_receipt_sha256": "a89f5c2ee3a13f11266d50f0ff389aad2dcf66f2f5c530d2e143aa43155d768c"
+        },
+        {
+          "case": "mac-manual-fallback",
+          "admission": {
+            "head": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "started_at": "2026-12-05T04:32:02.815668+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 0,
+            "completed_at": "2026-12-05T04:32:19.533127+00:00",
+            "head_after": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "clean_after": true,
+            "log_sha256": "ad3a9f4e2625b6831bd9616ac200ba9dc03a089ffe2afafce1fed553ae0f3746"
+          },
+          "checks": [
+            "requested discovery fails explicitly without candidates or owned UDP sockets; manual configuration stays available",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+            "human browser manually configures the HTTPS endpoint with unavailable discovery and verifies node/account identity",
+            "controller restart retains the manually configured peer while discovery remains unavailable",
+            "manual HTTPS peer rejoins with its original identity and one configured entry without discovery"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 204,
+          "changed_node_refused_without_pin": null,
+          "raw_private_receipt_sha256": "2158e0f563bda54521987cadbc8a7c941606b2fd461d09bf41b0c14ee4fd7e74"
+        },
+        {
+          "case": "linux-default",
+          "admission": {
+            "head": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "started_at": "2026-12-05T04:32:19.567980+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 0,
+            "completed_at": "2026-12-05T04:34:15.776275+00:00",
+            "head_after": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "clean_after": true,
+            "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+          },
+          "checks": [
+            "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint",
+            "human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity",
+            "actual receiver restart and changed port migrate in the controller background without an open browser",
+            "actual controller restart retains verified peer identity and migrated endpoint",
+            "departed receiver expires from discovery while its verified configured peer remains retained and unreachable",
+            "same receiver rejoins discovery with its retained identity and no duplicate enrollment",
+            "normal policy restart disables browsing while the verified configured peer remains accessible"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 204,
+          "changed_node_refused_without_pin": null,
+          "raw_private_receipt_sha256": "d6c7bb3e62f2ce907dcaa6e3506df15330ec3f86337ab4532cce7ffacfa61e97"
+        },
+        {
+          "case": "linux-identity-refusal",
+          "admission": {
+            "head": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "started_at": "2026-12-05T04:34:15.828648+00:00",
+            "status": "completed",
+            "clean_before": true,
+            "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+            "exit_code": 1,
+            "completed_at": "2026-12-05T04:34:31.172298+00:00",
+            "head_after": "4e876cc38c10904d0efb09fee45641c3f686b169",
+            "clean_after": true,
+            "log_sha256": "a537afc65d6757161c7242facbe7a532772e87afb58a1bce77206c877a811ee9"
+          },
+          "checks": [
+            "actual Linux ARM64 application discovers Linux x86_64 HTTPS application without enrolling it",
+            "native direct TLS connection reaches the selected IPv4 receiver endpoint"
+          ],
+          "cleanup": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "sources_unchanged": true,
+          "verification_status": 502,
+          "changed_node_refused_without_pin": true,
+          "raw_private_receipt_sha256": "da84d2536589888fadc7b85ec1f4dcf618178284f97ec49577847ef269e30d3b"
+        }
+      ]
+    }
+  ],
+  "complete_make_3eff1115": {
+    "head": "3eff1115d972ef872b979e72cac10d29cf88750d",
+    "tree": "5c09609190fa101db6e8423e571f83fa1381d7fb",
+    "started_at": "2026-12-05T04:23:12.798720+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 0,
+    "completed_at": "2026-12-05T04:34:49.544483+00:00",
+    "head_after": "3eff1115d972ef872b979e72cac10d29cf88750d",
+    "clean_after": true,
+    "log_sha256": "44df510e6dcda9a95984946bdc8bbd5573ad3306497b1d8c79887fddc5d7800f"
+  },
+  "complete_httpapi_and_lint_4e876cc3": {
+    "head": "4e876cc38c10904d0efb09fee45641c3f686b169",
+    "status": "completed",
+    "clean_before": true,
+    "started_at": "2026-12-05T04:30:05.396244+00:00",
+    "scope": "Complete HTTPAPI race/plain tests plus all Go vet and frontend lint for final pending-session guard; separate complete Make3eff proof is not relabeled as this head.",
+    "results": [
+      {
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "./internal/httpapi"
+        ],
+        "exit_code": 0
+      },
+      {
+        "command": [
+          "go",
+          "test",
+          "./internal/httpapi"
+        ],
+        "exit_code": 0
+      },
+      {
+        "command": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "exit_code": 0
+      },
+      {
+        "command": [
+          "npm",
+          "run",
+          "lint",
+          "--workspace=frontend"
+        ],
+        "exit_code": 0
+      }
+    ],
+    "exit_code": 0,
+    "completed_at": "2026-12-05T04:33:39.801102+00:00",
+    "head_after": "4e876cc38c10904d0efb09fee45641c3f686b169",
+    "clean_after": true,
+    "log_sha256": "3aa390b10f26303a34304801272d4390b1dbb27922a6ef4a48ea634e6471bd08"
+  },
+  "client_response_mutation": {
+    "expected_exit_code": 1,
+    "actual_exit_code": 1,
+    "missing_client_response_check_detected": true,
+    "repository_source_not_changed": true,
+    "log_sha256": "7ef041de28c264db301595e0d968ca2a7cbc03ffb523f6a0aee7312c72b190c5"
+  },
+  "pre_session_guard_failure": {
+    "exit_code": 1,
+    "expected_failure": true,
+    "source_clean": true,
+    "log_sha256": "b033fc08f53f1f5784e8d22ee660daa0d3b778bcde4b5c08133c37ace686ce88"
+  },
+  "pre_shared_guard_failure": {
+    "expected_failure": true,
+    "exit_code": 1,
+    "source_clean": true,
+    "log_sha256": "30c1d34dbe10ddcb26519dd6f0c2f8b5e3c90d6e8b86809640fcf46f633e8ad4"
   }
 }

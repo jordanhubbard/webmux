@@ -223,6 +223,16 @@ func (s *Server) listServers(w http.ResponseWriter, r *http.Request, owner strin
 	writeJSON(w, 200, map[string]any{"version": 1, "servers": peers})
 }
 func (s *Server) peer(id string) (serverPeer, string, error) {
+	peer, credential, err := s.configuredPeer(id)
+	if err == nil && peer.ExpectedNodeID != "" && peer.Identity == (nodeIdentity{}) {
+		return serverPeer{}, "", errors.New("Verify the selected node identity before accessing its sessions")
+	}
+	return peer, credential, err
+}
+
+// Enrollment alone can read a pending selection's grant for the TLS challenge.
+// Ordinary peer consumers must pass through peer's explicit-verification gate.
+func (s *Server) configuredPeer(id string) (serverPeer, string, error) {
 	d, err := s.serverDirectory()
 	if err != nil {
 		return serverPeer{}, "", err
@@ -257,10 +267,6 @@ func (s *Server) proxyServer(w http.ResponseWriter, r *http.Request, owner strin
 	peer, token, err := s.nativeAwarePeer(r, r.PathValue("server"))
 	if err != nil {
 		writeError(w, 503, err.Error())
-		return
-	}
-	if peer.ExpectedNodeID != "" && peer.Identity == (nodeIdentity{}) {
-		writeError(w, 503, "Verify the selected node identity before accessing its sessions")
 		return
 	}
 	target, _ := url.Parse(peer.URL)
@@ -428,10 +434,6 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, 503, err.Error())
-		return
-	}
-	if peer.ExpectedNodeID != "" && peer.Identity == (nodeIdentity{}) {
-		writeError(w, 503, "Verify the selected node identity before accessing its sessions")
 		return
 	}
 	target, _ := url.Parse(peer.URL)
