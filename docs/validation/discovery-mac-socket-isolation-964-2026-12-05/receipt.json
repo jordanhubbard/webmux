@@ -251,8 +251,8 @@
   },
   "corrected_qualifier_scope": "Explicit missing owned MAC worker config only; require configuration_invalid/discovered=false. Product and original node assertions/deadlines unchanged.",
   "strict_source_projects": "All five strict projects pass with the failure-only migration observations; complete native and Make/current-head/main qualification remains pending.",
-  "corrected_complete_native_lifecycle": "pending",
-  "full_make": "pending",
+  "corrected_complete_native_lifecycle": "Complete eight-check native pass at4669d984; this does not explain original4aecd647 migration timeout retained in965.",
+  "full_make": "Pending exact updated fixture-branch run",
   "private_evidence_root": "/mnt/extra/webmux-validation/816-resume-20261204/discovery-current-631",
   "full_631_664_816_acceptance": false,
   "first_corrected_native_failure": {
@@ -269,5 +269,48 @@
   },
   "first_corrected_native_checks_passed": 3,
   "migration_failure_issue": 965,
-  "failure_only_migration_observations": "Directory, candidate and direct native TLS observations run only after the original20-second assertion fails; that original failure is always rethrown. Later observations cannot pass the gate."
+  "failure_only_migration_observations": "Directory, candidate and direct native TLS observations run only after the original20-second assertion fails; that original failure is always rethrown. Later observations cannot pass the gate.",
+  "complete_native_lifecycle_pass": {
+    "head": "4669d9845b08176194f677d141827c3aec72e037",
+    "started_at": "2026-12-05T00:30:36.456044+00:00",
+    "status": "completed",
+    "clean_before": true,
+    "scope": "Complete two-real-host qualifier with bounded failure-only observations, retaining original node assertions/deadlines on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+    "exit_code": 0,
+    "completed_at": "2026-12-05T00:32:53.244883+00:00",
+    "head_after": "4669d9845b08176194f677d141827c3aec72e037",
+    "clean_after": true,
+    "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+  },
+  "complete_native_checks_passed": 8,
+  "qualified_qualifier_sha256": "b6f7d788eab01d7390d34c3970b5737f29ee4fced6ec808e15c979e343b29d40",
+  "mac_isolation_observations": [
+    {
+      "phase": "initialization",
+      "connection": "configuration_invalid",
+      "discovered": false
+    },
+    {
+      "phase": "controller-restart",
+      "connection": "configuration_invalid",
+      "discovered": false
+    },
+    {
+      "phase": "discovery-disabled",
+      "connection": "configuration_invalid",
+      "discovered": false
+    }
+  ],
+  "separate_merged_main_make": {
+    "head": "d5200e30965e1d16c3e279991e4fdec14c33c7cd",
+    "tree": "c180482cc9a8af11456dff07dd8512fee814821a",
+    "started_at": "2026-12-05T00:22:03.402298+00:00",
+    "clean_before": true,
+    "status": "completed",
+    "exit_code": 0,
+    "completed_at": "2026-12-05T00:34:42.551243+00:00",
+    "head_after": "d5200e30965e1d16c3e279991e4fdec14c33c7cd",
+    "clean_after": true,
+    "log_sha256": "8691abc41bfe2e87f5c6803579f8ffff5375a4343c9ccca973ea780047d68cd9"
+  }
 }

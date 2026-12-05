@@ -39,8 +39,16 @@ would not explain it. Bounded failure-only directory/candidate/native TLS
 observations now run after that predicate fails and always rethrow its original
 error. These observations cannot pass or extend the migration gate.
 
-Corrected complete native lifecycle, repository/current-head checks, review and
-actual-main integration remain pending. #964 adds source 135; #965 adds source
+The complete original lifecycle command passes all eight checks at `4669d984`,
+including policy disablement with zero controller UDP sockets. All three MAC
+isolation observations show the explicit unavailable state; source identity,
+clean before/after state and all cleanup checks pass. The qualifier bytes are
+unchanged by this evidence update. That later pass does not explain #965's
+original timeout. Separate merged main `d5200e30` passes complete `make test lint`
+with unchanged HEAD and clean source; it does not contain this fixture correction.
+
+Full updated fixture-branch Make/current-head checks, review and actual-main
+integration remain pending. #964 adds source 135; #965 adds source
 136, preserving every preceding criterion object and all 16 ordered gates. Original #631/#664/#816
 requirements, including broader platform, IPv6-only/scoped-link-local, forged-node,
 real-agent/MAC, recovery, consumer and release acceptance, remain open. Installed
