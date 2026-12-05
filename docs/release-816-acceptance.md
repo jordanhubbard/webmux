@@ -40,6 +40,14 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Discovery qualifier socket ownership](validation/discovery-mac-socket-isolation-964-2026-12-05/README.md)
+  adds #964 as source 135 with the original current-source final policy-disable
+  failure retained. An actual-binary control separates node discovery from the
+  independent MAC browser; the fixture selects only an owned absent worker
+  config and verifies fail-closed MAC state. Original node assertions and
+  deadlines remain. Corrected complete native/repository/current-head/main and
+  all original release acceptance remain required.
+
 - [Combined native candidate observations](validation/combined-native-962-2026-12-04/README.md)
   bind full Make at `22307edc` and four additional actual VNC/SSH/Mosh cases,
   134 unchanged criterion-body hashes and 140 bounded fleet worktree inspections.

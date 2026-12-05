@@ -1,0 +1,258 @@
+{
+  "schema": "webmux.discovery-mac-socket-isolation-964.v1",
+  "issue": 964,
+  "source_requirements": 135,
+  "ordered_gates": 16,
+  "all_release_gates_open": true,
+  "original_failure": {
+    "head": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+    "started_at": "2026-12-04T23:58:49.794394+00:00",
+    "status": "completed",
+    "clean_before": true,
+    "scope": "Unmodified two-real-host application qualifier on scoped native IPv4 LAN, generated fixture identities/credentials and isolated processes/homes; no MAC dispatch or installed user-service changes.",
+    "exit_code": 1,
+    "completed_at": "2026-12-05T00:01:11.224322+00:00",
+    "head_after": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+    "clean_after": true,
+    "log_sha256": "284aef401e6086707264a97b2720117364e4eff7a951a02c61c7d847aa838b30"
+  },
+  "original_checks_passed": 7,
+  "original_final_zero_udp_assertion_passed": false,
+  "original_qualifier_sha256": "745935d9ec04f870e3be552c6c0ca7793dae6bbd3e9c709aac67648c83ca1b5c",
+  "native_amd64_ownership_control": {
+    "architecture": "linux/amd64",
+    "artifact_sha256": "ae0e01eb7253b70fff8cb0c42f5f8f8a40c7b6a3be5aaab264d77164aa05e702",
+    "raw_evidence_sha256": "c9907fba10bb1a44f8e0faa69b283338bd094407f5b2256fd5ce5ace06aedab2",
+    "cases": [
+      {
+        "node_browse": false,
+        "explicit_owned_missing_mac_config": false,
+        "started_at": "2026-12-05T00:05:14.891814+00:00",
+        "owned_udp_sockets": [
+          {
+            "family": "udp",
+            "port": 5353
+          },
+          {
+            "family": "udp",
+            "port": 52901
+          },
+          {
+            "family": "udp6",
+            "port": 5353
+          },
+          {
+            "family": "udp6",
+            "port": 55390
+          }
+        ],
+        "cleanup_exit": 0,
+        "alive_after_cleanup": false,
+        "observed_node_policy": {
+          "browse": false,
+          "advertise": false
+        },
+        "discovery_error": ""
+      },
+      {
+        "node_browse": false,
+        "explicit_owned_missing_mac_config": true,
+        "started_at": "2026-12-05T00:05:15.590697+00:00",
+        "owned_udp_sockets": [],
+        "cleanup_exit": 0,
+        "alive_after_cleanup": false,
+        "observed_node_policy": {
+          "browse": false,
+          "advertise": false
+        },
+        "discovery_error": "",
+        "mac_connection": "configuration_invalid",
+        "mac_discovered": false
+      },
+      {
+        "node_browse": true,
+        "explicit_owned_missing_mac_config": false,
+        "started_at": "2026-12-05T00:05:16.290419+00:00",
+        "owned_udp_sockets": [
+          {
+            "family": "udp",
+            "port": 5353
+          },
+          {
+            "family": "udp",
+            "port": 5353
+          },
+          {
+            "family": "udp",
+            "port": 55283
+          },
+          {
+            "family": "udp6",
+            "port": 5353
+          },
+          {
+            "family": "udp6",
+            "port": 5353
+          },
+          {
+            "family": "udp6",
+            "port": 46844
+          }
+        ],
+        "cleanup_exit": 0,
+        "alive_after_cleanup": false,
+        "observed_node_policy": {
+          "browse": true,
+          "advertise": false
+        },
+        "discovery_error": ""
+      },
+      {
+        "node_browse": true,
+        "explicit_owned_missing_mac_config": true,
+        "started_at": "2026-12-05T00:05:16.998149+00:00",
+        "owned_udp_sockets": [
+          {
+            "family": "udp",
+            "port": 5353
+          },
+          {
+            "family": "udp6",
+            "port": 5353
+          }
+        ],
+        "cleanup_exit": 0,
+        "alive_after_cleanup": false,
+        "observed_node_policy": {
+          "browse": true,
+          "advertise": false
+        },
+        "discovery_error": "",
+        "mac_connection": "configuration_invalid",
+        "mac_discovered": false
+      }
+    ],
+    "scope": "Native same-artifact socket/isolated MAC-state evidence only. Raw candidates, network addresses, MAC observations, private homes and credentials remain private."
+  },
+  "native_arm64_ownership_control": {
+    "architecture": "linux/arm64",
+    "artifact_sha256": "2d943ef3bd5399759ce37889adaa65c17f117e727c71f812a17a9b791a85433e",
+    "raw_evidence_sha256": "82cdc981e4e9a7cf8ed60615485b041360bb16c88dec30e3bd28bc406982ef8f",
+    "cases": [
+      {
+        "node_browse": false,
+        "explicit_owned_missing_mac_config": false,
+        "started_at": "2026-12-05T00:11:45.748269+00:00",
+        "owned_udp_sockets": [
+          {
+            "family": "udp",
+            "port": 5353
+          },
+          {
+            "family": "udp",
+            "port": 36648
+          },
+          {
+            "family": "udp6",
+            "port": 5353
+          },
+          {
+            "family": "udp6",
+            "port": 57883
+          }
+        ],
+        "cleanup_exit": 0,
+        "alive_after_cleanup": false,
+        "observed_node_policy": {
+          "browse": false,
+          "advertise": false
+        },
+        "discovery_error": ""
+      },
+      {
+        "node_browse": false,
+        "explicit_owned_missing_mac_config": true,
+        "started_at": "2026-12-05T00:11:46.439528+00:00",
+        "owned_udp_sockets": [],
+        "cleanup_exit": 0,
+        "alive_after_cleanup": false,
+        "observed_node_policy": {
+          "browse": false,
+          "advertise": false
+        },
+        "discovery_error": "",
+        "mac_connection": "configuration_invalid",
+        "mac_discovered": false
+      },
+      {
+        "node_browse": true,
+        "explicit_owned_missing_mac_config": false,
+        "started_at": "2026-12-05T00:11:47.122823+00:00",
+        "owned_udp_sockets": [
+          {
+            "family": "udp",
+            "port": 5353
+          },
+          {
+            "family": "udp",
+            "port": 5353
+          },
+          {
+            "family": "udp",
+            "port": 58396
+          },
+          {
+            "family": "udp6",
+            "port": 5353
+          },
+          {
+            "family": "udp6",
+            "port": 5353
+          },
+          {
+            "family": "udp6",
+            "port": 49883
+          }
+        ],
+        "cleanup_exit": 0,
+        "alive_after_cleanup": false,
+        "observed_node_policy": {
+          "browse": true,
+          "advertise": false
+        },
+        "discovery_error": ""
+      },
+      {
+        "node_browse": true,
+        "explicit_owned_missing_mac_config": true,
+        "started_at": "2026-12-05T00:11:47.806331+00:00",
+        "owned_udp_sockets": [
+          {
+            "family": "udp",
+            "port": 5353
+          },
+          {
+            "family": "udp6",
+            "port": 5353
+          }
+        ],
+        "cleanup_exit": 0,
+        "alive_after_cleanup": false,
+        "observed_node_policy": {
+          "browse": true,
+          "advertise": false
+        },
+        "discovery_error": "",
+        "mac_connection": "configuration_invalid",
+        "mac_discovered": false
+      }
+    ],
+    "scope": "Native same-artifact socket/isolated MAC-state evidence only. Raw candidates, network addresses, MAC observations, private homes and credentials remain private."
+  },
+  "corrected_qualifier_scope": "Explicit missing owned MAC worker config only; require configuration_invalid/discovered=false. Product and original node assertions/deadlines unchanged.",
+  "strict_source_projects": "All five strict projects pass on the corrected source before committing; complete current-head Make/native qualification remains pending.",
+  "corrected_complete_native_lifecycle": "pending",
+  "full_make": "pending",
+  "private_evidence_root": "/mnt/extra/webmux-validation/816-resume-20261204/discovery-current-631",
+  "full_631_664_816_acceptance": false
+}

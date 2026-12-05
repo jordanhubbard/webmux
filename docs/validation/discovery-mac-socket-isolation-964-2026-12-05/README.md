@@ -1,0 +1,39 @@
+# Discovery qualifier socket ownership (#964)
+
+The unmodified native two-host lifecycle command fails on clean `22307edc`.
+Seven checks pass, including discovery, direct TLS, explicit browser enrollment,
+port migration, controller restart, departure/expiry and identity-preserving
+rejoin. Its final policy-disable check sees disabled policy and no candidates,
+then fails the original zero-owned-UDP assertion with four sockets. The original
+failure, source, binary hashes, log and successful cleanup remain retained in
+the [receipt](receipt.json). This is not an eight-check native pass.
+
+Node discovery and the receive-only MAC browser start independently. A matched
+actual-binary controls on native Linux AMD64 and ARM64 measure the same counts:
+
+| Node browsing | MAC selection | Owned UDP sockets |
+| --- | --- | ---: |
+| Disabled | Default independent browser | 4 |
+| Disabled | Explicit absent owned worker config | 0 |
+| Enabled | Default independent browser | 6 |
+| Enabled | Explicit absent owned worker config | 2 |
+
+The supported explicit worker-config path fails closed when that private file
+is absent. It does not browse, inspect a real worker credential or enroll a
+worker. Node browsing still owns its two scoped IPv4 sockets in that mode.
+All eight owned control processes stop. The AMD64 control uses the original
+receiver artifact; the ARM64 control uses the original controller artifact.
+Each architecture keeps identical binary bytes across its four controls.
+
+The qualifier now selects a nonexistent path inside each owned process's fresh
+private home, refuses an existing entry and verifies the controller's explicit
+`configuration_invalid` / `discovered=false` state. Normal product behavior is
+unchanged. Original lifecycle assertions, final socket inspection and observation
+deadlines remain; no MAC bypass flag or authority implementation is added.
+
+Corrected complete native lifecycle, repository/current-head checks, review and
+actual-main integration remain pending. This adds source 135 while retaining all
+134 prior source objects and all 16 ordered release gates. Original #631/#664/#816
+requirements, including broader platform, IPv6-only/scoped-link-local, forged-node,
+real-agent/MAC, recovery, consumer and release acceptance, remain open. Installed
+services, profiles, accounts, network policy and user sessions are unchanged.
