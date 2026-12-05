@@ -2,7 +2,10 @@ package discovery
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net"
@@ -26,6 +29,8 @@ import (
 // the two-host application qualifier. It knows only the fixture's public node
 // claim and its own independent TLS key, never the enrolled grant/key. Counters
 // contain no header values, bodies, addresses or account/session identifiers.
+// Per-run salted source fingerprints correlate the TLS-only positive control
+// with later attempts without assuming a listener address is the egress source.
 func TestNodeNativeSpoofedEndpoint(t *testing.T) {
 	output := os.Getenv("WEBMUX_TEST_SPOOF_OUTPUT")
 	if output == "" {
@@ -56,17 +61,22 @@ func TestNodeNativeSpoofedEndpoint(t *testing.T) {
 		t.Fatal("owned independent fixture TLS material unavailable")
 	}
 	type observation struct {
-		Ready                         bool `json:"ready"`
-		AnnouncementPackets           int  `json:"announcementPackets"`
-		ControllerCertificateRequests int  `json:"controllerCertificateRequests"`
-		Requests                      int  `json:"requests"`
-		AuthorizationHeaders          int  `json:"authorizationHeaders"`
-		ProxyAuthorizationHeaders     int  `json:"proxyAuthorizationHeaders"`
-		Cookies                       int  `json:"cookies"`
-		Closed                        bool `json:"closed"`
+		Ready                         bool           `json:"ready"`
+		AnnouncementPackets           int            `json:"announcementPackets"`
+		ControllerCertificateRequests int            `json:"controllerCertificateRequests"`
+		CertificateRequestsBySource   map[string]int `json:"certificateRequestsBySource"`
+		Requests                      int            `json:"requests"`
+		AuthorizationHeaders          int            `json:"authorizationHeaders"`
+		ProxyAuthorizationHeaders     int            `json:"proxyAuthorizationHeaders"`
+		Cookies                       int            `json:"cookies"`
+		Closed                        bool           `json:"closed"`
 	}
 	var mu sync.Mutex
-	var state observation
+	state := observation{CertificateRequestsBySource: map[string]int{}}
+	var salt [16]byte
+	if _, err := rand.Read(salt[:]); err != nil {
+		t.Fatal(err)
+	}
 	update := func(change func(*observation)) error {
 		mu.Lock()
 		defer mu.Unlock()
@@ -96,10 +106,17 @@ func TestNodeNativeSpoofedEndpoint(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			if net.ParseIP(remote).Equal(controller) {
-				if err := update(func(s *observation) { s.ControllerCertificateRequests++ }); err != nil {
-					return nil, err
+			digest := sha256.New()
+			_, _ = digest.Write(salt[:])
+			_, _ = digest.Write([]byte(remote))
+			source := hex.EncodeToString(digest.Sum(nil))
+			if err := update(func(s *observation) {
+				s.CertificateRequestsBySource[source]++
+				if net.ParseIP(remote).Equal(controller) {
+					s.ControllerCertificateRequests++
 				}
+			}); err != nil {
+				return nil, err
 			}
 			return &certificate, nil
 		}},

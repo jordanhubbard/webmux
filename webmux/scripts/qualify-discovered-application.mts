@@ -446,6 +446,7 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     };
     delete spoofedEnv.NATIVE_APP_GRANT;
     type SpoofedObservation = { ready:boolean; announcementPackets:number; controllerCertificateRequests:number; requests:number;
+      certificateRequestsBySource:Record<string,number>;
       authorizationHeaders:number; proxyAuthorizationHeaders:number; cookies:number; closed:boolean };
     const observation = () => JSON.parse(fs.readFileSync(path.join(spoofedOutput,'observation.json'),'utf8')) as SpoofedObservation;
     const evidence: Record<string, unknown> = { independentKey:true, grantSupplied:false, samples:[] };
@@ -474,7 +475,7 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     evidence.independentCertificateTrustedForHostname = true;
     const before = observation();
     expect(before.announcementPackets).toBeGreaterThan(0);
-    expect(before.controllerCertificateRequests).toBeGreaterThan(0);
+    expect(Object.values(before.certificateRequestsBySource).reduce((sum,count) => sum+count,0)).toBeGreaterThan(0);
     evidence.afterTLSOnlyControl = before;
     const unchanged = async () => {
       expect((await directory()).servers).toEqual([enrolled]);
@@ -495,8 +496,11 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
       try { return await unchanged(); }
       catch (error) { failures.push(error instanceof Error ? error.message : String(error)); throw error; }
     };
-    await expect.poll(async () => (await sample()).controllerCertificateRequests,
-      { timeout:20_000, intervals:[500,1000] }).toBeGreaterThan(before.controllerCertificateRequests);
+    await expect.poll(async () => {
+      const current = await sample();
+      return Object.entries(before.certificateRequestsBySource).some(([source,count]) =>
+        (current.certificateRequestsBySource[source] ?? 0) > count);
+    }, { timeout:20_000, intervals:[500,1000] }).toBe(true);
     const until = Date.now() + 10_000;
     while (Date.now() < until) {
       await sample();
