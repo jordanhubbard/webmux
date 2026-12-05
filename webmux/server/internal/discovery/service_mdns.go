@@ -338,6 +338,13 @@ func (a *serviceAssembler) ingest(records []dnsmessage.Resource, src netip.Addr)
 				continue
 			}
 			for _, p := range a.partial {
+				// WebMux node records use the responding listener's packet
+				// source. The system hostname can resolve to other interfaces
+				// where that listener is not bound; hostname-only traffic must
+				// not replace its endpoint or keep a departed node alive.
+				if strings.EqualFold(p.service, NodeService) {
+					continue
+				}
 				if p.hasSRV && strings.EqualFold(strings.TrimSuffix(p.host, "."), strings.TrimSuffix(name, ".")) {
 					p.addr = addr
 					p.explicitAddr = true
