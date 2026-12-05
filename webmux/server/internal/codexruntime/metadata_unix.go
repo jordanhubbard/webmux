@@ -33,15 +33,24 @@ const maxMessage = 1 << 20
 const metadataPageSize = 100
 const maxNotifications = 32
 
-// Thread intentionally omits execution status and transcript/turn fields.
+// Thread omits transcript/turn fields. Status is kept outside the serialized
+// catalog identity and is usable only from a fresh authorized ReadThread.
 // Native Thread.id is the RPC identity; sessionId is never substituted for it.
 type Thread struct {
-	Ephemeral    bool    `json:"ephemeral"`
-	ID           string  `json:"id"`
-	Name         *string `json:"name"`
-	Cwd          string  `json:"cwd"`
-	ThreadSource string  `json:"threadSource"`
-	CreatedAt    int64   `json:"createdAt"`
+	Ephemeral      bool    `json:"ephemeral"`
+	ID             string  `json:"id"`
+	Name           *string `json:"name"`
+	Cwd            string  `json:"cwd"`
+	ThreadSource   string  `json:"threadSource"`
+	CreatedAt      int64   `json:"createdAt"`
+	observedStatus string
+}
+
+func (t Thread) ObservedStatus() string {
+	if t.observedStatus == "" {
+		return "unknown"
+	}
+	return t.observedStatus
 }
 
 // Required anchors must be present; a missing creation time is not epoch zero.
@@ -61,6 +70,19 @@ func (t *Thread) UnmarshalJSON(raw []byte) error {
 		return ErrProtocol
 	}
 	*t = Thread(value)
+	var status map[string]json.RawMessage
+	var statusType string
+	if json.Unmarshal(fields["status"], &status) == nil && json.Unmarshal(status["type"], &statusType) == nil {
+		for key := range status {
+			if key != "type" && strings.EqualFold(key, "type") {
+				return nil
+			}
+		}
+		switch statusType {
+		case "active", "idle", "notLoaded", "systemError":
+			t.observedStatus = statusType
+		}
+	}
 	return nil
 }
 
@@ -72,13 +94,21 @@ type Page struct {
 // Client owns one daemon connection and never reconnects or replays a request.
 // Losing this connection invalidates the caller's runtime incarnation.
 type Client struct {
-	conn         *websocket.Conn
-	endpoint     string
-	realEndpoint string
-	endpointInfo os.FileInfo
-	gate         chan struct{}
-	closeOnce    sync.Once
-	closed       atomic.Bool
+	conn           *websocket.Conn
+	endpoint       string
+	realEndpoint   string
+	endpointInfo   os.FileInfo
+	gate           chan struct{}
+	closeOnce      sync.Once
+	closed         atomic.Bool
+	readMu         sync.Mutex
+	writeMu        sync.Mutex
+	reviews        nativeReviews
+	ownerReviews   bool
+	ownerTransport bool // Immutable socket role; separate from fresh queue auto-start.
+	pending        *metadataRead
+	readErr        error
+	readerDone     chan struct{}
 }
 
 func safeText(value string, limit int) bool {
@@ -149,11 +179,21 @@ func (c *Client) current() error {
 // Dial accepts only a trusted operator-supplied absolute Unix socket path.
 // There is no TCP, proxy, URL, process-launch or daemon-start fallback.
 func Dial(ctx context.Context, path string) (*Client, error) {
+	return dialNative(ctx, path, false)
+}
+
+// DialForOwnerReviews is reserved for the explicitly enabled owner execution
+// adapter. Ordinary metadata connections retain their original wire contract.
+func DialForOwnerReviews(ctx context.Context, path string) (*Client, error) {
+	return dialNative(ctx, path, true)
+}
+
+func dialNative(ctx context.Context, path string, ownerReviews bool) (*Client, error) {
 	real, info, err := endpoint(path)
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{endpoint: path, realEndpoint: real, endpointInfo: info, gate: make(chan struct{}, 1)}
+	c := &Client{endpoint: path, realEndpoint: real, endpointInfo: info, gate: make(chan struct{}, 1), ownerReviews: ownerReviews, ownerTransport: ownerReviews}
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 5 * time.Second,
 		NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -176,12 +216,20 @@ func Dial(ctx context.Context, path string) (*Client, error) {
 		c.Close()
 		return nil, err
 	}
+	if ownerReviews {
+		c.readerDone = make(chan struct{})
+		go c.readLoop()
+	}
 	var initialized struct {
 		UserAgent string `json:"userAgent"`
 	}
+	capabilities := map[string]any{"experimentalApi": true, "optOutNotificationMethods": metadataNotificationOptOut}
+	if ownerReviews {
+		capabilities = map[string]any{"experimentalApi": true, "requiredHumanApproval": true}
+	}
 	err = c.call(ctx, 1, "initialize", map[string]any{
 		"clientInfo":   map[string]string{"name": "webmux_common_sessions", "version": "1"},
-		"capabilities": map[string]any{"experimentalApi": true, "optOutNotificationMethods": metadataNotificationOptOut},
+		"capabilities": capabilities,
 	}, &initialized)
 	if err != nil {
 		c.Close()
@@ -307,7 +355,16 @@ func uniqueJSON(raw []byte) bool {
 	return err == io.EOF
 }
 
-func (c *Client) call(ctx context.Context, id uint64, method string, params any, result any, assertions ...func() error) (err error) {
+func (c *Client) call(ctx context.Context, id uint64, method string, params any, result any, assertions ...func() error) error {
+	if c.ownerTransport {
+		return c.callOwner(ctx, id, method, params, result, assertions...)
+	}
+	return c.callMetadata(ctx, id, method, params, result, assertions...)
+}
+
+// Keep the established metadata allowlist, refusal, cancellation, notification
+// and read-deadline path intact. Owner execution is an explicit separate role.
+func (c *Client) callMetadata(ctx context.Context, id uint64, method string, params any, result any, assertions ...func() error) (err error) {
 	select {
 	case c.gate <- struct{}{}:
 		defer func() { <-c.gate }()

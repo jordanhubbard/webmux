@@ -61,7 +61,7 @@ func decodeCodexMessageContext(record storage.OriginalAdmission) (codexMessageCo
 	}
 	return result, nil
 }
-func writeCodexMessageReceipt(w http.ResponseWriter, record storage.OriginalAdmission, replayed bool, status int, uncertain bool) {
+func writeCodexMessageReceipt(w http.ResponseWriter, record storage.OriginalAdmission, replayed bool, status int, uncertain bool, observed ...codexMessageObservation) {
 	context, err := decodeCodexMessageContext(record)
 	if err != nil {
 		writeError(w, 503, "original_receipt_unavailable")
@@ -79,9 +79,13 @@ func writeCodexMessageReceipt(w http.ResponseWriter, record storage.OriginalAdmi
 		writeError(w, 503, "original_receipt_unavailable")
 		return
 	}
-	writeJSON(w, status, map[string]any{"contract": protocol.Contract, "receipt": map[string]any{
-		"request_id": record.RequestID, "id": record.NativeID, "disposition": disposition, "replayed": replayed,
-		"context": map[string]any{"selection": context.Selection}}})
+	receipt := map[string]any{"request_id": record.RequestID, "id": record.NativeID, "disposition": disposition, "replayed": replayed, "context": map[string]any{"selection": context.Selection}}
+	// These bounded observations belong only to this fresh invocation. Receipt
+	// reads never reconstruct native starts or invent missing historical ACKs.
+	if len(observed) == 1 && observed[0].valid() {
+		receipt["native_observation"] = observed[0]
+	}
+	writeJSON(w, status, map[string]any{"contract": protocol.Contract, "receipt": receipt})
 }
 func (s *Server) codexPriorMessage(w http.ResponseWriter, r *http.Request, scope string, op protocol.MessageOperation, g serverGrant) bool {
 	record, err := s.store.ReadOriginal(r.Context(), scope, op.RequestID)
@@ -152,6 +156,7 @@ func (s *Server) commonCodexMessage(w http.ResponseWriter, r *http.Request, owne
 	nativeID := "queued:" + codexDigest([]string{scope, op.RequestID})
 	input := storage.OriginalAdmission{Scope: scope, RequestID: op.RequestID, Digest: codexDigest(op), NativeID: nativeID, Context: string(encoded)}
 	effectCalled := false
+	var observation codexMessageObservation
 	record, err := s.store.AdmitOriginal(ctx, input, func() error {
 		effectCalled = true
 		if assert() != nil {
@@ -165,7 +170,11 @@ func (s *Server) commonCodexMessage(w http.ResponseWriter, r *http.Request, owne
 		if e != nil || protocol.MatchSelection(op.Selection, freshRow.Selection, time.Now().UnixMilli()) != nil {
 			return storage.ErrOriginalRejected
 		}
-		e = v.catalog.Queue(ctx, owner, fresh, nativeID, op.Message, assert)
+		if observed, ok := v.catalog.(codexObservedQueue); ok {
+			observation, e = observed.QueueObserved(ctx, owner, fresh, nativeID, op.Message, assert)
+		} else {
+			e = v.catalog.Queue(ctx, owner, fresh, nativeID, op.Message, assert)
+		}
 		if errors.Is(e, errCodexNotDispatched) {
 			return storage.ErrOriginalRejected
 		}
@@ -179,7 +188,11 @@ func (s *Server) commonCodexMessage(w http.ResponseWriter, r *http.Request, owne
 		writeError(w, 503, "original_admission_unavailable")
 		return
 	}
-	writeCodexMessageReceipt(w, record, !effectCalled, 202, err != nil || !s.sessionAccessCurrent(r, g))
+	if effectCalled {
+		writeCodexMessageReceipt(w, record, false, 202, err != nil || !s.sessionAccessCurrent(r, g), observation)
+	} else {
+		writeCodexMessageReceipt(w, record, true, 202, err != nil || !s.sessionAccessCurrent(r, g))
+	}
 }
 func (s *Server) commonCodexMessageReceipt(w http.ResponseWriter, r *http.Request, owner string, g serverGrant) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)

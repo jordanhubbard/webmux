@@ -26,6 +26,10 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
+	emitReview      atomic.Bool
+	reviewResponses atomic.Int64
+	humanReviews    atomic.Bool
+	statusType      atomic.Value
 	indexedExtra    atomic.Bool
 	slowListDelay   atomic.Int64
 	slowListCount   atomic.Int64
@@ -71,8 +75,12 @@ func (f *nativeCodexHTTPFixture) thread(id string) map[string]any {
 			cwd = filepath.Join(cwd, "missing-private-catalog")
 		}
 	}
+	status := "active"
+	if value := f.statusType.Load(); value != nil {
+		status = value.(string)
+	}
 	return map[string]any{"id": id, "sessionId": "different-tree-id", "cwd": cwd, "createdAt": f.createdAt.Load(),
-		"name": "Native fixture", "threadSource": source, "ephemeral": ephemeral, "status": map[string]any{"type": "active"}}
+		"name": "Native fixture", "threadSource": source, "ephemeral": ephemeral, "status": map[string]any{"type": status}}
 }
 func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 	t.Helper()
@@ -117,6 +125,7 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				ID     json.RawMessage `json:"id"`
 				Method string          `json:"method"`
 				Params map[string]any  `json:"params"`
+				Result json.RawMessage `json:"result"`
 			}
 			if c.ReadJSON(&request) != nil {
 				return
@@ -127,8 +136,19 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 			var result any
 			switch request.Method {
 			case "initialize":
+				if capabilities, ok := request.Params["capabilities"].(map[string]any); ok {
+					f.humanReviews.Store(capabilities["requiredHumanApproval"] == true)
+				}
 				result = map[string]any{"userAgent": "owned-fixture"}
 			case "initialized":
+				continue
+			case "":
+				if string(request.ID) != "77" || len(request.Result) == 0 {
+					t.Error("review lost exact native ID/result")
+					return
+				}
+				f.reviewResponses.Add(1)
+				c.WriteJSON(map[string]any{"method": "serverRequest/resolved", "params": map[string]any{"threadId": "public-one", "requestId": 77}})
 				continue
 			case "thread/list":
 				if delay := f.slowListDelay.Load(); delay > 0 && f.slowListCount.Add(1) <= 2 {
@@ -173,6 +193,16 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				id, _ := request.Params["threadId"].(string)
 				result = map[string]any{"thread": f.thread(id)}
+			case "thread/resume":
+				if len(request.Params) != 2 || request.Params["excludeTurns"] != true || request.Params["threadId"] != "public-one" {
+					t.Error("resume changed the exact target or native settings")
+					return
+				}
+				f.statusType.Store("idle")
+				if f.emitReview.CompareAndSwap(true, false) {
+					c.WriteJSON(map[string]any{"id": 77, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "public-one", "turnId": "review-turn", "itemId": "review-item", "availableDecisions": []string{"accept", "decline"}}})
+				}
+				result = map[string]any{"thread": f.thread("public-one")}
 			case "thread/queue/add":
 				if len(request.Params) != 3 {
 					t.Error("native queue actor or policy override")
@@ -195,6 +225,12 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 					continue
 				}
 				result = map[string]any{"queuedSubmission": item}
+			case "thread/queue/start":
+				if len(request.Params) != 2 || request.Params["threadId"] != "public-one" || request.Params["queuedSubmissionId"] != "native-queued-item" {
+					t.Error("native start changed exact original queue identity")
+					return
+				}
+				result = map[string]any{"turn": map[string]any{"id": "fixture-native-start"}}
 			case "thread/queue/list":
 				f.queuedMu.Lock()
 				items := append([]map[string]any{}, f.queued...)
@@ -253,7 +289,7 @@ func codexHTTPPage(t *testing.T, response *httptest.ResponseRecorder) ([]commonS
 	}
 	return body.Sessions, body.Next
 }
-func TestCommonCodexInventoryAndStatusRetainNativeIdentityWithoutExecutionClaims(t *testing.T) {
+func TestCommonCodexInventoryKeepsUnknownAndFreshStatusRetainsNativeIdentity(t *testing.T) {
 	f := newNativeCodexHTTPFixture(t)
 	root := request(f.handler, "GET", "/session-access/v1", "", f.key)
 	requireStatus(t, root, 200)
@@ -289,6 +325,9 @@ func TestCommonCodexInventoryAndStatusRetainNativeIdentityWithoutExecutionClaims
 		Session commonSession `json:"session"`
 	}
 	json.Unmarshal(status.Body.Bytes(), &current)
+	if current.Session.NativeStatus != "active" || current.Session.Reachability != "unknown" {
+		t.Fatal("fresh daemon observation missing or network reachability invented")
+	}
 	if protocol.MatchSelection(row.Selection, current.Session.Selection, time.Now().UnixMilli()) != nil {
 		t.Fatal("stable native target changed")
 	}
@@ -306,6 +345,39 @@ func TestCommonCodexInventoryAndStatusRetainNativeIdentityWithoutExecutionClaims
 	for _, method := range f.methods() {
 		if method != "initialize" && method != "initialized" && method != "thread/list" && method != "thread/read" {
 			t.Fatal("native mutation sent")
+		}
+	}
+}
+
+func TestCommonCodexStatusChangesDoNotChangeSelectionOrBecomeCatalogEvidence(t *testing.T) {
+	f := newNativeCodexHTTPFixture(t)
+	rows, _ := codexHTTPPage(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", f.key))
+	for _, state := range []string{"active", "idle", "notLoaded", "systemError", "futureState", ""} {
+		f.statusType.Store(state)
+		response := request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions/public-one", "", f.key)
+		requireStatus(t, response, 200)
+		var current struct {
+			Session commonSession `json:"session"`
+		}
+		if json.Unmarshal(response.Body.Bytes(), &current) != nil {
+			t.Fatal("invalid response")
+		}
+		want := state
+		if want == "" || want == "futureState" {
+			want = "unknown"
+		}
+		if current.Session.NativeStatus != want || current.Session.Reachability != "unknown" ||
+			protocol.MatchSelection(rows[0].Selection, current.Session.Selection, time.Now().UnixMilli()) != nil {
+			t.Fatalf("status %q changed identity or invented evidence", state)
+		}
+		page, _ := codexHTTPPage(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", f.key))
+		if page[0].NativeStatus != "unknown" {
+			t.Fatal("catalog became live status evidence")
+		}
+	}
+	for _, method := range f.methods() {
+		if method != "initialize" && method != "initialized" && method != "thread/list" && method != "thread/read" {
+			t.Fatalf("status observation dispatched %s", method)
 		}
 	}
 }

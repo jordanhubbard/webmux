@@ -162,7 +162,7 @@ func unauthorized() apiResponse {
 	return apiResponse{Status: 401, Description: "Missing or invalid bearer token.", Mime: jsonMime, Schema: errorSchema}
 }
 
-var catalogOperations = []apiOperation{
+var catalogOperations = append([]apiOperation{
 	{Method: "GET", Path: "/api/sessions", ID: "listSessions", Summary: "List the caller's terminal sessions", Bearer: true,
 		Description: "Returns the authenticated account's non-agent sessions. program_status is terminal-reported and untrusted.",
 		Responses:   []apiResponse{{Status: 200, Description: "Sessions.", Mime: jsonMime, Schema: schema{"type": "array", "items": sessionSchema()}}, unauthorized()}},
@@ -223,7 +223,7 @@ var catalogOperations = []apiOperation{
 		}, "contract", "capabilities", "authentication", "links", "operations")}}},
 	{Method: "GET", Path: "/llms.txt", ID: "getLLMsTxt", Summary: "Short markdown guide for coding agents",
 		Responses: []apiResponse{{Status: 200, Description: "Markdown.", Mime: "text/markdown", Schema: typ("string")}}},
-}
+}, nativeReviewOperations()...)
 
 const coverageNote = "Only the operations listed here are documented; other routes exist and are intentionally undocumented for now. Unsupported operations return explicit 404/405 JSON errors."
 

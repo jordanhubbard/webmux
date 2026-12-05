@@ -1,0 +1,123 @@
+{
+  "observed_at": "2026-12-04T22:15:53.916457+00:00",
+  "collector_sha256": "82098cd674cc5469fe91a478765e32be5d95b9cd0be093429d80b706f8a8bcfc",
+  "source_main": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+  "scope": "Explicit selected tools/file hashes/package declarations only. No guacd worker selected; no live plugin/library inventory, vulnerability verdict, license approval, or complete deployment/SBOM acceptance. No installs, service/profile/session changes.",
+  "hosts": [
+    {
+      "host": "madmax",
+      "system": "Linux",
+      "architecture": "x86_64",
+      "sha256": "1ca677504732509297f7f6a14e37532d442e3e422e76f9db9d28570b9a7a751a",
+      "tools": {
+        "ssh": {
+          "state": "recorded",
+          "version": "OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026\n",
+          "package_state": "recorded"
+        },
+        "mosh": {
+          "state": "not_found",
+          "version": "",
+          "package_state": null
+        },
+        "mosh-client": {
+          "state": "not_found",
+          "version": "",
+          "package_state": null
+        },
+        "mosh-server": {
+          "state": "not_found",
+          "version": "",
+          "package_state": null
+        },
+        "tmux": {
+          "state": "recorded",
+          "version": "tmux 3.6\n",
+          "package_state": "recorded"
+        },
+        "guacd": {
+          "state": "not_found",
+          "version": "",
+          "package_state": null
+        }
+      }
+    },
+    {
+      "host": "sparky",
+      "system": "Linux",
+      "architecture": "aarch64",
+      "sha256": "82212275e721de19f69afcead0bb6160699f04f0677064e9af8fde8b815760e9",
+      "tools": {
+        "ssh": {
+          "state": "recorded",
+          "version": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024\n",
+          "package_state": "recorded"
+        },
+        "mosh": {
+          "state": "recorded",
+          "version": "mosh 1.4.0 [build mosh 1.4.0]\nCopyright 2012 Keith Winstein <mosh-devel@mit.edu>\nLicense GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/g",
+          "package_state": "recorded"
+        },
+        "mosh-client": {
+          "state": "recorded",
+          "version": "mosh-client (mosh 1.4.0) [build mosh 1.4.0]\nCopyright 2012 Keith Winstein <mosh-devel@mit.edu>\nLicense GPLv3+: GNU GPL version 3 or later <http://gnu.",
+          "package_state": "recorded"
+        },
+        "mosh-server": {
+          "state": "recorded",
+          "version": "mosh-server (mosh 1.4.0) [build mosh 1.4.0]\nCopyright 2012 Keith Winstein <mosh-devel@mit.edu>\nLicense GPLv3+: GNU GPL version 3 or later <http://gnu.",
+          "package_state": "recorded"
+        },
+        "tmux": {
+          "state": "recorded",
+          "version": "tmux 3.4\n",
+          "package_state": "recorded"
+        },
+        "guacd": {
+          "state": "not_found",
+          "version": "",
+          "package_state": null
+        }
+      }
+    },
+    {
+      "host": "puck",
+      "system": "Darwin",
+      "architecture": "arm64",
+      "sha256": "0f9ca1915e2dbed88672b020fb6802e3f005bf23ca37acf5b2653597c09010c3",
+      "tools": {
+        "ssh": {
+          "state": "recorded",
+          "version": "OpenSSH_10.5p1, LibreSSL 3.3.6\n",
+          "package_state": "unsupported"
+        },
+        "mosh": {
+          "state": "recorded",
+          "version": "mosh 1.4.0 [build mosh 1.4.0]\nCopyright 2012 Keith Winstein <mosh-devel@mit.edu>\nLicense GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/g",
+          "package_state": "recorded"
+        },
+        "mosh-client": {
+          "state": "recorded",
+          "version": "mosh-client (mosh 1.4.0) [build mosh 1.4.0]\nCopyright 2012 Keith Winstein <mosh-devel@mit.edu>\nLicense GPLv3+: GNU GPL version 3 or later <http://gnu.",
+          "package_state": "recorded"
+        },
+        "mosh-server": {
+          "state": "recorded",
+          "version": "mosh-server (mosh 1.4.0) [build mosh 1.4.0]\nCopyright 2012 Keith Winstein <mosh-devel@mit.edu>\nLicense GPLv3+: GNU GPL version 3 or later <http://gnu.",
+          "package_state": "recorded"
+        },
+        "tmux": {
+          "state": "recorded",
+          "version": "tmux 3.8\n",
+          "package_state": "recorded"
+        },
+        "guacd": {
+          "state": "not_found",
+          "version": "",
+          "package_state": null
+        }
+      }
+    }
+  ],
+  "schema": "webmux.fleet.selected.native.tool.observation.v1"
+}

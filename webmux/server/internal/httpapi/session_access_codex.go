@@ -42,10 +42,11 @@ type codexRuntimeProfile struct {
 	Reservations  []codexReservationProfile `yaml:"reservations"`
 }
 type codexNativeThread struct {
-	ID        string
-	Name      string
-	Cwd       string
-	CreatedAt int64
+	ID             string
+	Name           string
+	Cwd            string
+	CreatedAt      int64
+	ObservedStatus string
 }
 type codexNativePage struct {
 	Threads             []codexNativeThread
@@ -237,6 +238,14 @@ func (s *Server) commonCodexRuntime(r *http.Request, owner string, g serverGrant
 	if p.AllowMessages && g.Scopes.has("session.message") {
 		caps = append(caps, "session.message")
 	}
+	if _, ok := catalog.(codexReviewCatalog); ok && p.AllowMessages {
+		if g.Scopes.has("session.read") {
+			caps = append(caps, "session.reviews")
+		}
+		if g.Scopes.has("session.respond") {
+			caps = append(caps, "session.respond")
+		}
+	}
 	principal := base.Owner
 	v.runtime = commonRuntime{AuthorityID: base.AuthorityID, HostID: base.HostID, Owner: principal, AuthenticatedPrincipal: &principal,
 		RuntimeID: codexRuntimeID, RuntimeIncarnation: incarnation, Kind: "codex.thread", DisplayName: base.DisplayName, Capabilities: caps}
@@ -365,6 +374,12 @@ func (s *Server) commonCodexRead(w http.ResponseWriter, r *http.Request, owner s
 		if err != nil || assert() != nil {
 			writeError(w, 409, "selection_changed_or_unavailable")
 			return
+		}
+		// Only this fresh, owner/private-filtered metadata read is status
+		// evidence. Catalog snapshots and terminal connections are not.
+		switch thread.ObservedStatus {
+		case "active", "idle", "notLoaded", "systemError":
+			row.NativeStatus = thread.ObservedStatus
 		}
 		writeJSON(w, 200, map[string]any{"contract": protocol.Contract, "session": row, "observed_at_ms": time.Now().UnixMilli()})
 		return

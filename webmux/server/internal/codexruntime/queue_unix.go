@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strings"
 	"unicode/utf8"
@@ -16,9 +17,14 @@ var ErrNotDispatched = errors.New("codex_message_not_dispatched")
 // QueuedEvidence is admission/correlation evidence, never completion or delivery.
 // Input text is reduced to a digest before returning from the native adapter.
 type QueuedEvidence struct {
-	ID              string
-	ClientMessageID string
-	TextSHA256      string
+	ID                   string
+	ClientMessageID      string
+	TextSHA256           string
+	AttachmentOutcome    string `json:"attachmentOutcome,omitempty"`
+	AttachmentNativeCode *int   `json:"attachmentNativeCode,omitempty"`
+	StartOutcome         string `json:"startOutcome,omitempty"`
+	StartNativeCode      *int   `json:"startNativeCode,omitempty"`
+	StartedTurnID        string `json:"startedTurnId,omitempty"`
 }
 type QueueEvidencePage struct {
 	Data       []QueuedEvidence
@@ -116,13 +122,18 @@ func (c *Client) QueueEvidence(ctx context.Context, id, cursor string, assertCur
 }
 
 // QueueMessage applies native owner/private exclusions and exact creation/cwd
-// pins again. Native queue authorization is authoritative; the direct-input
+// pins again. An unloaded target's queue is submitted to natively whenever it
+// is already materialized, even when a different native writer owns execution.
+// Only a specific native queue-target lookup failure requires import/resume
+// before the first submission. A successful admission is never erased by a
+// later wake-up failure, and no input is retransmitted.
+// Native queue authorization is authoritative; the direct-input
 // flag is not queue permission (a foreign writer can forbid direct input while
 // accepting queued input). The caller must durably reserve its original before calling this
 // method; a client message ID is correlation, not native idempotency.
 func (c *AuthorizedCatalog) QueueMessage(ctx context.Context, owner string, expected Thread, clientID, text string, assertCurrent func() error) (QueuedEvidence, error) {
 	current, revision, err := c.ReadThread(ctx, owner, expected.ID, assertCurrent)
-	if err != nil || current.ID != expected.ID || current.CreatedAt != expected.CreatedAt || current.Cwd != expected.Cwd {
+	if err != nil || !sameMessageTarget(current, expected) {
 		return QueuedEvidence{}, ErrNotDispatched
 	}
 	guard := func() error {
@@ -132,5 +143,85 @@ func (c *AuthorizedCatalog) QueueMessage(ctx context.Context, owner string, expe
 		}
 		return nil
 	}
-	return c.client.QueueMessage(ctx, current.ID, clientID, text, guard)
+	if !c.client.ownerTransport {
+		return c.client.QueueMessage(ctx, current.ID, clientID, text, guard)
+	}
+	// Register before resume: the daemon can ask for a real decision while
+	// preparing that exact thread, before the resume acknowledgment arrives.
+	if err := c.client.reviews.track(current); err != nil {
+		// Retire rather than permanently refusing new targets on a cached client,
+		// or evicting registrations which could still receive a late native reply.
+		c.client.Close()
+		return QueuedEvidence{}, ErrNotDispatched
+	}
+	unloaded := current.ObservedStatus() == "notLoaded"
+	importRequired := false
+	if unloaded {
+		var err error
+		importRequired, err = c.client.messageQueueNeedsImport(ctx, current.ID, guard)
+		if err != nil {
+			return QueuedEvidence{}, ErrNotDispatched
+		}
+	}
+	if importRequired {
+		if _, err := c.client.resumeMessageTarget(ctx, current, guard); err != nil {
+			// This is a statement about the new message only. A lost resume
+			// acknowledgment leaves the attachment outcome unknown, but no
+			// queue/add has been sent for this original.
+			return QueuedEvidence{}, err
+		}
+		fresh, afterRevision, err := c.ReadThread(ctx, owner, expected.ID, assertCurrent)
+		if err != nil || afterRevision != revision || !sameMessageTarget(fresh, expected) || fresh.ObservedStatus() == "notLoaded" {
+			return QueuedEvidence{}, &MessagePreparationError{AttachmentOutcome: "acknowledged"}
+		}
+		current = fresh
+	}
+	value, err := c.client.QueueMessage(ctx, current.ID, clientID, text, guard)
+	if err != nil {
+		return QueuedEvidence{}, err
+	}
+	if importRequired {
+		value.AttachmentOutcome = "acknowledged"
+	} else if unloaded || c.client.ownerReviews && !c.client.reviews.attachedTo(current.ID) {
+		value.AttachmentOutcome = "acknowledged"
+		if _, err := c.client.resumeMessageTarget(ctx, current, guard); err != nil {
+			var preparation *MessagePreparationError
+			if errors.As(err, &preparation) {
+				value.AttachmentOutcome = preparation.AttachmentOutcome
+				value.AttachmentNativeCode = preparation.NativeCode
+			} else {
+				value.AttachmentOutcome = "unknown"
+			}
+		}
+	}
+	// Only the enabled owner execution/review connection starts its own new
+	// admission. Metadata-only clients retain their existing queue-only contract.
+	if c.client.ownerReviews {
+		c.startOwnQueuedMessage(ctx, owner, current, &value, assertCurrent)
+	}
+
+	return value, nil
+}
+
+// messageQueueNeedsImport is a bounded read, not an input permission test.
+// Unsupported inspection does not require writer acquisition or veto a native
+// queue submission. Only a target-specific installed-native lookup failure
+// justifies preparing the exact saved thread before its first input.
+func (c *Client) messageQueueNeedsImport(ctx context.Context, id string, assertCurrent func() error) (bool, error) {
+	var page struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	err := c.call(ctx, 5, "thread/queue/list", map[string]any{"threadId": id, "limit": 1}, &page, assertCurrent)
+	if err != nil {
+		var native *NativeRPCError
+		if errors.As(err, &native) {
+			return native.Reason == "queue_target_not_found", nil
+		}
+		return false, err
+	}
+	if page.Data == nil || len(page.Data) > 1 {
+		c.Close()
+		return false, ErrProtocol
+	}
+	return false, nil
 }

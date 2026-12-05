@@ -151,6 +151,15 @@ func TestOwnedNativeIdleNotifications(t *testing.T) {
 	if _, err = reader.List(ctx, ""); err != nil {
 		t.Fatal("second native metadata read after idle updates", err)
 	}
+	// This owned thread has never started a model turn. Verify the real daemon
+	// supplies a bounded status through the original includeTurns:false read.
+	thread, err := reader.ReadThread(ctx, started.Thread.ID)
+	if err != nil {
+		t.Fatal("owned native thread status read", err)
+	}
+	if thread.ObservedStatus() != "idle" && thread.ObservedStatus() != "notLoaded" {
+		t.Fatalf("never-run private thread has unexpected native status %q", thread.ObservedStatus())
+	}
 	if err = reader.current(); err != nil {
 		t.Fatal("native endpoint incarnation changed", err)
 	}

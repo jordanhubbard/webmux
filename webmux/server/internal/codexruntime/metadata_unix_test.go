@@ -20,9 +20,45 @@ import (
 )
 
 type fixture struct {
-	path  string
-	mu    sync.Mutex
-	calls []string
+	path       string
+	mu         sync.Mutex
+	calls      []string
+	afterReply func(*websocket.Conn, string)
+}
+
+func TestNativeStatusProjectionIsBoundedAndExcludedFromCatalogIdentity(t *testing.T) {
+	base := `{"id":"owned","cwd":"/owned","createdAt":42,"threadSource":null,"ephemeral":false`
+	var canonical []byte
+	for _, test := range []struct{ raw, want string }{
+		{"", "unknown"}, {`,"status":null`, "unknown"},
+		{`,"status":{"type":"active","activeFlags":["waitingOnApproval"]}`, "active"},
+		{`,"status":{"type":"idle"}`, "idle"},
+		{`,"status":{"type":"notLoaded"}`, "notLoaded"},
+		{`,"status":{"type":"systemError"}`, "systemError"},
+		{`,"status":{"type":"future"}`, "unknown"},
+		{`,"status":{"type":true}`, "unknown"},
+		{`,"status":{"TYPE":"active"}`, "unknown"},
+		{`,"status":{"type":"active","Type":"idle"}`, "unknown"},
+		{`,"status":"active"`, "unknown"},
+	} {
+		var thread Thread
+		if err := json.Unmarshal([]byte(base+test.raw+`}`), &thread); err != nil {
+			t.Fatal(err)
+		}
+		if thread.ObservedStatus() != test.want {
+			t.Fatalf("wrong projection for %s", test.raw)
+		}
+		raw, err := json.Marshal(thread)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if canonical == nil {
+			canonical = raw
+		}
+		if string(raw) != string(canonical) {
+			t.Fatal("runtime activity changed catalog identity")
+		}
+	}
 }
 
 func daemon(t *testing.T, respond func(string, map[string]json.RawMessage) string) *fixture {
@@ -88,6 +124,12 @@ func daemon(t *testing.T, respond func(string, map[string]json.RawMessage) strin
 			if raw != "" {
 				if c.WriteMessage(websocket.TextMessage, []byte(raw)) != nil {
 					return
+				}
+				f.mu.Lock()
+				after := f.afterReply
+				f.mu.Unlock()
+				if after != nil {
+					after(c, method)
 				}
 			}
 		}

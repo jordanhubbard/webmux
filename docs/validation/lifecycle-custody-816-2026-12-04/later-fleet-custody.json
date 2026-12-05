@@ -1,0 +1,258 @@
+{
+  "schema": "webmux.later.fleet.custody.snapshot.v1",
+  "hosts": [
+    {
+      "host": "puck",
+      "observed_at": "2026-12-04T22:18:43.849978+00:00",
+      "canonical_head": "edec32312627b0172d652466ad1beffbd5ce5395",
+      "ref_count": 552,
+      "registered_worktrees": 128,
+      "canonical_status_lines": 0,
+      "stashes": 0,
+      "raw_snapshot_sha256": "4f58bd77f79c17e1a81b15baffe208f4fc310f41051e2043bf2fdb2ba1d76d53",
+      "selected_native_worktrees": [
+        {
+          "name": "native-catalog-refresh-20261201",
+          "registration": [
+            "HEAD 8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+            "branch refs/heads/fix/peer-native-execution-20261204"
+          ],
+          "status": "",
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "host": "sparky",
+      "observed_at": "2026-12-04T22:18:43.731450+00:00",
+      "canonical_head": "c2bcae7684cbe18643e80181d1ce650b1ddaf9c7",
+      "ref_count": 565,
+      "registered_worktrees": 12,
+      "canonical_status_lines": 8,
+      "stashes": 0,
+      "raw_snapshot_sha256": "36fdd45095c9837d66cee58657d4c79f7223d09c2269b58a3b061e89730843c2",
+      "selected_native_worktrees": [
+        {
+          "name": "native-catalog-refresh-20261201",
+          "registration": [
+            "HEAD 14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+            "branch refs/heads/fix/native-catalog-refresh-20261201"
+          ],
+          "status": " M webmux/server/internal/codexruntime/metadata_unix.go\n M webmux/server/internal/codexruntime/metadata_unix_test.go\n?? .local/\n?? webmux/server/internal/codexruntime/idle_notifications_unix_test.go\n",
+          "exit": 0
+        },
+        {
+          "name": "native-catalog-release-ddadd505",
+          "registration": [
+            "HEAD ddadd505d274ee00843c5d4ca2ea2ea63f114a88",
+            "detached"
+          ],
+          "status": "",
+          "exit": 0
+        },
+        {
+          "name": "native-status-20261203",
+          "registration": [
+            "HEAD 2bff5184525c7ddbe5d6fc26feac9badcbc131f9",
+            "detached"
+          ],
+          "status": "",
+          "exit": 0
+        },
+        {
+          "name": "peer-native-execution-20261204",
+          "registration": [
+            "HEAD 8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+            "detached"
+          ],
+          "status": "",
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "initial_local_object_availability": {
+    "main": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+    "scope": "Ref object availability only; object presence is not verified commit graph completeness, code integration, WIP or native session custody. Original hosts remain unchanged.",
+    "hosts": [
+      {
+        "host": "sparky",
+        "distinct_objects": 307,
+        "locally_available": 307,
+        "missing_local_objects": []
+      },
+      {
+        "host": "puck",
+        "distinct_objects": 347,
+        "locally_available": 339,
+        "missing_local_objects": [
+          {
+            "sha": "197da39b58391644f4abb6933df67a59856f4de9",
+            "refs": [
+              "refs/pull/624/head"
+            ]
+          },
+          {
+            "sha": "26f78ee555d266ffa6af21082034b4eef5814ed3",
+            "refs": [
+              "refs/pull/622/head"
+            ]
+          },
+          {
+            "sha": "2bff5184525c7ddbe5d6fc26feac9badcbc131f9",
+            "refs": [
+              "refs/heads/fix/native-runtime-status-20261203",
+              "refs/heads/fix/peer-native-execution-20261204"
+            ]
+          },
+          {
+            "sha": "43cb52b2209fbe2fcc08669057137359d23e09f8",
+            "refs": [
+              "refs/retained/browser-layout587/pre-rebase-43cb52b"
+            ]
+          },
+          {
+            "sha": "611647cd597dc4f0fbbd57d863dd175dabbc4fce",
+            "refs": [
+              "refs/qualification/ssh-helper625-composed-611647c"
+            ]
+          },
+          {
+            "sha": "6ec8a1c55cb38b0064e22f9eb64bbaf7feb7055a",
+            "refs": [
+              "refs/qualification/webmux-682-before-neutral-fixture-20261123"
+            ]
+          },
+          {
+            "sha": "79f93b27c54f17f38155ca0998c2707a231711c7",
+            "refs": [
+              "refs/retained/client-fixture-cache542/pre-rebase-docs-79f93b2"
+            ]
+          },
+          {
+            "sha": "ddadd505d274ee00843c5d4ca2ea2ea63f114a88",
+            "refs": [
+              "refs/heads/fix/native-catalog-refresh-20261201"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "exact_retained_ref_fetch": {
+    "observed_at": "2026-12-04T22:19:12.206923+00:00",
+    "refs": [
+      {
+        "source": "refs/pull/624/head",
+        "destination": "refs/archive/fleet-custody/20261204-puck/pull/624/head",
+        "sha": "197da39b58391644f4abb6933df67a59856f4de9",
+        "subject": "fix: preserve native completion evidence for #623 [skip ci]",
+        "ancestor_main": false
+      },
+      {
+        "source": "refs/pull/622/head",
+        "destination": "refs/archive/fleet-custody/20261204-puck/pull/622/head",
+        "sha": "26f78ee555d266ffa6af21082034b4eef5814ed3",
+        "subject": "docs: state observed assertion-frame scope for #536 [skip ci]",
+        "ancestor_main": false
+      },
+      {
+        "source": "refs/heads/fix/native-runtime-status-20261203",
+        "destination": "refs/archive/fleet-custody/20261204-puck/heads/fix/native-runtime-status-20261203",
+        "sha": "2bff5184525c7ddbe5d6fc26feac9badcbc131f9",
+        "subject": "Expose fresh owner-bound Codex daemon status reads (#816)",
+        "ancestor_main": false
+      },
+      {
+        "source": "refs/heads/fix/peer-native-execution-20261204",
+        "destination": "refs/archive/fleet-custody/20261204-puck/heads/fix/peer-native-execution-20261204",
+        "sha": "2bff5184525c7ddbe5d6fc26feac9badcbc131f9",
+        "subject": "Expose fresh owner-bound Codex daemon status reads (#816)",
+        "ancestor_main": false
+      },
+      {
+        "source": "refs/retained/browser-layout587/pre-rebase-43cb52b",
+        "destination": "refs/archive/fleet-custody/20261204-puck/retained/browser-layout587/pre-rebase-43cb52b",
+        "sha": "43cb52b2209fbe2fcc08669057137359d23e09f8",
+        "subject": "test: compare current browser viewport geometry for #587",
+        "ancestor_main": false
+      },
+      {
+        "source": "refs/qualification/ssh-helper625-composed-611647c",
+        "destination": "refs/archive/fleet-custody/20261204-puck/qualification/ssh-helper625-composed-611647c",
+        "sha": "611647cd597dc4f0fbbd57d863dd175dabbc4fce",
+        "subject": "Merge current main while preserving SSH validation and coordination startup",
+        "ancestor_main": false
+      },
+      {
+        "source": "refs/qualification/webmux-682-before-neutral-fixture-20261123",
+        "destination": "refs/archive/fleet-custody/20261204-puck/qualification/webmux-682-before-neutral-fixture-20261123",
+        "sha": "6ec8a1c55cb38b0064e22f9eb64bbaf7feb7055a",
+        "subject": "test: use a neutral absolute path in the roadmap refusal fixture (#674)",
+        "ancestor_main": false
+      },
+      {
+        "source": "refs/retained/client-fixture-cache542/pre-rebase-docs-79f93b2",
+        "destination": "refs/archive/fleet-custody/20261204-puck/retained/client-fixture-cache542/pre-rebase-docs-79f93b2",
+        "sha": "79f93b27c54f17f38155ca0998c2707a231711c7",
+        "subject": "docs: retain local cache-profile qualification for #542 [skip ci]",
+        "ancestor_main": false
+      },
+      {
+        "source": "refs/heads/fix/native-catalog-refresh-20261201",
+        "destination": "refs/archive/fleet-custody/20261204-puck/heads/fix/native-catalog-refresh-20261201",
+        "sha": "ddadd505d274ee00843c5d4ca2ea2ea63f114a88",
+        "subject": "Drain idle native catalog notifications within existing RPC fences (#816)",
+        "ancestor_main": false
+      }
+    ],
+    "scope": "Exact read-only source ref fetch into new dated local custody refs. Original hosts/refs/worktrees unchanged; no feature integration or public push of foreign work inferred."
+  },
+  "later_live_ref": {
+    "observed_at": "2026-12-04T22:26:36.477177+00:00",
+    "previous_observed_peer_head": "2bff5184525c7ddbe5d6fc26feac9badcbc131f9",
+    "new_observed_peer_head": "8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+    "retained_local_ref": "refs/archive/fleet-custody/20261204-puck-live-8206d2ab/peer-native-execution",
+    "subject": "fix: carry exact native peer execution and owner reviews (#816)",
+    "scope": "Source branch advanced during the audit. Both observations retained under distinct refs; original hosts/worktrees unchanged. Active work is not taken over or declared fully reconciled."
+  },
+  "retained_snapshot_graph": {
+    "scope": "Reachable Git object availability for the exact retained snapshots; no claim about other refs, working/ignored state or source/feature integration.",
+    "is_shallow_repository": false,
+    "retained_refs": 10,
+    "reachable_object_lines": 16865,
+    "missing_objects": [],
+    "object_listing_sha256": "ffee5ec9ab0d05659086bc02a40c4ac3cdec0ca19825e354d5fcc0d932e597f0"
+  },
+  "sparky_original_source_wip": {
+    "source_head": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+    "scope": "Stable-read copies of three original source WIP files only; original source/local state untouched. Not a complete .local/session/ignored archive.",
+    "files": [
+      {
+        "path": "webmux/server/internal/codexruntime/metadata_unix.go",
+        "bytes": 14571,
+        "sha256": "2bb2d013096748d28fd1c8d3ccebf923bfb6e009e62b048f1a84e925553a718b",
+        "byte_equal_committed_ddadd505": true
+      },
+      {
+        "path": "webmux/server/internal/codexruntime/metadata_unix_test.go",
+        "bytes": 10893,
+        "sha256": "ba0b3dcbe4fb0429c97b5e669d5f4f1e9b7a18fb615d441c365f6ac6e68d5f86",
+        "byte_equal_committed_ddadd505": true
+      },
+      {
+        "path": "webmux/server/internal/codexruntime/idle_notifications_unix_test.go",
+        "bytes": 6403,
+        "sha256": "17e0a29090f907730c9b6b85f5de31f711833ed0d0bf0bf7816091691ef27a94",
+        "byte_equal_committed_ddadd505": true
+      }
+    ]
+  },
+  "remaining_gaps": [
+    "128 Puck and12 Sparky registered worktrees are metadata inventories; all working/ignored contents and native active sessions are not fully reconciled.",
+    "Current peer source8206d2ab advanced during audit and remains independently retained pending owner/source/native review; this is not takeover or integration.",
+    "Original asynchronous idle-reader source ddadd505 and three exact Sparky WIP files remain separately retained; source953 remedy is not declared a complete disposition of that branch.",
+    "The retained top2bff5184 fresh-status patch is separately under review on fix/816-native-status, not delivered by this documentation PR.",
+    "Ref snapshot object completeness does not establish every branch intent, foreign WIP or native/fleet acceptance."
+  ]
+}

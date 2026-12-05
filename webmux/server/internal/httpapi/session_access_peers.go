@@ -187,8 +187,15 @@ func (s *Server) commonPeerRequestQuery(ctx context.Context, selected commonPeer
 func commonPeerCapabilities(native []string, g serverGrant) []string {
 	result := []string{}
 	for _, cap := range commonCapabilities(native, g) {
-		if cap == "session.list" || cap == "session.status" || cap == "session.message" {
+		if cap == "session.list" || cap == "session.status" || cap == "session.message" || cap == "session.reviews" || cap == "session.respond" {
 			result = append(result, cap)
+		}
+	}
+	// Only typed native receivers advertise these capabilities. Generic HTTP
+	// runtime adapters do not yet implement native review forwarding.
+	for _, pair := range [][2]string{{"session.reviews", "session.read"}, {"session.respond", "session.respond"}} {
+		if containsCapability(native, pair[0]) && g.Scopes.has(pair[1]) {
+			result = append(result, pair[0])
 		}
 	}
 	for _, cap := range terminalCapabilities(g) {
@@ -262,6 +269,8 @@ func sanitizePeerRuntimeErrors(values []map[string]string, selected commonPeerSe
 	return result
 }
 func (s *Server) registerCommonPeers(mux *router) {
+	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/reviews", s.commonPeerInbound(s.commonPeerReviews, "session.read", true))
+	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/reviews/{review}/response", s.commonPeerInbound(s.commonPeerReviews, "session.respond", true))
 	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/connections/{id}/open", s.commonPeerInbound(s.commonPeerConnectionOpen, "connection.open", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/connections", s.commonPeerInbound(func(w http.ResponseWriter, r *http.Request, owner string) {
 		s.commonPeerConnections(w, r, owner, false)

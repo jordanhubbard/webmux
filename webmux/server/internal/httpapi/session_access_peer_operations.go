@@ -33,6 +33,10 @@ func (s *Server) commonPeerOperationID(selected commonPeerSelection, runtime com
 func (s *Server) commonPeerRuntime(r *http.Request, selected commonPeerSelection) (commonRuntime, error) {
 	code, raw, err := s.commonPeerRequest(r.Context(), selected, "GET", "/session-access/v1", "", nil)
 	if err != nil || code != 200 {
+		var limited *commonReviewRateLimit
+		if errors.As(err, &limited) {
+			return commonRuntime{}, err
+		}
 		return commonRuntime{}, errors.New("peer_api_unavailable")
 	}
 	description, err := decodeCommonPeerDescription(raw, selected)
