@@ -56,3 +56,23 @@ reachability, the failed20-second gate, positive late delivery and complete
 cleanup. Its Go exit remains1. Reusing the output directory is refused and all
 existing file digests stay unchanged; no virtual Go file is created in the
 repository. Production Go remains identical to the originalc8cb control.
+
+## Reactive refresh candidate
+
+The follow-up candidate requests a query only after a configured pinned peer's
+existing endpoint fails verification. Requests coalesce across peers to at most
+one extra query per second. Idle queries remain every30 seconds. Reconciliation
+subscribes atomically to new candidate observations and checks them inside its
+existing8-second round, retaining at most4 candidate probes and the original
+TLS key, node, receiving account and compare-and-swap persistence checks.
+Discovery-disabled policy cannot request a query. The native Bonjour browser
+restarts its existing bounded browse session; the custom transport uses its
+existing sockets and query writer. Neither path publishes unsolicited records.
+
+The default transport control above must still produce its timing negative.
+Using a separate fresh output directory, set `WM_PHASE_REFRESH=1` for the same
+command to request a query after replacement. This positive control must observe
+the new port inside the unchanged20-second gate and complete cleanup. It checks
+transport delivery and request coalescing only; actual two-host authenticated
+application migration and refusal controls remain separately required. Historical
+negative source/log/fixture hashes remain in the retained receipts.

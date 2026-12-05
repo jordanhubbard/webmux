@@ -40,6 +40,11 @@ explicit supersession names the retained native requirements.
 
 ## Current source and custody observations
 
+- [Reactive discovery refresh](validation/discovery-reactive-refresh-965-2026-12-05/README.md)
+  retains controlled native migration failures, a hostname-address regression,
+  and all eight lifecycle checks on the combined candidate. Exact-source final
+  checks, integration/main and every original acceptance requirement remain.
+
 - [Combined discovery qualification](validation/combined-discovery-970-2026-12-05/README.md)
   retains normal current-main composition, complete exact-head Make and four
   distinct native controls. All137 criteria and16 gates remain; current final

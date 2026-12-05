@@ -62,6 +62,9 @@ type NodeBrowser struct {
 	closeOnce     sync.Once
 	transportOnce sync.Once
 	closeErr      error
+	changes       chan struct{}
+	refresh       chan struct{}
+	lastRefresh   time.Time
 }
 
 func ValidNodeID(id string) bool {
@@ -121,6 +124,9 @@ func nodeListenAddress(value string) (net.IP, error) {
 // rounds compensate for library deduplication and absent departure events.
 func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 	b := &NodeBrowser{candidates: make(map[string]Candidate), done: make(chan struct{})}
+	if o.Browse {
+		b.refresh = make(chan struct{}, 1)
+	}
 	ctx, cancel := context.WithCancel(parent)
 	b.cancel = cancel
 	if !o.Browse && !o.Advertise {
@@ -177,6 +183,9 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 			cancel()
 			return nil, err
 		}
+		if o.Browse {
+			b.refresh = b.advertiser.(*serviceMDNS).refresh
+		}
 	}
 	if o.Browse && nativeNodeAnnouncements {
 		options := []mdns.ServerOption{mdns.WithCacheRefresh(false)}
@@ -222,7 +231,10 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 				}
 				return
 			}
-			<-round.Done()
+			select {
+			case <-round.Done():
+			case <-b.refresh:
+			}
 			finish()
 		}
 	}()
@@ -307,6 +319,10 @@ func (b *NodeBrowser) observe(e mdns.ServiceEvent, self string, now time.Time) {
 		return
 	}
 	b.candidates[key] = c
+	if b.changes != nil {
+		close(b.changes)
+		b.changes = nil
+	}
 }
 func (b *NodeBrowser) prune(now time.Time) {
 	for k, c := range b.candidates {
@@ -318,13 +334,52 @@ func (b *NodeBrowser) prune(now time.Time) {
 
 // Snapshot keeps addresses separate until authenticated identity reconciliation.
 func (b *NodeBrowser) Snapshot(now time.Time) []Candidate {
+	out, _ := b.SnapshotWithChanges(now)
+	return out
+}
+
+// SnapshotWithChanges subscribes atomically with the snapshot, so a caller can
+// wait for new observations without missing an answer to its refresh query.
+// A change is still untrusted input; it neither enrolls nor authenticates a peer.
+func (b *NodeBrowser) SnapshotWithChanges(now time.Time) ([]Candidate, <-chan struct{}) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.prune(now)
+	if b.changes == nil {
+		b.changes = make(chan struct{})
+	}
 	out := make([]Candidate, 0, len(b.candidates))
 	for _, c := range b.candidates {
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return candidateKey(out[i]) < candidateKey(out[j]) })
-	return out
+	return out, b.changes
+}
+
+// RequestRefresh asks the existing browser to query again after a configured
+// peer becomes unreachable. Requests coalesce globally to at most one extra
+// query per second; the idle thirty-second cadence and socket ownership stay
+// unchanged. No network input invokes this method or grants peer authority.
+func (b *NodeBrowser) RequestRefresh(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-b.done:
+		return false
+	default:
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.refresh == nil || b.err != nil {
+		return false
+	}
+	now := time.Now()
+	if now.Sub(b.lastRefresh) >= time.Second {
+		select {
+		case b.refresh <- struct{}{}:
+			b.lastRefresh = now
+		default:
+		}
+	}
+	return true
 }

@@ -129,6 +129,16 @@ func TestOwnedServiceReplacementTimingControl(t *testing.T) {
 	}
 	c.Close()
 	report["new_tcp_endpoint_reachable"] = true
+	// Opt-in positive control exercises the same request/coalescing path used
+	// after an enrolled peer fails. The default remains the retained idle
+	// transport negative; this does not simulate TLS/account reconciliation.
+	if os.Getenv("WM_PHASE_REFRESH") == "1" {
+		b := &NodeBrowser{refresh: browser.(*serviceMDNS).refresh, done: make(chan struct{})}
+		if !b.RequestRefresh(ctx) {
+			t.Fatal("owned browser refused explicit refresh")
+		}
+		report["explicit_refresh_requested"] = true
+	}
 	var received time.Time
 	timely := false
 	select {
