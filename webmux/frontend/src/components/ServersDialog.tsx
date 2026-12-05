@@ -5,7 +5,7 @@ import './ServersDialog.css';
 import { SessionCoordinationPolicy } from './SessionCoordinationPolicy';
 import { CredentialHubPanel } from './CredentialHubPanel';
 
-type Editor = { credential_sharing: boolean; grant_kind: 'server' | 'native-bridge'; native_bridge: boolean; expires_at: string; saved_connections: boolean; coordination_reservations: boolean; coordination_messages: boolean; source_node_id: string; source_owner: string; coordination_owner: string; coordination: boolean; verified: boolean; kind: 'server' | 'grant'; existing: boolean; id: string; name: string; url: string; owner: string; allow_http: boolean; token_env: string; credential: string };
+type Editor = { expected_node_id?: string; credential_sharing: boolean; grant_kind: 'server' | 'native-bridge'; native_bridge: boolean; expires_at: string; saved_connections: boolean; coordination_reservations: boolean; coordination_messages: boolean; source_node_id: string; source_owner: string; coordination_owner: string; coordination: boolean; verified: boolean; kind: 'server' | 'grant'; existing: boolean; id: string; name: string; url: string; owner: string; allow_http: boolean; token_env: string; credential: string };
 const emptyEditor = (kind: Editor['kind']): Editor => ({ credential_sharing: false, grant_kind: 'server', native_bridge: false, expires_at: new Date(Date.now() + 30 * 86400000).toISOString(), saved_connections: false, coordination_reservations: false, coordination_messages: false, source_node_id: '', source_owner: '', coordination_owner: '', coordination: false, verified: false, kind, existing: false, id: '', name: '', url: '', owner: '', allow_http: false, token_env: '', credential: '' });
 
 function serverIdentity(url: string, directory: ServerDirectory) {
@@ -60,7 +60,7 @@ export function ServersDialog({ onClose, onChanged, currentUser, initiallyAddSer
           if (input.kind === 'server') {
             if (!directory) throw new Error('Wait for the server directory to load, then retry.');
             const identity = serverIdentity(input.url, directory);
-            await api.saveServer(input.existing ? input.id : identity.id, { saved_connections: input.saved_connections, name: input.name.trim() || identity.name, url: input.url, allow_http: input.allow_http, coordination_owner: input.coordination_owner, coordination_messages: input.coordination_messages, coordination_reservations: input.coordination_reservations, token_env: input.token_env, credential: input.credential });
+            await api.saveServer(input.existing ? input.id : identity.id, { ...(input.expected_node_id !== undefined ? { expected_node_id: input.expected_node_id } : {}), saved_connections: input.saved_connections, name: input.name.trim() || identity.name, url: input.url, allow_http: input.allow_http, coordination_owner: input.coordination_owner, coordination_messages: input.coordination_messages, coordination_reservations: input.coordination_reservations, token_env: input.token_env, credential: input.credential });
           } else await api.saveServerGrant(input.id, { kind: input.grant_kind, native_bridge: input.grant_kind === 'native-bridge' && input.native_bridge, ...(input.grant_kind === 'native-bridge' ? { expires_at: new Date(input.expires_at).toISOString() } : {}), saved_connections: input.saved_connections, credential_sharing: input.grant_kind === 'server' && input.credential_sharing, owner: input.owner, coordination: input.coordination, coordination_messages: input.coordination_messages, coordination_reservations: input.coordination_reservations, source_node_id: input.source_node_id, source_owner: input.source_owner, token_env: input.token_env, credential: input.credential });
           // Discard the transient credential immediately after a successful save.
           setEditor(null); setShowCredential(false);
@@ -70,7 +70,8 @@ export function ServersDialog({ onClose, onChanged, currentUser, initiallyAddSer
         <h3>{editor.existing ? 'Edit' : 'Add'} {editor.kind === 'server' ? 'server' : 'incoming grant'}</h3>
         <fieldset disabled={busy}>
           {editor.kind === 'server' ? <>
-            <label>Server URL<input data-dialog-autofocus required type="url" placeholder="https://builder.example.net:8443" value={editor.url} onChange={e => setEditor({ ...editor, url: e.target.value, saved_connections: false })} /></label>
+            <label>Server URL<input data-dialog-autofocus required type="url" placeholder="https://builder.example.net:8443" value={editor.url} onChange={e => setEditor({ ...editor, url: e.target.value, ...(editor.expected_node_id !== undefined ? { expected_node_id: '' } : {}), saved_connections: false })} /></label>
+            {editor.expected_node_id && <p>Expected discovered node: <code>{editor.expected_node_id}</code>. Verification must prove this identity.</p>}
             <label>Name (optional)<input placeholder="Defaults to the server address" value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} /></label>
             <label className="servers-check"><input type="checkbox" checked={editor.allow_http} onChange={e => setEditor({ ...editor, allow_http: e.target.checked })} />Allow HTTP for a trusted private network or tunnel</label>
             {editor.verified ? <><label>Coordination account on this server<input placeholder="Leave empty to disable" value={editor.coordination_owner} onChange={e => setEditor({ ...editor, coordination_owner: e.target.value, coordination_reservations: e.target.value ? editor.coordination_reservations : false, coordination_messages: e.target.value ? editor.coordination_messages : false })} /></label><p>This local account may discover same-project sessions and claims from the verified receiving account. Its incoming grant must also allow project coordination summaries. Messages require separate permission on both servers.</p><label className="servers-check"><input type="checkbox" disabled={!editor.coordination_owner} checked={editor.coordination_messages} onChange={e => setEditor({ ...editor, coordination_messages: e.target.checked })} />Allow coordination messages to this peer</label><p>Messages enter the recipient’s coordination inbox. They do not type into terminals or start work.</p><label className="servers-check"><input type="checkbox" disabled={!editor.coordination_owner} checked={editor.coordination_reservations} onChange={e => setEditor({ ...editor, coordination_reservations: e.target.checked })} />Allow shared worker reservations on this peer</label><p>Eligible sessions may reserve this peer’s heavy worker. Its incoming grant must separately permit reservations. A reservation does not start a job.</p></> : <p>Verify the HTTPS node identity after saving to enable project coordination summaries.</p>}
@@ -110,6 +111,7 @@ export function ServersDialog({ onClose, onChanged, currentUser, initiallyAddSer
           <strong>{server.name}</strong><p>{server.url}</p>
           <p>{server.credential_ready ? 'Credential configured' : 'Credential unavailable — edit this server to supply a credential.'}</p>
           {server.coordination_owner && <p>Project coordination account: {server.coordination_owner} · Summaries{server.coordination_messages ? ' · Messages' : ''}{server.coordination_reservations ? ' · Worker reservations' : ''}</p>}
+          {!server.identity?.node_id && server.expected_node_id && <p>Expected discovered node: <code>{server.expected_node_id}</code>. Awaiting identity verification.</p>}
           {server.identity?.node_id ? <p>Verified node: {server.identity.node_id} · Account: {server.identity.owner}. Nearby address changes require the same verified identity.</p> : <p>Node identity has not been verified. Manual connection settings are retained.</p>}
           <div className="servers-actions">
             <button disabled={busy} onClick={() => edit('server', server)}>Edit {server.name}</button>
@@ -132,7 +134,7 @@ export function ServersDialog({ onClose, onChanged, currentUser, initiallyAddSer
           <p>Claimed node ID: {node.claimed_id}</p>
           <button disabled={busy || !directory} onClick={() => {
             const url = `${node.tls ? 'https' : 'http'}://${node.host}:${node.port}`;
-            edit('server'); setEditor({ ...emptyEditor('server'), name: node.host, url });
+            edit('server'); setEditor({ ...emptyEditor('server'), name: node.host, url, expected_node_id: node.tls ? node.claimed_id : undefined });
           }}>Configure connection to {node.host}</button>
         </section>)}
         <h3>Incoming access</h3>

@@ -135,6 +135,9 @@ func (s *Server) proveNodeIdentity(w http.ResponseWriter, r *http.Request) {
 // proof succeeded. A separate preflight followed by an unverified connection
 // would permit rebinding or forwarding attacks before bearer transmission.
 func dialNodePeer(parent context.Context, peer serverPeer, secret string, roots *x509.CertPool) (_ net.Conn, identity nodeIdentity, resultErr error) {
+	if peer.ExpectedNodeID != "" && (!discovery.ValidNodeID(peer.ExpectedNodeID) || (peer.Identity != (nodeIdentity{}) && peer.ExpectedNodeID != peer.Identity.NodeID)) {
+		return nil, identity, errors.New("invalid expected node identity")
+	}
 	target, err := url.Parse(peer.URL)
 	if err != nil || target.Scheme != "https" || target.Hostname() == "" {
 		return nil, identity, errors.New("node identity requires HTTPS")
@@ -184,6 +187,9 @@ func dialNodePeer(parent context.Context, peer serverPeer, secret string, roots 
 		return nil, identity, err
 	}
 	input := nodeIdentityRequest{Version: 1, Challenge: hex.EncodeToString(challenge), CredentialID: nodeMAC(secret, "webmux-node-credential/v1"), NodeID: peer.Identity.NodeID, Owner: peer.Identity.Owner}
+	if input.NodeID == "" {
+		input.NodeID = peer.ExpectedNodeID
+	}
 	input.Proof = nodeRequestMAC(secret, input)
 	encoded, _ := json.Marshal(input)
 	endpoint := *target
@@ -216,6 +222,9 @@ func dialNodePeer(parent context.Context, peer serverPeer, secret string, roots 
 	binding, err := state.ExportKeyingMaterial(nodeExporterLabel, nil, 32)
 	if err != nil || !nodeMACEqual(proof.Proof, nodeResponseMAC(secret, proof, binding)) {
 		return nil, identity, errors.New("node identity channel proof failed")
+	}
+	if peer.ExpectedNodeID != "" && proof.NodeID != peer.ExpectedNodeID {
+		return nil, identity, errors.New("selected discovered node identity changed")
 	}
 	identity.NodeID, identity.Owner = proof.NodeID, proof.Owner
 	if peer.Identity != (nodeIdentity{}) && identity != peer.Identity {

@@ -36,5 +36,16 @@
   "original_failure_log_sha256": "097936cf97e04c26d7b50e00c66fcd9b378e34d0d4f99ae54b6e6fda18c1f8f8",
   "raw_private_receipt_sha256": "827817cbc1d8a8ae668db00e94acd6bb7a4591bf9e610e4a34cd44c4618b254b",
   "repair": "not implemented",
-  "scope": "Actual native direct-DNS enrollment saved changed identity despite selected startup advertisement; no evidence of TLS/grant bypass; original predicate retained."
+  "scope": "Actual native direct-DNS enrollment saved changed identity despite selected startup advertisement; no evidence of TLS/grant bypass; original predicate retained.",
+  "candidate_implementation": {
+    "operator_selection_persisted_as_unverified_expectation": true,
+    "direct_and_hint_request_and_response_identity_bound": true,
+    "unselected_network_claims_do_not_bind_manual_peers": true,
+    "existing_pins_and_config_CAS_preserved": true,
+    "frontend_dialog_tests_passed": 29,
+    "strict_projects_passed": 5,
+    "original_native_acceptance": "pending",
+    "full_make": "pending",
+    "current_head_hosted_review_main": "pending"
+  }
 }

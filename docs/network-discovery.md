@@ -28,6 +28,14 @@ on a fresh, TLS-bound challenge. The controller pins the persistent node ID,
 receiving account and TLS public-key SHA-256 in `servers.yaml`. It refuses a second
 entry for the same verified node/account; separate accounts remain distinct.
 
+Choosing **Configure connection** for a discovered HTTPS node preserves its
+selected ID as an unverified `expected_node_id` in the saved connection. Explicit
+verification must prove that ID through direct hostname resolution or a discovery
+address hint. Saving the expectation grants no authority and does not create a
+verified pin. Renaming a connection preserves the expectation; editing its URL
+clears it. Existing verified pins still apply. Manually entered URLs acquire no
+expectation from unsolicited announcements and retain normal TLS/grant enrollment.
+
 The proof request contains a domain-separated HMAC selector and challenge proof,
 never the bearer credential. The response HMAC binds a fresh nonce, node/account
 identity and TLS exporter material. Every subsequent pinned HTTP or WebSocket

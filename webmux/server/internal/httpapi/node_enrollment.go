@@ -128,6 +128,9 @@ func (s *Server) proveEnrollmentPeer(ctx context.Context, peer serverPeer, secre
 }
 
 func enrollmentCandidatePeer(previous serverPeer, c discovery.Candidate, now time.Time) (serverPeer, bool) {
+	if previous.ExpectedNodeID != "" && c.ClaimedID != previous.ExpectedNodeID {
+		return serverPeer{}, false
+	}
 	if previous.Identity != (nodeIdentity{}) && !validNodePin(previous.Identity) {
 		return serverPeer{}, false
 	}
