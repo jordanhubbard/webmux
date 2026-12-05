@@ -438,9 +438,10 @@ func splitDNSLabels(name string) []string {
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 type serviceMDNS struct {
-	cancel context.CancelFunc
-	done   chan struct{}
-	close  func()
+	cancel  context.CancelFunc
+	done    chan struct{}
+	close   func()
+	refresh chan struct{}
 }
 
 func (s *serviceMDNS) Close() error {
@@ -507,7 +508,7 @@ func startBoundServiceMDNS(parent context.Context, services []mdns.ServiceInstan
 		return nil, errors.Join(err4, err6)
 	}
 	ctx, cancel := context.WithCancel(parent)
-	session := &serviceMDNS{cancel: cancel, done: make(chan struct{})}
+	session := &serviceMDNS{cancel: cancel, done: make(chan struct{}), refresh: make(chan struct{}, 1)}
 	var closeOnce sync.Once
 	session.close = func() {
 		closeOnce.Do(func() {
@@ -685,12 +686,12 @@ func (s *serviceMDNS) run(ctx context.Context, p4 *ipv4.PacketConn, p6 *ipv6.Pac
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		queryLoop(ctx, p4, p6, ifaces, browse, queryEvery)
+		queryLoop(ctx, p4, p6, ifaces, browse, queryEvery, s.refresh)
 	}()
 	wg.Wait()
 }
 
-func queryLoop(ctx context.Context, p4 *ipv4.PacketConn, p6 *ipv6.PacketConn, ifaces []net.Interface, browse []string, every time.Duration) {
+func queryLoop(ctx context.Context, p4 *ipv4.PacketConn, p6 *ipv6.PacketConn, ifaces []net.Interface, browse []string, every time.Duration, refresh <-chan struct{}) {
 	if len(browse) == 0 {
 		<-ctx.Done()
 		return
@@ -719,6 +720,8 @@ func queryLoop(ctx context.Context, p4 *ipv4.PacketConn, p6 *ipv6.PacketConn, if
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			send()
+		case <-refresh:
 			send()
 		}
 	}
