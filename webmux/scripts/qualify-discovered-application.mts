@@ -20,6 +20,7 @@ const { values } = parseArgs({ options: {
   'peer-platform': { type: 'string' },
   'manual-peer-fallback': { type: 'boolean', default: false },
   'duplicate-host': { type: 'boolean', default: false },
+  'spoofed-announcement': { type: 'boolean', default: false },
   'changed-node-proof': { type: 'boolean', default: false },
   'migration-after-refresh': { type: 'boolean', default: false },
   lifecycle: { type: 'boolean', default: false },
@@ -34,7 +35,11 @@ const peerTarget = discoveryPeerTarget(values['peer-platform']);
 const ipFamily = discoveryFixtureFamily(values['ip-family'], localBind, remoteBind);
 const manualPeerFallback = values['manual-peer-fallback'];
 const duplicateHost = values['duplicate-host'];
+const spoofedAnnouncement = values['spoofed-announcement'];
 const migrationAfterRefresh = values['migration-after-refresh'];
+if (spoofedAnnouncement && (migrationAfterRefresh || manualPeerFallback || duplicateHost || values.lifecycle || values['changed-node-proof'])) {
+  throw new Error('Spoofed-announcement qualification is a separate scenario; do not combine it with other scenario modes');
+}
 if (migrationAfterRefresh && (!values.lifecycle || manualPeerFallback || duplicateHost || values['changed-node-proof'])) {
   throw new Error('Migration-after-refresh control requires --lifecycle and no other scenario mode');
 }
@@ -80,6 +85,7 @@ const receipt: Record<string, unknown> = { passed: false, revision, sourcesBefor
   lifecycle: values.lifecycle,
   manualPeerFallback,
   duplicateHost,
+  spoofedAnnouncement,
   migrationAfterRefresh,
   ipFamily,
   peerPlatform: `${peerTarget.goos}-${peerTarget.goarch}`,
@@ -120,7 +126,7 @@ const missingMacWorkerName = '.qualification-mac-worker-absent.json';
 const missingMacWorkerConfig = (home: string) => path.join(home, 'config', missingMacWorkerName);
 const receiverImage = path.join(output, 'receiver-webmux');
 const controllerImage = path.join(output, 'controller-webmux');
-let remoteRoot = '', localProcess: ChildProcess | undefined, duplicateProcess: ChildProcess | undefined, remoteProcess: ChildProcess | undefined, tunnel: ChildProcess | undefined;
+let remoteRoot = '', localProcess: ChildProcess | undefined, duplicateProcess: ChildProcess | undefined, spoofedProcess: ChildProcess | undefined, remoteProcess: ChildProcess | undefined, tunnel: ChildProcess | undefined;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let token = '', controllerURL = '';
 const localEnv: NodeJS.ProcessEnv = Object.fromEntries(['PATH','HOME','TMPDIR','LANG','TZ'].flatMap(k => process.env[k] ? [[k, process.env[k]]] : []));
@@ -228,6 +234,11 @@ p=json.load(sys.stdin);print(json.dumps(not any(name==p['name'] for _,name in so
     run('go', ['run', './cmd/build', '-goos', target.goos, '-goarch', target.goarch, '-o', path.join(output, target.role+'-webmux')], undefined, path.join(root, 'webmux/server'));
   }
   receipt.binarySHA256 = { receiver: sha(fs.readFileSync(receiverImage)), controller: sha(fs.readFileSync(controllerImage)) };
+  const spoofedImage = path.join(output, 'spoofed-endpoint');
+  if (spoofedAnnouncement) {
+    run('go', ['test', '-c', '-o', spoofedImage, './internal/discovery'], undefined, path.join(root, 'webmux/server'));
+    receipt.spoofedEndpointSHA256 = sha(fs.readFileSync(spoofedImage));
+  }
   fs.writeFileSync(path.join(output,'tls-diagnostic.go'),tlsDiagnostic);
   const diagnosticBuild=spawnSync('go',['build','-trimpath','-o',path.join(output,'tls-diagnostic'),path.join(output,'tls-diagnostic.go')],{env:{...process.env,GOOS:peerTarget.goos,GOARCH:peerTarget.goarch,CGO_ENABLED:'0'},encoding:'utf8',timeout:120_000});
   fs.writeFileSync(path.join(output,'tls-diagnostic-build.log'),diagnosticBuild.stdout+diagnosticBuild.stderr);
@@ -265,12 +276,22 @@ print(json.dumps({'root':r,'port':port,'tls_port':tls_port}))`)) as { root: stri
   const certConfig = path.join(output,'certificate.cnf');
   fs.writeFileSync(certConfig, `[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=extensions\n[dn]\nCN=WebMux isolated native application\n[extensions]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,digitalSignature,keyCertSign\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:${localBind},DNS:${hostname}\n`);
   run('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-config',certConfig,'-keyout',path.join(localHome,'config/tls/key.pem'),'-out',path.join(localHome,'config/tls/cert.pem')]);
+  let fixtureCA = fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8');
+  if (spoofedAnnouncement) {
+    run('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-config',certConfig,
+      '-keyout',path.join(output,'spoofed-key.pem'),'-out',path.join(output,'spoofed-cert.pem')]);
+    expect(sha(fs.readFileSync(path.join(output,'spoofed-key.pem'))))
+      .not.toBe(sha(fs.readFileSync(path.join(localHome,'config/tls/key.pem'))));
+    // Trust only these disposable fixture certificates in the controller
+    // process. The adversary is valid for the hostname but lacks the pinned key.
+    fixtureCA += fs.readFileSync(path.join(output,'spoofed-cert.pem'),'utf8');
+  }
   const receiverFiles = { ...defaults, 'auth.yaml': auth, 'app.yaml': app(localBind,httpPort,tlsPort), 'macos-setup.yaml':'skipped: true\n',
     'node-discovery.yaml':yaml.dump({version:1,id:nodeID,browse:false,advertise:true,interfaces:values['local-interface']?[values['local-interface']]:[]}),
     'servers.yaml':yaml.dump({version:1,servers:[],grants:[{id:'native-application',owner:'qualifier',token_env:'NATIVE_APP_GRANT'}]}) };
   for (const [name,text] of Object.entries(receiverFiles)) fs.writeFileSync(path.join(localHome,'config',name),text,{mode:0o600});
   Object.assign(localEnv,{WEBMUX_HOME:localHome,WEBMUX_ROOT:'',NATIVE_APP_GRANT:grant});
-  const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,...(peerTarget.goos === 'darwin' ? { 'macos-setup.yaml': 'skipped: true\n' } : {}),'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,prepared.tls_port),'fixture-ca.pem':fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8'),
+  const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,...(peerTarget.goos === 'darwin' ? { 'macos-setup.yaml': 'skipped: true\n' } : {}),'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,prepared.tls_port),'fixture-ca.pem':fixtureCA,
     'node-discovery.yaml':yaml.dump({version:1,id:controllerID,browse:true,advertise:false,interfaces:manualPeerFallback?[unavailableInterface]:values['remote-interface']?[values['remote-interface']]:[]}),
     'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{WEBMUX_MAC_WORKER_CONFIG:missingMacWorkerConfig(path.join(remoteRoot,'home'))} };
   const launchRemote = () => { const p=child('ssh',[...sshArgs,peer,'python3 -c '+quote(launcher)],'controller-ssh.log');p.stdin!.end(JSON.stringify(payload));return p; };
@@ -411,6 +432,86 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
   expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
   passed(manualPeerFallback ? 'human browser manually configures the HTTPS endpoint with unavailable discovery and verifies node/account identity' : 'human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity');
   await page.screenshot({path:path.join(output,'enrolled.png'),fullPage:true});await browser.close();browser=undefined;
+  if (spoofedAnnouncement) {
+    const spoofedPort = await freePort(localBind);
+    const spoofedOutput = path.join(output, 'spoofed-observations');
+    const spoofedEnv: NodeJS.ProcessEnv = { ...localEnv,
+      WEBMUX_TEST_SPOOF_OUTPUT: spoofedOutput,
+      WEBMUX_TEST_SPOOF_ID: nodeID,
+      WEBMUX_TEST_SPOOF_HOST: hostname,
+      WEBMUX_TEST_SPOOF_BIND: localBind,
+      WEBMUX_TEST_SPOOF_CONTROLLER: remoteBind,
+      WEBMUX_TEST_SPOOF_PORT: String(spoofedPort),
+      WEBMUX_TEST_SPOOF_INTERFACE: values['local-interface'] ?? '',
+    };
+    delete spoofedEnv.NATIVE_APP_GRANT;
+    type SpoofedObservation = { ready:boolean; controllerCertificateRequests:number; requests:number;
+      authorizationHeaders:number; proxyAuthorizationHeaders:number; cookies:number; closed:boolean };
+    const observation = () => JSON.parse(fs.readFileSync(path.join(spoofedOutput,'observation.json'),'utf8')) as SpoofedObservation;
+    const evidence: Record<string, unknown> = { independentKey:true, grantSupplied:false, samples:[] };
+    receipt.spoofedAnnouncementEvidence = evidence;
+    await stop(localProcess); localProcess = undefined;
+    expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(502);
+    spoofedProcess = child(spoofedImage, ['-test.run=^TestNodeNativeSpoofedEndpoint$', '-test.v', '-test.timeout=70s'], 'spoofed-endpoint.log', spoofedEnv);
+    await expect.poll(() => {
+      try { return observation().ready; } catch { return false; }
+    }, { timeout:8000, intervals:[100,200,500] }).toBe(true);
+    await expect.poll(async () => {
+      const response = await api('/discovered-nodes'); expect(response.status).toBe(200);
+      const view = await response.json() as { candidates:Candidate[] };
+      return view.candidates.some(c => c.claimed_id === nodeID && c.port === spoofedPort && c.address === localBind && c.tls);
+    }, { timeout:8000, intervals:[100,200,500] }).toBe(true);
+    evidence.forgedClaimActuallyDiscovered = true;
+    // A native remote TLS-only positive control proves this independent fixture
+    // certificate is trusted for the real hostname. It sends no HTTP/grant.
+    const diagnostic = JSON.parse(remote(`import os,sys,json,pathlib,subprocess,hashlib
+p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'tls-diagnostic';assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
+env=dict(os.environ,SSL_CERT_FILE=str(r/'home'/'config'/'fixture-ca.pem'))
+result=subprocess.run([str(b),p['host'],p['address'],str(p['port'])],env=env,capture_output=True,text=True,timeout=12)
+sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.returncode)`,
+      { root:remoteRoot, sha256:diagnosticHash, host:hostname, address:localBind, port:spoofedPort }));
+    expect(diagnostic.direct_address_tls).toBe('ok');
+    evidence.independentCertificateTrustedForHostname = true;
+    const before = observation();
+    expect(before.controllerCertificateRequests).toBeGreaterThan(0);
+    evidence.afterTLSOnlyControl = before;
+    const unchanged = async () => {
+      expect((await directory()).servers).toEqual([enrolled]);
+      expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(502);
+      const current = observation();
+      expect(current.requests).toBe(0);
+      expect(current.authorizationHeaders).toBe(0);
+      expect(current.proxyAuthorizationHeaders).toBe(0);
+      expect(current.cookies).toBe(0);
+      (evidence.samples as unknown[]).push({ observedAt:new Date().toISOString(), ...current });
+      return current;
+    };
+    // An actual attempt after the diagnostic baseline is required. Merely
+    // advertising an unreachable endpoint cannot satisfy the refusal control.
+    // Preserve every failed observation: expect.poll otherwise retries it.
+    const failures: string[] = []; evidence.continuityFailures = failures;
+    const sample = async () => {
+      try { return await unchanged(); }
+      catch (error) { failures.push(error instanceof Error ? error.message : String(error)); throw error; }
+    };
+    await expect.poll(async () => (await sample()).controllerCertificateRequests,
+      { timeout:20_000, intervals:[500,1000] }).toBeGreaterThan(before.controllerCertificateRequests);
+    const until = Date.now() + 10_000;
+    while (Date.now() < until) {
+      await sample();
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    expect(failures).toEqual([]);
+    await stop(spoofedProcess);
+    expect(spoofedProcess.exitCode).toBe(0);
+    spoofedProcess = undefined;
+    const final = observation();
+    expect(final.closed).toBe(true);
+    expect(final.requests).toBe(0);
+    evidence.final = final;
+    evidence.originalPinAndURLUnchanged = true;
+    passed('actual forged node claim is discovered and attempted but its independently trusted TLS key receives no HTTP, bearer or cookie and cannot change the enrolled peer');
+  }
   if (duplicateHost) {
     expect((await directory()).servers).toEqual([enrolled]);
     duplicateEvidence.onlyExplicitPrimaryEnrolled = true;
@@ -599,7 +700,7 @@ print(json.dumps(owned_peer_udp(r)))`, { root: remoteRoot }));
   if(browser)try{await browser.contexts()[0]?.pages()[0]?.screenshot({path:path.join(output,'failure.png'),fullPage:true});}catch{receipt.failureScreenshotUnavailable=true;}
   throw error;
 } finally {
-  const cleanup=await Promise.allSettled([browser?.close(),stop(localProcess),stopRemote(),...(duplicateHost ? [stop(duplicateProcess)] : [])]);
+  const cleanup=await Promise.allSettled([browser?.close(),stop(localProcess),stopRemote(),...(duplicateHost ? [stop(duplicateProcess)] : []),...(spoofedAnnouncement ? [stop(spoofedProcess)] : [])]);
   receipt.cleanup=cleanup.map(r=>r.status==='fulfilled'?'completed':String(r.reason));
   await stop(tunnel);
   if(remoteRoot)try{fs.writeFileSync(path.join(output,'controller.log'),remote(`import pathlib,sys,json;print((pathlib.Path(json.load(sys.stdin)['root'])/'server.log').read_text())`,{root:remoteRoot}));}catch{receipt.remoteLogUnavailable=true;}
