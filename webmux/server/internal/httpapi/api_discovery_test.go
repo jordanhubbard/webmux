@@ -88,12 +88,14 @@ GET /session-access/v1/peers
 GET /session-access/v1/peers/{peer}
 GET /session-access/v1/peers/{peer}/runtimes/{runtime}/connections
 GET /session-access/v1/peers/{peer}/runtimes/{runtime}/connections/{id}
+GET /session-access/v1/peers/{peer}/runtimes/{runtime}/creations/{request}
 GET /session-access/v1/peers/{peer}/runtimes/{runtime}/operations/{request}
 GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions
 GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}
 GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/terminal
 GET /session-access/v1/runtimes/{runtime}/connections
 GET /session-access/v1/runtimes/{runtime}/connections/{id}
+GET /session-access/v1/runtimes/{runtime}/creations/{request}
 GET /session-access/v1/runtimes/{runtime}/operations/{request}
 GET /session-access/v1/runtimes/{runtime}/sessions
 GET /session-access/v1/runtimes/{runtime}/sessions/{id}
@@ -157,8 +159,10 @@ POST /api/usb-forwardings/{id}/stop
 POST /api/vnc/sessions
 POST /api/vnc/sessions/{id}/reconnect
 POST /session-access/v1/peers/{peer}/runtimes/{runtime}/connections/{id}/open
+POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions
 POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/messages
 POST /session-access/v1/runtimes/{runtime}/connections/{id}/open
+POST /session-access/v1/runtimes/{runtime}/sessions
 POST /session-access/v1/runtimes/{runtime}/sessions/{id}/messages
 POST /session-access/v1/runtimes/{runtime}/windows/{window}/views
 PUT /api/config

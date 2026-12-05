@@ -26,6 +26,9 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
+	createHook      atomic.Value
+	loseCreateReply atomic.Bool
+	createdCwd      atomic.Value
 	emitReview      atomic.Bool
 	reviewResponses atomic.Int64
 	humanReviews    atomic.Bool
@@ -69,6 +72,11 @@ func (f *nativeCodexHTTPFixture) thread(id string) map[string]any {
 		ephemeral = true
 	}
 	cwd := "/owned"
+	if id == "created-independent" {
+		if value := f.createdCwd.Load(); value != nil {
+			cwd = value.(string)
+		}
+	}
 	if f.partialCatalog.Load() {
 		cwd = filepath.Dir(f.producer)
 		if id == "unverifiable-native" || f.allUnverifiable.Load() {
@@ -193,6 +201,21 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				id, _ := request.Params["threadId"].(string)
 				result = map[string]any{"thread": f.thread(id)}
+			case "thread/start":
+				cwd, _ := request.Params["cwd"].(string)
+				if len(request.Params) != 1 || cwd == "" {
+					t.Error("create changed native defaults")
+					return
+				}
+				f.createdCwd.Store(cwd)
+				if hook := f.createHook.Load(); hook != nil {
+					hook.(func())()
+				}
+				if f.loseCreateReply.CompareAndSwap(true, false) {
+					c.WriteMessage(websocket.TextMessage, []byte("{"))
+					continue
+				}
+				result = map[string]any{"thread": f.thread("created-independent")}
 			case "thread/resume":
 				if len(request.Params) != 2 || request.Params["excludeTurns"] != true || request.Params["threadId"] != "public-one" {
 					t.Error("resume changed the exact target or native settings")

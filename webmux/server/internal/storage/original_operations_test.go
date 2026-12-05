@@ -332,3 +332,103 @@ func TestOriginalAdmissionKnownRejectionSurvivesRestartWithoutEffectOrReconcilia
 		t.Fatal("rejected identity reused", err)
 	}
 }
+
+func TestOriginalReturnedNativeIDIsDurableWithoutReplay(t *testing.T) {
+	for _, kind := range []string{"acknowledged", "lost", "invalid"} {
+		t.Run(kind, func(t *testing.T) {
+			s := originalTestStore(t)
+			input := originalTestInput()
+			calls := 0
+			effect := func() (string, error) {
+				calls++
+				switch kind {
+				case "lost":
+					return "", errors.New("lost reply")
+				case "invalid":
+					return "", nil
+				}
+				return "native:allocated", nil
+			}
+			first, err := s.AdmitOriginalResult(context.Background(), input, effect)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "uncertain"
+			if kind == "acknowledged" {
+				want = "admitted"
+				if first.NativeID != "native:allocated" {
+					t.Fatal("native result not retained")
+				}
+			}
+			if first.Disposition != want {
+				t.Fatal("wrong disposition", first.Disposition)
+			}
+			other := &Store{Home: s.Home}
+			again, err := other.AdmitOriginalResult(context.Background(), input, effect)
+			if err != nil || again != first || calls != 1 {
+				t.Fatal("original replayed or result lost", err, calls)
+			}
+		})
+	}
+}
+
+func TestReturnedNativeIDSurvivesFailedSettlementReadbackInProcess(t *testing.T) {
+	s := originalTestStore(t)
+	input := originalTestInput()
+	data := filepath.Join(s.Home, "data", "original-operations.yaml")
+	held := data + ".retained"
+	first, err := s.AdmitOriginalResult(context.Background(), input, func() (string, error) {
+		if e := os.Rename(data, held); e != nil {
+			t.Fatal(e)
+		}
+		if e := os.Mkdir(data, 0700); e != nil {
+			t.Fatal(e)
+		}
+		return "native:allocated", nil
+	})
+	if !errors.Is(err, ErrOriginalUnavailable) || first.NativeID != "native:allocated" || first.Disposition != "uncertain" {
+		t.Fatal("ACK erased by settlement failure", err)
+	}
+	if e := os.Remove(data); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.Rename(held, data); e != nil {
+		t.Fatal(e)
+	}
+	duplicate, err := s.AdmitOriginalResult(context.Background(), input, func() (string, error) { t.Fatal("replayed original"); return "", nil })
+	if err != nil || duplicate != first {
+		t.Fatal("known ACK regressed", err)
+	}
+	observed, err := s.ReadOriginal(context.Background(), input.Scope, input.RequestID)
+	if err != nil || observed != first {
+		t.Fatal("readback lost known ACK", err)
+	}
+	restarted, err := (&Store{Home: s.Home}).ReadOriginal(context.Background(), input.Scope, input.RequestID)
+	if err != nil || restarted.Disposition != "uncertain" || restarted.NativeID == "native:allocated" {
+		t.Fatal("restart invented durable ACK", err)
+	}
+	_, marker, _, err := s.originalPaths()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := loadOriginal(marker, data, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := originalKey(input.Scope, input.RequestID)
+	changed := doc.Records[key]
+	changed.NativeID = "native:contradictory"
+	doc.Records[key] = changed
+	if err := originalWrite(data, doc); err != nil {
+		t.Fatal(err)
+	}
+	contradictory, err := s.ReadOriginal(context.Background(), input.Scope, input.RequestID)
+	if !errors.Is(err, ErrOriginalUnavailable) || contradictory.NativeID != "" {
+		t.Fatal("contradictory evidence became a positive ACK", err)
+	}
+	_, err = s.AdmitOriginalResult(context.Background(), input, func() (string, error) { t.Fatal("contradiction replayed effect"); return "", nil })
+	if !errors.Is(err, ErrOriginalUnavailable) {
+		t.Fatal("contradictory duplicate not closed", err)
+	}
+
+}
