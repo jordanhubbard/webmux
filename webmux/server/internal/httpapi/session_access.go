@@ -312,6 +312,7 @@ func (s *Server) commonTerminalStream(w http.ResponseWriter, r *http.Request, ow
 	s.terminalSocket(w, r.WithContext(context.WithValue(r.Context(), nativeTerminalSelectionKey{}, bound)))
 }
 func (s *Server) registerSessionAccess(mux *router) {
+	mux.Handle("GET /session-access/v1/runtimes/{runtime}/sessions/{id}/task", s.sessionAccessInbound(s.commonNativeTask, "session.read", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/sessions/{id}/items", s.sessionAccessInbound(s.commonCodexItems, "session.read", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/creations/{request}", s.sessionAccessInbound(s.commonCodexCreateReceipt, "operation.read", true))
 	mux.Handle("GET /session-access/v1/runtimes/{runtime}/sessions/{id}/reviews", s.sessionAccessInbound(s.commonNativeReviews, "session.read", true))

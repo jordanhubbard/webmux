@@ -20,6 +20,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/session"
+	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
@@ -40,36 +41,11 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	if s.evaluators == nil {
 		s.evaluators = map[string]*evaluator.Engine{}
 	}
-	hash := sha256.Sum256([]byte(owner))
-	grantID := "evaluator-" + hex.EncodeToString(hash[:12])
-	token := ""
-	err := storage.UpdateConfigOrCreate(s.store, "servers.yaml", serverDirectory{Version: 1, Servers: []serverPeer{}, Grants: []serverGrant{}}, func(d *serverDirectory) error {
-		if err := validateServerDirectory(*d); err != nil {
-			return err
-		}
-		for _, g := range d.Grants {
-			if g.ID == grantID {
-				if g.Kind != sessionClientGrantKind || g.Owner != owner || len(g.Scopes.values()) != 3 || !g.Scopes.has("session.read") || !g.Scopes.has("session.message") || !g.Scopes.has("operation.read") || len(g.Runtimes.values()) != 1 || !g.Runtimes.has("codex") || g.ExpiresAt != "" {
-					return errors.New("evaluator grant was changed; operator reconciliation required")
-				}
-				token = g.Credential
-				return nil
-			}
-		}
-		var secret [32]byte
-		if _, err := rand.Read(secret[:]); err != nil {
-			return err
-		}
-		token = hex.EncodeToString(secret[:])
-		g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
-		_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
-		_ = g.Runtimes.assign([]string{"codex"})
-		d.Grants = append(d.Grants, g)
-		return validateServerDirectory(*d)
-	})
+	g, err := s.evaluatorNativeGrant(owner)
 	if err != nil {
 		return nil, err
 	}
+	grantID, token := g.ID, g.Credential
 	handler := s.routes().ServeMux
 	api := func(ctx context.Context, method, path string, input, out any) error {
 		var body io.Reader
@@ -119,7 +95,11 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		values := s.sessions.List(owner)
 		observations := []evaluator.Observation{}
-		cwds := map[string]bool{}
+		// Bound all task probes together, independent of pane count. Missing or
+		// ambiguous proof leaves a target readable without granting write authority.
+		subjects := map[string][]string{}
+		taskProbe, stopTasks := context.WithTimeout(ctx, 3*time.Second)
+		defer stopTasks()
 		for _, v := range values {
 			if len(observations) >= 16 {
 				break
@@ -132,9 +112,6 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				continue
 			}
 			text = cleanEvaluatorEvidence(recovery.PlainText(text), 8000)
-			if v.Recovery != nil && v.Recovery.Activity != nil && v.Recovery.Activity.Running {
-				cwds[v.Recovery.Activity.Cwd] = true
-			}
 			logs, logErr := s.sessions.Logs(owner, v.ID, "", 100)
 			if logErr == nil && len(logs.Logs) > 0 {
 				latest := logs.Logs[len(logs.Logs)-1]
@@ -145,48 +122,92 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 					text += "\nRecorded transcript tail (not tool timing):\n" + cleanEvaluatorEvidence(recovery.PlainText(string(raw)), 8000)
 				}
 			}
+			var native session.CoordinatorTaskEvidence
+			if taskProbe.Err() == nil {
+				if current, e := s.sessions.ObserveCoordinatorTask(taskProbe, owner, v.ID); e == nil && current.State == "in-progress" {
+					native = current
+					subjects[current.Runtime+":"+current.NativeSession] = append(subjects[current.Runtime+":"+current.NativeSession], v.ID)
+				}
+			}
 			binding := ""
 			probe, stop := context.WithTimeout(ctx, 2*time.Second)
 			target, targetErr := s.sessions.EvaluatorTarget(probe, owner, v.ID)
 			stop()
 			// Codex uses its scoped native API; only Claude needs this guarded local transport.
-			if targetErr == nil && target.CLI == "claude" {
+			if targetErr == nil && target.CLI == "claude" && native.Runtime == "claude" {
 				binding = target.Selection
 			}
-			observations = append(observations, evaluator.Observation{Binding: binding, ID: "terminal:" + v.ID, Kind: "terminal", Host: v.Hostname, State: v.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: text, CanSteer: binding != ""})
+			observations = append(observations, evaluator.Observation{SteeringUnavailable: terminalTaskSteeringReason(binding), BrokerSession: v.ID, Binding: binding, ID: "terminal:" + v.ID, Kind: "terminal", Host: v.Hostname, State: v.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: text, CanSteer: binding != ""})
 		}
 		// The directory only selects candidates. Fresh native reads establish
 		// the actual target/status and authorization; CWD is never write authority.
-		if len(cwds) > 0 {
+		if ctx.Err() == nil {
+			nativeCtx, stopNative := context.WithTimeout(ctx, 8*time.Second)
+			defer stopNative()
 			g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
 			_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
 			_ = g.Runtimes.assign([]string{"codex"})
-			r, _ := http.NewRequestWithContext(ctx, "GET", "http://webmux.internal/", nil)
+			r, _ := http.NewRequestWithContext(nativeCtx, "GET", "http://webmux.internal/", nil)
 			r.Header.Set("Authorization", "Bearer "+token)
 			r = r.WithContext(context.WithValue(r.Context(), sessionClientRouteKey{}, true))
 			if view, err := s.commonCodexRuntime(r, owner, g); err == nil {
 				assert := s.codexAssertion(r, owner, g, view)
-				if inventory, err := view.catalog.Inventory(ctx, owner, assert); err == nil {
+				var inventory codexNativeInventory
+				var inventoryErr error
+				if live, ok := view.catalog.(codexLoadedCatalog); ok {
+					inventory, inventoryErr = live.Loaded(nativeCtx, owner, assert)
+				} else {
+					inventory, inventoryErr = view.catalog.Inventory(nativeCtx, owner, assert)
+				}
+				if inventoryErr == nil {
 					checked := 0
 					for _, page := range inventory.Pages {
 						for _, candidate := range page {
-							if !cwds[candidate.Cwd] || checked >= 12 || len(observations) >= 20 {
-								continue
+							if nativeCtx.Err() != nil || checked >= 12 || len(observations) >= 20 {
+								break
 							}
 							checked++
+
 							base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(candidate.ID)
 							var status struct {
 								Session commonSession `json:"session"`
 							}
-							if api(ctx, "GET", base, nil, &status) != nil || (status.Session.NativeStatus != "active" && status.Session.NativeStatus != "idle") {
+							if api(nativeCtx, "GET", base, nil, &status) != nil || (status.Session.NativeStatus != "active" && status.Session.NativeStatus != "idle") {
 								continue
 							}
 							var history commonTranscriptPage
-							if api(ctx, "GET", base+"/items", nil, &history) != nil {
+							if api(nativeCtx, "GET", base+"/items", nil, &history) != nil {
 								continue
 							}
-							raw, _ := json.Marshal(history.Items)
-							observations = append(observations, evaluator.Observation{ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: containsCapability(status.Session.Capabilities, "session.message")})
+							raw := evaluatorNativeHistory(history.Items, 6000)
+							// Native task identity and counters are independent of optional
+							// terminal logging. Do not hash observation timestamps as work.
+							nativeReady := false
+							admissionReason := ""
+							if adapter, ok := view.catalog.(codexTaskCoordinator); ok && containsCapability(status.Session.Capabilities, "session.task") {
+								if proof, e := adapter.CoordinatorTask(nativeCtx, owner, candidate, assert); e == nil {
+									metadata := map[string]any{}
+									_ = json.Unmarshal(proof.Metadata, &metadata)
+									delete(metadata, "observed_at")
+									metadata["scope"] = proof.Scope
+									advice, allowed, reason := s.nativeCoordinatorAdvice(nativeCtx, owner, candidate, proof)
+									metadata["coordination"] = advice
+									admissionReason = reason
+									nativeReady = proof.CanSteer && allowed
+									taskJSON, _ := json.Marshal(metadata)
+									raw = append(append(raw, []byte("\nNative task metadata (usage counters are not CPU/tool timing):\n")...), taskJSON...)
+								}
+							}
+							binding, reason := nativeTaskSteeringBinding(subjects["codex:"+candidate.ID], containsCapability(status.Session.Capabilities, "session.message"))
+							permitted := containsCapability(status.Session.Capabilities, "session.message")
+							if nativeReady && permitted {
+								reason = ""
+							} else if permitted && admissionReason != "" {
+								reason = admissionReason
+							} else if permitted {
+								reason = "Native task is inactive or exact-turn evidence is unavailable; observation only."
+							}
+							observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted})
 						}
 					}
 				}
@@ -262,26 +283,44 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		if !authorized() {
 			return "", errors.New("owner authority revoked")
 		}
-		if strings.HasPrefix(o.ID, "terminal:") && o.Binding != "" {
-			return s.sessions.SteerEvaluator(ctx, owner, strings.TrimPrefix(o.ID, "terminal:"), o.Binding, message)
+		configurationCurrent := func() error {
+			if o.ConfigurationRevision == "" {
+				return nil
+			}
+			connection, e := s.loadEvaluatorConnection()
+			if e != nil || connection.Revision != o.ConfigurationRevision {
+				return errors.New("model configuration changed during review")
+			}
+			return nil
 		}
-		if !strings.HasPrefix(o.ID, "codex:") {
-			return "", errors.New("safe steering is unavailable for this provider or binding")
+		if configurationCurrent() != nil {
+			return "", evaluatorRefused("Model configuration changed; the older review will not steer a session.")
 		}
-		id := strings.TrimPrefix(o.ID, "codex:")
-		base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(id)
-		var status struct {
-			Session commonSession `json:"session"`
+		if nativeID, ok := nativeTaskReference(o.ID); ok {
+			return s.steerNativeCoordinatorTask(ctx, owner, nativeID, message, requestID, configurationCurrent)
 		}
-		if err := api(ctx, "GET", base, nil, &status); err != nil {
-			return "", err
-		}
-		if !containsCapability(status.Session.Capabilities, "session.message") {
-			return "", errors.New("native message authority unavailable")
-		}
-		var result json.RawMessage
-		err := api(ctx, "POST", base+"/messages", map[string]any{"request_id": requestID, "selection": status.Session.Selection, "message": "WebMux independent evaluator: " + message}, &result)
-		return string(result), err
+		return s.fencedEvaluatorSteer(ctx, owner, o, message, requestID, func() (string, error) {
+			if strings.HasPrefix(o.ID, "terminal:") && o.Binding != "" {
+				return s.sessions.SteerEvaluator(ctx, owner, strings.TrimPrefix(o.ID, "terminal:"), o.Binding, message)
+			}
+			if !strings.HasPrefix(o.ID, "codex:") {
+				return "", errors.New("safe steering is unavailable for this provider or binding")
+			}
+			id := strings.TrimPrefix(o.ID, "codex:")
+			base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(id)
+			var status struct {
+				Session commonSession `json:"session"`
+			}
+			if err := api(ctx, "GET", base, nil, &status); err != nil {
+				return "", err
+			}
+			if !containsCapability(status.Session.Capabilities, "session.message") {
+				return "", errors.New("native message authority unavailable")
+			}
+			var result json.RawMessage
+			err := api(ctx, "POST", base+"/messages", map[string]any{"request_id": requestID, "selection": status.Session.Selection, "message": "WebMux independent evaluator: " + message}, &result)
+			return string(result), err
+		})
 	}}
 	e, err := evaluator.New(s.store.Home, owner, cb)
 	if err != nil {
@@ -292,6 +331,64 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	}
 	s.evaluators[owner] = e
 	return e, nil
+}
+
+// evaluatorNativeGrant is trusted coordinator setup; caller holds effects.RLock.
+// Its private credential is never a model input or an account credential.
+func (s *Server) evaluatorNativeGrant(owner string) (serverGrant, error) {
+	if !s.coordinatorEnabled() {
+		return serverGrant{}, errors.New("coordinator_disabled")
+	}
+	hash := sha256.Sum256([]byte(owner))
+	grantID := "evaluator-" + hex.EncodeToString(hash[:12])
+	token := ""
+
+	if directory, e := s.serverDirectory(); e == nil {
+		for _, g := range directory.Grants {
+			if g.ID == grantID {
+				if !validEvaluatorNativeGrant(g, owner) {
+					return serverGrant{}, errors.New("evaluator grant was changed; operator reconciliation required")
+				}
+				return g, nil
+			}
+		}
+	}
+	err := storage.UpdateConfigOrCreate(s.store, "servers.yaml", serverDirectory{Version: 1, Servers: []serverPeer{}, Grants: []serverGrant{}}, func(d *serverDirectory) error {
+		if err := validateServerDirectory(*d); err != nil {
+			return err
+		}
+		for _, g := range d.Grants {
+			if g.ID == grantID {
+				if !validEvaluatorNativeGrant(g, owner) {
+					return errors.New("evaluator grant was changed; operator reconciliation required")
+				}
+				token = g.Credential
+				return nil
+			}
+		}
+		var secret [32]byte
+		if _, err := rand.Read(secret[:]); err != nil {
+			return err
+		}
+		token = hex.EncodeToString(secret[:])
+		g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
+		_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
+		_ = g.Runtimes.assign([]string{"codex"})
+		d.Grants = append(d.Grants, g)
+		return validateServerDirectory(*d)
+	})
+	if err != nil {
+		return serverGrant{}, err
+	}
+
+	g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
+	_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
+	_ = g.Runtimes.assign([]string{"codex"})
+	return g, nil
+}
+
+func validEvaluatorNativeGrant(g serverGrant, owner string) bool {
+	return g.Kind == sessionClientGrantKind && g.Owner == owner && g.TokenEnv == "" && len(g.Scopes.values()) == 3 && g.Scopes.has("session.read") && g.Scopes.has("session.message") && g.Scopes.has("operation.read") && len(g.Runtimes.values()) == 1 && g.Runtimes.has("codex") && g.ExpiresAt == ""
 }
 
 type evaluatorResponse struct {
@@ -314,6 +411,20 @@ func (r *evaluatorResponse) Write(p []byte) (int, error) {
 		return 0, errors.New("native response limit")
 	}
 	return r.body.Write(p)
+}
+
+// Native items arrive newest first; retaining the byte tail would feed the
+// reviewer older items while discarding the latest work or failure.
+func evaluatorNativeHistory(items []protocol.TranscriptItem, limit int) []byte {
+	result := []byte("[]")
+	for n := 1; n <= len(items); n++ {
+		raw, err := json.Marshal(items[:n])
+		if err != nil || len(raw) > limit {
+			break
+		}
+		result = raw
+	}
+	return result
 }
 
 func cleanEvaluatorEvidence(text string, limit int) string {
