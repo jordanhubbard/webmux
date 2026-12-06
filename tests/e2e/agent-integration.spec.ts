@@ -39,6 +39,9 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     expect(session.agent_id).toBe('fixture');
     return session;
   };
+  const previousModeResponse = await request.get('/api/operation-mode');
+  expect(previousModeResponse.status()).toBe(200);
+  const previousMode = await previousModeResponse.json() as { mode: 'terminal' | 'coordinator' };
   let failed = false;
   try {
     const agents = { enabled: true, combined_pane: true, disable_in_multi_user_mode: true,
@@ -47,6 +50,8 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     const section = /^  agents:\n(?: {4}.*\n)+/m;
     expect(original).toMatch(section);
     replaceConfig(original.replace(section, `  agents: ${JSON.stringify(agents)}\n`));
+    // Agent discovery/provisioning is optional; this fixture explicitly opts in.
+    expect((await request.put('/api/operation-mode', { data: { mode: 'coordinator' } })).status()).toBe(200);
     await page.goto('/');
     await page.getByRole('button', { name: 'Agents', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Session ownership and activity' })).toContainText('show terminal activity');
@@ -148,7 +153,10 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
       try {
         if (!failed && observedPID) expect(tmux('display-message', '-p', '-t', 'fixture-task', '#{pane_pid}')).toBe(observedPID);
       } finally {
-        try { replaceConfig(original); }
+        try {
+          replaceConfig(original);
+          expect((await request.put('/api/operation-mode', { data: { mode: previousMode.mode } })).status()).toBe(200);
+        }
         finally {
           // The absolute socket is private to this fixture; never touch a default server.
           spawnSync('tmux', ['-S', socket, 'kill-server'], { timeout: 5000 });
