@@ -616,6 +616,7 @@ export function Workspace({
   const recipientLabels = broadcastRecipientLabels(sessions);
 
   const visibleSessions = sessions.filter(s => !collapsedSessions.has(s.id));
+  const hasOverlappingWindows = new Set(visibleSessions.map(s => `${s.row},${s.col}`)).size !== visibleSessions.length;
 
   // Use occupied columns, excluding the extra column of add-session cells.
   const packCols = Math.max(1, ...visibleSessions.map(s => s.col + 1));
@@ -723,6 +724,7 @@ export function Workspace({
       )}
       <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
         <div style={styles.hint}>Two fingers: selected window · Shift: pan grid</div>
+        {hasOverlappingWindows && <div role="status" style={styles.hint}>Some saved windows overlap. Use Pack to separate them.</div>}
         <div
           ref={gridRef}
           style={{
@@ -756,6 +758,8 @@ export function Workspace({
                   minHeight: 0,
                   minWidth: 0,
                   display: 'flex',
+                  isolation: 'isolate',
+                  zIndex: focusedSessionId === session.id ? 1 : 0,
                 }}
               >
                 <Tile

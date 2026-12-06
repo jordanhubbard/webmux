@@ -1,6 +1,56 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 
+test('a disconnected saved window cannot cover a focused live terminal in the same cell', async ({ page, request }) => {
+  const response = await request.post('/api/sessions', { data: {
+    hostname: 'localhost', username: 'collision-test', transport: 'exec', row: 0, col: 0,
+    exec_command: `"${process.execPath}" "${path.resolve(__dirname, 'terminal-fixture.mts')}"`,
+  } });
+  expect(response.ok()).toBe(true);
+  const live = await response.json();
+  const legacyID = '22222222-2222-4222-8222-222222222222';
+  let legacyReconnects = 0;
+  let output = '';
+  await page.addInitScript(id => sessionStorage.setItem('webmux-focused-session', id), live.id);
+  await page.route('**/api/sessions', async route => {
+    if (route.request().method() !== 'GET') { await route.continue(); return; }
+    const result = await route.fetch();
+    const sessions = await result.json();
+    await route.fulfill({ json: [
+      { ...live, id: legacyID, state: 'disconnected', external_attachment: true, title: 'Legacy dashboard', exec_argv: ['rig', 'tui'] },
+      ...sessions,
+    ] });
+  });
+  await page.route(`**/api/session-external-attachments/${legacyID}`, async route => {
+    legacyReconnects++;
+    await route.fulfill({ status: 409, json: { error: 'The legacy destination has not been verified' } });
+  });
+  page.on('websocket', socket => {
+    if (!socket.url().includes(`/api/term/${live.id}`)) return;
+    socket.on('framereceived', event => {
+      const msg = JSON.parse(String(event.payload));
+      if (msg.type === 'output') output += msg.data;
+    });
+  });
+  try {
+    await page.goto('/');
+    await expect.poll(() => output).toContain('READY');
+    const tile = page.getByTestId(`tile-cell-${live.id}`);
+    await expect(page.getByTestId(`tile-cell-${legacyID}`).getByRole('button', { name: 'Reconnect', exact: true })).toBeVisible();
+    const body = await tile.locator('[data-terminal-session]').boundingBox();
+    expect(body).not.toBeNull();
+    const point = { x: body!.x + body!.width / 2, y: body!.y + body!.height / 2 };
+    expect(await page.evaluate(({ id, x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid^="tile-cell-"]')?.getAttribute('data-testid') === `tile-cell-${id}`, { id: live.id, ...point })).toBe(true);
+    await page.mouse.click(point.x, point.y);
+    output = '';
+    await page.keyboard.type('x');
+    await expect.poll(() => output).toContain('KEY:78;');
+    expect(legacyReconnects).toBe(0);
+  } finally {
+    await request.delete(`/api/sessions/${live.id}`);
+  }
+});
+
 test('a disconnected viewer reconnects without restarting its connected provider', async ({ page, request }) => {
   await page.addInitScript(() => {
     const sockets: WebSocket[] = [];
