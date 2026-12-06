@@ -26,6 +26,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/desktop"
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
+	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
 	"github.com/jordanhubbard/webmux/server/internal/macbridge"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
 	"github.com/jordanhubbard/webmux/server/internal/netguard"
@@ -36,6 +37,7 @@ import (
 )
 
 type Server struct {
+	hardware            hostmetrics.Sampler
 	operation           operationRuntime
 	evaluatorMu         sync.Mutex
 	evaluators          map[string]*evaluator.Engine
@@ -197,6 +199,7 @@ func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Re
 func (s *Server) routes() *router {
 	mux := &router{ServeMux: http.NewServeMux()}
 	s.registerOperatingMode(mux)
+	mux.Handle("GET /api/coordinator/hardware", s.protected(false, s.coordinatorHandler(s.getHostMetrics)))
 	s.registerSessionLogs(mux)
 	s.registerEvaluator(mux)
 	s.registerFederation(mux)

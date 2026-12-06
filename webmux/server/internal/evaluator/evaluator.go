@@ -284,9 +284,16 @@ func (e *Engine) Tick(ctx context.Context) {
 		observations = observations[:32]
 	}
 	raw, _ := json.Marshal(observations)
-	stable := append([]Observation{}, observations...)
-	for i := range stable {
-		stable[i].ObservedAt = ""
+	stable := []Observation{}
+	for _, observation := range observations {
+		// Capacity/context enrich a review of actual session work. Timer-only
+		// hardware fluctuations and peer authority timestamps must not create
+		// a separate model-spend loop on unchanged or absent work.
+		if observation.Kind == "hardware" || observation.Kind == "peer_project" {
+			continue
+		}
+		observation.ObservedAt = ""
+		stable = append(stable, observation)
 	}
 	canonical, _ := json.Marshal(stable)
 	sum := sha256.Sum256(canonical)
@@ -294,7 +301,7 @@ func (e *Engine) Tick(ctx context.Context) {
 	now := e.now()
 	e.mu.Lock()
 	e.state.View.LastObserved = now.UTC().Format(time.RFC3339Nano)
-	if len(observations) == 0 || fingerprint == e.state.Fingerprint {
+	if len(stable) == 0 || fingerprint == e.state.Fingerprint {
 		e.mu.Unlock()
 		return
 	}

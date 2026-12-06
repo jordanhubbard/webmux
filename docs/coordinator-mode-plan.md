@@ -4,6 +4,16 @@ Tracking: [#1004](https://github.com/jordanhubbard/webmux/issues/1004).
 This checklist tracks the complete implementation goal. Passing the first
 milestone does not establish fleet placement or task handoff acceptance.
 
+Implementation checkpoint (2026-12-06): #1005 contains the mode boundary;
+#1007 contains hardware evidence, its inspector and authorized peer context.
+Local race, contract, frontend and browser checks pass, and isolated hardware
+binaries passed natively on puck, sparky, madmax and meateater. The PRs await
+merge/CI disposition; no production fleet service has been changed for this
+milestone. Windows MSI fixture ownership/diagnostic failures also occur on main
+and are tracked separately in #1008. Next: durable exclusive task/steering
+ownership and real CLI acknowledgement/admission adapters, then placement,
+verified handoffs and preserved-custody rollout.
+
 ## Architecture
 
 The terminal core owns PTYs, local/remote grid federation, transcripts, recovery,

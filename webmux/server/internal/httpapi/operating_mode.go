@@ -12,17 +12,19 @@ import (
 )
 
 type operationRuntime struct {
-	closed      bool
-	transition  sync.Mutex
-	effects     sync.RWMutex
-	epochMu     sync.Mutex
-	epoch       context.Context
-	cancelEpoch context.CancelFunc
-	cancel      context.CancelFunc
-	done        chan struct{}
-	started     bool
-	revision    string
-	mode        operatingmode.Mode
+	hardwareCancel context.CancelFunc
+	hardwareDone   chan struct{}
+	closed         bool
+	transition     sync.Mutex
+	effects        sync.RWMutex
+	epochMu        sync.Mutex
+	epoch          context.Context
+	cancelEpoch    context.CancelFunc
+	cancel         context.CancelFunc
+	done           chan struct{}
+	started        bool
+	revision       string
+	mode           operatingmode.Mode
 }
 
 func (s *Server) coordinatorEnabled() bool {
@@ -75,6 +77,12 @@ func (s *Server) coordinatorContext(parent context.Context) (context.Context, co
 // Caller owns operation.transition; no effects lock may be held while joining.
 func (s *Server) stopCoordinatorWorkers() {
 	s.resetCoordinatorEpoch(false)
+	if s.operation.hardwareCancel != nil {
+		s.operation.hardwareCancel()
+		<-s.operation.hardwareDone
+		s.operation.hardwareCancel = nil
+		s.operation.hardwareDone = nil
+	}
 	s.evaluatorMu.Lock()
 	cancel, done := s.evaluatorCancel, s.evaluatorDone
 	s.evaluatorMu.Unlock()
@@ -95,6 +103,7 @@ func (s *Server) stopCoordinatorWorkers() {
 }
 func (s *Server) startCoordinatorWorkers() {
 	s.resetCoordinatorEpoch(true)
+	s.startHardware()
 	s.StartSessionCoordination()
 	s.StartEvaluators()
 }
@@ -153,6 +162,7 @@ func (s *Server) applyOperatingMode(mode operatingmode.Mode, expected *string) (
 	if next.Mode == operatingmode.Coordinator {
 		s.resetCoordinatorEpoch(true)
 		if s.operation.started {
+			s.startHardware()
 			s.StartSessionCoordination()
 			s.StartEvaluators()
 		}

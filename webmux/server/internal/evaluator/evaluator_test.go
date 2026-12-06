@@ -224,3 +224,50 @@ func TestServerConfigurationRepairsBlockedWorkersWithoutResettingBudgets(t *test
 		t.Fatal("budget reset or per-owner credential retained")
 	}
 }
+
+func TestHardwareAndPeerContextDoNotCreateModelSpendLoop(t *testing.T) {
+	now := time.Now()
+	calls := 0
+	work := ""
+	hardware := "sample 1"
+	engine, err := New(t.TempDir(), "owner", Callbacks{
+		Observe: func(context.Context) ([]Observation, error) {
+			result := []Observation{{ID: "hardware", Kind: "hardware", Evidence: hardware}, {ID: "peer", Kind: "peer_project", Evidence: now.String()}}
+			if work != "" {
+				result = append(result, Observation{ID: "job", Kind: "terminal", Evidence: work})
+			}
+			return result, nil
+		},
+		Complete: func(_ context.Context, _ string, data string, _ Settings) (string, error) {
+			calls++
+			if !strings.Contains(data, hardware) {
+				t.Fatal("hardware missing from work review")
+			}
+			return `{"summary":"Observed; no action.","actions":[]}`, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine.now = func() time.Time { return now }
+	engine.Tick(context.Background())
+	if calls != 0 {
+		t.Fatal("hardware-only model call")
+	}
+	work = "working on task"
+	engine.Tick(context.Background())
+	if calls != 1 {
+		t.Fatal("work was not reviewed")
+	}
+	now = now.Add(6 * time.Minute)
+	hardware = "sample 2"
+	engine.Tick(context.Background())
+	if calls != 1 {
+		t.Fatal("hardware-only change spent model tokens")
+	}
+	work = "task failed"
+	engine.Tick(context.Background())
+	if calls != 2 {
+		t.Fatal("new work evidence was ignored")
+	}
+}

@@ -9,7 +9,10 @@ the original tasks and required validation. Questions use a separate explanation
 channel; they cannot modify its mission, settings, targets or action policy.
 
 The worker observes up to 16 connected local terminal tails and up to 12 matching
-native Codex candidates, with at most 24 observations. Recorded logs augment
+native Codex candidates within a 20-session observation budget, plus local
+hardware and authorized peer project summaries, with at most 24 observations.
+See [coordinator hardware observations](coordinator-hardware.md) for freshness,
+unknown values and platform coverage. Recorded logs augment
 terminal evidence when present; recording is never enabled as a side effect.
 Native status is read freshly. CWD selects candidates, never grants write
 authority. These are qualitative observations, **not measured percentages of
