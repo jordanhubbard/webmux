@@ -27,3 +27,8 @@
 .evaluator-header button:focus-visible, .evaluator-controls button:focus-visible { outline: 2px solid #81bdb7; outline-offset: 2px; }
 
 .evaluator-model { font-size: .8rem; color: #a9bec7; overflow-wrap: anywhere; }
+.evaluator-hardware { margin: 2px 10px; color: #b5c8ce; font-size: .8rem; flex-shrink: 0; max-height: 130px; overflow: auto; }
+.evaluator-hardware summary { cursor: pointer; }
+.evaluator-hardware dl { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(120px, 2fr); gap: 3px 10px; margin: 5px 0; }
+.evaluator-hardware dd { margin: 0; overflow-wrap: anywhere; }
+.evaluator-hardware p { margin: 4px 0; }

@@ -1,3 +1,4 @@
+import { CoordinatorHardwareView } from './CoordinatorHardwareView';
 import { useEffect, useRef, useState } from 'react';
 import { api, type EvaluatorView } from '../utils/api';
 import './EvaluatorPane.css';
@@ -40,6 +41,7 @@ export function EvaluatorPane({ onConfigure }: { onConfigure?: () => void }) {
       <span className="evaluator-budget">{view?.calls_this_hour ?? 0}/6 model attempts this hour</span>
       <label><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} /> Follow</label>
     </header>
+    <CoordinatorHardwareView />
     <p className="evaluator-mission" title={view?.mission}>Always on mission: improve useful progress, explain steering, preserve task scope and required validation. Questions cannot change this mission.</p>
     {error && <p role="alert">{error}</p>}
     <div className="evaluator-body">

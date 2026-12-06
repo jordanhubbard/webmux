@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
 	"strings"
 	"time"
 	"unicode"
@@ -9,21 +10,22 @@ import (
 // ProjectSnapshot is read-only context exported by a node/account authority.
 // It contains no capability, inbox, outbox, request receipt or process control.
 type ProjectSnapshot struct {
-	Reservations   bool           `json:"reservations,omitempty"`
-	AuthorityTime  time.Time      `json:"authority_time,omitempty"`
-	OverlapNotices bool           `json:"overlap_notices,omitempty"`
-	Messaging      bool           `json:"messaging,omitempty"`
-	SourceNode     string         `json:"source_node_id,omitempty"`
-	SourceOwner    string         `json:"source_owner,omitempty"`
-	HistoryEpoch   string         `json:"history_epoch,omitempty"`
-	Contract       string         `json:"contract"`
-	Node           string         `json:"node_id"`
-	Owner          string         `json:"owner"`
-	Project        string         `json:"project_id"`
-	Enabled        bool           `json:"enabled"`
-	Members        []Member       `json:"members"`
-	Claims         []Claim        `json:"claims"`
-	Resources      []ResourceView `json:"resources"`
+	Hardware       *hostmetrics.Snapshot `json:"hardware,omitempty"`
+	Reservations   bool                  `json:"reservations,omitempty"`
+	AuthorityTime  time.Time             `json:"authority_time,omitempty"`
+	OverlapNotices bool                  `json:"overlap_notices,omitempty"`
+	Messaging      bool                  `json:"messaging,omitempty"`
+	SourceNode     string                `json:"source_node_id,omitempty"`
+	SourceOwner    string                `json:"source_owner,omitempty"`
+	HistoryEpoch   string                `json:"history_epoch,omitempty"`
+	Contract       string                `json:"contract"`
+	Node           string                `json:"node_id"`
+	Owner          string                `json:"owner"`
+	Project        string                `json:"project_id"`
+	Enabled        bool                  `json:"enabled"`
+	Members        []Member              `json:"members"`
+	Claims         []Claim               `json:"claims"`
+	Resources      []ResourceView        `json:"resources"`
 }
 
 type PeerView struct {
@@ -83,6 +85,9 @@ func (s ProjectSnapshot) Valid(node, owner, project string) bool {
 		return false
 	}
 	if s.HistoryEpoch != "" && !validHex(s.HistoryEpoch, 16) {
+		return false
+	}
+	if s.Hardware != nil && (!s.Enabled || !s.Hardware.Valid()) {
 		return false
 	}
 	if !s.Enabled && (len(s.Members) != 0 || len(s.Claims) != 0 || len(s.Resources) != 0) {

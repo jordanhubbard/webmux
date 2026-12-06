@@ -511,6 +511,7 @@ func (s *Server) getSessionCoordination(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	s.attachCoordinationPeers(&view, owner)
+	view.Hardware = s.hardwareObservation()
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, view)
 }
@@ -700,6 +701,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	if view, ok := response.(plane.View); ok {
 		phase("peer-projection-begin")
 		s.attachCoordinationPeers(&view, ref.Owner)
+		view.Hardware = s.hardwareObservation()
 		response = view
 		phase("peer-projection-end")
 	}

@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/auth"
+	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
+	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
@@ -168,7 +170,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 					checked := 0
 					for _, page := range inventory.Pages {
 						for _, candidate := range page {
-							if !cwds[candidate.Cwd] || checked >= 12 || len(observations) >= 24 {
+							if !cwds[candidate.Cwd] || checked >= 12 || len(observations) >= 20 {
 								continue
 							}
 							checked++
@@ -188,6 +190,40 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 						}
 					}
 				}
+			}
+		}
+		// Hardware is context for existing work, never a reason to spend model
+		// tokens on an idle server. There are at most 24 total observations.
+		if len(observations) > 0 {
+			if sample := s.hardwareObservation(); sample != nil && sample.Fresh(time.Now()) {
+				raw, _ := json.Marshal(sample)
+				observations = append(observations, evaluator.Observation{ID: "hardware:local", Kind: "hardware", Host: s.name, State: "fresh", ObservedAt: sample.ObservedAt.Format(time.RFC3339Nano), Evidence: string(raw), CanSteer: false})
+			}
+			var view plane.View
+			_ = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
+				node, e := s.coordinationNode()
+				if e != nil {
+					return e
+				}
+				view, e = s.sessionCoord.service.OwnerView(node, owner, s.coordinationInputs(node, all))
+				return e
+			})
+			s.attachCoordinationPeers(&view, owner)
+			for _, peer := range view.Peers {
+				if len(observations) >= 24 {
+					break
+				}
+				if peer.State != "current" || peer.Snapshot == nil {
+					continue
+				}
+				summary := *peer.Snapshot
+				// An expired hardware observation conveys no capacity, even
+				// when the surrounding project summary is still current.
+				if summary.Hardware != nil && !summary.Hardware.Fresh(time.Now()) {
+					summary.Hardware = nil
+				}
+				raw, _ := json.Marshal(summary)
+				observations = append(observations, evaluator.Observation{ID: "peer:" + peer.Server + ":" + peer.Project, Kind: "peer_project", Host: peer.Node, State: "read-only; absent hardware is unknown", ObservedAt: summary.AuthorityTime.Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 16000), CanSteer: false})
 			}
 		}
 		return observations, nil

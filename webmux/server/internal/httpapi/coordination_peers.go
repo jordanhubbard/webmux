@@ -148,6 +148,9 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	// No network/peer aggregation occurs here: cyclic node connections cannot
 	// recurse, and grants never transitively share another node's data.
 	snapshot := plane.Snapshot(view, node, owner, selector.Project)
+	if view.Enabled && len(snapshot.Members) > 0 {
+		snapshot.Hardware = s.hardwareObservation()
+	}
 	if view.Enabled && grant.CoordinationMessages {
 		snapshot.Messaging = true
 		snapshot.OverlapNotices = true

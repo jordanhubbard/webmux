@@ -89,6 +89,7 @@ func (p *coordinationPair) view(t *testing.T, index int) plane.View {
 }
 func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 	p := peerPair(t)
+	p.b.hardware.Sample(context.Background(), p.b.store.Home)
 	if got := p.view(t, 0); len(got.Peers) != 0 {
 		t.Fatal("terminal grant acquired coordination implicitly")
 	}
@@ -115,6 +116,9 @@ func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 		t.Fatal("authorized peer context was not available")
 	}
 	snapshot := view.Peers[0].Snapshot
+	if snapshot.Hardware == nil || !snapshot.Hardware.Fresh(time.Now()) {
+		t.Fatal("authorized project did not receive fresh hardware")
+	}
 	pin := pinnedPeer(t, p.a).Identity
 	if !snapshot.Valid(pin.NodeID, pin.Owner, view.Self.Project.ID) || len(snapshot.Members) != 2 || len(snapshot.Claims) != 1 {
 		t.Fatal("project/account projection incorrect")
@@ -142,7 +146,7 @@ func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	unrelated, state := p.a.fetchCoordinationSnapshot(ctx, wrong)
-	if state != "current" || len(unrelated.Members) != 0 || len(unrelated.Claims) != 0 {
+	if state != "current" || len(unrelated.Members) != 0 || len(unrelated.Claims) != 0 || unrelated.Hardware != nil {
 		t.Fatalf("unrelated project was inferred from matching folders (state=%s members=%d claims=%d canceled=%t)",
 			state, len(unrelated.Members), len(unrelated.Claims), ctx.Err() != nil)
 	}

@@ -1,3 +1,14 @@
+export interface HardwareMetric { value: number | null; source: string; reason?: string }
+export interface HardwareSnapshot {
+  observed_at: string; expires_at: string; os: string; arch: string;
+  cpu: { logical_cpus: number; load_1m: HardwareMetric; utilization_percent: HardwareMetric };
+  memory: { total_bytes: HardwareMetric; available_bytes: HardwareMetric; pressure_stall_percent_10s: HardwareMetric };
+  swap: { total_bytes: HardwareMetric; used_bytes: HardwareMetric; in_bytes_per_second: HardwareMetric; out_bytes_per_second: HardwareMetric };
+  disk: { scope: string; total_bytes: HardwareMetric; available_bytes: HardwareMetric };
+  gpus: { id: string; model: string; utilization_percent: HardwareMetric; vram_total_bytes: HardwareMetric; vram_used_bytes: HardwareMetric }[];
+  gpu_status: 'unknown' | 'observed';
+}
+export interface CoordinatorHardware { node_id: string; fresh: boolean; hardware: HardwareSnapshot }
 import type { CoordinationStatus } from '../components/CoordinationDialog';
 import type { MacBridgeStatus } from './macSession';
 import type {
@@ -170,6 +181,7 @@ async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<Sessi
 }
 
 export const api = {
+ getCoordinatorHardware: (signal?: AbortSignal) => request<CoordinatorHardware>('/coordinator/hardware', { cache: 'no-store', signal }),
  getOperatingMode: () => request<OperatingMode>('/operation-mode', { cache: 'no-store' }),
  setOperatingMode: (mode: 'terminal' | 'coordinator', revision?: string) => request<OperatingMode>('/operation-mode', { method: 'PUT', body: JSON.stringify({ mode, ...(revision ? { revision } : {}) }) }),
   downloadEvaluatorAudit: async () => {
