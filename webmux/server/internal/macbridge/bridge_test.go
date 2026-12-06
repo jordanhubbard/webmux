@@ -14,6 +14,61 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
 )
 
+func TestSelectLocalCoalescesAddressesOfOneService(t *testing.T) {
+	addresses := []string{"127.0.0.1", "::1", "fd00::20", "192.0.2.20", "203.0.113.20"}
+	locals := []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::1"), netip.MustParseAddr("fd00::20"), netip.MustParseAddr("192.0.2.20")}
+	for reverse := 0; reverse < 2; reverse++ {
+		var candidates []discovery.MacCandidate
+		for i := range addresses {
+			if reverse == 1 {
+				i = len(addresses) - i - 1
+			}
+			candidates = append(candidates, discovery.MacCandidate{Instance: "mac-this-node", Host: "this-node.local.", Address: addresses[i], Port: 8789})
+		}
+		selected, ok := SelectLocal(candidates, "this-node", locals)
+		if !ok || selected.Address != "192.0.2.20" {
+			t.Fatalf("multi-address service: selected %+v, ok %v", selected, ok)
+		}
+	}
+	selected, ok := SelectLocal([]discovery.MacCandidate{{Instance: "mac", Host: "other-label.local", Address: "fe80::20%eth0", Port: 8789}}, "this-node", []netip.Addr{netip.MustParseAddr("fe80::20")})
+	if !ok || selected.Address != "fe80::20%eth0" {
+		t.Fatalf("scoped local IPv6 address was lost: %+v, %v", selected, ok)
+	}
+}
+
+func TestSelectLocalRefusesDistinctOrConflictingServices(t *testing.T) {
+	base := discovery.MacCandidate{Instance: "mac", Host: "this-node.local", Address: "192.0.2.20", Port: 8789}
+	for _, change := range []string{"instance", "port", "tls"} {
+		t.Run(change, func(t *testing.T) {
+			other := base
+			switch change {
+			case "instance":
+				other.Instance = "another-service"
+			case "port":
+				other.Port++
+			case "tls":
+				other.TLS = true
+			}
+			if selected, ok := SelectLocal([]discovery.MacCandidate{base, other}, "this-node", nil); ok {
+				t.Fatalf("ambiguous service accepted: %+v", selected)
+			}
+		})
+	}
+}
+
+func TestEvaluateDistinguishesReaderAuthorizationFromDiscovery(t *testing.T) {
+	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
+		host, rawPort, _ := net.SplitHostPort(server.Listener.Addr().String())
+		port, _ := strconv.Atoi(rawPort)
+		status := Evaluate(context.Background(), []discovery.MacCandidate{{Instance: "mac", Host: "this-node.local", Address: host, Port: uint16(port)}}, "this-node", nil, server.Client())
+		server.Close()
+		if !status.Discovered || status.Enabled || status.Detail != "mac discovered; a scoped reader connection is required" {
+			t.Fatalf("HTTP %d was misreported: %+v", code, status)
+		}
+	}
+}
+
 func TestProductionBridgeDoesNotHardcodeFleetNames(t *testing.T) {
 	source, err := os.ReadFile("bridge.go")
 	if err != nil {

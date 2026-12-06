@@ -27,7 +27,7 @@ export function macBridgeStatusText(status: MacBridgeStatus): string {
   if (status.connection && status.detail) return status.detail;
   if (!status.discovered && !status.detail) return 'mac not discovered';
   if (!status.discovered) return status.detail || 'mac not discovered';
-  if (!status.enabled) return 'mac discovered, not enabled';
+  if (!status.enabled) return status.detail || 'mac discovered, not enabled';
   return 'mac discovered and enabled';
 }
 

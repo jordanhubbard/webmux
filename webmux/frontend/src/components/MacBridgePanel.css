@@ -3,7 +3,8 @@
   border-bottom: 1px solid #2a2a4a;
   background: #12122a;
   color: #e6e6f0;
-  padding: 8px 12px;
+  padding: 6px 12px;
+  font-size: 12px;
 }
 .mac-bridge-row {
   display: flex;
@@ -16,6 +17,14 @@
 }
 .mac-bridge-row button:disabled {
   opacity: 0.45;
+}
+.mac-bridge-row button {
+  font: inherit;
+  color: #ddd;
+  background: #1a1a3a;
+  border: 1px solid #444477;
+  border-radius: 4px;
+  padding: 5px 8px;
 }
 .mac-bridge-windows {
   display: grid;

@@ -109,6 +109,9 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
           onSendErrorRef.current?.(event.reason);
           return;
         }
+        if (event.code === 1008 && event.reason) {
+          onSendErrorRef.current?.(`Terminal viewer rejected: ${event.reason}`);
+        }
         // 1000 = intentional close (component unmount, session deleted)
         if (event.code === 1000) return;
         const delay = Math.min(INITIAL_DELAY_MS * Math.pow(2, attemptRef.current), MAX_DELAY_MS);
