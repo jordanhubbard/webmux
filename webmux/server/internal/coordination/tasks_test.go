@@ -325,61 +325,95 @@ func TestTaskInventoryIsTenantBoundAndPaginationDoesNotSkipTasks(t *testing.T) {
 }
 
 func TestNativeTaskProofDoesNotBecomeBrokerMembershipOrBorrowItsAuthority(t *testing.T) {
-	h := fixture(t)
-	project := h.inputs[0].Project
-	_, e := h.s.PinTaskAuthority(testNode, "owner", project.ID, testNode)
-	if e != nil {
-		t.Fatal(e)
-	}
-	proof := NativeTaskInput{MemberInput: MemberInput{Ref: Ref{Node: testNode, Owner: "owner", Session: "codex:native-thread", Incarnation: strings.Repeat("d", 32)}, Active: true, ExecutionHost: testNode, Transport: "native-codex", Project: project}, Runtime: "codex", NativeSession: "native-thread", NativeTask: "goal:100", NativeRevision: "native-scope-revision", NativeIncarnation: strings.Repeat("d", 64)}
-	spec := TaskSpec{Key: "native-task", Scope: "Preserve original native goal.", Original: proof.Ref, ExecutionHost: proof.ExecutionHost, Transport: proof.Transport, Runtime: proof.Runtime, NativeSession: proof.NativeSession, NativeTask: proof.NativeTask, NativeRevision: proof.NativeRevision, NativeIncarnation: proof.NativeIncarnation}
-	register := TaskCommand{ID: "native-register-original", Action: "register", Project: project.ID, Spec: &spec}
-	registered, e := h.s.ExecuteNativeTask(testNode, "owner", proof, register)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e = h.s.Sync(testNode, h.inputs); e != nil {
-		t.Fatal(e)
-	}
-	c := taskCommand(registered.Task, "native-acquire-original", "acquire")
-	held, e := h.s.ExecuteNativeTask(testNode, "owner", proof, c)
-	if e != nil {
-		t.Fatal("broker snapshot revoked native task", e)
-	}
-	// Conversely, native transitions must not revoke or insert broker members.
-	db, e := h.s.database()
-	if e != nil {
-		t.Fatal(e)
-	}
-	db.View(func(tx *bolt.Tx) error {
-		members, e := readAll[Member](bucket(tx, "members"))
-		if e != nil {
-			t.Fatal(e)
-		}
-		for _, m := range members {
-			if m.Ref == proof.Ref {
-				t.Fatal("native subject became a broker participant")
+	for _, runtime := range []string{"codex", "claude"} {
+		t.Run(runtime, func(t *testing.T) {
+			h := fixture(t)
+			project := h.inputs[0].Project
+			_, e := h.s.PinTaskAuthority(testNode, "owner", project.ID, testNode)
+			if e != nil {
+				t.Fatal(e)
 			}
-			if m.Revoked != nil || !m.Present {
-				t.Fatal("native transition withdrew a terminal")
+			proof := NativeTaskInput{MemberInput: MemberInput{Ref: Ref{Node: testNode, Owner: "owner", Session: "codex:native-thread", Incarnation: strings.Repeat("d", 32)}, Active: true, ExecutionHost: testNode, Transport: "native-codex", Project: project}, Runtime: "codex", NativeSession: "native-thread", NativeTask: "goal:100", NativeRevision: "native-scope-revision", NativeIncarnation: strings.Repeat("d", 64)}
+			if runtime == "claude" {
+				proof.Runtime = "claude"
+				proof.Transport = "native-claude-advice"
+				proof.Ref.Session = "claude:" + proof.NativeSession
+				proof.ScopeKind = "conversation_advice"
+				proof.NativeTask = "conversation:" + proof.NativeSession + ":" + proof.NativeIncarnation
 			}
-		}
-		return nil
-	})
-	changed := proof
-	changed.NativeRevision = "new-native-scope"
-	if _, e = h.s.ExecuteNativeTask(testNode, "owner", changed, c); !errors.Is(e, ErrUnauthorized) {
-		t.Fatal("changed task borrowed cached permit", e)
-	}
-	if _, e = h.s.ExecuteTask(testNode, "owner", h.inputs, c); !errors.Is(e, ErrUnauthorized) {
-		t.Fatal("broker path borrowed native permit", e)
-	}
-	blocked := taskCommand(held.Task, "native-other-reviewer", "acquire")
-	blocked.Holder.Instance = "another-reviewer"
-	for i := 0; i < 2; i++ {
-		if _, e = h.s.ExecuteNativeTask(testNode, "owner", proof, blocked); !errors.Is(e, ErrTaskBusy) {
-			t.Fatal("native busy denial lost replay identity", e)
-		}
+
+			spec := TaskSpec{ScopeKind: proof.ScopeKind, Key: "native-task", Scope: "Preserve original native goal.", Original: proof.Ref, ExecutionHost: proof.ExecutionHost, Transport: proof.Transport, Runtime: proof.Runtime, NativeSession: proof.NativeSession, NativeTask: proof.NativeTask, NativeRevision: proof.NativeRevision, NativeIncarnation: proof.NativeIncarnation}
+			register := TaskCommand{ID: "native-register-original", Action: "register", Project: project.ID, Spec: &spec}
+			registered, e := h.s.ExecuteNativeTask(testNode, "owner", proof, register)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e = h.s.Sync(testNode, h.inputs); e != nil {
+				t.Fatal(e)
+			}
+			c := taskCommand(registered.Task, "native-acquire-original", "acquire")
+			held, e := h.s.ExecuteNativeTask(testNode, "owner", proof, c)
+			if e != nil {
+				t.Fatal("broker snapshot revoked native task", e)
+			}
+			// Conversely, native transitions must not revoke or insert broker members.
+			db, e := h.s.database()
+			if e != nil {
+				t.Fatal(e)
+			}
+			db.View(func(tx *bolt.Tx) error {
+				members, e := readAll[Member](bucket(tx, "members"))
+				if e != nil {
+					t.Fatal(e)
+				}
+				for _, m := range members {
+					if m.Ref == proof.Ref {
+						t.Fatal("native subject became a broker participant")
+					}
+					if m.Revoked != nil || !m.Present {
+						t.Fatal("native transition withdrew a terminal")
+					}
+				}
+				return nil
+			})
+			if runtime == "claude" {
+				if held.Task.ExecutionState != "conversation advice only; execution is not controlled" {
+					t.Fatal("advice acquired execution custody", held.Task.ExecutionState)
+				}
+				prepare := taskCommand(held.Task, "native-advice-fake-turn", "prepare")
+				prepare.Dispatch = &TaskDispatch{ID: "native-advice-intent", Action: "steer", Target: proof.Ref, InputDigest: strings.Repeat("e", 64), NativeTurn: "invented-exact-turn", NativeSenderPID: 123, NativeSenderStart: "native-process-start", AdviceText: "Keep required validation."}
+				if _, e = h.s.ExecuteNativeTask(testNode, "owner", proof, prepare); !errors.Is(e, ErrInvalid) {
+					t.Fatal("advice claimed exact turn control", e)
+				}
+				prepare.ID = "native-advice-admission"
+				prepare.Dispatch.NativeTurn = ""
+				admitted, e := h.s.ExecuteNativeTask(testNode, "owner", proof, prepare)
+				if e != nil || admitted.Task.Pending == nil {
+					t.Fatal(admitted, e)
+				}
+				held = admitted
+				if _, e = h.s.ExecuteTask(testNode, "owner", h.inputs, prepare); !errors.Is(e, ErrUnauthorized) {
+					t.Fatal("broker borrowed cached advice admission", e)
+				}
+			}
+
+			changed := proof
+			changed.NativeRevision = "new-native-scope"
+			if _, e = h.s.ExecuteNativeTask(testNode, "owner", changed, c); !errors.Is(e, ErrUnauthorized) {
+				t.Fatal("changed task borrowed cached permit", e)
+			}
+			if _, e = h.s.ExecuteTask(testNode, "owner", h.inputs, c); !errors.Is(e, ErrUnauthorized) {
+				t.Fatal("broker path borrowed native permit", e)
+			}
+			blocked := taskCommand(held.Task, "native-other-reviewer", "acquire")
+			blocked.Holder.Instance = "another-reviewer"
+			for i := 0; i < 2; i++ {
+				if _, e = h.s.ExecuteNativeTask(testNode, "owner", proof, blocked); !errors.Is(e, ErrTaskBusy) {
+					t.Fatal("native busy denial lost replay identity", e)
+				}
+			}
+
+		})
 	}
 }
 

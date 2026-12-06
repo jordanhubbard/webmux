@@ -27,6 +27,7 @@ vi.mock('@frontend/utils/api', () => ({
     getOperatingMode: vi.fn().mockResolvedValue({contract:'webmux-operation-mode/v1',mode:'coordinator',revision:'fixture',terminal_services:true,model_required:true,model_connection:'not_configured'}),
     getEvaluator: vi.fn().mockResolvedValue({mission:'fixed mission',status:'blocked',blocker_code:'not_configured',blocker:'Configure model connection in Settings',provider:'',model:'',entries:[],omitted:0,calls_this_hour:0}),
     getEvaluatorConfig: vi.fn().mockResolvedValue({version:1,revision:'unconfigured',provider:'',base_url:'',model:'',configured:false,key_configured:false}),
+    getClaudeCoordinatorConfig: vi.fn().mockResolvedValue({profile:{version:1,enabled:false,owner:'owner',native_uid:1000,config_directory:'',session_ids:[],allow_advice:false},supported:false,mode_active:false,scope:'conversation_advice',native_version:'2.1.337'}),
     getServers: vi.fn().mockResolvedValue({ version: 1, servers: [{ id: 'local', name: 'WebMux' }] }),
     getMacBridge: vi.fn().mockResolvedValue({ contract: 'webmux.mac.bridge.v1', discovered: false, enabled: false, personalities: [] }),
     getPeerMacBridge: vi.fn().mockResolvedValue({ contract: 'webmux.mac.bridge.v1', discovered: false, enabled: false, personalities: [] }),

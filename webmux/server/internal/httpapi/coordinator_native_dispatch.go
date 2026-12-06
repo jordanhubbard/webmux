@@ -10,14 +10,21 @@ import (
 )
 
 func (s *Server) recordNativeTaskReceipt(owner string, source coordinatorNativeSource, task plane.CoordinatorTask, dispatch plane.TaskDispatch, state string, evidence any) error {
-	_, err := s.sessionCoord.service.RecordTaskNativeReceipt(source.node, owner, task.ID, plane.TaskNativeReceipt{Dispatch: dispatch.ID, Target: dispatch.Target, InputDigest: dispatch.InputDigest, NativeTurn: dispatch.NativeTurn, Operation: dispatch.NativeTurn, NativeSession: task.Spec.NativeSession, NativeTask: task.Spec.NativeTask, NativeRevision: task.Spec.NativeRevision, State: state, EvidenceDigest: evaluatorDigest(nativeTaskJSON(evidence))})
+	operation := dispatch.NativeTurn
+	if operation == "" {
+		operation = dispatch.ID
+		if readback, ok := evidence.(nativeSteeringReadback); ok && readback.MessageID != "" {
+			operation = readback.MessageID
+		}
+	}
+	_, err := s.sessionCoord.service.RecordTaskNativeReceipt(source.node, owner, task.ID, plane.TaskNativeReceipt{Dispatch: dispatch.ID, Target: dispatch.Target, InputDigest: dispatch.InputDigest, NativeTurn: dispatch.NativeTurn, Operation: operation, NativeSession: task.Spec.NativeSession, NativeTask: task.Spec.NativeTask, NativeRevision: task.Spec.NativeRevision, State: state, EvidenceDigest: evaluatorDigest(nativeTaskJSON(evidence))})
 	return err
 }
 
 // Reconciliation reads at most four native pages per pass, retaining private
 // pagination across passes/restarts. It never resends a steering instruction.
 func (s *Server) reconcileNativeTask(ctx context.Context, owner string, source coordinatorNativeSource, task plane.CoordinatorTask) (bool, error) {
-	if task.Pending == nil || task.Pending.State != "uncertain" || task.Spec.Transport != "native-codex" {
+	if task.Pending == nil || task.Pending.State != "uncertain" || (task.Spec.Transport != "native-codex" && task.Spec.Transport != "native-claude-advice") {
 		return false, nil
 	}
 	dispatch := *task.Pending
@@ -29,7 +36,7 @@ func (s *Server) reconcileNativeTask(ctx context.Context, owner string, source c
 		return false, err
 	}
 	for page := 0; page < 4; page++ {
-		evidence, e := source.task.Readback(ctx, dispatch.ID, dispatch.NativeTurn, dispatch.InputDigest, cursor)
+		evidence, e := source.task.Readback(ctx, dispatch, cursor)
 		if e != nil {
 			// Reset only read pagination. A failed/expired cursor is no evidence that
 			// the input was absent, and never permits replay or releases execution.
@@ -57,7 +64,11 @@ func (s *Server) reconcileNativeTask(ctx context.Context, owner string, source c
 // Caller owns the coordinator effect gate. No generic terminal/message callback
 // can bypass the native exact-turn adapter or the durable one-attempt claim.
 func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, instruction, requestID string, guards ...func() error) (string, error) {
-	source, err := s.coordinatorNativeSource(ctx, owner, id)
+	return s.steerNativeCoordinatorSubject(ctx, owner, "codex", id, instruction, requestID, guards...)
+}
+func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runtime, id, instruction, requestID string, guards ...func() error) (string, error) {
+
+	source, err := s.nativeSourceForRuntime(ctx, owner, runtime, id, false)
 	if err != nil {
 		return "", evaluatorRefused("Fresh enrolled native task or verified repository evidence is unavailable.")
 	}
@@ -88,11 +99,24 @@ func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, inst
 	task = current
 	text := "WebMux independent evaluator: " + instruction
 	inputDigest := evaluatorDigest(text)
+	draft := plane.TaskDispatch{ID: requestID, Action: "steer", Target: task.Custodian, InputDigest: inputDigest, NativeTurn: source.task.Turn}
+	if source.task.Prepare != nil {
+		var e error
+		draft, e = source.task.Prepare(requestID, text)
+		if e != nil {
+			return "", evaluatorRefused("Native advice intent could not be bound.")
+		}
+		draft.Target = task.Custodian
+		inputDigest = draft.InputDigest
+	}
 	if prior != nil {
-		if prior.InputDigest != inputDigest || prior.NativeTurn == "" {
+		if prior.InputDigest != inputDigest || task.Spec.Runtime == "codex" && prior.NativeTurn == "" {
 			return "", evaluatorRefused("The retained request describes different input or native context.")
 		}
 		if prior.State == "acknowledged" {
+			if task.Spec.ScopeKind == "conversation_advice" {
+				return fmt.Sprintf("scope=conversation_advice record=%s fence=%d dispatch=%s; retained native acknowledgement; no resend", task.ID, prior.Fence, prior.ID), nil
+			}
 			return fmt.Sprintf("task=%s fence=%d dispatch=%s native_turn=%s; retained native acknowledgement; no resend", task.ID, prior.Fence, prior.ID, prior.NativeTurn), nil
 		}
 		if prior.State == "failed" {
@@ -105,6 +129,9 @@ func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, inst
 			return "", errors.New("Native receipt remains uncertain; readback retained, input not replayed")
 		}
 		if task.Pending.ID == requestID {
+			if task.Spec.ScopeKind == "conversation_advice" {
+				return fmt.Sprintf("scope=conversation_advice record=%s dispatch=%s; native acknowledgement recovered without resend", task.ID, requestID), nil
+			}
 			return fmt.Sprintf("task=%s dispatch=%s native_turn=%s; native acknowledgement recovered without resend", task.ID, requestID, task.Pending.NativeTurn), nil
 		}
 		task, _, err = s.sessionCoord.service.NativeTaskRecord(source.node, owner, task.Project, source.spec, "")
@@ -112,7 +139,7 @@ func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, inst
 			return "", err
 		}
 	}
-	if !source.canMessage || !source.task.CanSteer || source.task.Turn == "" {
+	if !source.canMessage || !source.task.CanSteer || task.Spec.Runtime == "codex" && source.task.Turn == "" {
 		return "", evaluatorRefused("Native message policy or current task state forbids steering; observation continues.")
 	}
 	command := func(suffix, action string) plane.TaskCommand {
@@ -145,7 +172,7 @@ func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, inst
 		return "", evaluatorRefused("Another steering owner or an unresolved receipt prevents admission.")
 	}
 	prepare := command("-prepare", "prepare")
-	prepare.Dispatch = &plane.TaskDispatch{ID: requestID, Action: "steer", Target: task.Custodian, InputDigest: inputDigest, NativeTurn: source.task.Turn}
+	prepare.Dispatch = &draft
 	if _, err = execute(prepare); err != nil {
 		return "", evaluatorRefused("The retained task or steering fence changed before dispatch.")
 	}
@@ -169,6 +196,9 @@ func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, inst
 	}
 	receipt, sendErr := source.task.Steer(ctx, requestID, text, permit)
 	detail := fmt.Sprintf("task=%s fence=%d dispatch=%s native_turn=%s; %s", task.ID, task.Fence, requestID, dispatch.NativeTurn, nativeTaskJSON(receipt))
+	if task.Spec.ScopeKind == "conversation_advice" {
+		detail = fmt.Sprintf("scope=conversation_advice record=%s fence=%d dispatch=%s; %s", task.ID, task.Fence, requestID, nativeTaskJSON(receipt))
+	}
 	if sendErr == nil && receipt.Outcome == "acknowledged" && receipt.Turn == dispatch.NativeTurn && receipt.ClientID == requestID && receipt.Digest == inputDigest {
 		if err = s.recordNativeTaskReceipt(owner, source, task, dispatch, "acknowledged", receipt); err != nil {
 			return detail, errors.New("Native acknowledgement observed but could not be retained; input not replayed")
@@ -185,6 +215,10 @@ func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, inst
 }
 
 func (s *Server) observeNativeTaskReceipts(ctx context.Context, owner, id string, audit func(plane.CoordinatorTask) error) {
+	s.observeNativeReceipts(ctx, owner, "codex", id, audit)
+}
+func (s *Server) observeNativeReceipts(ctx context.Context, owner, runtime, id string, audit func(plane.CoordinatorTask) error) {
+
 	node, err := s.coordinationNode()
 	if err != nil {
 		return
@@ -198,11 +232,14 @@ func (s *Server) observeNativeTaskReceipts(ctx context.Context, owner, id string
 	if !s.coordinatorEnabled() {
 		return
 	}
-	source, err := s.nativeTaskSource(ctx, owner, id, true)
+	source, err := s.nativeSourceForRuntime(ctx, owner, runtime, id, true)
 	if err != nil {
 		return
 	}
 	for _, task := range pending {
+		if task.Spec.Runtime != runtime {
+			continue
+		}
 		resolved, e := s.reconcileNativeTask(ctx, owner, source, task)
 		if e == nil && resolved && audit != nil {
 			_ = audit(task)
@@ -235,7 +272,7 @@ func (s *Server) maintainNativeTaskReceipts(parent context.Context) {
 		index := (start + i) % len(pending)
 		s.sessionCoord.receiptCursor = (index + 1) % len(pending)
 		task := pending[index]
-		key := task.Owner + "\n" + task.Spec.NativeSession
+		key := task.Owner + "\n" + task.Spec.Runtime + "\n" + task.Spec.NativeSession
 		if seen[key] {
 			continue
 		}
@@ -244,11 +281,24 @@ func (s *Server) maintainNativeTaskReceipts(parent context.Context) {
 		if e != nil {
 			continue
 		}
-		s.observeNativeTaskReceipts(ctx, task.Owner, task.Spec.NativeSession, func(original plane.CoordinatorTask) error {
-			return engine.RecordNativeReceipt("codex:"+original.Spec.NativeSession, original.ID, original.Pending.ID, original.Pending.NativeTurn, original.Pending.Fence)
+		s.observeNativeReceipts(ctx, task.Owner, task.Spec.Runtime, task.Spec.NativeSession, func(original plane.CoordinatorTask) error {
+			if original.Spec.ScopeKind == "conversation_advice" {
+				return engine.RecordConversationAdviceReceipt(original.Spec.Runtime+":"+original.Spec.NativeSession, original.ID, original.Pending.ID, original.Pending.Fence)
+			}
+			return engine.RecordNativeReceipt(original.Spec.Runtime+":"+original.Spec.NativeSession, original.ID, original.Pending.ID, original.Pending.NativeTurn, original.Pending.Fence)
 		})
 		if ctx.Err() != nil {
 			return
 		}
 	}
+}
+
+func (s *Server) nativeSourceForRuntime(ctx context.Context, owner, runtime, id string, readback bool) (coordinatorNativeSource, error) {
+	if runtime == "codex" {
+		return s.nativeTaskSource(ctx, owner, id, readback)
+	}
+	if runtime == "claude" {
+		return s.claudeCoordinatorSource(ctx, owner, id)
+	}
+	return coordinatorNativeSource{}, errors.New("native runtime unavailable")
 }

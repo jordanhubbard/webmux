@@ -6,6 +6,7 @@ import { api } from '@frontend/utils/api';
 vi.mock('@frontend/utils/api', () => ({
   api: {
     getConfig: vi.fn(),
+    getClaudeCoordinatorConfig: vi.fn().mockResolvedValue({profile:{version:1,enabled:false,owner:'owner',native_uid:1000,config_directory:'',session_ids:[],allow_advice:false},supported:false,mode_active:false,scope:'conversation_advice',native_version:'2.1.337'}),
  getEvaluatorConfig: vi.fn().mockResolvedValue({version:1,revision:"unconfigured",provider:"",base_url:"",model:"",key_configured:false,configured:false}),
     updateConfig: vi.fn(),
   },

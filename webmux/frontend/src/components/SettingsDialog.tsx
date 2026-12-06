@@ -1,5 +1,6 @@
 import { OperatingModeSettings } from './OperatingModeSettings';
 import { EvaluatorSettings } from './EvaluatorSettings';
+import { ClaudeCoordinatorSettings } from './ClaudeCoordinatorSettings';
 import { Dialog } from './Dialog';
 import { FormEvent, useEffect, useState } from 'react';
 import type { AppConfig, WorkspaceName } from '../types';
@@ -276,6 +277,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
           <div style={styles.body}>
             <OperatingModeSettings />
             <EvaluatorSettings />
+            <ClaudeCoordinatorSettings />
             <Section title="General">
               <Field label="Application name">
                 <input style={styles.input} value={form.name} onChange={event => update('name', event.target.value)} />

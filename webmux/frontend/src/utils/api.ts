@@ -35,6 +35,9 @@ import { signalAuthExpired } from './authSession';
 
 const API_BASE = '/api';
 
+export interface ClaudeCoordinatorProfile { version:number; enabled:boolean; owner:string; native_uid:number; config_directory:string; session_ids:string[]; allow_advice:boolean }
+export interface ClaudeCoordinatorConfiguration {profile:ClaudeCoordinatorProfile; supported:boolean; mode_active:boolean; scope:'conversation_advice'; native_version:string}
+
 export interface OperatingMode { contract: 'webmux-operation-mode/v1'; mode: 'terminal' | 'coordinator'; revision: string; terminal_services: boolean; model_required: boolean; model_connection: string }
 
 export interface EvaluatorEntry {
@@ -181,6 +184,9 @@ async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<Sessi
 }
 
 export const api = {
+ getClaudeCoordinatorConfig:()=>request<ClaudeCoordinatorConfiguration>('/coordinator/claude/config',{cache:'no-store'}),
+ updateClaudeCoordinatorConfig:(profile:ClaudeCoordinatorProfile)=>request<ClaudeCoordinatorProfile>('/coordinator/claude/config',{method:'PUT',body:JSON.stringify(profile)}),
+ getClaudeCoordinatorSessions:()=>request<{sessions:{id:string;native_status:string}[];partial:boolean;scope:'conversation_advice';allow_advice:boolean}>('/coordinator/claude/sessions',{cache:'no-store'}),
  getCoordinatorHardware: (signal?: AbortSignal) => request<CoordinatorHardware>('/coordinator/hardware', { cache: 'no-store', signal }),
  getOperatingMode: () => request<OperatingMode>('/operation-mode', { cache: 'no-store' }),
  setOperatingMode: (mode: 'terminal' | 'coordinator', revision?: string) => request<OperatingMode>('/operation-mode', { method: 'PUT', body: JSON.stringify({ mode, ...(revision ? { revision } : {}) }) }),

@@ -33,6 +33,7 @@ type TaskAuthority struct {
 	Pinned  time.Time `json:"pinned_at"`
 }
 type TaskSpec struct {
+	ScopeKind         string   `json:"scope_kind,omitempty"`
 	Key               string   `json:"key"`
 	Scope             string   `json:"scope"`
 	Original          Ref      `json:"original"`
@@ -57,6 +58,9 @@ type SteeringLease struct {
 	Expires time.Time      `json:"expires_at"`
 }
 type TaskDispatch struct {
+	NativeSenderPID     int       `json:"native_sender_pid,omitempty"`
+	NativeSenderStart   string    `json:"native_sender_start,omitempty"`
+	AdviceText          string    `json:"advice_text,omitempty"`
 	NativeTurn          string    `json:"native_turn_id,omitempty"`
 	ID                  string    `json:"id"`
 	BeginRequest        string    `json:"begin_request,omitempty"`
@@ -209,6 +213,15 @@ func checkTaskAuthority(tx *bolt.Tx, node, owner, project string) error {
 	return nil
 }
 func validTaskSpec(spec TaskSpec) bool {
+	if spec.ScopeKind != "" && spec.ScopeKind != "conversation_advice" {
+		return false
+	}
+	if spec.ScopeKind == "conversation_advice" && (spec.Transport != "native-claude-advice" || spec.Runtime != "claude" || spec.NativeTask != "conversation:"+spec.NativeSession+":"+spec.NativeIncarnation) {
+		return false
+	}
+	if spec.Transport == "native-claude-advice" && spec.ScopeKind != "conversation_advice" {
+		return false
+	}
 	if !validText(spec.Key, 256) || (len(spec.Scope) == 0 || len(spec.Scope) > 4096 || !utf8.ValidString(spec.Scope) || strings.ContainsFunc(spec.Scope, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\t' && c != '\r' })) || !validRef(spec.Original) || !validText(spec.ExecutionHost, 1024) || !validText(spec.Transport, 64) || !validHex(spec.NativeIncarnation, 32) || !validText(spec.Runtime, 64) || !validText(spec.NativeSession, 256) || !validText(spec.NativeTask, 256) || !validText(spec.NativeRevision, 256) || len(spec.Requirements) > 32 {
 		return false
 	}
@@ -234,7 +247,7 @@ func validTaskCommand(c TaskCommand) bool {
 	case "renew":
 		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && c.Seconds >= 15 && c.Seconds <= 120 && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil
 	case "prepare":
-		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && c.Dispatch.Action == "steer" && (c.Dispatch.NativeTurn == "" || validText(c.Dispatch.NativeTurn, 192)) && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == ""
+		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && c.Dispatch.Action == "steer" && (c.Dispatch.NativeTurn == "" || validText(c.Dispatch.NativeTurn, 192)) && validAdviceDispatch(*c.Dispatch) && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == ""
 	case "begin-dispatch":
 		return validText(c.Record, 128) && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil && c.Seconds == 0
 	}
@@ -253,6 +266,7 @@ func (s *Service) ExecuteTask(node, owner string, inputs []MemberInput, c TaskCo
 
 // NativeTaskInput is a fresh trusted adapter observation, never an agent body.
 type NativeTaskInput struct {
+	ScopeKind string
 	MemberInput
 	Runtime           string
 	NativeSession     string
@@ -265,7 +279,7 @@ type NativeTaskInput struct {
 // adapter. It never inserts that subject into (or withdraws) broker membership.
 // No external request/model may construct this proof from a CWD or task title.
 func (s *Service) ExecuteNativeTask(node, owner string, subject NativeTaskInput, c TaskCommand) (TaskResult, error) {
-	if !validRef(subject.Ref) || subject.Ref.Node != node || subject.Ref.Owner != owner || !subject.Active || subject.Transport != "native-codex" || !validText(subject.ExecutionHost, 1024) || !validBinding(subject.Project) || subject.Project == nil || subject.Project.Source != "verified-git" || subject.Project.ID != c.Project {
+	if !validRef(subject.Ref) || subject.Ref.Node != node || subject.Ref.Owner != owner || !subject.Active || !nativeTransport(subject.Transport) || !validText(subject.ExecutionHost, 1024) || !validBinding(subject.Project) || subject.Project == nil || subject.Project.Source != "verified-git" || subject.Project.ID != c.Project {
 		return TaskResult{}, ErrUnauthorized
 	}
 	return s.executeTask(node, owner, nil, &subject, c)
@@ -287,7 +301,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 			}
 		}
 		if native == nil {
-			if c.Spec != nil && c.Spec.Transport == "native-codex" {
+			if c.Spec != nil && nativeTransport(c.Spec.Transport) {
 				return ErrUnauthorized
 			}
 			if c.Task != "" {
@@ -295,7 +309,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if e != nil {
 					return e
 				}
-				if ok && task.Spec.Transport == "native-codex" {
+				if ok && nativeTransport(task.Spec.Transport) {
 					return ErrUnauthorized
 				}
 			}
@@ -351,7 +365,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if !ok || !member.Active || !member.Present || member.Revoked != nil || member.Ref != spec.Original || member.Ref.Owner != owner || member.Ref.Node != node || member.ExecutionHost != spec.ExecutionHost || member.Transport != spec.Transport || projectID(member) != c.Project {
 					return ErrUnauthorized
 				}
-				if native == nil && spec.Transport == "native-codex" {
+				if native == nil && nativeTransport(spec.Transport) {
 					return ErrUnauthorized
 				}
 				if native != nil && !nativeTaskSubject(*native, spec, owner, node, c.Project) {
@@ -383,6 +397,9 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 						return err
 					}
 					task = CoordinatorTask{Contract: TaskContract, ID: id, Owner: owner, Project: c.Project, Authority: node, Spec: spec, Custodian: spec.Original, ExecutionState: "observed; execution unconfirmed", Revision: 1, Created: now, Updated: now}
+					if spec.ScopeKind == "conversation_advice" {
+						task.ExecutionState = "conversation advice only; execution is not controlled"
+					}
 					out.Status = "registered"
 				}
 			} else {
@@ -394,7 +411,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if !ok || task.Owner != owner || task.Project != c.Project || task.Authority != node {
 					return ErrUnauthorized
 				}
-				if native == nil && task.Spec.Transport == "native-codex" {
+				if native == nil && nativeTransport(task.Spec.Transport) {
 					return ErrUnauthorized
 				}
 				if native != nil && !nativeTaskSubject(*native, task.Spec, owner, node, c.Project) {
@@ -449,7 +466,10 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 					if task.Pending != nil {
 						return ErrTaskBusy
 					}
-					if task.Spec.Transport == "native-codex" && !validText(c.Dispatch.NativeTurn, 192) {
+					if task.Spec.Transport == "native-codex" && (!validText(c.Dispatch.NativeTurn, 192) || c.Dispatch.NativeSenderPID != 0 || c.Dispatch.AdviceText != "" || c.Dispatch.NativeSenderStart != "") {
+						return ErrInvalid
+					}
+					if task.Spec.Transport == "native-claude-advice" && (c.Dispatch.NativeTurn != "" || c.Dispatch.NativeSenderPID <= 1 || c.Dispatch.NativeSenderStart == "" || c.Dispatch.AdviceText == "") {
 						return ErrInvalid
 					}
 					if c.Dispatch.Target != task.Custodian {
@@ -723,8 +743,18 @@ func taskSubject(tx *bolt.Tx, native *NativeTaskInput, ref Ref) (Member, bool, e
 	}
 	return get[Member](bucket(tx, "members"), ref.Key())
 }
+func nativeTransport(transport string) bool {
+	return transport == "native-codex" || transport == "native-claude-advice"
+}
+func validAdviceDispatch(d TaskDispatch) bool {
+	if d.NativeSenderPID == 0 && d.NativeSenderStart == "" && d.AdviceText == "" {
+		return true
+	}
+	return d.NativeSenderPID > 1 && validText(d.NativeSenderStart, 128) && len(d.AdviceText) > 0 && len(d.AdviceText) <= 4096 && utf8.ValidString(d.AdviceText) && !strings.ContainsAny(d.AdviceText, "\x00\x1b")
+}
 func nativeTaskSubject(input NativeTaskInput, spec TaskSpec, owner, node, project string) bool {
-	return input.Runtime == spec.Runtime && input.NativeSession == spec.NativeSession && input.NativeTask == spec.NativeTask && input.NativeRevision == spec.NativeRevision && input.NativeIncarnation == spec.NativeIncarnation && len(spec.NativeIncarnation) == 64 && input.Ref == spec.Original && input.Ref.Owner == owner && input.Ref.Node == node && input.Ref.Session == "codex:"+spec.NativeSession && input.Ref.Incarnation == spec.NativeIncarnation[:32] && input.Transport == spec.Transport && spec.Transport == "native-codex" && spec.Runtime == "codex" && input.ExecutionHost == spec.ExecutionHost && input.Active && input.Project != nil && input.Project.ID == project
+	kindOK := spec.Transport == "native-codex" && spec.Runtime == "codex" && spec.ScopeKind == "" || spec.Transport == "native-claude-advice" && spec.Runtime == "claude" && spec.ScopeKind == "conversation_advice"
+	return kindOK && input.ScopeKind == spec.ScopeKind && input.Runtime == spec.Runtime && input.NativeSession == spec.NativeSession && input.NativeTask == spec.NativeTask && input.NativeRevision == spec.NativeRevision && input.NativeIncarnation == spec.NativeIncarnation && len(spec.NativeIncarnation) == 64 && input.Ref == spec.Original && input.Ref.Owner == owner && input.Ref.Node == node && input.Ref.Session == spec.Runtime+":"+spec.NativeSession && input.Ref.Incarnation == spec.NativeIncarnation[:32] && input.Transport == spec.Transport && input.ExecutionHost == spec.ExecutionHost && input.Active && input.Project != nil && input.Project.ID == project
 }
 
 // ReadbackCursor contains only adapter pagination, never an input retry permit.
@@ -835,7 +865,7 @@ func (s *Service) PendingNativeTasks(node, owner, session string) ([]Coordinator
 			if e := json.Unmarshal(raw, &task); e != nil {
 				return e
 			}
-			if (owner == "" || task.Owner == owner) && task.Spec.Transport == "native-codex" && (session == "" || task.Spec.NativeSession == session) && task.Pending != nil && task.Pending.State == "uncertain" {
+			if (owner == "" || task.Owner == owner) && nativeTransport(task.Spec.Transport) && (session == "" || task.Spec.NativeSession == session) && task.Pending != nil && task.Pending.State == "uncertain" {
 				out = append(out, task)
 			}
 			return nil
