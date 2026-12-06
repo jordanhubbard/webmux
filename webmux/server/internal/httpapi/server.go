@@ -25,6 +25,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/credentialhub"
 	"github.com/jordanhubbard/webmux/server/internal/desktop"
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
+	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/macbridge"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
 	"github.com/jordanhubbard/webmux/server/internal/netguard"
@@ -35,6 +36,10 @@ import (
 )
 
 type Server struct {
+	evaluatorMu         sync.Mutex
+	evaluators          map[string]*evaluator.Engine
+	evaluatorCancel     context.CancelFunc
+	evaluatorDone       chan struct{}
 	presentation        presentationWindows
 	credentialVault     *credentialhub.Vault
 	credentialGate      credentialExchangeGate
@@ -144,6 +149,13 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	s.evaluatorMu.Lock()
+	cancel, done := s.evaluatorCancel, s.evaluatorDone
+	s.evaluatorMu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
 	s.closeCommonCodex()
 	if s.sessionCoord.cancel != nil {
 		s.sessionCoord.cancel()
@@ -179,6 +191,8 @@ func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Re
 
 func (s *Server) routes() *router {
 	mux := &router{ServeMux: http.NewServeMux()}
+	s.registerSessionLogs(mux)
+	s.registerEvaluator(mux)
 	s.registerFederation(mux)
 	s.registerNativeBridge(mux)
 	s.registerSessionAccess(mux)

@@ -32,12 +32,11 @@ func Open(home, defaults string) (*Store, error) {
 }
 
 // OpenFS seeds missing configuration from disk or embedded defaults. Existing
-// files and operator-owned symlinks are preserved in either case.
+// files are preserved; existing state must be service-owned and private.
+// Private operator configuration symlinks are preserved on Unix.
 func OpenFS(home string, defaults fs.FS) (*Store, error) {
-	for _, dir := range []string{"config", "config/tls", "data/sessions", "data/events", "logs"} {
-		if err := os.MkdirAll(filepath.Join(home, dir), 0700); err != nil {
-			return nil, err
-		}
+	if err := secureHome(home); err != nil {
+		return nil, err
 	}
 	entries, err := fs.ReadDir(defaults, ".")
 	if err != nil {

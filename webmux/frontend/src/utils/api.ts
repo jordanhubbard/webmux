@@ -24,6 +24,16 @@ import { signalAuthExpired } from './authSession';
 
 const API_BASE = '/api';
 
+export interface EvaluatorEntry {
+  sequence: number; at: string; kind: string; text: string;
+  target?: string; input?: string; receipt?: string;
+}
+export interface EvaluatorView {
+  mission: string; status: string; blocker?: string; provider: string; model: string;
+  last_observed?: string; next_evaluation?: string; entries: EvaluatorEntry[];
+  omitted: number; calls_this_hour: number;
+}
+
 export interface ExternalTmuxPreview {
   selection: string;
   server: string;
@@ -153,6 +163,16 @@ async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<Sessi
 }
 
 export const api = {
+  downloadEvaluatorAudit: async () => {
+    const response = await fetch(`${API_BASE}/evaluator/audit`, { headers: authHeaders() });
+    if (!response.ok) { if (response.status === 401 && getToken()) signalAuthExpired(); throw new Error('Audit download unavailable'); }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a'); link.href = url; link.download = 'evaluator-audit.jsonl'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  getEvaluator: () => request<EvaluatorView>('/evaluator'),
+  askEvaluator: (question: string) => request<EvaluatorView>('/evaluator/questions', { method: 'POST', body: JSON.stringify({ question }) }),
+  repairEvaluator: (provider: string, model: string, key: string) => request<EvaluatorView>('/evaluator/intervention', { method: 'POST', body: JSON.stringify({ provider, model, key }) }),
   getSessionCoordinationPolicy,
   setSessionCoordinationPolicy: (enabled: boolean, signal?: AbortSignal) => request<void>('/session-coordination/policy', { method: 'PUT', signal, body: JSON.stringify({ enabled }) }),
   getUSBForwardings: (signal?: AbortSignal) => request<USBForwardingLease[]>('/usb-forwardings', { signal, cache: 'no-store' }),
