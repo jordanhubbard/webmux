@@ -151,26 +151,35 @@ func (s *Server) adoptCoordinatorTask(w http.ResponseWriter, r *http.Request, ow
 		return
 	}
 	defer stop()
-	native, err := s.sessions.ObserveCoordinatorTask(ctx, owner, input.Session)
-	if err != nil {
-		s.coordinatorTaskError(w, err)
-		return
-	}
-	node, subject, inputs, err := s.coordinatorTaskProject(ctx, owner, input.Session, &native)
-	if err != nil {
-		s.coordinatorTaskError(w, err)
-		return
-	}
-	key := input.Key
-	if key == "" {
-		key = fmt.Sprintf("native:%s:%s:%s:%s", node, native.Runtime, native.NativeSession, native.NativeTask)
-	}
-	spec := plane.TaskSpec{Key: key, Scope: fmt.Sprintf("Preserve existing %s native task %s in conversation %s, including its original user scope and all required validation. This record neither starts nor duplicates that job.", native.Runtime, native.NativeTask, native.NativeSession), Original: subject.Ref, ExecutionHost: subject.ExecutionHost, Transport: subject.Transport, Runtime: native.Runtime, NativeSession: native.NativeSession, NativeTask: native.NativeTask, NativeRevision: native.NativeRevision, NativeIncarnation: native.NativeIncarnation, Requirements: []string{"runtime:" + native.Runtime}}
-	result, err := s.sessionCoord.service.ExecuteTask(node, owner, inputs, plane.TaskCommand{ID: input.Request, Action: "register", Project: subject.Project.ID, Spec: &spec})
+	result, native, err := s.adoptObservedCoordinatorTask(ctx, owner, input.Session, input.Key, input.Request)
 	if err != nil {
 		s.coordinatorTaskError(w, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"registration": result, "native_observation": map[string]any{"state": native.State, "source": "authenticated execution-host task snapshot"}})
+}
+
+// Shared by explicit owner intake and autonomous steering. Native identity is
+// resolved through the current provider, never supplied by a model or request.
+func (s *Server) adoptObservedCoordinatorTask(ctx context.Context, owner, sessionID, workKey, requestID string) (plane.TaskResult, session.CoordinatorTaskEvidence, error) {
+	native, err := s.sessions.ObserveCoordinatorTask(ctx, owner, sessionID)
+	if err != nil {
+		return plane.TaskResult{}, native, err
+	}
+	return s.registerObservedCoordinatorTask(ctx, owner, sessionID, workKey, requestID, native)
+}
+
+func (s *Server) registerObservedCoordinatorTask(ctx context.Context, owner, sessionID, workKey, requestID string, native session.CoordinatorTaskEvidence) (plane.TaskResult, session.CoordinatorTaskEvidence, error) {
+	node, subject, inputs, err := s.coordinatorTaskProject(ctx, owner, sessionID, &native)
+	if err != nil {
+		return plane.TaskResult{}, native, err
+	}
+	key := workKey
+	if key == "" {
+		key = fmt.Sprintf("native:%s:%s:%s:%s", node, native.Runtime, native.NativeSession, native.NativeTask)
+	}
+	spec := plane.TaskSpec{Key: key, Scope: fmt.Sprintf("Preserve existing %s native task %s in conversation %s, including its original user scope and all required validation. This record neither starts nor duplicates that job.", native.Runtime, native.NativeTask, native.NativeSession), Original: subject.Ref, ExecutionHost: subject.ExecutionHost, Transport: subject.Transport, Runtime: native.Runtime, NativeSession: native.NativeSession, NativeTask: native.NativeTask, NativeRevision: native.NativeRevision, NativeIncarnation: native.NativeIncarnation, Requirements: []string{"runtime:" + native.Runtime}}
+	result, err := s.sessionCoord.service.ExecuteTask(node, owner, inputs, plane.TaskCommand{ID: requestID, Action: "register", Project: subject.Project.ID, Spec: &spec})
+	return result, native, err
 }

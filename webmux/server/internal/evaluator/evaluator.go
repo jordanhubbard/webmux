@@ -29,15 +29,24 @@ var Interventions = map[string]string{
 	"respect_blocker": "Do not substitute repeated builds or status checks for a required physical, credential, resource or worker intervention. State the concrete blocker once and wait for new evidence using the native blocked behavior. Continue only independently authorized work that is genuinely unblocked. Never redefine completion or waive the missing requirement.",
 }
 
+// SteeringRefused proves that this callback did not cross the possible-effect
+// boundary. An ambiguous transport/native error must never use this type.
+type SteeringRefused struct{ Reason string }
+
+func (e *SteeringRefused) Error() string { return e.Reason }
+
 type Observation struct {
-	ID         string `json:"id"`
-	Kind       string `json:"kind"`
-	Host       string `json:"host"`
-	State      string `json:"state"`
-	ObservedAt string `json:"observed_at"`
-	Evidence   string `json:"evidence"`
-	Binding    string `json:"binding,omitempty"`
-	CanSteer   bool   `json:"can_steer"`
+	// BrokerSession is supplied by authenticated server observation, never by the model.
+	BrokerSession       string `json:"-"`
+	SteeringUnavailable string `json:"steering_unavailable,omitempty"`
+	ID                  string `json:"id"`
+	Kind                string `json:"kind"`
+	Host                string `json:"host"`
+	State               string `json:"state"`
+	ObservedAt          string `json:"observed_at"`
+	Evidence            string `json:"evidence"`
+	Binding             string `json:"binding,omitempty"`
+	CanSteer            bool   `json:"can_steer"`
 }
 type Action struct {
 	Target       string `json:"target"`
@@ -390,8 +399,17 @@ func (e *Engine) Tick(ctx context.Context) {
 		receipt, dispatchErr := e.cb.Steer(ctx, o, instruction, requestID)
 		kind := "steering_receipt"
 		if dispatchErr != nil {
-			kind = "steering_uncertain"
-			receipt = "Dispatch failed or uncertain; not replayed. " + dispatchErr.Error()
+			var refused *SteeringRefused
+			if errors.As(dispatchErr, &refused) {
+				kind = "steering_refused"
+				receipt = "Not dispatched: " + refused.Reason
+				e.mu.Lock()
+				delete(e.state.Sent, key)
+				e.mu.Unlock()
+			} else {
+				kind = "steering_uncertain"
+				receipt = "Dispatch failed or uncertain; not replayed. " + dispatchErr.Error()
+			}
 		}
 		if err = e.record(Entry{Kind: kind, Target: o.ID, Text: a.Reason, Input: instruction, Receipt: receipt}); err != nil {
 			return

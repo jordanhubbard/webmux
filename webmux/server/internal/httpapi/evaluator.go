@@ -119,7 +119,11 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		values := s.sessions.List(owner)
 		observations := []evaluator.Observation{}
-		cwds := map[string]bool{}
+		// Bound all task probes together, independent of pane count. Missing or
+		// ambiguous proof leaves a target readable without granting write authority.
+		subjects := map[string][]string{}
+		taskProbe, stopTasks := context.WithTimeout(ctx, 3*time.Second)
+		defer stopTasks()
 		for _, v := range values {
 			if len(observations) >= 16 {
 				break
@@ -132,9 +136,6 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				continue
 			}
 			text = cleanEvaluatorEvidence(recovery.PlainText(text), 8000)
-			if v.Recovery != nil && v.Recovery.Activity != nil && v.Recovery.Activity.Running {
-				cwds[v.Recovery.Activity.Cwd] = true
-			}
 			logs, logErr := s.sessions.Logs(owner, v.ID, "", 100)
 			if logErr == nil && len(logs.Logs) > 0 {
 				latest := logs.Logs[len(logs.Logs)-1]
@@ -145,48 +146,58 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 					text += "\nRecorded transcript tail (not tool timing):\n" + cleanEvaluatorEvidence(recovery.PlainText(string(raw)), 8000)
 				}
 			}
+			var native session.CoordinatorTaskEvidence
+			if taskProbe.Err() == nil {
+				if current, e := s.sessions.ObserveCoordinatorTask(taskProbe, owner, v.ID); e == nil && current.State == "in-progress" {
+					native = current
+					subjects[current.Runtime+":"+current.NativeSession] = append(subjects[current.Runtime+":"+current.NativeSession], v.ID)
+				}
+			}
 			binding := ""
 			probe, stop := context.WithTimeout(ctx, 2*time.Second)
 			target, targetErr := s.sessions.EvaluatorTarget(probe, owner, v.ID)
 			stop()
 			// Codex uses its scoped native API; only Claude needs this guarded local transport.
-			if targetErr == nil && target.CLI == "claude" {
+			if targetErr == nil && target.CLI == "claude" && native.Runtime == "claude" {
 				binding = target.Selection
 			}
-			observations = append(observations, evaluator.Observation{Binding: binding, ID: "terminal:" + v.ID, Kind: "terminal", Host: v.Hostname, State: v.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: text, CanSteer: binding != ""})
+			observations = append(observations, evaluator.Observation{SteeringUnavailable: terminalTaskSteeringReason(binding), BrokerSession: v.ID, Binding: binding, ID: "terminal:" + v.ID, Kind: "terminal", Host: v.Hostname, State: v.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: text, CanSteer: binding != ""})
 		}
 		// The directory only selects candidates. Fresh native reads establish
 		// the actual target/status and authorization; CWD is never write authority.
-		if len(cwds) > 0 {
+		if ctx.Err() == nil {
+			nativeCtx, stopNative := context.WithTimeout(ctx, 8*time.Second)
+			defer stopNative()
 			g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
 			_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
 			_ = g.Runtimes.assign([]string{"codex"})
-			r, _ := http.NewRequestWithContext(ctx, "GET", "http://webmux.internal/", nil)
+			r, _ := http.NewRequestWithContext(nativeCtx, "GET", "http://webmux.internal/", nil)
 			r.Header.Set("Authorization", "Bearer "+token)
 			r = r.WithContext(context.WithValue(r.Context(), sessionClientRouteKey{}, true))
 			if view, err := s.commonCodexRuntime(r, owner, g); err == nil {
 				assert := s.codexAssertion(r, owner, g, view)
-				if inventory, err := view.catalog.Inventory(ctx, owner, assert); err == nil {
+				if inventory, err := view.catalog.Inventory(nativeCtx, owner, assert); err == nil {
 					checked := 0
 					for _, page := range inventory.Pages {
 						for _, candidate := range page {
-							if !cwds[candidate.Cwd] || checked >= 12 || len(observations) >= 20 {
-								continue
+							if nativeCtx.Err() != nil || checked >= 12 || len(observations) >= 20 {
+								break
 							}
 							checked++
 							base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(candidate.ID)
 							var status struct {
 								Session commonSession `json:"session"`
 							}
-							if api(ctx, "GET", base, nil, &status) != nil || (status.Session.NativeStatus != "active" && status.Session.NativeStatus != "idle") {
+							if api(nativeCtx, "GET", base, nil, &status) != nil || (status.Session.NativeStatus != "active" && status.Session.NativeStatus != "idle") {
 								continue
 							}
 							var history commonTranscriptPage
-							if api(ctx, "GET", base+"/items", nil, &history) != nil {
+							if api(nativeCtx, "GET", base+"/items", nil, &history) != nil {
 								continue
 							}
 							raw, _ := json.Marshal(history.Items)
-							observations = append(observations, evaluator.Observation{ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: containsCapability(status.Session.Capabilities, "session.message")})
+							binding, reason := nativeTaskSteeringBinding(subjects["codex:"+candidate.ID], containsCapability(status.Session.Capabilities, "session.message"))
+							observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: binding != ""})
 						}
 					}
 				}
@@ -262,26 +273,28 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		if !authorized() {
 			return "", errors.New("owner authority revoked")
 		}
-		if strings.HasPrefix(o.ID, "terminal:") && o.Binding != "" {
-			return s.sessions.SteerEvaluator(ctx, owner, strings.TrimPrefix(o.ID, "terminal:"), o.Binding, message)
-		}
-		if !strings.HasPrefix(o.ID, "codex:") {
-			return "", errors.New("safe steering is unavailable for this provider or binding")
-		}
-		id := strings.TrimPrefix(o.ID, "codex:")
-		base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(id)
-		var status struct {
-			Session commonSession `json:"session"`
-		}
-		if err := api(ctx, "GET", base, nil, &status); err != nil {
-			return "", err
-		}
-		if !containsCapability(status.Session.Capabilities, "session.message") {
-			return "", errors.New("native message authority unavailable")
-		}
-		var result json.RawMessage
-		err := api(ctx, "POST", base+"/messages", map[string]any{"request_id": requestID, "selection": status.Session.Selection, "message": "WebMux independent evaluator: " + message}, &result)
-		return string(result), err
+		return s.fencedEvaluatorSteer(ctx, owner, o, message, requestID, func() (string, error) {
+			if strings.HasPrefix(o.ID, "terminal:") && o.Binding != "" {
+				return s.sessions.SteerEvaluator(ctx, owner, strings.TrimPrefix(o.ID, "terminal:"), o.Binding, message)
+			}
+			if !strings.HasPrefix(o.ID, "codex:") {
+				return "", errors.New("safe steering is unavailable for this provider or binding")
+			}
+			id := strings.TrimPrefix(o.ID, "codex:")
+			base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(id)
+			var status struct {
+				Session commonSession `json:"session"`
+			}
+			if err := api(ctx, "GET", base, nil, &status); err != nil {
+				return "", err
+			}
+			if !containsCapability(status.Session.Capabilities, "session.message") {
+				return "", errors.New("native message authority unavailable")
+			}
+			var result json.RawMessage
+			err := api(ctx, "POST", base+"/messages", map[string]any{"request_id": requestID, "selection": status.Session.Selection, "message": "WebMux independent evaluator: " + message}, &result)
+			return string(result), err
+		})
 	}}
 	e, err := evaluator.New(s.store.Home, owner, cb)
 	if err != nil {

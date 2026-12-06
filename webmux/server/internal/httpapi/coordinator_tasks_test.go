@@ -52,6 +52,7 @@ type taskAdoptionProcess struct {
 	*openingProcess
 	key, repo string
 	calls     atomic.Int64
+	taskState atomic.Int32
 	inputs    atomic.Int64
 }
 
@@ -61,9 +62,16 @@ func (p *taskAdoptionProcess) RecoveryRPC(_ context.Context, r recovery.RPCReque
 	if r.Operation != "snapshot" || !r.TaskEvidence || r.Recording != nil || r.Action != nil {
 		return recovery.RPCResponse{Error: "read-only fixture refuses policy/actions"}
 	}
+	state := "in-progress"
+	switch p.taskState.Load() {
+	case 1:
+		state = "blocked"
+	case 2:
+		state = "complete"
+	}
 	const nativeID = "cadc08a9-0d73-4b44-af10-084a60b44f5b"
 	response := recovery.RPCResponse{Protocol: 1, Revision: 1}
-	events := []recovery.Event{{Kind: "cli", Instance: "original-fixture-worker", CLI: "codex", Version: "0.167.0", NativeEvidence: "process-state", SessionID: nativeID, Cwd: p.repo}, {Kind: "task", Task: &recovery.TaskCheckpoint{Provider: "codex", NativeSessionID: nativeID, TaskID: "native-task-one", Scope: "turn", Status: "in-progress", SourceFile: filepath.Join(p.repo, "native.jsonl"), SourceBytes: 1, BoundaryOffset: 1, Sequence: 2, SourceDigest: strings.Repeat("0", 64)}}}
+	events := []recovery.Event{{Kind: "cli", Instance: "original-fixture-worker", CLI: "codex", Version: "0.167.0", NativeEvidence: "process-state", SessionID: nativeID, Cwd: p.repo}, {Kind: "task", Task: &recovery.TaskCheckpoint{Provider: "codex", NativeSessionID: nativeID, TaskID: "native-task-one", Scope: "turn", Status: state, SourceFile: filepath.Join(p.repo, "native.jsonl"), SourceBytes: 1, BoundaryOffset: 1, Sequence: 2, SourceDigest: strings.Repeat("0", 64)}}}
 	for _, event := range events {
 		packet, e := recovery.SignedPacket(event, p.key)
 		if e != nil {
@@ -75,7 +83,8 @@ func (p *taskAdoptionProcess) RecoveryRPC(_ context.Context, r recovery.RPCReque
 	}
 	return response
 }
-func TestCoordinatorTaskAdoptionReadsRealBrokerChannelWithoutStartingDuplicate(t *testing.T) {
+func taskAdoptionFixture(t *testing.T) (*Server, http.Handler, *taskAdoptionProcess, session.Session, *atomic.Int64) {
+	t.Helper()
 	s, h := fixture(t, "local")
 	federationAccounts(t, s)
 	repo := t.TempDir()
@@ -86,7 +95,7 @@ func TestCoordinatorTaskAdoptionReadsRealBrokerChannelWithoutStartingDuplicate(t
 		t.Fatal(e)
 	}
 	p := &taskAdoptionProcess{openingProcess: newOpeningProcess(), repo: repo}
-	var launches atomic.Int64
+	launches := &atomic.Int64{}
 	broker, e := session.NewWithLauncher(s.store, slog.New(slog.NewTextHandler(io.Discard, nil)), func(r terminal.LaunchRequest, _ string) (session.Process, error) {
 		launches.Add(1)
 		p.key = r.RecoveryKey
@@ -122,6 +131,11 @@ func TestCoordinatorTaskAdoptionReadsRealBrokerChannelWithoutStartingDuplicate(t
 	if _, e = s.sessionCoord.service.PinTaskAuthority(node, "owner", binding.ID, node); e != nil {
 		t.Fatal(e)
 	}
+	return s, h, p, original, launches
+}
+
+func TestCoordinatorTaskAdoptionReadsRealBrokerChannelWithoutStartingDuplicate(t *testing.T) {
+	s, h, p, original, launches := taskAdoptionFixture(t)
 	body := directoryJSON(map[string]any{"session_id": original.ID, "request_id": "adopt-existing-native-task", "work_key": "issue:example/task-adoption#7"})
 	admin := token(t, s, "owner")
 	first := request(h, "POST", "/api/coordinator/tasks/adopt", body, admin)
@@ -140,7 +154,7 @@ func TestCoordinatorTaskAdoptionReadsRealBrokerChannelWithoutStartingDuplicate(t
 	if launches.Load() != 1 || p.inputs.Load() != 0 || p.calls.Load() != 2 {
 		t.Fatal("metadata adoption launched or messaged native work", launches.Load(), p.inputs.Load(), p.calls.Load())
 	}
-	for _, secret := range []string{p.key, repo} {
+	for _, secret := range []string{p.key, p.repo} {
 		if strings.Contains(inventory.Body.String(), secret) {
 			t.Fatal("task inventory exposed a private key or source path")
 		}

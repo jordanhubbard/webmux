@@ -86,3 +86,31 @@ authenticated channel code with controlled signed native responses and verify
 one original process, no terminal input, no logging change and one retained record
 across adoption retries. These fixtures are not real coding-agent or fleet
 handoff acceptance. Those requirements remain open in #1009 and #1004.
+
+### Reviewer dispatch integration
+
+The reviewer now takes the same authenticated task intake path before steering.
+A model-visible native conversation requires exactly one freshly observed broker
+subject and native message permission; its broker reference stays server-private.
+Missing task evidence, ambiguous bindings and native policy refusals leave the
+conversation observation-only. Native inventory and history reads no longer
+require a broker's optional recovery activity cache merely to select candidates.
+Task probes share a three-second budget; native catalog reads share eight seconds
+and inspect at most twelve candidates. These are bounded samples, not proof that
+all catalog sessions or all running work were inspected.
+
+Before an effect, the adapter registers the original task, acquires a fenced
+lease, persists the exact input and target, rechecks the native task/incarnation,
+and atomically claims one dispatch attempt. It then checks that fence before
+using the existing independently authorized native message route. Retrying a
+claimed attempt cannot send it again. A fresh native start acknowledgement binds
+the retained receipt to that dispatch; HTTP admission or a terminal paste leaves
+uncertainty. Neither changes execution custody or completes the coding task.
+Definite pre-dispatch refusals and uncertain sends have distinct audit entries.
+
+This integration is deliberately incomplete for existing fleet panes without
+qualified task evidence. It does not enroll them, enable recording, relax native
+message policy, or add a lost-acknowledgement readback adapter. Claude's guarded
+terminal transport alone is insufficient task/acknowledgement evidence. Those
+adapters, real native/fleet acceptance, placement and handoff remain in #1009 and
+#1004; controlled signed tests do not establish those acceptance cases.

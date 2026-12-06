@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
@@ -269,5 +270,63 @@ func TestHardwareAndPeerContextDoNotCreateModelSpendLoop(t *testing.T) {
 	engine.Tick(context.Background())
 	if calls != 2 {
 		t.Fatal("new work evidence was ignored")
+	}
+}
+
+func TestDefiniteSteeringRefusalDoesNotBecomeUncertainCooldown(t *testing.T) {
+	for _, definite := range []bool{true, false} {
+		t.Run(fmt.Sprint(definite), func(t *testing.T) {
+			now := time.Now()
+			evidence := "first observation"
+			attempts := 0
+			home := t.TempDir()
+			cb := Callbacks{
+				Observe: func(context.Context) ([]Observation, error) {
+					return []Observation{{ID: "job", Evidence: evidence, CanSteer: true, BrokerSession: "private-broker-binding"}}, nil
+				},
+				Complete: func(_ context.Context, _ string, data string, _ Settings) (string, error) {
+					if strings.Contains(data, "private-broker-binding") {
+						t.Fatal("internal broker binding exposed to model")
+					}
+					return `{"summary":"review","actions":[{"target":"job","intervention":"event_wait","reason":"repeated unchanged polling"}]}`, nil
+				},
+				Steer: func(context.Context, Observation, string, string) (string, error) {
+					attempts++
+					if definite {
+						return "", &SteeringRefused{Reason: "authority unavailable"}
+					}
+					return "", errors.New("native connection lost")
+				},
+			}
+			engine, err := New(home, "owner", cb)
+			if err != nil {
+				t.Fatal(err)
+			}
+			engine.now = func() time.Time { return now }
+			engine.Tick(context.Background())
+			wantKind := "steering_uncertain"
+			if definite {
+				wantKind = "steering_refused"
+			}
+			entries := engine.View().Entries
+			if entries[len(entries)-1].Kind != wantKind {
+				t.Fatal(entries)
+			}
+			now = now.Add(6 * time.Minute)
+			evidence = "new observation"
+			engine, err = New(home, "owner", cb)
+			if err != nil {
+				t.Fatal(err)
+			}
+			engine.now = func() time.Time { return now }
+			engine.Tick(context.Background())
+			want := 1
+			if definite {
+				want = 2
+			}
+			if attempts != want {
+				t.Fatal("incorrect retry policy", definite, attempts)
+			}
+		})
 	}
 }
