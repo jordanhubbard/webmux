@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Opt-in disposable native Claude peer qualification; never uses user auth/jobs."""
+import argparse
+import hashlib
+import http.server
+import json
+import os
+import pathlib
+import socket
+import stat
+import struct
+import sys
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+
+
+def qualify(binary, mode, client_binary=None):
+    with tempfile.TemporaryDirectory(prefix='wm-claude-peer-') as directory:
+        root = pathlib.Path(directory)
+        home, config, work, runtime = [root / name for name in ('home', 'config', 'work', 'run')]
+        for path in (home, config, work, runtime):
+            path.mkdir(mode=0o700)
+        release, reached = threading.Event(), threading.Event()
+        bodies, receipts, output = [], [], []
+        lock = threading.Lock()
+        marker = 'WEBMUX_PEER_' + uuid.uuid4().hex
+        session_id = str(uuid.uuid4())
+
+        class Provider(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_POST(self):
+                size = int(self.headers.get('Content-Length', 0))
+                if size < 0 or size > 2 * 1024 * 1024:
+                    self.send_error(413)
+                    return
+                body = json.loads(self.rfile.read(size))
+                if self.path.split('?')[0] == '/v1/messages/count_tokens':
+                    raw = b'{"input_tokens":8}'
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                if self.path.split('?')[0] != '/v1/messages':
+                    self.send_error(404)
+                    return
+                with lock:
+                    bodies.append(body)
+                reached.set()
+                if not release.wait(25):
+                    self.send_error(504)
+                    return
+                message = {'id': 'msg_fixture', 'type': 'message', 'role': 'assistant',
+                           'model': 'fixture-model', 'content': [], 'stop_reason': None,
+                           'stop_sequence': None, 'usage': {'input_tokens': 8, 'output_tokens': 0}}
+                events = [
+                    ('message_start', {'type': 'message_start', 'message': message}),
+                    ('content_block_start', {'type': 'content_block_start', 'index': 0,
+                                             'content_block': {'type': 'text', 'text': ''}}),
+                    ('content_block_delta', {'type': 'content_block_delta', 'index': 0,
+                                             'delta': {'type': 'text_delta', 'text': 'FIXTURE_DONE'}}),
+                    ('content_block_stop', {'type': 'content_block_stop', 'index': 0}),
+                    ('message_delta', {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn',
+                                      'stop_sequence': None}, 'usage': {'output_tokens': 3}}),
+                    ('message_stop', {'type': 'message_stop'}),
+                ]
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                try:
+                    for event, data in events:
+                        self.wfile.write(('event: ' + event + '\ndata: ' + json.dumps(data) + '\n\n').encode())
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+        provider = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
+        threading.Thread(target=provider.serve_forever, daemon=True).start()
+        env = {key: os.environ[key] for key in ('PATH', 'USER', 'LOGNAME', 'LANG', 'TERM') if key in os.environ}
+        env.update(HOME=str(home), CLAUDE_CONFIG_DIR=str(config), XDG_RUNTIME_DIR=str(runtime),
+                   ANTHROPIC_API_KEY='webmux-disposable-provider-only',
+                   ANTHROPIC_BASE_URL='http://127.0.0.1:' + str(provider.server_port),
+                   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1', DISABLE_AUTOUPDATER='1',
+                   CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY='1', CLAUDE_CODE_DISABLE_TERMINAL_TITLE='1')
+        args = [binary, '--print', '--verbose', '--input-format', 'stream-json', '--output-format',
+                'stream-json', '--model', 'fixture-model', '--tools', '', '--strict-mcp-config',
+                '--mcp-config', '{"mcpServers":{}}', '--setting-sources', '', '--session-id', session_id,
+                '--settings', json.dumps({'crossSessionInbound': mode})]
+        process = subprocess.Popen(args, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True, umask=0o077)
+        reader = threading.Thread(target=lambda: output.extend(process.stdout), daemon=True)
+        reader.start()
+        inbox = None
+        client_process = None
+        try:
+            process.stdin.write(json.dumps({'type': 'user', 'message': {'role': 'user',
+                                'content': 'Disposable protocol fixture. Reply with FIXTURE_DONE.'}}) + '\n')
+            process.stdin.flush()
+            if not reached.wait(15):
+                raise RuntimeError('isolated worker did not reach provider; exit=' + str(process.poll()) +
+                                   '; output=' + ''.join(output)[-2500:])
+            entry = config / 'sessions' / (str(process.pid) + '.json')
+            for _ in range(50):
+                if entry.exists():
+                    break
+                time.sleep(0.05)
+            metadata = json.loads(entry.read_text())
+            assert metadata['pid'] == process.pid and metadata['sessionId'] == session_id
+            target = pathlib.Path(metadata['messagingSocketPath'])
+            info = target.stat()
+            assert info.st_uid == os.geteuid() and stat.S_ISSOCK(info.st_mode)
+            assert stat.S_IMODE(info.st_mode) == 0o600
+            key_hash = hashlib.sha256(str(target.resolve()).encode()).hexdigest()
+            key_file = config / 'sessions' / (str(process.pid) + '.' + key_hash + '.key')
+            key = json.loads(key_file.read_text())
+            assert key['procStart'] == metadata['procStart']
+            assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+            reply = target.parent / ('wm-' + uuid.uuid4().hex[:10] + '.sock')
+            inbox = socket.socket(socket.AF_UNIX)
+            inbox.bind(str(reply))
+            os.chmod(reply, 0o600)
+            inbox.listen(4)
+            inbox.settimeout(0.25)
+            msg_id = 'cc-msg-' + uuid.uuid4().hex
+            frame = {'msgV': 1, 'msg_id': msg_id, 'type': 'user', 'session_id': session_id,
+                     'priority': 'next', 'from': 'uds:' + str(reply), 'message': {'role': 'user',
+                     'content': '<cross-session-message from-name="WebMux qualification">' + marker +
+                                ': preserve the disposable task scope.</cross-session-message>'}}
+            if client_binary:
+                client_env = {key: env[key] for key in ('PATH', 'USER', 'LOGNAME', 'LANG') if key in env}
+                client_env.update(WEBMUX_CLAUDE_FIXTURE='owner-fixture', WEBMUX_CLAUDE_FIXTURE_ROOT=str(root),
+                                  WEBMUX_CLAUDE_CONFIG_DIR=str(config), WEBMUX_CLAUDE_SESSION_ID=session_id,
+                                  WEBMUX_CLAUDE_MARKER=marker)
+                client_process = subprocess.Popen([client_binary, '-test.run', '^TestNativePeerIsolatedExecutable$',
+                                                   '-test.v', '-test.timeout', '20s'], env=client_env,
+                                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                deadline = time.monotonic() + 8
+                while not (root / 'go-send-ready.json').exists():
+                    if client_process.poll() is not None or time.monotonic() > deadline:
+                        raise RuntimeError('Go native sender did not admit input: ' + client_process.communicate(timeout=2)[0] + '; native metadata=' + json.dumps({k: metadata.get(k) for k in ('kind', 'entrypoint', 'version', 'peerProtocol', 'status', 'procStart', 'pidDomain')}))
+                    time.sleep(0.05)
+            else:
+                with socket.socket(socket.AF_UNIX) as connection:
+                    connection.settimeout(2)
+                    connection.connect(str(target))
+                    connection.sendall((json.dumps({'type': 'auth', 'token': key['peerToken']}) + '\n' +
+                                        json.dumps(frame) + '\n').encode())
+                    connection.shutdown(socket.SHUT_WR)
+            release.set()
+            seen, journal = False, []
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:
+                try:
+                    client, _ = inbox.accept()
+                    with client:
+                        credentials = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i'))
+                        peer_pid, peer_uid, _ = struct.unpack('3i', credentials)
+                        if peer_pid != process.pid or peer_uid != os.geteuid():
+                            raise RuntimeError('receipt source differs from isolated native worker')
+                        client.settimeout(1)
+                        raw = client.recv(65536)
+                        for line in raw.splitlines():
+                            value = json.loads(line)
+                            if value.get('type') != 'auth':
+                                receipts.append({k: v for k, v in value.items() if k not in ('token', 'key', 'auth')})
+                except socket.timeout:
+                    pass
+                with lock:
+                    seen = any(marker in json.dumps(body.get('messages', [])) for body in bodies)
+                for path in (config / 'projects').rglob(session_id + '.jsonl'):
+                    journal = [json.loads(line) for line in path.read_text().splitlines() if marker in line]
+                if mode == 'accept' and seen and journal:
+                    break
+                if mode != 'accept' and any(r.get('action') == 'peer_message_status' for r in receipts):
+                    break
+            result = {'mode': mode, 'version': metadata.get('version'), 'protocol': metadata.get('peerProtocol'),
+                      'provider_calls': len(bodies), 'native_provider_saw_input': seen,
+                      'native_journal_matches': len(journal), 'journal_fields': [list(row) for row in journal],
+                      'journal_records': journal, 'receipts': receipts, 'socket_write_only_is_ack': False}
+            if client_process:
+                client_output, _ = client_process.communicate(timeout=15)
+                result.update(client_returncode=client_process.returncode, client_output=client_output)
+            return result
+        finally:
+            release.set()
+            if client_process and client_process.poll() is None:
+                client_process.terminate()
+                try:
+                    client_process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    client_process.kill()
+                    client_process.wait(timeout=3)
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+            if inbox:
+                inbox.close()
+            provider.shutdown()
+            provider.server_close()
+            reader.join(timeout=2)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--binary', required=True)
+    parser.add_argument('--owner-fixture', action='store_true', required=True)
+    parser.add_argument('--client-binary', help='absolute opt-in Go test executable')
+    parser.add_argument('--mode', choices=('accept', 'hold', 'refuse'), default='accept')
+    args = parser.parse_args()
+    if not sys.platform.startswith('linux'):
+        parser.error('this qualification currently supports Linux only')
+    binary = pathlib.Path(args.binary)
+    if not binary.is_absolute() or not binary.is_file():
+        parser.error('pin an absolute native executable')
+    if args.client_binary and (args.mode != 'accept' or not pathlib.Path(args.client_binary).is_absolute()):
+        parser.error('Go transport qualification requires accept and an absolute test executable')
+    result = qualify(str(binary), args.mode, args.client_binary)
+    user_records = [row for row in result['journal_records'] if row.get('type') == 'user']
+    if args.mode == 'accept':
+        passed = result['native_provider_saw_input'] and len(user_records) == 1 and result.get('client_returncode', 0) == 0
+    else:
+        statuses = {row.get('status') for row in result['receipts']}
+        expected = {'held'} if args.mode == 'hold' else {'denied', 'expired'}
+        passed = not result['native_provider_saw_input'] and not user_records and bool(statuses & expected)
+    result['passed'] = passed
+    print(json.dumps(result))
+    return 0 if passed else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -1,0 +1,91 @@
+# Native Claude coordinator adapter
+
+Tracking: [#1011](https://github.com/jordanhubbard/webmux/issues/1011), within
+[#1009](https://github.com/jordanhubbard/webmux/issues/1009) and the complete
+[coordinator goal](coordinator-mode-plan.md).
+
+## Current boundary
+
+`internal/clauderuntime` is an internal Linux adapter qualified against Claude
+Code 2.1.337. It is not yet connected to the HTTP session contract, reviewer,
+durable admission ledger or configuration UI. It advertises no server capability,
+starts no maintenance worker and changes no existing CLI or logging settings.
+Other platforms and native versions are unavailable until qualified.
+
+Enrollment explicitly binds a WebMux owner, native OS UID, configuration root
+and at most 64 native conversation IDs. Finding another registry entry grants
+no access. Reads validate owned regular files, protected directory ancestry,
+process birth identity, the exact native session and private socket incarnation.
+Group-writable authority files or ancestors are refused. No authentication token,
+native path or transcript is included in public snapshot JSON.
+
+The adapter authenticates as a native peer using the target's private peer key.
+It never impersonates the session's own child, claims permission bypass or changes
+inbound policy. The connected socket's kernel PID and UID must match the freshly
+selected native process. Revocation, conversation switches, unknown versions,
+changed process/socket identity and idle state refuse advice before input.
+
+## Advice is separate from task control
+
+Claude's peer protocol binds a message to the exact native conversation ID. It
+has no Codex-style `expectedTurnId` precondition. `SendAdvice` therefore represents
+conversation-scoped workflow advice, not an exact-turn task operation. Native
+`next` delivery can create a follow-up turn in that same conversation. It cannot
+prove checkpoint, source stop, execution transfer or task completion. The future
+controller integration must preserve this distinction in admission and its UI.
+
+Each call attempts one native input. It contains a visible dispatch tag and a
+bounded text body. The caller must persist a one-attempt intent and enforce its
+authority before calling: this transport alone supplies no durable idempotence
+or execution admission. A socket write returns `uncertain`; it does not mean
+Claude accepted the input and must not authorize a retry.
+
+`Receipt` reads at most a 256 KiB native transcript tail from a bounded project
+inventory. It confirms only the matching native user-message record, including
+exact dispatch-tagged content, native message/prompt IDs, conversation and
+version, and the authenticated sender PID/birth identity. Queue-enqueue records,
+assistant/tool echoes, altered input, other senders and duplicate matches do not
+establish delivery. A missing or truncated record remains unknown, never proof
+that resending is safe. Readback does not require the original sender to remain
+alive, but the receiving native conversation incarnation must still match.
+
+On 2.1.337 the native record can omit `verifiedLocal` when a peer supplies no
+reply address. Exact kernel-derived sender PID/birth evidence remains required;
+an explicit contradictory local flag is refused. This is covered by the native
+qualification and negative tests.
+
+## Qualification
+
+`scripts/qualify-claude-peer.py --owner-fixture --binary /absolute/claude`
+starts a disposable native worker using an isolated home, config root, workspace,
+private runtime/socket namespace and deterministic loopback Anthropic-compatible
+provider. The child inherits only selected noncredential environment fields and
+uses a synthetic fixture key. It cannot use existing sessions or provider auth.
+A private child umask keeps the fixture's authority files and journals private.
+Only owned fixture processes/directories are terminated or removed.
+
+The `accept`, `hold` and `refuse` cases exercise actual native policy. The
+qualification requires a delivered native user record plus provider input for
+acceptance; policy-control observations must come from the expected kernel PID
+and UID on this dispatch's unique return socket. Claude 2.1.337's control frames
+omit the `orig_msg_id` field described in older unofficial protocol references;
+those frames alone are not a reusable per-message receipt API.
+
+To exercise the actual Go adapter, build its Linux test executable and pass its
+absolute path with `--client-binary`. The opt-in native test sends through the Go
+adapter, retains its sender identity, waits for independent native transcript
+readback and reads that receipt again without sending another input. The fixture
+returns nonzero when the required evidence is missing.
+
+Linux unit tests cover enrollment/revocation, process/session/version changes,
+one native write, metadata symlinks, private authority, no discovery-derived
+access, exact native receipts, queue/echo/wrong-sender refusals, duplicate records
+and bounded-tail uncertainty. These checks do not establish production fleet
+controller, resource placement or handoff acceptance.
+
+The primary native behavior is described in Anthropic's
+[cross-session messaging documentation](https://code.claude.com/docs/en/cross-session-messaging).
+Wire-format references are unofficial and require installed-version qualification:
+[cc-peer protocol](https://github.com/mikekelly/cc-peer/blob/main/docs/PROTOCOL.md),
+[Go socket transport](https://github.com/PeterSR/claude-code-socket-transport).
+This implementation adds no dependency on those projects.
