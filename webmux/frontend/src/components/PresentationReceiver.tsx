@@ -4,6 +4,7 @@ import { InputBroadcastProvider } from '../contexts/InputBroadcastContext';
 import { Terminal } from './Terminal';
 import type { ConnectionState } from '../types';
 import { Dialog } from './Dialog';
+import './PresentationReceiver.css';
 
 interface View {
   operation: PresentationRequest;
@@ -152,7 +153,7 @@ export function PresentationReceiver({ fontSize, fontFamily }: { fontSize: numbe
     if (!remaining.length) setShow(false);
   };
 
-  return <div style={{ padding: '4px 8px' }} aria-label="Remote view requests">
+  return <div className="presentation-receiver" aria-label="Remote view requests">
     {!receiver ? <>
       <input aria-label="Receiving window label" value={label} maxLength={100} onChange={event => setLabel(event.target.value)} />
       <button disabled={busy || !label.trim()} onClick={() => { void enable(); }}>Enable view requests in this window</button>

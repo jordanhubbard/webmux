@@ -17,6 +17,13 @@ beforeEach(() => {
 });
 
 describe('mac bridge', () => {
+  it('explains reader authorization after successful service discovery', async () => {
+    mocks.local.mockResolvedValue({ ...absent, discovered: true, detail: 'mac discovered; a scoped reader connection is required' });
+    render(<MacBridgePanel />);
+    expect(await screen.findByRole('status')).toHaveTextContent('a scoped reader connection is required');
+    expect(screen.getByRole('button', { name: 'Open Hermes session' })).toBeDisabled();
+  });
+
   it('disables mac-only UI when mac is absent', async () => {
     render(<MacBridgePanel />);
     expect(await screen.findByRole('status')).toHaveTextContent('mac not discovered');

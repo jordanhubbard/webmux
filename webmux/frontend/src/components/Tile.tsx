@@ -78,6 +78,11 @@ export function Tile({
   onThemeChange,
 }: TileProps) {
   const [state, setState] = useState<ConnectionState>(session.state);
+  const [viewerState, setViewerState] = useState<ConnectionState>('connecting');
+  const [viewerGeneration, setViewerGeneration] = useState(0);
+  const handleTransportChange = useCallback((connected: boolean) => {
+    setViewerState(connected ? 'connected' : 'disconnected');
+  }, []);
   const [browserNavigation, setBrowserNavigation] = useState<{ url: string } | null>(null);
   const [showTools, setShowTools] = useState(false);
   const [showBrowser, setShowBrowser] = useState(false);
@@ -331,18 +336,29 @@ export function Tile({
       <div style={{ ...styles.termContainer, display: collapsed ? 'none' : undefined }}>
         {/* Inset the terminal region so the scroll strip never overlaps text */}
         <div style={{ ...styles.termRegion, right: showScrollStrip ? SCROLL_STRIP_WIDTH : 0 }}>
-          {(state === 'disconnected' || state === 'error') && (
-            <ReconnectOverlay onReconnect={() => onReconnect(session.id)} />
+          {(state === 'disconnected' || state === 'error' || viewerState === 'disconnected') && (
+            <ReconnectOverlay
+              label={state === 'connected' ? 'Reconnect viewer' : 'Reconnect'}
+              detail={state === 'connected' ? 'Viewer disconnected. The terminal provider still reports connected.' : undefined}
+              onReconnect={() => {
+                if (state === 'connected') {
+                  setViewerState('connecting');
+                  setViewerGeneration(value => value + 1);
+                } else onReconnect(session.id);
+              }}
+            />
           )}
           <Terminal
+            key={viewerGeneration}
             ref={termHandleRef}
             onOpenLink={(url, requestId) => { setHandoff(previous => requestId && previous?.requestId === requestId ? previous : { url, requestId, key: Date.now() }); }}
             sessionId={session.id}
             fontSize={fontSize}
             fontFamily={fontFamily}
-            state={state}
+            state={viewerState === 'connected' ? state : viewerState}
             autoScroll={autoScroll}
             onStateChange={handleStateChange}
+            onTransportChange={handleTransportChange}
             onViewerUpdate={handleViewerUpdate}
             onFocusGained={handleFocusGained}
             theme={themes.find(t => t.name === (themeOverride ?? globalTheme))?.theme}

@@ -88,6 +88,16 @@ describe('useWebSocket', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it('reports a rejected viewer without expiring the login for other sessions', async () => {
+    const useWebSocket = await importHook();
+    const onSendError = vi.fn();
+    const onUnauthorized = vi.fn();
+    renderHook(() => useWebSocket({ sessionId: 's1', onMessage: vi.fn(), onSendError, onUnauthorized }));
+    act(() => MockWebSocket.instances[0].simulateClose(1008, 'Session unavailable'));
+    expect(onSendError).toHaveBeenCalledWith('Terminal viewer rejected: Session unavailable');
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('calls onMessage with parsed JSON', async () => {
     const useWebSocket = await importHook();
     const onMessage = vi.fn();

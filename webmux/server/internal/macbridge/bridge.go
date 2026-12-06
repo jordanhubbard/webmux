@@ -29,6 +29,8 @@ const Contract = "webmux.mac.bridge.v1"
 // is appended by the UI from the report, never from a host table.
 const SessionLabel = "mac session"
 
+var ErrReaderAuthorization = errors.New("mac scoped reader authorization is required")
+
 // Personality is one Hermes persona instance mac reported.
 type Personality struct {
 	ID   string `json:"id"`
@@ -67,29 +69,44 @@ func SelectLocal(candidates []discovery.MacCandidate, hostname string, locals []
 	local := map[string]bool{}
 	for _, addr := range locals {
 		if addr.IsValid() {
-			local[addr.Unmap().String()] = true
+			local[addr.Unmap().WithZone("").String()] = true
 		}
 	}
-	var matched []discovery.MacCandidate
-	seen := map[string]bool{}
+	var selected discovery.MacCandidate
+	service := ""
+	bestRank := 100
 	for _, candidate := range candidates {
 		addr, err := netip.ParseAddr(candidate.Address)
-		addressMatch := err == nil && local[addr.Unmap().String()]
+		addressMatch := err == nil && local[addr.Unmap().WithZone("").String()]
 		nameMatch := hostname != "" && hostLabel(candidate.Host) == hostname
 		if !addressMatch && !nameMatch {
 			continue
 		}
-		key := candidate.Instance + "\x00" + candidate.Address + "\x00" + strconv.Itoa(int(candidate.Port))
-		if seen[key] {
-			continue
+		// A single DNS-SD service can have loopback, LAN and IPv6 records.
+		// Distinct services, ports or TLS policies remain ambiguous.
+		key := strings.ToLower(candidate.Instance) + "\x00" + hostLabel(candidate.Host) + "\x00" + strconv.Itoa(int(candidate.Port)) + "\x00" + strconv.FormatBool(candidate.TLS)
+		if service != "" && key != service {
+			return discovery.MacCandidate{}, false
 		}
-		seen[key] = true
-		matched = append(matched, candidate)
+		service = key
+		rank := 4
+		if addressMatch {
+			rank = 0
+			if !addr.Is4() {
+				rank++
+			}
+			if addr.IsLoopback() {
+				rank += 2
+			}
+		}
+		if rank < bestRank || rank == bestRank && candidate.Address < selected.Address {
+			selected, bestRank = candidate, rank
+		}
 	}
-	if len(matched) != 1 {
+	if service == "" {
 		return discovery.MacCandidate{}, false
 	}
-	return matched[0], true
+	return selected, true
 }
 
 func hostLabel(host string) string {
@@ -170,6 +187,9 @@ func ReadPersonalities(ctx context.Context, origin string, client *http.Client) 
 		return nil, err
 	}
 	if response.StatusCode != http.StatusOK {
+		if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
+			return nil, ErrReaderAuthorization
+		}
 		return nil, fmt.Errorf("mac personality read returned %d", response.StatusCode)
 	}
 	return ParsePersonalities(body)
@@ -187,7 +207,7 @@ func Evaluate(ctx context.Context, candidates []discovery.MacCandidate, hostname
 	}
 	selected, ok := SelectLocal(candidates, hostname, locals)
 	if !ok {
-		return Absent("mac service records were seen but none match this node")
+		return Absent("mac service records could not be matched unambiguously to this node")
 	}
 	status := Absent("")
 	status.Discovered = true
@@ -200,6 +220,9 @@ func Evaluate(ctx context.Context, candidates []discovery.MacCandidate, hostname
 	personalities, err := ReadPersonalities(ctx, origin, client)
 	if err != nil {
 		status.Detail = "mac was discovered but Hermes personalities could not be read"
+		if errors.Is(err, ErrReaderAuthorization) {
+			status.Detail = "mac discovered; a scoped reader connection is required"
+		}
 		return status
 	}
 	for i := range personalities {
