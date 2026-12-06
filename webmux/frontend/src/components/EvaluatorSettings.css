@@ -1,0 +1,15 @@
+.evaluator-settings { padding: 12px; margin-bottom: 16px; background: #14212d; border: 1px solid #345965; border-radius: 5px; color: #d9e7e7; }
+.evaluator-settings h3 { margin: 0 0 8px; font-size: 1rem; }
+.evaluator-settings p { font-size: .85rem; line-height: 1.45; overflow-wrap: anywhere; }
+.evaluator-settings label { display: block; margin: 10px 0; font-size: .9rem; }
+.evaluator-settings input:not([type=checkbox]), .evaluator-settings select { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; padding: 8px; border: 1px solid #4a6570; border-radius: 4px; background: #111725; color: #edf3f3; font: inherit; }
+.evaluator-settings .evaluator-key-clear { display: flex; align-items: center; gap: 8px; }
+.evaluator-settings-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.evaluator-settings button { padding: 7px 10px; color: #edf3f3; background: #284450; border: 1px solid #587b85; border-radius: 4px; font: inherit; cursor: pointer; }
+.evaluator-settings button:disabled { opacity: .55; cursor: default; }
+.evaluator-settings [role=alert] { color: #f0c79c; }
+.evaluator-settings [role=status] { color: #a5d6bc; }
+.evaluator-settings-hint { color: #a9bec7; }
+
+.evaluator-connection-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0 12px; }
+@media (max-width: 650px) { .evaluator-connection-fields { grid-template-columns: minmax(0,1fr); } }

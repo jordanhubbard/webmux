@@ -29,10 +29,15 @@ export interface EvaluatorEntry {
   target?: string; input?: string; receipt?: string;
 }
 export interface EvaluatorView {
-  mission: string; status: string; blocker?: string; provider: string; model: string;
+  mission: string; status: string; blocker?: string; blocker_code?: string; provider: string; model: string;
   last_observed?: string; next_evaluation?: string; entries: EvaluatorEntry[];
   omitted: number; calls_this_hour: number;
 }
+
+export interface EvaluatorConnection {
+ version: number; revision: string; provider: string; base_url: string; model: string; key_configured: boolean; configured: boolean;
+}
+export interface EvaluatorConnectionUpdate { provider: string; base_url: string; model: string; revision?: string; api_key?: string; clear_api_key?: boolean }
 
 export interface ExternalTmuxPreview {
   selection: string;
@@ -170,6 +175,9 @@ export const api = {
     const link = document.createElement('a'); link.href = url; link.download = 'evaluator-audit.jsonl'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
+  getEvaluatorConfig: () => request<EvaluatorConnection>('/evaluator/config'),
+  updateEvaluatorConfig: (config: EvaluatorConnectionUpdate) => request<EvaluatorConnection>('/evaluator/config', { method: 'PUT', body: JSON.stringify(config) }),
+  testEvaluatorConfig: () => request<{ ok: boolean; code: string; message: string; revision: string }>('/evaluator/config/test', { method: 'POST', body: '{}' }),
   getEvaluator: () => request<EvaluatorView>('/evaluator'),
   askEvaluator: (question: string) => request<EvaluatorView>('/evaluator/questions', { method: 'POST', body: JSON.stringify({ question }) }),
   repairEvaluator: (provider: string, model: string, key: string) => request<EvaluatorView>('/evaluator/intervention', { method: 'POST', body: JSON.stringify({ provider, model, key }) }),

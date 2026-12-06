@@ -184,11 +184,18 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		return observations, nil
 	}
-	cb := evaluator.Callbacks{Observe: observe, Complete: func(ctx context.Context, mission, data string, settings evaluator.Settings) (string, error) {
+	cb := evaluator.Callbacks{Configuration: func(ctx context.Context) (evaluator.Configuration, error) {
+		c, err := s.loadEvaluatorConnection()
+		return evaluator.Configuration{Revision: c.Revision, Provider: c.Provider, Model: c.Model, Configured: c.Configured()}, err
+	}, Observe: observe, Complete: func(ctx context.Context, mission, data string, settings evaluator.Settings) (string, error) {
 		if !authorized() {
 			return "", errors.New("owner authority revoked")
 		}
-		result, err := s.ai.Evaluate(ctx, mission, data, settings.Provider, settings.Model, settings.Key)
+		connection, err := s.loadEvaluatorConnection()
+		if err != nil {
+			return "", errors.New("model configuration unavailable")
+		}
+		result, err := s.ai.CompleteConnection(ctx, connection, mission, data, 4096)
 		return result.Reply, err
 	}, Steer: func(ctx context.Context, o evaluator.Observation, message, requestID string) (string, error) {
 		if !authorized() {
@@ -217,6 +224,9 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	}}
 	e, err := evaluator.New(s.store.Home, owner, cb)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.RefreshConfiguration(context.Background()); err != nil {
 		return nil, err
 	}
 	s.evaluators[owner] = e
@@ -261,6 +271,7 @@ func cleanEvaluatorEvidence(text string, limit int) string {
 	return text
 }
 func (s *Server) registerEvaluator(mux *router) {
+	s.registerEvaluatorConfig(mux)
 	mux.Handle("GET /api/evaluator/audit", s.protected(false, s.evaluatorAudit))
 	mux.Handle("GET /api/evaluator", s.protected(false, s.getEvaluator))
 	mux.Handle("POST /api/evaluator/questions", s.protected(false, s.evaluatorQuestion))
@@ -303,6 +314,10 @@ func (s *Server) evaluatorIntervention(w http.ResponseWriter, r *http.Request, o
 	e, err := s.evaluatorFor(owner)
 	if err != nil {
 		writeError(w, 503, "Evaluator worker/storage unavailable")
+		return
+	}
+	if settings.Provider != "" || settings.Model != "" || settings.Key != "" {
+		writeError(w, 400, "Model connections are server settings. Use /api/evaluator/config with administrator authentication.")
 		return
 	}
 	if err = e.Recover(settings); err != nil {

@@ -178,3 +178,49 @@ func TestUntrustedActionsAreRefusedAndAuditFailureStopsDispatch(t *testing.T) {
 		t.Fatal("audit failure not blocked")
 	}
 }
+
+func TestServerConfigurationRepairsBlockedWorkersWithoutResettingBudgets(t *testing.T) {
+	ctx := context.Background()
+	config := Configuration{Revision: "unconfigured"}
+	calls, sends := 0, 0
+	changeDuringCall := false
+	cb := Callbacks{Configuration: func(context.Context) (Configuration, error) { return config, nil }, Observe: func(context.Context) ([]Observation, error) { return []Observation{{ID: "owned", CanSteer: true}}, nil }, Complete: func(context.Context, string, string, Settings) (string, error) {
+		calls++
+		if changeDuringCall {
+			config.Revision = "newer"
+		}
+		return `{"summary":"checked","actions":[{"target":"owned","intervention":"event_wait","reason":"observed repeated polling"}]}`, nil
+	}, Steer: func(context.Context, Observation, string, string) (string, error) { sends++; return "admitted", nil }}
+	home := t.TempDir()
+	e, err := New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Tick(ctx)
+	if calls != 0 || e.View().BlockerCode != "not_configured" || e.View().Calls != 0 {
+		t.Fatal("unconfigured worker attempted inference")
+	}
+	config = Configuration{Revision: "configured", Provider: "openrouter", Model: "chosen", Configured: true}
+	if err = e.RefreshConfiguration(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.Tick(ctx)
+	if calls != 1 || sends != 1 || e.View().Provider != "openrouter" {
+		t.Fatal("configured worker did not resume")
+	}
+	config.Revision = "changed"
+	changeDuringCall = true
+	e.RefreshConfiguration(ctx)
+	e.Tick(ctx)
+	if sends != 1 {
+		t.Fatal("stale configuration result dispatched steering")
+	}
+	e, err = New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.RefreshConfiguration(ctx)
+	if e.View().Calls != 2 || e.state.Settings.Key != "" {
+		t.Fatal("budget reset or per-owner credential retained")
+	}
+}

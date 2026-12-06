@@ -2,14 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type EvaluatorView } from '../utils/api';
 import './EvaluatorPane.css';
 
-export function EvaluatorPane() {
+export function EvaluatorPane({ onConfigure }: { onConfigure?: () => void }) {
   const [view, setView] = useState<EvaluatorView | null>(null);
   const [error, setError] = useState('');
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
-  const [provider, setProvider] = useState('');
-  const [model, setModel] = useState('');
-  const [key, setKey] = useState('');
   const [follow, setFollow] = useState(true);
   const transcript = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
@@ -29,17 +26,18 @@ export function EvaluatorPane() {
   async function submit(repair: boolean) {
     setBusy(true); setError('');
     try {
-      const next = repair ? await api.repairEvaluator(provider, model, key) : await api.askEvaluator(question);
-      if (mounted.current) { setView(next); if (repair) setKey(''); else setQuestion(''); }
+      const next = repair ? await api.repairEvaluator('', '', '') : await api.askEvaluator(question);
+      if (mounted.current) { setView(next); if (!repair) setQuestion(''); }
     } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : 'Evaluator unavailable'); }
-    finally { if (mounted.current) { setBusy(false); setKey(''); } }
+    finally { if (mounted.current) { setBusy(false); } }
   }
   return <section className="evaluator-pane" aria-label="Independent evaluator" onKeyDown={e => e.stopPropagation()}>
     <header className="evaluator-header">
       <strong>Independent evaluator</strong>
       <span role="status">{view?.status ?? 'Connecting'}</span>
+      {view?.provider && <span className="evaluator-model">{view.provider} · {view.model}</span>}
       <button type="button" onClick={() => { void api.downloadEvaluatorAudit().catch(e => setError(e instanceof Error ? e.message : "Audit unavailable")); }}>Download audit</button>
-      <span className="evaluator-budget">{view?.calls_this_hour ?? 0}/6 model calls this hour</span>
+      <span className="evaluator-budget">{view?.calls_this_hour ?? 0}/6 model attempts this hour</span>
       <label><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} /> Follow</label>
     </header>
     <p className="evaluator-mission" title={view?.mission}>Always on mission: improve useful progress, explain steering, preserve task scope and required validation. Questions cannot change this mission.</p>
@@ -56,17 +54,12 @@ export function EvaluatorPane() {
         {view && view.entries.length === 0 && <p>Watching this account’s sessions. No review or steering has been applied.</p>}
       </div>
       <div className="evaluator-controls">
-        {view?.status === 'blocked' && <form onSubmit={e => { e.preventDefault(); void submit(true); }} className="evaluator-intervention">
-          <strong>Intervention needed</strong><p>{view.blocker}</p>
-          <label>Provider<select value={provider} onChange={e => setProvider(e.target.value)}>
-            <option value="">Keep configured provider</option><option value="openai">OpenAI</option><option value="nvidia">NVIDIA</option><option value="rcc">RCC</option>
-          </select></label>
-          {provider && provider !== 'rcc' && <>
-            <label>Model<input value={model} maxLength={128} onChange={e => setModel(e.target.value)} placeholder="Provider default" /></label>
-            <label>API key<input type="password" value={key} autoComplete="off" maxLength={4096} onChange={e => setKey(e.target.value)} placeholder="Keep configured credential" /></label>
-          </>}
-          <button disabled={busy} type="submit">Retry after repair</button>
-        </form>}
+        {view?.status === 'blocked' && <div className="evaluator-intervention">
+          <strong>{view.blocker_code === 'not_configured' ? 'Configure the reviewer' : 'Intervention needed'}</strong>
+          {onConfigure ? <button type="button" onClick={onConfigure}>Open evaluator settings</button> : <p>Ask a server administrator to open Settings → Evaluator model connection.</p>}
+          <p>{view.blocker}</p>
+          {view.blocker_code !== 'not_configured' && <button disabled={busy} type="button" onClick={() => { void submit(true); }}>Retry after repair</button>}
+        </div>}
         <form onSubmit={e => { e.preventDefault(); void submit(false); }}>
           <label htmlFor="evaluator-question">Ask about the review</label>
           <textarea id="evaluator-question" value={question} maxLength={4000} rows={2} onChange={e => setQuestion(e.target.value)} placeholder="Why did you apply that steering?" />

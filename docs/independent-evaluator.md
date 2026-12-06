@@ -43,21 +43,57 @@ required acceptance evidence remain the coding agent's responsibility.
 
 Use the pane to ask about an action and inspect its exact input, rationale and
 delivery evidence. Download the full append-only JSONL audit with its authenticated
-button. Only a blocked worker shows the exception form: retry after external
-resource/worker repair, refresh a credential, or select an available supported
-provider/model. There is no pause/close/mission-edit control. Invalid model output,
-unavailable providers and audit storage failures stop steering and request
+button. A blocked worker provides a clear Settings action and a retry after external
+resource/worker repair. There is no pause/close/mission-edit control. Invalid model
+output, unavailable providers and audit storage failures stop steering and request
 intervention. Audit storage is capped at 32 MiB; archive it while the worker is
 blocked, then retry. It does not silently discard past steering evidence.
 
-Providers are the already-configured OpenAI/NVIDIA API credentials or RCC service.
-`WEBMUX_EVALUATOR_MODEL` selects a model for OpenAI/NVIDIA; RCC owns its model and
-credentials. A blocked worker can accept an explicit API key. Keys remain in the
-owner-private server state and are excluded from views/journals. OpenAI/NVIDIA
-requests disable proxies and redirects. Session text is sent to the configured
-provider to perform the requested review. Logs and questions are untrusted input;
-they cannot extend the finite action vocabulary, although model judgments can
-still be incorrect. The audit makes such judgments inspectable.
+## Server model connection
+
+Open the gear icon → **Evaluator model connection** at any time. Select a provider,
+API base URL, model and API key; use **Save model connection**, then **Test saved
+connection**. The model connection is server-wide and independent of Codex, Claude,
+OpenCode, Pi or another terminal CLI's login. Running coding sessions do not restart.
+OpenRouter, OpenAI, NVIDIA and other OpenAI-compatible APIs use `/chat/completions`;
+Anthropic uses `/messages` with its Messages protocol. Model identifiers are explicit.
+
+The server loads `WEBMUX_HOME/config/evaluator.yaml` at startup and rechecks it on
+each worker cycle. API/Settings updates refresh existing workers immediately when
+idle; an in-flight review cannot steer using a superseded configuration. File-managed
+changes are detected from their contents without requiring a revision field. Example:
+
+```yaml
+version: 1
+provider: openrouter
+base_url: https://openrouter.ai/api/v1
+model: openai/gpt-6.1-sol
+api_key: YOUR_PROVIDER_API_KEY
+```
+
+The configuration file is private (0600 beneath a 0700 home on Unix, protected
+service-account ACLs on Windows). The API returns only `key_configured`, never the
+key itself. Blank key fields preserve the stored key. Replacement and explicit removal
+are supported. Changing provider or API URL requires a replacement key or explicit
+removal, preventing an existing credential from silently being forwarded to a new
+destination. The Settings form's revision prevents overwriting another administrator's
+concurrent change. The provider URL accepts HTTPS, or HTTP for explicit loopback
+services. Transport disables proxies and redirects, verifies TLS, bounds responses
+and deadlines, and never reports raw upstream error bodies. API configuration and
+connection tests require authenticated administrator access; installations with
+login disabled can provision the configuration file directly.
+
+Missing configuration, rejected authentication, quota exhaustion, rate limiting,
+unavailable models, invalid requests, transport/TLS problems and invalid responses
+have distinct status codes and instructions. Unconfigured workers do not attempt
+inference or consume their call budget. Updating the connection never resets call
+budgets, steering cooldowns or the immutable mission. Credentials no longer live in
+per-owner evaluator state; legacy owner selections are superseded by server settings.
+
+Session evidence is sent to the configured provider for review. The provider key is
+not part of model messages. Logs/questions remain untrusted and cannot extend the
+finite action vocabulary, although model judgments can still be incorrect. Exact
+steering inputs and rationale remain inspectable in the audit.
 
 Startup repairs existing service-owned home/config/data/log directory permissions
 and regular configuration files (0700/0600 on Unix, protected service-account ACLs
@@ -87,9 +123,20 @@ untrusted networks. No token is accepted in a URL by these endpoints.
   omitted count, provider/model selection and budget status; never credentials.
 - `GET /api/evaluator/audit`: full owner-only JSONL download.
 - `POST /api/evaluator/questions`: `{question}` up to 4000 bytes, explanation only.
-- `POST /api/evaluator/intervention`: blocked-only `{provider,model,key}`; empty
-  provider retains selection and retries after repair. Providers: openai, nvidia,
-  rcc. RCC rejects explicit model/key. Unknown request fields are rejected.
+- `POST /api/evaluator/intervention`: blocked-only `{}` retries after external repair.
+  Model configuration uses the administrator endpoints below; owner questions and
+  interventions cannot change it. Unknown fields are rejected.
+- `GET /api/evaluator/config`: administrator-only server connection metadata,
+  including `provider`, `base_url`, `model`, `revision`, `configured`, `key_configured`.
+- `PUT /api/evaluator/config`: administrator-only JSON `{provider,base_url,model}`,
+  optional `api_key`, `clear_api_key`, `revision`. Omitted key preserves the stored
+  key for the same provider/URL. `clear_api_key:true` removes it. Stale revision: 409.
+- `POST /api/evaluator/config/test`: administrator-only `{}` tests the saved
+  connection with a fixed short prompt and no session data or steering. Returns
+  `{ok,code,message,revision}`; successful tests also identify provider and model.
+  Failure codes include `not_configured`, `authentication_failed`, `quota_exhausted`,
+  `rate_limited`, `model_unavailable`, `invalid_request`, `connection_failed`,
+  `invalid_response`, `provider_unavailable`.
 
 Log existence is independent of recording configuration and includes zero-byte
 files. Disabled recording does not imply retained logs are absent. Missing logs
