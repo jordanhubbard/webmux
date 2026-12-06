@@ -39,7 +39,14 @@ func privatePath(name string, mode fs.FileMode) error {
 			return err
 		}
 		owner, _, err := descriptor.Owner()
-		if err != nil || !windows.EqualSid(owner, user.User.Sid) {
+		if err != nil {
+			return err
+		}
+		owned, err := windowsStateOwner(owner, user.User.Sid)
+		if err != nil {
+			return err
+		}
+		if !owned {
 			return errors.New("config target belongs to another account")
 		}
 		control, _, err := descriptor.Control()
