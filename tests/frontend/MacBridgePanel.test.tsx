@@ -87,24 +87,16 @@ describe('mac bridge', () => {
   });
 });
 
-describe('worker MAC connection', () => {
-  it('shows a connected worker without offering an unverified Hermes session', async () => {
-    mocks.local.mockResolvedValue({ ...absent, discovered: true, connection: 'worker_connected', detail: 'MAC worker Builder: connected to hub; Hermes session attachment is not configured' });
-    render(<MacBridgePanel />);
-    expect(await screen.findByRole('status')).toHaveTextContent('MAC worker Builder: connected to hub');
-    expect(screen.getByRole('button', { name: 'Open Hermes session' })).toBeDisabled();
-    expect(screen.queryByRole('region', { name: /mac session/ })).not.toBeInTheDocument();
-  });
-
+describe('local MAC availability', () => {
   it.each([
-    ['hub_unavailable', 'MAC hub is unavailable'],
-    ['authentication_failed', 'MAC hub authentication failed; renew the dedicated WebMux read credential'],
-    ['identity_mismatch', 'MAC worker registration does not match this machine'],
-    ['worker_inactive', 'MAC worker is offline, stale or deleted'],
-  ])('shows %s separately from missing multicast discovery', async (connection, detail) => {
+    ['local_service_missing', 'No MAC service was discovered on this host'],
+    ['local_service_ambiguous', 'Conflicting MAC services were discovered on this host'],
+    ['disabled', 'Local MAC discovery is disabled'],
+  ])('shows %s without contacting a peer MAC', async (connection, detail) => {
     mocks.local.mockResolvedValue({ ...absent, connection, detail });
-    render(<MacBridgePanel />);
+    render(<MacBridgePanel peers={[{ id: 'peer', name: 'peer' }]} />);
     expect(await screen.findByRole('status')).toHaveTextContent(detail);
     expect(screen.getByRole('button', { name: 'Open Hermes session' })).toBeDisabled();
+    expect(mocks.peer).not.toHaveBeenCalled();
   });
 });

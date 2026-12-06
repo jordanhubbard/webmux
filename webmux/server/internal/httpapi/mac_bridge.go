@@ -51,21 +51,12 @@ func (s *Server) startMacBridge(browse func(context.Context) (*discovery.MacBrow
 	s.macDone = make(chan struct{})
 	go func() {
 		defer close(s.macDone)
-		// A configured worker does not require a local hub or working multicast.
-		if path := os.Getenv("WEBMUX_MAC_WORKER_CONFIG"); path != "" {
-			hostname, _ := os.Hostname()
-			refresh := func() { s.replaceMacBridge(macbridge.WorkerConnection(ctx, path, hostname, s.peerRoots)) }
-			refresh()
-			ticker := time.NewTicker(15 * time.Second)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					refresh()
-				}
-			}
+		if os.Getenv("WEBMUX_MAC_DISCOVERY_DISABLED") == "1" {
+			status := macbridge.Absent("Local MAC discovery is disabled")
+			status.Connection = "disabled"
+			s.replaceMacBridge(status)
+			<-ctx.Done()
+			return
 		}
 		browser, err := browse(ctx)
 		if err != nil {

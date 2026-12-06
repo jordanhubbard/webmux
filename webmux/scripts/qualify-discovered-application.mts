@@ -122,8 +122,6 @@ async function freePort(bind: string) {
 type Directory = { servers: Array<{ id: string; url: string; identity?: { node_id: string; owner: string; tls_key_sha256: string } }> };
 type Candidate = { claimed_id: string; host: string; address: string; port: number; tls: boolean; last_seen: string; expires: string };
 const localHome = path.join(output, 'receiver-home');
-const missingMacWorkerName = '.qualification-mac-worker-absent.json';
-const missingMacWorkerConfig = (home: string) => path.join(home, 'config', missingMacWorkerName);
 const receiverImage = path.join(output, 'receiver-webmux');
 const controllerImage = path.join(output, 'controller-webmux');
 let remoteRoot = '', localProcess: ChildProcess | undefined, duplicateProcess: ChildProcess | undefined, spoofedProcess: ChildProcess | undefined, remoteProcess: ChildProcess | undefined, tunnel: ChildProcess | undefined;
@@ -131,17 +129,16 @@ let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let token = '', controllerURL = '';
 const localEnv: NodeJS.ProcessEnv = Object.fromEntries(['PATH','HOME','TMPDIR','LANG','TZ'].flatMap(k => process.env[k] ? [[k, process.env[k]]] : []));
 // Node-policy socket assertions must not count the independent MAC browser.
-// Explicitly select an absent, owned worker config: the supported worker path
-// fails closed without browsing or reading a real worker credential.
-localEnv.WEBMUX_MAC_WORKER_CONFIG = missingMacWorkerConfig(localHome);
+// Disable the independent local MAC browse in private fixtures; no live MAC
+// credential or connection configuration is read.
+localEnv.WEBMUX_MAC_DISCOVERY_DISABLED = '1';
 const macIsolationObservations: unknown[] = [];
-receipt.macFixtureIsolation = { mode: 'explicit-missing-owned-worker-config', observations: macIsolationObservations };
+receipt.macFixtureIsolation = { mode: 'local-mac-discovery-disabled', observations: macIsolationObservations };
 const launcher = `import os,sys,json,pathlib,subprocess,hashlib
 p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'webmux'
 assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
 h=r/'home';(h/'config').mkdir(parents=True,exist_ok=True)
-worker=h/'config'/${JSON.stringify(missingMacWorkerName)}
-assert p['env']['WEBMUX_MAC_WORKER_CONFIG']==str(worker) and not worker.exists() and not worker.is_symlink()
+assert p['env']['WEBMUX_MAC_DISCOVERY_DISABLED']=='1'
 for n,v in p['files'].items():
  f=h/'config'/n
  if not f.exists():f.write_text(v);f.chmod(0o600)
@@ -195,7 +192,7 @@ async function requireMacFixtureIsolation(phase: string) {
     const response = await api('/mac/bridge'); expect(response.status).toBe(200);
     state = await response.json() as { connection?: string; discovered?: boolean };
     return state.connection;
-  }, { timeout: 5000 }).toBe('configuration_invalid');
+  }, { timeout: 5000 }).toBe('disabled');
   expect(state.discovered).toBe(false);
   macIsolationObservations.push({ phase, state });
 }
@@ -293,7 +290,7 @@ print(json.dumps({'root':r,'port':port,'tls_port':tls_port}))`)) as { root: stri
   Object.assign(localEnv,{WEBMUX_HOME:localHome,WEBMUX_ROOT:'',NATIVE_APP_GRANT:grant});
   const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,...(peerTarget.goos === 'darwin' ? { 'macos-setup.yaml': 'skipped: true\n' } : {}),'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,prepared.tls_port),'fixture-ca.pem':fixtureCA,
     'node-discovery.yaml':yaml.dump({version:1,id:controllerID,browse:true,advertise:false,interfaces:manualPeerFallback?[unavailableInterface]:values['remote-interface']?[values['remote-interface']]:[]}),
-    'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{WEBMUX_MAC_WORKER_CONFIG:missingMacWorkerConfig(path.join(remoteRoot,'home'))} };
+    'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{WEBMUX_MAC_DISCOVERY_DISABLED:'1'} };
   const launchRemote = () => { const p=child('ssh',[...sshArgs,peer,'python3 -c '+quote(launcher)],'controller-ssh.log');p.stdin!.end(JSON.stringify(payload));return p; };
   if (duplicateHost) {
     const duplicateHome = path.join(output, 'duplicate-home');
@@ -306,8 +303,8 @@ print(json.dumps({'root':r,'port':port,'tls_port':tls_port}))`)) as { root: stri
       'node-discovery.yaml':yaml.dump({version:1,id:duplicateID,browse:false,advertise:true,interfaces:values['local-interface']?[values['local-interface']]:[]}),
       'servers.yaml':yaml.dump({version:1,servers:[],grants:[]}) };
     for (const [name,text] of Object.entries(files)) fs.writeFileSync(path.join(duplicateHome,'config',name),text,{mode:0o600});
-    const duplicateEnv: NodeJS.ProcessEnv = { ...localEnv, WEBMUX_HOME: duplicateHome, WEBMUX_MAC_WORKER_CONFIG: missingMacWorkerConfig(duplicateHome) };
-    expect(fs.lstatSync(duplicateEnv.WEBMUX_MAC_WORKER_CONFIG!, { throwIfNoEntry: false })).toBeUndefined();
+    const duplicateEnv: NodeJS.ProcessEnv = { ...localEnv, WEBMUX_HOME: duplicateHome, WEBMUX_MAC_DISCOVERY_DISABLED: '1' };
+    expect(duplicateEnv.WEBMUX_MAC_DISCOVERY_DISABLED).toBe('1');
     delete duplicateEnv.NATIVE_APP_GRANT;
     duplicateProcess = child(receiverImage, [], 'duplicate-receiver.log', duplicateEnv);
     duplicateEvidence.claimedIDs = [nodeID, duplicateID];
@@ -315,7 +312,7 @@ print(json.dumps({'root':r,'port':port,'tls_port':tls_port}))`)) as { root: stri
       !== sha(fs.readFileSync(path.join(duplicateHome,'config/tls/cert.pem')));
     expect(duplicateEvidence.distinctTLSCertificates).toBe(true);
   }
-  expect(fs.lstatSync(localEnv.WEBMUX_MAC_WORKER_CONFIG!, { throwIfNoEntry: false })).toBeUndefined();
+  expect(localEnv.WEBMUX_MAC_DISCOVERY_DISABLED).toBe('1');
   localProcess=child(receiverImage,[],'receiver.log',localEnv);
   remoteProcess=launchRemote();
   controllerURL=`http://127.0.0.1:${forward}`;

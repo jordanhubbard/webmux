@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -74,13 +73,11 @@ func TestPeerMacBridgeIsDirectWebMux(t *testing.T) {
 	}
 }
 
-func TestConfiguredWorkerDoesNotDependOnMulticastOrFallbackToIt(t *testing.T) {
-	// Even a configuration error must remain visible and must not fall back to
-	// another LAN service or let unavailable multicast hide the worker setup.
-	t.Setenv("WEBMUX_MAC_WORKER_CONFIG", filepath.Join(t.TempDir(), "missing.json"))
+func TestDisabledLocalMacDiscoveryDoesNotDialOrBrowse(t *testing.T) {
+	t.Setenv("WEBMUX_MAC_DISCOVERY_DISABLED", "1")
 	server, handler := fixture(t, "none")
 	server.startMacBridge(func(context.Context) (*discovery.MacBrowser, error) {
-		t.Error("configured worker browsed multicast")
+		t.Error("disabled local MAC discovery browsed multicast")
 		return nil, errors.New("no multicast")
 	})
 	deadline := time.Now().Add(2 * time.Second)
@@ -90,10 +87,10 @@ func TestConfiguredWorkerDoesNotDependOnMulticastOrFallbackToIt(t *testing.T) {
 	response := request(handler, http.MethodGet, "/api/mac/bridge", "", "")
 	requireStatus(t, response, http.StatusOK)
 	var status macbridge.Status
-	if json.Unmarshal(response.Body.Bytes(), &status) != nil || status.Connection != "configuration_invalid" || status.Enabled {
+	if json.Unmarshal(response.Body.Bytes(), &status) != nil || status.Connection != "disabled" || status.Enabled {
 		t.Fatal(response.Body.String())
 	}
 	if response.Header().Get("Cache-Control") != "no-store" {
-		t.Fatal("worker observation is cacheable")
+		t.Fatal("local bridge state is cacheable")
 	}
 }
