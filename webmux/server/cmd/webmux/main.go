@@ -342,6 +342,7 @@ func run() (resultErr error) {
 		return fmt.Errorf("restore sessions: %w", err)
 	}
 	api.StartSessionCoordination()
+	api.StartEvaluators()
 	if slaveHost != "" {
 		if err := api.StartSlave(slaveHost, slavePort); err != nil {
 			return fmt.Errorf("initialize slave session: %w", err)

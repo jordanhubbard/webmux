@@ -1,0 +1,403 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/jordanhubbard/webmux/server/internal/auth"
+	"github.com/jordanhubbard/webmux/server/internal/evaluator"
+	"github.com/jordanhubbard/webmux/server/internal/recovery"
+	"github.com/jordanhubbard/webmux/server/internal/storage"
+)
+
+// Evaluator models have no shell, SSH keys, arbitrary tools or account JWT. Their
+// private native client goes through the same owner/runtime/scoped router as an
+// external client, including native privacy exclusions and current selections.
+func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
+	s.evaluatorMu.Lock()
+	defer s.evaluatorMu.Unlock()
+	if e := s.evaluators[owner]; e != nil {
+		return e, nil
+	}
+	if s.evaluators == nil {
+		s.evaluators = map[string]*evaluator.Engine{}
+	}
+	hash := sha256.Sum256([]byte(owner))
+	grantID := "evaluator-" + hex.EncodeToString(hash[:12])
+	token := ""
+	err := storage.UpdateConfigOrCreate(s.store, "servers.yaml", serverDirectory{Version: 1, Servers: []serverPeer{}, Grants: []serverGrant{}}, func(d *serverDirectory) error {
+		if err := validateServerDirectory(*d); err != nil {
+			return err
+		}
+		for _, g := range d.Grants {
+			if g.ID == grantID {
+				if g.Kind != sessionClientGrantKind || g.Owner != owner || len(g.Scopes.values()) != 3 || !g.Scopes.has("session.read") || !g.Scopes.has("session.message") || !g.Scopes.has("operation.read") || len(g.Runtimes.values()) != 1 || !g.Runtimes.has("codex") || g.ExpiresAt != "" {
+					return errors.New("evaluator grant was changed; operator reconciliation required")
+				}
+				token = g.Credential
+				return nil
+			}
+		}
+		var secret [32]byte
+		if _, err := rand.Read(secret[:]); err != nil {
+			return err
+		}
+		token = hex.EncodeToString(secret[:])
+		g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
+		_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
+		_ = g.Runtimes.assign([]string{"codex"})
+		d.Grants = append(d.Grants, g)
+		return validateServerDirectory(*d)
+	})
+	if err != nil {
+		return nil, err
+	}
+	handler := s.routes().ServeMux
+	api := func(ctx context.Context, method, path string, input, out any) error {
+		var body io.Reader
+		if input != nil {
+			raw, err := json.Marshal(input)
+			if err != nil {
+				return err
+			}
+			body = bytes.NewReader(raw)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, "http://webmux.internal"+path, body)
+		if err != nil {
+			return err
+		}
+		req.RemoteAddr = "127.0.0.1:0"
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(catalogCoverageHeader, "v1")
+		w := &evaluatorResponse{header: http.Header{}}
+		handler.ServeHTTP(w, req)
+		if w.status != 200 && w.status != 202 {
+			return fmt.Errorf("native API HTTP %d", w.status)
+		}
+		return json.Unmarshal(w.body.Bytes(), out)
+	}
+	authorized := func() bool {
+		config, err := auth.LoadConfig(s.store)
+		if err != nil {
+			return false
+		}
+		if config.Auth.Mode == "none" {
+			return owner == "anonymous"
+		}
+		for _, u := range config.Auth.Users {
+			if u.Username == owner {
+				return true
+			}
+		}
+		return false
+	}
+	observe := func(ctx context.Context) ([]evaluator.Observation, error) {
+		if !authorized() {
+			return nil, errors.New("owner authority revoked")
+		}
+		values := s.sessions.List(owner)
+		observations := []evaluator.Observation{}
+		cwds := map[string]bool{}
+		for _, v := range values {
+			if len(observations) >= 16 {
+				break
+			}
+			if v.State != "connected" {
+				continue
+			}
+			text, err := s.sessions.Scrollback(owner, v.ID)
+			if err != nil {
+				continue
+			}
+			text = cleanEvaluatorEvidence(recovery.PlainText(text), 8000)
+			if v.Recovery != nil && v.Recovery.Activity != nil && v.Recovery.Activity.Running {
+				cwds[v.Recovery.Activity.Cwd] = true
+			}
+			logs, logErr := s.sessions.Logs(owner, v.ID, "", 100)
+			if logErr == nil && len(logs.Logs) > 0 {
+				latest := logs.Logs[len(logs.Logs)-1]
+				if f, err := s.sessions.OpenLog(owner, v.ID, latest.Name); err == nil {
+					_, _ = f.Seek(max(int64(0), latest.Size-16384), io.SeekStart)
+					raw, _ := io.ReadAll(io.LimitReader(f, 16384))
+					f.Close()
+					text += "\nRecorded transcript tail (not tool timing):\n" + cleanEvaluatorEvidence(recovery.PlainText(string(raw)), 8000)
+				}
+			}
+			binding := ""
+			probe, stop := context.WithTimeout(ctx, 2*time.Second)
+			target, targetErr := s.sessions.EvaluatorTarget(probe, owner, v.ID)
+			stop()
+			// Codex uses its scoped native API; only Claude needs this guarded local transport.
+			if targetErr == nil && target.CLI == "claude" {
+				binding = target.Selection
+			}
+			observations = append(observations, evaluator.Observation{Binding: binding, ID: "terminal:" + v.ID, Kind: "terminal", Host: v.Hostname, State: v.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: text, CanSteer: binding != ""})
+		}
+		// The directory only selects candidates. Fresh native reads establish
+		// the actual target/status and authorization; CWD is never write authority.
+		if len(cwds) > 0 {
+			g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
+			_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
+			_ = g.Runtimes.assign([]string{"codex"})
+			r, _ := http.NewRequestWithContext(ctx, "GET", "http://webmux.internal/", nil)
+			r.Header.Set("Authorization", "Bearer "+token)
+			r = r.WithContext(context.WithValue(r.Context(), sessionClientRouteKey{}, true))
+			if view, err := s.commonCodexRuntime(r, owner, g); err == nil {
+				assert := s.codexAssertion(r, owner, g, view)
+				if inventory, err := view.catalog.Inventory(ctx, owner, assert); err == nil {
+					checked := 0
+					for _, page := range inventory.Pages {
+						for _, candidate := range page {
+							if !cwds[candidate.Cwd] || checked >= 12 || len(observations) >= 24 {
+								continue
+							}
+							checked++
+							base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(candidate.ID)
+							var status struct {
+								Session commonSession `json:"session"`
+							}
+							if api(ctx, "GET", base, nil, &status) != nil || (status.Session.NativeStatus != "active" && status.Session.NativeStatus != "idle") {
+								continue
+							}
+							var history commonTranscriptPage
+							if api(ctx, "GET", base+"/items", nil, &history) != nil {
+								continue
+							}
+							raw, _ := json.Marshal(history.Items)
+							observations = append(observations, evaluator.Observation{ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: containsCapability(status.Session.Capabilities, "session.message")})
+						}
+					}
+				}
+			}
+		}
+		return observations, nil
+	}
+	cb := evaluator.Callbacks{Observe: observe, Complete: func(ctx context.Context, mission, data string, settings evaluator.Settings) (string, error) {
+		if !authorized() {
+			return "", errors.New("owner authority revoked")
+		}
+		result, err := s.ai.Evaluate(ctx, mission, data, settings.Provider, settings.Model, settings.Key)
+		return result.Reply, err
+	}, Steer: func(ctx context.Context, o evaluator.Observation, message, requestID string) (string, error) {
+		if !authorized() {
+			return "", errors.New("owner authority revoked")
+		}
+		if strings.HasPrefix(o.ID, "terminal:") && o.Binding != "" {
+			return s.sessions.SteerEvaluator(ctx, owner, strings.TrimPrefix(o.ID, "terminal:"), o.Binding, message)
+		}
+		if !strings.HasPrefix(o.ID, "codex:") {
+			return "", errors.New("safe steering is unavailable for this provider or binding")
+		}
+		id := strings.TrimPrefix(o.ID, "codex:")
+		base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(id)
+		var status struct {
+			Session commonSession `json:"session"`
+		}
+		if err := api(ctx, "GET", base, nil, &status); err != nil {
+			return "", err
+		}
+		if !containsCapability(status.Session.Capabilities, "session.message") {
+			return "", errors.New("native message authority unavailable")
+		}
+		var result json.RawMessage
+		err := api(ctx, "POST", base+"/messages", map[string]any{"request_id": requestID, "selection": status.Session.Selection, "message": "WebMux independent evaluator: " + message}, &result)
+		return string(result), err
+	}}
+	e, err := evaluator.New(s.store.Home, owner, cb)
+	if err != nil {
+		return nil, err
+	}
+	s.evaluators[owner] = e
+	return e, nil
+}
+
+type evaluatorResponse struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (r *evaluatorResponse) Header() http.Header { return r.header }
+func (r *evaluatorResponse) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+}
+func (r *evaluatorResponse) Write(p []byte) (int, error) {
+	if r.status == 0 {
+		r.status = 200
+	}
+	if r.body.Len()+len(p) > 8<<20 {
+		return 0, errors.New("native response limit")
+	}
+	return r.body.Write(p)
+}
+
+func cleanEvaluatorEvidence(text string, limit int) string {
+	lines := strings.Split(text, "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "[webmux-") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	text = strings.Join(kept, "\n")
+	if len(text) > limit {
+		text = strings.ToValidUTF8(text[len(text)-limit:], "")
+	}
+	return text
+}
+func (s *Server) registerEvaluator(mux *router) {
+	mux.Handle("GET /api/evaluator/audit", s.protected(false, s.evaluatorAudit))
+	mux.Handle("GET /api/evaluator", s.protected(false, s.getEvaluator))
+	mux.Handle("POST /api/evaluator/questions", s.protected(false, s.evaluatorQuestion))
+	mux.Handle("POST /api/evaluator/intervention", s.protected(false, s.evaluatorIntervention))
+}
+func (s *Server) getEvaluator(w http.ResponseWriter, r *http.Request, owner string) {
+	e, err := s.evaluatorFor(owner)
+	if err != nil {
+		writeError(w, 503, "Evaluator worker/storage unavailable; operator repair required")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, e.View())
+}
+func (s *Server) evaluatorQuestion(w http.ResponseWriter, r *http.Request, owner string) {
+	var input struct {
+		Question string `json:"question"`
+	}
+	if !decodeEvaluatorJSON(w, r, &input) {
+		return
+	}
+	e, err := s.evaluatorFor(owner)
+	if err != nil {
+		writeError(w, 503, "Evaluator unavailable")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	if err = e.Question(ctx, input.Question); err != nil {
+		writeError(w, 409, "Evaluator busy, blocked, or question unavailable; inspect its status")
+		return
+	}
+	writeJSON(w, 200, e.View())
+}
+func (s *Server) evaluatorIntervention(w http.ResponseWriter, r *http.Request, owner string) {
+	var settings evaluator.Settings
+	if !decodeEvaluatorJSON(w, r, &settings) {
+		return
+	}
+	e, err := s.evaluatorFor(owner)
+	if err != nil {
+		writeError(w, 503, "Evaluator worker/storage unavailable")
+		return
+	}
+	if err = e.Recover(settings); err != nil {
+		writeError(w, 409, err.Error())
+		return
+	}
+	writeJSON(w, 200, e.View())
+}
+
+// StartEvaluators runs without a browser or native terminal attachment. All work
+// has finite deadlines; shutdown joins it before provider/session teardown.
+func (s *Server) StartEvaluators() {
+	s.evaluatorMu.Lock()
+	if s.evaluatorCancel != nil {
+		s.evaluatorMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.evaluatorCancel = cancel
+	s.evaluatorDone = make(chan struct{})
+	done := s.evaluatorDone
+	s.evaluatorMu.Unlock()
+	go func() {
+		defer close(done)
+		timer := time.NewTimer(time.Second)
+		defer timer.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+			}
+			config, err := auth.LoadConfig(s.store)
+			if err == nil {
+				owners := []string{}
+				if config.Auth.Mode == "none" {
+					owners = append(owners, "anonymous")
+				} else {
+					for _, u := range config.Auth.Users {
+						owners = append(owners, u.Username)
+					}
+				}
+				for _, owner := range owners {
+					if ctx.Err() != nil {
+						return
+					}
+					e, err := s.evaluatorFor(owner)
+					if err != nil {
+						s.logger.Warn("evaluator unavailable", "owner", owner)
+						continue
+					}
+					cycle, stop := context.WithTimeout(ctx, 90*time.Second)
+					e.Tick(cycle)
+					stop()
+				}
+			}
+			timer.Reset(30 * time.Second)
+		}
+	}()
+}
+
+func (s *Server) evaluatorAudit(w http.ResponseWriter, r *http.Request, owner string) {
+	e, err := s.evaluatorFor(owner)
+	if err != nil {
+		writeError(w, 503, "Evaluator unavailable")
+		return
+	}
+	f, err := e.OpenAudit()
+	if err != nil {
+		writeError(w, 503, "Audit unavailable")
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		writeError(w, 503, "Audit unavailable")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Content-Disposition", `attachment; filename="evaluator-audit.jsonl"`)
+	_, _ = io.CopyN(w, f, info.Size())
+}
+
+func decodeEvaluatorJSON(w http.ResponseWriter, r *http.Request, out any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(out); err != nil {
+		jsonError(w, err)
+		return false
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		writeError(w, 400, "Invalid JSON request body")
+		return false
+	}
+	return true
+}
