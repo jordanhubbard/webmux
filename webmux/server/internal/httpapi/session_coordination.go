@@ -17,6 +17,7 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
+	"github.com/jordanhubbard/webmux/server/internal/operatingmode"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 )
@@ -136,6 +137,10 @@ func (s *Server) withdrawCoordinationBindings() {
 	s.sessionCoord.bindingsPolicy = &coordinationBindingRequest{}
 }
 func (s *Server) refreshCoordinationBindings(ctx context.Context, snapshots []session.Session) int {
+	if !s.coordinatorEnabled() {
+		s.withdrawCoordinationBindings()
+		return len(snapshots)
+	}
 	policy := s.coordinationBindingsPolicy()
 	accounts, err := auth.LoadConfig(s.store)
 	if err != nil {
@@ -254,6 +259,9 @@ func (s *Server) coordinationNode() (string, error) {
 	return policy.ID, err
 }
 func (s *Server) provisionCoordination(node string, snapshots []session.Session, current session.Session, launching bool) (*terminal.CoordinationAccess, error) {
+	if !s.coordinatorEnabled() {
+		return nil, nil
+	}
 	allowed := (coordinationLocal(current) || current.CoordinationRemote()) && s.sessionCoord.endpoint != "" && s.federationOwnerAllowed(current.Owner)
 	if !launching && !allowed {
 		return nil, nil
@@ -326,6 +334,9 @@ func (s *Server) EnableSessionCoordination(endpoint string) {
 	s.sessionCoord.once.Do(func() {
 		s.sessionCoord.endpoint = endpoint
 		s.sessions.SetCoordinationLaunch(func(all []session.Session, current session.Session) (*terminal.CoordinationAccess, error) {
+			if !s.coordinatorEnabled() {
+				return nil, nil
+			}
 			node, err := s.coordinationNode()
 			if err != nil {
 				return nil, err
@@ -336,6 +347,9 @@ func (s *Server) EnableSessionCoordination(endpoint string) {
 }
 
 func (s *Server) StartSessionCoordination() {
+	if !s.coordinatorEnabled() {
+		return
+	}
 	if s.sessionCoord.cancel != nil {
 		return
 	}
@@ -371,6 +385,9 @@ func (s *Server) StartSessionCoordination() {
 }
 
 func (s *Server) maintainSessionCoordination(parent context.Context) error {
+	if !s.coordinatorEnabled() {
+		return nil
+	}
 	snapshots, err := s.coordinationSnapshots()
 	if err != nil {
 		return err
@@ -503,15 +520,12 @@ func (s *Server) getSessionCoordinationPolicy(w http.ResponseWriter, r *http.Req
 	if !s.federationAccess(w, owner) {
 		return
 	}
-	node, err := s.coordinationNode()
-	var enabled bool
-	if err == nil {
-		enabled, err = s.sessionCoord.service.Enabled(node)
-	}
+	c, err := operatingmode.Load(s.store)
 	if err != nil {
-		s.coordinationError(w, err)
+		writeError(w, 503, "Operating mode configuration unavailable")
 		return
 	}
+	enabled := c.Mode == operatingmode.Coordinator
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"contract": "webmux-session-coordination-policy/v1", "enabled": enabled})
 }
@@ -529,14 +543,11 @@ func (s *Server) setSessionCoordinationPolicy(w http.ResponseWriter, r *http.Req
 		writeError(w, 400, "enabled is required")
 		return
 	}
-	node, err := s.coordinationNode()
-	if err == nil {
-		err = s.sessionCoord.service.SetEnabled(node, *input.Enabled)
-		if err == nil && !*input.Enabled {
-			s.sessionCoord.peers.withdraw()
-			s.withdrawCoordinationBindings()
-		}
+	mode := operatingmode.Terminal
+	if *input.Enabled {
+		mode = operatingmode.Coordinator
 	}
+	_, err := s.applyOperatingMode(mode, nil)
 	if err != nil {
 		s.coordinationError(w, err)
 		return
@@ -565,6 +576,9 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if token == r.Header.Get("Authorization") || !strings.HasPrefix(token, "wmc1.") || len(token) > 2048 {
 		writeError(w, 401, "A session coordination capability is required")
+		return
+	}
+	if !s.requireCoordinator(w) {
 		return
 	}
 	phase("resolve-begin")

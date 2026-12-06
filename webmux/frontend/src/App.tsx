@@ -1,3 +1,4 @@
+import { OperatingModeProvider, useOperatingMode } from './contexts/OperatingModeContext';
 import { EvaluatorPane } from './components/EvaluatorPane';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './hooks/useAuth';
@@ -77,8 +78,8 @@ const DEFAULT_HOST_SWITCHER: HostSwitcherConfig = {
   hosts: [],
 };
 
-function enabledAgentDefinitions(config: AgentsConfig): AgentDefinition[] {
-  return config.enabled ? config.definitions.filter(definition => definition.enabled) : [];
+function enabledAgentDefinitions(config: AgentsConfig, coordinator: boolean): AgentDefinition[] {
+  return config.enabled && coordinator ? config.definitions.filter(definition => definition.enabled) : [];
 }
 
 function AuthenticatedApp({
@@ -113,6 +114,7 @@ function AuthenticatedApp({
   hostSwitcher,
 }: AuthenticatedAppProps) {
   const { activePane, setActivePane } = useWorkspacePane();
+  const operating = useOperatingMode();
   const [servers, setServers] = useState<ConnectedServer[]>([]);
   const [showServers, setShowServers] = useState<'add' | 'manage' | null>(null);
   const [serverDirectoryRevision, setServerDirectoryRevision] = useState(0);
@@ -136,7 +138,7 @@ function AuthenticatedApp({
     const timer = setInterval(() => { void refresh(); }, 15000);
     return () => { canceled = true; clearInterval(timer); };
   }, [canManageSettings]);
-  const agentDefinitions = useMemo(() => enabledAgentDefinitions(agentConfig), [agentConfig]);
+  const agentDefinitions = useMemo(() => enabledAgentDefinitions(agentConfig, operating.coordinator), [agentConfig, operating.coordinator]);
   const combinedAgentPane = agentConfig.combined_pane !== false;
   const agentWorkspacePanes = useMemo(
     () => new Set<WorkspacePane>(combinedAgentPane ? ['agents'] : agentDefinitions.map(definition => definition.workspace)),
@@ -199,7 +201,7 @@ function AuthenticatedApp({
         </select>}
       />
 
-      <EvaluatorPane onConfigure={canManageSettings ? onManageSettings : undefined} />
+      {operating.coordinator && <EvaluatorPane onConfigure={canManageSettings ? onManageSettings : undefined} />}
       {canManageSettings && <PresentationReceiver fontSize={fontSize} fontFamily={fontFamily} />}
       {showServers && <ServersDialog initiallyAddServer={showServers === 'add'} onClose={() => setShowServers(null)} onChanged={refreshServerDirectory} currentUser={currentUser} />}
       {serverDirectoryError && <p role="alert" style={{ margin: 0, padding: '4px 8px', color: '#ffb86c' }}>{serverDirectoryError}</p>}
@@ -290,8 +292,11 @@ function saveTermSettings(fs: number, cols: number, rows: number, fontFamily: st
   api.updateConfig({ app: { default_term: { font_size: fs, cols, rows, font_family: fontFamily } } }).catch(() => {});
 }
 
-export default function App() {
+export default function App() {return <OperatingModeProvider><AppContent /></OperatingModeProvider>;}
+function AppContent() {
   const auth = useAuth();
+  const operating = useOperatingMode();
+  useEffect(() => { void operating.refresh(); }, [auth.isAuthenticated, operating.refresh]);
   const [appName, setAppName] = useState('WebMux');
   const [fontSize, setFontSize] = useState(14);
   const [fontFamily, setFontFamily] = useState(DEFAULT_TERMINAL_FONT_FAMILY);
@@ -393,8 +398,8 @@ export default function App() {
   }, [canManageSettings, fontFamily, fontSize]);
 
   const availablePanes = useMemo<WorkspacePane[]>(() => {
-    const agentDefinitions = enabledAgentDefinitions(agentConfig);
-    const panes: WorkspacePane[] = ['terminals', 'desktops', ...(canManageSettings ? ['coordination'] : [])];
+    const agentDefinitions = enabledAgentDefinitions(agentConfig, operating.coordinator);
+    const panes: WorkspacePane[] = ['terminals', 'desktops', ...(canManageSettings && operating.coordinator ? ['coordination'] : [])];
     if (agentDefinitions.length > 0) {
       if (agentConfig.combined_pane !== false) {
         panes.push('agents');
@@ -403,7 +408,7 @@ export default function App() {
       }
     }
     return panes;
-  }, [agentConfig, canManageSettings]);
+  }, [agentConfig, canManageSettings, operating.coordinator]);
   const workspaceOptions = useMemo(() => availablePanes.map(pane => ({
     value: pane,
     label: pane === 'terminals' ? 'Terminals' : pane === 'desktops' ? 'Desktops' : pane === 'coordination' ? 'Coordination' : pane === 'agents'

@@ -152,6 +152,9 @@ func (s *Server) putEvaluatorConfig(w http.ResponseWriter, r *http.Request, owne
 	writeJSON(w, 200, connectionView(updated))
 }
 func (s *Server) testEvaluatorConfig(w http.ResponseWriter, r *http.Request, owner string) {
+	if !s.requireCoordinator(w) {
+		return
+	}
 	var input struct{}
 	if !decodeEvaluatorJSON(w, r, &input) {
 		return
@@ -161,7 +164,13 @@ func (s *Server) testEvaluatorConfig(w http.ResponseWriter, r *http.Request, own
 		writeError(w, 503, "Evaluator model configuration cannot be read")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 80*time.Second)
+	scope, release, modeErr := s.coordinatorContext(r.Context())
+	if modeErr != nil {
+		writeError(w, 409, "Agent coordinator mode is disabled")
+		return
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(scope, 80*time.Second)
 	defer cancel()
 	_, err = s.ai.CompleteConnection(ctx, c, "Connection test only. Reply with OK. You have no tools or session access.", "Verify the configured connection.", 256)
 	w.Header().Set("Cache-Control", "no-store")

@@ -25,6 +25,11 @@ import (
 // private native client goes through the same owner/runtime/scoped router as an
 // external client, including native privacy exclusions and current selections.
 func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
+	s.operation.effects.RLock()
+	defer s.operation.effects.RUnlock()
+	if !s.coordinatorEnabled() {
+		return nil, errors.New("coordinator_disabled")
+	}
 	s.evaluatorMu.Lock()
 	defer s.evaluatorMu.Unlock()
 	if e := s.evaluators[owner]; e != nil {
@@ -104,6 +109,9 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		return false
 	}
 	observe := func(ctx context.Context) ([]evaluator.Observation, error) {
+		if !s.coordinatorEnabled() {
+			return nil, errors.New("coordinator_disabled")
+		}
 		if !authorized() {
 			return nil, errors.New("owner authority revoked")
 		}
@@ -191,13 +199,30 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		if !authorized() {
 			return "", errors.New("owner authority revoked")
 		}
+		scoped, stop, modeErr := s.coordinatorContext(ctx)
+		if modeErr != nil {
+			return "", modeErr
+		}
+		defer stop()
+		ctx = scoped
 		connection, err := s.loadEvaluatorConnection()
 		if err != nil {
 			return "", errors.New("model configuration unavailable")
 		}
 		result, err := s.ai.CompleteConnection(ctx, connection, mission, data, 4096)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		return result.Reply, err
 	}, Steer: func(ctx context.Context, o evaluator.Observation, message, requestID string) (string, error) {
+		s.operation.effects.RLock()
+		defer s.operation.effects.RUnlock()
+		scoped, stop, modeErr := s.coordinatorContext(ctx)
+		if modeErr != nil {
+			return "", modeErr
+		}
+		defer stop()
+		ctx = scoped
 		if !authorized() {
 			return "", errors.New("owner authority revoked")
 		}
@@ -272,12 +297,17 @@ func cleanEvaluatorEvidence(text string, limit int) string {
 }
 func (s *Server) registerEvaluator(mux *router) {
 	s.registerEvaluatorConfig(mux)
-	mux.Handle("GET /api/evaluator/audit", s.protected(false, s.evaluatorAudit))
+	mux.Handle("GET /api/evaluator/audit", s.protected(false, s.coordinatorHandler(s.evaluatorAudit)))
 	mux.Handle("GET /api/evaluator", s.protected(false, s.getEvaluator))
-	mux.Handle("POST /api/evaluator/questions", s.protected(false, s.evaluatorQuestion))
-	mux.Handle("POST /api/evaluator/intervention", s.protected(false, s.evaluatorIntervention))
+	mux.Handle("POST /api/evaluator/questions", s.protected(false, s.coordinatorHandler(s.evaluatorQuestion)))
+	mux.Handle("POST /api/evaluator/intervention", s.protected(false, s.coordinatorHandler(s.evaluatorIntervention)))
 }
 func (s *Server) getEvaluator(w http.ResponseWriter, r *http.Request, owner string) {
+	if !s.coordinatorEnabled() {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, map[string]any{"mode": "terminal", "status": "disabled", "mission": evaluator.Mission, "entries": []evaluator.Entry{}, "calls_this_hour": 0, "omitted": 0})
+		return
+	}
 	e, err := s.evaluatorFor(owner)
 	if err != nil {
 		writeError(w, 503, "Evaluator worker/storage unavailable; operator repair required")
@@ -330,6 +360,9 @@ func (s *Server) evaluatorIntervention(w http.ResponseWriter, r *http.Request, o
 // StartEvaluators runs without a browser or native terminal attachment. All work
 // has finite deadlines; shutdown joins it before provider/session teardown.
 func (s *Server) StartEvaluators() {
+	if !s.coordinatorEnabled() {
+		return
+	}
 	s.evaluatorMu.Lock()
 	if s.evaluatorCancel != nil {
 		s.evaluatorMu.Unlock()

@@ -1,3 +1,4 @@
+import { useOperatingMode } from '../contexts/OperatingModeContext';
 import { useEffect, useState } from 'react';
 import { api, type EvaluatorConnection } from '../utils/api';
 import './EvaluatorSettings.css';
@@ -10,6 +11,7 @@ const defaults: Record<string, { base_url: string; model: string }> = {
   'openai-compatible': { base_url: '', model: '' },
 };
 export function EvaluatorSettings() {
+ const operating = useOperatingMode();
   const [value, setValue] = useState<EvaluatorConnection | null>(null);
   const [key, setKey] = useState('');
   const [clearKey, setClearKey] = useState(false);
@@ -39,6 +41,7 @@ export function EvaluatorSettings() {
   }
   return <section className="evaluator-settings" aria-label="Evaluator model connection" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
     <h3>Evaluator model connection</h3>
+    {!operating.coordinator && <p>Stored connection is inactive in Terminal mode. Select Agent coordinator mode above to enable model-assisted steering or test the connection.</p>}
     <p>Server-wide connection for the independent reviewer. It works with every coding CLI and is saved across service restarts. Saving here does not restart coding sessions.</p>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -56,7 +59,7 @@ export function EvaluatorSettings() {
       <p className="evaluator-settings-hint">Changing provider or API URL requires a replacement key or explicit removal of the stored key. Loopback OpenAI-compatible services can run without a key.</p>
       <div className="evaluator-settings-actions">
         <button type="button" disabled={busy || !dirty} onClick={() => { void act(false); }}>{busy ? 'Working…' : 'Save model connection'}</button>
-        <button type="button" disabled={busy || dirty || !value.configured} onClick={() => { void act(true); }}>Test saved connection</button>
+        <button type="button" disabled={busy || dirty || !value.configured || !operating.coordinator} onClick={() => { void act(true); }}>Test saved connection</button>
       </div>
       {dirty && <p className="evaluator-settings-hint">Model connection changes are unsaved. Use “Save model connection” before testing.</p>}
     </>}

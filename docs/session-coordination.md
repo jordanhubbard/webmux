@@ -1,6 +1,6 @@
 # Built-in session coordination checkpoint
 
-The server now owns a durable, enabled-by-default coordination ledger under
+The server now owns a durable, opt-in coordination ledger in Agent coordinator mode under
 [#630](https://github.com/jordanhubbard/webmux/issues/630). This checkpoint exposes
 a scoped local CLI to ordinary local/exec sessions, attaches native MCP guidance
 through qualified ordinary CLI aliases, and records all broker session identities.

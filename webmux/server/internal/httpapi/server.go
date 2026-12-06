@@ -36,6 +36,7 @@ import (
 )
 
 type Server struct {
+	operation           operationRuntime
 	evaluatorMu         sync.Mutex
 	evaluators          map[string]*evaluator.Engine
 	evaluatorCancel     context.CancelFunc
@@ -129,7 +130,10 @@ func New(store *storage.Store, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{nativeBridgeSecret: nativeSecret, sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}, nil
+	result := &Server{nativeBridgeSecret: nativeSecret, sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}
+	result.sessionCoord.service.Policy = result.coordinatorEnabled
+	result.resetCoordinatorEpoch(result.coordinatorEnabled())
+	return result, nil
 }
 
 // MarkCleanShutdown records a deliberate process exit in the session
@@ -149,6 +153,7 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	s.stopOperatingModes()
 	s.evaluatorMu.Lock()
 	cancel, done := s.evaluatorCancel, s.evaluatorDone
 	s.evaluatorMu.Unlock()
@@ -191,6 +196,7 @@ func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Re
 
 func (s *Server) routes() *router {
 	mux := &router{ServeMux: http.NewServeMux()}
+	s.registerOperatingMode(mux)
 	s.registerSessionLogs(mux)
 	s.registerEvaluator(mux)
 	s.registerFederation(mux)
@@ -201,8 +207,8 @@ func (s *Server) routes() *router {
 	mux.Handle("GET /api/saved-connections", s.protected(false, s.listSavedConnections))
 	s.registerMacBridge(mux)
 	s.registerCredentialHub(mux)
-	mux.Handle("GET /api/session-coordination", s.protected(false, s.getSessionCoordination))
-	mux.Handle("POST /api/session-coordination/messages", s.protected(false, s.sendSessionCoordinationMessage))
+	mux.Handle("GET /api/session-coordination", s.protected(false, s.coordinatorHandler(s.getSessionCoordination)))
+	mux.Handle("POST /api/session-coordination/messages", s.protected(false, s.coordinatorHandler(s.sendSessionCoordinationMessage)))
 	mux.Handle("GET /api/session-coordination/policy", s.protected(false, s.getSessionCoordinationPolicy))
 	mux.Handle("PUT /api/session-coordination/policy", s.protected(false, s.setSessionCoordinationPolicy))
 	mux.HandleFunc("POST "+nodeIdentityPath, s.proveNodeIdentity)
@@ -242,7 +248,7 @@ func (s *Server) routes() *router {
 	mux.Handle("POST /api/sessions/{id}/files", s.protected(false, s.terminalFile))
 	mux.Handle("POST /api/upload", s.protected(false, s.uploadFile))
 	mux.Handle("GET /api/ai/status", s.protected(false, s.aiStatus))
-	mux.Handle("POST /api/ai/chat", s.protected(false, s.aiChat))
+	mux.Handle("POST /api/ai/chat", s.protected(false, s.coordinatorHandler(s.aiChat)))
 	mux.Handle("DELETE /api/keys/{id}", s.protected(false, s.deleteKey))
 	mux.Handle("GET /api/config", s.protected(false, s.getSettings))
 	mux.Handle("PUT /api/config", s.protected(false, s.updateSettings))
@@ -265,12 +271,12 @@ func (s *Server) routes() *router {
 	mux.Handle("PATCH /api/session-recovery/{id}", s.protected(false, s.patchRecovery))
 	mux.HandleFunc("GET /api/term/{id}", s.terminalSocket)
 	mux.Handle("GET /api/agents/config", s.protected(false, s.getAgentConfig))
-	mux.Handle("GET /api/coordination", s.protected(false, s.getCoordination))
-	mux.Handle("POST /api/coordination/attach", s.protected(false, s.attachCoordinatedSession))
-	mux.Handle("GET /api/agents/sessions", s.protected(false, s.listAgents))
-	mux.Handle("GET /api/agents/{agentId}/sessions", s.protected(false, s.listAgents))
-	mux.Handle("POST /api/agents/{agentId}/attach", s.protected(false, s.attachAgent))
-	mux.Handle("POST /api/agents/{agentId}/scratch", s.protected(false, s.scratchAgent))
+	mux.Handle("GET /api/coordination", s.protected(false, s.coordinatorHandler(s.getCoordination)))
+	mux.Handle("POST /api/coordination/attach", s.protected(false, s.coordinatorHandler(s.attachCoordinatedSession)))
+	mux.Handle("GET /api/agents/sessions", s.protected(false, s.coordinatorHandler(s.listAgents)))
+	mux.Handle("GET /api/agents/{agentId}/sessions", s.protected(false, s.coordinatorHandler(s.listAgents)))
+	mux.Handle("POST /api/agents/{agentId}/attach", s.protected(false, s.coordinatorHandler(s.attachAgent)))
+	mux.Handle("POST /api/agents/{agentId}/scratch", s.protected(false, s.coordinatorHandler(s.scratchAgent)))
 	mux.Handle("GET /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))
 	mux.Handle("POST /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))
 	mux.Handle("DELETE /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))

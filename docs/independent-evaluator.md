@@ -1,7 +1,8 @@
 # Independent evaluator and recorded logs
 
-Every server runs a persistent, owner-scoped evaluator without a browser being
-open. Its dedicated teal/slate pane stays visible across workspaces. The server
+In **Agent coordinator** mode, each server runs a persistent, owner-scoped evaluator
+without a browser being open. Its dedicated teal/slate pane stays visible across
+workspaces. Terminal mode has no evaluator worker, model calls or reviewer pane. The server
 owns the mission: improve useful progress per wall time, identify repeated
 polling/reviews, unnecessary remote proxying and concrete failures, and preserve
 the original tasks and required validation. Questions use a separate explanation
@@ -50,6 +51,20 @@ intervention. Audit storage is capped at 32 MiB; archive it while the worker is
 blocked, then retry. It does not silently discard past steering evidence.
 
 ## Server model connection
+
+Open the gear icon → **WebMux operating mode** to select Terminal or Agent coordinator.
+Fresh installations default to Terminal. Mode selection is saved independently in
+`WEBMUX_HOME/config/operation.yaml` (`version: 1`, `mode: terminal` or `coordinator`).
+Terminal mode retains provider configuration but does not use it. Switching to
+Terminal cancels in-flight inference and stops coordinator maintenance; existing
+terminal processes and coding jobs retain their custody. The legacy session
+coordination policy switch selects this same mode.
+
+Authenticated users can read `GET /api/operation-mode`; administrators can change it
+with `PUT /api/operation-mode`, a `mode` and optional current `revision`. Stale
+revisions return 409. Missing/invalid mode configuration never enables steering.
+Coordinator-only APIs return 409 while ordinary terminal federation and recorded
+log APIs remain available with their existing authorization.
 
 Open the gear icon → **Evaluator model connection** at any time. Select a provider,
 API base URL, model and API key; use **Save model connection**, then **Test saved

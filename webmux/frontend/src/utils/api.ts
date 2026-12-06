@@ -24,6 +24,8 @@ import { signalAuthExpired } from './authSession';
 
 const API_BASE = '/api';
 
+export interface OperatingMode { contract: 'webmux-operation-mode/v1'; mode: 'terminal' | 'coordinator'; revision: string; terminal_services: boolean; model_required: boolean; model_connection: string }
+
 export interface EvaluatorEntry {
   sequence: number; at: string; kind: string; text: string;
   target?: string; input?: string; receipt?: string;
@@ -168,6 +170,8 @@ async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<Sessi
 }
 
 export const api = {
+ getOperatingMode: () => request<OperatingMode>('/operation-mode', { cache: 'no-store' }),
+ setOperatingMode: (mode: 'terminal' | 'coordinator', revision?: string) => request<OperatingMode>('/operation-mode', { method: 'PUT', body: JSON.stringify({ mode, ...(revision ? { revision } : {}) }) }),
   downloadEvaluatorAudit: async () => {
     const response = await fetch(`${API_BASE}/evaluator/audit`, { headers: authHeaders() });
     if (!response.ok) { if (response.status === 401 && getToken()) signalAuthExpired(); throw new Error('Audit download unavailable'); }

@@ -25,6 +25,8 @@ var buckets = append(append([]string{}, legacyBuckets...), "remote_outbox", "rem
 // transitions use one serializable transaction; no network/provider work occurs
 // inside it. The database lock also refuses simultaneous processes using a home.
 type Service struct {
+	// Policy is the optional server operating-mode gate; nil is used by standalone ledger clients.
+	Policy func() bool
 	home   string
 	mu     sync.Mutex
 	db     *bolt.DB
@@ -34,6 +36,12 @@ type Service struct {
 
 func New(home string) *Service { return &Service{home: home, Now: time.Now} }
 func (s *Service) database() (*bolt.DB, error) {
+	if s.Policy != nil && !s.Policy() {
+		return nil, ErrDisabled
+	}
+	return s.openDatabase()
+}
+func (s *Service) openDatabase() (*bolt.DB, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

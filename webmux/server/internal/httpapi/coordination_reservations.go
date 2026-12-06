@@ -24,6 +24,9 @@ type reservationExchange struct {
 }
 
 func (s *Server) exchangeCoordinationReservation(w http.ResponseWriter, r *http.Request, owner string) {
+	if !s.requireCoordinator(w) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	grant, ok := r.Context().Value(federationContextKey{}).(serverGrant)
 	if !ok || !grant.Coordination || !grant.CoordinationReservations || r.TLS == nil || !plane.ValidSenderScope(grant.SourceNode, grant.SourceOwner) {

@@ -1,7 +1,7 @@
 # WebMux session coordination
 
 WebMux is the default and sole coordination provider. Its server owns a durable,
-enabled-by-default ledger; ordinary supported terminals discover their scoped
+opt-in ledger in Agent coordinator mode; ordinary supported terminals discover their scoped
 interface through WebMux. There is no external coordinator selector, adapter,
 installation target or provider-owned project inventory.
 

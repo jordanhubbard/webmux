@@ -14,6 +14,9 @@ func (s *Server) getAgentConfig(w http.ResponseWriter, r *http.Request, owner st
 		writeError(w, 500, err.Error())
 		return
 	}
+	if !s.coordinatorEnabled() {
+		value.Enabled = false
+	}
 	writeJSON(w, 200, value)
 }
 

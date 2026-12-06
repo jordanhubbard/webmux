@@ -29,6 +29,9 @@ type coordinationMessageExchange struct {
 }
 
 func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Request, owner string) {
+	if !s.requireCoordinator(w) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	grant, ok := r.Context().Value(federationContextKey{}).(serverGrant)
 	if !ok || !grant.Coordination || !grant.CoordinationMessages || r.TLS == nil || !plane.ValidSenderScope(grant.SourceNode, grant.SourceOwner) {
@@ -257,6 +260,9 @@ func (s *Server) runCoordinationMessages(ctx context.Context) {
 	}
 }
 func (s *Server) maintainCoordinationMessages(parent context.Context) error {
+	if !s.coordinatorEnabled() {
+		return nil
+	}
 	node, err := s.coordinationNode()
 	if err != nil {
 		return err

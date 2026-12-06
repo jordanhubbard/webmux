@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 test('independent evaluator explains steering and isolates intervention', async ({ page }, info) => {
   const view = { mission: 'Independent fixed performance mission', status: 'watching', provider: 'openai', model: 'fixture', calls_this_hour: 1, omitted: 0, entries: [{ sequence: 1, at: '2026-12-06T12:00:00Z', kind: 'steering_intent', text: 'Repeated unchanged job checks consumed time.', target: 'codex:fixture', input: 'Use one completion watcher.', receipt: 'fixture admission; execution unconfirmed' }] };
   const questions: unknown[] = [];
+  await page.route('**/api/operation-mode', route => route.fulfill({ json: { mode: 'coordinator', revision: 'fixture', terminal_services: true, model_required: true, model_connection: 'configured' } }));
   await page.route('**/api/evaluator', route => route.fulfill({ json: view }));
   await page.route('**/api/evaluator/questions', async route => {
     questions.push(route.request().postDataJSON());

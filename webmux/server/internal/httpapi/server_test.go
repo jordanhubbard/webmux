@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/auth"
+	"github.com/jordanhubbard/webmux/server/internal/operatingmode"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
@@ -25,6 +26,9 @@ func fixture(t *testing.T, mode string) (*Server, http.Handler) {
 	}
 	store, err := storage.Open(t.TempDir(), defaults)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := operatingmode.Save(store, operatingmode.Coordinator, nil); err != nil {
 		t.Fatal(err)
 	}
 	s, err := New(store, Options{Name: "fixture", Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
