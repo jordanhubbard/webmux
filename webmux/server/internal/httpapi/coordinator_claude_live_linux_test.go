@@ -129,6 +129,11 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 	if !visible || calls != 1 {
 		t.Fatal("reconciliation called model or omitted native receipt", engine.View(), calls)
 	}
+	nativeContext := s.nativeProjectContext(ctx, "owner", inventory.Tasks[0].Project)
+	if nativeContext == nil || !nativeContext.Valid() || len(nativeContext.Tasks) != 1 || nativeContext.Tasks[0].ScopeKind != "conversation_advice" || !nativeContext.Incomplete {
+		t.Fatal("real native project context unavailable", nativeContext)
+	}
+
 	logs := request(h, "GET", "/api/coordinator/claude/sessions/"+id+"/logs", "", admin)
 	requireStatus(t, logs, 200)
 	if logs.Header().Get("X-WebMux-Log-Available") != "true" {

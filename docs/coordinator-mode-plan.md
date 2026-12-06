@@ -97,3 +97,9 @@ durable conversation-advice admission and reviewer receipt maintenance in draft
 #1012. Actual isolated controller acceptance passed, including server restoration,
 owner separation and Terminal-mode refusal. Conversation-scoped advice remains distinct from exact-turn task
 steering and verified handoff. See [adapter scope](claude-native-coordination.md).
+
+Native-only peer context is tracked in #1014. Its implementation selects explicit
+administrator-pinned projects independently of broker members and exports bounded,
+fresh native facts about enrolled retained tasks over existing owner grants and
+pinned HTTPS. Coverage is explicitly incomplete; absent/failed/stale context grants
+no placement or steering authority. See [context boundary](coordinator-native-peer-context.md).
