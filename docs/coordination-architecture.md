@@ -5,6 +5,10 @@ enabled-by-default ledger; ordinary supported terminals discover their scoped
 interface through WebMux. There is no external coordinator selector, adapter,
 installation target or provider-owned project inventory.
 
+See [native orchestration coverage](native-orchestration.md) for the essential
+goals, concrete implementations and tests, removed-reference dispositions and
+remaining execution/recovery gaps.
+
 ## Interfaces and authority
 
 The Coordination tab lists the authenticated owner's WebMux terminals by saved

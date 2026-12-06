@@ -171,7 +171,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Retain phase and native output on legacy restore timeout (#826)
 - Retain native reused-socket restore failure under #464 and #816
 - docs: freeze release acceptance sources and branch custody for #816
-- Remove Agent Deck and OpenRig integrations (Refs #809)
 - Show Hermes sessions when a local mac is discovered (#815)
 - Restore verified CWD for reattached local providers (#808)
 - test: distinguish terminal soft wraps from application hard breaks (#801)

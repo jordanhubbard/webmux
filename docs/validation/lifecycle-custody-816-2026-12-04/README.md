@@ -24,8 +24,13 @@ unchanged. Private Linux/macOS protocol controls and hosted native builds retain
 their separate original source/platform boundaries. Issue955 stays open for its
 complete retained816 workflow/release requirement.
 
-[The source custody record](source-custody.json) checks36 dirty/untracked source
-paths in original external worktrees:26 are byte-identical to reviewed main;
+[The source custody record](source-custody.json) is a current-tree projection of
+the original inventory, with 32 retired integration branch names omitted. Its
+`current_tree_projection` records the original immutable Git blob and read
+command. Object identities, historical totals and unrelated evidence are retained;
+this edited projection is not a new custody observation. The original inventory
+checked 36 dirty/untracked source paths in external worktrees:26 were byte-identical
+to reviewed main;
 10 differences have explicit bounded reviews, including duplicate paths in
 separate worktrees and the retained private848 probe. The original idle fixture
 remains untouched while953 delivers its negotiated remedy. The original Windows
