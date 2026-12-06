@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -134,11 +135,11 @@ func TestBudgetSurvivesRestartAndProviderRepairNeverExposesKey(t *testing.T) {
 	}
 	info, _ := f.Stat()
 	f.Close()
-	if info.Mode().Perm() != 0600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatal("audit not private")
 	}
 	state, err := os.Stat(e.file)
-	if err != nil || state.Mode().Perm() != 0600 {
+	if err != nil || runtime.GOOS != "windows" && state.Mode().Perm() != 0600 {
 		t.Fatal("state not private")
 	}
 }

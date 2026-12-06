@@ -61,11 +61,10 @@ still be incorrect. The audit makes such judgments inspectable.
 
 Startup repairs existing service-owned home/config/data/log directory permissions
 and regular configuration files (0700/0600 on Unix, protected service-account ACLs
-on Windows). It refuses foreign ownership and directory symlinks. Existing Unix
+on Windows). It refuses foreign ownership and directory symlinks. Existing
 configuration file symlinks are preserved only when their existing targets are
 private, regular and service-owned; dangling links are preserved for operator
-repair. Unsafe external link targets are never chmodded. Windows linked state
-requires explicit operator ACL reconciliation. This does not rotate credentials
+repair. Unsafe external link targets are never chmodded. Windows link targets must already have a protected service-account-only ACL. This does not rotate credentials
 or stop native coding jobs.
 
 ## API
