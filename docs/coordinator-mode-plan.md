@@ -4,15 +4,25 @@ Tracking: [#1004](https://github.com/jordanhubbard/webmux/issues/1004).
 This checklist tracks the complete implementation goal. Passing the first
 milestone does not establish fleet placement or task handoff acceptance.
 
-Implementation checkpoint (2026-12-06): #1005 contains the mode boundary;
-#1007 contains hardware evidence, its inspector and authorized peer context.
-Local race, contract, frontend and browser checks pass, and isolated hardware
-binaries passed natively on puck, sparky, madmax and meateater. The PRs await
-merge/CI disposition; no production fleet service has been changed for this
-milestone. Windows MSI fixture ownership/diagnostic failures also occur on main
-and are tracked separately in #1008. Next: durable exclusive task/steering
-ownership and real CLI acknowledgement/admission adapters, then placement,
-verified handoffs and preserved-custody rollout.
+Implementation checkpoint (2026-12-06): #1005 (mode boundary) and #1007
+(hardware evidence, its inspector and authorized peer context) are merged into
+main at `d6be956fae8d66be30e72b68b77f5437cfceff3e` and deployed to puck, sparky,
+madmax and meateater. All four serve the same UI, retain their saved independent
+OpenRouter connection, run explicitly in coordinator mode, and return fresh
+hardware measurements. All 51 original native pane identities survived rollout.
+Protected configuration, mode and hardware endpoints reject unauthenticated
+requests. Local race, contract, frontend and focused browser checks passed.
+Nonrequired Windows MSI fixture failures also reproduce on main (#1008); the
+Linux agent browser fixture now explicitly enables coordinator mode.
+
+#1010 remains a draft task-custody/dispatch integration. Its full evaluator,
+coordination, session and HTTP race suites pass, with focused tests for native
+acknowledgement versus admission, one-attempt delivery, changed task identity and
+blocked/completed task refusal. Most existing fleet panes do not yet provide the
+qualified task evidence required by that adapter; signed fixtures do not prove
+real-agent/fleet dispatch. Next: native CLI task/receipt qualification and
+readback, then resource admission, placement and verified handoff. No completed
+handoff or full fleet coordination acceptance is claimed.
 
 ## Architecture
 
@@ -29,12 +39,12 @@ Provider outages stop intelligent steering and leave terminals/jobs running.
 
 ## Delivery and acceptance
 
-- [ ] Explicit persisted major-mode switch, default Terminal; Settings/API and
+- [x] Explicit persisted major-mode switch, default Terminal; Settings/API and
       legacy policy use one switch. Terminal starts no reviewer/agent maintenance,
       provisions no new agent capabilities, and retains inert model settings.
       Turning it off cancels model requests and fences agent actions without
       replacing terminal processes. Unit, race, browser and real PTY checks.
-- [ ] Timestamped, bounded local hardware observations: CPU utilization/load,
+- [x] Timestamped, bounded local hardware observations: CPU utilization/load,
       memory capacity/available/pressure, swap allocation/activity, disk free,
       GPU utilization/VRAM/capabilities. Unsupported and stale values are unknown,
       never zero spare capacity. No model-selected commands or target paths.
