@@ -7,10 +7,12 @@ Tracking: [#1011](https://github.com/jordanhubbard/webmux/issues/1011), within
 ## Current boundary
 
 `internal/clauderuntime` is an internal Linux adapter qualified against Claude
-Code 2.1.337. It is not yet connected to the HTTP session contract, reviewer,
-durable admission ledger or configuration UI. It advertises no server capability,
-starts no maintenance worker and changes no existing CLI or logging settings.
-Other platforms and native versions are unavailable until qualified.
+Code 2.1.337. The server connects it to administrator enrollment in Settings and
+the API, owner-scoped native inventory/logs, the independent reviewer, durable
+one-attempt admission and model-independent receipt maintenance. Terminal mode
+retains enrollment as inactive configuration and refuses native observations and
+advice. Other platforms and native versions remain unavailable. Existing CLI and
+optional logging settings are preserved.
 
 Enrollment explicitly binds a WebMux owner, native OS UID, configuration root
 and at most 64 native conversation IDs. Finding another registry entry grants
@@ -31,13 +33,17 @@ Claude's peer protocol binds a message to the exact native conversation ID. It
 has no Codex-style `expectedTurnId` precondition. `SendAdvice` therefore represents
 conversation-scoped workflow advice, not an exact-turn task operation. Native
 `next` delivery can create a follow-up turn in that same conversation. It cannot
-prove checkpoint, source stop, execution transfer or task completion. The future
-controller integration must preserve this distinction in admission and its UI.
+prove checkpoint, source stop, execution transfer or task completion. The
+controller records `scope_kind: conversation_advice`, leaves `native_turn_id`
+absent and labels execution as uncontrolled. Receipt audit entries preserve that
+scope; they do not acknowledge execution transfer.
 
 Each call attempts one native input. It contains a visible dispatch tag and a
-bounded text body. The caller must persist a one-attempt intent and enforce its
-authority before calling: this transport alone supplies no durable idempotence
-or execution admission. A socket write returns `uncertain`; it does not mean
+bounded text body. The server persists the exact input digest, sender PID/birth
+identity and one-attempt intent under its owner/project authority and fenced
+reviewer lease before calling. Broker permits cannot be reused for native advice.
+The transport alone supplies no durable idempotence or execution admission.
+A socket write returns `uncertain`; it does not mean
 Claude accepted the input and must not authorize a retry.
 
 `Receipt` reads at most a 256 KiB native transcript tail from a bounded project
@@ -89,3 +95,28 @@ Wire-format references are unofficial and require installed-version qualificatio
 [cc-peer protocol](https://github.com/mikekelly/cc-peer/blob/main/docs/PROTOCOL.md),
 [Go socket transport](https://github.com/PeterSR/claude-code-socket-transport).
 This implementation adds no dependency on those projects.
+
+## Server configuration and APIs
+
+Administrators can edit the advanced Native Claude enrollment in Settings or
+`GET`/`PUT /api/coordinator/claude/config`. The private `claude-runtime.yaml`
+configuration persists across startup. It binds one existing WebMux account to
+its service OS UID, configuration root, explicit conversation IDs and separate
+observe/advice switches. No second LLM key is involved: the independent reviewer
+uses the server-wide provider URL, API key and model settings. Native permission
+is separate from permission to use that model.
+
+Enrolled owners can use `GET /api/coordinator/claude/sessions` and
+`GET`/`HEAD /api/coordinator/claude/sessions/{id}/logs`. Log availability and
+truncation are explicit in JSON and response headers; reading never enables
+recording. Owner removal, profile changes, major-mode changes and native
+incarnation changes revoke access. Administrator enrollment does not grant other
+WebMux accounts access to the owner's conversations.
+
+The actual Linux controller qualification uses a separate deterministic reviewer
+provider and real Claude 2.1.337 worker. It verifies one model decision, durable
+conversation-advice intent, native transcript acknowledgment after restoring the
+server, owner isolation, log availability and Terminal-mode refusal. Restoration
+here recreates the server in the same test process; a new OS-process restart and
+production fleet dispatch remain separate acceptance work. The conversation
+retains original custody and no broker session is created.

@@ -158,3 +158,82 @@ func (c *Catalog) Receipt(ctx context.Context, owner string, expected Snapshot, 
 	}
 	return out, nil
 }
+
+// History projects a bounded native journal window; absence and truncation stay
+// explicit. It never enables either native or terminal recording.
+func (c *Catalog) History(ctx context.Context, owner string, expected Snapshot, assert func() error) (History, error) {
+	out := History{Items: []HistoryItem{}}
+	fresh, err := c.Read(ctx, owner, expected.ID, assert)
+	if err != nil || fresh.Instance != expected.Instance {
+		return out, ErrUnavailable
+	}
+	raw, available, truncated, err := c.journal(expected)
+	out.Available, out.Truncated = available, truncated
+	if err != nil {
+		return out, err
+	}
+	for _, line := range bytes.Split(raw, []byte{'\n'}) {
+		var row struct {
+			ID        string `json:"uuid"`
+			Session   string `json:"sessionId"`
+			Cwd       string `json:"cwd"`
+			Version   string `json:"version"`
+			Type      string `json:"type"`
+			Sidechain bool   `json:"isSidechain"`
+			Time      string `json:"timestamp"`
+			Message   struct {
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &row) != nil || row.Session != expected.ID || row.Cwd != expected.cwd || row.Version != expected.Version || row.Sidechain || row.Type != "user" && row.Type != "assistant" {
+			continue
+		}
+		text := ""
+		if json.Unmarshal(row.Message.Content, &text) != nil {
+			var blocks []struct {
+				Type    string          `json:"type"`
+				Text    string          `json:"text"`
+				Name    string          `json:"name"`
+				Input   json.RawMessage `json:"input"`
+				Content json.RawMessage `json:"content"`
+			}
+			if json.Unmarshal(row.Message.Content, &blocks) != nil {
+				continue
+			}
+			for _, block := range blocks {
+				switch block.Type {
+				case "text":
+					text += block.Text + "\n"
+				case "tool_use":
+					text += "Tool " + block.Name + ": " + string(block.Input) + "\n"
+				case "tool_result":
+					var result string
+					if json.Unmarshal(block.Content, &result) == nil {
+						text += "Tool result: " + result + "\n"
+					}
+				}
+				if len(text) > 8192 {
+					break
+				}
+			}
+		}
+		if len(text) > 8192 {
+			text = strings.ToValidUTF8(text[:8192], "")
+			out.Truncated = true
+		}
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		out.Items = append(out.Items, HistoryItem{ID: row.ID, Role: row.Message.Role, Text: text, Timestamp: row.Time})
+		if len(out.Items) > 32 {
+			out.Items = out.Items[1:]
+			out.Truncated = true
+		}
+	}
+	last, err := c.Read(ctx, owner, expected.ID, assert)
+	if err != nil || last.Instance != expected.Instance {
+		return History{Items: []HistoryItem{}}, ErrUnavailable
+	}
+	return out, nil
+}

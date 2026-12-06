@@ -242,8 +242,8 @@ func adviceBody(id, text string) string {
 // uncertain until native transcript evidence confirms it. No permission class,
 // own-child identity, policy override, interrupt or execution completion is sent.
 func (c *Catalog) SendAdvice(ctx context.Context, owner string, expected Snapshot, id, text string, permit func() error) (Advice, error) {
-	result := Advice{ID: id, Outcome: "not_attempted", SenderPID: os.Getpid(), SenderStart: processStart(os.Getpid())}
-	if !c.enrollment.AllowMessages || !adviceID.MatchString(id) || !utf8.ValidString(text) || len(text) > 4096 || strings.TrimSpace(text) == "" || strings.ContainsAny(text, "\x00\x1b") || permit == nil || result.SenderStart == "" {
+	result, err := PrepareAdvice(id, text)
+	if err != nil || !c.enrollment.AllowMessages || permit == nil {
 		return result, ErrNotDispatched
 	}
 	fresh, err := c.Read(ctx, owner, expected.ID, permit)
@@ -251,9 +251,6 @@ func (c *Catalog) SendAdvice(ctx context.Context, owner string, expected Snapsho
 		return result, ErrNotDispatched
 	}
 	body := adviceBody(id, text)
-	sum := sha256.Sum256([]byte(body))
-	result.InputDigest = hex.EncodeToString(sum[:])
-	result.MessageID = "cc-msg-" + digest(id)[:32]
 	keyHash := sha256.Sum256([]byte(fresh.socket))
 	keyPath := filepath.Join(c.enrollment.ConfigDir, "sessions", fmt.Sprintf("%d.%x.key", fresh.pid, keyHash))
 	raw, _, err := ownedFile(keyPath, 2048, true)
@@ -313,5 +310,19 @@ func (c *Catalog) SendAdvice(ctx context.Context, owner string, expected Snapsho
 		return result, ErrUnavailable
 	}
 	_ = unixConn.CloseWrite()
+	return result, nil
+}
+
+// PrepareAdvice binds the current sender identity and exact native body before
+// durable admission. It grants no write permission and performs no native I/O.
+func PrepareAdvice(id, text string) (Advice, error) {
+	result := Advice{ID: id, Outcome: "not_attempted", SenderPID: os.Getpid(), SenderStart: processStart(os.Getpid())}
+	if !adviceID.MatchString(id) || !utf8.ValidString(text) || len(text) > 4096 || strings.TrimSpace(text) == "" || strings.ContainsAny(text, "\x00\x1b") || result.SenderStart == "" {
+		return result, ErrNotDispatched
+	}
+	body := adviceBody(id, text)
+	sum := sha256.Sum256([]byte(body))
+	result.InputDigest = hex.EncodeToString(sum[:])
+	result.MessageID = "cc-msg-" + digest(id)[:32]
 	return result, nil
 }

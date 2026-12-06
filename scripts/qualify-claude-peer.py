@@ -144,6 +144,8 @@ def qualify(binary, mode, client_binary=None):
                     if client_process.poll() is not None or time.monotonic() > deadline:
                         raise RuntimeError('Go native sender did not admit input: ' + client_process.communicate(timeout=2)[0] + '; native metadata=' + json.dumps({k: metadata.get(k) for k in ('kind', 'entrypoint', 'version', 'peerProtocol', 'status', 'procStart', 'pidDomain')}))
                     time.sleep(0.05)
+                ready = json.loads((root / 'go-send-ready.json').read_text())
+                marker = ready.get('marker', marker)
             else:
                 with socket.socket(socket.AF_UNIX) as connection:
                     connection.settimeout(2)

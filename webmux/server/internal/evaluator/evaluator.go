@@ -666,7 +666,21 @@ func (e *Engine) refreshConfiguration(ctx context.Context) error {
 // RecordNativeReceipt is trusted adapter evidence, not a model action or a user
 // question. It resolves the visible audit after an earlier uncertain send.
 func (e *Engine) RecordNativeReceipt(target, task, dispatch, turn string, fence uint64) error {
-	for _, value := range []string{target, task, dispatch, turn} {
+	return e.recordNativeReceipt(target, task, dispatch, turn, "", fence)
+}
+
+// RecordConversationAdviceReceipt records delivery without inventing an exact
+// native turn or claiming execution control for a conversation-scoped source.
+func (e *Engine) RecordConversationAdviceReceipt(target, task, dispatch string, fence uint64) error {
+	return e.recordNativeReceipt(target, task, dispatch, "", "conversation_advice", fence)
+}
+func (e *Engine) recordNativeReceipt(target, task, dispatch, turn, scope string, fence uint64) error {
+	values := []string{target, task, dispatch}
+	if scope == "" {
+		values = append(values, turn)
+	}
+
+	for _, value := range values {
 		if strings.TrimSpace(value) == "" || len(value) > 256 || strings.ContainsAny(value, "\r\n\x00") {
 			return errors.New("invalid native receipt identity")
 		}
@@ -674,9 +688,10 @@ func (e *Engine) RecordNativeReceipt(target, task, dispatch, turn string, fence 
 	raw, _ := json.Marshal(struct {
 		Task     string `json:"task_id"`
 		Dispatch string `json:"dispatch_id"`
-		Turn     string `json:"native_turn_id"`
+		Turn     string `json:"native_turn_id,omitempty"`
+		Scope    string `json:"scope_kind,omitempty"`
 		Fence    uint64 `json:"fence"`
-	}{task, dispatch, turn, fence})
+	}{task, dispatch, turn, scope, fence})
 	receipt := string(raw)
 	e.mu.Lock()
 	defer e.mu.Unlock()

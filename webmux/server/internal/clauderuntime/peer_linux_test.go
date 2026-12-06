@@ -237,3 +237,45 @@ func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testi
 		})
 	}
 }
+
+func TestNativeHistoryIsBoundedAndRejectsForeignOrRevokedEvidence(t *testing.T) {
+	f := peerTestFixture(t)
+	snapshot := f.snapshot(t)
+	ctx := context.Background()
+	permit := func() error { return nil }
+	missing, err := f.catalog.History(ctx, "owner", snapshot, permit)
+	if err != nil || missing.Available || len(missing.Items) != 0 {
+		t.Fatal(missing, err)
+	}
+	var journal []byte
+	for i := 0; i < 40; i++ {
+		row := map[string]any{"uuid": fixtureUser, "sessionId": fixtureSession, "cwd": f.root, "version": "2.1.337", "type": "assistant", "message": map[string]any{"role": "assistant", "content": strings.Repeat("x", 9000)}}
+		raw, _ := json.Marshal(row)
+		journal = append(journal, append(raw, '\n')...)
+	}
+	foreign := map[string]any{"sessionId": "foreign", "cwd": f.root, "version": "2.1.337", "type": "user", "message": map[string]any{"role": "user", "content": "FOREIGN_PRIVATE_TEXT"}}
+	raw, _ := json.Marshal(foreign)
+	journal = append(journal, append(raw, '\n')...)
+	path := filepath.Join(f.root, "projects", "fixture", fixtureSession+".jsonl")
+	if err := os.WriteFile(path, journal, 0600); err != nil {
+		t.Fatal(err)
+	}
+	history, err := f.catalog.History(ctx, "owner", snapshot, permit)
+	if err != nil || !history.Available || !history.Truncated || len(history.Items) == 0 || len(history.Items) > 32 {
+		t.Fatal(history, err)
+	}
+	for _, item := range history.Items {
+		if len(item.Text) > 8192 || strings.Contains(item.Text, "FOREIGN_PRIVATE_TEXT") {
+			t.Fatal("unbounded or foreign history")
+		}
+	}
+	if _, err := f.catalog.History(ctx, "owner", snapshot, func() error { return errors.New("revoked") }); err == nil {
+		t.Fatal("revoked history exposed")
+	}
+	if err := os.Chmod(path, 0660); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.catalog.History(ctx, "owner", snapshot, permit); err == nil {
+		t.Fatal("group writable journal exposed")
+	}
+}

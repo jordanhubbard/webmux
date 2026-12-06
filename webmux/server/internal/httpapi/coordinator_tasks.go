@@ -114,8 +114,7 @@ func (s *Server) pinCoordinatorTaskAuthority(w http.ResponseWriter, r *http.Requ
 	defer stop()
 	var node string
 	var subject plane.MemberInput
-	if nativeID, ok := nativeTaskReference(input.Session); ok {
-		source, e := s.coordinatorNativeSource(ctx, owner, nativeID)
+	if source, ok, e := s.coordinatorNativeReference(ctx, owner, input.Session); ok {
 		err = e
 		node = source.node
 		subject = source.input.MemberInput
@@ -164,8 +163,7 @@ func (s *Server) adoptCoordinatorTask(w http.ResponseWriter, r *http.Request, ow
 		return
 	}
 	defer stop()
-	if nativeID, ok := nativeTaskReference(input.Session); ok {
-		source, e := s.coordinatorNativeSource(ctx, owner, nativeID)
+	if source, ok, e := s.coordinatorNativeReference(ctx, owner, input.Session); ok {
 		if e != nil {
 			s.coordinatorTaskError(w, e)
 			return
@@ -175,7 +173,7 @@ func (s *Server) adoptCoordinatorTask(w http.ResponseWriter, r *http.Request, ow
 			s.coordinatorTaskError(w, e)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"registration": result, "native_observation": map[string]any{"source": "enrolled native daemon", "task_id": source.task.ID}})
+		writeJSON(w, 200, map[string]any{"registration": result, "native_observation": map[string]any{"source": "enrolled native daemon", "task_id": source.task.ID, "scope_kind": source.spec.ScopeKind}})
 		return
 	}
 	result, native, err := s.adoptObservedCoordinatorTask(ctx, owner, input.Session, input.Key, input.Request)

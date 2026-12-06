@@ -52,3 +52,15 @@ type Evidence struct {
 	Truncated    bool   `json:"truncated"`
 	Available    bool   `json:"available"`
 }
+
+type HistoryItem struct {
+	ID        string `json:"id"`
+	Role      string `json:"role"`
+	Text      string `json:"text"`
+	Timestamp string `json:"timestamp,omitempty"`
+}
+type History struct {
+	Available bool          `json:"available"`
+	Truncated bool          `json:"truncated"`
+	Items     []HistoryItem `json:"items"`
+}

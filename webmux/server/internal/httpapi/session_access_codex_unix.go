@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
+	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 )
 
 type codexCatalogAdapter struct {
@@ -196,22 +197,22 @@ func (c *codexCatalogAdapter) Loaded(ctx context.Context, owner string, assert f
 	return codexNativeInventory{Partial: snapshot.Partial, Pages: [][]codexNativeThread{rows}, ReservationRevision: snapshot.ReservationRevision, ObservedAtMS: snapshot.ObservedAtMS}, nil
 }
 
-func (c *codexCatalogAdapter) CoordinatorTask(ctx context.Context, owner string, thread codexNativeThread, assert func() error) (codexCoordinatorTask, error) {
+func (c *codexCatalogAdapter) CoordinatorTask(ctx context.Context, owner string, thread codexNativeThread, assert func() error) (nativeCoordinatorTask, error) {
 	snapshot, err := c.catalog.Task(ctx, owner, native.Thread{ID: thread.ID, Cwd: thread.Cwd, CreatedAt: thread.CreatedAt}, assert)
 	if err != nil {
-		return codexCoordinatorTask{}, err
+		return nativeCoordinatorTask{}, err
 	}
 	return c.coordinatorTask(snapshot, owner, assert), nil
 }
-func (c *codexCatalogAdapter) CoordinatorReadback(ctx context.Context, owner string, thread codexNativeThread, assert func() error) (codexCoordinatorTask, error) {
+func (c *codexCatalogAdapter) CoordinatorReadback(ctx context.Context, owner string, thread codexNativeThread, assert func() error) (nativeCoordinatorTask, error) {
 	snapshot, err := c.catalog.ReceiptContext(ctx, owner, native.Thread{ID: thread.ID, Cwd: thread.Cwd, CreatedAt: thread.CreatedAt}, assert)
 	if err != nil {
-		return codexCoordinatorTask{}, err
+		return nativeCoordinatorTask{}, err
 	}
 	return c.coordinatorTask(snapshot, owner, assert), nil
 }
-func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owner string, assert func() error) codexCoordinatorTask {
-	task := codexCoordinatorTask{ID: snapshot.TaskID, Revision: snapshot.Revision, Instance: snapshot.NativeInstance, CanSteer: snapshot.CanSteer(), Scope: fmt.Sprintf("Preserve the original native %s %s in conversation %s and its exact scope revision %s, including all required validation. This record neither starts nor duplicates that job.", snapshot.Kind, snapshot.TaskID, snapshot.ThreadID, snapshot.Revision)}
+func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owner string, assert func() error) nativeCoordinatorTask {
+	task := nativeCoordinatorTask{ID: snapshot.TaskID, Revision: snapshot.Revision, Instance: snapshot.NativeInstance, CanSteer: snapshot.CanSteer(), Scope: fmt.Sprintf("Preserve the original native %s %s in conversation %s and its exact scope revision %s, including all required validation. This record neither starts nor duplicates that job.", snapshot.Kind, snapshot.TaskID, snapshot.ThreadID, snapshot.Revision)}
 	task.Metadata, _ = json.Marshal(snapshot)
 	if snapshot.Goal != nil {
 		objective := strings.Map(func(r rune) rune {
@@ -230,10 +231,10 @@ func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owne
 	if snapshot.Turn != nil {
 		task.Turn = snapshot.Turn.ID
 	}
-	project := func(r native.TaskSteeringReceipt) codexTaskReceipt {
-		return codexTaskReceipt{Outcome: r.Outcome, Turn: r.TurnID, ClientID: r.ClientMessageID, Digest: r.InputSHA256, NativeCode: r.NativeCode}
+	project := func(r native.TaskSteeringReceipt) nativeSteeringReceipt {
+		return nativeSteeringReceipt{Outcome: r.Outcome, Turn: r.TurnID, ClientID: r.ClientMessageID, Digest: r.InputSHA256, NativeCode: r.NativeCode}
 	}
-	task.Steer = func(ctx context.Context, id, text string, permit func() error) (codexTaskReceipt, error) {
+	task.Steer = func(ctx context.Context, id, text string, permit func() error) (nativeSteeringReceipt, error) {
 		guard := func() error {
 			if e := assert(); e != nil {
 				return e
@@ -249,11 +250,12 @@ func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owne
 		}
 		return project(receipt), e
 	}
-	task.Readback = func(ctx context.Context, id, turn, digest, cursor string) (codexTaskReadback, error) {
+	task.Readback = func(ctx context.Context, dispatch plane.TaskDispatch, cursor string) (nativeSteeringReadback, error) {
+		id, turn, digest := dispatch.ID, dispatch.NativeTurn, dispatch.InputDigest
 		retained := snapshot
 		retained.Turn = &native.TaskTurn{ID: turn}
 		receipt, e := c.catalog.SteeringReceipt(ctx, owner, retained, id, digest, cursor, assert)
-		return codexTaskReadback{Receipt: project(receipt.Receipt), MessageID: receipt.NativeMessageID, Next: receipt.NextCursor}, e
+		return nativeSteeringReadback{Receipt: project(receipt.Receipt), MessageID: receipt.NativeMessageID, Next: receipt.NextCursor}, e
 	}
 	return task
 }

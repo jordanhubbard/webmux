@@ -213,6 +213,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				}
 			}
 		}
+		observations = append(observations, s.claudeEvaluatorObservations(ctx, owner, 20-len(observations))...)
 		// Hardware is context for existing work, never a reason to spend model
 		// tokens on an idle server. There are at most 24 total observations.
 		if len(observations) > 0 {
@@ -295,6 +296,9 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		if configurationCurrent() != nil {
 			return "", evaluatorRefused("Model configuration changed; the older review will not steer a session.")
+		}
+		if strings.HasPrefix(o.ID, "claude:") {
+			return s.steerNativeCoordinatorSubject(ctx, owner, "claude", strings.TrimPrefix(o.ID, "claude:"), message, requestID, configurationCurrent)
 		}
 		if nativeID, ok := nativeTaskReference(o.ID); ok {
 			return s.steerNativeCoordinatorTask(ctx, owner, nativeID, message, requestID, configurationCurrent)

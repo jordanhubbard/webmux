@@ -46,18 +46,18 @@ type isolatedLostACKCatalog struct {
 	sends atomic.Int64
 }
 
-func (c *isolatedLostACKCatalog) CoordinatorTask(ctx context.Context, owner string, thread codexNativeThread, assert func() error) (codexCoordinatorTask, error) {
+func (c *isolatedLostACKCatalog) CoordinatorTask(ctx context.Context, owner string, thread codexNativeThread, assert func() error) (nativeCoordinatorTask, error) {
 	task, err := c.codexCatalogAdapter.CoordinatorTask(ctx, owner, thread, assert)
 	if err != nil {
 		return task, err
 	}
 	send := task.Steer
-	task.Steer = func(ctx context.Context, id, text string, permit func() error) (codexTaskReceipt, error) {
+	task.Steer = func(ctx context.Context, id, text string, permit func() error) (nativeSteeringReceipt, error) {
 		c.sends.Add(1)
 		receipt, e := send(ctx, id, text, permit)
 		if e == nil && receipt.Outcome == "acknowledged" {
 			c.client.Close()
-			return codexTaskReceipt{Outcome: "unknown", Turn: receipt.Turn, ClientID: id, Digest: receipt.Digest}, fmt.Errorf("isolated accepted receipt loss")
+			return nativeSteeringReceipt{Outcome: "unknown", Turn: receipt.Turn, ClientID: id, Digest: receipt.Digest}, fmt.Errorf("isolated accepted receipt loss")
 		}
 		return receipt, e
 	}

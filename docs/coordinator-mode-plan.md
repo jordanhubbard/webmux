@@ -92,6 +92,8 @@ unreachable session cannot permanently starve other pending receipts.
 Claude integration is tracked in #1011. The new internal Linux peer adapter is
 qualified against an isolated Claude Code 2.1.337 process; native accept/hold/
 refuse policy was exercised without using production credentials or jobs. It is
-not yet connected to server configuration, HTTP access, durable admission or the
-reviewer. Conversation-scoped advice remains distinct from exact-turn task
+connected to administrator Settings/API enrollment, owner-scoped inventory/logs,
+durable conversation-advice admission and reviewer receipt maintenance in draft
+#1012. Actual isolated controller acceptance passed, including server restoration,
+owner separation and Terminal-mode refusal. Conversation-scoped advice remains distinct from exact-turn task
 steering and verified handoff. See [adapter scope](claude-native-coordination.md).
