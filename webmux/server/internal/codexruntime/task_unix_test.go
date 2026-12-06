@@ -406,3 +406,20 @@ func TestLoadedTaskCandidatesAvoidHistoryAndEnforceFreshPrivacy(t *testing.T) {
 		})
 	}
 }
+
+func TestReceiptContextQualifiesUnloadedThreadWithoutReadingGoal(t *testing.T) {
+	c, state, _ := taskCatalogFixture(t, false)
+	original := readFixtureTask(t, c)
+	state.mu.Lock()
+	state.status = "notLoaded"
+	state.alter = func(method string) {
+		if method != "thread/read" {
+			t.Error("receipt context performed task operation", method)
+		}
+	}
+	state.mu.Unlock()
+	snapshot, err := c.ReceiptContext(context.Background(), "owner", original.Thread, allow)
+	if err != nil || snapshot.NativeInstance != original.NativeInstance || snapshot.Turn != nil || snapshot.Goal != nil || snapshot.CanSteer() {
+		t.Fatal(snapshot, err)
+	}
+}

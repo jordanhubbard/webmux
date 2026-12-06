@@ -109,8 +109,8 @@ uncertainty. Neither changes execution custody or completes the coding task.
 Definite pre-dispatch refusals and uncertain sends have distinct audit entries.
 
 This integration is deliberately incomplete for existing fleet panes without
-qualified task evidence. It does not enroll them, enable recording or relax native message policy. The
-live permit dispatcher does not yet call the native readback adapter below. Claude's guarded
+qualified task evidence. It does not enroll them, enable recording or relax native message policy. The native Codex permit dispatcher now calls the independent adapter below;
+Claude and other unqualified transports remain observation-only. Claude's guarded
 terminal transport alone is insufficient task/acknowledgement evidence. Those
 adapters, real native/fleet acceptance, placement and handoff remain in #1009 and
 #1004; controlled signed tests do not establish those acceptance cases.
@@ -164,3 +164,51 @@ provider acknowledged exact-turn steering, independently returned its native tra
 a stale task without sending input. This is actual native protocol qualification,
 but it is not production fleet dispatch, lease integration, Claude qualification,
 placement or handoff acceptance. Those remain open under #1009/#1004.
+
+### Connected native dispatch and reconciliation
+
+Codex steering now uses the enrolled daemon directly, rather than requiring a
+broker recovery checkpoint. Administrator authority pins and owner intake accept
+`session_id: "codex:<native-thread-id>"` as well as broker session IDs. The native
+thread supplies the verified execution-host repository and task identity; request
+bodies cannot supply those proofs. Native subjects remain separate from broker
+membership. Ordinary broker heartbeats cannot withdraw them, and a native task
+transition cannot register or revoke terminal participants.
+
+The same task ledger retains native input intent, its exact turn, lease/fence and
+one-attempt claim. The adapter rechecks task/turn/incarnation and both the native
+policy and ledger permit at transport dispatch. A positive native ACK clears only
+that steering uncertainty; a definite native rejection records failed input.
+Neither changes the original job's execution custody or asserts its completion.
+Repeated requests return retained acknowledgement without sending again. Explicit
+intake work keys are reused rather than creating aliases for the same native job.
+
+Observation reconciles pending receipts without another model action or model
+spend, including after a native connection loss, a goal change or disabled message
+policy. It reads at most four transcript pages per pass. Private pagination is
+persisted with compare-and-swap protection, survives restart and is excluded from
+public inventory. Missing or unreadable evidence never permits an input retry.
+Recovered receipt identity/fence appears in the reviewer audit; audit storage
+failure blocks further model/action work. Failure receipts retain dispatch detail.
+
+Model requests keep the configuration revision that produced them. A hot refresh
+cannot relabel an old response or let its error block the replacement connection.
+Configuration writes serialize with dispatch, and the native write guard rechecks
+the producing revision. Native goal scope (or a bounded explicit excerpt tied to
+the full native revision) is available to the authorized reviewer and retained in
+the owner-only task record; the scoped public task metadata endpoint still omits
+objective text.
+
+Controller tests cover the real scoped HTTP/native adapter code with a controlled
+native transport, project inspection and durable ledger, including one-send retry,
+lost ACK/readback, later goal changes, native/policy refusal and terminal isolation.
+The separate disposable native-daemon test qualifies exact-turn ACK/readback. These
+are not yet a combined real-daemon/controller or production fleet acceptance.
+Claude, minimal assignment integration, remote authority routing, placement and
+verified handoff remain required by #1009/#1004.
+
+Native receipt reconciliation also continues when the reviewer has no available
+model provider and after the original native thread unloads. It reads retained
+transcript evidence only, without loading/resuming a thread or starting another
+turn. The bounded maintenance queue rotates across retained tasks so an
+unreachable session cannot permanently starve other pending receipts.

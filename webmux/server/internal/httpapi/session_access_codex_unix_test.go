@@ -26,38 +26,43 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
-	itemsOverride   atomic.Value
-	taskHook        atomic.Value
-	itemsHook       atomic.Value
-	createHook      atomic.Value
-	loseCreateReply atomic.Bool
-	createdCwd      atomic.Value
-	emitReview      atomic.Bool
-	reviewResponses atomic.Int64
-	humanReviews    atomic.Bool
-	statusType      atomic.Value
-	indexedExtra    atomic.Bool
-	slowListDelay   atomic.Int64
-	slowListCount   atomic.Int64
-	partialCatalog  atomic.Bool
-	allUnverifiable atomic.Bool
-	queuedMu        sync.Mutex
-	queued          []map[string]any
-	loseQueueReply  atomic.Bool
-	holdQueue       atomic.Bool
-	queueStarted    chan struct{}
-	queueRelease    chan struct{}
-	s               *Server
-	handler         http.Handler
-	key             string
-	profile         codexRuntimeProfile
-	producer        string
-	mu              sync.Mutex
-	calls           []string
-	listStarted     chan struct{}
-	listRelease     chan struct{}
-	nextHold        atomic.Bool
-	createdAt       atomic.Int64
+	itemsOverride    atomic.Value
+	taskCwd          atomic.Value
+	steered          []map[string]any
+	loseSteerReply   atomic.Bool
+	rejectSteer      atomic.Bool
+	taskGoalCreation atomic.Int64
+	taskHook         atomic.Value
+	itemsHook        atomic.Value
+	createHook       atomic.Value
+	loseCreateReply  atomic.Bool
+	createdCwd       atomic.Value
+	emitReview       atomic.Bool
+	reviewResponses  atomic.Int64
+	humanReviews     atomic.Bool
+	statusType       atomic.Value
+	indexedExtra     atomic.Bool
+	slowListDelay    atomic.Int64
+	slowListCount    atomic.Int64
+	partialCatalog   atomic.Bool
+	allUnverifiable  atomic.Bool
+	queuedMu         sync.Mutex
+	queued           []map[string]any
+	loseQueueReply   atomic.Bool
+	holdQueue        atomic.Bool
+	queueStarted     chan struct{}
+	queueRelease     chan struct{}
+	s                *Server
+	handler          http.Handler
+	key              string
+	profile          codexRuntimeProfile
+	producer         string
+	mu               sync.Mutex
+	calls            []string
+	listStarted      chan struct{}
+	listRelease      chan struct{}
+	nextHold         atomic.Bool
+	createdAt        atomic.Int64
 }
 
 func (f *nativeCodexHTTPFixture) methods() []string {
@@ -75,6 +80,9 @@ func (f *nativeCodexHTTPFixture) thread(id string) map[string]any {
 		ephemeral = true
 	}
 	cwd := "/owned"
+	if value := f.taskCwd.Load(); value != nil {
+		cwd = value.(string)
+	}
 	if id == "created-independent" {
 		if value := f.createdCwd.Load(); value != nil {
 			cwd = value.(string)
@@ -208,7 +216,29 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				if hook := f.taskHook.Load(); hook != nil {
 					hook.(func())()
 				}
-				result = map[string]any{"goal": map[string]any{"threadId": request.Params["threadId"], "createdAt": 100, "objective": "PRIVATE_NATIVE_ORIGINAL_SCOPE", "status": "active", "tokensUsed": 123, "timeUsedSeconds": 45}}
+				created := f.taskGoalCreation.Load()
+				if created == 0 {
+					created = 100
+				}
+				result = map[string]any{"goal": map[string]any{"threadId": request.Params["threadId"], "createdAt": created, "objective": "PRIVATE_NATIVE_ORIGINAL_SCOPE", "status": "active", "tokensUsed": 123, "timeUsedSeconds": 45}}
+			case "turn/steer":
+				if len(request.Params) != 4 || request.Params["expectedTurnId"] != "task-turn-one" || request.Params["threadId"] != "public-one" {
+					t.Error("lost exact native turn precondition")
+					return
+				}
+				if f.rejectSteer.Load() {
+					c.WriteJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32602, "message": "native precondition refused"}})
+					continue
+				}
+				item := map[string]any{"turnId": "task-turn-one", "item": map[string]any{"id": "native-steering-message", "type": "userMessage", "clientId": request.Params["clientUserMessageId"], "content": request.Params["input"]}}
+				f.queuedMu.Lock()
+				f.steered = append(f.steered, item)
+				f.queuedMu.Unlock()
+				if f.loseSteerReply.CompareAndSwap(true, false) {
+					c.WriteMessage(websocket.TextMessage, []byte("{"))
+					continue
+				}
+				result = map[string]any{"turnId": "task-turn-one"}
 			case "thread/turns/list":
 				if request.Params["limit"] != float64(1) || request.Params["itemsView"] != "summary" {
 					t.Error("unbounded native task read")
@@ -247,7 +277,12 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				if hook := f.itemsHook.Load(); hook != nil {
 					hook.(func())()
 				}
-				if value := f.itemsOverride.Load(); value != nil {
+				f.queuedMu.Lock()
+				steered := append([]map[string]any{}, f.steered...)
+				f.queuedMu.Unlock()
+				if len(steered) > 0 {
+					result = map[string]any{"data": steered, "nextCursor": nil}
+				} else if value := f.itemsOverride.Load(); value != nil {
 					result = value
 				} else {
 					clientID := "queued:fixture"

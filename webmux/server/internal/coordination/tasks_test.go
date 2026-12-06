@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -320,5 +321,98 @@ func TestTaskInventoryIsTenantBoundAndPaginationDoesNotSkipTasks(t *testing.T) {
 	foreign, e := h.s.TaskInventory(testNode, "foreign", task.Project, "", 50)
 	if e != nil || len(foreign.Tasks) != 0 || len(foreign.Authorities) != 0 {
 		t.Fatal("foreign inventory disclosed custody", foreign, e)
+	}
+}
+
+func TestNativeTaskProofDoesNotBecomeBrokerMembershipOrBorrowItsAuthority(t *testing.T) {
+	h := fixture(t)
+	project := h.inputs[0].Project
+	_, e := h.s.PinTaskAuthority(testNode, "owner", project.ID, testNode)
+	if e != nil {
+		t.Fatal(e)
+	}
+	proof := NativeTaskInput{MemberInput: MemberInput{Ref: Ref{Node: testNode, Owner: "owner", Session: "codex:native-thread", Incarnation: strings.Repeat("d", 32)}, Active: true, ExecutionHost: testNode, Transport: "native-codex", Project: project}, Runtime: "codex", NativeSession: "native-thread", NativeTask: "goal:100", NativeRevision: "native-scope-revision", NativeIncarnation: strings.Repeat("d", 64)}
+	spec := TaskSpec{Key: "native-task", Scope: "Preserve original native goal.", Original: proof.Ref, ExecutionHost: proof.ExecutionHost, Transport: proof.Transport, Runtime: proof.Runtime, NativeSession: proof.NativeSession, NativeTask: proof.NativeTask, NativeRevision: proof.NativeRevision, NativeIncarnation: proof.NativeIncarnation}
+	register := TaskCommand{ID: "native-register-original", Action: "register", Project: project.ID, Spec: &spec}
+	registered, e := h.s.ExecuteNativeTask(testNode, "owner", proof, register)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = h.s.Sync(testNode, h.inputs); e != nil {
+		t.Fatal(e)
+	}
+	c := taskCommand(registered.Task, "native-acquire-original", "acquire")
+	held, e := h.s.ExecuteNativeTask(testNode, "owner", proof, c)
+	if e != nil {
+		t.Fatal("broker snapshot revoked native task", e)
+	}
+	// Conversely, native transitions must not revoke or insert broker members.
+	db, e := h.s.database()
+	if e != nil {
+		t.Fatal(e)
+	}
+	db.View(func(tx *bolt.Tx) error {
+		members, e := readAll[Member](bucket(tx, "members"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, m := range members {
+			if m.Ref == proof.Ref {
+				t.Fatal("native subject became a broker participant")
+			}
+			if m.Revoked != nil || !m.Present {
+				t.Fatal("native transition withdrew a terminal")
+			}
+		}
+		return nil
+	})
+	changed := proof
+	changed.NativeRevision = "new-native-scope"
+	if _, e = h.s.ExecuteNativeTask(testNode, "owner", changed, c); !errors.Is(e, ErrUnauthorized) {
+		t.Fatal("changed task borrowed cached permit", e)
+	}
+	if _, e = h.s.ExecuteTask(testNode, "owner", h.inputs, c); !errors.Is(e, ErrUnauthorized) {
+		t.Fatal("broker path borrowed native permit", e)
+	}
+	blocked := taskCommand(held.Task, "native-other-reviewer", "acquire")
+	blocked.Holder.Instance = "another-reviewer"
+	for i := 0; i < 2; i++ {
+		if _, e = h.s.ExecuteNativeTask(testNode, "owner", proof, blocked); !errors.Is(e, ErrTaskBusy) {
+			t.Fatal("native busy denial lost replay identity", e)
+		}
+	}
+}
+
+func TestTaskReadbackProgressIsPrivateAndCannotRewindAnotherReader(t *testing.T) {
+	h, task := preparedTask(t)
+	begin := taskCommand(task, "begin-readback-cursor-test", "begin-dispatch")
+	begin.Record = task.Pending.ID
+	task = executeTask(t, h, begin).Task
+	cursor, e := h.s.TaskReadbackCursor(testNode, "owner", task.ID, task.Pending.ID)
+	if e != nil || cursor != "" {
+		t.Fatal(cursor, e)
+	}
+	if e = h.s.AdvanceTaskReadback(testNode, "owner", task.ID, task.Pending.ID, "", "PRIVATE_NATIVE_CURSOR"); e != nil {
+		t.Fatal(e)
+	}
+	if e = h.s.AdvanceTaskReadback(testNode, "owner", task.ID, task.Pending.ID, "", "rewound"); !errors.Is(e, ErrTaskConflict) {
+		t.Fatal("stale reader rewound cursor", e)
+	}
+	if e = h.s.Close(); e != nil {
+		t.Fatal(e)
+	}
+	h.s = New(h.home)
+	h.s.Now = func() time.Time { return h.now }
+	retained, e := h.s.TaskReadbackCursor(testNode, "owner", task.ID, task.Pending.ID)
+	if e != nil || retained != "PRIVATE_NATIVE_CURSOR" {
+		t.Fatal(retained, e)
+	}
+	inventory, e := h.s.TaskInventory(testNode, "owner", "", "", 100)
+	if e != nil {
+		t.Fatal(e)
+	}
+	raw, _ := json.Marshal(inventory)
+	if strings.Contains(string(raw), retained) {
+		t.Fatal("private adapter cursor escaped public inventory")
 	}
 }

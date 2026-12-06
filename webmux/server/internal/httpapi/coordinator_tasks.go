@@ -90,6 +90,8 @@ func (s *Server) getCoordinatorTasks(w http.ResponseWriter, r *http.Request, own
 	writeJSON(w, 200, view)
 }
 func (s *Server) pinCoordinatorTaskAuthority(w http.ResponseWriter, r *http.Request, owner string) {
+	s.operation.effects.RLock()
+	defer s.operation.effects.RUnlock()
 	if !s.federationAccess(w, owner) {
 		return
 	}
@@ -110,7 +112,16 @@ func (s *Server) pinCoordinatorTaskAuthority(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	defer stop()
-	node, subject, _, err := s.coordinatorTaskProject(ctx, owner, input.Session, nil)
+	var node string
+	var subject plane.MemberInput
+	if nativeID, ok := nativeTaskReference(input.Session); ok {
+		source, e := s.coordinatorNativeSource(ctx, owner, nativeID)
+		err = e
+		node = source.node
+		subject = source.input.MemberInput
+	} else {
+		node, subject, _, err = s.coordinatorTaskProject(ctx, owner, input.Session, nil)
+	}
 	if err != nil {
 		s.coordinatorTaskError(w, err)
 		return
@@ -133,6 +144,8 @@ func (s *Server) pinCoordinatorTaskAuthority(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, 200, pin)
 }
 func (s *Server) adoptCoordinatorTask(w http.ResponseWriter, r *http.Request, owner string) {
+	s.operation.effects.RLock()
+	defer s.operation.effects.RUnlock()
 	var input struct {
 		Session string `json:"session_id"`
 		Key     string `json:"work_key"`
@@ -151,6 +164,20 @@ func (s *Server) adoptCoordinatorTask(w http.ResponseWriter, r *http.Request, ow
 		return
 	}
 	defer stop()
+	if nativeID, ok := nativeTaskReference(input.Session); ok {
+		source, e := s.coordinatorNativeSource(ctx, owner, nativeID)
+		if e != nil {
+			s.coordinatorTaskError(w, e)
+			return
+		}
+		result, e := s.registerNativeCoordinatorTask(owner, input.Request, input.Key, source)
+		if e != nil {
+			s.coordinatorTaskError(w, e)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"registration": result, "native_observation": map[string]any{"source": "enrolled native daemon", "task_id": source.task.ID}})
+		return
+	}
 	result, native, err := s.adoptObservedCoordinatorTask(ctx, owner, input.Session, input.Key, input.Request)
 	if err != nil {
 		s.coordinatorTaskError(w, err)

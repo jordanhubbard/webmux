@@ -27,6 +27,7 @@ type sessionCoordination struct {
 	messagesWake   chan struct{}
 	peers          coordinationPeerCache
 	bindingCursor  int // Owned only by the maintenance goroutine.
+	receiptCursor  int // Rotates native readback fairly across the bounded ledger.
 	service        *plane.Service
 	once           sync.Once
 	cancel         context.CancelFunc
@@ -367,6 +368,7 @@ func (s *Server) StartSessionCoordination() {
 		lastError := ""
 		for {
 			err := s.maintainSessionCoordination(ctx)
+			s.maintainNativeTaskReceipts(ctx)
 			if err != nil && ctx.Err() == nil {
 				if err.Error() != lastError {
 					s.logger.Warn("session coordination maintenance unavailable", "error", err)

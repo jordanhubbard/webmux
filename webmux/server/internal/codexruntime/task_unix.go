@@ -203,13 +203,11 @@ func (c *AuthorizedCatalog) Task(ctx context.Context, owner string, expected Thr
 	if after.ObservedStatus() != "active" && after.ObservedStatus() != "idle" {
 		return TaskSnapshot{}, ErrTaskUnavailable
 	}
-	stat, ok := c.client.endpointInfo.Sys().(*syscall.Stat_t)
-	if !ok {
-		return TaskSnapshot{}, ErrTaskUnavailable
+	instance, err := c.taskInstance(before)
+	if err != nil {
+		return TaskSnapshot{}, err
 	}
-	// Socket identity outlives a WebMux reviewer restart, while replacing the
-	// native endpoint changes it. Paths and OS identifiers are not exported.
-	instance := taskDigest([]any{c.client.realEndpoint, stat.Dev, stat.Ino, c.client.endpointInfo.ModTime().UnixNano(), before.ID, before.CreatedAt})
+
 	snapshot := TaskSnapshot{Thread: after, ThreadID: before.ID, NativeInstance: instance, Goal: goal, Turn: turn, NativeStatus: after.ObservedStatus(), ObservedAt: time.Now().UTC()}
 	if goal != nil {
 		snapshot.Kind = "goal"
@@ -442,4 +440,26 @@ func (c *AuthorizedCatalog) Loaded(ctx context.Context, owner string, assert fun
 	out.ReservationRevision = before.fingerprint
 	out.ObservedAtMS = time.Now().UnixMilli()
 	return out, nil
+}
+
+func (c *AuthorizedCatalog) taskInstance(thread Thread) (string, error) {
+	stat, ok := c.client.endpointInfo.Sys().(*syscall.Stat_t)
+	if !ok {
+		return "", ErrTaskUnavailable
+	}
+	return taskDigest([]any{c.client.realEndpoint, stat.Dev, stat.Ino, c.client.endpointInfo.ModTime().UnixNano(), thread.ID, thread.CreatedAt}), nil
+}
+
+// ReceiptContext never loads a thread or reads a current goal. It can qualify
+// retained input readback after the original job ended or unloaded itself.
+func (c *AuthorizedCatalog) ReceiptContext(ctx context.Context, owner string, expected Thread, assert func() error) (TaskSnapshot, error) {
+	thread, _, err := c.ReadThread(ctx, owner, expected.ID, assert)
+	if err != nil || !sameMessageTarget(thread, expected) {
+		return TaskSnapshot{}, ErrNotAuthorized
+	}
+	instance, err := c.taskInstance(thread)
+	if err != nil {
+		return TaskSnapshot{}, err
+	}
+	return TaskSnapshot{Thread: thread, ThreadID: thread.ID, NativeInstance: instance, NativeStatus: thread.ObservedStatus(), ObservedAt: time.Now().UTC()}, nil
 }

@@ -41,36 +41,11 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	if s.evaluators == nil {
 		s.evaluators = map[string]*evaluator.Engine{}
 	}
-	hash := sha256.Sum256([]byte(owner))
-	grantID := "evaluator-" + hex.EncodeToString(hash[:12])
-	token := ""
-	err := storage.UpdateConfigOrCreate(s.store, "servers.yaml", serverDirectory{Version: 1, Servers: []serverPeer{}, Grants: []serverGrant{}}, func(d *serverDirectory) error {
-		if err := validateServerDirectory(*d); err != nil {
-			return err
-		}
-		for _, g := range d.Grants {
-			if g.ID == grantID {
-				if g.Kind != sessionClientGrantKind || g.Owner != owner || len(g.Scopes.values()) != 3 || !g.Scopes.has("session.read") || !g.Scopes.has("session.message") || !g.Scopes.has("operation.read") || len(g.Runtimes.values()) != 1 || !g.Runtimes.has("codex") || g.ExpiresAt != "" {
-					return errors.New("evaluator grant was changed; operator reconciliation required")
-				}
-				token = g.Credential
-				return nil
-			}
-		}
-		var secret [32]byte
-		if _, err := rand.Read(secret[:]); err != nil {
-			return err
-		}
-		token = hex.EncodeToString(secret[:])
-		g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
-		_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
-		_ = g.Runtimes.assign([]string{"codex"})
-		d.Grants = append(d.Grants, g)
-		return validateServerDirectory(*d)
-	})
+	g, err := s.evaluatorNativeGrant(owner)
 	if err != nil {
 		return nil, err
 	}
+	grantID, token := g.ID, g.Credential
 	handler := s.routes().ServeMux
 	api := func(ctx context.Context, method, path string, input, out any) error {
 		var body io.Reader
@@ -192,6 +167,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 								break
 							}
 							checked++
+
 							base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(candidate.ID)
 							var status struct {
 								Session commonSession `json:"session"`
@@ -203,21 +179,29 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 							if api(nativeCtx, "GET", base+"/items", nil, &history) != nil {
 								continue
 							}
-							raw := evaluatorNativeHistory(history.Items, 8000)
+							raw := evaluatorNativeHistory(history.Items, 6000)
 							// Native task identity and counters are independent of optional
 							// terminal logging. Do not hash observation timestamps as work.
-							if containsCapability(status.Session.Capabilities, "session.task") {
-								var metadata struct {
-									Task map[string]any `json:"task"`
-								}
-								if api(nativeCtx, "GET", base+"/task", nil, &metadata) == nil {
-									delete(metadata.Task, "observed_at")
-									taskJSON, _ := json.Marshal(metadata.Task)
+							nativeReady := false
+							if adapter, ok := view.catalog.(codexTaskCoordinator); ok && containsCapability(status.Session.Capabilities, "session.task") {
+								if proof, e := adapter.CoordinatorTask(nativeCtx, owner, candidate, assert); e == nil {
+									metadata := map[string]any{}
+									_ = json.Unmarshal(proof.Metadata, &metadata)
+									delete(metadata, "observed_at")
+									metadata["scope"] = proof.Scope
+									nativeReady = proof.CanSteer
+									taskJSON, _ := json.Marshal(metadata)
 									raw = append(append(raw, []byte("\nNative task metadata (usage counters are not CPU/tool timing):\n")...), taskJSON...)
 								}
 							}
 							binding, reason := nativeTaskSteeringBinding(subjects["codex:"+candidate.ID], containsCapability(status.Session.Capabilities, "session.message"))
-							observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: binding != ""})
+							permitted := containsCapability(status.Session.Capabilities, "session.message")
+							if nativeReady && permitted {
+								reason = ""
+							} else if permitted {
+								reason = "Native task is inactive or exact-turn evidence is unavailable; observation only."
+							}
+							observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted})
 						}
 					}
 				}
@@ -293,6 +277,22 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		if !authorized() {
 			return "", errors.New("owner authority revoked")
 		}
+		configurationCurrent := func() error {
+			if o.ConfigurationRevision == "" {
+				return nil
+			}
+			connection, e := s.loadEvaluatorConnection()
+			if e != nil || connection.Revision != o.ConfigurationRevision {
+				return errors.New("model configuration changed during review")
+			}
+			return nil
+		}
+		if configurationCurrent() != nil {
+			return "", evaluatorRefused("Model configuration changed; the older review will not steer a session.")
+		}
+		if nativeID, ok := nativeTaskReference(o.ID); ok {
+			return s.steerNativeCoordinatorTask(ctx, owner, nativeID, message, requestID, configurationCurrent)
+		}
 		return s.fencedEvaluatorSteer(ctx, owner, o, message, requestID, func() (string, error) {
 			if strings.HasPrefix(o.ID, "terminal:") && o.Binding != "" {
 				return s.sessions.SteerEvaluator(ctx, owner, strings.TrimPrefix(o.ID, "terminal:"), o.Binding, message)
@@ -325,6 +325,64 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	}
 	s.evaluators[owner] = e
 	return e, nil
+}
+
+// evaluatorNativeGrant is trusted coordinator setup; caller holds effects.RLock.
+// Its private credential is never a model input or an account credential.
+func (s *Server) evaluatorNativeGrant(owner string) (serverGrant, error) {
+	if !s.coordinatorEnabled() {
+		return serverGrant{}, errors.New("coordinator_disabled")
+	}
+	hash := sha256.Sum256([]byte(owner))
+	grantID := "evaluator-" + hex.EncodeToString(hash[:12])
+	token := ""
+
+	if directory, e := s.serverDirectory(); e == nil {
+		for _, g := range directory.Grants {
+			if g.ID == grantID {
+				if !validEvaluatorNativeGrant(g, owner) {
+					return serverGrant{}, errors.New("evaluator grant was changed; operator reconciliation required")
+				}
+				return g, nil
+			}
+		}
+	}
+	err := storage.UpdateConfigOrCreate(s.store, "servers.yaml", serverDirectory{Version: 1, Servers: []serverPeer{}, Grants: []serverGrant{}}, func(d *serverDirectory) error {
+		if err := validateServerDirectory(*d); err != nil {
+			return err
+		}
+		for _, g := range d.Grants {
+			if g.ID == grantID {
+				if !validEvaluatorNativeGrant(g, owner) {
+					return errors.New("evaluator grant was changed; operator reconciliation required")
+				}
+				token = g.Credential
+				return nil
+			}
+		}
+		var secret [32]byte
+		if _, err := rand.Read(secret[:]); err != nil {
+			return err
+		}
+		token = hex.EncodeToString(secret[:])
+		g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
+		_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
+		_ = g.Runtimes.assign([]string{"codex"})
+		d.Grants = append(d.Grants, g)
+		return validateServerDirectory(*d)
+	})
+	if err != nil {
+		return serverGrant{}, err
+	}
+
+	g := serverGrant{ID: grantID, Owner: owner, Kind: sessionClientGrantKind, Credential: token}
+	_ = g.Scopes.assign([]string{"session.read", "session.message", "operation.read"})
+	_ = g.Runtimes.assign([]string{"codex"})
+	return g, nil
+}
+
+func validEvaluatorNativeGrant(g serverGrant, owner string) bool {
+	return g.Kind == sessionClientGrantKind && g.Owner == owner && g.TokenEnv == "" && len(g.Scopes.values()) == 3 && g.Scopes.has("session.read") && g.Scopes.has("session.message") && g.Scopes.has("operation.read") && len(g.Runtimes.values()) == 1 && g.Runtimes.has("codex") && g.ExpiresAt == ""
 }
 
 type evaluatorResponse struct {

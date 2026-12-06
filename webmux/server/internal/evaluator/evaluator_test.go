@@ -293,9 +293,9 @@ func TestDefiniteSteeringRefusalDoesNotBecomeUncertainCooldown(t *testing.T) {
 				Steer: func(context.Context, Observation, string, string) (string, error) {
 					attempts++
 					if definite {
-						return "", &SteeringRefused{Reason: "authority unavailable"}
+						return "task=original fence=7", &SteeringRefused{Reason: "authority unavailable"}
 					}
-					return "", errors.New("native connection lost")
+					return "task=original fence=7", errors.New("native connection lost")
 				},
 			}
 			engine, err := New(home, "owner", cb)
@@ -309,6 +309,9 @@ func TestDefiniteSteeringRefusalDoesNotBecomeUncertainCooldown(t *testing.T) {
 				wantKind = "steering_refused"
 			}
 			entries := engine.View().Entries
+			if !strings.Contains(entries[len(entries)-1].Receipt, "fence=7") {
+				t.Fatal("native fence detail lost from failure audit")
+			}
 			if entries[len(entries)-1].Kind != wantKind {
 				t.Fatal(entries)
 			}
@@ -328,5 +331,94 @@ func TestDefiniteSteeringRefusalDoesNotBecomeUncertainCooldown(t *testing.T) {
 				t.Fatal("incorrect retry policy", definite, attempts)
 			}
 		})
+	}
+}
+
+func TestNativeReceiptAuditDoesNotSpendModelTokensAndIsIdempotent(t *testing.T) {
+	engine, e := New(t.TempDir(), "owner", Callbacks{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	for i := 0; i < 2; i++ {
+		if e = engine.RecordNativeReceipt("codex:thread-one", "original-task", "original-dispatch", "native-turn", 7); e != nil {
+			t.Fatal(e)
+		}
+	}
+	view := engine.View()
+	if view.Calls != 0 || len(view.Entries) != 1 || view.Entries[0].Kind != "native_receipt" {
+		t.Fatal("native receipt needed inference or duplicated audit", view)
+	}
+	if e = engine.RecordNativeReceipt("forged\ntarget", "task", "dispatch", "turn", 7); e == nil {
+		t.Fatal("unbounded receipt identity accepted")
+	}
+}
+func TestReceiptAuditFailureDuringObservationStopsModelAndDispatch(t *testing.T) {
+	var engine *Engine
+	cb := Callbacks{Observe: func(context.Context) ([]Observation, error) {
+		if e := engine.RecordNativeReceipt("codex:thread-one", "task", "dispatch", "turn", 1); e == nil {
+			t.Fatal("audit fixture did not fail")
+		}
+		return []Observation{{ID: "job", CanSteer: true, Evidence: "new work"}}, nil
+	}, Complete: func(context.Context, string, string, Settings) (string, error) {
+		t.Fatal("audit failure spent model tokens")
+		return "", nil
+	}}
+	var e error
+	engine, e = New(t.TempDir(), "owner", cb)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Mkdir(engine.journal, 0700); e != nil {
+		t.Fatal(e)
+	}
+	engine.Tick(context.Background())
+	if engine.View().Status != "blocked" {
+		t.Fatal("audit failure did not block reviewer", engine.View())
+	}
+}
+
+func TestConcurrentConfigurationRefreshCannotRelabelAnOldModelReply(t *testing.T) {
+	config := Configuration{Revision: "old", Provider: "openrouter", Model: "old-model", Configured: true}
+	var engine *Engine
+	cb := Callbacks{Configuration: func(context.Context) (Configuration, error) { return config, nil }, Observe: func(context.Context) ([]Observation, error) { return []Observation{{ID: "owned", CanSteer: true}}, nil }, Complete: func(ctx context.Context, _ string, _ string, _ Settings) (string, error) {
+		config.Revision = "new"
+		config.Model = "new-model"
+		if e := engine.refreshConfiguration(ctx); e != nil {
+			t.Fatal(e)
+		}
+		return `{"summary":"old response","actions":[{"target":"owned","intervention":"event_wait","reason":"old model evidence"}]}`, nil
+	}, Steer: func(context.Context, Observation, string, string) (string, error) {
+		t.Fatal("new configuration relabeled old model output")
+		return "", nil
+	}}
+	var e error
+	engine, e = New(t.TempDir(), "owner", cb)
+	if e != nil {
+		t.Fatal(e)
+	}
+	engine.Tick(context.Background())
+}
+
+func TestReplacedProviderFailureCannotBlockRefreshedModel(t *testing.T) {
+	config := Configuration{Revision: "old", Provider: "openrouter", Model: "old-model", Configured: true}
+	var engine *Engine
+	cb := Callbacks{Configuration: func(context.Context) (Configuration, error) { return config, nil }, Observe: func(context.Context) ([]Observation, error) {
+		return []Observation{{ID: "owned", CanSteer: false}}, nil
+	}, Complete: func(ctx context.Context, _ string, _ string, _ Settings) (string, error) {
+		config.Revision = "new"
+		config.Model = "new-model"
+		if e := engine.RefreshConfiguration(ctx); e != nil {
+			t.Fatal(e)
+		}
+		return "", errors.New("replaced provider failed")
+	}}
+	var e error
+	engine, e = New(t.TempDir(), "owner", cb)
+	if e != nil {
+		t.Fatal(e)
+	}
+	engine.Tick(context.Background())
+	if engine.View().Status == "blocked" || engine.View().Model != "new-model" {
+		t.Fatal("old provider error blocked new connection", engine.View())
 	}
 }

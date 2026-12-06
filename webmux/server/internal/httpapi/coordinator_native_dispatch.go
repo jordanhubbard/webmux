@@ -1,0 +1,250 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+)
+
+func (s *Server) recordNativeTaskReceipt(owner string, source coordinatorNativeSource, task plane.CoordinatorTask, dispatch plane.TaskDispatch, state string, evidence any) error {
+	_, err := s.sessionCoord.service.RecordTaskNativeReceipt(source.node, owner, task.ID, plane.TaskNativeReceipt{Dispatch: dispatch.ID, Target: dispatch.Target, InputDigest: dispatch.InputDigest, NativeTurn: dispatch.NativeTurn, Operation: dispatch.NativeTurn, NativeSession: task.Spec.NativeSession, NativeTask: task.Spec.NativeTask, NativeRevision: task.Spec.NativeRevision, State: state, EvidenceDigest: evaluatorDigest(nativeTaskJSON(evidence))})
+	return err
+}
+
+// Reconciliation reads at most four native pages per pass, retaining private
+// pagination across passes/restarts. It never resends a steering instruction.
+func (s *Server) reconcileNativeTask(ctx context.Context, owner string, source coordinatorNativeSource, task plane.CoordinatorTask) (bool, error) {
+	if task.Pending == nil || task.Pending.State != "uncertain" || task.Spec.Transport != "native-codex" {
+		return false, nil
+	}
+	dispatch := *task.Pending
+	if task.Spec.NativeIncarnation != source.task.Instance || task.Spec.Original != source.input.Ref || task.Project != source.input.Project.ID {
+		return false, plane.ErrTaskConflict
+	}
+	cursor, err := s.sessionCoord.service.TaskReadbackCursor(source.node, owner, task.ID, dispatch.ID)
+	if err != nil {
+		return false, err
+	}
+	for page := 0; page < 4; page++ {
+		evidence, e := source.task.Readback(ctx, dispatch.ID, dispatch.NativeTurn, dispatch.InputDigest, cursor)
+		if e != nil {
+			// Reset only read pagination. A failed/expired cursor is no evidence that
+			// the input was absent, and never permits replay or releases execution.
+			_ = s.sessionCoord.service.AdvanceTaskReadback(source.node, owner, task.ID, dispatch.ID, cursor, "")
+			return false, e
+		}
+		if evidence.Receipt.Outcome == "acknowledged" && evidence.Receipt.Turn == dispatch.NativeTurn && evidence.Receipt.ClientID == dispatch.ID && evidence.Receipt.Digest == dispatch.InputDigest && evidence.MessageID != "" {
+			return true, s.recordNativeTaskReceipt(owner, source, task, dispatch, "acknowledged", evidence)
+		}
+		next := ""
+		if evidence.Next != nil {
+			next = *evidence.Next
+		}
+		if err = s.sessionCoord.service.AdvanceTaskReadback(source.node, owner, task.ID, dispatch.ID, cursor, next); err != nil {
+			return false, err
+		}
+		cursor = next
+		if next == "" {
+			break
+		}
+	}
+	return false, nil
+}
+
+// Caller owns the coordinator effect gate. No generic terminal/message callback
+// can bypass the native exact-turn adapter or the durable one-attempt claim.
+func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, instruction, requestID string, guards ...func() error) (string, error) {
+	source, err := s.coordinatorNativeSource(ctx, owner, id)
+	if err != nil {
+		return "", evaluatorRefused("Fresh enrolled native task or verified repository evidence is unavailable.")
+	}
+	if len(guards) > 1 || len(guards) == 1 && guards[0] == nil {
+		return "", evaluatorRefused("Invalid coordinator guard.")
+	}
+	if len(guards) == 1 {
+		original := source.assert
+		source.assert = func() error {
+			if e := original(); e != nil {
+				return e
+			}
+			return guards[0]()
+		}
+		if source.assert() != nil {
+			return "", evaluatorRefused("Model configuration changed before native admission.")
+		}
+	}
+	result, err := s.registerNativeCoordinatorTask(owner, requestID+"-adopt", "", source)
+	if err != nil {
+		return "", evaluatorRefused("Explicit task authority or retained native task custody prevents steering.")
+	}
+	task := result.Task
+	current, prior, err := s.sessionCoord.service.NativeTaskRecord(source.node, owner, task.Project, source.spec, requestID)
+	if err != nil {
+		return "", evaluatorRefused("Retained native task evidence changed.")
+	}
+	task = current
+	text := "WebMux independent evaluator: " + instruction
+	inputDigest := evaluatorDigest(text)
+	if prior != nil {
+		if prior.InputDigest != inputDigest || prior.NativeTurn == "" {
+			return "", evaluatorRefused("The retained request describes different input or native context.")
+		}
+		if prior.State == "acknowledged" {
+			return fmt.Sprintf("task=%s fence=%d dispatch=%s native_turn=%s; retained native acknowledgement; no resend", task.ID, prior.Fence, prior.ID, prior.NativeTurn), nil
+		}
+		if prior.State == "failed" {
+			return "", evaluatorRefused("Native rejection was already retained; no input was resent.")
+		}
+	}
+	if task.Pending != nil && task.Pending.State == "uncertain" {
+		resolved, e := s.reconcileNativeTask(ctx, owner, source, task)
+		if e != nil || !resolved {
+			return "", errors.New("Native receipt remains uncertain; readback retained, input not replayed")
+		}
+		if task.Pending.ID == requestID {
+			return fmt.Sprintf("task=%s dispatch=%s native_turn=%s; native acknowledgement recovered without resend", task.ID, requestID, task.Pending.NativeTurn), nil
+		}
+		task, _, err = s.sessionCoord.service.NativeTaskRecord(source.node, owner, task.Project, source.spec, "")
+		if err != nil {
+			return "", err
+		}
+	}
+	if !source.canMessage || !source.task.CanSteer || source.task.Turn == "" {
+		return "", evaluatorRefused("Native message policy or current task state forbids steering; observation continues.")
+	}
+	command := func(suffix, action string) plane.TaskCommand {
+		c := plane.TaskCommand{ID: requestID + suffix, Action: action, Task: task.ID, Project: task.Project, Revision: task.Revision, Holder: plane.SteeringHolder{Node: source.node, Instance: evaluatorDigest(string(s.nativeBridgeSecret[:]) + "\n" + owner)}}
+		if task.Lease != nil {
+			c.Lease = task.Lease.ID
+			c.Fence = task.Lease.Fence
+		}
+		return c
+	}
+	execute := func(c plane.TaskCommand) (plane.TaskResult, error) {
+		if source.assert() != nil {
+			return plane.TaskResult{}, errors.New("native authority changed")
+		}
+		r, e := s.sessionCoord.service.ExecuteNativeTask(source.node, owner, source.input, c)
+		if e == nil {
+			task = r.Task
+		}
+		return r, e
+	}
+	acquire := command("-lease", "acquire")
+	acquire.Lease = ""
+	acquire.Fence = 0
+	acquire.Seconds = 120
+	if _, err = execute(acquire); err != nil {
+		return "", evaluatorRefused("Another steering owner or an unresolved receipt prevents admission.")
+	}
+	prepare := command("-prepare", "prepare")
+	prepare.Dispatch = &plane.TaskDispatch{ID: requestID, Action: "steer", Target: task.Custodian, InputDigest: inputDigest, NativeTurn: source.task.Turn}
+	if _, err = execute(prepare); err != nil {
+		return "", evaluatorRefused("The retained task or steering fence changed before dispatch.")
+	}
+	begin := command("-begin", "begin-dispatch")
+	begin.Record = requestID
+	attempt, err := execute(begin)
+	if err != nil {
+		return "", evaluatorRefused("The native dispatch claim was refused.")
+	}
+	if attempt.Status != "dispatch-once" {
+		return "", errors.New("Previous native dispatch may have occurred; no replay is permitted")
+	}
+	begin.Revision = task.Revision
+	dispatch := *task.Pending
+	permit := func() error {
+		if source.assert() != nil || !s.coordinatorEnabled() {
+			return plane.ErrUnauthorized
+		}
+		_, e := s.sessionCoord.service.CheckTaskDispatch(source.node, owner, task.ID, begin)
+		return e
+	}
+	receipt, sendErr := source.task.Steer(ctx, requestID, text, permit)
+	detail := fmt.Sprintf("task=%s fence=%d dispatch=%s native_turn=%s; %s", task.ID, task.Fence, requestID, dispatch.NativeTurn, nativeTaskJSON(receipt))
+	if sendErr == nil && receipt.Outcome == "acknowledged" && receipt.Turn == dispatch.NativeTurn && receipt.ClientID == requestID && receipt.Digest == inputDigest {
+		if err = s.recordNativeTaskReceipt(owner, source, task, dispatch, "acknowledged", receipt); err != nil {
+			return detail, errors.New("Native acknowledgement observed but could not be retained; input not replayed")
+		}
+		return detail, nil
+	}
+	if errors.Is(sendErr, errCodexNotDispatched) || receipt.Outcome == "native_rejected" {
+		if err = s.recordNativeTaskReceipt(owner, source, task, dispatch, "failed", receipt); err != nil {
+			return detail, errors.New("Native no-input result could not be retained; input not replayed")
+		}
+		return detail, evaluatorRefused("Native task/fence precondition or runtime policy refused the input; original job retained.")
+	}
+	return detail, errors.New("Native acknowledgement unavailable; retained uncertainty requires readback, never resend")
+}
+
+func (s *Server) observeNativeTaskReceipts(ctx context.Context, owner, id string, audit func(plane.CoordinatorTask) error) {
+	node, err := s.coordinationNode()
+	if err != nil {
+		return
+	}
+	pending, err := s.sessionCoord.service.PendingNativeTasks(node, owner, id)
+	if err != nil || len(pending) == 0 {
+		return
+	}
+	s.operation.effects.RLock()
+	defer s.operation.effects.RUnlock()
+	if !s.coordinatorEnabled() {
+		return
+	}
+	source, err := s.nativeTaskSource(ctx, owner, id, true)
+	if err != nil {
+		return
+	}
+	for _, task := range pending {
+		resolved, e := s.reconcileNativeTask(ctx, owner, source, task)
+		if e == nil && resolved && audit != nil {
+			_ = audit(task)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+	}
+}
+
+// Existing coordinator maintenance owns this deterministic receipt work, even
+// while model credentials are unavailable. No additional model/worker is started.
+func (s *Server) maintainNativeTaskReceipts(parent context.Context) {
+	if !s.coordinatorEnabled() {
+		return
+	}
+	ctx, stop := context.WithTimeout(parent, 8*time.Second)
+	defer stop()
+	node, err := s.coordinationNode()
+	if err != nil {
+		return
+	}
+	pending, err := s.sessionCoord.service.PendingNativeTasks(node, "", "")
+	if err != nil || len(pending) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	start := s.sessionCoord.receiptCursor % len(pending)
+	for i := 0; i < len(pending) && len(seen) < 16; i++ {
+		index := (start + i) % len(pending)
+		s.sessionCoord.receiptCursor = (index + 1) % len(pending)
+		task := pending[index]
+		key := task.Owner + "\n" + task.Spec.NativeSession
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		engine, e := s.evaluatorFor(task.Owner)
+		if e != nil {
+			continue
+		}
+		s.observeNativeTaskReceipts(ctx, task.Owner, task.Spec.NativeSession, func(original plane.CoordinatorTask) error {
+			return engine.RecordNativeReceipt("codex:"+original.Spec.NativeSession, original.ID, original.Pending.ID, original.Pending.NativeTurn, original.Pending.Fence)
+		})
+		if ctx.Err() != nil {
+			return
+		}
+	}
+}

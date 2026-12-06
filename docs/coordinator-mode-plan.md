@@ -15,16 +15,20 @@ requests. Local race, contract, frontend and focused browser checks passed.
 Nonrequired Windows MSI fixture failures also reproduce on main (#1008); the
 Linux agent browser fixture now explicitly enables coordinator mode.
 
-#1010 remains a draft task-custody/dispatch integration. Its full evaluator,
-coordination, session and HTTP race suites pass, with focused tests for native
-acknowledgement versus admission, one-attempt delivery, changed task identity and
-blocked/completed task refusal. The current permit path still requires broker recovery-channel task evidence,
-which most existing fleet panes lack; signed fixtures do not prove fleet dispatch. The Codex adapter now reads native goals/turns independently of recording and
-exposes scoped task metadata to the reviewer. Read-only enrollment qualification
-passed on three Codex hosts; a disposable native daemon verified exact-turn
-steering, independent receipt readback and stale-turn refusal. Next: connect this
-adapter to the durable task permit, qualify Claude, then resource admission,
-placement and verified handoff. No completed
+#1010 remains draft. Codex native task identity, exact-turn steering and receipt
+readback are now connected to the durable task ledger; they no longer require
+optional broker recovery recording. Native subjects do not join/revoke broker
+membership. Readback runs in bounded coordinator maintenance, persists private pagination and
+updates the visible audit without another model request. Native/policy refusals,
+changed tasks, one-send retry, lost ACK and later-goal readback have focused race
+coverage. Full coordination/evaluator/session/HTTP race suites pass, with focused
+follow-up checks for provider revision guards and retained failure details.
+
+Read-only native probes passed on three Codex hosts, and a disposable daemon with
+an independent reviewer connection qualified exact-turn ACK/readback. A combined
+real-daemon/controller run and full fleet dispatch are still unproven. Next: that
+acceptance, Claude and minimal CLI assignment integration, remote authority
+routing, then resource admission, placement and verified handoff. No completed
 handoff or full fleet coordination acceptance is claimed.
 
 ## Architecture
@@ -77,3 +81,9 @@ Provider outages stop intelligent steering and leave terminals/jobs running.
 Optional transcript logging remains under server control in both modes. Analysis
 must distinguish observed elapsed time from measured tool/CPU time; incomplete
 transcripts cannot establish productive-work percentages (#995).
+
+Native receipt reconciliation also continues when the reviewer has no available
+model provider and after the original native thread unloads. It reads retained
+transcript evidence only, without loading/resuming a thread or starting another
+turn. The bounded maintenance queue rotates across retained tasks so an
+unreachable session cannot permanently starve other pending receipts.

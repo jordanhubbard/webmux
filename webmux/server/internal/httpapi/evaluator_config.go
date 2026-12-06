@@ -92,6 +92,8 @@ func (s *Server) putEvaluatorConfig(w http.ResponseWriter, r *http.Request, owne
 		writeError(w, 400, "Choose either replacement or removal of the API key")
 		return
 	}
+	s.operation.effects.Lock()
+	defer s.operation.effects.Unlock()
 	var updated ai.Connection
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
