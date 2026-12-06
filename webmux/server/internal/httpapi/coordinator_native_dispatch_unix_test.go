@@ -16,6 +16,10 @@ import (
 
 func nativePermitFixture(t *testing.T) *nativeCodexHTTPFixture {
 	t.Helper()
+	return nativeTaskSubjectFixture(t, true)
+}
+func nativeTaskSubjectFixture(t *testing.T, pin bool) *nativeCodexHTTPFixture {
+	t.Helper()
 	f := newNativeCodexHTTPFixture(t)
 	repo := t.TempDir()
 	coordinationGit(t, repo, "init")
@@ -26,9 +30,11 @@ func nativePermitFixture(t *testing.T) *nativeCodexHTTPFixture {
 	if e := f.s.store.WriteConfig("codex-runtime.yaml", f.profile); e != nil {
 		t.Fatal(e)
 	}
-	admin := token(t, f.s, "owner")
-	pin := request(f.handler, "POST", "/api/coordinator/task-authorities", `{"session_id":"codex:public-one","authority_server_id":"local"}`, admin)
-	requireStatus(t, pin, 200)
+	if pin {
+		admin := token(t, f.s, "owner")
+		pinned := request(f.handler, "POST", "/api/coordinator/task-authorities", `{"session_id":"codex:public-one","authority_server_id":"local"}`, admin)
+		requireStatus(t, pinned, 200)
+	}
 	return f
 }
 func sendNativePermit(f *nativeCodexHTTPFixture, id string) (string, error) {
@@ -225,5 +231,76 @@ func TestNativeReceiptMaintenanceWithoutProviderAfterThreadUnloads(t *testing.T)
 	f.queuedMu.Unlock()
 	if count != 1 {
 		t.Fatal("readback resent native input", count)
+	}
+}
+
+func TestNativeCoordinatorAdviceExposesMissingAuthorityAndPendingReceipt(t *testing.T) {
+	for _, kind := range []string{"unpinned", "local", "uncertain", "scope-changed"} {
+		t.Run(kind, func(t *testing.T) {
+			f := nativeTaskSubjectFixture(t, kind != "unpinned")
+			if kind == "uncertain" || kind == "scope-changed" {
+				f.loseSteerReply.Store(kind == "uncertain")
+				_, err := sendNativePermit(f, "native-advice-original")
+				if (err != nil) != (kind == "uncertain") {
+					t.Fatal(err)
+				}
+				if kind == "scope-changed" {
+					f.taskGoalCreation.Store(101)
+				}
+			}
+			f.s.operation.effects.RLock()
+			source, err := f.s.coordinatorNativeSource(context.Background(), "owner", "public-one")
+			f.s.operation.effects.RUnlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A different goal has a distinct origin and can be independently adopted;
+			// changing the revision of the same goal must instead retain the conflict.
+			if kind == "scope-changed" {
+				source.task.ID = "goal:100"
+				source.task.Revision = "changed-scope"
+			}
+			advice, ready, reason := f.s.nativeCoordinatorAdvice(context.Background(), "owner", codexNativeThread{ID: "public-one", Cwd: f.taskCwd.Load().(string)}, source.task)
+			if kind == "local" {
+				if !ready || reason != "" || advice["authority_node_id"] == nil {
+					t.Fatal(advice, ready, reason)
+				}
+			} else if ready || reason == "" {
+				t.Fatal("known refusal advertised as steerable", advice, reason)
+			}
+			if kind == "uncertain" && advice["pending_dispatch"] == nil {
+				t.Fatal("model cannot see retained uncertainty", advice)
+			}
+		})
+	}
+}
+
+func TestNativePermitSameReviewerRenewsBeforeDistinctBoundedAction(t *testing.T) {
+	f := nativePermitFixture(t)
+	if _, err := sendNativePermit(f, "native-first-action"); err != nil {
+		t.Fatal(err)
+	}
+	before := nativePermitTasks(t, f).Tasks[0]
+	if _, err := sendNativePermit(f, "native-distinct-action"); err != nil {
+		t.Fatal("same reviewer could not reuse its acknowledged lease", err)
+	}
+	after := nativePermitTasks(t, f).Tasks[0]
+	if after.Fence != before.Fence || after.Lease.ID != before.Lease.ID || after.Pending != nil || after.Custodian != before.Custodian {
+		t.Fatal("renewal changed custody/fence or left pending", before, after)
+	}
+	f.queuedMu.Lock()
+	count := len(f.steered)
+	f.queuedMu.Unlock()
+	if count != 2 {
+		t.Fatal("distinct admitted input count", count)
+	}
+	if _, err := sendNativePermit(f, "native-distinct-action"); err != nil {
+		t.Fatal(err)
+	}
+	f.queuedMu.Lock()
+	count = len(f.steered)
+	f.queuedMu.Unlock()
+	if count != 2 {
+		t.Fatal("retained request replayed", count)
 	}
 }

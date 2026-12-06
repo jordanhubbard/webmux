@@ -8,14 +8,14 @@ verified handoff acceptance remain required before this milestone is complete.
 
 ## Native identity and scope
 
-Adoption observes an existing job through the live provider's authenticated
-recovery channel. Every returned event is verified; launcher selectors, unknown
-task boundaries, foreign accounts and changed broker generations are refused.
-The read requests task evidence without changing recording or recovery policy.
-It cannot launch a CLI, resume a task or paste input.
+Codex adoption reads an existing job through the explicitly enrolled native
+daemon. Broker-backed evidence uses the live provider's authenticated recovery
+channel; every returned event is verified. Unknown task boundaries, foreign
+accounts and changed provider generations are refused. These observations never
+change recording policy, launch a CLI, resume a task or paste input.
 
 The retained record binds an authenticated account and verified execution-host
-Git project to the original broker session, native runtime/conversation/task,
+Git project to the original session, native runtime/conversation/task,
 worker incarnation and task boundary. Journal growth does not create a new task.
 A stable native goal boundary survives its later turns. Source keys and native
 journal paths are excluded from task inventory. The record preserves the existing
@@ -89,31 +89,29 @@ handoff acceptance. Those requirements remain open in #1009 and #1004.
 
 ### Reviewer dispatch integration
 
-The reviewer now takes the same authenticated task intake path before steering.
-A model-visible native conversation requires exactly one freshly observed broker
-subject and native message permission; its broker reference stays server-private.
-Missing task evidence, ambiguous bindings and native policy refusals leave the
-conversation observation-only. Native inventory and history reads no longer
-require a broker's optional recovery activity cache merely to select candidates.
-Task probes share a three-second budget; native catalog reads share eight seconds
-and inspect at most twelve candidates. These are bounded samples, not proof that
-all catalog sessions or all running work were inspected.
+The Codex reviewer uses fresh enrolled native task evidence, independently of
+optional broker recording. It does not insert native subjects into the broker
+membership table or revoke broker sessions during native refresh. Native catalog
+and history reads share eight seconds and inspect at most twelve candidates.
+These are bounded samples, not proof that all running work was inspected.
+
+The reviewer sees verified project authority, retained custody, fence, an active
+reviewer lease and any pending dispatch alongside native task evidence. Missing
+local authority, conflicting scope or unresolved input marks the target as
+observation-only before the model proposes actions. This advisory context grants
+no permit: final admission obtains fresh native proof and repeats all checks.
 
 Before an effect, the adapter registers the original task, acquires a fenced
-lease, persists the exact input and target, rechecks the native task/incarnation,
-and atomically claims one dispatch attempt. It then checks that fence before
-using the existing independently authorized native message route. Retrying a
-claimed attempt cannot send it again. A fresh native start acknowledgement binds
-the retained receipt to that dispatch; HTTP admission or a terminal paste leaves
-uncertainty. Neither changes execution custody or completes the coding task.
-Definite pre-dispatch refusals and uncertain sends have distinct audit entries.
+lease, persists the exact input and turn, rechecks native identity, then atomically
+claims one dispatch attempt. The native adapter checks that fence immediately
+before an exact-turn input. Only a correlated native response or exact transcript
+readback establishes accepted input; neither completes or transfers the job.
+Definite refusals and uncertain sends have distinct visible audit entries.
 
-This integration is deliberately incomplete for existing fleet panes without
-qualified task evidence. It does not enroll them, enable recording or relax native message policy. The native Codex permit dispatcher now calls the independent adapter below;
-Claude and other unqualified transports remain observation-only. Claude's guarded
-terminal transport alone is insufficient task/acknowledgement evidence. Those
-adapters, real native/fleet acceptance, placement and handoff remain in #1009 and
-#1004; controlled signed tests do not establish those acceptance cases.
+Claude and other transports without qualified native task/acknowledgement
+interfaces remain observation-only. A guarded terminal paste alone cannot prove
+acceptance. Minimal assignment integration, remote authority routing, placement,
+verified handoff and full fleet acceptance remain in #1009 and #1004.
 
 ### Native Codex task and exact-turn adapter
 
@@ -183,8 +181,8 @@ Neither changes the original job's execution custody or asserts its completion.
 Repeated requests return retained acknowledgement without sending again. Explicit
 intake work keys are reused rather than creating aliases for the same native job.
 
-Observation reconciles pending receipts without another model action or model
-spend, including after a native connection loss, a goal change or disabled message
+Coordinator maintenance reconciles pending receipts without another model action
+or model spend, including after a native connection loss, a goal change or disabled message
 policy. It reads at most four transcript pages per pass. Private pagination is
 persisted with compare-and-swap protection, survives restart and is excluded from
 public inventory. Missing or unreadable evidence never permits an input retry.
@@ -202,13 +200,35 @@ objective text.
 Controller tests cover the real scoped HTTP/native adapter code with a controlled
 native transport, project inspection and durable ledger, including one-send retry,
 lost ACK/readback, later goal changes, native/policy refusal and terminal isolation.
-The separate disposable native-daemon test qualifies exact-turn ACK/readback. These
-are not yet a combined real-daemon/controller or production fleet acceptance.
-Claude, minimal assignment integration, remote authority routing, placement and
-verified handoff remain required by #1009/#1004.
+The separate primitive native-daemon test qualifies exact-turn ACK/readback; the
+combined acceptance below exercises the controller and real daemon together.
+Claude, minimal assignment integration, remote authority routing, placement,
+verified handoff and production fleet acceptance remain required by #1009/#1004.
 
 Native receipt reconciliation also continues when the reviewer has no available
 model provider and after the original native thread unloads. It reads retained
 transcript evidence only, without loading/resuming a thread or starting another
 turn. The bounded maintenance queue rotates across retained tasks so an
 unreachable session cannot permanently starve other pending receipts.
+
+A combined opt-in controller qualification on Codex 0.174.0 also passed with a
+disposable daemon, separate original-worker and reviewer connections, the actual
+HTTP provider configuration and authority API, evaluator decision loop and task
+ledger. It qualified exact-turn admission/ACK, retained retry without resend and
+independent native transcript readback. A second case injected receipt loss after
+real native acceptance, closed only the reviewer connection and replaced its
+model endpoint with an unavailable provider: deterministic maintenance reopened
+the native connection and made the recovered receipt visible without another
+model call or input. These are isolated native acceptance cases, not production
+fleet dispatch, cross-host placement or handoff acceptance.
+
+To repeat the combined qualification, explicitly set
+`WEBMUX_ISOLATED_NATIVE_PROBE=owner-fixture`, `WEBMUX_CODEX_BINARY` to an absolute
+Codex executable and `WEBMUX_NATIVE_FIXTURE_ROOT` to an owned private directory
+whose ancestors satisfy native socket policy, then run
+`go test ./internal/httpapi -run '^TestCoordinatorNativeIsolatedExecutable$' -v`.
+The fixture uses a new OS home and Git workspace and tears down only its own
+processes. It selects fresh metadata after creation, as production enrollment
+does: Codex 0.174.0's creation response and persisted metadata can differ by one
+second at a clock boundary. Native identity checks continue to reject stale
+creation snapshots; the fixture does not relax them.

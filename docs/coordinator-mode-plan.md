@@ -25,9 +25,10 @@ coverage. Full coordination/evaluator/session/HTTP race suites pass, with focuse
 follow-up checks for provider revision guards and retained failure details.
 
 Read-only native probes passed on three Codex hosts, and a disposable daemon with
-an independent reviewer connection qualified exact-turn ACK/readback. A combined
-real-daemon/controller run and full fleet dispatch are still unproven. Next: that
-acceptance, Claude and minimal CLI assignment integration, remote authority
+an independent reviewer connection qualified exact-turn ACK/readback. The combined
+real-daemon/controller acceptance also passed, including injected accepted-receipt
+loss, reviewer reconnection and model-independent readback. Full fleet dispatch
+is still unproven. Next: Claude and minimal CLI assignment integration, remote authority
 routing, then resource admission, placement and verified handoff. No completed
 handoff or full fleet coordination acceptance is claimed.
 

@@ -183,13 +183,17 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 							// Native task identity and counters are independent of optional
 							// terminal logging. Do not hash observation timestamps as work.
 							nativeReady := false
+							admissionReason := ""
 							if adapter, ok := view.catalog.(codexTaskCoordinator); ok && containsCapability(status.Session.Capabilities, "session.task") {
 								if proof, e := adapter.CoordinatorTask(nativeCtx, owner, candidate, assert); e == nil {
 									metadata := map[string]any{}
 									_ = json.Unmarshal(proof.Metadata, &metadata)
 									delete(metadata, "observed_at")
 									metadata["scope"] = proof.Scope
-									nativeReady = proof.CanSteer
+									advice, allowed, reason := s.nativeCoordinatorAdvice(nativeCtx, owner, candidate, proof)
+									metadata["coordination"] = advice
+									admissionReason = reason
+									nativeReady = proof.CanSteer && allowed
 									taskJSON, _ := json.Marshal(metadata)
 									raw = append(append(raw, []byte("\nNative task metadata (usage counters are not CPU/tool timing):\n")...), taskJSON...)
 								}
@@ -198,6 +202,8 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 							permitted := containsCapability(status.Session.Capabilities, "session.message")
 							if nativeReady && permitted {
 								reason = ""
+							} else if permitted && admissionReason != "" {
+								reason = admissionReason
 							} else if permitted {
 								reason = "Native task is inactive or exact-turn evidence is unavailable; observation only."
 							}

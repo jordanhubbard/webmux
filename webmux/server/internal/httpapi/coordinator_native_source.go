@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 )
@@ -99,10 +100,9 @@ func (s *Server) nativeTaskSource(ctx context.Context, owner, id string, readbac
 	if err != nil {
 		return out, err
 	}
-	ref := plane.Ref{Node: node, Owner: owner, Session: "codex:" + id, Incarnation: task.Instance[:32]}
-	subject := plane.MemberInput{Ref: ref, Active: true, Transport: "native-codex", ExecutionHost: node, Project: project, ProjectStatus: "verified-git", Interface: "native-task"}
+	spec := nativeCoordinatorSpec(node, owner, id, task)
+	subject := plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: "verified-git", Interface: "native-task"}
 	proof := plane.NativeTaskInput{MemberInput: subject, Runtime: "codex", NativeSession: id, NativeTask: task.ID, NativeRevision: task.Revision, NativeIncarnation: task.Instance}
-	spec := plane.TaskSpec{Key: fmt.Sprintf("native:%s:codex:%s:%s", node, id, task.ID), Scope: task.Scope, Original: ref, ExecutionHost: node, Transport: subject.Transport, Runtime: "codex", NativeSession: id, NativeTask: task.ID, NativeRevision: task.Revision, NativeIncarnation: task.Instance, Requirements: []string{"runtime:codex"}}
 	if assert() != nil || !s.coordinatorEnabled() {
 		return out, errors.New("native task authority changed")
 	}
@@ -134,4 +134,58 @@ func nativeTaskReference(id string) (string, bool) {
 	}
 	native := strings.TrimPrefix(id, "codex:")
 	return native, native != ""
+}
+
+// This construction is shared by advisory observation and final admission. The
+// latter always obtains fresh native proof and repeats every authority check.
+func nativeCoordinatorSpec(node, owner, id string, task codexCoordinatorTask) plane.TaskSpec {
+	return plane.TaskSpec{Key: fmt.Sprintf("native:%s:codex:%s:%s", node, id, task.ID), Scope: task.Scope, Original: plane.Ref{Node: node, Owner: owner, Session: "codex:" + id, Incarnation: task.Instance[:32]}, ExecutionHost: node, Transport: "native-codex", Runtime: "codex", NativeSession: id, NativeTask: task.ID, NativeRevision: task.Revision, NativeIncarnation: task.Instance, Requirements: []string{"runtime:codex"}}
+}
+
+// Model context is advisory: it contains no dispatch permit. Missing pins,
+// conflicting retained custody and unresolved sends are visible before a model
+// proposes an intervention, reducing known-refused action churn.
+func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thread codexNativeThread, proof codexCoordinatorTask) (map[string]any, bool, string) {
+	advice := map[string]any{"state": "observation-only"}
+	if len(proof.Instance) != 64 {
+		return advice, false, "Native incarnation is unavailable."
+	}
+	probe, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	project, err := plane.InspectRepository(probe, thread.Cwd)
+	if err != nil || project == nil || project.Source != "verified-git" {
+		return advice, false, "Execution-host repository identity is unavailable; observation only."
+	}
+	node, err := s.coordinationNode()
+	if err != nil {
+		return advice, false, "Coordinator node identity is unavailable."
+	}
+	advice["project_id"] = project.ID
+	spec := nativeCoordinatorSpec(node, owner, thread.ID, proof)
+	retained, _, err := s.sessionCoord.service.NativeTaskRecord(node, owner, project.ID, spec, "")
+	if err != nil {
+		if errors.Is(err, plane.ErrTaskAuthority) {
+			return advice, false, "No matching local task authority. An administrator must select the project's steering authority; observation continues."
+		}
+		return advice, false, "Retained task custody is conflicting or unavailable; observation only."
+	}
+	advice["authority_node_id"] = node
+	advice["state"] = "local authority; original job retained"
+	if retained.ID != "" {
+		advice["task_id"] = retained.ID
+		advice["custodian"] = retained.Custodian
+		advice["execution_state"] = retained.ExecutionState
+		advice["fence"] = retained.Fence
+		if retained.Pending != nil {
+			advice["pending_dispatch"] = retained.Pending
+			return advice, false, "An earlier native dispatch is pending; deterministic readback must resolve it before another action."
+		}
+		if retained.Lease != nil && retained.Lease.Expires.After(time.Now()) {
+			advice["reviewer_lease"] = retained.Lease
+			if retained.Lease.Holder.Node != node || retained.Lease.Holder.Instance != evaluatorDigest(string(s.nativeBridgeSecret[:])+"\n"+owner) {
+				return advice, false, "Another reviewer holds the steering lease; original execution custody remains intact."
+			}
+		}
+	}
+	return advice, true, ""
 }

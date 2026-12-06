@@ -134,8 +134,12 @@ func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, inst
 		return r, e
 	}
 	acquire := command("-lease", "acquire")
-	acquire.Lease = ""
-	acquire.Fence = 0
+	if task.Lease != nil && task.Lease.Holder == acquire.Holder && time.Now().Before(task.Lease.Expires) {
+		acquire.Action = "renew"
+	} else {
+		acquire.Lease = ""
+		acquire.Fence = 0
+	}
 	acquire.Seconds = 120
 	if _, err = execute(acquire); err != nil {
 		return "", evaluatorRefused("Another steering owner or an unresolved receipt prevents admission.")
