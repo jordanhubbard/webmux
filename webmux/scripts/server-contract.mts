@@ -155,6 +155,8 @@ async function aiContract(): Promise<void> {
   const plain = await start('none');
   try {
     assert.deepEqual(await plain.request('GET', '/api/ai/status'), { status: 200, body: { available: false, providers: { rcc: false, nvidia: false, openai: false }, model: 'gpt-4o-mini' } });
+    assert.equal((await plain.request('POST', '/api/ai/chat', { message: 'help' })).status, 409);
+    assert.equal((await plain.request('PUT', '/api/operation-mode', { mode: 'coordinator' })).status, 200);
     for (const message of [undefined, '', '  ', 42]) assert.deepEqual(await plain.request('POST', '/api/ai/chat', { message }), { status: 400, body: { error: 'message required' } });
     assert.deepEqual(await plain.request('POST', '/api/ai/chat', { message: 'help' }), { status: 503, body: unavailable });
   } finally { await plain.close(); }
@@ -182,6 +184,7 @@ async function aiContract(): Promise<void> {
         assert.equal((await server.request('GET', '/api/ai/status')).status, 401);
         assert.equal((await server.request('POST', '/api/ai/chat', { message: 'help' })).status, 401);
         const owner = stringField((await server.request('POST', '/api/auth/bootstrap', { username: 'owner', password: 'password' })).body, 'token');
+        assert.equal((await server.request('PUT', '/api/operation-mode', { mode: 'coordinator' }, owner)).status, 200);
         assert.deepEqual(await server.request('GET', '/api/ai/status', undefined, owner), { status: 200, body: { available: true, providers: { rcc: true, nvidia: false, openai: false }, model: 'fixture-model' } });
         const history = Array.from({ length: 11 }, (_, index) => ({ role: index === 5 ? 'system' : index % 2 ? 'user' : 'assistant', content: `history-${index}` }));
         const context = '😀' + 'x'.repeat(2999);
@@ -723,6 +726,7 @@ setTimeout(() => {}, 30000);
   let client: SocketProbe | undefined;
   try {
     const owner = stringField((await server.request('POST', '/api/auth/bootstrap', { username: 'owner', password: 'password' })).body, 'token');
+    assert.equal((await server.request('PUT', '/api/operation-mode', { mode: 'coordinator' }, owner)).status, 200);
     const quote = (value: string): string => process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", `'"'"'`)}'`;
     const command = `${quote(process.execPath)} ${quote(fixturePath)}`;
     const created = await server.request('POST', '/api/sessions', { hostname: 'localhost', username: 'fixture', transport: 'exec', exec_command: command }, owner);
@@ -1035,6 +1039,7 @@ async function agentContract(): Promise<void> {
   const clients: SocketProbe[] = [];
   try {
     const owner = stringField((await server.request('POST', '/api/auth/bootstrap', { username: 'owner', password: 'password' })).body, 'token');
+    assert.equal((await server.request('PUT', '/api/operation-mode', { mode: 'coordinator' }, owner)).status, 200);
     const call = (method: string, route: string, body?: JSONRecord) => server.request(method, route, body, owner);
     assert.equal((await server.request('GET', '/api/agents/config')).status, 401);
     assert.deepEqual(await call('GET', '/api/agents/sessions'), { status: 404, body: { error: 'Agent sessions are not enabled' } });

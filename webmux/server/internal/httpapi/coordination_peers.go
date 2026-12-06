@@ -92,6 +92,9 @@ func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput) ([]coordinatio
 	return jobs, nil
 }
 func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Request, owner string) {
+	if !s.requireCoordinator(w) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	grant, ok := r.Context().Value(federationContextKey{}).(serverGrant)
 	if !ok || !grant.Coordination {
@@ -190,6 +193,9 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 	defer response.Body.Close()
 	if response.StatusCode == 401 || response.StatusCode == 403 {
 		return snapshot, "unauthorized"
+	}
+	if response.StatusCode == 409 {
+		return snapshot, "disabled"
 	}
 	if response.StatusCode != 200 {
 		return snapshot, "unavailable"

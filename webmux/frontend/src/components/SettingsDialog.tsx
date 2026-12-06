@@ -1,3 +1,4 @@
+import { OperatingModeSettings } from './OperatingModeSettings';
 import { EvaluatorSettings } from './EvaluatorSettings';
 import { Dialog } from './Dialog';
 import { FormEvent, useEffect, useState } from 'react';
@@ -273,6 +274,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
       ) : (
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.body}>
+            <OperatingModeSettings />
             <EvaluatorSettings />
             <Section title="General">
               <Field label="Application name">

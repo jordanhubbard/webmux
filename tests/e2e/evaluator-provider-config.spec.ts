@@ -16,12 +16,12 @@ test('gear settings persist and test the independent server model connection', a
   expect(bootstrap.ok()).toBe(true); const { token } = await bootstrap.json();
   await page.addInitScript(value => localStorage.setItem('webmux_token', value), token);
   await page.goto('/');
-  const pane = page.getByRole('region', { name: 'Independent evaluator' });
-  await expect(pane.getByText('Configure the reviewer')).toBeVisible();
-  const open = pane.getByRole('button', { name: 'Open evaluator settings' });
-  await expect(open).toBeVisible(); await open.click();
+  await expect(page.getByRole('region', { name: 'Independent evaluator' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await settings.getByLabel('Operating mode', { exact: true }).selectOption('coordinator');
   const section = settings.getByRole('region', { name: 'Evaluator model connection' });
+  await expect(settings.getByLabel('Operating mode', { exact: true })).toHaveValue('coordinator');
   await expect(section).toBeVisible();
   await section.getByLabel('Model provider / protocol').selectOption('openai-compatible');
   const base = `http://127.0.0.1:${(provider.address() as { port: number }).port}/v1`;
@@ -47,5 +47,13 @@ test('gear settings persist and test the independent server model connection', a
   await reloaded.getByRole('button', { name: 'Test saved connection' }).scrollIntoViewIfNeeded();
   await expect(reloaded.getByRole('button', { name: 'Test saved connection' })).toBeInViewport();
   await page.screenshot({ path: info.outputPath('evaluator-model-settings-mobile.png'), fullPage: true });
+  await settings.getByLabel('Operating mode', { exact: true }).selectOption('terminal');
+  await expect(settings.getByLabel('Operating mode', { exact: true })).toHaveValue('terminal');
+  await expect(page.getByRole('region', { name: 'Independent evaluator' })).toHaveCount(0);
+  await expect(reloaded.getByRole('button', { name: 'Test saved connection' })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByText('Terminal mode', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Independent evaluator' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Coordination', exact: true })).toHaveCount(0);
  } finally { await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve())); }
 });

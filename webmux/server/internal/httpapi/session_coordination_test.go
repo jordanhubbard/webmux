@@ -194,7 +194,7 @@ func TestDefaultCoordinationRegistersOrdinarySessionsAndPreservesBoundaries(t *t
 		}
 	}
 	requireStatus(t, request(h, "PUT", "/api/session-coordination/policy", `{"enabled":false}`, admin), 204)
-	requireStatus(t, request(agent, "GET", "/view", "", access[0].Capability), 503)
+	requireStatus(t, request(agent, "GET", "/view", "", access[0].Capability), 409)
 	if live, err := s.sessions.Get("owner", records[0].ID); err != nil || live.State != "connected" {
 		t.Fatal("global policy changed terminal lifecycle", live.State, err)
 	}

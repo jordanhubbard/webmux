@@ -24,6 +24,9 @@ vi.mock('@frontend/hooks/useAuth', () => ({
 
 vi.mock('@frontend/utils/api', () => ({
   api: {
+    getOperatingMode: vi.fn().mockResolvedValue({contract:'webmux-operation-mode/v1',mode:'coordinator',revision:'fixture',terminal_services:true,model_required:true,model_connection:'not_configured'}),
+    getEvaluator: vi.fn().mockResolvedValue({mission:'fixed mission',status:'blocked',blocker_code:'not_configured',blocker:'Configure model connection in Settings',provider:'',model:'',entries:[],omitted:0,calls_this_hour:0}),
+    getEvaluatorConfig: vi.fn().mockResolvedValue({version:1,revision:'unconfigured',provider:'',base_url:'',model:'',configured:false,key_configured:false}),
     getServers: vi.fn().mockResolvedValue({ version: 1, servers: [{ id: 'local', name: 'WebMux' }] }),
     getMacBridge: vi.fn().mockResolvedValue({ contract: 'webmux.mac.bridge.v1', discovered: false, enabled: false, personalities: [] }),
     getPeerMacBridge: vi.fn().mockResolvedValue({ contract: 'webmux.mac.bridge.v1', discovered: false, enabled: false, personalities: [] }),
@@ -112,6 +115,7 @@ const mockSession = {
 describe('App', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+ vi.mocked(api.getOperatingMode).mockResolvedValue({contract:"webmux-operation-mode/v1",mode:"coordinator",revision:"fixture",terminal_services:true,model_required:true,model_connection:"not_configured"});
     document.documentElement.style.removeProperty('--webmux-mono-font');
     (api.getConfig as ReturnType<typeof vi.fn>).mockResolvedValue(defaultConfig);
     (api.getSessions as ReturnType<typeof vi.fn>).mockResolvedValue([]);
@@ -159,7 +163,7 @@ describe('App', () => {
     await screen.findAllByText('Click to add a session');
     expect(api.getCoordination).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Mac permissions' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Coordination' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Coordination' }));
     expect(await screen.findByRole('heading', { name: 'Coordination' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Coordination' })).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -168,6 +172,18 @@ describe('App', () => {
     expect(screen.queryByRole('region', { name: 'Coordination' })).toBeNull();
     expect(screen.getAllByText('Click to add a session')).toHaveLength(4);
     expect(api.getSessions).toHaveBeenCalledTimes(mounts);
+  });
+
+  it('keeps terminal services visible and all coordinator UI dormant in terminal mode', async () => {
+    mockAuth.isLoading=false;mockAuth.isAuthenticated=true;mockAuth.authStatus={mode:'none',bootstrap_required:false};
+    vi.mocked(api.getOperatingMode).mockResolvedValue({contract:'webmux-operation-mode/v1',mode:'terminal',revision:'terminal',terminal_services:true,model_required:false,model_connection:'off'});
+    render(<App />);
+    await screen.findByText('Terminal mode');
+    expect(screen.getAllByText('Click to add a session')).toHaveLength(4);
+    expect(screen.queryByRole('region',{name:'Independent evaluator'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:/^Coordination$/})).not.toBeInTheDocument();
+    expect(api.getEvaluator).not.toHaveBeenCalled();expect(api.getCoordination).not.toHaveBeenCalled();expect(api.getAllAgentSessions).not.toHaveBeenCalled();
+    expect(screen.getByRole('button',{name:/^Add server$/})).toBeVisible();
   });
 
   it('opens application settings from the gear in trusted mode', async () => {

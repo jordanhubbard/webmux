@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useOperatingMode } from '../contexts/OperatingModeContext';
 import { api, type CredentialConsumer, type CredentialHubInfo, type ServerDirectory, type SharedCredential } from '../utils/api';
 
 const providerLabel = (consumer: CredentialConsumer) => consumer === 'ai.openai' ? 'AI assistant · OpenAI' : 'AI assistant · NVIDIA';
@@ -7,6 +8,7 @@ function ProviderSelect({ label, value, onChange, disabled = false }: { label: s
 }
 
 export function CredentialHubPanel({ directory, currentUser, localNode }: { directory: ServerDirectory; currentUser: string; localNode?: string }) {
+  const { coordinator } = useOperatingMode();
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<CredentialHubInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,10 +92,12 @@ export function CredentialHubPanel({ directory, currentUser, localNode }: { dire
           <label>Hub credential consumer<ProviderSelect label="Hub credential consumer" value={remoteConsumer} onChange={next => { setRemoteConsumer(next); setAvailable(null); setSelection(''); }} /></label>
           <button type="button" disabled={!peer} onClick={() => { void run(async () => { const result = await api.getAvailableCredentials(peer, remoteConsumer); setAvailable(result); setSelection(''); }); }}>Load granted credential names</button>
           {available && <><label>Granted credential<select aria-label="Granted credential" value={selection} onChange={event => setSelection(event.target.value)}><option value="">Choose named credential</option>{available.map(secret => <option key={secret.id} value={secret.id}>{secret.name} · Version {secret.version}</option>)}</select></label>{available.length === 0 && <p>This hub grants no matching credentials to this server and account.</p>}<button type="button" disabled={!selection} onClick={() => { void run(async () => { await api.selectCredentialHub({ peer, secret_id: selection, consumer: remoteConsumer }); await reload(); setNotice('Credential hub selected. The AI assistant below now uses its granted key.'); }); }}>Use selected credential hub</button></>}
-          {info.binding && <form aria-label="AI assistant with shared credential" onSubmit={event => { event.preventDefault(); void run(async () => { setReply(''); const result = await api.credentialAIChat(message); setReply(result.reply); }); }}>
+          {info.binding && <form aria-label="AI assistant with shared credential" onSubmit={event => { event.preventDefault(); if (!coordinator) return; void run(async () => { setReply(''); const result = await api.credentialAIChat(message); setReply(result.reply); }); }}>
             <h4>AI assistant with shared credential</h4>
-            <label>AI request<textarea required maxLength={4000} value={message} onChange={event => setMessage(event.target.value)} /></label>
-            <button type="submit">Ask AI with shared credential</button>
+            <p>The independent reviewer uses its separate server model connection in Settings.</p>
+            {!coordinator && <p>AI requests require Agent coordinator mode. Select it in Settings; credential storage and sharing remain available in Terminal mode.</p>}
+            <label>AI request<textarea disabled={!coordinator} required maxLength={4000} value={message} onChange={event => setMessage(event.target.value)} /></label>
+            <button type="submit" disabled={!coordinator}>Ask AI with shared credential</button>
             {reply && <p role="status" aria-label="Shared credential AI reply">{reply}</p>}
           </form>}
           <details><summary>Credential access audit</summary><p>Latest {info.vault.audit.length} retained events. Values and retrieval handles are excluded.</p><ul>{info.vault.audit.slice(-30).reverse().map((entry, index) => <li key={`${entry.at}/${index}`}>{entry.at} · {entry.operation} · {entry.allowed ? 'Allowed' : 'Refused'}{entry.enrollment_id ? ` · ${entry.enrollment_id}` : ''}</li>)}</ul></details>

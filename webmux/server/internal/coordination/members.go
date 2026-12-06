@@ -16,6 +16,7 @@ func projectID(member Member) string {
 	}
 	return member.Project.ID
 }
+
 // visibleToMember reports whether a message belongs in the member's inbox or
 // outbox: same non-empty project, or an owner-API message addressed to or from
 // this exact session.
@@ -194,7 +195,7 @@ func provisionCapability(tx *bolt.Tx, node string, input MemberInput, pendingLau
 	return capability(tx, member.Ref), nil
 }
 func (s *Service) SetEnabled(node string, value bool) error {
-	db, err := s.database()
+	db, err := s.openDatabase()
 	if err != nil {
 		return err
 	}

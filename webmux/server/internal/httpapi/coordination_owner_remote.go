@@ -22,6 +22,9 @@ const coordinationOwnerMessagesPath = "/api/federation/coordination/owner-messag
 // (node, session) and recorded from that peer's owner-api identity. The receipt is
 // the same Result a local owner send returns. Retrying a request ID is idempotent.
 func (s *Server) exchangeOwnerMessage(w http.ResponseWriter, r *http.Request, owner string) {
+	if !s.requireCoordinator(w) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	grant, ok := r.Context().Value(federationContextKey{}).(serverGrant)
 	if !ok || !grant.Coordination || !grant.CoordinationMessages || r.TLS == nil || !plane.ValidSenderScope(grant.SourceNode, grant.SourceOwner) {

@@ -1,3 +1,4 @@
+import { useOperatingMode } from '../contexts/OperatingModeContext';
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import type { AuthState } from '../hooks/useAuth';
 import type { AgentDefinition, HostSwitcherConfig, NamedTheme } from '../types';
@@ -86,6 +87,7 @@ export function TopBar({
   onRefreshServers,
   remoteServersActive = false,
 }: TopBarProps) {
+  const operating = useOperatingMode();
   const { broadcastMode, setBroadcastMode } = useInputBroadcast();
   const { activePane, setActivePane } = useWorkspacePane();
   const [refreshingServers, setRefreshingServers] = useState(false);
@@ -392,7 +394,8 @@ export function TopBar({
           </button>
         ))}
 
-          {canManageSettings && <button style={{ ...styles.iconBtn, background: activePane === 'coordination' ? '#7c6af7' : '#1a1a3a' }} aria-pressed={activePane === 'coordination'} onClick={() => setActivePane('coordination')}>Coordination</button>}
+          <span aria-label="Current operating mode" title={operating.error || 'Choose the server operating mode in Settings'} style={{ fontSize: 11, color: '#a9bec7', padding: '0 6px' }}>{operating.value ? operating.coordinator ? 'Agent coordinator' : 'Terminal mode' : 'Mode unverified'}</span>
+          {canManageSettings && operating.coordinator && <button style={{ ...styles.iconBtn, background: activePane === 'coordination' ? '#7c6af7' : '#1a1a3a' }} aria-pressed={activePane === 'coordination'} onClick={() => setActivePane('coordination')}>Coordination</button>}
         </div>
         <div style={styles.right}>
           {activePane === 'terminals' && !remoteServersActive && <>
