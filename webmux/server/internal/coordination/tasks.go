@@ -1,0 +1,640 @@
+package coordination
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	bolt "go.etcd.io/bbolt"
+)
+
+const TaskContract = "webmux-coordinator-task/v1"
+
+var (
+	ErrTaskAuthority = errors.New("no matching explicit task authority; observation remains available")
+	ErrTaskConflict  = errors.New("task scope, custody or request identity conflicts with retained state")
+	ErrTaskBusy      = errors.New("task has another steering owner or an unresolved dispatch")
+	ErrTaskFence     = errors.New("steering lease is expired, superseded or belongs to another reviewer")
+	ErrTaskLimit     = errors.New("task history is full; archive it before further coordination")
+)
+var taskBuckets = []string{"task_authorities", "tasks", "task_requests", "task_events", "task_dispatches", "task_origins"}
+
+// A pin is installed by the authenticated administrator, never inferred from
+// discovery, connectivity or a model response. Pins cannot be silently changed:
+// authority migration needs a separately verified old-authority stop boundary.
+type TaskAuthority struct {
+	Owner   string    `json:"owner"`
+	Project string    `json:"project_id"`
+	Node    string    `json:"authority_node_id"`
+	Pinned  time.Time `json:"pinned_at"`
+}
+type TaskSpec struct {
+	Key               string   `json:"key"`
+	Scope             string   `json:"scope"`
+	Original          Ref      `json:"original"`
+	ExecutionHost     string   `json:"execution_host"`
+	Transport         string   `json:"transport"`
+	NativeIncarnation string   `json:"native_incarnation"`
+	Runtime           string   `json:"runtime"`
+	NativeSession     string   `json:"native_session_id"`
+	NativeTask        string   `json:"native_task_id"`
+	NativeRevision    string   `json:"native_task_revision"`
+	Requirements      []string `json:"requirements"`
+}
+type SteeringHolder struct {
+	Node     string `json:"node_id"`
+	Instance string `json:"instance"`
+}
+type SteeringLease struct {
+	ID      string         `json:"id"`
+	Epoch   string         `json:"history_epoch"`
+	Fence   uint64         `json:"fence"`
+	Holder  SteeringHolder `json:"holder"`
+	Expires time.Time      `json:"expires_at"`
+}
+type TaskDispatch struct {
+	ID                  string    `json:"id"`
+	BeginRequest        string    `json:"begin_request,omitempty"`
+	Action              string    `json:"action"`
+	InputDigest         string    `json:"input_sha256"`
+	Target              Ref       `json:"target"`
+	Fence               uint64    `json:"fence"`
+	State               string    `json:"state"`
+	NativeReceiptDigest string    `json:"native_receipt_sha256,omitempty"`
+	Receipt             string    `json:"receipt,omitempty"`
+	Updated             time.Time `json:"updated_at"`
+}
+type CoordinatorTask struct {
+	Contract  string   `json:"contract"`
+	ID        string   `json:"id"`
+	Owner     string   `json:"owner"`
+	Project   string   `json:"project_id"`
+	Authority string   `json:"authority_node_id"`
+	Spec      TaskSpec `json:"spec"`
+	// Execution custody is independent of the review lease. No lease timeout
+	// changes Custodian or makes the original task available for duplicate work.
+	Custodian      Ref            `json:"custodian"`
+	ExecutionState string         `json:"execution_state"`
+	Revision       uint64         `json:"revision"`
+	Fence          uint64         `json:"fence"`
+	Lease          *SteeringLease `json:"steering_lease,omitempty"`
+	Pending        *TaskDispatch  `json:"pending_dispatch,omitempty"`
+	Created        time.Time      `json:"created_at"`
+	Updated        time.Time      `json:"updated_at"`
+}
+type TaskCommand struct {
+	ID       string         `json:"request_id"`
+	Record   string         `json:"dispatch_id,omitempty"`
+	Action   string         `json:"action"`
+	Project  string         `json:"project_id"`
+	Task     string         `json:"task_id,omitempty"`
+	Spec     *TaskSpec      `json:"spec,omitempty"`
+	Revision uint64         `json:"revision,omitempty"`
+	Holder   SteeringHolder `json:"holder"`
+	Lease    string         `json:"lease_id,omitempty"`
+	Fence    uint64         `json:"fence,omitempty"`
+	Seconds  int            `json:"lease_seconds,omitempty"`
+	Dispatch *TaskDispatch  `json:"dispatch,omitempty"`
+}
+type TaskResult struct {
+	Status string          `json:"status"`
+	Task   CoordinatorTask `json:"task"`
+}
+type taskReceipt struct {
+	Hash   string     `json:"hash"`
+	Result TaskResult `json:"result"`
+	Code   string     `json:"error_code,omitempty"`
+}
+type TaskEvent struct {
+	Sequence uint64    `json:"sequence"`
+	At       time.Time `json:"at"`
+	Owner    string    `json:"owner"`
+	Project  string    `json:"project_id"`
+	Task     string    `json:"task_id"`
+	Request  string    `json:"request_id"`
+	Kind     string    `json:"kind"`
+	Fence    uint64    `json:"fence"`
+}
+
+func taskScope(owner, project string) string { return digest([]byte(owner + "\n" + project)) }
+func taskID(owner, project, key string) string {
+	return digest([]byte(owner + "\n" + project + "\n" + key))
+}
+func taskTables(tx *bolt.Tx) error {
+	meta := bucket(tx, "meta")
+	version := string(meta.Get([]byte("task_schema")))
+	if version != "" && version != "1" {
+		return errors.New("unsupported task ledger schema")
+	}
+	for _, name := range taskBuckets {
+		present := bucket(tx, name) != nil
+		if version == "1" && !present {
+			return errors.New("missing retained task ledger bucket")
+		}
+		if version == "" && present {
+			return errors.New("unversioned task ledger bucket")
+		}
+	}
+	if version == "" {
+		for _, name := range taskBuckets {
+			if _, err := tx.CreateBucket([]byte(name)); err != nil {
+				return err
+			}
+		}
+		return meta.Put([]byte("task_schema"), []byte("1"))
+	}
+	return nil
+}
+func (s *Service) taskUpdate(node string, fn func(*bolt.Tx, time.Time) error) error {
+	db, err := s.database()
+	if err != nil {
+		return err
+	}
+	return db.Update(func(tx *bolt.Tx) error {
+		if err := initialize(tx, node, s.Now()); err != nil {
+			return err
+		}
+		now, err := authorityTime(tx, s.Now())
+		if err != nil {
+			return err
+		}
+		if !enabled(tx) {
+			return ErrDisabled
+		}
+		if err = taskTables(tx); err != nil {
+			return err
+		}
+		return fn(tx, now)
+	})
+}
+func (s *Service) PinTaskAuthority(node, owner, project, authority string) (TaskAuthority, error) {
+	var pin TaskAuthority
+	if !validText(owner, 256) || !ValidProjectSelector(project) || !validHex(authority, 16) {
+		return pin, ErrInvalid
+	}
+	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		b := bucket(tx, "task_authorities")
+		prior, exists, err := get[TaskAuthority](b, taskScope(owner, project))
+		if err != nil {
+			return err
+		}
+		if exists {
+			if prior.Node != authority {
+				return ErrTaskConflict
+			}
+			pin = prior
+			return nil
+		}
+		if b.Stats().KeyN >= 1024 {
+			return ErrTaskLimit
+		}
+		pin = TaskAuthority{Owner: owner, Project: project, Node: authority, Pinned: now}
+		return put(b, taskScope(owner, project), pin)
+	})
+	return pin, err
+}
+func checkTaskAuthority(tx *bolt.Tx, node, owner, project string) error {
+	pin, ok, err := get[TaskAuthority](bucket(tx, "task_authorities"), taskScope(owner, project))
+	if err != nil {
+		return err
+	}
+	if !ok || pin.Owner != owner || pin.Project != project || pin.Node != node {
+		return ErrTaskAuthority
+	}
+	return nil
+}
+func validTaskSpec(spec TaskSpec) bool {
+	if !validText(spec.Key, 256) || (len(spec.Scope) == 0 || len(spec.Scope) > 4096 || !utf8.ValidString(spec.Scope) || strings.ContainsFunc(spec.Scope, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\t' && c != '\r' })) || !validRef(spec.Original) || !validText(spec.ExecutionHost, 1024) || !validText(spec.Transport, 64) || !validHex(spec.NativeIncarnation, 32) || !validText(spec.Runtime, 64) || !validText(spec.NativeSession, 256) || !validText(spec.NativeTask, 256) || !validText(spec.NativeRevision, 256) || len(spec.Requirements) > 32 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, r := range spec.Requirements {
+		if !validText(r, 128) || seen[r] {
+			return false
+		}
+		seen[r] = true
+	}
+	return true
+}
+func validHolder(h SteeringHolder) bool { return validHex(h.Node, 16) && validText(h.Instance, 128) }
+func validTaskCommand(c TaskCommand) bool {
+	if !validText(c.ID, 128) || len(c.ID) < 8 || !ValidProjectSelector(c.Project) {
+		return false
+	}
+	switch c.Action {
+	case "register":
+		return c.Record == "" && c.Spec != nil && validTaskSpec(*c.Spec) && c.Task == "" && c.Revision == 0 && c.Fence == 0 && c.Lease == "" && c.Dispatch == nil && c.Seconds == 0 && c.Holder == (SteeringHolder{})
+	case "acquire":
+		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && c.Seconds >= 15 && c.Seconds <= 120 && c.Fence == 0 && c.Lease == "" && c.Dispatch == nil && c.Spec == nil
+	case "renew":
+		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && c.Seconds >= 15 && c.Seconds <= 120 && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil
+	case "prepare":
+		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && c.Dispatch.Action == "steer" && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == ""
+	case "begin-dispatch":
+		return validText(c.Record, 128) && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil && c.Seconds == 0
+	}
+	return false
+}
+func liveTaskLease(t CoordinatorTask, c TaskCommand, epoch string, now time.Time) bool {
+	return t.Lease != nil && t.Lease.ID == c.Lease && t.Lease.Fence == c.Fence && t.Fence == c.Fence && t.Lease.Holder == c.Holder && t.Lease.Epoch == epoch && now.Before(t.Lease.Expires)
+}
+
+// ExecuteTask changes only metadata. Callers must derive inputs from the broker
+// and native task identities from an authorized adapter before registering them.
+// No command here can spawn work, replace execution custody or assert completion.
+func (s *Service) ExecuteTask(node, owner string, inputs []MemberInput, c TaskCommand) (TaskResult, error) {
+	var out TaskResult
+	var admitted error
+	if !validText(owner, 256) || !validTaskCommand(c) {
+		return out, ErrInvalid
+	}
+	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		if err := checkTaskAuthority(tx, node, owner, c.Project); err != nil {
+			return err
+		}
+		if err := syncMembers(tx, node, inputs, now); err != nil {
+			return err
+		}
+		receiptKey := digest([]byte(owner + "\n" + c.ID))
+		raw, _ := json.Marshal(c)
+		hash := digest(raw)
+		saved, exists, err := get[taskReceipt](bucket(tx, "task_requests"), receiptKey)
+		if err != nil {
+			return err
+		}
+		if exists {
+			if saved.Hash != hash {
+				return ErrTaskConflict
+			}
+			out = saved.Result
+			if saved.Code != "" {
+				admitted = taskDenial(saved.Code)
+				return nil
+			}
+			if c.Action == "begin-dispatch" {
+				out.Status = "dispatch-uncertain"
+			}
+			return nil
+		}
+		transitionErr := func() error {
+			tasks := bucket(tx, "tasks")
+			var task CoordinatorTask
+			if c.Action == "register" {
+				spec := *c.Spec
+				member, ok, err := get[Member](bucket(tx, "members"), spec.Original.Key())
+				if err != nil {
+					return err
+				}
+				if !ok || !member.Active || !member.Present || member.Revoked != nil || member.Ref != spec.Original || member.Ref.Owner != owner || member.Ref.Node != node || member.ExecutionHost != spec.ExecutionHost || member.Transport != spec.Transport || projectID(member) != c.Project {
+					return ErrUnauthorized
+				}
+				id := taskID(owner, c.Project, spec.Key)
+				originKey := digest([]byte(owner + "\n" + c.Project + "\n" + spec.Original.Node + "\n" + spec.Runtime + "\n" + spec.NativeSession + "\n" + spec.NativeTask))
+				origins := bucket(tx, "task_origins")
+				if prior := origins.Get([]byte(originKey)); prior != nil && string(prior) != id {
+					return ErrTaskConflict
+				}
+				prior, ok, err := get[CoordinatorTask](tasks, id)
+				if err != nil {
+					return err
+				}
+				if ok {
+					a, _ := json.Marshal(prior.Spec)
+					b, _ := json.Marshal(spec)
+					if string(a) != string(b) {
+						return ErrTaskConflict
+					}
+					task = prior
+					out.Status = "existing"
+				} else {
+					if tasks.Stats().KeyN >= 1024 {
+						return ErrTaskLimit
+					}
+					if err = origins.Put([]byte(originKey), []byte(id)); err != nil {
+						return err
+					}
+					task = CoordinatorTask{Contract: TaskContract, ID: id, Owner: owner, Project: c.Project, Authority: node, Spec: spec, Custodian: spec.Original, ExecutionState: "observed; execution unconfirmed", Revision: 1, Created: now, Updated: now}
+					out.Status = "registered"
+				}
+			} else {
+				var ok bool
+				task, ok, err = get[CoordinatorTask](tasks, c.Task)
+				if err != nil {
+					return err
+				}
+				if !ok || task.Owner != owner || task.Project != c.Project || task.Authority != node {
+					return ErrUnauthorized
+				}
+				if task.Revision != c.Revision {
+					return ErrTaskConflict
+				}
+				custodian, present, e := get[Member](bucket(tx, "members"), task.Custodian.Key())
+				if e != nil {
+					return e
+				}
+				if !present || !custodian.Present || !custodian.Active || custodian.Revoked != nil || custodian.Ref != task.Custodian || projectID(custodian) != task.Project {
+					return ErrUnauthorized
+				}
+				epoch := string(bucket(tx, "meta").Get([]byte("history_epoch")))
+				switch c.Action {
+				case "acquire":
+					if task.Pending != nil {
+						if task.Pending.State != "admitted" || task.Lease == nil || now.Before(task.Lease.Expires) {
+							return ErrTaskBusy
+						}
+						// An unsent intent can be canceled atomically with the new
+						// fence. An uncertain native send always requires readback.
+						prior := *task.Pending
+						prior.State = "canceled-before-dispatch"
+						prior.Updated = now
+						if err = put(bucket(tx, "task_dispatches"), task.ID+":"+prior.ID, prior); err != nil {
+							return err
+						}
+						task.Pending = nil
+					}
+					if task.Lease != nil && now.Before(task.Lease.Expires) {
+						return ErrTaskBusy
+					}
+					if task.Fence == math.MaxUint64 {
+						return ErrTaskLimit
+					}
+					task.Fence++
+					task.Lease = &SteeringLease{ID: digest([]byte(epoch + "\n" + owner + "\n" + c.ID)), Epoch: epoch, Fence: task.Fence, Holder: c.Holder, Expires: now.Add(time.Duration(c.Seconds) * time.Second)}
+					out.Status = "acquired"
+				case "renew":
+					if !liveTaskLease(task, c, epoch, now) {
+						return ErrTaskFence
+					}
+					task.Lease.Expires = now.Add(time.Duration(c.Seconds) * time.Second)
+					out.Status = "renewed"
+				case "prepare":
+					if !liveTaskLease(task, c, epoch, now) {
+						return ErrTaskFence
+					}
+					if task.Pending != nil {
+						return ErrTaskBusy
+					}
+					if c.Dispatch.Target != task.Custodian {
+						return ErrTaskConflict
+					}
+					if _, exists, err := get[TaskDispatch](bucket(tx, "task_dispatches"), task.ID+":"+c.Dispatch.ID); err != nil {
+						return err
+					} else if exists {
+						return ErrTaskConflict
+					}
+					dispatch := *c.Dispatch
+					dispatch.Fence = task.Fence
+					dispatch.State = "admitted"
+					dispatch.Updated = now
+					task.Pending = &dispatch
+					out.Status = "admitted"
+				case "begin-dispatch":
+					if !liveTaskLease(task, c, epoch, now) {
+						return ErrTaskFence
+					}
+					if task.Pending == nil || task.Pending.State != "admitted" || task.Pending.Fence != task.Fence || task.Pending.ID != c.Record {
+						return ErrTaskConflict
+					}
+					// Persist the point of possible effect before external I/O. A restarted
+					// dispatcher sees uncertainty and cannot blindly send the intent again.
+					task.Pending.BeginRequest = c.ID
+					task.Pending.State = "uncertain"
+					task.Pending.Updated = now
+					out.Status = "dispatch-once"
+				}
+				if task.Revision == math.MaxUint64 {
+					return ErrTaskLimit
+				}
+				task.Revision++
+				task.Updated = now
+			}
+			if task.Pending != nil {
+				if err = put(bucket(tx, "task_dispatches"), task.ID+":"+task.Pending.ID, *task.Pending); err != nil {
+					return err
+				}
+			}
+			if err = put(tasks, task.ID, task); err != nil {
+				return err
+			}
+			out.Task = task
+			return nil
+		}()
+		code := taskDenialCode(transitionErr)
+		if transitionErr != nil {
+			if code == "" {
+				return transitionErr
+			}
+			admitted = transitionErr
+			out = TaskResult{Status: code}
+		}
+
+		events, requests := bucket(tx, "task_events"), bucket(tx, "task_requests")
+		if events.Stats().KeyN >= 8192 || requests.Stats().KeyN >= 16384 {
+			return ErrTaskLimit
+		}
+		sequenceID, err := events.NextSequence()
+		if err != nil {
+			return err
+		}
+		if err = put(events, string(sequence(sequenceID)), TaskEvent{Sequence: sequenceID, At: now, Owner: owner, Project: c.Project, Task: out.Task.ID, Request: c.ID, Kind: c.Action + ":" + out.Status, Fence: out.Task.Fence}); err != nil {
+			return err
+		}
+		return put(requests, receiptKey, taskReceipt{Hash: hash, Result: out, Code: code})
+	})
+	if err == nil {
+		err = admitted
+	}
+	return out, err
+}
+
+// CheckTaskDispatch is a read-before-effect fence, not a replay permit. The
+// caller must already own the unique successful begin-dispatch operation and
+// recheck the actual native target immediately before native admission.
+func (s *Service) CheckTaskDispatch(node, owner, taskID string, c TaskCommand) (CoordinatorTask, error) {
+	var task CoordinatorTask
+	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		var ok bool
+		var err error
+		task, ok, err = get[CoordinatorTask](bucket(tx, "tasks"), taskID)
+		if err != nil {
+			return err
+		}
+		if !ok || task.Owner != owner {
+			return ErrUnauthorized
+		}
+		if err = checkTaskAuthority(tx, node, owner, task.Project); err != nil {
+			return err
+		}
+		if !liveTaskLease(task, c, string(bucket(tx, "meta").Get([]byte("history_epoch"))), now) {
+			return ErrTaskFence
+		}
+		if task.Pending == nil || task.Pending.State != "uncertain" || task.Pending.Fence != c.Fence || task.Revision != c.Revision || task.Pending.ID != c.Record || task.Pending.BeginRequest != c.ID {
+			return ErrTaskConflict
+		}
+		return nil
+	})
+	return task, err
+}
+
+func taskDenialCode(err error) string {
+	switch {
+	case errors.Is(err, ErrTaskBusy):
+		return "busy"
+	case errors.Is(err, ErrTaskConflict):
+		return "conflict"
+	case errors.Is(err, ErrTaskFence):
+		return "stale-fence"
+	}
+	return ""
+}
+func taskDenial(code string) error {
+	switch code {
+	case "busy":
+		return ErrTaskBusy
+	case "conflict":
+		return ErrTaskConflict
+	case "stale-fence":
+		return ErrTaskFence
+	}
+	return errors.New("invalid retained task denial")
+}
+
+// TaskNativeReceipt is supplied only by a qualified adapter's readback. It is
+// deliberately separate from TaskCommand: an operator/model cannot turn an
+// admission response or terminal paste into a native acknowledgement.
+type TaskNativeReceipt struct {
+	Dispatch       string `json:"dispatch_id"`
+	Target         Ref    `json:"target"`
+	InputDigest    string `json:"input_sha256"`
+	Operation      string `json:"native_operation_id"`
+	NativeSession  string `json:"native_session_id"`
+	NativeTask     string `json:"native_task_id"`
+	NativeRevision string `json:"native_task_revision"`
+	State          string `json:"state"`
+	EvidenceDigest string `json:"evidence_sha256"`
+}
+
+func (s *Service) RecordTaskNativeReceipt(node, owner, id string, evidence TaskNativeReceipt) (CoordinatorTask, error) {
+	var task CoordinatorTask
+	if !validText(owner, 256) || !validHex(id, 32) || !validText(evidence.Dispatch, 128) || !validRef(evidence.Target) || !validHex(evidence.InputDigest, 32) || !validText(evidence.Operation, 128) || !validHex(evidence.EvidenceDigest, 32) || (evidence.State != "acknowledged" && evidence.State != "failed" && evidence.State != "uncertain") {
+		return task, ErrInvalid
+	}
+	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		var ok bool
+		var err error
+		task, ok, err = get[CoordinatorTask](bucket(tx, "tasks"), id)
+		if err != nil {
+			return err
+		}
+		if !ok || task.Owner != owner {
+			return ErrUnauthorized
+		}
+		if err = checkTaskAuthority(tx, node, owner, task.Project); err != nil {
+			return err
+		}
+		dispatch, ok, err := get[TaskDispatch](bucket(tx, "task_dispatches"), id+":"+evidence.Dispatch)
+		if err != nil {
+			return err
+		}
+		if !ok || dispatch.Target != evidence.Target || dispatch.InputDigest != evidence.InputDigest || evidence.NativeSession != task.Spec.NativeSession || evidence.NativeTask != task.Spec.NativeTask || evidence.NativeRevision != task.Spec.NativeRevision {
+			return ErrTaskConflict
+		}
+		if dispatch.State == evidence.State && dispatch.Receipt == evidence.Operation {
+			return nil
+		}
+		if dispatch.State != "uncertain" || dispatch.BeginRequest == "" || task.Pending == nil || task.Pending.ID != dispatch.ID || dispatch.Receipt != "" && dispatch.Receipt != evidence.Operation {
+			return ErrTaskConflict
+		}
+		if task.Revision == math.MaxUint64 {
+			return ErrTaskLimit
+		}
+		dispatch.State = evidence.State
+		dispatch.Receipt = evidence.Operation
+		dispatch.NativeReceiptDigest = evidence.EvidenceDigest
+		dispatch.Updated = now
+		if evidence.State == "uncertain" {
+			task.Pending = &dispatch
+		} else {
+			task.Pending = nil
+		}
+		// This is a steering delivery fact. It never marks the coding task complete
+		// or changes native execution custody, even when the reviewer lease expired.
+		task.Revision++
+		task.Updated = now
+		events := bucket(tx, "task_events")
+		if events.Stats().KeyN >= 8192 {
+			return ErrTaskLimit
+		}
+		seq, err := events.NextSequence()
+		if err != nil {
+			return err
+		}
+		event := TaskEvent{Sequence: seq, At: now, Owner: owner, Project: task.Project, Task: id, Request: evidence.Operation, Kind: "native-steering-" + evidence.State, Fence: dispatch.Fence}
+		if err = put(events, string(sequence(seq)), event); err != nil {
+			return err
+		}
+		if err = put(bucket(tx, "task_dispatches"), id+":"+dispatch.ID, dispatch); err != nil {
+			return err
+		}
+		return put(bucket(tx, "tasks"), id, task)
+	})
+	return task, err
+}
+
+type TaskInventory struct {
+	Contract      string            `json:"contract"`
+	AuthorityTime time.Time         `json:"authority_time"`
+	Authorities   []TaskAuthority   `json:"authorities"`
+	Tasks         []CoordinatorTask `json:"tasks"`
+	Next          string            `json:"next_cursor,omitempty"`
+}
+
+func (s *Service) TaskInventory(node, owner, project, cursor string, limit int) (TaskInventory, error) {
+	out := TaskInventory{Contract: TaskContract, Authorities: []TaskAuthority{}, Tasks: []CoordinatorTask{}}
+	if !validText(owner, 256) || project != "" && !ValidProjectSelector(project) || cursor != "" && !validHex(cursor, 32) || limit < 1 || limit > 100 {
+		return out, ErrInvalid
+	}
+	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		out.AuthorityTime = now
+		if err := bucket(tx, "task_authorities").ForEach(func(_, raw []byte) error {
+			var pin TaskAuthority
+			if e := json.Unmarshal(raw, &pin); e != nil {
+				return e
+			}
+			if pin.Owner == owner && (project == "" || pin.Project == project) {
+				out.Authorities = append(out.Authorities, pin)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		c := bucket(tx, "tasks").Cursor()
+		k, v := c.First()
+		if cursor != "" {
+			k, v = c.Seek([]byte(cursor))
+			if string(k) == cursor {
+				k, v = c.Next()
+			}
+		}
+		for ; k != nil; k, v = c.Next() {
+			var task CoordinatorTask
+			if err := json.Unmarshal(v, &task); err != nil {
+				return err
+			}
+			if task.Owner != owner || project != "" && task.Project != project {
+				continue
+			}
+			if len(out.Tasks) == limit {
+				out.Next = out.Tasks[len(out.Tasks)-1].ID
+				break
+			}
+			out.Tasks = append(out.Tasks, task)
+		}
+		return nil
+	})
+	return out, err
+}

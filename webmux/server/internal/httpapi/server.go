@@ -199,6 +199,7 @@ func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Re
 func (s *Server) routes() *router {
 	mux := &router{ServeMux: http.NewServeMux()}
 	s.registerOperatingMode(mux)
+	s.registerCoordinatorTasks(mux)
 	mux.Handle("GET /api/coordinator/hardware", s.protected(false, s.coordinatorHandler(s.getHostMetrics)))
 	s.registerSessionLogs(mux)
 	s.registerEvaluator(mux)
