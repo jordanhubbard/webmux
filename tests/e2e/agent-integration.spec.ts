@@ -12,6 +12,17 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
   test.skip(process.env.WEBMUX_REAL_AGENTS !== '1', 'Requires an isolated Unix tmux fixture');
   test.setTimeout(60000);
   if (process.platform === 'win32') throw new Error('The real tmux fixture requires Unix');
+  if (process.env.WEBMUX_VISUAL_PARITY === '1') {
+    // Preserve the real reviewer response, including errors and configuration
+    // state. Its server-generated wall clock is unrelated to rendering parity.
+    await page.route('**/api/evaluator', async route => {
+      const response = await route.fetch();
+      if (!response.ok()) { await route.fulfill({ response }); return; }
+      const view = await response.json();
+      for (const entry of view.entries ?? []) entry.at = '2026-01-01T12:00:00Z';
+      await route.fulfill({ response, json: view });
+    });
+  }
   const directory = mkdtempSync(path.join(tmpdir(), 'wm-agent-'));
   const socket = path.join(directory, 'tmux');
   const config = path.resolve(__dirname, '.test-home/config/app.yaml');
