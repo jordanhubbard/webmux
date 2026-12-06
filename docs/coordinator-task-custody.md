@@ -109,8 +109,58 @@ uncertainty. Neither changes execution custody or completes the coding task.
 Definite pre-dispatch refusals and uncertain sends have distinct audit entries.
 
 This integration is deliberately incomplete for existing fleet panes without
-qualified task evidence. It does not enroll them, enable recording, relax native
-message policy, or add a lost-acknowledgement readback adapter. Claude's guarded
+qualified task evidence. It does not enroll them, enable recording or relax native message policy. The
+live permit dispatcher does not yet call the native readback adapter below. Claude's guarded
 terminal transport alone is insufficient task/acknowledgement evidence. Those
 adapters, real native/fleet acceptance, placement and handoff remain in #1009 and
 #1004; controlled signed tests do not establish those acceptance cases.
+
+### Native Codex task and exact-turn adapter
+
+The reviewer selects a bounded page from `thread/loaded/list`, then freshly
+reads and privacy-checks each candidate. It does not rescan historical session
+catalogs on every observation. Native read-only qualification on puck fell from
+8.89 seconds with historical catalog discovery to 0.12 seconds with loaded-work
+discovery, while including all three loaded conversations in that sample. This
+is reviewer observation overhead, not proof of the cause of long coding tasks.
+
+The optional Codex adapter now reads `thread/goal/get` and a single newest
+`thread/turns/list` summary from the enrolled daemon, independently of terminal
+recording or recovery checkpoints. It uses the same fresh account, grant,
+reservation/privacy and native conversation checks as existing native reads.
+A changed goal during a read is unavailable evidence. Unknown or unloaded state
+never launches a worker to make the read succeed.
+
+`GET /session-access/v1/runtimes/codex/sessions/{id}/task` requires coordinator
+mode and an owner-bound session client with `session.read` and the Codex runtime
+audience. Native implementations advertise `session.task` in that mode. The API
+returns goal/turn identity and state, objective digest, native token/time counters
+and available turn timestamps. Objective text, source paths and socket identity
+are excluded. These native elapsed-time counters do not establish CPU/tool time
+or a productive-work percentage. The reviewer receives this metadata with its
+newest bounded native history; observation timestamps cannot create artificial
+new-work fingerprints. Terminal mode refuses this agent task read.
+
+The inspected Codex 0.174.0 protocol has no goal ID in its goal response. The
+adapter keeps its exact thread/creation anchor and separately hashes the full
+objective to detect scope changes. Usage counters and later turns do not change
+that goal revision. A socket/thread incarnation survives a WebMux restart and
+changes when the native endpoint is replaced; the endpoint path is never exposed.
+
+`SteerTask` is a trusted internal adapter operation, not an arbitrary-RPC HTTP
+endpoint. It requires an owner execution transport, a current running task and
+unchanged task/turn/incarnation. It sends one `turn/steer` with Codex's atomic
+`expectedTurnId` precondition. It neither queues later work nor starts a turn.
+A correlated native turn acknowledgement means accepted input, not completed
+execution. Native rejection and transport uncertainty remain separate. Native
+transcript readback checks the exact turn, client message ID and full input digest
+before resolving a lost acknowledgement; an empty page cannot authorize replay.
+The caller must still enforce native message policy and hold a durable permit.
+
+Read-only qualification succeeded against the enrolled daemons on puck, sparky
+and madmax (seven goal records, no native writes). A disposable Codex 0.174.0 daemon
+with an isolated home, independent reviewer connection and deterministic local
+provider acknowledged exact-turn steering, independently returned its native transcript correlation, and refused
+a stale task without sending input. This is actual native protocol qualification,
+but it is not production fleet dispatch, lease integration, Claude qualification,
+placement or handoff acceptance. Those remain open under #1009/#1004.

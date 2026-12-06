@@ -245,6 +245,9 @@ func (s *Server) commonCodexRuntime(r *http.Request, owner string, g serverGrant
 	caps := []string{}
 	if g.Scopes.has("session.read") {
 		caps = []string{"session.list", "session.status"}
+		if _, ok := catalog.(codexTaskCatalog); ok && s.coordinatorEnabled() {
+			caps = append(caps, "session.task")
+		}
 		if _, ok := catalog.(codexTranscriptCatalog); ok {
 			caps = append(caps, "session.items")
 		}

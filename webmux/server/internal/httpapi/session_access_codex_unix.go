@@ -169,3 +169,26 @@ func (c *codexCatalogAdapter) Items(ctx context.Context, owner string, t codexNa
 	page, err := c.catalog.Items(ctx, owner, native.Thread{ID: t.ID, Cwd: t.Cwd, CreatedAt: t.CreatedAt}, cursor, assert)
 	return codexTranscriptPage{Items: page.Data, NextCursor: page.NextCursor, ScannedItems: page.ScannedItems, OmittedItems: page.OmittedItems}, err
 }
+
+func (c *codexCatalogAdapter) Task(ctx context.Context, owner string, expected codexNativeThread, assert func() error) (json.RawMessage, error) {
+	task, err := c.catalog.Task(ctx, owner, native.Thread{ID: expected.ID, Cwd: expected.Cwd, CreatedAt: expected.CreatedAt}, assert)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(task)
+	return json.RawMessage(raw), err
+}
+
+func (c *codexCatalogAdapter) Loaded(ctx context.Context, owner string, assert func() error) (codexNativeInventory, error) {
+	snapshot, err := c.catalog.Loaded(ctx, owner, assert)
+	if err != nil {
+		return codexNativeInventory{}, err
+	}
+	rows := []codexNativeThread{}
+	for _, thread := range snapshot.Data {
+		row := projectCodexThread(thread)
+		row.ObservedStatus = thread.ObservedStatus()
+		rows = append(rows, row)
+	}
+	return codexNativeInventory{Partial: snapshot.Partial, Pages: [][]codexNativeThread{rows}, ReservationRevision: snapshot.ReservationRevision, ObservedAtMS: snapshot.ObservedAtMS}, nil
+}

@@ -20,6 +20,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/session"
+	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
@@ -176,7 +177,14 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 			r = r.WithContext(context.WithValue(r.Context(), sessionClientRouteKey{}, true))
 			if view, err := s.commonCodexRuntime(r, owner, g); err == nil {
 				assert := s.codexAssertion(r, owner, g, view)
-				if inventory, err := view.catalog.Inventory(nativeCtx, owner, assert); err == nil {
+				var inventory codexNativeInventory
+				var inventoryErr error
+				if live, ok := view.catalog.(codexLoadedCatalog); ok {
+					inventory, inventoryErr = live.Loaded(nativeCtx, owner, assert)
+				} else {
+					inventory, inventoryErr = view.catalog.Inventory(nativeCtx, owner, assert)
+				}
+				if inventoryErr == nil {
 					checked := 0
 					for _, page := range inventory.Pages {
 						for _, candidate := range page {
@@ -195,7 +203,19 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 							if api(nativeCtx, "GET", base+"/items", nil, &history) != nil {
 								continue
 							}
-							raw, _ := json.Marshal(history.Items)
+							raw := evaluatorNativeHistory(history.Items, 8000)
+							// Native task identity and counters are independent of optional
+							// terminal logging. Do not hash observation timestamps as work.
+							if containsCapability(status.Session.Capabilities, "session.task") {
+								var metadata struct {
+									Task map[string]any `json:"task"`
+								}
+								if api(nativeCtx, "GET", base+"/task", nil, &metadata) == nil {
+									delete(metadata.Task, "observed_at")
+									taskJSON, _ := json.Marshal(metadata.Task)
+									raw = append(append(raw, []byte("\nNative task metadata (usage counters are not CPU/tool timing):\n")...), taskJSON...)
+								}
+							}
 							binding, reason := nativeTaskSteeringBinding(subjects["codex:"+candidate.ID], containsCapability(status.Session.Capabilities, "session.message"))
 							observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: binding != ""})
 						}
@@ -327,6 +347,20 @@ func (r *evaluatorResponse) Write(p []byte) (int, error) {
 		return 0, errors.New("native response limit")
 	}
 	return r.body.Write(p)
+}
+
+// Native items arrive newest first; retaining the byte tail would feed the
+// reviewer older items while discarding the latest work or failure.
+func evaluatorNativeHistory(items []protocol.TranscriptItem, limit int) []byte {
+	result := []byte("[]")
+	for n := 1; n <= len(items); n++ {
+		raw, err := json.Marshal(items[:n])
+		if err != nil || len(raw) > limit {
+			break
+		}
+		result = raw
+	}
+	return result
 }
 
 func cleanEvaluatorEvidence(text string, limit int) string {

@@ -372,12 +372,12 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 		return ErrUnavailable
 	}
 	// This private allowlist cannot be widened by an HTTP caller. No resume,
-	// attachment, approvals, turns, arbitrary RPC or output parsing is supported.
+	// attachment, approvals, turn mutations or arbitrary RPC is supported.
 	// Queue operations require a synchronous fresh grant assertion at dispatch.
-	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/queue/add" && method != "thread/queue/list" {
+	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" {
 		return ErrProtocol
 	}
-	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/items/list" || method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {
+	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/turns/list" || method == "thread/items/list" || method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
 	if ctx.Err() != nil || c.current() != nil {

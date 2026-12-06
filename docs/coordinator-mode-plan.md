@@ -18,10 +18,13 @@ Linux agent browser fixture now explicitly enables coordinator mode.
 #1010 remains a draft task-custody/dispatch integration. Its full evaluator,
 coordination, session and HTTP race suites pass, with focused tests for native
 acknowledgement versus admission, one-attempt delivery, changed task identity and
-blocked/completed task refusal. Most existing fleet panes do not yet provide the
-qualified task evidence required by that adapter; signed fixtures do not prove
-real-agent/fleet dispatch. Next: native CLI task/receipt qualification and
-readback, then resource admission, placement and verified handoff. No completed
+blocked/completed task refusal. The current permit path still requires broker recovery-channel task evidence,
+which most existing fleet panes lack; signed fixtures do not prove fleet dispatch. The Codex adapter now reads native goals/turns independently of recording and
+exposes scoped task metadata to the reviewer. Read-only enrollment qualification
+passed on three Codex hosts; a disposable native daemon verified exact-turn
+steering, independent receipt readback and stale-turn refusal. Next: connect this
+adapter to the durable task permit, qualify Claude, then resource admission,
+placement and verified handoff. No completed
 handoff or full fleet coordination acceptance is claimed.
 
 ## Architecture

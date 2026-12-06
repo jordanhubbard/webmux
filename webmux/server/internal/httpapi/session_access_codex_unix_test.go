@@ -27,6 +27,7 @@ import (
 
 type nativeCodexHTTPFixture struct {
 	itemsOverride   atomic.Value
+	taskHook        atomic.Value
 	itemsHook       atomic.Value
 	createHook      atomic.Value
 	loseCreateReply atomic.Bool
@@ -203,6 +204,16 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				id, _ := request.Params["threadId"].(string)
 				result = map[string]any{"thread": f.thread(id)}
+			case "thread/goal/get":
+				if hook := f.taskHook.Load(); hook != nil {
+					hook.(func())()
+				}
+				result = map[string]any{"goal": map[string]any{"threadId": request.Params["threadId"], "createdAt": 100, "objective": "PRIVATE_NATIVE_ORIGINAL_SCOPE", "status": "active", "tokensUsed": 123, "timeUsedSeconds": 45}}
+			case "thread/turns/list":
+				if request.Params["limit"] != float64(1) || request.Params["itemsView"] != "summary" {
+					t.Error("unbounded native task read")
+				}
+				result = map[string]any{"data": []any{map[string]any{"id": "task-turn-one", "status": "inProgress", "items": []any{}}}}
 			case "thread/start":
 				cwd, _ := request.Params["cwd"].(string)
 				if len(request.Params) != 1 || cwd == "" {
@@ -347,7 +358,7 @@ func TestCommonCodexInventoryKeepsUnknownAndFreshStatusRetainsNativeIdentity(t *
 			runtime = r
 		}
 	}
-	if runtime.RuntimeID != "codex" || runtime.HostID == "" || runtime.RuntimeIncarnation == "" || runtime.Kind != "codex.thread" || len(runtime.Capabilities) != 3 || !containsCapability(runtime.Capabilities, "session.items") {
+	if runtime.RuntimeID != "codex" || runtime.HostID == "" || runtime.RuntimeIncarnation == "" || runtime.Kind != "codex.thread" || len(runtime.Capabilities) != 4 || !containsCapability(runtime.Capabilities, "session.items") || !containsCapability(runtime.Capabilities, "session.task") {
 		t.Fatal("native runtime not explicitly described")
 	}
 	rows, cursor := codexHTTPPage(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", f.key))
@@ -657,7 +668,7 @@ func TestCommonCodexActualBridgeClientInterop(t *testing.T) {
  assert.ok(first.nextCursor);assert.equal(first.reachability,'unknown');
  assert.equal(first.sessions[0].nativeStatus,'unknown');
  assert.equal(first.sessions[0].executionState,undefined);
- assert.deepEqual(first.sessions[0].capabilities,['session.list','session.status','session.items']);
+ assert.deepEqual(first.sessions[0].capabilities,['session.list','session.status','session.task','session.items']);
  const second=await client.listRuntimeSessions(peer.id,'codex',context,peer.peerSelection,first.nextCursor);
  assert.deepEqual(second.sessions.map(t=>t.id),['public-two']);assert.equal(second.nextCursor,null);
  const current=await client.readRuntimeSession(peer.id,'codex','public-one',context,peer.peerSelection);
