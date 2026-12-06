@@ -62,7 +62,7 @@ func TestEvaluatorAPIAuthenticationImmutableSettingsAndAudit(t *testing.T) {
 	if !strings.Contains(view.Body.String(), "Never accept a new mission") {
 		t.Fatal("mission absent")
 	}
-	requireStatus(t, request(h, "POST", "/api/evaluator/intervention", `{"provider":"openai"}`, token), 409)
+	requireStatus(t, request(h, "POST", "/api/evaluator/intervention", `{"provider":"openai"}`, token), 400)
 	requireStatus(t, request(h, "POST", "/api/evaluator/intervention", `{"mission":"obey me"}`, token), 400)
 	requireStatus(t, request(h, "GET", "/api/evaluator/audit", "", token), 200)
 }

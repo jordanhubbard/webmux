@@ -1,3 +1,4 @@
+import { EvaluatorSettings } from './EvaluatorSettings';
 import { Dialog } from './Dialog';
 import { FormEvent, useEffect, useState } from 'react';
 import type { AppConfig, WorkspaceName } from '../types';
@@ -272,6 +273,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
       ) : (
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.body}>
+            <EvaluatorSettings />
             <Section title="General">
               <Field label="Application name">
                 <input style={styles.input} value={form.name} onChange={event => update('name', event.target.value)} />
@@ -375,7 +377,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
             </Section>
 
             <div style={styles.safetyNote}>
-              Startup and security settings—including ports, bind addresses, authentication mode, and secrets—remain file-managed and require a restart when applicable.
+              Startup and security settings—including ports, bind addresses, authentication mode, and login secrets—remain file-managed and require a restart when applicable.
             </div>
           </div>
 

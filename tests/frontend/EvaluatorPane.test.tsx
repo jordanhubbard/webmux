@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EvaluatorPane } from '@frontend/components/EvaluatorPane';
 import type { EvaluatorView } from '@frontend/utils/api';
 const mock = vi.hoisted(() => ({ getEvaluator: vi.fn(), askEvaluator: vi.fn(), repairEvaluator: vi.fn(), downloadEvaluatorAudit: vi.fn() }));
@@ -19,14 +19,15 @@ describe('independent evaluator pane', () => {
   await screen.findByText('This avoids repeated checks.');
   expect(mock.askEvaluator).toHaveBeenCalledWith('Why this steering?'); expect(mock.repairEvaluator).not.toHaveBeenCalled();
  });
- it('offers provider repair only while blocked and clears the credential afterward', async () => {
-  mock.getEvaluator.mockResolvedValue({ ...view, status: 'blocked', blocker: 'Refresh expired credentials' });
-  mock.repairEvaluator.mockResolvedValue(view);
-  render(<EvaluatorPane />); await screen.findByText('Refresh expired credentials');
-  fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'openai' } });
-  fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'test-private-key' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Retry after repair' }));
-  await waitFor(() => expect(mock.repairEvaluator).toHaveBeenCalledWith('openai', '', 'test-private-key'));
-  await waitFor(() => expect(screen.queryByLabelText('API key')).not.toBeInTheDocument());
+ it('opens server Settings for an unconfigured worker without asking for keys in the pane', async () => {
+  mock.getEvaluator.mockResolvedValue({ ...view, status: 'blocked', blocker_code: 'not_configured', blocker: 'Evaluator model connection is not configured.' });
+  const configure = vi.fn();
+  render(<EvaluatorPane onConfigure={configure} />);
+  await screen.findByText('Evaluator model connection is not configured.');
+  fireEvent.click(screen.getByRole('button', { name: 'Open evaluator settings' }));
+  expect(configure).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText('API key')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Retry after repair' })).not.toBeInTheDocument();
+  expect(mock.repairEvaluator).not.toHaveBeenCalled();
  });
 });

@@ -6,6 +6,7 @@ import { api } from '@frontend/utils/api';
 vi.mock('@frontend/utils/api', () => ({
   api: {
     getConfig: vi.fn(),
+ getEvaluatorConfig: vi.fn().mockResolvedValue({version:1,revision:"unconfigured",provider:"",base_url:"",model:"",key_configured:false,configured:false}),
     updateConfig: vi.fn(),
   },
 }));

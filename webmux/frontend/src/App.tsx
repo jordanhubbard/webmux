@@ -199,7 +199,7 @@ function AuthenticatedApp({
         </select>}
       />
 
-      <EvaluatorPane />
+      <EvaluatorPane onConfigure={canManageSettings ? onManageSettings : undefined} />
       {canManageSettings && <PresentationReceiver fontSize={fontSize} fontFamily={fontFamily} />}
       {showServers && <ServersDialog initiallyAddServer={showServers === 'add'} onClose={() => setShowServers(null)} onChanged={refreshServerDirectory} currentUser={currentUser} />}
       {serverDirectoryError && <p role="alert" style={{ margin: 0, padding: '4px 8px', color: '#ffb86c' }}>{serverDirectoryError}</p>}
