@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import http from 'node:http';
 
 test('gear settings persist and test the independent server model connection', async ({ page, request }, info) => {
+ test.skip(process.env.WEBMUX_E2E_AUTH !== 'local', 'Run with WEBMUX_E2E_AUTH=local; model configuration requires an authenticated administrator.');
  const calls: { body: string; authorization?: string }[] = [];
  const provider = http.createServer((req, res) => {
   let body = ''; req.on('data', chunk => { body += chunk; }); req.on('end', () => {
