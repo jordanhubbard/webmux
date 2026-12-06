@@ -17,7 +17,7 @@ test('a disconnected saved window cannot cover a focused live terminal in the sa
     const result = await route.fetch();
     const sessions = await result.json();
     await route.fulfill({ json: [
-      { ...live, id: legacyID, state: 'disconnected', external_attachment: true, title: 'Legacy dashboard', exec_argv: ['rig', 'tui'] },
+      { ...live, id: legacyID, state: 'disconnected', external_attachment: true, title: 'Legacy dashboard', exec_argv: ['unsupported-dashboard-fixture'] },
       ...sessions,
     ] });
   });

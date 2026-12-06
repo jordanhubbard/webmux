@@ -622,10 +622,9 @@
       {
         "original_object": "4860c2222ad51f1c5cc1c8bb8be754888e2c7645",
         "peeled_commit": "4860c2222ad51f1c5cc1c8bb8be754888e2c7645",
-        "refs": [
-          "refs/remotes/puck-migration/diagnostics/rig-relay-545"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "d65e0c9e6767883468af9d73580bb54d6578dca6",
@@ -808,10 +807,9 @@
       {
         "original_object": "160792c6fb26a068552e2a9f70cb73e439404034",
         "peeled_commit": "160792c6fb26a068552e2a9f70cb73e439404034",
-        "refs": [
-          "refs/remotes/puck-migration/feat/agent-deck-414"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "e4759a3e7755fb6283214b6982c81d651a8ae045",
@@ -967,66 +965,58 @@
       {
         "original_object": "95421d850ad18b175c43446865d8d54ad3b8fa5a",
         "peeled_commit": "95421d850ad18b175c43446865d8d54ad3b8fa5a",
-        "refs": [
-          "refs/remotes/puck-migration/feat/remote-rig-200"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "14827c7a580695d713cc37bc1a8b810c404b5147",
         "peeled_commit": "14827c7a580695d713cc37bc1a8b810c404b5147",
-        "refs": [
-          "refs/remotes/puck-migration/feat/rig-activity-439"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "c7d349caf323821be8f1c1250645709cb25f19cb",
         "peeled_commit": "c7d349caf323821be8f1c1250645709cb25f19cb",
-        "refs": [
-          "refs/remotes/puck-migration/feat/rig-change-notifications-443"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "d871ac60421c37485f7044f5323f3a71291d7a65",
         "peeled_commit": "d871ac60421c37485f7044f5323f3a71291d7a65",
-        "refs": [
-          "refs/remotes/puck-migration/feat/rig-checked-stop-438"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "312881c1957a2bf6851fe1eadf16b9c66f8dac96",
         "peeled_commit": "312881c1957a2bf6851fe1eadf16b9c66f8dac96",
-        "refs": [
-          "refs/remotes/puck-migration/feat/rig-codex-launch-438"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "a7f1309e3a0e2ecb51f9e4657ae13dc7ba43c208",
         "peeled_commit": "a7f1309e3a0e2ecb51f9e4657ae13dc7ba43c208",
-        "refs": [
-          "refs/remotes/puck-migration/feat/rig-codex-owner-plan-438"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "5d6bf05ad759e9dff6c93d58bcad7f280c51b4e1",
         "peeled_commit": "5d6bf05ad759e9dff6c93d58bcad7f280c51b4e1",
-        "refs": [
-          "refs/remotes/puck-migration/feat/rig-create-intent-438"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "3dd9fdb930366af4bb0505bd4c2cb7c991a785c5",
         "peeled_commit": "3dd9fdb930366af4bb0505bd4c2cb7c991a785c5",
-        "refs": [
-          "refs/remotes/puck-migration/feat/rig-empty-pods-194"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "11e538c25e735cf13d2088ed1218c48fb0970a85",
@@ -1095,10 +1085,9 @@
       {
         "original_object": "7f9f6bc853b85468e3801984f3bec1e89feeb5e1",
         "peeled_commit": "7f9f6bc853b85468e3801984f3bec1e89feeb5e1",
-        "refs": [
-          "refs/remotes/puck-migration/fix/agentdeck-profile-routing-448"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "6d6181d106025891931f543ea436ee39495ccf05",
@@ -1391,114 +1380,100 @@
       {
         "original_object": "f5179beb7b332c29ae95e3c58eeaa99b2b3b60ea",
         "peeled_commit": "f5179beb7b332c29ae95e3c58eeaa99b2b3b60ea",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-07-destinations-469"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "1d6d5f16af3660f4b42a4078e92961784dc28edc",
         "peeled_commit": "1d6d5f16af3660f4b42a4078e92961784dc28edc",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-change-marker-633"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "a85a52cddb3197094c9ba23a51b178cb562d40b0",
         "peeled_commit": "a85a52cddb3197094c9ba23a51b178cb562d40b0",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-change-pid-publication-633"
-        ],
-        "current_main_ancestor": false
+        "refs": [],
+        "current_main_ancestor": false,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "c8d61e5c96d774874eba2769b8f126c863caebd9",
         "peeled_commit": "c8d61e5c96d774874eba2769b8f126c863caebd9",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-dashboard-readiness-320"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "cd32c8626fb807a5dc80e4196664ac9166df06bd",
         "peeled_commit": "cd32c8626fb807a5dc80e4196664ac9166df06bd",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-enrollment-origin-438"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "2229096680ce8213aa0b61eb9fb55bedfadc1fbb",
         "peeled_commit": "2229096680ce8213aa0b61eb9fb55bedfadc1fbb",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-grid-navigator-194"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "279db1e7654d789175569fc637e5c977f4ea6d79",
         "peeled_commit": "279db1e7654d789175569fc637e5c977f4ea6d79",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-host-provenance-194"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "6fe00dcaefbd5935929c7744131dc4986f0df5cc",
         "peeled_commit": "6fe00dcaefbd5935929c7744131dc4986f0df5cc",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-macos-fixture-431"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "4623b2290d4664b752bd6c2fe9b4b4b9928717cf",
         "peeled_commit": "4623b2290d4664b752bd6c2fe9b4b4b9928717cf",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-relay-https-549"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "14ad699b57b62ef556f4e76b74362d447bd8e6b1",
         "peeled_commit": "14ad699b57b62ef556f4e76b74362d447bd8e6b1",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-relay-system-ca-549"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "d37ca20a2f3daecd07c67b07d73c404ac052ba96",
         "peeled_commit": "d37ca20a2f3daecd07c67b07d73c404ac052ba96",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-relay-timeout-evidence-546"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "e6aa2dba768aaf5c223131fcf9654a9833d882f2",
         "peeled_commit": "e6aa2dba768aaf5c223131fcf9654a9833d882f2",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-seat-identity-194"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "50021c0660a0b5ad693207db785d74134218ede1",
         "peeled_commit": "50021c0660a0b5ad693207db785d74134218ede1",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-tile-attachment-194"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "1d97a22832b16ba809cb69c8eca8e841ef828ad7",
         "peeled_commit": "1d97a22832b16ba809cb69c8eca8e841ef828ad7",
-        "refs": [
-          "refs/remotes/puck-migration/fix/rig-tmux-server-464"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "578eb02120fe8610f122ebe59ec5ba7dd605d887",
@@ -1679,10 +1654,9 @@
       {
         "original_object": "ffa3a17b8d8ace9da38e4c142079bfc41aeb9737",
         "peeled_commit": "ffa3a17b8d8ace9da38e4c142079bfc41aeb9737",
-        "refs": [
-          "refs/remotes/puck-migration/integrate/rig-candidates-194"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "10b365c6a5405848d1630d6fbd2f096a830a5998",
@@ -1915,10 +1889,9 @@
       {
         "original_object": "04d4b82f0e1b35cf3ff3459c962504e3707104c7",
         "peeled_commit": "04d4b82f0e1b35cf3ff3459c962504e3707104c7",
-        "refs": [
-          "refs/remotes/puck-migration/test/modern-rig-603"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "3b7a7f2bbc0b9dacdb65c266c82d3ddb1be3aed6",
@@ -1931,42 +1904,37 @@
       {
         "original_object": "842ae89d8f4f6c01e5cdae70a541ace30576d217",
         "peeled_commit": "842ae89d8f4f6c01e5cdae70a541ace30576d217",
-        "refs": [
-          "refs/remotes/puck-migration/test/rig-grid-placement-194"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "b136a3a0adefd6c95cc90bc90aa026e73e08fb0c",
         "peeled_commit": "b136a3a0adefd6c95cc90bc90aa026e73e08fb0c",
-        "refs": [
-          "refs/remotes/puck-migration/test/rig-lifecycle-525"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "7b1d5ae82c950588469ad96a572c3cb55456259a",
         "peeled_commit": "7b1d5ae82c950588469ad96a572c3cb55456259a",
-        "refs": [
-          "refs/remotes/puck-migration/test/rig-native-codex-438"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "1302d7c53039d3c3ce6624dcd5113e2c00963615",
         "peeled_commit": "1302d7c53039d3c3ce6624dcd5113e2c00963615",
-        "refs": [
-          "refs/remotes/puck-migration/test/rig-stop-relay-438"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "b4f742ca078e4de18a52dc6c9f18e2b1ad8d51a1",
         "peeled_commit": "b4f742ca078e4de18a52dc6c9f18e2b1ad8d51a1",
-        "refs": [
-          "refs/remotes/puck-migration/test/rig-wheel-history-524"
-        ],
-        "current_main_ancestor": true
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
       },
       {
         "original_object": "0f81b7d513619833c47477efdc8f407c71a28437",
@@ -2497,5 +2465,11 @@
     "Only bounded code/document paths are compared; local state, ignored assets, original receipts and full fleet data remain separately retained and require custody review.",
     "Ancestry and exact source equality do not qualify native reboot/provider, phone or physical interaction acceptance.",
     "No original worktree/ref/WIP/probe/session was deleted or modified."
-  ]
+  ],
+  "current_tree_projection": {
+    "original_git_blob": "1e7e93aaf71f683fbe4c27bba335de3619eac070",
+    "read_original": "git show 1e7e93aaf71f683fbe4c27bba335de3619eac070",
+    "omitted_reference_names": 32,
+    "scope": "Retired integration branch names omitted from this documentation projection. Original object IDs, ancestry results, historical totals and all unrelated evidence are unchanged. Original complete evidence remains in the Git blob; this is not a new custody audit."
+  }
 }

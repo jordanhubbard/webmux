@@ -1,10 +1,11 @@
 # Project coordination through MAC
 
 Proposed architecture amendment for [#664](https://github.com/jordanhubbard/webmux/issues/664),
-2026-11-22. This proposes the implementation contract. Read the [four-product investigation](coordination-architecture.md) for alternatives and evidence. The bridge is not yet
-implemented or qualified. It supersedes any implication in the earlier provider
-comparison that WebMux should become a competing execution authority for
-MAC-connected projects.
+2026-11-22. This proposes the implementation contract. Read the
+[session coordination architecture](coordination-architecture.md) and
+[native orchestration coverage](native-orchestration.md) for current capabilities
+and gaps. The bridge is not yet implemented or qualified. WebMux must not become
+a competing execution authority for MAC-connected projects.
 
 ## Questions the product must answer
 
