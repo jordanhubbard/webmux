@@ -3,7 +3,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 4px 12px;
   font-size: 12px;
   color: #bbb;
   border-bottom: 1px solid #2a2a4a;
@@ -15,7 +15,7 @@
   background: #1a1a3a;
   border: 1px solid #444477;
   border-radius: 4px;
-  padding: 5px 8px;
+  padding: 2px 8px;
 }
 .presentation-receiver input {
   width: 190px;
