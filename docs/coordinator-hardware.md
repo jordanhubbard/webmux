@@ -5,6 +5,8 @@ of provider health. Terminal mode starts no collector and refuses the hardware
 API. `GET /api/coordinator/hardware` requires ordinary authenticated server access;
 agent capability views include the cached observation without probing. The
 reviewer receives local hardware context only when there is existing work.
+Changing hardware counters or peer-summary timestamps enrich the next review;
+they do not trigger extra model calls on unchanged session evidence.
 
 Every sample has an observation time, expiry (45 seconds) and per-measurement
 source. `value: null` means unknown. Numeric zero means measured zero. A missing,

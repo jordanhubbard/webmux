@@ -87,7 +87,7 @@ func (s ProjectSnapshot) Valid(node, owner, project string) bool {
 	if s.HistoryEpoch != "" && !validHex(s.HistoryEpoch, 16) {
 		return false
 	}
-	if s.Hardware != nil && (!s.Enabled || !s.Hardware.Valid()) {
+	if s.Hardware != nil && (!s.Enabled || len(s.Members) == 0 || !s.Hardware.Valid()) {
 		return false
 	}
 	if !s.Enabled && (len(s.Members) != 0 || len(s.Claims) != 0 || len(s.Resources) != 0) {
