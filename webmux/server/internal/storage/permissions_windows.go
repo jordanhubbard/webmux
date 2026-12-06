@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"unsafe"
 )
 
@@ -38,7 +39,14 @@ func privatePath(name string, mode fs.FileMode) error {
 			return err
 		}
 		owner, _, err := descriptor.Owner()
-		if err != nil || !windows.EqualSid(owner, user.User.Sid) {
+		if err != nil {
+			return err
+		}
+		owned, err := windowsStateOwner(owner, user.User.Sid)
+		if err != nil {
+			return err
+		}
+		if !owned {
 			return errors.New("config target belongs to another account")
 		}
 		control, _, err := descriptor.Control()
@@ -71,7 +79,14 @@ func privatePath(name string, mode fs.FileMode) error {
 		return err
 	}
 	owner, _, err := before.Owner()
-	if err != nil || !windows.EqualSid(owner, sid) {
+	if err != nil {
+		return err
+	}
+	owned, err := windowsStateOwner(owner, sid)
+	if err != nil {
+		return err
+	}
+	if !owned {
 		return errors.New("state belongs to another account")
 	}
 	flags := ""
@@ -87,4 +102,29 @@ func privatePath(name string, mode fs.FileMode) error {
 		return err
 	}
 	return windows.SetNamedSecurityInfo(name, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
+}
+
+// Windows may assign a new object's owner from TokenOwner rather than TokenUser
+// (notably elevated accounts). Only this token's exact default is admissible;
+// membership in some other group never authorizes another account's state.
+func windowsStateOwner(owner, user *windows.SID) (bool, error) {
+	if windows.EqualSid(owner, user) {
+		return true, nil
+	}
+	var needed uint32
+	err := windows.GetTokenInformation(windows.GetCurrentProcessToken(), windows.TokenOwner, nil, 0, &needed)
+	if err != windows.ERROR_INSUFFICIENT_BUFFER || needed < uint32(unsafe.Sizeof(uintptr(0))) || needed > 65536 {
+		return false, errors.New("cannot inspect default state owner")
+	}
+	buffer := make([]byte, needed)
+	if err = windows.GetTokenInformation(windows.GetCurrentProcessToken(), windows.TokenOwner, &buffer[0], needed, &needed); err != nil {
+		return false, err
+	}
+	defaultOwner := *(**windows.SID)(unsafe.Pointer(&buffer[0]))
+	if defaultOwner == nil {
+		return false, errors.New("missing default state owner")
+	}
+	allowed := windows.EqualSid(owner, defaultOwner)
+	runtime.KeepAlive(buffer)
+	return allowed, nil
 }

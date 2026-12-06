@@ -43,3 +43,34 @@ func TestStartupAppliesProtectedServiceAccountACL(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsStateOwnerUsesExactCreatingTokenDefault(t *testing.T) {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := t.TempDir()
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed, err := windowsStateOwner(owner, user.User.Sid)
+	if err != nil || !allowed {
+		t.Fatalf("new directory's creating token owner refused: %v", err)
+	}
+	world, err := windows.CreateWellKnownSid(windows.WinWorldSid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed, err = windowsStateOwner(world, user.User.Sid)
+	if err != nil || allowed {
+		t.Fatalf("foreign owner admitted: %v", err)
+	}
+	if err = PrivatePath(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+}
