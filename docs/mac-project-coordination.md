@@ -7,6 +7,17 @@ Proposed architecture amendment for [#664](https://github.com/jordanhubbard/webm
 and gaps. The bridge is not yet implemented or qualified. WebMux must not become
 a competing execution authority for MAC-connected projects.
 
+## Host-local service boundary
+
+Every WebMux-to-MAC operation must go through the corresponding host-local MAC
+service. MAC owns peer coordination and any downstream authority routing;
+WebMux does not select or authenticate directly to a peer's MAC hub. WebMux peer
+windows continue to use WebMux federation. See [the local bridge contract](mac-bridge.md).
+The worker-only topology and old remote-reader qualification are insufficient;
+[#992](https://github.com/jordanhubbard/webmux/issues/992) tracks the missing local
+interface and the required native fleet acceptance. This amendment does not
+release the existing caller-identity or enrollment holds below.
+
 ## Questions the product must answer
 
 For each project, the same human and agent interface must show:
