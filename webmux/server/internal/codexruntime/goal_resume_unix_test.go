@@ -42,7 +42,7 @@ func TestGoalResumeStatusOnlyPreservesScopeBudgetAndReadsBack(t *testing.T) {
 }
 
 func TestGoalResumeRejectsChangedOrUnauthorizedContextBeforeMutation(t *testing.T) {
-	for _, kind := range []string{"read-only", "owner", "revoked", "scope", "budget", "incarnation", "blocked", "usageLimited", "budgetLimited", "complete", "active", "running-turn", "private", "unloaded"} {
+	for _, kind := range []string{"read-only", "owner", "revoked", "scope", "budget", "incarnation", "blocked", "usageLimited", "budgetLimited", "complete", "active", "running-turn", "changed-turn", "private", "unloaded"} {
 		t.Run(kind, func(t *testing.T) {
 			c, s, task := pausedGoalFixture(t, kind != "read-only")
 			owner := "owner"
@@ -60,6 +60,8 @@ func TestGoalResumeRejectsChangedOrUnauthorizedContextBeforeMutation(t *testing.
 				s.goal["createdAt"] = 101
 			case "blocked", "usageLimited", "budgetLimited", "complete", "active":
 				s.goal["status"] = kind
+			case "changed-turn":
+				s.turn["id"] = "a-new-paused-turn"
 			case "running-turn":
 				s.status = "active"
 				s.turn["status"] = "inProgress"

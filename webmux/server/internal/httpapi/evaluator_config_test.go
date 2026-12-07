@@ -181,3 +181,33 @@ func TestEvaluatorLimitPersistsHotRefreshesAndPreservesLegacyClients(t *testing.
 		t.Fatal("manual policy not applied", err)
 	}
 }
+
+func TestPausedGoalPolicyPersistenceRevisionAndLegacyUpdates(t *testing.T) {
+	s, h := fixture(t, "local")
+	admin := responseToken(t, request(h, "POST", "/api/auth/bootstrap", `{"username":"owner","password":"owner-password"}`, ""))
+	body := `{"provider":"openrouter","base_url":"https://openrouter.ai/api/v1","model":"openai/gpt-6.1-sol","api_key":"fixture-secret","resume_paused_goals":true}`
+	saved := request(h, "PUT", "/api/evaluator/config", body, admin)
+	requireStatus(t, saved, 200)
+	var before evaluatorConnectionView
+	json.Unmarshal(saved.Body.Bytes(), &before)
+	if !before.ResumePausedGoals || strings.Contains(saved.Body.String(), "fixture-secret") {
+		t.Fatal("policy or credential projection")
+	}
+	legacy := request(h, "PUT", "/api/evaluator/config", `{"provider":"openrouter","base_url":"https://openrouter.ai/api/v1","model":"openai/gpt-6.1-sol"}`, admin)
+	requireStatus(t, legacy, 200)
+	c, err := s.loadEvaluatorConfiguration()
+	if err != nil || !c.ResumePausedGoals || c.APIKey != "fixture-secret" {
+		t.Fatal("legacy update lost policy/key", err)
+	}
+	retained := evaluatorServerRevision(c)
+	c.ResumePausedGoals = false
+	if evaluatorServerRevision(c) == retained {
+		t.Fatal("policy revocation did not change review fence")
+	}
+	disabled := request(h, "PUT", "/api/evaluator/config", `{"provider":"openrouter","base_url":"https://openrouter.ai/api/v1","model":"openai/gpt-6.1-sol","resume_paused_goals":false}`, admin)
+	requireStatus(t, disabled, 200)
+	c, err = s.loadEvaluatorConfiguration()
+	if err != nil || c.ResumePausedGoals || c.APIKey != "fixture-secret" {
+		t.Fatal("revocation lost key or was not saved", err)
+	}
+}

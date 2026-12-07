@@ -1,5 +1,5 @@
 {
-  "scope": "Native adapter only; reviewer policy/dispatch/UI integration and fleet deployment remain incomplete.",
+  "scope": "Native adapter, reviewer selection, administrator Settings/API policy, coordinator durable dispatch and controller restart/readback. Fleet deployment remains separate.",
   "native_version": "codex-cli 0.174.0",
   "native_fixture": "Disposable owner-private daemon with a loopback deterministic provider and no production credentials.",
   "verified": [
@@ -8,19 +8,34 @@
     "Independent owner connection observed the unchanged active goal.",
     "Stale paused intent refused without another mutation.",
     "Known blocked/limited/complete, running, private/unloaded, changed owner/scope/budget/goal contexts refused before dispatch.",
-    "Changed postcondition retained uncertainty; readback never resent."
+    "Changed postcondition retained uncertainty; readback never resent.",
+    "Real reviewer model action resumed an existing paused native goal under saved administrator policy.",
+    "Disabled policy, Terminal mode, and a changed observed goal binding refused before provider work.",
+    "A deliberately lost native receipt was recovered after closing and reopening the real controller against its retained store, without another model call or resume.",
+    "Native goal/intent binding and single dispatch claim retained through the coordinator ledger.",
+    "New paused episodes avoid the earlier episode\u2019s advice cooldown.",
+    "Frontend settings save explicit policy without returning or sending the stored key."
   ],
   "checks": [
     "go test -race ./internal/codexruntime -count=1",
     "go test -race ./internal/codexruntime -run ^TestGoalResume -count=1",
     "Actual installed native isolated executable test with race detector",
-    "go vet ./internal/codexruntime"
+    "go vet ./internal/codexruntime",
+    "Full evaluator, coordination and HTTP race suites; focused tests after final binding changes.",
+    "Actual Codex HTTP controller fixtures: exact-turn advice and goal resume, acknowledged and lost-receipt cases.",
+    "Strict TypeScript checks, frontend lint, 13 Settings tests, frontend production build."
   ],
-  "limitation": "Native thread/goal/set has no compare-and-set field and accepts automatic active mutations from blocked, limited and complete states. WebMux must enforce eligibility through fresh owner/task checks; native concurrent edits cannot be atomically excluded. Readback is a postcondition observation, not attribution of another actor\u2019s mutation. No production caller is wired yet.",
+  "limitation": "Native thread/goal/set has no compare-and-set field and accepts automatic active mutations from blocked, limited and complete states. WebMux must enforce eligibility through fresh owner/task checks; native concurrent edits cannot be atomically excluded. Readback is a postcondition observation, not attribution of another actor\u2019s mutation. Production reviewer integration is wired; fleet rollout is not part of this source receipt.",
   "source_sha256": {
-    "webmux/server/internal/codexruntime/goal_resume_unix.go": "6882c1b810e0ce3769d593eb50f52fbe2d8e2ebeb6080bd54b94882fb83c88dd",
-    "webmux/server/internal/codexruntime/goal_resume_unix_test.go": "3ba6e01d027818a2b13b467bce640c54db8332f54fc8b9e95fd5e21b105edb6c",
+    "webmux/server/internal/codexruntime/goal_resume_unix.go": "1eb2f34839bb2cf39edf9330e1895d3d3ff372050d0ad7a268451876b32c902e",
+    "webmux/server/internal/codexruntime/goal_resume_unix_test.go": "d4d2966881b3d33cc90e04f7ecb4c0d712307c7835b5f75b026884a02ee3923d",
     "webmux/server/internal/codexruntime/task_isolated_unix_test.go": "539df71f2d2394818cc59dade5f6104ccd43189b9e7f1749ef3a9b712505dacc",
-    "webmux/server/internal/codexruntime/owner_transport_unix.go": "2717add016a772db500603f56735b738ae19be3403afd4d37a20e296ba42b332"
+    "webmux/server/internal/codexruntime/owner_transport_unix.go": "2717add016a772db500603f56735b738ae19be3403afd4d37a20e296ba42b332",
+    "webmux/server/internal/httpapi/coordinator_native_dispatch.go": "7a5cecbaf65ef160681560c4aa05c613376158906bd37e875195337a255b02ff",
+    "webmux/server/internal/httpapi/evaluator.go": "c4672366df1ef754601027dcb6a36411e23abfd43d8abae688cfc2fff596a7d3",
+    "webmux/server/internal/evaluator/evaluator.go": "c47e518469d33ae64e1d36acccb8fdda84d18c28f6ae073087de50537c45a133",
+    "webmux/server/internal/coordination/tasks.go": "0f0218f0efebeb6ce6ffa3ce77aaecffae8302bfa1dad9665d0653ea1276f3df",
+    "webmux/server/internal/httpapi/evaluator_config.go": "e344a7f3794609f6089218796a578d946a3a3a0bce91407967d97c18bbddfce2",
+    "webmux/server/internal/httpapi/coordinator_native_isolated_unix_test.go": "fde7ad06f38f4763efb9742482b7f76283d04fcedb6bd3f6718968a9c825d242"
   }
 }

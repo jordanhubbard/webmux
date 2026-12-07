@@ -11,6 +11,7 @@ import (
 // The coordinator must persist it and claim dispatch once before ResumeGoal.
 // It contains no objective text, provider credentials or replacement budget.
 type GoalResumeIntent struct {
+	PausedTurnID    string `json:"paused_turn_id,omitempty"`
 	ThreadID        string `json:"thread_id"`
 	GoalID          string `json:"goal_id"`
 	Revision        string `json:"revision"`
@@ -34,6 +35,9 @@ func (t TaskSnapshot) CanResumeGoal() bool {
 
 func (t TaskSnapshot) GoalResumeIntent() GoalResumeIntent {
 	out := GoalResumeIntent{ThreadID: t.ThreadID, GoalID: t.TaskID, Revision: t.Revision, NativeInstance: t.NativeInstance}
+	if t.Turn != nil {
+		out.PausedTurnID = t.Turn.ID
+	}
 	if t.Goal != nil {
 		out.ObjectiveSHA256 = t.Goal.ObjectiveSHA256
 		if t.Goal.TokenBudget != nil {
@@ -47,7 +51,9 @@ func (t TaskSnapshot) GoalResumeIntent() GoalResumeIntent {
 func (i GoalResumeIntent) Digest() string { return taskDigest(i) }
 
 func (i GoalResumeIntent) matches(t TaskSnapshot) bool {
-	return t.Goal != nil && i.Digest() == t.GoalResumeIntent().Digest()
+	current := t.GoalResumeIntent()
+	current.PausedTurnID = i.PausedTurnID
+	return t.Goal != nil && i.Digest() == current.Digest()
 }
 
 // ResumeGoal makes one native status-only mutation after fresh owner, goal and
@@ -65,7 +71,7 @@ func (c *AuthorizedCatalog) ResumeGoal(ctx context.Context, owner string, expect
 		return out, ErrNotDispatched
 	}
 	fresh, err := c.Task(ctx, owner, expected.Thread, assert)
-	if err != nil || !fresh.CanResumeGoal() || !intent.matches(fresh) {
+	if err != nil || !fresh.CanResumeGoal() || intent.Digest() != fresh.GoalResumeIntent().Digest() {
 		return out, ErrNotDispatched
 	}
 	revision, err := c.Check(owner, assert)
