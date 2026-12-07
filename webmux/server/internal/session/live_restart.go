@@ -13,7 +13,7 @@ import (
 // Restart replaces an explicitly selected local tmux provider, never an agent,
 // managed seat or arbitrary PID supplied by the browser.
 func (b *Broker) restartTerminal(owner, id string, input RecoveryRequest) (RecoveryResult, error) {
-	if !localStopID.MatchString(input.ID) || !input.Confirm || input.Inspect || input.Context != "" || len(input.Instance) != 64 {
+	if !localStopID.MatchString(input.ID) || !input.Confirm || input.Inspect || input.Context != "" || input.NativeSessionID != "" || len(input.Instance) != 64 {
 		return RecoveryResult{}, invalid("review and confirm the terminal restart")
 	}
 	b.mu.Lock()
@@ -56,7 +56,7 @@ func (b *Broker) restartTerminal(owner, id string, input RecoveryRequest) (Recov
 		b.mu.Unlock()
 		return RecoveryResult{Outcome: "uncertain"}, nil
 	}
-	if r.restarting.Load() || state == nil || state.Revision != input.Revision || r.recoveryRevision != input.HostRevision || r.recoveryControl != nil && r.recoveryControl.Mode != "active" {
+	if r.restarting.Load() || state == nil || state.Revision != input.Revision || r.recoveryRevision != input.HostRevision || r.recoveryControl != nil && r.recoveryControl.Mode != "active" && r.recoveryControl.Mode != "waiting" {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}

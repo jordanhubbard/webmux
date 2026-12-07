@@ -122,8 +122,9 @@ that ID in the original account's native store and checks the original project
 before launching. Explicit selection cannot include transcript context or
 automatic task authority, and does not change a blocked or paused native goal.
 Both actions use versioned worker requests: an older waiting helper rejects them
-rather than silently ignoring the selection. Update that waiting terminal's
-helper before retrying; a server restart alone preserves existing tmux workers.
+rather than silently ignoring the selection. Use the explicitly confirmed
+**Restart terminal** action to refresh that waiting terminal's helper before
+retrying; a server restart alone preserves existing tmux workers.
 
 `PATCH` persists the terminal's explicit automatic-native-resume preference.
 Automatic continuation requires active logging, a qualified exact native

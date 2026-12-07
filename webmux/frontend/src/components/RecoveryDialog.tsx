@@ -106,9 +106,10 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
           {recordedRoots.length > 0 && <><dt>Original CLI paths</dt><dd>{recordedRoots.map(([name, path]) => <div key={name}>{name}: {path || '(empty)'}</div>)}</dd></>}
         </dl>}
         {value.can_restart && value.lifecycle_owner === 'webmux' && <section aria-label="Restart unresponsive terminal">
-          <h3>Application not responding?</h3>
+          <h3>{value.waiting ? 'Refresh recovery helper' : 'Application not responding?'}</h3>
+          {value.waiting && <p>If recovery reports an unsupported action after a WebMux update, restart this waiting terminal to load the current recovery helper, then refresh and select your saved conversation.</p>}
           <p>Restart ends all work in this terminal and opens a fresh terminal. Pending keystrokes and unsaved application state are discarded. Retained logs and saved native conversations remain available. This does not automatically resume the old conversation.</p>
-          {!activity?.native_session_id && <p>No reliable conversation ID is recorded. After restarting, choose Start a shell and use the coding tool’s session picker to find your saved work.</p>}
+          {!activity?.native_session_id && <p>No reliable conversation ID is recorded. After restarting, choose your saved conversation in the coding tool’s native picker.</p>}
           <label className="recovery-consent"><input type="checkbox" checked={approveRestart} disabled={busy}
             onChange={event => setApproveRestart(event.target.checked)} />
             I approve ending this terminal’s work and discarding pending input on {value.hostname}
