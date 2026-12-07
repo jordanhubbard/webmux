@@ -96,14 +96,15 @@ type Settings struct {
 	Key      string `json:"key,omitempty"`
 }
 type persisted struct {
-	ObservationCursor map[string]uint64    `json:"observation_cursor,omitempty"`
-	View              View                 `json:"view"`
-	ConfigRevision    string               `json:"config_revision"`
-	Fingerprint       string               `json:"fingerprint"`
-	QuestionCalls     []time.Time          `json:"question_calls"`
-	LastCalls         []time.Time          `json:"last_calls"`
-	Sent              map[string]time.Time `json:"sent"`
-	Settings          Settings             `json:"settings"`
+	ReviewedObservations map[string]reviewedObservation `json:"reviewed_observations,omitempty"`
+	ObservationCursor    map[string]uint64              `json:"observation_cursor,omitempty"`
+	View                 View                           `json:"view"`
+	ConfigRevision       string                         `json:"config_revision"`
+	Fingerprint          string                         `json:"fingerprint"`
+	QuestionCalls        []time.Time                    `json:"question_calls"`
+	LastCalls            []time.Time                    `json:"last_calls"`
+	Sent                 map[string]time.Time           `json:"sent"`
+	Settings             Settings                       `json:"settings"`
 }
 type Configuration struct {
 	ModelCallsPerHour         int
@@ -156,7 +157,7 @@ func New(home, owner string, cb Callbacks) (*Engine, error) {
 	}
 	raw, err := os.ReadFile(e.file)
 	if err == nil {
-		if len(raw) > 4<<20 || json.Unmarshal(raw, &e.state) != nil {
+		if len(raw) > maxEvaluatorStateBytes || json.Unmarshal(raw, &e.state) != nil {
 			return nil, errors.New("evaluator state needs operator repair")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -165,6 +166,7 @@ func New(home, owner string, cb Callbacks) (*Engine, error) {
 	if e.state.Sent == nil {
 		e.state.Sent = map[string]time.Time{}
 	}
+	e.pruneReviewedLocked()
 	// Persisted prose is never mission authority. In-flight actions are never replayed.
 	e.state.View.Mission = Mission
 	if e.state.View.Status == "evaluating" {
@@ -174,7 +176,7 @@ func New(home, owner string, cb Callbacks) (*Engine, error) {
 }
 func (e *Engine) saveLocked() error {
 	e.state.View.Mission = Mission
-	raw, err := json.Marshal(e.state)
+	raw, err := e.marshalStateLocked()
 	if err != nil {
 		return err
 	}
@@ -409,6 +411,7 @@ func (e *Engine) Tick(ctx context.Context) {
 	canonical, _ := json.Marshal(stable)
 	sum := sha256.Sum256(canonical)
 	fingerprint := hex.EncodeToString(sum[:])
+	digests := observationDigests(stable)
 	now := e.now()
 	e.mu.Lock()
 	if e.err != nil || e.state.View.Status == "blocked" {
@@ -429,7 +432,14 @@ func (e *Engine) Tick(ctx context.Context) {
 	if quota.After(next) {
 		next = quota
 	}
-	if len(stable) == 0 || fingerprint == e.state.Fingerprint || now.Before(next) {
+	reviewed := e.reviewedWindowLocked(digests, now)
+	// Upgrade the last successfully reviewed legacy window without spending an
+	// extra call. Other windows still need their own evidence-backed coverage.
+	if len(e.state.ReviewedObservations) == 0 && fingerprint == e.state.Fingerprint {
+		e.rememberReviewedLocked(digests, now)
+		reviewed = true
+	}
+	if len(stable) == 0 || reviewed || now.Before(next) {
 		if !quota.IsZero() {
 			e.state.View.NextEvaluation = next.UTC().Format(time.RFC3339Nano)
 		}
@@ -563,6 +573,7 @@ func (e *Engine) Tick(ctx context.Context) {
 		return
 	}
 	e.state.Fingerprint = fingerprint
+	e.rememberReviewedLocked(digests, now)
 	e.state.View.Status = "watching"
 	e.state.View.Blocker = ""
 	e.state.View.BlockerCode = ""
@@ -677,6 +688,7 @@ func (e *Engine) Recover(settings Settings) error {
 	}
 	e.nextObservation = time.Time{}
 	e.state.Fingerprint = ""
+	e.state.ReviewedObservations = nil
 	return e.appendLocked(Entry{Kind: "intervention", Text: fmt.Sprintf("Operator repaired access/resources or selected provider %q and model %q. Mission unchanged.", settings.Provider, settings.Model)})
 }
 
@@ -775,6 +787,7 @@ func (e *Engine) refreshConfiguration(ctx context.Context) error {
 	e.state.View.Model = config.Model
 	e.state.View.ModelCallLimit = limit
 	e.state.Fingerprint = ""
+	e.state.ReviewedObservations = nil
 	e.nextObservation = time.Time{}
 	// Storage/worker blocks require their own repair. Connection changes repair only provider blocks.
 	if e.err == nil && (e.state.View.Status != "blocked" || e.state.View.BlockerCode != "" || strings.HasPrefix(e.state.View.Blocker, "Provider") || e.state.ConfigRevision == "unconfigured") {
