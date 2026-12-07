@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -106,7 +107,7 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 	}
 	artifactBlob, err := inspectWorkArtifacts(ctx, binding.Worktree, first, clean, before, run)
 	if err != nil {
-		return out, ErrRepository
+		return out, fmt.Errorf("%w: declared work inputs could not be verified; check committed .webmux/work-inputs.json and its local files", ErrRepository)
 	}
 	last, err := run("assignment.context-after", "rev-parse", "--verify", "HEAD^{commit}")
 	after, statErr := os.Stat(binding.Worktree)

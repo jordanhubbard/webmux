@@ -119,7 +119,11 @@ func TestOwnerWorkIntakeRequiresDeclaredLocalArtifacts(t *testing.T) {
 	coordinationGit(t, repo, "add", ".gitignore", ".webmux/work-inputs.json")
 	coordinationGit(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "Declare local work inputs")
 	body, admin := directoryJSON(nativeWorkRequest()), token(t, f.s, "owner")
-	requireStatus(t, request(f.handler, "POST", "/api/coordinator/assignments", body, admin), 409)
+	missing := request(f.handler, "POST", "/api/coordinator/assignments", body, admin)
+	requireStatus(t, missing, 409)
+	if !strings.Contains(missing.Body.String(), ".webmux/work-inputs.json") {
+		t.Fatal("readiness refusal did not identify the declaration to repair")
+	}
 	node, _ := f.s.coordinationNode()
 	view, err := f.s.sessionCoord.service.WorkInventory(node, "owner", "", "", 100)
 	if err != nil || len(view.Assignments) != 0 {
