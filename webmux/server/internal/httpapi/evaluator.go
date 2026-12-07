@@ -19,7 +19,6 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/auth"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
-	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
@@ -128,16 +127,17 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 			if err != nil {
 				continue
 			}
-			text = cleanEvaluatorEvidence(recovery.PlainText(text), 8000)
+			text = cleanEvaluatorEvidence(terminalReviewText(text, false), 8000)
 			text += workerProgressEvidence(view, v)
 			logs, logErr := s.sessions.Logs(owner, v.ID, "", 100)
 			if logErr == nil && len(logs.Logs) > 0 {
 				latest := logs.Logs[len(logs.Logs)-1]
 				if f, err := s.sessions.OpenLog(owner, v.ID, latest.Name); err == nil {
-					_, _ = f.Seek(max(int64(0), latest.Size-16384), io.SeekStart)
-					raw, _ := io.ReadAll(io.LimitReader(f, 16384))
+					tail, readErr := evaluatorRecordedTail(f, latest.Size, 8000)
 					f.Close()
-					text += "\nRecorded transcript tail (not tool timing):\n" + cleanEvaluatorEvidence(recovery.PlainText(string(raw)), 8000)
+					if readErr == nil {
+						text += "\nRecorded transcript tail (not tool timing):\n" + tail
+					}
 				}
 			}
 			var native session.CoordinatorTaskEvidence
