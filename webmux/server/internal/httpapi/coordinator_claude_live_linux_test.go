@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,9 +55,10 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 	pin, _ := json.Marshal(map[string]any{"session_id": "claude:" + id, "authority_server_id": "local"})
 	requireStatus(t, request(h, "POST", "/api/coordinator/task-authorities", string(pin), admin), 200)
 	calls := 0
+	const finding = "The owned native conversation is busy while its fixture provider waits."
 	reviewer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		decision, _ := json.Marshal(evaluator.Decision{Summary: "The disposable native job awaits its provider; preserve its scope.", Actions: []evaluator.Action{{Target: "claude:" + id, Intervention: "event_wait", Reason: "The owned native conversation is busy while its fixture provider waits."}}})
+		decision, _ := json.Marshal(evaluator.Decision{Summary: "The disposable native job awaits its provider; preserve its scope.", Actions: []evaluator.Action{{Target: "claude:" + id, Intervention: "event_wait", Reason: finding}}})
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(decision)}}}})
 	}))
@@ -72,6 +74,9 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 	uncertain := false
 	for _, entry := range engine.View().Entries {
 		if entry.Kind == "steering_intent" {
+			if !strings.Contains(entry.Input, "Specific finding: "+finding) {
+				t.Fatal("controller dropped the concrete finding before native admission", entry.Input)
+			}
 			intent = entry.Receipt
 		}
 		if entry.Kind == "steering_uncertain" {
