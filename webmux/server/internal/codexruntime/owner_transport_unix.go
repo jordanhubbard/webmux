@@ -177,6 +177,9 @@ func (c *Client) callOwner(ctx context.Context, id uint64, method string, params
 	if method == "mcpServer/tool/call" && !validWorkerBindingParams(params) {
 		return ErrProtocol
 	}
+	if method == "thread/goal/set" && !validGoalResumeParams(params) {
+		return ErrProtocol
+	}
 	if method != "mcpServer/tool/call" && method != "thread/start" && method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/goal/set" && method != "thread/turns/list" && method != "turn/steer" && method != "thread/resume" && method != "thread/queue/add" && method != "thread/queue/list" && method != "thread/queue/start" {
 		return ErrProtocol
 	}

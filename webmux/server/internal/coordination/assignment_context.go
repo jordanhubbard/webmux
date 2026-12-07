@@ -35,7 +35,11 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 	if !local || !input.Active || !validRef(input.Ref) || input.Project == nil || input.Project.Source != "verified-git" || !filepath.IsAbs(input.Project.Worktree) {
 		return out, ErrRepository
 	}
-	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	// This witness includes several Git subprocesses and declared artifact reads.
+	// Native Windows traces show valid local Git commands taking 0.5–0.8s each;
+	// a two-second total budget can expire before the final identity check.
+	// Keep the entire witness bounded and honor any shorter caller deadline.
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
 	ctx = gitobserve.EnsureCommandScope(ctx)
 	binding := *input.Project

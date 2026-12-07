@@ -7,6 +7,17 @@ import (
 	"errors"
 )
 
+// The private owner transport supports only the typed resumption operation.
+// It must not become a general goal editor or a way to assert completion.
+func validGoalResumeParams(params any) bool {
+	p, ok := params.(map[string]any)
+	if !ok || len(p) != 3 || p["status"] != "active" || p["origin"] != "automatic" {
+		return false
+	}
+	thread, ok := p["threadId"].(string)
+	return ok && safeText(thread, 256)
+}
+
 // GoalResumeIntent binds a status-only operation to an observed existing goal.
 // The coordinator must persist it and claim dispatch once before ResumeGoal.
 // It contains no objective text, provider credentials or replacement budget.

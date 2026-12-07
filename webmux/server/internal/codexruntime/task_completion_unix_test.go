@@ -49,13 +49,22 @@ func TestCompletedGoalRequiresNativeQuiescence(t *testing.T) {
 func TestProductionNativeClientsCannotSetGoalCompletion(t *testing.T) {
 	for _, owner := range []bool{false, true} {
 		catalog, _, peer := taskCatalogFixture(t, owner)
-		before := len(peer.methods())
-		var result any
-		if err := catalog.client.call(context.Background(), 20, "thread/goal/set", map[string]any{"threadId": "thread-1", "status": "complete", "origin": "user"}, &result, allow); !errors.Is(err, ErrProtocol) {
-			t.Fatal("production client permitted goal mutation", owner, err)
-		}
-		if len(peer.methods()) != before {
-			t.Fatal("production goal mutation reached native transport")
+		for _, params := range []map[string]any{
+			{"threadId": "thread-1", "status": "complete", "origin": "user"},
+			{"threadId": "thread-1", "status": "complete", "origin": "automatic"},
+			{"threadId": "thread-1", "status": "active", "origin": "user"},
+			{"threadId": "thread-1", "status": "active", "origin": "automatic", "objective": "replacement"},
+			{"threadId": "thread-1", "status": "active", "origin": "automatic", "tokenBudget": 999},
+			{"threadId": "", "status": "active", "origin": "automatic"},
+		} {
+			before := len(peer.methods())
+			var result any
+			if err := catalog.client.call(context.Background(), 20, "thread/goal/set", params, &result, allow); !errors.Is(err, ErrProtocol) {
+				t.Fatal("production client permitted unsupported goal mutation", owner, err)
+			}
+			if len(peer.methods()) != before {
+				t.Fatal("unsupported goal mutation reached native transport")
+			}
 		}
 	}
 }
