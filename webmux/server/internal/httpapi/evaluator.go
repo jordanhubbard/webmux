@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -86,27 +87,35 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		return false
 	}
-	observe := func(ctx context.Context) ([]evaluator.Observation, error) {
+	observe := func(ctx context.Context, position map[string]uint64) ([]evaluator.Observation, error) {
 		if !s.coordinatorEnabled() {
 			return nil, errors.New("coordinator_disabled")
 		}
 		if !authorized() {
 			return nil, errors.New("owner authority revoked")
 		}
-		values := s.sessions.List(owner)
+		values := []session.Session{}
+		for _, value := range s.sessions.List(owner) {
+			if value.State == "connected" {
+				values = append(values, value)
+			}
+		}
+		sort.Slice(values, func(i, j int) bool { return values[i].ID < values[j].ID })
+		terminalLimit, claudeReserve := 16, 0
+		if profile, _, e := s.claudeProfile(owner); e == nil {
+			claudeReserve = min(4, len(profile.SessionIDs))
+			if _, _, e = s.codexRuntimeProfile(owner); e == nil {
+				terminalLimit -= claudeReserve
+			}
+		}
 		observations := []evaluator.Observation{}
 		// Bound all task probes together, independent of pane count. Missing or
 		// ambiguous proof leaves a target readable without granting write authority.
 		subjects := map[string][]string{}
 		taskProbe, stopTasks := context.WithTimeout(ctx, 3*time.Second)
 		defer stopTasks()
-		for _, v := range values {
-			if len(observations) >= 16 {
-				break
-			}
-			if v.State != "connected" {
-				continue
-			}
+		for scanned := 0; scanned < len(values) && len(observations) < terminalLimit; scanned++ {
+			v := values[observationIndex(position, "terminals", len(values))]
 			text, err := s.sessions.Scrollback(owner, v.ID)
 			if err != nil {
 				continue
@@ -160,60 +169,59 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 					inventory, inventoryErr = view.catalog.Inventory(nativeCtx, owner, assert)
 				}
 				if inventoryErr == nil {
-					checked := 0
+					candidates := []codexNativeThread{}
 					for _, page := range inventory.Pages {
-						for _, candidate := range page {
-							if nativeCtx.Err() != nil || checked >= 12 || len(observations) >= 20 {
-								break
-							}
-							checked++
+						candidates = append(candidates, page...)
+					}
+					sort.Slice(candidates, func(i, j int) bool { return candidates[i].ID < candidates[j].ID })
+					for checked := 0; checked < min(12, len(candidates)) && nativeCtx.Err() == nil && len(observations) < 20-claudeReserve; checked++ {
+						candidate := candidates[observationIndex(position, "codex", len(candidates))]
 
-							base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(candidate.ID)
-							var status struct {
-								Session commonSession `json:"session"`
-							}
-							if api(nativeCtx, "GET", base, nil, &status) != nil || (status.Session.NativeStatus != "active" && status.Session.NativeStatus != "idle") {
-								continue
-							}
-							var history commonTranscriptPage
-							if api(nativeCtx, "GET", base+"/items", nil, &history) != nil {
-								continue
-							}
-							raw := evaluatorNativeHistory(history.Items, 6000)
-							// Native task identity and counters are independent of optional
-							// terminal logging. Do not hash observation timestamps as work.
-							nativeReady := false
-							admissionReason := ""
-							if adapter, ok := view.catalog.(codexTaskCoordinator); ok && containsCapability(status.Session.Capabilities, "session.task") {
-								if proof, e := adapter.CoordinatorTask(nativeCtx, owner, candidate, assert); e == nil {
-									metadata := map[string]any{}
-									_ = json.Unmarshal(proof.Metadata, &metadata)
-									delete(metadata, "observed_at")
-									metadata["scope"] = proof.Scope
-									advice, allowed, reason := s.nativeCoordinatorAdvice(nativeCtx, owner, candidate, proof)
-									metadata["coordination"] = advice
-									admissionReason = reason
-									nativeReady = proof.CanSteer && allowed
-									taskJSON, _ := json.Marshal(metadata)
-									raw = append(append(raw, []byte("\nNative task metadata (usage counters are not CPU/tool timing):\n")...), taskJSON...)
-								}
-							}
-							binding, reason := nativeTaskSteeringBinding(subjects["codex:"+candidate.ID], containsCapability(status.Session.Capabilities, "session.message"))
-							permitted := containsCapability(status.Session.Capabilities, "session.message")
-							if nativeReady && permitted {
-								reason = ""
-							} else if permitted && admissionReason != "" {
-								reason = admissionReason
-							} else if permitted {
-								reason = "Native task is inactive or exact-turn evidence is unavailable; observation only."
-							}
-							observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted})
+						base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(candidate.ID)
+						var status struct {
+							Session commonSession `json:"session"`
 						}
+						if api(nativeCtx, "GET", base, nil, &status) != nil || (status.Session.NativeStatus != "active" && status.Session.NativeStatus != "idle") {
+							continue
+						}
+						var history commonTranscriptPage
+						if api(nativeCtx, "GET", base+"/items", nil, &history) != nil {
+							continue
+						}
+						raw := evaluatorNativeHistory(history.Items, 6000)
+						// Native task identity and counters are independent of optional
+						// terminal logging. Do not hash observation timestamps as work.
+						nativeReady := false
+						admissionReason := ""
+						if adapter, ok := view.catalog.(codexTaskCoordinator); ok && containsCapability(status.Session.Capabilities, "session.task") {
+							if proof, e := adapter.CoordinatorTask(nativeCtx, owner, candidate, assert); e == nil {
+								metadata := map[string]any{}
+								_ = json.Unmarshal(proof.Metadata, &metadata)
+								delete(metadata, "observed_at")
+								metadata["scope"] = proof.Scope
+								advice, allowed, reason := s.nativeCoordinatorAdvice(nativeCtx, owner, candidate, proof)
+								metadata["coordination"] = advice
+								admissionReason = reason
+								nativeReady = proof.CanSteer && allowed
+								taskJSON, _ := json.Marshal(metadata)
+								raw = append(append(raw, []byte("\nNative task metadata (usage counters are not CPU/tool timing):\n")...), taskJSON...)
+							}
+						}
+						binding, reason := nativeTaskSteeringBinding(subjects["codex:"+candidate.ID], containsCapability(status.Session.Capabilities, "session.message"))
+						permitted := containsCapability(status.Session.Capabilities, "session.message")
+						if nativeReady && permitted {
+							reason = ""
+						} else if permitted && admissionReason != "" {
+							reason = admissionReason
+						} else if permitted {
+							reason = "Native task is inactive or exact-turn evidence is unavailable; observation only."
+						}
+						observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted})
 					}
 				}
 			}
 		}
-		observations = append(observations, s.claudeEvaluatorObservations(ctx, owner, 20-len(observations))...)
+		observations = append(observations, s.claudeEvaluatorObservations(ctx, owner, 20-len(observations), position)...)
 		// Hardware is context for existing work, never a reason to spend model
 		// tokens on an idle server. There are at most 24 total observations.
 		if len(observations) > 0 {
@@ -258,7 +266,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	cb := evaluator.Callbacks{Configuration: func(ctx context.Context) (evaluator.Configuration, error) {
 		c, err := s.loadEvaluatorConnection()
 		return evaluator.Configuration{Revision: c.Revision, Provider: c.Provider, Model: c.Model, Configured: c.Configured()}, err
-	}, Observe: observe, Complete: func(ctx context.Context, mission, data string, settings evaluator.Settings) (string, error) {
+	}, ObserveWindow: observe, Complete: func(ctx context.Context, mission, data string, settings evaluator.Settings) (string, error) {
 		if !authorized() {
 			return "", errors.New("owner authority revoked")
 		}

@@ -15,7 +15,7 @@ requests. Local race, contract, frontend and focused browser checks passed.
 Nonrequired Windows MSI fixture failures also reproduce on main (#1008); the
 Linux agent browser fixture now explicitly enables coordinator mode.
 
-#1010 remains draft. Codex native task identity, exact-turn steering and receipt
+#1010 is merged (`343d9c13`). Codex native task identity, exact-turn steering and receipt
 readback are now connected to the durable task ledger; they no longer require
 optional broker recovery recording. Native subjects do not join/revoke broker
 membership. Readback runs in bounded coordinator maintenance, persists private pagination and
@@ -28,8 +28,9 @@ Read-only native probes passed on three Codex hosts, and a disposable daemon wit
 an independent reviewer connection qualified exact-turn ACK/readback. The combined
 real-daemon/controller acceptance also passed, including injected accepted-receipt
 loss, reviewer reconnection and model-independent readback. Full fleet dispatch
-is still unproven. Next: Claude and minimal CLI assignment integration, remote authority
-routing, then resource admission, placement and verified handoff. No completed
+is still unproven. Claude native advice (#1012) and native-only peer context (#1015) are also
+merged. Next: the combined native rollout, minimal CLI assignment integration,
+remote authority routing, resource admission, placement and verified handoff. No completed
 handoff or full fleet coordination acceptance is claimed.
 
 ## Architecture
@@ -93,7 +94,7 @@ Claude integration is tracked in #1011. The new internal Linux peer adapter is
 qualified against an isolated Claude Code 2.1.337 process; native accept/hold/
 refuse policy was exercised without using production credentials or jobs. It is
 connected to administrator Settings/API enrollment, owner-scoped inventory/logs,
-durable conversation-advice admission and reviewer receipt maintenance in draft
+durable conversation-advice admission and reviewer receipt maintenance in merged
 #1012. Actual isolated controller acceptance passed, including server restoration,
 owner separation and Terminal-mode refusal. Conversation-scoped advice remains distinct from exact-turn task
 steering and verified handoff. See [adapter scope](claude-native-coordination.md).
@@ -103,3 +104,14 @@ administrator-pinned projects independently of broker members and exports bounde
 fresh native facts about enrolled retained tasks over existing owner grants and
 pinned HTTPS. Coverage is explicitly incomplete; absent/failed/stale context grants
 no placement or steering authority. See [context boundary](coordinator-native-peer-context.md).
+
+
+Reviewer observation scheduling (#1016) addresses two concrete process defects:
+large grids repeatedly selected their first panes, and native/log/repository
+queries ran every 30 seconds even during the five-minute review cooldown. The
+server now admits observation only when a review is allowed, restores private
+per-source sampling positions after restart and reserves space across configured
+native sources. Quota waits use the next recorded attempt expiry rather than an
+extra hour after denial. Native receipt reconciliation and hardware sampling
+remain independent of model admission. Omitted work is unknown; sampled logs and
+native usage counters still cannot establish productive-work percentages.

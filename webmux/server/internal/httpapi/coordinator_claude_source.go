@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -73,7 +74,7 @@ func (s *Server) claudeCoordinatorSource(ctx context.Context, owner, id string) 
 
 // The trusted observer supplies source identity; model output selects only a
 // fixed intervention and cannot configure a provider, native path or process.
-func (s *Server) claudeEvaluatorObservations(parent context.Context, owner string, limit int) []evaluator.Observation {
+func (s *Server) claudeEvaluatorObservations(parent context.Context, owner string, limit int, position map[string]uint64) []evaluator.Observation {
 	out := []evaluator.Observation{}
 	if limit <= 0 || !s.coordinatorEnabled() {
 		return out
@@ -84,10 +85,12 @@ func (s *Server) claudeEvaluatorObservations(parent context.Context, owner strin
 	if err != nil {
 		return out
 	}
-	for _, id := range p.SessionIDs {
+	sort.Strings(p.SessionIDs)
+	for scanned := 0; scanned < len(p.SessionIDs); scanned++ {
 		if len(out) >= min(limit, 8) || ctx.Err() != nil {
 			break
 		}
+		id := p.SessionIDs[observationIndex(position, "claude", len(p.SessionIDs))]
 		snapshot, e := catalog.Read(ctx, owner, id, assert)
 		if e != nil {
 			continue
