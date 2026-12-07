@@ -3,9 +3,67 @@
 package coordinationclient
 
 import (
+	"context"
+	"fmt"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+func TestSharedCodexDaemonDoesNotInheritPaneBootstrap(t *testing.T) {
+	t.Setenv("GO_WANT_SHARED_DAEMON_ENV_CHILD", "1")
+	t.Setenv("WEBMUX_COORDINATION_FILE", "/private/fixture/access.json")
+	t.Setenv("WEBMUX_RECOVERY_KEY", "fixture-recovery-secret")
+	t.Setenv("WEBMUX_WORKER_BINDING_FILE", "/private/fixture/signing.json")
+	t.Setenv("WEBMUX_FUTURE_SESSION_CONTEXT", "fixture-future-grant")
+	t.Setenv("CODEX_THREAD_ID", "fixture-thread")
+	t.Setenv("CODEX_SESSION_ID", "fixture-session")
+	t.Setenv("OPENAI_API_KEY", "fixture-owner-provider-key")
+	t.Setenv("OWNER_SETTING", "owner-selected-value")
+	directory := t.TempDir()
+	t.Setenv("CODEX_HOME", directory)
+	cmd := sharedCodexDaemonCommand(context.Background(), os.Args[0], directory)
+	if !reflect.DeepEqual(cmd.Args[1:], []string{"app-server", "daemon", "start"}) {
+		t.Fatal("native lifecycle arguments changed")
+	}
+	// Keep the production command's environment across an actual subprocess
+	// boundary, using only the test binary's bounded diagnostic entrypoint.
+	cmd.Args = []string{os.Args[0], "-test.run=^TestSharedCodexDaemonEnvironmentChild$"}
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != "clean" {
+		t.Fatalf("shared daemon inherited pane context: %v %s", err, out)
+	}
+}
+
+func TestSharedCodexDaemonEnvironmentDoesNotFallBackToInheritance(t *testing.T) {
+	input := []string{"WEBMUX_FUTURE_GRANT=value", "CODEX_THREAD_ID=fixture"}
+	filtered := sharedCodexDaemonEnvironment(input)
+	if filtered == nil || len(filtered) != 0 || len(input) != 2 {
+		t.Fatal("empty sanitized environment fell back to inheritance or mutated caller input")
+	}
+}
+
+func TestSharedCodexDaemonEnvironmentChild(t *testing.T) {
+	if os.Getenv("GO_WANT_SHARED_DAEMON_ENV_CHILD") != "1" {
+		t.Skip("subprocess diagnostic only")
+	}
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" {
+			fmt.Print("unexpected pane-context variable name: " + name)
+			os.Exit(31)
+		}
+	}
+	if os.Getenv("GO_SHARED_DAEMON_NATIVE_PROBE") != "1" {
+		cwd, err := os.Getwd()
+		if err != nil || cwd != os.Getenv("CODEX_HOME") || os.Getenv("OPENAI_API_KEY") != "fixture-owner-provider-key" || os.Getenv("OWNER_SETTING") != "owner-selected-value" || os.Getenv("PATH") == "" {
+			os.Exit(32)
+		}
+	}
+	fmt.Print("clean")
+	os.Exit(0)
+}
 
 func TestSharedCodexLaunchOptionsPreserveOriginalNativeIntent(t *testing.T) {
 	id := "11111111-1111-4111-8111-111111111111"

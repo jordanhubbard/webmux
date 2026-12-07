@@ -74,8 +74,7 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	// Starting the same native daemon is its standard lifecycle operation. Never
 	// stop/restart it or change its updater/remote-control settings on failure.
 	startCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	cmd := exec.CommandContext(startCtx, binary, "app-server", "daemon", "start")
-	cmd.Dir = directory
+	cmd := sharedCodexDaemonCommand(startCtx, binary, directory)
 	var output launchOutput
 	cmd.Stdout = &output
 	cmd.Stderr = &output
@@ -116,6 +115,29 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	out.Close = bridge.close
 	out.Native = bridge.native
 	return out, nil
+}
+
+func sharedCodexDaemonCommand(ctx context.Context, binary, directory string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, binary, "app-server", "daemon", "start")
+	cmd.Dir = directory
+	// The daemon is shared across conversations and outlives this launcher.
+	// WebMux bootstrap context belongs only to this wrapper and its explicit
+	// per-conversation MCP environment. Preserve normal owner configuration and
+	// provider selection, but never make one pane the daemon's ambient identity.
+	cmd.Env = sharedCodexDaemonEnvironment(cmd.Environ())
+	return cmd
+}
+
+func sharedCodexDaemonEnvironment(environment []string) []string {
+	out := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		name, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 type launchOutput struct {
