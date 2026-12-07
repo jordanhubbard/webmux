@@ -123,9 +123,13 @@ These boxes describe the complete release requirements, not isolated milestones.
   Independent child work is not a substitute for this requirement.
 - [ ] Artifact readiness beyond a clean committed Git baseline, already-loaded
   MCP registration refresh, broader CLI options/runtimes/providers and native
-  platform support meet their documented release scope. The observed Codex
-  `config/mcpServer/reload` updates multiple loaded conversations, so it is not a
-  qualified per-session refresh mechanism.
+  platform support meet their documented release scope. The Codex reload request
+  has no thread selector. Metadata-only before/after probes also change without
+  a refresh, so they do not establish its effect on active MCP connections.
+  Actual Codex 0.174 native turns/MCP calls with per-thread configurations retain
+  their v1 tools after notification, resume overrides and reload, just as in the
+  no-action control. This configuration scope still needs a working refresh
+  path; active-goal/in-flight-call migration remains unqualified.
 - [ ] Real multi-host acceptance covers uneven loading, stale metrics, expired
   grants, provider failure, coordinator restart and original job custody;
   isolated successful receipts alone do not prove production effectiveness.
