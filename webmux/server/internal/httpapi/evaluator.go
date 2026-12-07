@@ -201,6 +201,8 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 						// Native task identity and counters are independent of optional
 						// terminal logging. Do not hash observation timestamps as work.
 						nativeReady := false
+						resumeReady := false
+						resumeBinding := ""
 						admissionReason := ""
 						if adapter, ok := view.catalog.(codexTaskCoordinator); ok && containsCapability(status.Session.Capabilities, "session.task") {
 							if proof, e := adapter.CoordinatorTask(nativeCtx, owner, candidate, assert); e == nil {
@@ -212,20 +214,26 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 								metadata["coordination"] = advice
 								admissionReason = reason
 								nativeReady = proof.CanSteer && allowed
+								policy, policyErr := s.loadEvaluatorConfiguration()
+								resumeReady = policyErr == nil && policy.ResumePausedGoals && proof.CanResumeGoal && allowed
+								resumeBinding = proof.ResumeBinding
+								if allowed && proof.CanResumeGoal && !resumeReady {
+									admissionReason = "Paused-goal resume authorization is disabled in Settings."
+								}
 								taskJSON, _ := json.Marshal(metadata)
 								raw = append(append(raw, []byte("\nNative task metadata (usage counters are not CPU/tool timing):\n")...), taskJSON...)
 							}
 						}
 						binding, reason := nativeTaskSteeringBinding(subjects["codex:"+candidate.ID], containsCapability(status.Session.Capabilities, "session.message"))
 						permitted := containsCapability(status.Session.Capabilities, "session.message")
-						if nativeReady && permitted {
+						if (nativeReady || resumeReady) && permitted {
 							reason = ""
 						} else if permitted && admissionReason != "" {
 							reason = admissionReason
 						} else if permitted {
 							reason = "Native task is inactive or exact-turn evidence is unavailable; observation only."
 						}
-						observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted})
+						observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted, CanResumeGoal: resumeReady && permitted, ResumeGoalBinding: resumeBinding})
 					}
 				}
 			}
@@ -308,6 +316,13 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		if configurationCurrent() != nil {
 			return "", evaluatorRefused("Model configuration changed; the older review will not steer a session.")
+		}
+		if o.Intervention == "resume_goal" {
+			nativeID, ok := nativeTaskReference(o.ID)
+			if !ok || !o.CanResumeGoal {
+				return "", evaluatorRefused("Goal resume requires an eligible native Codex goal.")
+			}
+			return s.resumeNativeCoordinatorTask(ctx, owner, nativeID, message, requestID, o.ResumeGoalBinding, configurationCurrent)
 		}
 		if strings.HasPrefix(o.ID, "claude:") {
 			return s.steerNativeCoordinatorSubject(ctx, owner, "claude", strings.TrimPrefix(o.ID, "claude:"), message, requestID, configurationCurrent)

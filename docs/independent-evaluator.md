@@ -100,6 +100,40 @@ reads the same skills but cannot edit them or change its mission. A skill that
 requires an unsupported native operation remains unavailable until that adapter
 supports it.
 
+## Resuming paused goals
+
+Administrators can enable **Automatically resume paused Codex goals** under
+**Evaluator model connection** and save it with the model settings. The same
+`resume_paused_goals` boolean is readable and writable through
+`GET`/`PUT /api/evaluator/config` and stored in `config/evaluator.yaml`. It defaults
+to false; an API update omitting the field preserves the saved policy. Changing
+it invalidates an in-flight review. The Markdown skills describe the workflow;
+they do not grant this authorization. Terminal mode never performs the operation.
+
+The reviewer has a separate `resume_goal` action for an enrolled native Codex
+connection. It requires an existing, idle, paused goal and the original owner,
+goal, scope, native incarnation, budget and paused-turn binding. Blocked,
+usage-limited, budget-limited, completed, unloaded, private and still-running
+goals are ineligible. Other adapters retain their existing advice channels.
+Resumption sends a native status-only update with `origin: automatic`; it sends
+no replacement objective, token budget, terminal command or permission override.
+A new paused episode has its own cooldown binding, so it does not inherit an
+hour-long advice cooldown from an earlier episode.
+
+The coordinator retains the exact resume intent before claiming one dispatch.
+Receipt maintenance can recover after controller restart without another model
+call or resend. A successful native RPC and unchanged-goal readback are recorded
+as acknowledged. If the RPC reply was lost, observing the original active goal is
+recorded explicitly as a postcondition observation, without claiming that WebMux
+caused another actor's concurrent resume. Unresolved outcomes do not authorize a
+retry. Execution custody and required validation stay with the original job.
+
+The qualified Codex 0.174.0 API has no compare-and-set argument for goal updates.
+WebMux checks fresh eligibility before dispatch and verifies the result, but
+cannot atomically exclude a simultaneous native goal edit. Native provenance
+alone does not protect blocked or completed states; those checks belong to the
+adapter. This is not a general goal editing or goal creation API.
+
 ## Server model connection
 
 Open the gear icon → **WebMux operating mode** to select Terminal or Agent coordinator.
