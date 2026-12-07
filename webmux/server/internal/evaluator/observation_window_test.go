@@ -89,16 +89,23 @@ func TestObservationCursorRestoresCoverageWithoutPublicControlState(t *testing.T
 	home := t.TempDir()
 	now := time.Now()
 	seen := map[uint64]bool{}
+	calls := 0
+	changed, steerable := false, false
 	cb := Callbacks{ObserveWindow: func(_ context.Context, position map[string]uint64) ([]Observation, error) {
 		out := []Observation{}
 		for i := 0; i < 16; i++ {
 			id := position["terminals"] % 18
 			position["terminals"]++
 			seen[id] = true
-			out = append(out, Observation{ID: fmt.Sprint(id), Evidence: "stable session evidence"})
+			evidence := "stable session evidence"
+			if changed && id == 5 {
+				evidence = "new failure evidence"
+			}
+			out = append(out, Observation{ID: fmt.Sprint(id), Evidence: evidence, CanSteer: steerable && id == 5})
 		}
 		return out, nil
 	}, Complete: func(context.Context, string, string, Settings) (string, error) {
+		calls++
 		return `{"summary":"Checked.","actions":[]}`, nil
 	}}
 	e, err := New(home, "owner", cb)
@@ -120,8 +127,32 @@ func TestObservationCursorRestoresCoverageWithoutPublicControlState(t *testing.T
 	if len(seen) != 18 || e.state.ObservationCursor["terminals"] != 32 {
 		t.Fatal("server restoration restarted the first window", len(seen), e.state.ObservationCursor)
 	}
+	// Another restored rotation contains only already-reviewed identities. A
+	// different bounded subset/order is not new work and must not spend quota.
+	e, err = New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(6 * time.Minute)
+	e.now = func() time.Time { return now }
+	e.Tick(context.Background())
+	if calls != 2 || e.state.ObservationCursor["terminals"] != 48 {
+		t.Fatal("unchanged rotation spent another model call or stopped observation", calls, e.state.ObservationCursor)
+	}
+	changed = true
+	now = now.Add(6 * time.Minute)
+	e.Tick(context.Background())
+	if calls != 3 {
+		t.Fatal("changed evidence was hidden by earlier review", calls)
+	}
+	steerable = true
+	now = now.Add(6 * time.Minute)
+	e.Tick(context.Background())
+	if calls != 4 {
+		t.Fatal("newly available steering was hidden by earlier review", calls)
+	}
 	raw, _ := json.Marshal(e.View())
-	if strings.Contains(string(raw), "observation_cursor") {
-		t.Fatal("private cursor escaped public view")
+	if strings.Contains(string(raw), "observation_cursor") || strings.Contains(string(raw), "reviewed_observations") {
+		t.Fatal("private observation state escaped public view")
 	}
 }
