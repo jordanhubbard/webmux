@@ -103,6 +103,21 @@ The [repository RPC component result](validation/coordination-ssh-project-2026-1
 proves production RPC authentication, repository identity and a branch change
 between macOS and Linux. It is separate from the scoped channel below.
 
+## Explicit Codex model selection
+
+In coordinator mode, the managed Codex wrapper preserves `-m MODEL`,
+`--model MODEL`, and `--model=MODEL` while retaining per-conversation WebMux
+coordination tools. These forms work for both new conversations and an explicit
+`resume THREAD_ID`. The selected model is passed unchanged to Codex; it does not
+change the independent reviewer's separately configured provider or model.
+
+Other explicit launch choices, including configuration/profile, permission,
+working-directory and remote/embedded transport options, retain their original
+CLI behavior and may bypass the managed coordination connection. WebMux does not
+strip those choices to force steering. Model selection support is qualified
+against native Codex 0.174.0; it does not refresh tools in an already-running
+conversation or migrate existing work.
+
 ## Private SSH coordination channel
 
 The controller issues only the new session's coordination capability. Its SSH

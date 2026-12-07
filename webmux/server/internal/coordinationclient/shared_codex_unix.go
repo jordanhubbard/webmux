@@ -168,7 +168,8 @@ func (b *launchOutput) Write(raw []byte) (int, error) {
 	return n, nil
 }
 
-// Unsupported options retain their original local CLI launch. A remote TUI
+// Model choices are forwarded unchanged to native thread start/resume. Other
+// unsupported options retain their original local CLI launch. A remote TUI
 // refuses explicit permission overrides on resume; never strip those flags.
 func sharedCodexSupported(args []string) bool {
 	prompt, selection := false, false
@@ -179,6 +180,11 @@ func sharedCodexSupported(args []string) bool {
 		}
 		switch arg {
 		case "--no-alt-screen":
+		case "-m", "--model":
+			if i+1 >= len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "-") {
+				return false
+			}
+			i++
 		case "resume":
 			if prompt || selection || i+1 >= len(args) || !workerbinding.ValidThread(args[i+1]) {
 				return false
@@ -186,6 +192,9 @@ func sharedCodexSupported(args []string) bool {
 			selection = true
 			i++
 		default:
+			if strings.HasPrefix(arg, "--model=") && len(arg) > len("--model=") {
+				continue
+			}
 			if strings.HasPrefix(arg, "-") || prompt {
 				return false
 			}
