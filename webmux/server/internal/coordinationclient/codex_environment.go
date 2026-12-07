@@ -1,6 +1,9 @@
 package coordinationclient
 
-import "strings"
+import (
+	"runtime"
+	"strings"
+)
 
 // CodexProcessEnvironment keeps owner configuration and provider selection while
 // excluding pane bootstrap context. Both an explicit daemon starter and an
@@ -10,6 +13,9 @@ func CodexProcessEnvironment(environment []string) []string {
 	out := make([]string, 0, len(environment))
 	for _, entry := range environment {
 		name, _, _ := strings.Cut(entry, "=")
+		if runtime.GOOS == "windows" {
+			name = strings.ToUpper(name)
+		}
 		if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" {
 			continue
 		}
