@@ -17,7 +17,6 @@ $access = @()
 foreach ($directory in $directories) {
   $index++
   try {
-    if (-not (Test-Path -LiteralPath $directory -ErrorAction Stop)) { continue }
     $entry = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
     if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
     Get-ChildItem -LiteralPath $directory -File -Filter '*.log' -ErrorAction Stop |
@@ -27,7 +26,9 @@ foreach ($directory in $directories) {
   } catch {
     # Interrupted fixtures may have no retained service-identity token. Report
     # access state without taking ownership or hiding the original smoke error.
-    $state = if ($_.CategoryInfo.Category -in @('PermissionDenied', 'SecurityError')) { 'access-denied' } else { 'unavailable' }
+    $cause = $_.Exception.GetBaseException()
+    $denied = $_.CategoryInfo.Category -in @('PermissionDenied', 'SecurityError') -or $cause -is [UnauthorizedAccessException] -or ($cause.HResult -band 65535) -eq 5
+    $state = if ($denied) { 'access-denied' } elseif ($_.CategoryInfo.Category -eq 'ObjectNotFound') { 'missing' } else { 'unavailable' }
     $access += @{ index = $index; state = $state; error_type = $_.Exception.GetType().Name }
   }
 }

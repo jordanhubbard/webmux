@@ -46,7 +46,10 @@ try {
   }
   if ($denied) {
     $access = @(Get-Content -Raw -LiteralPath (Join-Path $output 'log-access.json') | ConvertFrom-Json)
-    if (-not ($access | Where-Object { $_.state -eq 'access-denied' })) { throw 'Snapshot lost real private-directory access denial.' }
+    if (-not ($access | Where-Object { $_.state -eq 'access-denied' })) {
+      $access | ConvertTo-Json -Compress | Write-Host
+      throw 'Snapshot lost real private-directory access denial.'
+    }
   }
   $logs = @(Get-ChildItem -LiteralPath $output -Filter '*.log')
   if ($logs.Count -ne 2) { throw 'Snapshot did not retain exactly the known fixture logs.' }
