@@ -26,46 +26,50 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
-	workerBindingHook atomic.Value
-	itemsOverride     atomic.Value
-	taskCwd           atomic.Value
-	steered           []map[string]any
-	loseSteerReply    atomic.Bool
-	rejectSteer       atomic.Bool
-	taskGoalCreation  atomic.Int64
-	taskGoalStatus    atomic.Value
-	taskTurnStatus    atomic.Value
-	taskHook          atomic.Value
-	itemsHook         atomic.Value
-	createHook        atomic.Value
-	loseCreateReply   atomic.Bool
-	createdCwd        atomic.Value
-	emitReview        atomic.Bool
-	reviewResponses   atomic.Int64
-	humanReviews      atomic.Bool
-	statusType        atomic.Value
-	indexedExtra      atomic.Bool
-	slowListDelay     atomic.Int64
-	slowListCount     atomic.Int64
-	partialCatalog    atomic.Bool
-	allUnverifiable   atomic.Bool
-	queuedMu          sync.Mutex
-	queued            []map[string]any
-	loseQueueReply    atomic.Bool
-	holdQueue         atomic.Bool
-	queueStarted      chan struct{}
-	queueRelease      chan struct{}
-	s                 *Server
-	handler           http.Handler
-	key               string
-	profile           codexRuntimeProfile
-	producer          string
-	mu                sync.Mutex
-	calls             []string
-	listStarted       chan struct{}
-	listRelease       chan struct{}
-	nextHold          atomic.Bool
-	createdAt         atomic.Int64
+	activityLoaded        atomic.Value
+	activityGoalStatus    atomic.Value
+	activityFlags         atomic.Value
+	activityNotifications chan map[string]any
+	workerBindingHook     atomic.Value
+	itemsOverride         atomic.Value
+	taskCwd               atomic.Value
+	steered               []map[string]any
+	loseSteerReply        atomic.Bool
+	rejectSteer           atomic.Bool
+	taskGoalCreation      atomic.Int64
+	taskGoalStatus        atomic.Value
+	taskTurnStatus        atomic.Value
+	taskHook              atomic.Value
+	itemsHook             atomic.Value
+	createHook            atomic.Value
+	loseCreateReply       atomic.Bool
+	createdCwd            atomic.Value
+	emitReview            atomic.Bool
+	reviewResponses       atomic.Int64
+	humanReviews          atomic.Bool
+	statusType            atomic.Value
+	indexedExtra          atomic.Bool
+	slowListDelay         atomic.Int64
+	slowListCount         atomic.Int64
+	partialCatalog        atomic.Bool
+	allUnverifiable       atomic.Bool
+	queuedMu              sync.Mutex
+	queued                []map[string]any
+	loseQueueReply        atomic.Bool
+	holdQueue             atomic.Bool
+	queueStarted          chan struct{}
+	queueRelease          chan struct{}
+	s                     *Server
+	handler               http.Handler
+	key                   string
+	profile               codexRuntimeProfile
+	producer              string
+	mu                    sync.Mutex
+	calls                 []string
+	listStarted           chan struct{}
+	listRelease           chan struct{}
+	nextHold              atomic.Bool
+	createdAt             atomic.Int64
 }
 
 func (f *nativeCodexHTTPFixture) methods() []string {
@@ -102,13 +106,18 @@ func (f *nativeCodexHTTPFixture) thread(id string) map[string]any {
 		status = value.(string)
 	}
 	return map[string]any{"id": id, "sessionId": "different-tree-id", "cwd": cwd, "createdAt": f.createdAt.Load(),
-		"name": "Native fixture", "threadSource": source, "ephemeral": ephemeral, "status": map[string]any{"type": status}}
+		"name": "Native fixture", "threadSource": source, "ephemeral": ephemeral, "status": map[string]any{"type": status, "activeFlags": func() []string {
+			if v := f.activityFlags.Load(); v != nil {
+				return v.([]string)
+			}
+			return []string{}
+		}()}}
 }
 func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 	t.Helper()
 	s, h := fixture(t, "local")
 	federationAccounts(t, s)
-	f := &nativeCodexHTTPFixture{s: s, handler: h, key: commonTerminalGrant(t, s), listStarted: make(chan struct{}, 1), listRelease: make(chan struct{})}
+	f := &nativeCodexHTTPFixture{activityNotifications: make(chan map[string]any, 8), s: s, handler: h, key: commonTerminalGrant(t, s), listStarted: make(chan struct{}, 1), listRelease: make(chan struct{})}
 	f.createdAt.Store(42)
 	f.queueStarted = make(chan struct{}, 1)
 	f.queueRelease = make(chan struct{})
@@ -142,6 +151,22 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 		connections = append(connections, c)
 		connMu.Unlock()
 		defer c.Close()
+		var writeMu sync.Mutex
+		writeJSON := func(v any) error { writeMu.Lock(); defer writeMu.Unlock(); return c.WriteJSON(v) }
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			for {
+				select {
+				case value := <-f.activityNotifications:
+					if writeJSON(value) != nil {
+						return
+					}
+				case <-done:
+					return
+				}
+			}
+		}()
 		for {
 			var request struct {
 				ID     json.RawMessage `json:"id"`
@@ -170,8 +195,14 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 					return
 				}
 				f.reviewResponses.Add(1)
-				c.WriteJSON(map[string]any{"method": "serverRequest/resolved", "params": map[string]any{"threadId": "public-one", "requestId": 77}})
+				writeJSON(map[string]any{"method": "serverRequest/resolved", "params": map[string]any{"threadId": "public-one", "requestId": 77}})
 				continue
+			case "thread/loaded/list":
+				ids := []string{}
+				if value := f.activityLoaded.Load(); value != nil {
+					ids = value.([]string)
+				}
+				result = map[string]any{"data": ids, "nextCursor": nil}
 			case "thread/list":
 				if delay := f.slowListDelay.Load(); delay > 0 && f.slowListCount.Add(1) <= 2 {
 					time.Sleep(time.Duration(delay))
@@ -236,6 +267,9 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 					created = 100
 				}
 				status := "active"
+				if value := f.activityGoalStatus.Load(); value != nil {
+					status = value.(string)
+				}
 				if value := f.taskGoalStatus.Load(); value != nil {
 					status = value.(string)
 				}
@@ -246,7 +280,7 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 					return
 				}
 				if f.rejectSteer.Load() {
-					c.WriteJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32602, "message": "native precondition refused"}})
+					writeJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32602, "message": "native precondition refused"}})
 					continue
 				}
 				item := map[string]any{"turnId": "task-turn-one", "item": map[string]any{"id": "native-steering-message", "type": "userMessage", "clientId": request.Params["clientUserMessageId"], "content": request.Params["input"]}}
@@ -289,7 +323,7 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				f.statusType.Store("idle")
 				if f.emitReview.CompareAndSwap(true, false) {
-					c.WriteJSON(map[string]any{"id": 77, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "public-one", "turnId": "review-turn", "itemId": "review-item", "availableDecisions": []string{"accept", "decline"}}})
+					writeJSON(map[string]any{"id": 77, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "public-one", "turnId": "review-turn", "itemId": "review-item", "availableDecisions": []string{"accept", "decline"}}})
 				}
 				result = map[string]any{"thread": f.thread("public-one")}
 			case "thread/items/list":
@@ -353,7 +387,7 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				t.Errorf("unexpected native operation: %s", request.Method)
 				return
 			}
-			if c.WriteJSON(map[string]any{"id": request.ID, "result": result}) != nil {
+			if writeJSON(map[string]any{"id": request.ID, "result": result}) != nil {
 				return
 			}
 		}
@@ -416,7 +450,7 @@ func TestCommonCodexInventoryKeepsUnknownAndFreshStatusRetainsNativeIdentity(t *
 			runtime = r
 		}
 	}
-	if runtime.RuntimeID != "codex" || runtime.HostID == "" || runtime.RuntimeIncarnation == "" || runtime.Kind != "codex.thread" || len(runtime.Capabilities) != 4 || !containsCapability(runtime.Capabilities, "session.items") || !containsCapability(runtime.Capabilities, "session.task") {
+	if runtime.RuntimeID != "codex" || runtime.HostID == "" || runtime.RuntimeIncarnation == "" || runtime.Kind != "codex.thread" || len(runtime.Capabilities) != 5 || !containsCapability(runtime.Capabilities, "session.activity") || !containsCapability(runtime.Capabilities, "session.items") || !containsCapability(runtime.Capabilities, "session.task") {
 		t.Fatal("native runtime not explicitly described")
 	}
 	rows, cursor := codexHTTPPage(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", f.key))

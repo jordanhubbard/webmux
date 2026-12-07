@@ -440,9 +440,10 @@ func (c *AuthorizedCatalog) Loaded(ctx context.Context, owner string, assert fun
 		if hidden {
 			continue
 		}
-		if thread.ObservedStatus() == "active" || thread.ObservedStatus() == "idle" {
-			out.Data = append(out.Data, thread)
+		if thread.ObservedStatus() != "active" && thread.ObservedStatus() != "idle" {
+			out.Partial = true
 		}
+		out.Data = append(out.Data, thread)
 	}
 	if err = c.finish(owner, assert, before); err != nil {
 		return LoadedSnapshot{}, err

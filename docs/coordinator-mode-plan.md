@@ -176,3 +176,29 @@ checks native goal/privacy stability. Recorded targets are reused for placement
 and pending delivery. Real shared-viewer/agent and peer execution acceptance are
 still pending; see
 [native worker binding](native-worker-binding.md).
+
+### Bounded native evidence coverage
+
+The reviewer evidence fix for #1039 shares its existing byte budget across
+several recent native transcript records. Large text is explicitly excerpted
+while preserving command identity, turn, status and exit code. Spare budget adds
+older context from the same authorized page, up to 32 records. The sample reports
+its input, omitted and truncated record counts and explicitly says the history
+is incomplete. UTF-8 and JSON escaping count against the encoded byte limit.
+This prevents one large early result from suppressing later failure evidence;
+it does not expand native access, resume idle/paused goals, change task authority
+or turn partial records into execution or wall-time accounting.
+
+Production diagnosis separately distinguished an unloaded Codex conversation on
+Madmax from an idle, advice-enabled Claude conversation on Meateater. Neither
+was a missing LLM credential. Those states cannot receive native steering under
+the current adapters. Their visible terminal text must not be treated as proof
+that a native turn is active. Full process-flow RCCA and measured fleet speedup
+remain required; model token/goal counters alone cannot establish work-versus-
+communication percentages.
+
+The current native item projection includes command output and exit status but
+omits raw shell commands and per-command duration. Absence of SSH text in that
+projection is therefore not evidence that work executed locally. Proxying and
+wall-time analysis need authorized recordings or separately scoped execution
+telemetry; incomplete output alone cannot supply those measurements.

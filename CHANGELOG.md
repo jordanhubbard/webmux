@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Scoped native loaded-session and goal activity subscriptions, with owner-fenced snapshots, content-free invalidations and peer forwarding (#995).
+
 ### Changed
 - Source builds and strict source-inventory checks use native TypeScript 7, with the supported TypeScript 6 compatibility API retained for ESLint; the compiler is rebuilt from pinned upstream source with the fixed Go runtime and text dependency (#264, #948).
 

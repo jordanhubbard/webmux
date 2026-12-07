@@ -187,7 +187,7 @@ func (s *Server) commonPeerRequestQuery(ctx context.Context, selected commonPeer
 func commonPeerCapabilities(native []string, g serverGrant) []string {
 	result := []string{}
 	for _, cap := range commonCapabilities(native, g) {
-		if cap == "session.list" || cap == "session.status" || cap == "session.message" || cap == "session.create" || cap == "session.reviews" || cap == "session.respond" {
+		if cap == "session.list" || cap == "session.status" || cap == "session.activity" || cap == "session.message" || cap == "session.create" || cap == "session.reviews" || cap == "session.respond" {
 			result = append(result, cap)
 		}
 	}
@@ -269,6 +269,7 @@ func sanitizePeerRuntimeErrors(values []map[string]string, selected commonPeerSe
 	return result
 }
 func (s *Server) registerCommonPeers(mux *router) {
+	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/activity", s.commonPeerInbound(s.commonPeerActivity, "session.read", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/items", s.commonPeerInbound(s.commonPeerItems, "session.read", true))
 	mux.Handle("GET /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/reviews", s.commonPeerInbound(s.commonPeerReviews, "session.read", true))
 	mux.Handle("POST /session-access/v1/peers/{peer}/runtimes/{runtime}/sessions/{id}/reviews/{review}/response", s.commonPeerInbound(s.commonPeerReviews, "session.respond", true))

@@ -70,8 +70,8 @@ func TestScopedNativeTaskRevocationWithholdsEvidence(t *testing.T) {
 func TestEvaluatorNativeHistoryRetainsNewestEvidenceWithinBudget(t *testing.T) {
 	items := []protocol.TranscriptItem{{ID: "newest", TurnID: "turn-new", Type: "agentMessage", Text: strings.Repeat("n", 4096)}, {ID: "older", TurnID: "turn-old", Type: "agentMessage", Text: strings.Repeat("o", 4096)}}
 	raw := evaluatorNativeHistory(items, 8000)
-	var result []protocol.TranscriptItem
-	if len(raw) > 8000 || json.Unmarshal(raw, &result) != nil || len(result) != 1 || result[0].ID != "newest" {
+	var result evaluatorNativeWindow
+	if len(raw) > 8000 || json.Unmarshal(raw, &result) != nil || len(result.Items) != 2 || result.Items[0].ID != "newest" || result.Items[1].ID != "older" || result.TruncatedItems != 2 || result.HistoryComplete {
 		t.Fatal("newest native evidence discarded")
 	}
 }
