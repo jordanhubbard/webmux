@@ -124,20 +124,8 @@ func sharedCodexDaemonCommand(ctx context.Context, binary, directory string) *ex
 	// WebMux bootstrap context belongs only to this wrapper and its explicit
 	// per-conversation MCP environment. Preserve normal owner configuration and
 	// provider selection, but never make one pane the daemon's ambient identity.
-	cmd.Env = sharedCodexDaemonEnvironment(cmd.Environ())
+	cmd.Env = CodexProcessEnvironment(cmd.Environ())
 	return cmd
-}
-
-func sharedCodexDaemonEnvironment(environment []string) []string {
-	out := make([]string, 0, len(environment))
-	for _, entry := range environment {
-		name, _, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" {
-			continue
-		}
-		out = append(out, entry)
-	}
-	return out
 }
 
 type launchOutput struct {

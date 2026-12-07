@@ -110,7 +110,7 @@ ignore_default_excludes = true
 		defer cancel()
 		cmd := exec.CommandContext(ctx, binary, "app-server", "daemon", "stop")
 		cmd.Dir = root
-		cmd.Env = sharedCodexDaemonEnvironment(os.Environ())
+		cmd.Env = CodexProcessEnvironment(os.Environ())
 		if _, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("private daemon cleanup: %v", err)
 		}

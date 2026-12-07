@@ -38,7 +38,7 @@ func TestSharedCodexDaemonDoesNotInheritPaneBootstrap(t *testing.T) {
 
 func TestSharedCodexDaemonEnvironmentDoesNotFallBackToInheritance(t *testing.T) {
 	input := []string{"WEBMUX_FUTURE_GRANT=value", "CODEX_THREAD_ID=fixture"}
-	filtered := sharedCodexDaemonEnvironment(input)
+	filtered := CodexProcessEnvironment(input)
 	if filtered == nil || len(filtered) != 0 || len(input) != 2 {
 		t.Fatal("empty sanitized environment fell back to inheritance or mutated caller input")
 	}
