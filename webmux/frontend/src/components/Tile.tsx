@@ -211,9 +211,8 @@ export function Tile({
       >
         <div style={styles.chromeLeft}>
           <span
-            style={{ ...styles.stateIndicator, color: stateColor, cursor: onToggleCollapse ? 'pointer' : 'default' }}
-            onClick={(e) => { e.stopPropagation(); onToggleCollapse?.(session.id); }}
-            title={onToggleCollapse ? (collapsed ? 'Restore' : 'Minimize') : undefined}
+            style={{ ...styles.stateIndicator, color: stateColor }}
+            title={`Terminal connection: ${state}`}
           >{stateIcon}</span>
           {editing ? (
             <input
@@ -299,6 +298,7 @@ export function Tile({
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 20, alignItems: 'center' }}>
           <p style={{ width: '100%', margin: 0 }}>Project: <strong>{identity.project || 'Not set'}</strong><br />Session: {identity.name}<br />Host: {identity.host}<br />Source: {identity.source}{identity.workspace && <><br />Registered workspace: <code>{identity.workspace}</code></>}</p>
           <button style={styles.browserBtn} onClick={editProject}>Edit project label</button>
+          {onToggleCollapse && <button style={styles.browserBtn} onClick={() => { setShowTools(false); onToggleCollapse(session.id); }}>{collapsed ? 'Restore window' : 'Minimize window'}</button>}
           {canManageHosts && session.transport === 'ssh' && <button style={styles.browserBtn} onClick={() => { setShowTools(false); setShowManagedHost(true); }} title="View or link a WebMux host client">Host</button>}
           <button style={styles.browserBtn} title="Open an interactive browser on this terminal’s host" aria-expanded={showBrowser} onClick={() => { setShowTools(false); setShowBrowser(true); }}>Open browser</button>
           <button style={styles.browserBtn} onClick={() => { setShowTools(false); setHandoff({ url: '', key: Date.now() }); }}>Sign in</button>

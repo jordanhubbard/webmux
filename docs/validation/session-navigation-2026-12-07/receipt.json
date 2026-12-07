@@ -1,0 +1,29 @@
+{
+  "scope": "Menu-bar navigation, grid reveal/focus and minimize semantics.",
+  "browser": "Installed Chrome, production frontend, disposable loopback backend, 54 synthetic sessions and intercepted terminal WebSockets; no production workers.",
+  "verified": [
+    "One compact Sessions control in the main menu bar replaces the multi-row session dock.",
+    "Search identifies an exact session among duplicate labels.",
+    "Selection from Desktops switches to Terminals and reveals/focuses a pane off-screen in both axes.",
+    "Selecting the current session after manual panning reveals it again.",
+    "A minimized pane restores at its saved row/column.",
+    "No layout move API calls or terminal input during navigation.",
+    "Minimize is an explicit Session tools command, separate from selection."
+  ],
+  "checks": [
+    "Strict maintained TypeScript checks",
+    "Frontend lint",
+    "Full frontend suite: 54 files, 495 tests passed",
+    "Production frontend build",
+    "Chrome pan/focus/navigation check and visual inspection"
+  ],
+  "source_sha256": {
+    "webmux/frontend/src/components/SessionNavigator.tsx": "602a66737f916446dc14208fd8052af94cb1109a72e99d6ef2fdab377680c228",
+    "webmux/frontend/src/components/SessionNavigator.css": "6b7e31e8cdf372eeb448a0dc20760ed8c1a9fa26927e0ac5dfbe9df085f0c4f1",
+    "webmux/frontend/src/components/Workspace.tsx": "47ab0f5e1e06b2d00729b38bd4361470e0bcf0f610dddcad148b179d60df9eea",
+    "webmux/frontend/src/components/ServerWorkspace.tsx": "8204648c5c25d5af42bc75d2ac9ac901bf02a47afc3b5dba578a09f187e36c2d",
+    "webmux/frontend/src/components/Tile.tsx": "db8168115971e631fa198a59adeb51f1c214ca0b14c93412e48daab25d7206ba",
+    "webmux/frontend/src/components/TopBar.tsx": "a631d25ceaee6d2947147e9e27e7d9a810666cc221894672bc7b3cbb07c60762",
+    "webmux/frontend/src/utils/revealSession.ts": "64f2f423fa51daa61c011faeed02f912f74ea7071c781bb84f13ec617c6b731a"
+  }
+}
