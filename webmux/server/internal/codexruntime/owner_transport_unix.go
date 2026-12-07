@@ -77,6 +77,12 @@ func (c *Client) readLoop() {
 				c.failRead(ErrProtocol)
 				return
 			}
+			if c.activityHints != nil {
+				select {
+				case c.activityHints <- struct{}{}:
+				default:
+				}
+			}
 			if envelope["id"] != nil {
 				if !c.ownerTransport {
 					c.failRead(ErrProtocol)

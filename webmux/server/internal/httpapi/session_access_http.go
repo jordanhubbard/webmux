@@ -32,7 +32,7 @@ func commonRequestTimeout(method, path string) time.Duration {
 	parts := strings.Split(path, "/")
 	if method == http.MethodGet && len(parts) == 6 && parts[0] == "" &&
 		parts[1] == "session-access" && parts[2] == "v1" && parts[3] == "runtimes" &&
-		protocol.ValidOpaqueID(parts[4]) && (parts[5] == "sessions" || parts[5] == "connections") {
+		protocol.ValidOpaqueID(parts[4]) && (parts[5] == "sessions" || parts[5] == "connections" || parts[5] == "activity") {
 		return commonCatalogForwardTimeout
 	}
 	return 10 * time.Second
@@ -118,7 +118,7 @@ func commonCapabilities(native []string, g serverGrant) []string {
 	for _, cap := range native {
 		scope := ""
 		switch cap {
-		case "session.list", "session.status":
+		case "session.list", "session.status", "session.activity":
 			scope = "session.read"
 		case "session.message":
 			scope = "session.message"

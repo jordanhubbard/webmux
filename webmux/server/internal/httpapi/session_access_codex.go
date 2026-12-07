@@ -78,12 +78,14 @@ type codexCatalog interface {
 	Close() error
 }
 type commonCodexState struct {
-	owner      string
-	mu         sync.Mutex
-	key        string
-	generation string
-	catalog    codexCatalog
-	closed     bool
+	owner          string
+	mu             sync.Mutex
+	key            string
+	generation     string
+	catalog        codexCatalog
+	closed         bool
+	activityDigest string
+	activityGate   chan struct{}
 }
 type commonCodexView struct {
 	catalog    codexCatalog
@@ -245,6 +247,9 @@ func (s *Server) commonCodexRuntime(r *http.Request, owner string, g serverGrant
 	caps := []string{}
 	if g.Scopes.has("session.read") {
 		caps = []string{"session.list", "session.status"}
+		if _, ok := catalog.(codexActivityCatalog); ok {
+			caps = append(caps, "session.activity")
+		}
 		if _, ok := catalog.(codexTaskCatalog); ok && s.coordinatorEnabled() {
 			caps = append(caps, "session.task")
 		}

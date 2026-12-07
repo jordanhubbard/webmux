@@ -259,3 +259,22 @@ func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owne
 	}
 	return task
 }
+
+func (c *codexCatalogAdapter) ActivityHints() <-chan struct{} { return c.catalog.ActivityHints() }
+func (c *codexCatalogAdapter) Activity(ctx context.Context, owner string, assert func() error) (codexActivitySnapshot, error) {
+	snapshot, err := c.catalog.Activity(ctx, owner, assert)
+	if err != nil {
+		return codexActivitySnapshot{}, err
+	}
+	out := codexActivitySnapshot{ReservationRevision: snapshot.ReservationRevision, Rows: []codexActivityThread{}, Partial: snapshot.Partial, ObservedAtMS: snapshot.ObservedAtMS}
+	for _, value := range snapshot.Data {
+		thread := projectCodexThread(value.Thread)
+		thread.ObservedStatus = value.Thread.ObservedStatus()
+		row := codexActivityThread{Thread: thread, Flags: value.Flags, GoalKnown: value.GoalKnown}
+		if value.Goal != nil {
+			row.Goal = &commonActivityGoal{Status: value.Goal.Status, CreatedAt: value.Goal.CreatedAt}
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	return out, nil
+}

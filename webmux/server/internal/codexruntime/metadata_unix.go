@@ -44,8 +44,10 @@ type Thread struct {
 	ThreadSource   string  `json:"threadSource"`
 	CreatedAt      int64   `json:"createdAt"`
 	observedStatus string
+	observedFlags  []string
 }
 
+func (t Thread) ObservedFlags() []string { return append([]string{}, t.observedFlags...) }
 func (t Thread) ObservedStatus() string {
 	if t.observedStatus == "" {
 		return "unknown"
@@ -76,6 +78,14 @@ func (t *Thread) UnmarshalJSON(raw []byte) error {
 		for key := range status {
 			if key != "type" && strings.EqualFold(key, "type") {
 				return nil
+			}
+		}
+		var flags []string
+		if json.Unmarshal(status["activeFlags"], &flags) == nil {
+			for _, flag := range flags {
+				if flag == "waitingOnApproval" || flag == "waitingOnUserInput" {
+					t.observedFlags = append(t.observedFlags, flag)
+				}
 			}
 		}
 		switch statusType {
@@ -109,6 +119,7 @@ type Client struct {
 	pending        *metadataRead
 	readErr        error
 	readerDone     chan struct{}
+	activityHints  chan struct{}
 }
 
 func safeText(value string, limit int) bool {
@@ -194,6 +205,7 @@ func dialNative(ctx context.Context, path string, ownerReviews bool) (*Client, e
 		return nil, err
 	}
 	c := &Client{endpoint: path, realEndpoint: real, endpointInfo: info, gate: make(chan struct{}, 1), ownerReviews: ownerReviews, ownerTransport: ownerReviews}
+	c.activityHints = make(chan struct{}, 1)
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 5 * time.Second,
 		NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
