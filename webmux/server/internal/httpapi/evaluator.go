@@ -264,8 +264,8 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		return observations, nil
 	}
 	cb := evaluator.Callbacks{Configuration: func(ctx context.Context) (evaluator.Configuration, error) {
-		c, err := s.loadEvaluatorConnection()
-		return evaluator.Configuration{Revision: c.Revision, Provider: c.Provider, Model: c.Model, Configured: c.Configured()}, err
+		c, err := s.loadEvaluatorConfiguration()
+		return evaluator.Configuration{Revision: c.Revision, Provider: c.Provider, Model: c.Model, Configured: c.Configured(), ModelCallsPerHour: c.ModelCallsPerHour}, err
 	}, ObserveWindow: observe, Complete: func(ctx context.Context, mission, data string, settings evaluator.Settings) (string, error) {
 		if !authorized() {
 			return "", errors.New("owner authority revoked")

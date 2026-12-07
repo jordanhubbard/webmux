@@ -18,24 +18,55 @@ import (
 
 const evaluatorConfigFile = "evaluator.yaml"
 
-type evaluatorConnectionView struct {
-	Version       int    `json:"version"`
-	Revision      string `json:"revision"`
-	Provider      string `json:"provider"`
-	BaseURL       string `json:"base_url"`
-	Model         string `json:"model"`
-	KeyConfigured bool   `json:"key_configured"`
-	Configured    bool   `json:"configured"`
+// Reviewer policy belongs to WebMux, independently of the provider transport.
+// Inline fields preserve existing file-managed evaluator.yaml installations.
+type evaluatorServerConfiguration struct {
+	ai.Connection     `yaml:",inline"`
+	ModelCallsPerHour int `json:"model_calls_per_hour" yaml:"model_calls_per_hour,omitempty"`
 }
 
-func connectionView(c ai.Connection) evaluatorConnectionView {
-	return evaluatorConnectionView{c.Version, c.Revision, c.Provider, c.BaseURL, c.Model, c.APIKey != "", c.Configured()}
+func (c *evaluatorServerConfiguration) validate() error {
+	if c.ModelCallsPerHour == 0 {
+		c.ModelCallsPerHour = evaluator.ModelCallsPerHour
+	}
+	if c.ModelCallsPerHour < 1 || c.ModelCallsPerHour > evaluator.MaxModelCallsPerHour {
+		return errors.New("Model calls per hour must be an integer from 1 to 120")
+	}
+	return c.Connection.Validate()
+}
+func evaluatorServerRevision(c evaluatorServerConfiguration) string {
+	revision := evaluatorConnectionRevision(c.Connection)
+	if c.ModelCallsPerHour == evaluator.ModelCallsPerHour {
+		return revision
+	}
+	raw, _ := json.Marshal([]any{revision, c.ModelCallsPerHour})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+type evaluatorConnectionView struct {
+	ModelCallsPerHour int    `json:"model_calls_per_hour"`
+	Version           int    `json:"version"`
+	Revision          string `json:"revision"`
+	Provider          string `json:"provider"`
+	BaseURL           string `json:"base_url"`
+	Model             string `json:"model"`
+	KeyConfigured     bool   `json:"key_configured"`
+	Configured        bool   `json:"configured"`
+}
+
+func connectionView(c evaluatorServerConfiguration) evaluatorConnectionView {
+	return evaluatorConnectionView{c.ModelCallsPerHour, c.Version, c.Revision, c.Provider, c.BaseURL, c.Model, c.APIKey != "", c.Configured()}
 }
 func (s *Server) loadEvaluatorConnection() (ai.Connection, error) {
-	var c ai.Connection
+	c, err := s.loadEvaluatorConfiguration()
+	return c.Connection, err
+}
+func (s *Server) loadEvaluatorConfiguration() (evaluatorServerConfiguration, error) {
+	var c evaluatorServerConfiguration
 	err := s.store.ReadConfig(evaluatorConfigFile, &c)
 	if errors.Is(err, fs.ErrNotExist) {
-		return ai.Connection{Version: 1, Revision: "unconfigured"}, nil
+		return evaluatorServerConfiguration{Connection: ai.Connection{Version: 1, Revision: "unconfigured"}, ModelCallsPerHour: evaluator.ModelCallsPerHour}, nil
 	}
 	if err != nil {
 		return c, err
@@ -46,10 +77,10 @@ func (s *Server) loadEvaluatorConnection() (ai.Connection, error) {
 	if c.Version != 1 {
 		return c, errors.New("unsupported model connection configuration version")
 	}
-	if err = c.Validate(); err != nil {
+	if err = c.validate(); err != nil {
 		return c, err
 	}
-	c.Revision = evaluatorConnectionRevision(c)
+	c.Revision = evaluatorServerRevision(c)
 	return c, nil
 }
 func evaluatorConnectionRevision(c ai.Connection) string {
@@ -68,7 +99,7 @@ func (s *Server) registerEvaluatorConfig(mux *router) {
 	mux.Handle("POST /api/evaluator/config/test", s.protected(true, s.testEvaluatorConfig))
 }
 func (s *Server) getEvaluatorConfig(w http.ResponseWriter, r *http.Request, owner string) {
-	c, err := s.loadEvaluatorConnection()
+	c, err := s.loadEvaluatorConfiguration()
 	if err != nil {
 		writeError(w, 503, "Evaluator model configuration cannot be read; repair evaluator.yaml")
 		return
@@ -78,12 +109,13 @@ func (s *Server) getEvaluatorConfig(w http.ResponseWriter, r *http.Request, owne
 }
 func (s *Server) putEvaluatorConfig(w http.ResponseWriter, r *http.Request, owner string) {
 	var input struct {
-		Provider string  `json:"provider"`
-		BaseURL  string  `json:"base_url"`
-		Model    string  `json:"model"`
-		APIKey   *string `json:"api_key"`
-		ClearKey bool    `json:"clear_api_key"`
-		Revision *string `json:"revision"`
+		ModelCallsPerHour *int    `json:"model_calls_per_hour"`
+		Provider          string  `json:"provider"`
+		BaseURL           string  `json:"base_url"`
+		Model             string  `json:"model"`
+		APIKey            *string `json:"api_key"`
+		ClearKey          bool    `json:"clear_api_key"`
+		Revision          *string `json:"revision"`
 	}
 	if !decodeEvaluatorJSON(w, r, &input) {
 		return
@@ -92,32 +124,39 @@ func (s *Server) putEvaluatorConfig(w http.ResponseWriter, r *http.Request, owne
 		writeError(w, 400, "Choose either replacement or removal of the API key")
 		return
 	}
+	if input.ModelCallsPerHour != nil && (*input.ModelCallsPerHour < 1 || *input.ModelCallsPerHour > evaluator.MaxModelCallsPerHour) {
+		writeError(w, 400, "Model calls per hour must be an integer from 1 to 120")
+		return
+	}
 	s.operation.effects.Lock()
 	defer s.operation.effects.Unlock()
-	var updated ai.Connection
+	var updated evaluatorServerConfiguration
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		writeError(w, 503, "Cannot allocate configuration revision")
 		return
 	}
-	err := storage.UpdateConfigOrCreate(s.store, evaluatorConfigFile, ai.Connection{Version: 1, Revision: "unconfigured"}, func(c *ai.Connection) error {
+	err := storage.UpdateConfigOrCreate(s.store, evaluatorConfigFile, evaluatorServerConfiguration{Connection: ai.Connection{Version: 1, Revision: "unconfigured"}}, func(c *evaluatorServerConfiguration) error {
 		if c.Version == 0 {
 			c.Version = 1
 		}
-		if err := c.Validate(); err != nil {
+		if err := c.validate(); err != nil {
 			return err
 		}
-		if input.Revision != nil && *input.Revision != evaluatorConnectionRevision(*c) {
+		if input.Revision != nil && *input.Revision != evaluatorServerRevision(*c) {
 			return errors.New("configuration_changed")
 		}
-		next := ai.Connection{Version: 1, Revision: hex.EncodeToString(random[:]), Provider: input.Provider, BaseURL: input.BaseURL, Model: input.Model, APIKey: c.APIKey}
+		next := evaluatorServerConfiguration{Connection: ai.Connection{Version: 1, Revision: hex.EncodeToString(random[:]), Provider: input.Provider, BaseURL: input.BaseURL, Model: input.Model, APIKey: c.APIKey}, ModelCallsPerHour: c.ModelCallsPerHour}
+		if input.ModelCallsPerHour != nil {
+			next.ModelCallsPerHour = *input.ModelCallsPerHour
+		}
 		if input.APIKey != nil {
 			next.APIKey = *input.APIKey
 		}
 		if input.ClearKey {
 			next.APIKey = ""
 		}
-		if err := next.Validate(); err != nil {
+		if err := next.validate(); err != nil {
 			return err
 		}
 		// A retained credential is bound to its previously approved origin/protocol.
@@ -126,7 +165,7 @@ func (s *Server) putEvaluatorConfig(w http.ResponseWriter, r *http.Request, owne
 		}
 		*c = next
 		updated = next
-		updated.Revision = evaluatorConnectionRevision(next)
+		updated.Revision = evaluatorServerRevision(next)
 		return nil
 	})
 	if err != nil {

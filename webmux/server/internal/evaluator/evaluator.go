@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -70,6 +71,7 @@ type Entry struct {
 }
 
 const ModelCallsPerHour = 6
+const MaxModelCallsPerHour = 120
 
 type View struct {
 	ModelCallLimit  int     `json:"model_calls_per_hour"`
@@ -102,6 +104,7 @@ type persisted struct {
 	Settings          Settings             `json:"settings"`
 }
 type Configuration struct {
+	ModelCallsPerHour         int
 	Revision, Provider, Model string
 	Configured                bool
 }
@@ -251,7 +254,7 @@ func (e *Engine) View() View {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	v := e.state.View
-	v.ModelCallLimit = ModelCallsPerHour
+	v.ModelCallLimit = e.modelCallLimitLocked()
 	v.Calls = 0
 	now := e.now()
 	for _, at := range e.state.LastCalls {
@@ -299,7 +302,7 @@ func (e *Engine) budgetLocked(now time.Time) bool {
 	}
 	e.state.LastCalls = kept
 	e.state.View.Calls = len(kept)
-	if len(kept) >= ModelCallsPerHour {
+	if len(kept) >= e.modelCallLimitLocked() {
 		return false
 	}
 	e.state.LastCalls = append(kept, now)
@@ -307,23 +310,28 @@ func (e *Engine) budgetLocked(now time.Time) bool {
 	return true
 }
 
+func (e *Engine) modelCallLimitLocked() int {
+	if limit := e.state.View.ModelCallLimit; limit >= 1 && limit <= MaxModelCallsPerHour {
+		return limit
+	}
+	return ModelCallsPerHour
+}
+
 // nextBudgetTimeLocked never consumes an attempt or probes a worker.
 func (e *Engine) nextBudgetTimeLocked(now time.Time) time.Time {
-	count := 0
-	var earliest time.Time
+	expirations := []time.Time{}
 	for _, at := range e.state.LastCalls {
 		if now.Sub(at) < time.Hour {
-			count++
-			expires := at.Add(time.Hour)
-			if earliest.IsZero() || expires.Before(earliest) {
-				earliest = expires
-			}
+			expirations = append(expirations, at.Add(time.Hour))
 		}
 	}
-	if count < ModelCallsPerHour {
+	limit := e.modelCallLimitLocked()
+	if len(expirations) < limit {
 		return time.Time{}
 	}
-	return earliest
+	sort.Slice(expirations, func(i, j int) bool { return expirations[i].Before(expirations[j]) })
+	// Lowering the limit may require several existing calls to age out.
+	return expirations[len(expirations)-limit]
 }
 
 // Older versions added a full hour at quota denial. Clamp that retained delay
@@ -656,7 +664,6 @@ func (e *Engine) Recover(settings Settings) error {
 		e.state.View.Provider = e.state.Settings.Provider
 		e.state.View.Model = e.state.Settings.Model
 	}
-	e.state.View.NextEvaluation = ""
 	e.nextObservation = time.Time{}
 	e.state.Fingerprint = ""
 	return e.appendLocked(Entry{Kind: "intervention", Text: fmt.Sprintf("Operator repaired access/resources or selected provider %q and model %q. Mission unchanged.", settings.Provider, settings.Model)})
@@ -731,6 +738,9 @@ func (e *Engine) refreshConfiguration(ctx context.Context) error {
 		return nil
 	}
 	config, err := e.cb.Configuration(ctx)
+	if err == nil && (config.ModelCallsPerHour < 0 || config.ModelCallsPerHour > MaxModelCallsPerHour) {
+		err = errors.New("invalid evaluator model-call limit")
+	}
 	if err != nil {
 		e.block("Evaluator configuration cannot be read. Repair the server configuration store.")
 		e.mu.Lock()
@@ -741,15 +751,19 @@ func (e *Engine) refreshConfiguration(ctx context.Context) error {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if config.Revision == e.state.ConfigRevision {
+	limit := config.ModelCallsPerHour
+	if limit == 0 {
+		limit = ModelCallsPerHour
+	}
+	if config.Revision == e.state.ConfigRevision && limit == e.modelCallLimitLocked() {
 		return nil
 	}
 	e.state.ConfigRevision = config.Revision
 	e.state.Settings = Settings{} // migrate away from per-owner provider credentials
 	e.state.View.Provider = config.Provider
 	e.state.View.Model = config.Model
+	e.state.View.ModelCallLimit = limit
 	e.state.Fingerprint = ""
-	e.state.View.NextEvaluation = ""
 	e.nextObservation = time.Time{}
 	// Storage/worker blocks require their own repair. Connection changes repair only provider blocks.
 	if e.err == nil && (e.state.View.Status != "blocked" || e.state.View.BlockerCode != "" || strings.HasPrefix(e.state.View.Blocker, "Provider") || e.state.ConfigRevision == "unconfigured") {
@@ -757,7 +771,7 @@ func (e *Engine) refreshConfiguration(ctx context.Context) error {
 		e.state.View.Blocker = ""
 		e.state.View.BlockerCode = ""
 	}
-	text := "Server model connection updated. Mission, call budget and cooldowns unchanged."
+	text := fmt.Sprintf("Server reviewer configuration updated. Model-call limit: %d per rolling hour for this account. Mission, call history and steering cooldowns unchanged.", limit)
 	if !config.Configured {
 		e.state.View.Status = "blocked"
 		e.state.View.BlockerCode = "not_configured"
