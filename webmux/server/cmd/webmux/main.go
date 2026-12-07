@@ -35,6 +35,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
+	"github.com/jordanhubbard/webmux/server/internal/terminalbridge"
 	"github.com/jordanhubbard/webmux/server/internal/usbforward"
 )
 
@@ -97,6 +98,9 @@ func run() (resultErr error) {
 	}
 	if len(os.Args) == 2 && (os.Args[1] == "--native-provider-bootstrap" || os.Args[1] == "--native-provider-owner") {
 		return terminal.RunNativeProviderHelper(context.Background(), os.Args[1], os.Stdin, os.Stdout)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--terminal-mcp" {
+		return terminalbridge.Run(context.Background())
 	}
 	// Recovery helpers also run through the browser companion's CLI aliases.
 	// Handle the private hook mode before dispatching by executable basename.

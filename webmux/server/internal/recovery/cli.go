@@ -155,27 +155,37 @@ func runCLI(name string, args []string, binary string) error {
 			observations = observer.observations
 		}
 	}
-	helper, _ := os.Executable()
-	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
-	cmd := exec.Command(binary, launchArgs...)
-	cmd.Dir = cwd
-	// Commands launched by a coding CLI do not own its terminal's foreground
-	// recovery identity. A new provider's distinct instance remains independent.
-	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), instance)
 	var codexSelection *codexSelectionObserver
 	var codexSelections <-chan codexSelectionObservation
 	if cli == "codex" {
 		codexSelection = newCodexSelectionObserver(binary, cwd, args)
 		if codexSelection != nil {
 			defer codexSelection.close()
-			codexSelection.attach(cmd)
 			codexSelections = codexSelection.observations
 		}
+	}
+	helper, _ := os.Executable()
+	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+	var browserSource *cliBrowserSource
+	if codexSelection != nil {
+		var prefix []string
+		browserSource, prefix = prepareCLIBrowserSource(event, helper, args)
+		defer browserSource.close()
+		launchArgs = append(prefix, launchArgs...)
+	}
+	cmd := exec.Command(binary, launchArgs...)
+	cmd.Dir = cwd
+	// Commands launched by a coding CLI do not own its terminal's foreground
+	// recovery identity. A new provider's distinct instance remains independent.
+	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), instance)
+	if codexSelection != nil {
+		codexSelection.attach(cmd)
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	browserSource.activate()
 	if observer != nil {
 		observer.start(cmd.Process.Pid)
 	}
@@ -194,13 +204,18 @@ func runCLI(name string, args []string, binary string) error {
 		}
 	}
 	completed := make(chan error, 1)
-	go func() { completed <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		browserSource.close()
+		completed <- err
+	}()
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, cliSignals()...)
 	defer signal.Stop(signals)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	emit := func() {
+		browserSource.update(event)
 		_ = Emit(event, os.Stdout)
 	}
 	emit()
