@@ -47,7 +47,7 @@ export interface EvaluatorEntry {
 export interface EvaluatorView {
   mission: string; status: string; blocker?: string; blocker_code?: string; provider: string; model: string;
   last_observed?: string; next_evaluation?: string; entries: EvaluatorEntry[];
-  omitted: number; calls_this_hour: number;
+  omitted: number; calls_this_hour: number; model_calls_per_hour?: number; model_wait_reason?: 'call_limit' | 'cooldown';
 }
 
 export interface EvaluatorConnection {

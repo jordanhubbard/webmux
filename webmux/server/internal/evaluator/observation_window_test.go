@@ -46,7 +46,7 @@ func TestReviewCooldownSkipsWorkerProbesButAllowsNativeReceipts(t *testing.T) {
 	}
 }
 
-func TestReviewQuotaWaitsUntilActualSlotWithoutWorkerProbes(t *testing.T) {
+func TestReviewQuotaAllowsBoundedObservationWithoutModelCalls(t *testing.T) {
 	first := time.Now()
 	now := first
 	probes, calls := 0, 0
@@ -70,17 +70,17 @@ func TestReviewQuotaWaitsUntilActualSlotWithoutWorkerProbes(t *testing.T) {
 	now = first.Add(30 * time.Minute)
 	e.Tick(context.Background())
 	next, err := time.Parse(time.RFC3339Nano, e.View().NextEvaluation)
-	if err != nil || !next.Equal(first.Add(time.Hour)) || probes != 6 || calls != 6 {
-		t.Fatal("quota caused probes or a needless extra hour", next, probes, calls, err)
+	if err != nil || !next.Equal(first.Add(time.Hour)) || probes != 7 || calls != 6 {
+		t.Fatal("quota stopped observation or added a needless extra hour", next, probes, calls, err)
 	}
 	now = first.Add(time.Hour - time.Second)
 	e.Tick(context.Background())
-	if probes != 6 {
-		t.Fatal("quota wait probed workers")
+	if probes != 8 || calls != 6 {
+		t.Fatal("quota wait stopped bounded observation or spent a call")
 	}
-	now = first.Add(time.Hour)
+	now = first.Add(time.Hour + 5*time.Minute)
 	e.Tick(context.Background())
-	if probes != 7 || calls != 7 {
+	if probes != 9 || calls != 7 {
 		t.Fatal("available quota slot was skipped", probes, calls)
 	}
 }
