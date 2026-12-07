@@ -263,6 +263,8 @@ export interface AppConfig {
   app: {
     name: string;
     http_port: number;
+    /** Signed login lifetime; browser idle sign-out is configured separately. */
+    login_lifetime_minutes?: number;
     https_port: number;
     secure_mode: boolean;
     trusted_http_allowed: boolean;

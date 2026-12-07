@@ -357,7 +357,7 @@ Use the magnifying glass in the terminal toolbar to search scrollback. WebMux do
 
 Transcripts contain raw terminal output, including ANSI control sequences and commands echoed by the remote shell. They can contain paths, tokens, and other secrets; access and retention are the operator's responsibility. WebMux does not rotate or delete transcript files. Changing this setting affects newly launched or reconnected terminals, not PTYs that are already running. VNC and RDP pixel streams are not recorded.
 
-`ui.idle_timeout_minutes` (Settings → **Idle session timeout**) signs a browser out after that many whole minutes with no keyboard, mouse, touch or wheel activity in any of the owner's tabs on that browser; `0` or blank means Never, which is the default and the behaviour before the setting existed. It is a browser sign-out only: it does not shorten the eight-hour login token, and it never stops or changes terminals, agent sessions or recovery checkpoints, which keep running on the server and are available again after signing in. Terminal output and background polling do not count as activity, tabs share activity so a background tab cannot sign out an active one, and the deadline is computed from wall-clock time so a suspended tab still signs out on resume. It does nothing when `auth.mode` is `none`. Values that are not whole numbers from 0 to 10080 are rejected with HTTP 400.
+`ui.idle_timeout_minutes` (Settings → **Idle session timeout**) signs a browser out after that many whole minutes with no keyboard, mouse, touch or wheel activity in any of the owner's tabs on that browser; `0` or blank means Never, which is the default and the behaviour before the setting existed. It is a browser sign-out only: it is separate from the configured login-token lifetime, and it never stops or changes terminals, agent sessions or recovery checkpoints, which keep running on the server and are available again after signing in. Terminal output and background polling do not count as activity, tabs share activity so a background tab cannot sign out an active one, and the deadline is computed from wall-clock time so a suspended tab still signs out on resume. It does nothing when `auth.mode` is `none`. Values that are not whole numbers from 0 to 10080 are rejected with HTTP 400.
 
 Optional tmux-backed agent views are configured under `app.agents` and are disabled by default. See [Agent Views](docs/agent-views.md) and the sample config at [webmux/examples/agent-views/app.yaml](webmux/examples/agent-views/app.yaml).
 
@@ -636,7 +636,7 @@ Thanks to the people who have contributed code and reviews as WebMux grew beyond
 ## Security Notes
 
 - Remote **passwords** are held in memory only during session setup (5-minute TTL), then zeroed. They are never written to disk.
-- **JWT tokens** expire after 8 hours. Set `JWT_SECRET` to a strong random value in production.
+- **JWT tokens** use `app.login_lifetime_minutes` (default 480 minutes). Administrators can change this in Settings → **Login lifetime** or `PUT /api/config`; new and refreshed tokens use the current setting, and existing tokens keep their signed expiry. Set `JWT_SECRET` to a strong random value in production.
 - **Rate limiting**: 300 req/min globally, 10 req/15 min on auth endpoints.
 - SSH connections use `StrictHostKeyChecking=accept-new`.
 - In secure mode, CORS is restricted to same-origin.

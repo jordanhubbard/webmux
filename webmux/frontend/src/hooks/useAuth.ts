@@ -44,12 +44,15 @@ export function useAuth(): AuthState {
 
   useEffect(() => {
     if (!isAuthenticated || !sessionExpiresAt) return;
-    const remaining = sessionExpiresAt - Date.now();
-    if (remaining <= 0) {
-      signalAuthExpired();
-      return;
-    }
-    const timer = window.setTimeout(signalAuthExpired, remaining);
+    let timer: number;
+    const checkExpiry = () => {
+      const remaining = sessionExpiresAt - Date.now();
+      if (remaining <= 0) { signalAuthExpired(); return; }
+      // Browsers store timer delays in a signed 32-bit integer. Recheck long
+      // lifetimes in chunks rather than overflowing and expiring immediately.
+      timer = window.setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
+    };
+    checkExpiry();
     return () => window.clearTimeout(timer);
   }, [isAuthenticated, sessionExpiresAt]);
 

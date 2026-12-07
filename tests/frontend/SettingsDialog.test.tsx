@@ -56,6 +56,16 @@ describe('SettingsDialog', () => {
     }));
   });
 
+  it('loads and saves login lifetime independently of browser inactivity', async () => {
+    vi.mocked(api.getConfig).mockResolvedValue({ ...config, app: { ...config.app, login_lifetime_minutes: 1440 } });
+    render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={vi.fn()} />);
+    const lifetime = await screen.findByLabelText(/^Login lifetime \(minutes\)/);
+    expect((lifetime as HTMLInputElement).value).toBe('1440');
+    fireEvent.change(lifetime, { target: { value: '2880' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenCalledWith({ app: { login_lifetime_minutes: 2880 } }));
+  });
+
   it('loads persisted settings and enables transcript logging', async () => {
     const onSaved = vi.fn();
     render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={onSaved} />);

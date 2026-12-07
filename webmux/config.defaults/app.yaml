@@ -5,6 +5,7 @@ app:
   https_port: 8443
   secure_mode: false
   trusted_http_allowed: true
+  login_lifetime_minutes: 480
   default_term:
     cols: 80
     rows: 24

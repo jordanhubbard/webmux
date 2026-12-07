@@ -223,3 +223,61 @@ func TestTicketsAndNewAdmissionsAreFencedByAccountGeneration(t *testing.T) {
 		t.Fatal("fresh generation admission failed")
 	}
 }
+
+func TestConfiguredLoginLifetimeReloadRefreshAndRestart(t *testing.T) {
+	s, store := testService(t)
+	now := time.Unix(1800000000, 0)
+	s.now = func() time.Time { return now }
+	setLifetime := func(value any) {
+		t.Helper()
+		if err := store.WriteConfig("app.yaml", map[string]any{"app": map[string]any{"login_lifetime_minutes": value}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setLifetime(60)
+	original, err := s.Sign("owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := s.claims(original)
+	if err != nil || !claims.ExpiresAt.Time.Equal(now.Add(time.Hour)) {
+		t.Fatalf("configured expiry: %+v %v", claims, err)
+	}
+	setLifetime(120)
+	now = now.Add(10 * time.Minute)
+	refreshed, err := s.Refresh(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err = s.claims(refreshed)
+	if err != nil || !claims.ExpiresAt.Time.Equal(now.Add(2*time.Hour)) {
+		t.Fatalf("runtime refresh expiry: %+v %v", claims, err)
+	}
+	restarted, err := New(store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted.now = s.now
+	minted, err := restarted.Sign("owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err = restarted.claims(minted)
+	if err != nil || !claims.ExpiresAt.Time.Equal(now.Add(2*time.Hour)) {
+		t.Fatalf("persisted expiry: %+v %v", claims, err)
+	}
+	now = now.Add(50 * time.Minute)
+	if _, err := restarted.Verify(original); err == nil {
+		t.Fatal("policy change extended original signed expiry")
+	}
+	if _, err := restarted.Verify(refreshed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restarted.Refresh(original); err == nil {
+		t.Fatal("expired login refreshed")
+	}
+	setLifetime(0)
+	if _, err := restarted.Sign("owner"); err == nil {
+		t.Fatal("invalid policy silently minted a token")
+	}
+}
