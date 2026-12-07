@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
 
 assert.equal(process.platform, 'win32');
-const [home, rawPort, installer, expectedProfile, expectedUser, installerProfile] = process.argv.slice(2);
+const [home, rawPort, installer, expectedProfile, expectedUser, installerProfile, receiptPath] = process.argv.slice(2);
 assert(home && path.isAbsolute(home) && installer && path.isAbsolute(installer));
+assert(receiptPath && path.isAbsolute(receiptPath), "A private operator receipt path is required");
 assert(rawPort && /^\d+$/.test(rawPort));
 const port = Number(rawPort); assert(port > 0 && port <= 65535);
 const base = `http://127.0.0.1:${port}`;
@@ -63,11 +64,8 @@ try {
     try { process.kill(childPID, 0); return false; }
     catch (error) { assert(error instanceof Error && 'code' in error && error.code === 'ESRCH'); return true; }
   }, 'service PTY child exit');
-  const directory = path.join(home, 'logs/sessions');
-  const files = (await fs.readdir(directory)).filter(name => name.startsWith(`session-${session.id}-`));
-  assert.equal(files.length, 1);
-  const transcript = stripVTControlCharacters(await fs.readFile(path.join(directory, files[0]!), 'utf8'));
-  for (const line of expected) assert(transcript.includes(line), `Transcript lost ${line}`);
-  assert.match(transcript, /\[webmux transcript stopped .* reason=shutdown\]\r?\n$/);
-  console.log('WinSW stop closed the terminal, terminated its child and drained all acknowledged transcript output.');
+  // The operator owns lifecycle control, not private service data. Its parent
+  // fixture verifies the transcript under the captured service identity.
+  await fs.writeFile(receiptPath, JSON.stringify({ version: 1, session_id: session.id, marker, lines: expected.length }), { mode: 0o600, flag: 'wx' });
+  console.log('WinSW stop closed the terminal and terminated its child; service-identity transcript validation remains required.');
 } finally { socket.close(); }
