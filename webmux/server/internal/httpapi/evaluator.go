@@ -21,7 +21,6 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/session"
-	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
@@ -433,18 +432,6 @@ func (r *evaluatorResponse) Write(p []byte) (int, error) {
 
 // Native items arrive newest first; retaining the byte tail would feed the
 // reviewer older items while discarding the latest work or failure.
-func evaluatorNativeHistory(items []protocol.TranscriptItem, limit int) []byte {
-	result := []byte("[]")
-	for n := 1; n <= len(items); n++ {
-		raw, err := json.Marshal(items[:n])
-		if err != nil || len(raw) > limit {
-			break
-		}
-		result = raw
-	}
-	return result
-}
-
 func cleanEvaluatorEvidence(text string, limit int) string {
 	lines := strings.Split(text, "\n")
 	kept := lines[:0]
