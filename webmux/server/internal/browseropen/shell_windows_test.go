@@ -30,9 +30,13 @@ func TestMain(m *testing.M) {
 			// This is the native child, not the wrapper that owns recovery.
 			// Fixture controls must survive without becoming pane authority.
 			for _, entry := range os.Environ() {
+				// Explicit refusal is not inherited source-pane authority.
+				if entry == "WEBMUX_BROWSER_CONTROL=0" {
+					continue
+				}
 				name, _, _ := strings.Cut(entry, "=")
 				name = strings.ToUpper(name)
-				if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" {
+				if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" || name == "TMUX" || name == "TMUX_PANE" {
 					fmt.Fprintln(os.Stderr, "native fixture inherited pane context name:", name)
 					os.Exit(11)
 				}

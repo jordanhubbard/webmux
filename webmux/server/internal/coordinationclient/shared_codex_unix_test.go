@@ -39,8 +39,8 @@ func TestSharedCodexDaemonDoesNotInheritPaneBootstrap(t *testing.T) {
 func TestSharedCodexDaemonEnvironmentDoesNotFallBackToInheritance(t *testing.T) {
 	input := []string{"WEBMUX_FUTURE_GRANT=value", "CODEX_THREAD_ID=fixture"}
 	filtered := CodexProcessEnvironment(input)
-	if filtered == nil || len(filtered) != 0 || len(input) != 2 {
-		t.Fatal("empty sanitized environment fell back to inheritance or mutated caller input")
+	if filtered == nil || len(filtered) != 1 || filtered[0] != "WEBMUX_BROWSER_CONTROL=0" || len(input) != 2 {
+		t.Fatal("sanitized environment retained more than the browser refusal or mutated caller input")
 	}
 }
 
@@ -48,9 +48,15 @@ func TestSharedCodexDaemonEnvironmentChild(t *testing.T) {
 	if os.Getenv("GO_WANT_SHARED_DAEMON_ENV_CHILD") != "1" {
 		t.Skip("subprocess diagnostic only")
 	}
+	if os.Getenv("WEBMUX_BROWSER_CONTROL") != "0" {
+		os.Exit(33)
+	}
 	for _, entry := range os.Environ() {
+		if entry == "WEBMUX_BROWSER_CONTROL=0" {
+			continue
+		}
 		name, _, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" {
+		if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" || name == "TMUX" || name == "TMUX_PANE" {
 			fmt.Print("unexpected pane-context variable name: " + name)
 			os.Exit(31)
 		}
