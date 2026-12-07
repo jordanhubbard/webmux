@@ -7,9 +7,10 @@ This branch implements durable capacity admission, committed-source verification
 explicit owner and scoped agent proposals, local CLI/MCP offers and receipts, reviewer placement,
 native notification, native Codex completion reconciliation, and the connected
 source-to-peer admission/delivery/result path, including durable no-admission
-exclusion before reselection. Real multi-host coding-agent acceptance remains
-unfinished. The fleet
-still runs the earlier release; this draft is not deployed.
+exclusion before reselection. Fresh Codex 0.174 terminals have passed a real
+Sparky-to-Puck execution and source-acceptance fixture. Broader runtime, artifact
+and production qualification remains unfinished. The fleet still runs the
+earlier release; this draft is not deployed.
 
 The reviewer chooses only among server-bound proposed-work/worker observations.
 It cannot invent a scope, worker identity or source digest. Placement repeats the
@@ -147,8 +148,19 @@ A two-host Codex 0.174/OpenRouter fixture at revision `99a70f6e` verified real
 Sparky-to-Puck placement, one local computation, a reported result and independent
 native completion, but **failed source acceptance**: the source stopped waiting
 before it consumed the result-ready notice. The bounded waits address that flow;
-actual two-host acceptance must pass again before rollout. That failed run is
-retained as evidence and does not qualify the full handoff.
+the failed run is retained as evidence and does not qualify the full handoff.
+
+The replacement fixture at revision `9f9d13a1` passed with fresh Codex 0.174
+terminals on Sparky and Puck using OpenRouter `openai/gpt-6.1-sol`. Both agents
+used scoped tool waits. Puck obtained one fresh start-once receipt, ran a local
+command producing sum 5050 and the committed input SHA-256, reported its result,
+and independently completed its original native goal. Sparky fetched the result,
+recomputed both values locally, recorded acceptance of the exact result digest,
+and completed its original native goal. Unrelated dirty source progress remained
+intact; Puck retained the source authority pin and no copy of the parent task.
+Both private services were stopped and provider-bearing configuration removed.
+This qualifies that fresh-terminal path, not already-loaded registration refresh,
+other CLI/provider combinations, arbitrary artifacts or fleet speedup.
 
 ## Live CLI availability
 
@@ -487,5 +499,6 @@ renewal, interrupted cancellation, source/receiving account checks, permission
 withdrawal/regrant, history loss, unchanged native send claims, bounded history,
 late same-peer writers, inactive source recovery, and fresh selection of a renewed
 offer through HTTPS. These are controlled protocol/native fixtures. Actual
-multi-host coding-agent execution/acceptance remains a production rollout gate;
-this draft is not deployed.
+multi-host execution/acceptance with fresh Codex 0.174 terminals is qualified
+as described above. Loaded-terminal refresh, broader CLI/provider/artifact
+qualification and production rollout remain gates; this draft is not deployed.
