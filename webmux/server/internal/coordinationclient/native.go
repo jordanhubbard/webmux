@@ -15,14 +15,18 @@ import (
 func NativeLaunch(cli, version, helper string, args []string) ([]string, string) {
 	unchanged := func(status string) ([]string, string) { return append([]string(nil), args...), status }
 	fields := strings.Fields(version)
-	qualified := cli == "codex" && len(fields) == 2 && fields[0] == "codex-cli" && fields[1] == "0.171.0" || cli == "claude" && len(fields) >= 1 && (fields[0] == "2.1.327" || fields[0] == "2.1.319")
+	codexVersion := ""
+	if cli == "codex" && len(fields) == 2 && fields[0] == "codex-cli" {
+		codexVersion = fields[1]
+	}
+	qualified := codexVersion == "0.171.0" || codexVersion == "0.174.0" || cli == "claude" && len(fields) >= 1 && (fields[0] == "2.1.327" || fields[0] == "2.1.319")
 	if !qualified {
 		return unchanged("mcp-version-unqualified")
 	}
 	if !filepath.IsAbs(helper) {
 		return unchanged("mcp-interface-unavailable")
 	}
-	legacyTransport := cli == "codex"
+	legacyTransport := codexVersion == "0.171.0"
 	for i, arg := range args {
 		if arg == "--" {
 			break

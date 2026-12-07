@@ -35,6 +35,7 @@ func TestNativeBootstrapPreservesPolicyAndCredentials(t *testing.T) {
 		cli, version string
 		args         []string
 	}{
+		{"codex", "codex-cli 0.174.0", []string{"--sandbox", "read-only", "-a", "never", "resume", "original-id", "owner prompt"}},
 		{"codex", "codex-cli 0.171.0", []string{"--sandbox", "read-only", "-a", "never", "resume", "original-id", "owner prompt"}},
 		{"claude", "2.1.327 (Claude Code)", []string{"--permission-mode", "plan", "--resume", "original-id", "owner prompt"}},
 		{"claude", "2.1.319 (Claude Code)", []string{"--permission-mode", "plan", "--resume", "original-id", "owner prompt"}},
@@ -82,6 +83,10 @@ func TestCodexTransportCompatibilityHonorsExplicitChoice(t *testing.T) {
 				t.Fatal("overrode explicit native transport")
 			}
 		}
+	}
+	modern, modernStatus := NativeLaunch("codex", "codex-cli 0.174.0", helper, []string{"--strict-config", "task"})
+	if modernStatus != "mcp-configured" || strings.Contains(strings.Join(modern, " "), "code_mode_host_grpc") {
+		t.Fatal("modern CLI received obsolete feature override", modernStatus)
 	}
 	args, status := NativeLaunch("codex", "codex-cli 0.171.0", helper, []string{"task"})
 	if status != "mcp-configured" || len(args) < 2 || args[0] != "--disable" || args[1] != "code_mode_host_grpc" {
@@ -135,10 +140,10 @@ func TestNativeMCPConfigParsers(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SAFE_MODE", "")
 	t.Setenv("CLAUDE_CODE_SIMPLE", "")
 	for _, tc := range []struct {
-		cli, version, home string
-		args               []string
+		cli, home string
+		args      []string
 	}{
-		{"codex", "codex-cli 0.171.0", "CODEX_HOME", []string{"mcp", "list", "--json"}},
+		{"codex", "CODEX_HOME", []string{"mcp", "list", "--json"}},
 	} {
 		t.Run(tc.cli, func(t *testing.T) {
 			binary, err := exec.LookPath(tc.cli)
@@ -146,12 +151,16 @@ func TestNativeMCPConfigParsers(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv(tc.home, t.TempDir())
-			args, status := NativeLaunch(tc.cli, tc.version, helper, tc.args)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			version, err := exec.CommandContext(ctx, binary, "--version").Output()
+			if err != nil {
+				t.Fatal("installed CLI version unavailable", err)
+			}
+			args, status := NativeLaunch(tc.cli, strings.TrimSpace(string(version)), helper, tc.args)
 			if status != "mcp-configured" {
 				t.Fatal(status)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
 			cmd := exec.CommandContext(ctx, binary, args...)
 			cmd.Dir = t.TempDir()
 			output, err := cmd.CombinedOutput()

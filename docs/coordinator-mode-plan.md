@@ -141,8 +141,10 @@ in addition to the live CLI invocation. Metadata-only offers explain their
 unqualified state and cannot admit execution. Deterministic completion maintenance
 requires the same goal to be complete with a stopped turn and idle native thread;
 it does not depend on model credentials or transcript logging. Installed Codex
-0.174.0 passed isolated real-executable completion qualification. This does not
-qualify its CLI MCP injection or establish fleet acceptance.
+0.174.0 passed isolated real-executable completion qualification and a separate
+scoped MCP tool invocation/result qualification. Shared-TUI selected-thread
+identity and real worker placement across the fleet remain unqualified; neither
+transport test establishes fleet acceptance.
 
 Local delivery checkpoint (#1030, draft #1031): the reviewer selects only bound
 work/offer candidates. Native notifications retain immutable scope/input bytes,

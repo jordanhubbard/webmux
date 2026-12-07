@@ -157,7 +157,29 @@ The completion adapter cannot set a native goal's status. Production native
 clients still refuse `thread/goal/set`; only the disposable fixture owner uses
 that RPC in the real-executable qualification. Codex 0.174.0 passed isolated
 native completion and idle-turn qualification with a local deterministic provider.
-This does not qualify that version's separate CLI MCP injection interface.
+Its scoped MCP launch is now separately qualified against the real 0.174.0
+executable and WebMux adapter: two distinct invocation bindings each expose
+`webmux_work_status`, execute it with the original capability/cursor/invocation
+header, and return its result to the native model loop. The provider is a local
+deterministic fixture with no credentials. The 0.171.0 transport adjustment is
+not applied to 0.174.0. This does not establish interactive shared-daemon selected
+thread identity or qualify an automatic worker offer; missing identity still
+refuses admission.
+
+Run the opt-in transport qualification with a helper built from the same source:
+
+```sh
+go -C webmux/server build -o /absolute/private/webmux ./cmd/webmux
+WEBMUX_QUALIFY_NATIVE_MCP=owner-fixture \
+  WEBMUX_CODEX_BINARY=/absolute/path/to/codex \
+  WEBMUX_MCP_HELPER=/absolute/private/webmux \
+  go -C webmux/server test ./internal/coordinationclient \
+    -run '^TestNativeCodexExecutableMCP$' -v -count=1
+```
+
+The test uses fresh homes/workspaces and cleans up only its private daemon if
+one was started. It neither reads production credentials nor changes production
+hook trust or daemon policy.
 
 An unavailable, unloaded or replaced goal leaves execution uncertain and capacity
 reserved. Offer expiry, CLI exit, worker disappearance, result reporting,
