@@ -696,23 +696,26 @@ function rpc(method, params) {
 }
 try {
   const initialized = await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'ordinary-child-contract', version: '1' } });
-  assert.ok(initialized.instructions.includes('before starting work'));
+  assert.ok(initialized.instructions.includes('server responsibilities'));
   mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + String.fromCharCode(10));
   const tools = await rpc('tools/list', {});
-  assert.equal(tools.tools.length, 2);
+  assert.equal(tools.tools.length, 4);
   const context = await rpc('tools/call', { name: 'webmux_coordination_view', arguments: {} });
   assert.ok(!context.isError);
   assert.ok(JSON.stringify(context).includes('node-local'));
   assert.ok(!JSON.stringify(context).includes('wmc1.'));
   const markup = '<>&'.repeat(300);
-  const work = await rpc('tools/call', { name: 'webmux_coordination_act', arguments: { request_id: 'markup-stdio-work-1', action: 'work', text: markup } });
+  const work = await rpc('tools/call', { name: 'webmux_work_report', arguments: { request_id: 'markup-stdio-work-1', action: 'work', text: markup } });
   assert.ok(!work.isError);
   assert.equal(work.structuredContent.status, 'updated');
   const oversized = await rpc('tools/call', { name: 'webmux_coordination_act', arguments: { request_id: 'oversized-stdio-1', action: 'message', kind: 'message', target: view.self.ref, text: 'x'.repeat(20 << 10) } });
   assert.equal(oversized.isError, true);
   assert.ok(JSON.stringify(oversized).includes('exceeds 16 KiB'));
-  const after = await rpc('tools/call', { name: 'webmux_coordination_view', arguments: {} });
+  const after = await rpc('tools/call', { name: 'webmux_work_status', arguments: {} });
   assert.ok(!after.isError);
+  assert.equal(after.structuredContent.contract, 'webmux-local-work/v1');
+  assert.equal(after.structuredContent.execution_admission, false);
+  for (const field of ['members', 'peers', 'resources', 'hardware', 'outbox']) assert.equal(after.structuredContent[field], undefined);
   assert.equal(after.structuredContent.self.task, markup);
   assert.deepEqual(after.structuredContent.self.ref, view.self.ref);
   assert.ok(!JSON.stringify(after).includes('wmc1.'));
