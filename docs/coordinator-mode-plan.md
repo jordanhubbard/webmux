@@ -136,6 +136,11 @@ These boxes describe the complete release requirements, not isolated milestones.
   native refresh mechanism, not WebMux implementation or authorization: scoped
   configuration ownership, readback and per-thread overrides remain open. See
   the [controlled refresh evidence](https://github.com/jordanhubbard/webmux/issues/1030#issuecomment-7482536074).
+  A further [shared-template qualification](scoped-mcp-refresh.md) refreshes two
+  enrolled conversations while keeping their private grant environments separate,
+  denying access to a conversation without a grant, and preserving an unrelated
+  connector. Its repeatable native script includes a no-action control; production
+  template management and legacy registration migration remain open in #1048.
 - [ ] Real multi-host acceptance covers uneven loading, stale metrics, expired
   grants, provider failure, coordinator restart and original job custody;
   isolated successful receipts alone do not prove production effectiveness.
