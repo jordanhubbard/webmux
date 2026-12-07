@@ -95,12 +95,12 @@ func runCLI(name string, args []string, binary string) error {
 	}
 	instance := os.Getenv("WEBMUX_RECOVERY_INSTANCE")
 	if instance == "" || os.Getenv("WEBMUX_RECOVERY_NATIVE_PARENT") == instance || commandOnly(cli, args) {
-		return executeCLI(binary, args)
+		return executeCLI(cli, binary, args)
 	}
 	// Other products also install an executable named agent. Never inject
 	// Cursor's selectors into an unrelated CLI, even when its flags overlap.
 	if cli == "cursor" && !isCursorCLI(binary) {
-		return executeCLI(binary, args)
+		return executeCLI(cli, binary, args)
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -161,7 +161,7 @@ func runCLI(name string, args []string, binary string) error {
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground
 	// recovery identity. A new provider's distinct instance remains independent.
-	cmd.Env = append(cmd.Environ(), "WEBMUX_RECOVERY_NATIVE_PARENT="+instance)
+	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), instance)
 	var codexSelection *codexSelectionObserver
 	var codexSelections <-chan codexSelectionObservation
 	if cli == "codex" {
@@ -265,9 +265,22 @@ func runCLI(name string, args []string, binary string) error {
 	}
 }
 
-func executeCLI(binary string, args []string) error {
+// A CLI can autostart its native shared daemon even when explicit owner flags
+// bypass PrepareSharedCodexLaunch. Keep recovery and coordination authority in
+// this wrapper; the bridge supplies grants to individual MCP registrations.
+func cliProcessEnvironment(cli string, environment []string, instance string) []string {
+	if cli == "codex" {
+		return coordinationclient.CodexProcessEnvironment(environment)
+	}
+	if instance != "" {
+		return append(environment, "WEBMUX_RECOVERY_NATIVE_PARENT="+instance)
+	}
+	return environment
+}
+
+func executeCLI(cli, binary string, args []string) error {
 	cmd := exec.Command(binary, args...)
-	cmd.Env = os.Environ()
+	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), "")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }

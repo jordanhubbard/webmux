@@ -1,0 +1,25 @@
+package coordinationclient
+
+import (
+	"runtime"
+	"strings"
+)
+
+// CodexProcessEnvironment keeps owner configuration and provider selection while
+// excluding pane bootstrap context. Both an explicit daemon starter and an
+// ordinary Codex CLI can create a shared backend, so neither may seed it with a
+// pane's ambient authority. MCP grants are supplied explicitly per conversation.
+func CodexProcessEnvironment(environment []string) []string {
+	out := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		name, _, _ := strings.Cut(entry, "=")
+		if runtime.GOOS == "windows" {
+			name = strings.ToUpper(name)
+		}
+		if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
+}
