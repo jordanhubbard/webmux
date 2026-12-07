@@ -117,7 +117,7 @@ func TestScopedWorkRequestDerivesOnlyOwnNativeParentWithoutDispatch(t *testing.T
 	requireStatus(t, request(agent, "POST", "/work/request", body, ""), 401)
 	for _, method := range f.methods() {
 		switch method {
-		case "initialize", "initialized", "thread/list", "thread/read", "thread/goal/get", "thread/turns/list":
+		case "initialize", "initialized", "thread/list", "thread/read", "thread/goal/get", "thread/turns/list", "thread/backgroundTerminals/list":
 		default:
 			t.Fatal("work request caused native effect", method)
 		}

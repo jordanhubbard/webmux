@@ -537,6 +537,27 @@ existing no-auth administration mode). Set `{"enabled":false}` to disable and
 `{"enabled":true}` to re-enable. The setting persists in the durable ledger.
 Disabling does not stop terminals/providers or erase receipts.
 
+## Managed native background work
+
+Authorized Codex task observations include `managed_background_terminals`:
+`status` (`available`, `partial`, or `unavailable`), observed command count,
+aggregate `cpu_percent`, aggregate `rss_bytes`, and `observed_at`. Listing is
+bounded to four pages of 32 managed commands. Missing resource measurements are
+`null`; partial or unavailable inventory never establishes an empty worker.
+Raw command lines, directories, item IDs and OS process IDs are excluded from
+this projection. The same task metadata reaches the independent reviewer.
+
+Assignment completion requires native goal completion, an idle completed turn,
+and a fresh, complete, empty managed-terminal inventory before releasing its
+capacity reservation. The native goal itself is not changed. A missing or
+unsupported inventory keeps the assignment pending confirmation while normal
+steering continues. No background command is terminated by this observation.
+
+The managed registry does not fence detached children, remote commands or future
+execution. An empty inventory is not proof that an existing task is safe to
+migrate; running-work handoff still requires its separate checkpoint and enforced
+execution-stop boundary. Terminal mode does not perform these coordinator reads.
+
 ## Storage and recovery
 
 The lazy ledger is `$WEBMUX_HOME/data/coordination/state.db`, backed by pinned

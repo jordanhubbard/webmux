@@ -414,13 +414,13 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 	// attachment, approvals, turn mutations or arbitrary RPC is supported.
 	// Queue operations require a synchronous fresh grant assertion at dispatch.
 	templateCall := c.validTemplateRPC(method, params)
-	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" && !templateCall {
+	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/backgroundTerminals/list" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" && !templateCall {
 		return ErrProtocol
 	}
 	if templateCall && (len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
-	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/turns/list" || method == "thread/items/list" || method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {
+	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/backgroundTerminals/list" || method == "thread/turns/list" || method == "thread/items/list" || method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
 	if ctx.Err() != nil || c.current() != nil {
@@ -430,7 +430,8 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
 	defer func() {
-		if err != nil {
+		var rejection *NativeRPCError
+		if err != nil && !(method == "thread/backgroundTerminals/list" && errors.As(err, &rejection)) {
 			c.Close()
 		}
 	}()
@@ -479,6 +480,16 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 			return ErrProtocol
 		}
 		if hasError {
+			// This optional read may be unavailable on an older backend. A complete,
+			// correlated native rejection does not invalidate the task transport.
+			if method == "thread/backgroundTerminals/list" {
+				var failure struct {
+					Code *int `json:"code"`
+				}
+				if json.Unmarshal(envelope["error"], &failure) == nil && failure.Code != nil {
+					return &NativeRPCError{Code: *failure.Code}
+				}
+			}
 			return ErrUnavailable
 		} // Do not expose private native error text.
 		if bytes.Equal(bytes.TrimSpace(envelope["result"]), []byte("null")) || json.Unmarshal(envelope["result"], result) != nil {

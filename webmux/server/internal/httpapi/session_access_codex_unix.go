@@ -219,7 +219,7 @@ func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owne
 	}
 	task.Metadata, _ = json.Marshal(snapshot)
 	task.Goal = snapshot.Kind == "goal" && snapshot.Goal != nil
-	task.CompletedGoal = snapshot.CompletedGoal()
+	task.CompletedGoal = snapshot.CompletedManagedWork()
 	task.ObservedAt = snapshot.ObservedAt
 	if snapshot.Goal != nil {
 		objective := strings.Map(func(r rune) rune {
