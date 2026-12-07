@@ -126,6 +126,7 @@ POST /api/federation/coordination/messages
 POST /api/federation/coordination/owner-messages
 POST /api/federation/coordination/reservations
 POST /api/federation/coordination/snapshot
+POST /api/federation/coordination/work
 POST /api/federation/credentials
 POST /api/federation/node-identity
 POST /api/federation/saved-sessions

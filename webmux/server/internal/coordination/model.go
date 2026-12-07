@@ -67,6 +67,9 @@ func validBinding(p *Binding) bool {
 }
 
 type MemberInput struct {
+	// BrokerRun is a transient execution-host fence. It never travels in peer
+	// JSON and is stripped before retaining member records.
+	BrokerRun     uint64   `json:"-"`
 	Interface     string   `json:"interface"`
 	ProjectStatus string   `json:"project_status"`
 	Ref           Ref      `json:"ref"`

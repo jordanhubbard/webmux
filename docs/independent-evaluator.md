@@ -49,7 +49,8 @@ The service wakes on a 30-second timer. Session observation uses a separate,
 bounded five-minute interval and continues when the model-call limit is reached.
 An initial observation runs at startup. The worker calls a model only on changed
 evidence, normally no more often than every five minutes, with a configurable
-rolling-hour limit per owner (default six calls), including questions. Questions are separately limited to two per
+rolling-hour limit per owner (default six calls), including questions. An explicit
+new work offer/proposal can wake a review sooner without bypassing that limit. Questions are separately limited to two per
 hour so they cannot consume the entire mission budget. Each target/intervention
 has a persistent one-hour cooldown. The intent and cooldown are saved before
 sending; uncertain sends are displayed and never automatically replayed.

@@ -232,6 +232,16 @@ func (t TaskSnapshot) CanSteer() bool {
 	return t.NativeStatus == "active" && t.Turn != nil && t.Turn.Status == "inProgress" && (t.Goal == nil || t.Goal.Status == "active")
 }
 
+// CompletedGoal requires positive native completion and quiescence. A stopped
+// CLI, an idle thread with an active/blocked goal, or an in-flight final turn
+// is insufficient. This describes native task state, not OS resource isolation.
+func (t TaskSnapshot) CompletedGoal() bool {
+	if t.Kind != "goal" || t.Goal == nil || t.Goal.Status != "complete" || t.NativeStatus != "idle" || t.Turn == nil {
+		return false
+	}
+	return t.Turn.Status == "completed" || t.Turn.Status == "failed" || t.Turn.Status == "interrupted"
+}
+
 type TaskSteeringReceipt struct {
 	Outcome         string `json:"outcome"`
 	TurnID          string `json:"turn_id,omitempty"`

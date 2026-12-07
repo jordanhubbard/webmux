@@ -1,94 +1,99 @@
 # Terminal and agent coordinator modes
 
 Tracking: [#1004](https://github.com/jordanhubbard/webmux/issues/1004).
-This checklist tracks the complete implementation goal. Passing the first
-milestone does not establish fleet placement or task handoff acceptance.
+This is the acceptance plan for the complete two-mode product. Implementation,
+isolated qualification, deployment and measured effectiveness are separate gates.
 
-Implementation checkpoint (2026-12-06): #1005 (mode boundary) and #1007
-(hardware evidence, its inspector and authorized peer context) are merged into
-main at `d6be956fae8d66be30e72b68b77f5437cfceff3e` and deployed to puck, sparky,
-madmax and meateater. All four serve the same UI, retain their saved independent
-OpenRouter connection, run explicitly in coordinator mode, and return fresh
-hardware measurements. All 51 original native pane identities survived rollout.
-Protected configuration, mode and hardware endpoints reject unauthenticated
-requests. Local race, contract, frontend and focused browser checks passed.
-Nonrequired Windows MSI fixture failures also reproduce on main (#1008); the
-Linux agent browser fixture now explicitly enables coordinator mode.
+## Current release and scope
 
-#1010 is merged (`343d9c13`). Codex native task identity, exact-turn steering and receipt
-readback are now connected to the durable task ledger; they no longer require
-optional broker recovery recording. Native subjects do not join/revoke broker
-membership. Readback runs in bounded coordinator maintenance, persists private pagination and
-updates the visible audit without another model request. Native/policy refusals,
-changed tasks, one-send retry, lost ACK and later-goal readback have focused race
-coverage. Full coordination/evaluator/session/HTTP race suites pass, with focused
-follow-up checks for provider revision guards and retained failure details.
+As of 2026-12-07, Puck and Sparky run merged release `bd33132b`;
+Madmax and Meateater run `9344510b`, which fixes Claude history after directory
+changes. All four are reachable and explicitly configured in coordinator mode
+with persistent OpenRouter settings and paused-goal resumption enabled. Puck
+runs a stable Developer ID signed application; actual reboot and protected-folder
+acceptance remain unverified. These deployments preserve existing job processes.
+The placement branch remains undeployed. Server settings stay independent of
+the coding CLI selected in any pane.
 
-Read-only native probes passed on three Codex hosts, and a disposable daemon with
-an independent reviewer connection qualified exact-turn ACK/readback. The combined
-real-daemon/controller acceptance also passed, including injected accepted-receipt
-loss, reviewer reconnection and model-independent readback. Full fleet dispatch
-is still unproven. Claude native advice (#1012) and native-only peer context (#1015) are also
-merged. Next: the combined native rollout, minimal CLI assignment integration,
-remote authority routing, resource admission, placement and verified handoff. No completed
-handoff or full fleet coordination acceptance is claimed.
+Draft [#1031](https://github.com/jordanhubbard/webmux/pull/1031) adds local and peer
+execution assignments. Its fresh-terminal Sparky-to-Puck fixture passed at
+`9f9d13a1`; a second Sparky-to-Madmax Linux fixture also passed at the same
+runtime revision. This branch is not deployed. Windows service qualification is tracked
+separately in [#1008](https://github.com/jordanhubbard/webmux/issues/1008) and
+[#1043](https://github.com/jordanhubbard/webmux/pull/1043). Passing either fixture
+does not complete the fleet or existing-task handoff requirements below.
 
-## Architecture
+## Architecture and user experience
 
-The terminal core owns PTYs, local/remote grid federation, transcripts, recovery,
-display and native process custody. It requires no model connection. The optional
-coordinator owns model-assisted observations and bounded decisions. Coding CLIs
-receive local assignments/messages and report results; they do not need to poll
-or reason about a whole fleet.
+The terminal core owns local/remote PTYs, the federated 2D grid, optional logging,
+display and recovery. **Terminal** is the default mode. It needs no model
+connection and starts no reviewer, agent provisioning or autonomous coordination.
+Stored model settings remain inert there. Disabling coordination fences agent
+effects and cancels model requests while preserving terminal process custody.
 
-A model proposes a decision. Deterministic server code validates authorization,
-project identity, process incarnation, task ownership, reservations, deadlines,
-idempotence and evidence before applying it. Model output cannot grant access.
-Provider outages stop intelligent steering and leave terminals/jobs running.
+**Agent coordinator** adds server-owned observations and bounded model decisions.
+Its administrator configures the provider URL, API key and model in Settings or
+through the configuration API; the server loads the persistent configuration at
+startup. Provider failure stops intelligent steering and preserves terminal
+service, existing jobs and deterministic receipt reconciliation. Login lifetime
+is a separate server setting.
 
-## Delivery and acceptance
+The independent reviewer explains its inputs, decisions, refusals and receipts
+in its dedicated pane. Questions cannot change its mission or grant authority.
+The toolbar's **Hide reviewer** / **Show reviewer** preference controls this
+browser's layout without stopping the reviewer, discarding the draft question or
+changing permissions. Terminal mode has no reviewer pane or toggle. The model
+budget is persisted and configurable; an unavailable provider, exhausted budget,
+idle native session and missing execution authority are distinct states.
 
-- [x] Explicit persisted major-mode switch, default Terminal; Settings/API and
-      legacy policy use one switch. Terminal starts no reviewer/agent maintenance,
-      provisions no new agent capabilities, and retains inert model settings.
-      Turning it off cancels model requests and fences agent actions without
-      replacing terminal processes. Unit, race, browser and real PTY checks.
-- [x] Timestamped, bounded local hardware observations: CPU utilization/load,
-      memory capacity/available/pressure, swap allocation/activity, disk free,
-      GPU utilization/VRAM/capabilities. Unsupported and stale values are unknown,
-      never zero spare capacity. No model-selected commands or target paths.
-- [ ] Authorized, project-scoped remote evidence and hardware summaries, with
-      freshness and provenance. Reuse explicit grants/pinned TLS and owner maps;
-      discovery alone never creates access. Cross-owner negative acceptance.
-- [ ] Durable task ownership and a single fenced steering authority per task;
-      bounded leases and restart/failover behavior prevent competing reviewers.
-      Claims explain conflicts; execution admission enforces exclusivity.
-- [ ] LLM placement uses observed capacity and real capability/context matching.
-      Destination reservations account for simultaneous assignments. Decisions
-      and refusals appear in the coordinator pane with evidence and uncertainty.
-- [ ] CLI adapters expose minimal assignment, acknowledgement, result and message
-      operations. Proposed/admitted/delivered/acknowledged/running/completed/failed/
-      uncertain states reflect real acknowledgements, never inference from HTTP
-      admission. Uncertain dispatch is not blindly replayed.
-- [ ] Cross-host delegation and existing-task handoff validate destination
-      context/artifacts and obtain source checkpoint/stop acknowledgement before
-      execution transfer. No speculative migration or duplicate execution.
-- [ ] Native real-agent and multi-host acceptance covers duplication, conflicts,
-      uneven resource loading, stale metrics, expired grants, provider failure,
-      coordinator restart and original job custody. Preserve required validation.
-- [ ] Deploy reviewed code to puck, sparky, madmax and meateater with explicit
-      coordinator mode and the already-validated server-wide OpenRouter settings.
-      Verify running job identities, provider readiness and bounded review loops.
+Coding CLIs need local assignments, context, reporting and messaging. They do not
+need fleet inventory polling or global placement logic. The server collects
+fresh local and authorized peer hardware/task facts and chooses among eligible
+workers. A model proposal never grants access: deterministic code validates
+owner, project, native incarnation, scope, capacity, fences, freshness and
+idempotence before applying an action. Terminal text, CWD and discovery alone
+are not execution authority.
 
-Optional transcript logging remains under server control in both modes. Analysis
-must distinguish observed elapsed time from measured tool/CPU time; incomplete
-transcripts cannot establish productive-work percentages (#995).
+## Implemented boundaries and qualification
 
-Native receipt reconciliation also continues when the reviewer has no available
-model provider and after the original native thread unloads. It reads retained
-transcript evidence only, without loading/resuming a thread or starting another
-turn. The bounded maintenance queue rotates across retained tasks so an
-unreachable session cannot permanently starve other pending receipts.
+- Mode isolation, provider persistence/repair, Settings/API and terminal survival
+  have unit, race, contract, browser and real PTY coverage. Optional transcript
+  logging remains available in both modes. Provider repair preserves budgets
+  and does not reset uncertain dispatches.
+- [Hardware observations](coordinator-hardware.md) cover CPU utilization/load,
+  memory capacity/availability/pressure, swap activity/allocation, disk space,
+  GPU utilization/VRAM and host capabilities. Values have timestamps; unavailable
+  or stale values never imply spare capacity.
+- [Task custody](coordinator-task-custody.md) binds immutable native goal/scope
+  and a single fenced steering owner. Codex exact-turn steering uses native
+  acknowledgement/readback. Linux Claude conversation advice is deliberately
+  separate from exact-turn execution, completion and handoff authority; see
+  [Claude scope](claude-native-coordination.md).
+- [Peer context](coordinator-native-peer-context.md) uses explicit project
+  authority, owner grants and pinned TLS. Coverage is bounded and incomplete.
+  Cross-owner access, stale evidence and missing identity are refused.
+- [Local CLI/MCP operations](local-work-interface.md) expose exact local custody,
+  inbox, progress and receipts. [Native worker binding](native-worker-binding.md)
+  authenticates the live invocation and selected native conversation; pane focus
+  and a process name cannot substitute for that proof.
+- [Execution assignments](server-work-assignments.md), in draft #1031, retain
+  independent immutable work units under the original parent, reserve local or
+  peer capacity, deliver one native notification and require one start-once
+  receipt. Worker acknowledgement, reported result, independently verified native
+  stop and source result acceptance are distinct. Lost replies reconcile through
+  retained evidence without replaying uncertain work. Durable no-admission
+  tombstones exclude a prior destination before reselection; history loss freezes
+  the selection. Bounded local MCP waits avoid shell keepalives and repeated
+  model status turns.
+
+The real two-host fixture used fresh Codex 0.174 terminals and OpenRouter
+`openai/gpt-6.1-sol`. The destination executed locally, reported a sum and input
+SHA-256, and independently completed its original goal. The source recomputed
+both values and accepted the exact result digest. Original goal identities and
+unrelated dirty source progress survived. No parent task was copied to the
+worker. The preceding fixture failed source acceptance when its agent stopped
+waiting; that failed control remains part of the evidence. See the assignment
+document for scope, receipts, validation and cleanup.
 
 Claude integration is tracked in #1011. The new internal Linux peer adapter is
 qualified against isolated Claude Code 2.1.278 and 2.1.337 processes; native accept/hold/
@@ -99,55 +104,93 @@ durable conversation-advice admission and reviewer receipt maintenance in merged
 owner separation and Terminal-mode refusal. Conversation-scoped advice remains distinct from exact-turn task
 steering and verified handoff. See [adapter scope](claude-native-coordination.md).
 
-Native-only peer context is tracked in #1014. Its implementation selects explicit
-administrator-pinned projects independently of broker members and exports bounded,
-fresh native facts about enrolled retained tasks over existing owner grants and
-pinned HTTPS. Coverage is explicitly incomplete; absent/failed/stale context grants
-no placement or steering authority. See [context boundary](coordinator-native-peer-context.md).
+Reviewer observation rotates across bounded native/terminal samples, retaining
+sampling positions across restart. Hardware timestamps do not themselves cause
+model calls. Native receipt maintenance continues without a provider or loaded
+original thread. Omitted work stays unknown, and unchanged reconciliation does
+not flood the audit. Native transcript excerpts preserve recent command identity,
+turn, status and exit code within their encoded byte budget and disclose omitted
+or truncated records. The native projection omits raw shell commands and their
+individual durations; absence of SSH text there cannot prove local execution.
 
+## Full-goal acceptance
 
-Reviewer observation scheduling (#1016) addresses two concrete process defects:
-large grids repeatedly selected their first panes, and native/log/repository
-queries ran every 30 seconds even during the five-minute review cooldown. The
-server now admits observation only when a review is allowed, restores private
-per-source sampling positions after restart and reserves space across configured
-native sources. Quota waits use the next recorded attempt expiry rather than an
-extra hour after denial. Native receipt reconciliation and hardware sampling
-remain independent of model admission. Omitted work is unknown; sampled logs and
-native usage counters still cannot establish productive-work percentages.
+These boxes describe the complete release requirements, not isolated milestones.
 
-The local work interface (#1019) removes automatic fleet polling duties from new
-CLI/MCP guidance. Capability-bound local reads expose only exact retained custody
-and inbox; explicit progress and message receipts reach the reviewer without
-changing execution state. Legacy claim/reservation protections remain available
-and enforced. See [local work interface](local-work-interface.md). This is the
-reporting foundation; server-owned assignment admission and placement remain open.
+- [x] Persisted Terminal / Agent coordinator switch, default Terminal, in code,
+  Settings and API. Terminal retains grid, federation, transports, logging,
+  display and recovery without model calls, agent hooks or reviewer UI.
+- [x] Persistent independent model configuration and repair, with provider outages
+  preserving terminal service and job custody. Reviewer questions, visible audit
+  and per-browser hide/show preserve mission and permissions.
+- [x] Timestamped local hardware intelligence with explicit unavailable/stale
+  observations and authorized coordinator/agent access.
+- [ ] Project-scoped remote facts and hardware, ownership races/failover,
+  duplicate-work prevention and cross-owner refusal qualified together across
+  the intended fleet; discovery never creates authority.
+- [ ] Model placement, simultaneous capacity reservations and CLI delivery expose
+  proposed/admitted/delivered/acknowledged/running/completed/failed/uncertain states
+  backed by actual receipts, including refusal and network-loss cases.
+- [ ] Existing-task migration obtains a verified source checkpoint/stop
+  acknowledgement and verifies destination context/artifacts before transfer.
+  Independent child work is not a substitute for this requirement.
+- [ ] Artifact readiness beyond a clean committed Git baseline, already-loaded
+  MCP registration refresh, broader CLI options/runtimes/providers and native
+  platform support meet their documented release scope. The Codex reload request
+  has no thread selector. Metadata-only before/after probes also change without
+  a refresh, so they do not establish its effect on active MCP connections.
+  Actual Codex 0.174 native turns/MCP calls with per-thread configurations retain
+  their v1 tools after notification, resume overrides and reload, just as in the
+  no-action control. A separate changed-global-registration fixture successfully
+  refreshed the changed server across two loaded conversations while retaining
+  the unrelated server, the original active goal and an in-flight tool call.
+  The changed-config/no-reload control retained old tools. This establishes a
+  native refresh mechanism; WebMux ownership, readback and scoped overrides are
+  implemented in the draft described below. See
+  the [controlled refresh evidence](https://github.com/jordanhubbard/webmux/issues/1030#issuecomment-7482536074).
+  A further [shared-template qualification](scoped-mcp-refresh.md) refreshes two
+  enrolled conversations while keeping their private grant environments separate,
+  denying access to a conversation without a grant, and preserving an unrelated
+  connector. Its repeatable native script includes a no-action control; the draft
+  manager now creates/reuses those templates and supports explicit upgrades.
+  Coordinator startup now refreshes existing managed templates with revision
+  caching and bounded retry. An isolated macOS real-service restart preserves
+  active native turns/goals and private grants, with a Terminal-mode negative
+  control. Browser-pane restoration, other native platforms, real providers and
+  legacy migration remain open in #1048.
+- [ ] Real multi-host acceptance covers uneven loading, stale metrics, expired
+  grants, provider failure, coordinator restart and original job custody;
+  isolated successful receipts alone do not prove production effectiveness.
+- [ ] Reviewed placement/handoff changes are merged and deployed to puck, sparky,
+  madmax and meateater in explicit coordinator mode, preserving running jobs and
+  verifying provider readiness and bounded review loops on every host.
+- [ ] Comparable before/after task evidence demonstrates reduced wasted wall
+  time. Required validation and genuine human/physical acceptance remain intact.
 
-The toolbar’s **Hide reviewer** / **Show reviewer** control changes only this browser’s presentation. Its preference is retained for this server origin. Hiding removes the reviewer’s layout space so the terminal grid can expand; the mounted conversation, draft question, server audit, model connection, and steering permissions stay intact. Terminal mode has no reviewer toggle and continues to keep the coordinator inactive.
+## Process-flow evidence and remaining analysis
 
+The initial Madmax review-loop sample measured 827 explicit sleeps consuming
+10.25581 hours of a 22.3511-hour window (about 45.9%), with repeated unchanged
+owner/queue checks. Other directly observed problems were review/evidence
+amplification, fine-grained SSH proxying and confusing connected terminals with
+active native work. Corrective mechanisms are event/assignment-driven waits,
+batched stable review inputs, local execution with explicit placement and native
+status/receipt evidence. Repeated unchanged blockers do not become progress
+merely because a peer PID is alive.
 
-### Bounded native evidence coverage
+The [2026-12-07 fleet checkpoint](https://github.com/jordanhubbard/webmux/issues/1004#issuecomment-7480906921)
+records ten acknowledged Sparky steering interventions and three on Puck at last
+contact. Direct native reads distinguished an unloaded Madmax Codex conversation
+from idle, advice-enabled Claude on Meateater. Neither was an LLM credential
+failure. Two active Sparky conversations had no repeated identical status-command/
+output pairs in a bounded two-hour sample; their command/reasoning time
+proportions differed substantially. These samples are different workloads and
+do not establish a comparable fleet speedup or the historical date of a model
+regression. Keyword intent counts, native token counters and command intervals
+are not percentages of productive CPU or wall time. Wrapped commands, overlapping
+builds and tail-limited logs leave work unclassified.
 
-The reviewer evidence fix for #1039 shares its existing byte budget across
-several recent native transcript records. Large text is explicitly excerpted
-while preserving command identity, turn, status and exit code. Spare budget adds
-older context from the same authorized page, up to 32 records. The sample reports
-its input, omitted and truncated record counts and explicitly says the history
-is incomplete. UTF-8 and JSON escaping count against the encoded byte limit.
-This prevents one large early result from suppressing later failure evidence;
-it does not expand native access, resume idle/paused goals, change task authority
-or turn partial records into execution or wall-time accounting.
-
-Production diagnosis separately distinguished an unloaded Codex conversation on
-Madmax from an idle, advice-enabled Claude conversation on Meateater. Neither
-was a missing LLM credential. Those states cannot receive native steering under
-the current adapters. Their visible terminal text must not be treated as proof
-that a native turn is active. Full process-flow RCCA and measured fleet speedup
-remain required; model token/goal counters alone cannot establish work-versus-
-communication percentages.
-
-The current native item projection includes command output and exit status but
-omits raw shell commands and per-command duration. Absence of SSH text in that
-projection is therefore not evidence that work executed locally. Proxying and
-wall-time analysis need authorized recordings or separately scoped execution
-telemetry; incomplete output alone cannot supply those measurements.
+The cause of one unenrolled Sparky Claude process exit during the prior rollout
+also remains unestablished. Retained pane/native identities do not prove the
+survival or completion of unrelated subprocesses. Keep #1004 open until all
+acceptance requirements above have current, scope-matched evidence.

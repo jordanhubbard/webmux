@@ -429,6 +429,132 @@ func TestReplacedProviderFailureCannotBlockRefreshedModel(t *testing.T) {
 	}
 }
 
+func TestPlacementInterventionCannotCrossSessionChannel(t *testing.T) {
+	for _, tc := range []struct{ kind, intervention string }{
+		{"work-placement", "event_wait"},
+		{"work-placement", "resume_goal"},
+		{"terminal", "place_work"},
+		{"codex", "place_work"},
+	} {
+		t.Run(tc.kind+"/"+tc.intervention, func(t *testing.T) {
+			sends := 0
+			cb := Callbacks{Observe: func(context.Context) ([]Observation, error) {
+				return []Observation{{ID: "bound", Kind: tc.kind, Evidence: "explicit owned work", CanSteer: true, CanResumeGoal: true, ActionInput: "server-bound assignment", ResumeGoalBinding: "native-paused-episode"}}, nil
+			}, Complete: func(context.Context, string, string, Settings) (string, error) {
+				raw, _ := json.Marshal(Decision{Summary: "Invalid cross-channel action", Actions: []Action{{Target: "bound", Intervention: tc.intervention, Reason: "must be refused"}}})
+				return string(raw), nil
+			}, Steer: func(context.Context, Observation, string, string) (string, error) { sends++; return "", nil }}
+			e, err := New(t.TempDir(), "owner", cb)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.Tick(context.Background())
+			if sends != 0 {
+				t.Fatal("placement crossed action channel")
+			}
+		})
+	}
+}
+
+func TestPlacementAuditRetainsExactServerInputBeforeDispatch(t *testing.T) {
+	exact := "Exact immutable assignment input; no model-authored commands"
+	var engine *Engine
+	cb := Callbacks{Observe: func(context.Context) ([]Observation, error) {
+		return []Observation{{ID: "work-placement:bound", Kind: "work-placement", Evidence: "Owner explicitly proposed work", CanSteer: true, ActionInput: exact}}, nil
+	}, Complete: func(context.Context, string, string, Settings) (string, error) {
+		return `{"summary":"Use offered capacity","actions":[{"target":"work-placement:bound","intervention":"place_work","reason":"explicit independent work and available worker"}]}`, nil
+	}, Steer: func(_ context.Context, o Observation, message, _ string) (string, error) {
+		if message != Interventions["place_work"] {
+			t.Fatal("model controlled placement instruction", message)
+		}
+		entries := engine.View().Entries
+		last := entries[len(entries)-1]
+		if last.Kind != "steering_intent" || last.Input != exact {
+			t.Fatal("exact input not committed before dispatch", last)
+		}
+		return "native notification acknowledged; execution unconfirmed", nil
+	}}
+	var err error
+	engine, err = New(t.TempDir(), "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine.Tick(context.Background())
+	entries := engine.View().Entries
+	last := entries[len(entries)-1]
+	if last.Kind != "steering_receipt" || last.Input != exact {
+		t.Fatal(last)
+	}
+}
+
+func TestCommittedWorkWakePreservesBudgetAndAuditHistory(t *testing.T) {
+	now := time.Now().UTC()
+	e, err := New(t.TempDir(), "owner", Callbacks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.now = func() time.Time { return now }
+	e.state.View.NextEvaluation = now.Add(5 * time.Minute).Format(time.RFC3339Nano)
+	e.state.Sent["uncertain-dispatch"] = now
+	if err = e.WakeWork(); err != nil {
+		t.Fatal(err)
+	}
+	if e.View().ModelWaitReason != "" || e.nextObservation.After(now) || e.state.Sent["uncertain-dispatch"].IsZero() || len(e.state.LastCalls) != 0 {
+		t.Fatal("wake consumed a call or erased dispatch evidence")
+	}
+	for range 6 {
+		e.state.LastCalls = append(e.state.LastCalls, now)
+	}
+	e.state.View.NextEvaluation = now.Add(time.Hour).Format(time.RFC3339Nano)
+	if err = e.WakeWork(); err != nil || e.View().NextEvaluation != now.Add(time.Hour).Format(time.RFC3339Nano) {
+		t.Fatal("wake bypassed budget", err)
+	}
+}
+
+func TestWorkNotificationMaintenanceAuditIsDeduplicatedAcrossRestart(t *testing.T) {
+	home := t.TempDir()
+	e, err := New(home, "owner", Callbacks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err = e.RecordWorkNotification("work:assignment:1", "exact retained input", "pending native readback", "uncertain"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, err = New(home, "owner", Callbacks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.RecordWorkNotification("work:assignment:1", "exact retained input", "pending native readback", "uncertain"); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.View().Entries) != 1 {
+		t.Fatal("unchanged receipt polling flooded audit", e.View().Entries)
+	}
+	if err = e.RecordWorkNotification("work:assignment:1", "exact retained input", "native acknowledgement recovered", "acknowledged"); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.View().Entries) != 2 {
+		t.Fatal("new outcome lost")
+	}
+}
+
+func TestExpiredAdviceCooldownsDoNotDiscardWorkAuditOrLiveUncertainty(t *testing.T) {
+	e, err := New(t.TempDir(), "owner", Callbacks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	e.state.Sent["expired-advice"] = now.Add(-2 * time.Hour)
+	e.state.Sent["recent-uncertain-advice"] = now.Add(-time.Minute)
+	e.state.Sent["work-audit:retained:uncertain"] = now.Add(-2 * time.Hour)
+	e.pruneCooldownsLocked(now)
+	if len(e.state.Sent) != 2 || !e.state.Sent["expired-advice"].IsZero() || e.state.Sent["recent-uncertain-advice"].IsZero() || e.state.Sent["work-audit:retained:uncertain"].IsZero() {
+		t.Fatal(e.state.Sent)
+	}
+}
+
 func TestObservationContinuesAcrossModelLimitsAndRestart(t *testing.T) {
 	now := time.Now().UTC()
 	observations, calls, sends := 0, 0, 0
@@ -487,6 +613,50 @@ func TestObservationContinuesAcrossModelLimitsAndRestart(t *testing.T) {
 	e.Tick(context.Background())
 	if observations != 3 || calls != 1 || sends != 1 || e.View().ModelWaitReason != "cooldown" {
 		t.Fatal("cooldown stopped observation or allowed effects", observations, calls, sends, e.View())
+	}
+}
+
+func TestWorkWakeRefreshesObservationWithoutBypassingModelBudget(t *testing.T) {
+	for _, limited := range []bool{false, true} {
+		t.Run(fmt.Sprint(limited), func(t *testing.T) {
+			now := time.Now().UTC()
+			observations, calls := 0, 0
+			e, err := New(t.TempDir(), "owner", Callbacks{
+				Observe: func(context.Context) ([]Observation, error) {
+					observations++
+					return []Observation{{ID: "own", Evidence: fmt.Sprint(observations)}}, nil
+				},
+				Complete: func(context.Context, string, string, Settings) (string, error) {
+					calls++
+					return `{"summary":"observed","actions":[]}`, nil
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.now = func() time.Time { return now }
+			e.Tick(context.Background())
+			if limited {
+				for i := 1; i < ModelCallsPerHour; i++ {
+					e.state.LastCalls = append(e.state.LastCalls, now)
+				}
+			}
+			if err = e.WakeWork(); err != nil {
+				t.Fatal(err)
+			}
+			e.Tick(context.Background())
+			expected := 2
+			if limited {
+				expected = 1
+			}
+			if observations != 2 || calls != expected {
+				t.Fatal("work wake lost observation or exceeded budget", observations, calls)
+			}
+			e.Tick(context.Background())
+			if observations != 2 || calls != expected {
+				t.Fatal("wake disabled bounded observation", observations, calls)
+			}
+		})
 	}
 }
 

@@ -8,6 +8,13 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
 )
 
+// hardwareSampler keeps protocol fixtures independent of the test runner load.
+// Production always uses the bounded kernel-backed hostmetrics.Sampler.
+type hardwareSampler interface {
+	Sample(context.Context, string) hostmetrics.Snapshot
+	Latest() *hostmetrics.Snapshot
+}
+
 func (s *Server) getHostMetrics(w http.ResponseWriter, r *http.Request, owner string) {
 	ctx, stop, err := s.coordinatorContext(r.Context())
 	if err != nil {

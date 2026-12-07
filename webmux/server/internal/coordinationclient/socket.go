@@ -34,7 +34,7 @@ func PrepareSocket(session, key, channel string) (string, error) {
 	if _, err := hex.DecodeString(nonce); err != nil {
 		return "", errors.New("invalid coordination channel identity")
 	}
-	root, err := cacheRoot()
+	root, err := CacheRoot()
 	if err != nil {
 		return "", err
 	}

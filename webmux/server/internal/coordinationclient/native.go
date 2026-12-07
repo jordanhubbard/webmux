@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
 // NativeLaunch adds only this session's stdio MCP server. It never rewrites user
@@ -15,14 +18,18 @@ import (
 func NativeLaunch(cli, version, helper string, args []string) ([]string, string) {
 	unchanged := func(status string) ([]string, string) { return append([]string(nil), args...), status }
 	fields := strings.Fields(version)
-	qualified := cli == "codex" && len(fields) == 2 && fields[0] == "codex-cli" && fields[1] == "0.171.0" || cli == "claude" && len(fields) >= 1 && (fields[0] == "2.1.327" || fields[0] == "2.1.319")
+	codexVersion := ""
+	if cli == "codex" && len(fields) == 2 && fields[0] == "codex-cli" {
+		codexVersion = fields[1]
+	}
+	qualified := codexVersion == "0.171.0" || codexVersion == "0.174.0" || cli == "claude" && len(fields) >= 1 && (fields[0] == "2.1.327" || fields[0] == "2.1.319")
 	if !qualified {
 		return unchanged("mcp-version-unqualified")
 	}
 	if !filepath.IsAbs(helper) {
 		return unchanged("mcp-interface-unavailable")
 	}
-	legacyTransport := cli == "codex"
+	legacyTransport := codexVersion == "0.171.0"
 	for i, arg := range args {
 		if arg == "--" {
 			break
@@ -69,15 +76,30 @@ func NativeLaunch(cli, version, helper string, args []string) ([]string, string)
 	if err != nil {
 		return unchanged("mcp-interface-unavailable")
 	}
-	digest := sha256.Sum256([]byte(access.Subject.Key()))
-	server := "webmux_" + hex.EncodeToString(digest[:6])
+	workerInstance := os.Getenv(WorkerInstanceEnv)
+	if _, e := hex.DecodeString(workerInstance); len(workerInstance) != 32 || e != nil || strings.ToLower(workerInstance) != workerInstance {
+		workerInstance = ""
+	}
+	server := NativeMCPServerName(access.Subject, workerInstance)
+
 	environment := map[string]string{"WEBMUX_COORDINATION_FILE": name, "WEBMUX_COORDINATION_EXPECTED_SESSION": access.Subject.Session}
+	if workerInstance != "" {
+		environment[WorkerInstanceEnv] = workerInstance
+	}
+	bindingEnv := ""
+	if codexVersion == workerbinding.CodexVersion && workerInstance != "" {
+		if name := os.Getenv(workerbinding.FileEnv); filepath.IsAbs(name) {
+			environment[workerbinding.FileEnv] = name
+			encoded, _ := json.Marshal(name)
+			bindingEnv = "," + workerbinding.FileEnv + "=" + string(encoded)
+		}
+	}
 	var prefix []string
 	if cli == "codex" {
 		value, _ := json.Marshal(helper)
 		envFile, _ := json.Marshal(name)
 		expected, _ := json.Marshal(access.Subject.Session)
-		prefix = []string{"-c", "mcp_servers." + server + ".command=" + string(value), "-c", "mcp_servers." + server + ".args=[\"coordinate\",\"mcp\"]", "-c", "mcp_servers." + server + ".env={WEBMUX_COORDINATION_FILE=" + string(envFile) + ",WEBMUX_COORDINATION_EXPECTED_SESSION=" + string(expected) + "}"}
+		prefix = []string{"-c", "mcp_servers." + server + ".command=" + string(value), "-c", "mcp_servers." + server + ".args=[\"coordinate\",\"mcp\"]", "-c", "mcp_servers." + server + ".env={WEBMUX_COORDINATION_FILE=" + string(envFile) + ",WEBMUX_COORDINATION_EXPECTED_SESSION=" + string(expected) + workerInstanceTOML(workerInstance) + bindingEnv + "}"}
 		// Codex 0.171.0's default gRPC host timed out during native acceptance;
 		// the same host/tools pass using its supported non-gRPC transport. This is
 		// a version-bound transport adjustment, never a sandbox/approval override.
@@ -90,4 +112,23 @@ func NativeLaunch(cli, version, helper string, args []string) ([]string, string)
 		prefix = []string{"--mcp-config=" + string(config)}
 	}
 	return append(prefix, args...), "mcp-configured"
+}
+
+func workerInstanceTOML(instance string) string {
+	if instance == "" {
+		return ""
+	}
+	value, _ := json.Marshal(instance)
+	return ",WEBMUX_WORKER_INSTANCE=" + string(value)
+}
+
+// NativeMCPServerName names one scoped registration, not an authorization token.
+// The signed native challenge independently proves its live invocation binding.
+func NativeMCPServerName(subject coordination.Ref, instance string) string {
+	namespace := subject.Key()
+	if len(instance) == 32 {
+		namespace += "\n" + instance
+	}
+	digest := sha256.Sum256([]byte(namespace))
+	return "webmux_" + hex.EncodeToString(digest[:6])
 }

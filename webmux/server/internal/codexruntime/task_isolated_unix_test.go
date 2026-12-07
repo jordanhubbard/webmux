@@ -22,6 +22,14 @@ import (
 // A disposable native daemon and local deterministic provider qualify the real
 // exact-turn precondition and readback. No production session/socket/key is used.
 func TestNativeTaskSteeringIsolatedExecutable(t *testing.T) {
+	runNativeTaskIsolated(t, false)
+}
+
+func TestNativeGoalCompletionIsolatedExecutable(t *testing.T) {
+	runNativeTaskIsolated(t, true)
+}
+
+func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 	if os.Getenv("WEBMUX_ISOLATED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("requires explicit isolated native executable qualification")
 	}
@@ -136,6 +144,11 @@ func TestNativeTaskSteeringIsolatedExecutable(t *testing.T) {
 	if err != nil {
 		t.Fatal("isolated thread creation", err)
 	}
+	if withGoal {
+		// Only the disposable fixture owner mutates this new thread's goal.
+		// Production completion maintenance has no goal/set operation.
+		setIsolatedFixtureGoal(t, ctx, socket, map[string]any{"threadId": thread.ID, "objective": "Disposable completion qualification only.", "status": "paused", "origin": "user"})
+	}
 	admission, err := catalog.QueueMessage(ctx, "fixture-owner", thread, "fixture-original", "Disposable native task; respond with the fixture marker.", allow)
 	if err != nil {
 		t.Fatal("isolated native task start", err)
@@ -157,8 +170,34 @@ func TestNativeTaskSteeringIsolatedExecutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	task, err := reviewer.Task(ctx, "fixture-owner", thread, allow)
-	if err != nil || !task.CanSteer() || admission.StartedTurnID != "" && task.Turn.ID != admission.StartedTurnID {
+	if err != nil || task.Turn == nil || !withGoal && !task.CanSteer() || admission.StartedTurnID != "" && task.Turn.ID != admission.StartedTurnID {
 		t.Fatal("isolated active task identity", err)
+	}
+	if withGoal {
+		if task.Goal == nil || task.Goal.Status != "paused" || task.CompletedGoal() {
+			t.Fatal("paused native goal granted completion")
+		}
+		setIsolatedFixtureGoal(t, ctx, socket, map[string]any{"threadId": thread.ID, "status": "complete", "origin": "user"})
+		current, e := reviewer.Task(ctx, "fixture-owner", thread, allow)
+		if e != nil || (current.NativeStatus == "active" || current.Turn != nil && current.Turn.Status == "inProgress") && current.CompletedGoal() {
+			t.Fatal("in-flight native task released execution", e)
+		}
+		once.Do(func() { close(release) })
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); {
+			current, e = reviewer.Task(ctx, "fixture-owner", thread, allow)
+			if e != nil {
+				t.Fatal("isolated completion observation", e)
+			}
+			if current.CompletedGoal() {
+				if current.TaskID != task.TaskID || current.Revision != task.Revision || current.NativeInstance != task.NativeInstance {
+					t.Fatal("completed native task identity changed")
+				}
+				t.Logf("actual native goal completion and idle turn verified; provider_calls=%d", calls.Load())
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatal("native goal did not reach verified completion and quiescence")
 	}
 	receipt, err := reviewer.SteerTask(ctx, "fixture-owner", task, "fixture-steering-one", "Keep the original disposable task scope and required validation.", allow)
 	if err != nil || receipt.Outcome != "acknowledged" || receipt.TurnID != task.Turn.ID {
@@ -241,4 +280,40 @@ func TestNativeTaskSteeringIsolatedExecutable(t *testing.T) {
 	}
 	t.Log("actual status-only native goal resume started work; independent owner connection verified unchanged goal and budget; stale resume refused")
 	t.Logf("actual native exact-turn ACK and independent transcript receipt verified; stale task refused, original turn=%s, provider_calls=%d", task.Turn.ID, calls.Load())
+}
+
+// A raw disposable-owner connection provides explicit fixture user input.
+// Keep this in _test.go: production clients must continue refusing goal/set.
+func setIsolatedFixtureGoal(t *testing.T, ctx context.Context, socket string, params map[string]any) {
+	t.Helper()
+	client, err := Dial(ctx, socket)
+	if err != nil {
+		t.Fatal("isolated fixture owner connection", err)
+	}
+	defer client.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	client.conn.SetWriteDeadline(deadline)
+	client.conn.SetReadDeadline(deadline)
+	if err = client.conn.WriteJSON(map[string]any{"id": 900, "method": "thread/goal/set", "params": params}); err != nil {
+		t.Fatal(err)
+	}
+	for n := 0; n < 100; n++ {
+		var reply struct {
+			ID     *int            `json:"id"`
+			Method string          `json:"method"`
+			Result json.RawMessage `json:"result"`
+			Error  json.RawMessage `json:"error"`
+		}
+		if err = client.conn.ReadJSON(&reply); err != nil {
+			t.Fatal("isolated fixture goal response", err)
+		}
+		if reply.ID == nil && reply.Method != "" {
+			continue
+		}
+		if reply.ID == nil || *reply.ID != 900 || len(reply.Error) != 0 || len(reply.Result) == 0 {
+			t.Fatalf("isolated owner goal mutation refused: %s", reply.Error)
+		}
+		return
+	}
+	t.Fatal("isolated fixture goal notification limit")
 }

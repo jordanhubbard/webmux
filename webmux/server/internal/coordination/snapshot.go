@@ -10,6 +10,7 @@ import (
 // ProjectSnapshot is read-only context exported by a node/account authority.
 // It contains no capability, inbox, outbox, request receipt or process control.
 type ProjectSnapshot struct {
+	Work           *PeerWorkSnapshot     `json:"work,omitempty"`
 	Native         *NativeProjectContext `json:"native,omitempty"`
 	Hardware       *hostmetrics.Snapshot `json:"hardware,omitempty"`
 	Reservations   bool                  `json:"reservations,omitempty"`
@@ -82,11 +83,28 @@ func (s ProjectSnapshot) Valid(node, owner, project string) bool {
 	if s.Contract != Contract || s.Node != node || s.Owner != owner || s.Project != project || !validHex(node, 16) || !validText(owner, 256) || !ValidProjectSelector(project) {
 		return false
 	}
-	if (s.Messaging || s.Reservations) && (!s.Enabled || !ValidSenderScope(s.SourceNode, s.SourceOwner) || !validHex(s.HistoryEpoch, 16)) {
+	if (s.Messaging || s.Reservations || s.Work != nil) && (!s.Enabled || !ValidSenderScope(s.SourceNode, s.SourceOwner) || !validHex(s.HistoryEpoch, 16)) {
 		return false
 	}
 	if s.HistoryEpoch != "" && !validHex(s.HistoryEpoch, 16) {
 		return false
+	}
+	if s.Work != nil && !s.Work.Valid(node, owner, project, s.AuthorityTime) {
+		return false
+	}
+	if s.Work != nil {
+		for _, offer := range s.Work.Offers {
+			found := false
+			for _, member := range s.Members {
+				if member.Ref == offer.Worker && member.Active {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
 	}
 	if s.Native != nil && (!s.Enabled || !s.Native.Valid()) {
 		return false

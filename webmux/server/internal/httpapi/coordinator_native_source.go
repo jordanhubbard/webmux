@@ -10,11 +10,15 @@ import (
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
 // These closures are installed only by the native adapter. They never cross a
 // JSON boundary, and cannot be manufactured by a model or an API request body.
 type nativeCoordinatorTask struct {
+	WorkerBinding                       func(context.Context, string, string, string, string) (workerbinding.Proof, error)
+	Goal, CompletedGoal                 bool
+	ObservedAt                          time.Time
 	ResumeBinding                       string
 	CanResumeGoal                       bool
 	PrepareResume                       func(string) (plane.TaskDispatch, error)
