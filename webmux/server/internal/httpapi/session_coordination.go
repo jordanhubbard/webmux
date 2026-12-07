@@ -386,7 +386,14 @@ func (s *Server) StartSessionCoordination() {
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()
 		lastError := ""
+		refreshTemplates := s.managedTemplateMaintenance()
+		lastTemplateError := false
 		for {
+			templateErr := refreshTemplates(ctx)
+			if templateErr != nil && !lastTemplateError && ctx.Err() == nil {
+				s.logger.Warn("managed coordination helper refresh unavailable")
+			}
+			lastTemplateError = templateErr != nil
 			err := s.maintainSessionCoordination(ctx)
 			s.maintainNativeTaskReceipts(ctx)
 			s.maintainWorkDeliveries(ctx)

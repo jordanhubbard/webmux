@@ -1,8 +1,9 @@
 # Loaded Codex coordination tool refresh
 
 Tracking: #1048, under #1004 and #1030. The draft implementation now manages fresh wrapper
-registrations and exposes an explicit upgrade operation. Service startup upgrade
-wiring and legacy registration migration remain open. The opt-in native
+registrations and exposes an explicit upgrade operation. Coordinator startup upgrade
+wiring is included; legacy registration migration and service restart acceptance
+remain open. The opt-in native
 qualification below establishes the mechanism on Codex 0.174.0; it does not grant
 production refresh authority or constitute a fleet deployment.
 
@@ -34,8 +35,8 @@ Install the repository's JavaScript dependencies, then run both controls with an
 absolute Codex executable and separate, previously nonexistent output directories:
 
 ```sh
-node scripts/qualify-scoped-mcp-refresh.mjs /absolute/path/to/codex none /absolute/path/to/no-action-proof
-node scripts/qualify-scoped-mcp-refresh.mjs /absolute/path/to/codex reload /absolute/path/to/reload-proof
+node scripts/qualify-scoped-mcp-refresh.mts /absolute/path/to/codex none /absolute/path/to/no-action-proof
+node scripts/qualify-scoped-mcp-refresh.mts /absolute/path/to/codex reload /absolute/path/to/reload-proof
 ```
 
 Each run creates a private temporary home, a separate native daemon, a loopback
@@ -96,8 +97,16 @@ both signing grants again. It uses a private daemon, a read-only provisioning
 fixture and no model execution. Focused tests cover collisions, revocation,
 stale writes, lost replies, interrupted reloads and protection against downgrade.
 
-Before deployment, wire the explicit upgrade operation into the coordinator's
-service lifecycle, qualify that lifecycle and legacy migration, and verify
+Coordinator maintenance now refreshes managed templates at startup and after
+enrollment changes. It requires coordinator mode, the durable enable flag, a
+current owner enrollment with message permission and a matching native UID.
+Missing ownership records are inert. Success is cached for the current service
+incarnation and enrollment revision; absent records and failures use one-minute
+backoff. Shutdown and mode changes cancel the bounded refresh. The native
+handshake must report the expected home, platform and exact qualified runtime
+version; a different first frontend name is allowed.
+
+Before deployment, qualify service restart and legacy migration, and verify
 invocation binding, revocation and privacy across the documented native platforms.
 Do not unload a running job or replace its goal to migrate registrations. The
 existing no-grant, pending-call, original-goal and unrelated-connector native

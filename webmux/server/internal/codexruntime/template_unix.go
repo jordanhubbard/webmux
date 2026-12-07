@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,6 +19,19 @@ import (
 
 const templateRecordName = ".webmux-mcp-template.json"
 const templateContract = "webmux-codex-template/v1"
+
+func (c *Client) qualifiedTemplateHome(home string) bool {
+	osName := runtime.GOOS
+	if osName == "darwin" {
+		osName = "macos"
+	}
+	// Native originator is process-wide: a different first frontend can supply
+	// its name. The exact advertised runtime version belongs after that name.
+	first, _, separated := strings.Cut(c.nativeAgent, " ")
+	originator, version, versioned := strings.Cut(first, "/")
+	return (runtime.GOOS == "darwin" || runtime.GOOS == "linux") && c.nativeHome == home && c.nativeFamily == "unix" && c.nativeOS == osName &&
+		safeText(c.nativeAgent, 512) && separated && versioned && originator != "" && version == workerbinding.CodexVersion
+}
 
 type templateSpec struct {
 	Command string   `json:"command"`
@@ -210,6 +225,25 @@ func writeTemplateRecord(home string, record templateRecord) error {
 // request upgrade=true. Removing or editing a managed table is an owner opt-out.
 // A lost write reply is followed by readback, never blind mutation replay.
 func EnsureCoordinationTemplate(ctx context.Context, socket, home, directory, helper string, upgrade bool, permit func() error) error {
+	return ensureCoordinationTemplate(ctx, socket, home, directory, helper, upgrade, false, permit)
+}
+
+// RefreshManagedCoordinationTemplate is the coordinator startup path. It never
+// creates enrollment or starts a daemon. A missing ownership record is inert.
+func RefreshManagedCoordinationTemplate(ctx context.Context, socket, home, directory, helper string, permit func() error) (bool, error) {
+	if !filepath.IsAbs(home) || filepath.Clean(home) != home {
+		return false, ErrNotAuthorized
+	}
+	if _, err := os.Lstat(filepath.Join(home, templateRecordName)); os.IsNotExist(err) {
+		return false, nil
+	} else if err != nil {
+		return false, ErrUnavailable
+	}
+	err := ensureCoordinationTemplate(ctx, socket, home, directory, helper, true, true, permit)
+	return true, err
+}
+
+func ensureCoordinationTemplate(ctx context.Context, socket, home, directory, helper string, upgrade, existingOnly bool, permit func() error) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	want := templateSpec{helper, []string{"coordinate", "mcp"}, false}
@@ -272,6 +306,10 @@ func EnsureCoordinationTemplate(ctx context.Context, socket, home, directory, he
 		}
 		c, e := Dial(ctx, socket)
 		if e == nil {
+			if !c.qualifiedTemplateHome(home) {
+				c.Close()
+				return nil, ErrProtocol
+			}
 			c.templateHome, c.templateHelper, c.templateDir = home, helper, directory
 		}
 		return c, e
@@ -294,6 +332,9 @@ func EnsureCoordinationTemplate(ctx context.Context, socket, home, directory, he
 		return err
 	}
 	if r == nil {
+		if existingOnly {
+			return ErrNotAuthorized
+		}
 		if len(table) != 0 {
 			return ErrNotAuthorized // Never adopt an unowned same-name entry.
 		}
@@ -326,6 +367,9 @@ func EnsureCoordinationTemplate(ctx context.Context, socket, home, directory, he
 						return err
 					}
 				}
+			}
+			if r.Pending == nil && matchesTemplate(table, r.Current) {
+				return nil
 			}
 			return writeTemplateRecord(home, templateRecord{Contract: templateContract, Current: &current})
 		}

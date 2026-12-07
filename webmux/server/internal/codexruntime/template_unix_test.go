@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 )
 
 type templateFixture struct {
+	native                   *fixture
 	mu                       sync.Mutex
 	home, socket             string
 	table                    json.RawMessage
@@ -82,6 +84,14 @@ func newTemplateFixture(t *testing.T) *templateFixture {
 		return fmt.Sprintf(`{"id":%s,"result":%s}`, r["id"], raw)
 	})
 	s.home = filepath.Dir(f.path)
+	s.native = f
+	osName := runtime.GOOS
+	if osName == "darwin" {
+		osName = "macos"
+	}
+	f.mu.Lock()
+	f.initializeResult, _ = json.Marshal(map[string]any{"userAgent": "webmux_common_sessions/0.174.0 (fixture)", "codexHome": s.home, "platformFamily": "unix", "platformOs": osName})
+	f.mu.Unlock()
 	if err := os.WriteFile(filepath.Join(s.home, "config.toml"), []byte("# owner configuration\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +104,93 @@ func newTemplateFixture(t *testing.T) *templateFixture {
 		t.Fatal(err)
 	}
 	return s
+}
+
+func TestCoordinationTemplateRefusesUnqualifiedHandshakeBeforeConfigRPC(t *testing.T) {
+	for _, field := range []string{"codexHome", "userAgent", "platformFamily", "platformOs"} {
+		t.Run(field, func(t *testing.T) {
+			s := newTemplateFixture(t)
+			s.native.mu.Lock()
+			var result map[string]any
+			_ = json.Unmarshal(s.native.initializeResult, &result)
+			result[field] = "unknown"
+			s.native.initializeResult, _ = json.Marshal(result)
+			s.native.mu.Unlock()
+			if err := s.ensure("/release/webmux", false, func() error { return nil }); err == nil {
+				t.Fatal("unqualified handshake accepted")
+			}
+			for _, method := range s.native.methods() {
+				if strings.HasPrefix(method, "config/") {
+					t.Fatal("unqualified daemon received config operation", method)
+				}
+			}
+		})
+	}
+}
+
+func TestManagedCoordinationTemplateRefreshWithoutOwnershipIsInert(t *testing.T) {
+	home := t.TempDir()
+	managed, err := RefreshManagedCoordinationTemplate(context.Background(), "/unused/socket", home, home, "/unused/helper", func() error { t.Fatal("unmanaged home checked a grant"); return nil })
+	if managed || err != nil {
+		t.Fatal(managed, err)
+	}
+	entries, err := os.ReadDir(home)
+	if err != nil || len(entries) != 0 {
+		t.Fatal("unmanaged home was modified", err)
+	}
+}
+
+func TestManagedCoordinationTemplateRefreshPreservesOwnerDeletionAndAvoidsNoopWrites(t *testing.T) {
+	s := newTemplateFixture(t)
+	permit := func() error { return nil }
+	if err := s.ensure("/release/webmux", false, permit); err != nil {
+		t.Fatal(err)
+	}
+	helper := filepath.Join(s.home, "release", "webmux")
+	before, err := os.Stat(filepath.Join(s.home, templateRecordName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, err := RefreshManagedCoordinationTemplate(context.Background(), s.socket, s.home, s.home, helper, permit)
+	if !managed || err != nil {
+		t.Fatal(managed, err)
+	}
+	after, err := os.Stat(filepath.Join(s.home, templateRecordName))
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("unchanged refresh rewrote ownership record", err)
+	}
+	s.afterRead = func() { _ = os.Remove(filepath.Join(s.home, templateRecordName)) }
+	managed, err = RefreshManagedCoordinationTemplate(context.Background(), s.socket, s.home, s.home, helper, permit)
+	if !managed || err == nil {
+		t.Fatal("owner deletion during refresh was overwritten")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.writes != 1 || s.reloads != 0 {
+		t.Fatal("refresh recreated or reloaded owner-deleted registration")
+	}
+}
+
+func TestCoordinationTemplateRuntimeVersionIsExactAndFrontendNameIsIndependent(t *testing.T) {
+	osName := runtime.GOOS
+	if osName == "darwin" {
+		osName = "macos"
+	}
+	for _, test := range []struct {
+		agent   string
+		allowed bool
+	}{
+		{"another-frontend/0.174.0 (fixture)", true},
+		{"another-frontend/0.174.00 (fixture)", false},
+		{"another-frontend/0.174.0-preview (fixture)", false},
+		{"another-frontend/0.175.0 (fixture)", false},
+		{"another-frontend/0.174.0", false},
+	} {
+		c := &Client{nativeHome: "/private/home", nativeAgent: test.agent, nativeFamily: "unix", nativeOS: osName}
+		if c.qualifiedTemplateHome("/private/home") != test.allowed {
+			t.Fatal("incorrect runtime version admission", test.agent)
+		}
+	}
 }
 
 func (s *templateFixture) ensure(helper string, upgrade bool, permit func() error) error {

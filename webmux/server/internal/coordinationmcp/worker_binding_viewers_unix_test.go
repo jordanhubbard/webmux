@@ -56,9 +56,17 @@ func openBindingProbe(t *testing.T, ctx context.Context, socket string) *binding
 	}()
 	rpc := &bindingProbeRPC{out: bindingProbeWriter{conn: conn}, pending: map[uint64]chan bindingProbeReply{}}
 	go rpc.read(reader)
-	if _, err = rpc.call(ctx, "initialize", map[string]any{"clientInfo": map[string]any{"name": "webmux-private-viewer-probe", "version": "1"}, "capabilities": map[string]any{"experimentalApi": true}}); err != nil {
+	initialized, err := rpc.call(ctx, "initialize", map[string]any{"clientInfo": map[string]any{"name": "webmux-private-viewer-probe", "version": "1"}, "capabilities": map[string]any{"experimentalApi": true}})
+	if err != nil {
 		t.Fatal(err)
 	}
+	var handshake struct {
+		Agent string `json:"userAgent"`
+	}
+	if json.Unmarshal(initialized, &handshake) != nil {
+		t.Fatal("invalid private handshake")
+	}
+	t.Logf("private native runtime: %s", handshake.Agent)
 	if err = json.NewEncoder(rpc.out).Encode(map[string]any{"method": "initialized"}); err != nil {
 		t.Fatal(err)
 	}

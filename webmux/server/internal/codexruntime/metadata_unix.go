@@ -123,6 +123,10 @@ type Client struct {
 	templateHome   string // Set only on the dedicated coordinator template connection.
 	templateHelper string
 	templateDir    string
+	nativeHome     string
+	nativeAgent    string
+	nativeFamily   string
+	nativeOS       string
 }
 
 func safeText(value string, limit int) bool {
@@ -253,6 +257,9 @@ func dialNative(ctx context.Context, path string, ownerReviews bool) (*Client, e
 	}
 	var initialized struct {
 		UserAgent string `json:"userAgent"`
+		Home      string `json:"codexHome"`
+		Family    string `json:"platformFamily"`
+		OS        string `json:"platformOs"`
 	}
 	capabilities := map[string]any{"experimentalApi": true, "optOutNotificationMethods": metadataNotificationOptOut}
 	if ownerReviews {
@@ -266,6 +273,7 @@ func dialNative(ctx context.Context, path string, ownerReviews bool) (*Client, e
 		c.Close()
 		return nil, err
 	}
+	c.nativeHome, c.nativeAgent, c.nativeFamily, c.nativeOS = initialized.Home, initialized.UserAgent, initialized.Family, initialized.OS
 	deadline := time.Now().Add(5 * time.Second)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
