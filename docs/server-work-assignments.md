@@ -120,6 +120,36 @@ Local broker execution uses the stable node ID, matching native goal authority
 and hardware placement. The terminal's hostname remains its display/address
 field; a `localhost` label cannot substitute for a node identity.
 
+## Waiting for assigned work and results
+
+The MCP tools accept optional `wait_seconds`: `webmux_work_status` waits up to
+90 seconds for this session's assignment or inbox, and `webmux_work_result`
+waits up to 900 seconds for independently stopped work belonging to the caller's
+own `work_key`. Zero, the default, preserves immediate reads. Use these waits
+inside the original active goal instead of shell sleep commands, repeated model
+status turns, or blocking the goal merely because its child is pending.
+
+The session-scoped MCP process performs bounded local authenticated reads every
+two seconds. Each read reloads private access; source reads repeat the existing
+native identity and committed-context checks. No model, peer discovery, shell
+command or native input is involved in the wait itself. Authorization failures,
+changed original unit/context, malformed replies and cancellation end the wait
+without retries. A worker report alone does not end a source wait: independent
+native stop remains required. Timeout returns the latest state; it never implies
+completion. `peer-pending` is a valid source state.
+
+Waiting never acknowledges a message, renews an availability offer, claims an
+execution start, records source acceptance, changes a goal or resumes an idle
+agent. Offer expiry and the unique start-once receipt remain separate checks.
+An agent must validate a returned result and explicitly record acceptance.
+
+A two-host Codex 0.174/OpenRouter fixture at revision `99a70f6e` verified real
+Sparky-to-Puck placement, one local computation, a reported result and independent
+native completion, but **failed source acceptance**: the source stopped waiting
+before it consumed the result-ready notice. The bounded waits address that flow;
+actual two-host acceptance must pass again before rollout. That failed run is
+retained as evidence and does not qualify the full handoff.
+
 ## Live CLI availability
 
 `webmux coordinate availability` and the `webmux_worker_availability` MCP tool

@@ -76,7 +76,7 @@ func TestMCPSourceResultReadAndDecisionStayBoundToOwnIntent(t *testing.T) {
 			t.Fatal("source read has write annotation")
 		}
 	}
-	query := map[string]any{"work_key": "own-result"}
+	query := map[string]any{"work_key": "own-result", "wait_seconds": 1}
 	result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_work_result", Arguments: query})
 	if err != nil || result.IsError {
 		t.Fatal(result, err)

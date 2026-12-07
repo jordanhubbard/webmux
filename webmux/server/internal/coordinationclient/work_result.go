@@ -16,7 +16,7 @@ func SourceResultError(key string, r coordination.WorkSourceResult) error {
 		return errors.New("source result does not match this work key")
 	}
 	switch r.State {
-	case "proposed", "admitted", "acknowledged", "start-claimed", "reported", "completed", "failed":
+	case "proposed", "peer-pending", "admitted", "acknowledged", "start-claimed", "reported", "completed", "failed":
 	default:
 		return errors.New("invalid source work state")
 	}
