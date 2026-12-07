@@ -14,7 +14,8 @@ remain independent of the coding CLI selected in any pane.
 
 Draft [#1031](https://github.com/jordanhubbard/webmux/pull/1031) adds local and peer
 execution assignments. Its fresh-terminal Sparky-to-Puck fixture passed at
-`9f9d13a1`; this branch is not deployed. Windows service qualification is tracked
+`9f9d13a1`; a second Sparky-to-Madmax Linux fixture also passed at the same
+runtime revision. This branch is not deployed. Windows service qualification is tracked
 separately in [#1008](https://github.com/jordanhubbard/webmux/issues/1008) and
 [#1043](https://github.com/jordanhubbard/webmux/pull/1043). Passing either fixture
 does not complete the fleet or existing-task handoff requirements below.
@@ -128,8 +129,13 @@ These boxes describe the complete release requirements, not isolated milestones.
   a refresh, so they do not establish its effect on active MCP connections.
   Actual Codex 0.174 native turns/MCP calls with per-thread configurations retain
   their v1 tools after notification, resume overrides and reload, just as in the
-  no-action control. This configuration scope still needs a working refresh
-  path; active-goal/in-flight-call migration remains unqualified.
+  no-action control. A separate changed-global-registration fixture successfully
+  refreshed the changed server across two loaded conversations while retaining
+  the unrelated server, the original active goal and an in-flight tool call.
+  The changed-config/no-reload control retained old tools. This establishes a
+  native refresh mechanism, not WebMux implementation or authorization: scoped
+  configuration ownership, readback and per-thread overrides remain open. See
+  the [controlled refresh evidence](https://github.com/jordanhubbard/webmux/issues/1030#issuecomment-7482536074).
 - [ ] Real multi-host acceptance covers uneven loading, stale metrics, expired
   grants, provider failure, coordinator restart and original job custody;
   isolated successful receipts alone do not prove production effectiveness.

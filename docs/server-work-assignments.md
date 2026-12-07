@@ -8,7 +8,8 @@ explicit owner and scoped agent proposals, local CLI/MCP offers and receipts, re
 native notification, native Codex completion reconciliation, and the connected
 source-to-peer admission/delivery/result path, including durable no-admission
 exclusion before reselection. Fresh Codex 0.174 terminals have passed a real
-Sparky-to-Puck execution and source-acceptance fixture. Broader runtime, artifact
+Sparky-to-Puck execution and source-acceptance fixture, followed by a second
+Sparky-to-Madmax Linux execution and acceptance fixture. Broader runtime, artifact
 and production qualification remains unfinished. The fleet still runs the
 earlier release; this draft is not deployed.
 
@@ -161,6 +162,15 @@ intact; Puck retained the source authority pin and no copy of the parent task.
 Both private services were stopped and provider-bearing configuration removed.
 This qualifies that fresh-terminal path, not already-loaded registration refresh,
 other CLI/provider combinations, arbitrary artifacts or fleet speedup.
+
+A second fixture at the same runtime revision passed with Sparky Linux ARM64 as
+source and Madmax Linux AMD64 as worker. It verified the same original-goal,
+immutable-input, one-start, local-computation, independent-stop and source-result
+acceptance boundaries. Both private services and native agents exited; listeners
+closed and provider-bearing configuration was removed. Streamed archive checks
+found no copy of the authorized provider key. This extends the qualified worker
+platform path; it does not qualify existing-task migration, artifact transfer or
+production throughput. See the [Linux acceptance receipt](https://github.com/jordanhubbard/webmux/issues/1030#issuecomment-7482170065).
 
 ## Live CLI availability
 
