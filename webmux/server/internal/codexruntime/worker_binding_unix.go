@@ -45,3 +45,28 @@ func (c *Client) WorkerBinding(ctx context.Context, thread, server, public, invo
 	}
 	return result.Proof, nil
 }
+
+// WorkerBinding pins enrollment/privacy revision, native thread and goal around
+// the read-only challenge. The caller separately proves local CLI liveness.
+func (c *AuthorizedCatalog) WorkerBinding(ctx context.Context, owner string, expected TaskSnapshot, server, public, invocation, nonce string, assert func() error) (workerbinding.Proof, error) {
+	before, revision, err := c.ReadThread(ctx, owner, expected.ThreadID, assert)
+	if err != nil || !sameMessageTarget(before, expected.Thread) {
+		return workerbinding.Proof{}, ErrNotAuthorized
+	}
+	guard := func() error {
+		current, e := c.Check(owner, assert)
+		if e != nil || current != revision {
+			return ErrNotAuthorized
+		}
+		return nil
+	}
+	proof, err := c.client.WorkerBinding(ctx, expected.ThreadID, server, public, invocation, nonce, guard)
+	if err != nil {
+		return workerbinding.Proof{}, err
+	}
+	after, err := c.Task(ctx, owner, expected.Thread, guard)
+	if err != nil || after.TaskID != expected.TaskID || after.Revision != expected.Revision || after.NativeInstance != expected.NativeInstance || guard() != nil {
+		return workerbinding.Proof{}, ErrNotAuthorized
+	}
+	return proof, nil
+}

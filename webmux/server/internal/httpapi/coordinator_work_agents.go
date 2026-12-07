@@ -86,7 +86,7 @@ func (s *Server) coordinationWorkAgent(w http.ResponseWriter, r *http.Request, n
 		s.workAssignmentError(w, err)
 		return
 	}
-	source, e := s.sessions.ObserveWorkSource(ctx, ref.Owner, ref.Session, r.Header.Get(coordinationclient.WorkerInstanceHeader))
+	source, bound, e := s.observeWorkerSource(ctx, ref.Owner, ref, r.Header.Get(coordinationclient.WorkerInstanceHeader), r.Header.Get(coordinationclient.NativeCandidateHeader))
 	if e != nil {
 		s.workAssignmentError(w, e)
 		return
@@ -116,7 +116,11 @@ func (s *Server) coordinationWorkAgent(w http.ResponseWriter, r *http.Request, n
 	// A metadata-only offer remains useful when enrollment is unavailable, but
 	// it cannot pass execution admission. Worker reports require an exact bound
 	// native goal in addition to their session capability and live invocation.
-	nativeSource, nativeErr := s.workerNativeSource(ctx, ref.Owner, source)
+	nativeSource, nativeErr := s.boundWorkerNativeSource(ctx, ref.Owner, source, bound)
+	if bound != nil && nativeErr != nil {
+		s.workAssignmentError(w, nativeErr)
+		return
+	}
 	if nativeErr == nil && (r.URL.Path != "/availability" || nativeSource.canMessage && nativeSource.task.CanSteer) {
 		proof.Native = workNativeIdentity(nativeSource)
 	}

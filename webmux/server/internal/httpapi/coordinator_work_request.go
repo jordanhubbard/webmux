@@ -53,7 +53,7 @@ func (s *Server) coordinationWorkRequest(w http.ResponseWriter, r *http.Request,
 		s.workAssignmentError(w, err)
 		return
 	}
-	caller, source, err := s.workSourceProof(ctx, ref.Owner, ref, r.Header.Get(coordinationclient.WorkerInstanceHeader))
+	caller, source, err := s.workSourceProof(ctx, ref.Owner, ref, r.Header.Get(coordinationclient.WorkerInstanceHeader), r.Header.Get(coordinationclient.NativeCandidateHeader))
 	if err != nil {
 		s.workAssignmentError(w, err)
 		return

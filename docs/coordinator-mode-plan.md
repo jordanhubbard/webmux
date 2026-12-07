@@ -171,5 +171,8 @@ signs only native transport identity and a fresh nonce. The restricted owner
 transport and real Codex 0.174 Unix-socket daemon pass two-registration,
 reentrant challenge and credential teardown qualification. This identifies an
 MCP conversation, never pane focus or execution permission. Broker/scoped worker
-fallback integration and real agent acceptance are still pending; see
+admission now consumes the signed proof, repeats live-source authentication and
+checks native goal/privacy stability. Recorded targets are reused for placement
+and pending delivery. Real shared-viewer/agent and peer execution acceptance are
+still pending; see
 [native worker binding](native-worker-binding.md).

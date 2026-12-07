@@ -50,3 +50,14 @@ func registerWorkerBinding(server *mcp.Server) {
 		return nil, proof, err
 	})
 }
+
+func workerCallContext(ctx context.Context, req *mcp.CallToolRequest) (context.Context, error) {
+	thread, err := codexBindingThread(req.Params.GetMeta())
+	if err == nil {
+		return coordinationclient.WithNativeCandidate(ctx, thread), nil
+	}
+	if os.Getenv(workerbinding.FileEnv) != "" {
+		return ctx, workerbinding.ErrUnavailable
+	}
+	return ctx, nil
+}

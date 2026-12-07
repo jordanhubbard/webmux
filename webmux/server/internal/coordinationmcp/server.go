@@ -71,8 +71,13 @@ func NewServer() *mcp.Server {
 		}
 		return nil, result, nil
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "webmux_work_request", Description: "Request one explicitly independent unit of help for your own verified original task, using a stable work_key, complete bounded scope and resource needs. Preserve the original goal, approvals, reviews and validation. The server derives parent and committed inputs and selects placement; supply no peer, worker, parent or native selector. A receipt is only a proposal, never execution permission, a parent transfer or proof of completion. Retry the same work_key and body after uncertainty; changed scope under that key is refused.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input coordination.WorkRequest) (*mcp.CallToolResult, coordination.WorkRequestReceipt, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "webmux_work_request", Description: "Request one explicitly independent unit of help for your own verified original task, using a stable work_key, complete bounded scope and resource needs. Preserve the original goal, approvals, reviews and validation. The server derives parent and committed inputs and selects placement; supply no peer, worker, parent or native selector. A receipt is only a proposal, never execution permission, a parent transfer or proof of completion. Retry the same work_key and body after uncertainty; changed scope under that key is refused.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, req *mcp.CallToolRequest, input coordination.WorkRequest) (*mcp.CallToolResult, coordination.WorkRequestReceipt, error) {
 		var receipt coordination.WorkRequestReceipt
+		var contextErr error
+		ctx, contextErr = workerCallContext(ctx, req)
+		if contextErr != nil {
+			return nil, receipt, contextErr
+		}
 		if err := coordination.ValidateWorkRequest(input.Key, input.Scope, input.Needs); err != nil {
 			return nil, receipt, err
 		}
@@ -81,13 +86,23 @@ func NewServer() *mcp.Server {
 		}
 		return nil, receipt, coordinationclient.WorkRequestReceiptError(input, receipt)
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "webmux_worker_availability", Description: "Explicitly offer or withdraw this local CLI as an execution worker only when its original task authorizes it. The server verifies live invocation, project and clean committed inputs; clients supply no hardware or destination. This is availability only, never assignment or execution permission.", Annotations: &mcp.ToolAnnotations{OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input availabilityInput) (*mcp.CallToolResult, coordination.WorkOffer, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "webmux_worker_availability", Description: "Explicitly offer or withdraw this local CLI as an execution worker only when its original task authorizes it. The server verifies live invocation, project and clean committed inputs; clients supply no hardware or destination. This is availability only, never assignment or execution permission.", Annotations: &mcp.ToolAnnotations{OpenWorldHint: &closedWorld}}, func(ctx context.Context, req *mcp.CallToolRequest, input availabilityInput) (*mcp.CallToolResult, coordination.WorkOffer, error) {
 		var offer coordination.WorkOffer
+		var contextErr error
+		ctx, contextErr = workerCallContext(ctx, req)
+		if contextErr != nil {
+			return nil, offer, contextErr
+		}
 		err := request(ctx, "POST", "/availability", input, &offer)
 		return nil, offer, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "webmux_assignment_report", Description: "Receipt only your server-assigned work with stable request_id, assignment_id and fence. Actions: acknowledge; running (one-time start claim); result(text); failure(text). Start only after a unique disposition=start-once response. Historical or uncertain running receipts never authorize another execution. A result is self-reported and does not prove completion or release capacity. Never change the original task or bypass claims, approvals, reviews or validation.", Annotations: &mcp.ToolAnnotations{OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input coordination.WorkReport) (*mcp.CallToolResult, coordination.WorkReportResult, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "webmux_assignment_report", Description: "Receipt only your server-assigned work with stable request_id, assignment_id and fence. Actions: acknowledge; running (one-time start claim); result(text); failure(text). Start only after a unique disposition=start-once response. Historical or uncertain running receipts never authorize another execution. A result is self-reported and does not prove completion or release capacity. Never change the original task or bypass claims, approvals, reviews or validation.", Annotations: &mcp.ToolAnnotations{OpenWorldHint: &closedWorld}}, func(ctx context.Context, req *mcp.CallToolRequest, input coordination.WorkReport) (*mcp.CallToolResult, coordination.WorkReportResult, error) {
 		var result coordination.WorkReportResult
+		var contextErr error
+		ctx, contextErr = workerCallContext(ctx, req)
+		if contextErr != nil {
+			return nil, result, contextErr
+		}
 		access, err := coordinationclient.Load()
 		if err != nil {
 			return nil, result, err

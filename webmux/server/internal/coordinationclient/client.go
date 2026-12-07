@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
 const WorkerInstanceEnv = "WEBMUX_WORKER_INSTANCE"
@@ -188,6 +189,15 @@ func Request(ctx context.Context, access Access, method, path string, body io.Re
 	request.Header.Set("Authorization", "Bearer "+access.Capability)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(LeaseProtocolHeader, "1")
+	hint := nativeCandidate(ctx)
+	// Native command environments may supply the same untrusted lookup hint as
+	// MCP metadata. Only the server's signed challenge can establish identity.
+	if hint == "" && os.Getenv(workerbinding.FileEnv) != "" && workerbinding.ValidThread(os.Getenv("CODEX_THREAD_ID")) {
+		hint = os.Getenv("CODEX_THREAD_ID")
+	}
+	if hint != "" {
+		request.Header.Set(NativeCandidateHeader, hint)
+	}
 	progress := newRequestProgress()
 	if instance := os.Getenv(WorkerInstanceEnv); len(instance) == 32 {
 		if _, err := hex.DecodeString(instance); err == nil {

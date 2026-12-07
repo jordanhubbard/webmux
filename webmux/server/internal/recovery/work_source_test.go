@@ -207,3 +207,27 @@ func TestWorkerBindingPublicKeyIsAuthenticatedAndCredentialEndsWithInvocation(t 
 		t.Fatal("exited invocation retained its signing credential", err)
 	}
 }
+
+func TestExplicitMCPRestrictionDoesNotPublishAnUnavailableBinding(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("binding credentials unqualified")
+	}
+	hostFixture(t)
+	event := sourceEvent(t)
+	event.Version = "codex-cli 0.174.0"
+	source, err := prepareCLIWorkSource(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.close()
+	file := source.bindingFile
+	source.disableBinding()
+	source.activate()
+	frame, err := readCLIWorkSource(context.Background(), testHostSession, testHostKey, &source.info)
+	if err != nil || frame.MCPPublicKey != "" || source.bindingFile != "" {
+		t.Fatal("disabled registration kept a public key", err)
+	}
+	if _, err = os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("disabled MCP credential survived", err)
+	}
+}

@@ -24,10 +24,11 @@ import (
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	"github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
+	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
-// Minimal disposable stdio controller, separate from production's native RPC
+// Minimal disposable native fixture controller, separate from production's native RPC
 // allowlist. Multiplexing is essential: the outer work call awaits HTTP while
 // its server makes a fresh binding challenge on the very same MCP connection.
 type bindingProbeWriter struct{ conn *websocket.Conn }
@@ -248,19 +249,41 @@ enabled = false
 		t.Fatal("production native client", err)
 	}
 	defer typed.Close()
-	type target struct{ thread, server, invocation, public, nonce string }
+	producer := filepath.Join(root, "reservations.json")
+	reservations, _ := json.Marshal(protocol.Reservations{Contract: protocol.ReservationsContract, ApplicationID: "binding-fixture", Catalog: "codex", Complete: true, ExcludedSessionIDs: []string{}, PrivateRoots: []string{}})
+	if err = os.WriteFile(producer, reservations, 0600); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := native.NewAuthorizedCatalog(typed, native.Enrollment{WebMuxOwner: "fixture-owner", NativeUID: uint32(os.Geteuid()), Reservations: []native.ReservationSource{{Path: producer, ApplicationID: "binding-fixture"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type target struct {
+		thread, server, invocation, public, nonce string
+		task                                      native.TaskSnapshot
+		worker                                    coordination.Ref
+	}
 	var current atomic.Pointer[target]
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		selected := current.Load()
-		if selected == nil || r.URL.Path != "/work" || r.URL.Query().Get("after") != "17" || r.Header.Get("Authorization") != "Bearer wmc1.binding.fixture" || r.Header.Get(coordinationclient.WorkerInstanceHeader) != selected.invocation {
+		if selected == nil || (r.URL.Path != "/work" && r.URL.Path != "/availability") || r.Header.Get("Authorization") != "Bearer wmc1.binding.fixture" || r.Header.Get(coordinationclient.WorkerInstanceHeader) != selected.invocation {
 			t.Error("wrong source for reentrant challenge")
 			w.WriteHeader(403)
 			return
 		}
-		proof, e := typed.WorkerBinding(ctx, selected.thread, selected.server, selected.public, selected.invocation, selected.nonce, func() error { return nil })
+		if r.URL.Path == "/availability" && (r.Method != "POST" || r.Header.Get(coordinationclient.NativeCandidateHeader) != selected.thread) {
+			t.Error("native MCP metadata lost before scoped HTTP intake")
+			w.WriteHeader(400)
+			return
+		}
+		proof, e := catalog.WorkerBinding(ctx, "fixture-owner", selected.task, selected.server, selected.public, selected.invocation, selected.nonce, func() error { return nil })
 		if e != nil || !workerbinding.Verify(selected.public, selected.invocation, selected.nonce, selected.thread, proof) {
 			t.Errorf("reentrant binding challenge failed: %v", e)
 			w.WriteHeader(409)
+			return
+		}
+		if r.URL.Path == "/availability" {
+			json.NewEncoder(w).Encode(coordination.WorkOffer{Worker: selected.worker, Invocation: selected.invocation, Revision: 1, Available: true, NativeUnavailable: "Transport fixture only; no work execution admitted."})
 			return
 		}
 		json.NewEncoder(w).Encode(coordination.WorkerView{Contract: coordination.WorkerContract, NextCursor: 18})
@@ -290,7 +313,20 @@ enabled = false
 		if e != nil || json.Unmarshal(raw, &created) != nil || created.Thread.ID == "" {
 			t.Fatal("private thread creation", e)
 		}
-		selected := target{thread: created.Thread.ID, server: server, invocation: invocation, public: pub, nonce: strings.Repeat("c", 32)}
+		// Only the disposable fixture owner sets a paused test goal. Production
+		// native clients continue refusing thread/goal/set and never set status.
+		if _, e = rpc.call(ctx, "thread/goal/set", map[string]any{"threadId": created.Thread.ID, "objective": "Disposable binding qualification; preserve original scope.", "status": "paused", "origin": "user"}); e != nil {
+			t.Fatal("private fixture goal", e)
+		}
+		thread, _, e := catalog.ReadThread(ctx, "fixture-owner", created.Thread.ID, func() error { return nil })
+		if e != nil {
+			t.Fatal(e)
+		}
+		task, e := catalog.Task(ctx, "fixture-owner", thread, func() error { return nil })
+		if e != nil || task.Kind != "goal" {
+			t.Fatal("private native goal binding", e)
+		}
+		selected := target{thread: created.Thread.ID, server: server, invocation: invocation, public: pub, nonce: strings.Repeat("c", 32), task: task, worker: coordination.Ref{Session: "fixture-pane-" + letter}}
 		targets = append(targets, selected)
 		current.Store(&selected)
 		proof, e := rpc.bind(ctx, selected.thread, server, selected.nonce)
@@ -304,6 +340,14 @@ enabled = false
 		}
 		if e != nil || json.Unmarshal(raw, &work) != nil || work.IsError || work.View.NextCursor != 18 {
 			t.Fatalf("native tool reentrancy refused: %v %s", e, raw)
+		}
+		raw, e = rpc.call(ctx, "mcpServer/tool/call", map[string]any{"threadId": selected.thread, "server": server, "tool": "webmux_worker_availability", "arguments": map[string]any{"available": true}})
+		var offered struct {
+			IsError bool                   `json:"isError"`
+			Offer   coordination.WorkOffer `json:"structuredContent"`
+		}
+		if e != nil || json.Unmarshal(raw, &offered) != nil || offered.IsError || offered.Offer.Revision != 1 || offered.Offer.NativeQualified {
+			t.Fatalf("native availability metadata/reentrant binding refused: %v %s", e, raw)
 		}
 	}
 	if _, err = rpc.bind(ctx, targets[1].thread, targets[0].server, strings.Repeat("d", 32)); err == nil {

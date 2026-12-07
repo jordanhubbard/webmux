@@ -26,45 +26,46 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
-	itemsOverride    atomic.Value
-	taskCwd          atomic.Value
-	steered          []map[string]any
-	loseSteerReply   atomic.Bool
-	rejectSteer      atomic.Bool
-	taskGoalCreation atomic.Int64
-	taskGoalStatus   atomic.Value
-	taskTurnStatus   atomic.Value
-	taskHook         atomic.Value
-	itemsHook        atomic.Value
-	createHook       atomic.Value
-	loseCreateReply  atomic.Bool
-	createdCwd       atomic.Value
-	emitReview       atomic.Bool
-	reviewResponses  atomic.Int64
-	humanReviews     atomic.Bool
-	statusType       atomic.Value
-	indexedExtra     atomic.Bool
-	slowListDelay    atomic.Int64
-	slowListCount    atomic.Int64
-	partialCatalog   atomic.Bool
-	allUnverifiable  atomic.Bool
-	queuedMu         sync.Mutex
-	queued           []map[string]any
-	loseQueueReply   atomic.Bool
-	holdQueue        atomic.Bool
-	queueStarted     chan struct{}
-	queueRelease     chan struct{}
-	s                *Server
-	handler          http.Handler
-	key              string
-	profile          codexRuntimeProfile
-	producer         string
-	mu               sync.Mutex
-	calls            []string
-	listStarted      chan struct{}
-	listRelease      chan struct{}
-	nextHold         atomic.Bool
-	createdAt        atomic.Int64
+	workerBindingHook atomic.Value
+	itemsOverride     atomic.Value
+	taskCwd           atomic.Value
+	steered           []map[string]any
+	loseSteerReply    atomic.Bool
+	rejectSteer       atomic.Bool
+	taskGoalCreation  atomic.Int64
+	taskGoalStatus    atomic.Value
+	taskTurnStatus    atomic.Value
+	taskHook          atomic.Value
+	itemsHook         atomic.Value
+	createHook        atomic.Value
+	loseCreateReply   atomic.Bool
+	createdCwd        atomic.Value
+	emitReview        atomic.Bool
+	reviewResponses   atomic.Int64
+	humanReviews      atomic.Bool
+	statusType        atomic.Value
+	indexedExtra      atomic.Bool
+	slowListDelay     atomic.Int64
+	slowListCount     atomic.Int64
+	partialCatalog    atomic.Bool
+	allUnverifiable   atomic.Bool
+	queuedMu          sync.Mutex
+	queued            []map[string]any
+	loseQueueReply    atomic.Bool
+	holdQueue         atomic.Bool
+	queueStarted      chan struct{}
+	queueRelease      chan struct{}
+	s                 *Server
+	handler           http.Handler
+	key               string
+	profile           codexRuntimeProfile
+	producer          string
+	mu                sync.Mutex
+	calls             []string
+	listStarted       chan struct{}
+	listRelease       chan struct{}
+	nextHold          atomic.Bool
+	createdAt         atomic.Int64
 }
 
 func (f *nativeCodexHTTPFixture) methods() []string {
@@ -214,6 +215,18 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				id, _ := request.Params["threadId"].(string)
 				result = map[string]any{"thread": f.thread(id)}
+			case "mcpServer/tool/call":
+				hook := f.workerBindingHook.Load()
+				if hook == nil {
+					c.WriteJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32601, "message": "binding unconfigured"}})
+					continue
+				}
+				value, e := hook.(func(map[string]any) (any, error))(request.Params)
+				if e != nil {
+					c.WriteJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32602, "message": "binding refused"}})
+					continue
+				}
+				result = map[string]any{"structuredContent": value}
 			case "thread/goal/get":
 				if hook := f.taskHook.Load(); hook != nil {
 					hook.(func())()

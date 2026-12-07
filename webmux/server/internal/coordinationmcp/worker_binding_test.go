@@ -1,7 +1,9 @@
 package coordinationmcp
 
 import (
+	"context"
 	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"testing"
 )
 
@@ -35,5 +37,22 @@ func TestCodexBindingMetadataRejectsConflictingAndUnqualifiedIdentities(t *testi
 				t.Fatal("conflicting native metadata accepted")
 			}
 		})
+	}
+}
+
+func TestNewWorkerAdapterCannotSilentlyUseLegacyIdentityOnMissingMetadata(t *testing.T) {
+	t.Setenv(workerbinding.FileEnv, "/private/fixture/credential.json")
+	req := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{}}
+	if _, err := workerCallContext(context.Background(), req); err == nil {
+		t.Fatal("new adapter fell back to unrelated selected conversation")
+	}
+	req.Params.Meta = mcp.Meta{"threadId": "01a24ecc-be05-74c1-b931-c1acf3f3de6e", "io.modelcontextprotocol/clientInfo": map[string]any{"name": "codex-mcp-client", "version": workerbinding.CodexVersion}}
+	if _, err := workerCallContext(context.Background(), req); err != nil {
+		t.Fatal("qualified native hint refused", err)
+	}
+	t.Setenv(workerbinding.FileEnv, "")
+	req.Params.Meta = nil
+	if _, err := workerCallContext(context.Background(), req); err != nil {
+		t.Fatal("legacy adapter compatibility lost", err)
 	}
 }

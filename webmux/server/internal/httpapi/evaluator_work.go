@@ -15,6 +15,7 @@ import (
 )
 
 type workPlacementBinding struct {
+	NativeSession string    `json:"native_session"`
 	WorkDigest    string    `json:"work_sha256"`
 	Assignment    string    `json:"assignment"`
 	Worker        plane.Ref `json:"worker"`
@@ -28,7 +29,11 @@ func workPlacementDigest(a plane.WorkAssignment) string {
 }
 
 func workPlacementObservation(a plane.WorkAssignment, o plane.WorkOffer) evaluator.Observation {
-	binding, _ := json.Marshal(workPlacementBinding{WorkDigest: workPlacementDigest(a), Assignment: a.ID, Worker: o.Worker, OfferRevision: o.Revision, Invocation: o.Invocation})
+	nativeSession := ""
+	if o.Native != nil {
+		nativeSession = o.Native.Session
+	}
+	binding, _ := json.Marshal(workPlacementBinding{NativeSession: nativeSession, WorkDigest: workPlacementDigest(a), Assignment: a.ID, Worker: o.Worker, OfferRevision: o.Revision, Invocation: o.Invocation})
 	anticipated := a
 	if anticipated.State == "proposed" {
 		anticipated.Fence++
@@ -106,12 +111,16 @@ func (s *Server) workPlacementObservations(ctx context.Context, owner string, po
 	return out
 }
 
-func (s *Server) workSourceProof(ctx context.Context, owner string, worker plane.Ref, invocation string) (plane.WorkerContext, coordinatorNativeSource, error) {
+func (s *Server) workSourceProof(ctx context.Context, owner string, worker plane.Ref, invocation string, candidate ...string) (plane.WorkerContext, coordinatorNativeSource, error) {
 	node, nodeErr := s.coordinationNode()
 	if nodeErr != nil || worker.Node != node || worker.Owner != owner || !s.coordinatorEnabled() {
 		return plane.WorkerContext{}, coordinatorNativeSource{}, plane.ErrUnauthorized
 	}
-	source, err := s.sessions.ObserveWorkSource(ctx, owner, worker.Session, invocation)
+	hint := ""
+	if len(candidate) == 1 {
+		hint = candidate[0]
+	}
+	source, bound, err := s.observeWorkerSource(ctx, owner, worker, invocation, hint)
 	if err != nil {
 		return plane.WorkerContext{}, coordinatorNativeSource{}, err
 	}
@@ -124,7 +133,7 @@ func (s *Server) workSourceProof(ctx context.Context, owner string, worker plane
 	if err != nil {
 		return proof, coordinatorNativeSource{}, err
 	}
-	native, err := s.workerNativeSource(ctx, owner, source)
+	native, err := s.boundWorkerNativeSource(ctx, owner, source, bound)
 	if err != nil {
 		return proof, native, err
 	}
@@ -190,7 +199,7 @@ func (s *Server) placeObservedWork(ctx context.Context, owner string, o evaluato
 	if err != nil || parent.task.Revision != a.ParentNativeRevision || parent.task.Instance != a.ParentNativeInstance || parent.task.Scope != a.ParentScope || parent.input.Project == nil || parent.input.Project.ID != a.Project || parent.input.Project.Worktree != a.SourceWorktree {
 		return "", evaluatorRefused("The original parent goal, project or native incarnation changed.")
 	}
-	proof, native, err := s.workSourceProof(ctx, owner, binding.Worker, binding.Invocation)
+	proof, native, err := s.workSourceProof(ctx, owner, binding.Worker, binding.Invocation, binding.NativeSession)
 	if err != nil {
 		return "", evaluatorRefused("Fresh selected-worker identity or committed inputs are unavailable.")
 	}
@@ -218,7 +227,7 @@ func (s *Server) deliverWorkAssignment(ctx context.Context, a plane.WorkAssignme
 	if a.Worker == nil || a.Native == nil || a.State != "admitted" || a.DeliveryState == "acknowledged" || a.DeliveryState == "refused" {
 		return "", evaluatorRefused("No pending admitted delivery is available.")
 	}
-	proof, native, err := s.workSourceProof(ctx, a.Owner, *a.Worker, a.WorkerInvocation)
+	proof, native, err := s.workSourceProof(ctx, a.Owner, *a.Worker, a.WorkerInvocation, a.Native.Session)
 	if err != nil {
 		return "", evaluatorRefused("Fresh admitted worker identity is unavailable; capacity remains reserved.")
 	}

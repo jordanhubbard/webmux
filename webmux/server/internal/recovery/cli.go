@@ -189,6 +189,10 @@ func runCLI(name string, args []string, binary string) error {
 	}
 	helper, _ := os.Executable()
 	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+	if event.Coordination != "mcp-configured" {
+		workSource.disableBinding()
+		_ = os.Unsetenv(workerbinding.FileEnv)
+	}
 	cmd := exec.Command(binary, launchArgs...)
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground

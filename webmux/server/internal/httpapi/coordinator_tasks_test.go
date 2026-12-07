@@ -53,6 +53,7 @@ func TestCoordinatorTaskAPIsAreModeAccountAndProjectBound(t *testing.T) {
 }
 
 type taskAdoptionProcess struct {
+	workSourceHook func(recovery.WorkSourceSnapshot) recovery.WorkSourceSnapshot
 	*openingProcess
 	key, repo string
 	calls     atomic.Int64
@@ -65,6 +66,9 @@ func (p *taskAdoptionProcess) RecoveryRPC(_ context.Context, r recovery.RPCReque
 	p.calls.Add(1)
 	if r.Operation == "work-source" {
 		source := recovery.WorkSourceSnapshot{Instance: strings.Repeat("a", 32), Nonce: strings.Repeat("b", 32), CLI: "codex", Version: "0.167.0", NativeSession: "cadc08a9-0d73-4b44-af10-084a60b44f5b", NativeEvidence: "process-state", Directory: p.repo, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
+		if p.workSourceHook != nil {
+			source = p.workSourceHook(source)
+		}
 		raw, _ := json.Marshal(source)
 		mac := hmac.New(sha256.New, []byte(p.key))
 		_, _ = mac.Write(raw)

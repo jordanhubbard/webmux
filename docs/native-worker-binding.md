@@ -58,15 +58,40 @@ WEBMUX_QUALIFY_NATIVE_MCP=owner-fixture \
     -run '^TestNativeWorkerBindingIsolatedExecutable$' -v -count=1
 ```
 
-This checkpoint supplies the authenticated source public key, signing adapter,
-restricted native transport and isolated qualification. It does **not yet wire
-the binding into broker work-source fallback or scoped worker admission**.
-Those paths still require their existing strong native identity evidence.
-Integration must treat incoming thread metadata only as an untrusted lookup
-hint, authorize the exact enrolled conversation/project, challenge its expected
-registration, verify against the freshly authenticated invocation public key,
-and recheck liveness before retaining an offer or effect. It must also reuse
-the recorded native identity during later admission/delivery checks, without
-claiming TUI focus or falling back to a guessed/latest conversation. Native
-multi-viewer and real agent acceptance remain required before rollout. Windows
-binding credentials remain unqualified; baseline Windows behavior is preserved.
+Broker admission now consumes these proofs. A scoped availability, work-request
+or assignment-report call supplies a conversation hint from native MCP metadata.
+New adapters with a binding credential refuse missing or conflicting metadata;
+they cannot silently fall back to a different selected conversation. Command-line
+clients can forward native `CODEX_THREAD_ID` as the same untrusted hint when the
+invocation has a binding credential. Neither header nor environment is authority.
+
+The broker first authenticates the live source and its public key. The server
+then authorizes the exact enrolled native goal and original repository/worktree,
+requests a fresh signature from the expected scoped registration, and pins native
+thread, goal and privacy revision around that call. The broker verifies the
+signature itself and makes a second source challenge with a distinct nonce. A
+changed public key, directory, version, invocation, provider, key, stale response
+or dead endpoint refuses admission. Current broker identity is checked again
+before publishing the transient work source. The goal identity is rechecked
+before retaining an offer or worker report. A proof never changes recovery state.
+
+Owner/reviewer placement and pending delivery reuse the native conversation
+already retained in the selected offer/assignment. They do not guess a latest
+conversation or scan the native fleet to infer which worker answered. Scope,
+committed inputs, current permissions, hardware and capacity checks still apply.
+Explicit MCP restrictions discard the unused signing credential and preserve the
+legacy source path. Older helpers without a binding key continue to require
+process-state, native-hook or native-selection evidence, including an exact match
+when a hint is supplied.
+
+The isolated qualification now uses the production authorized native catalog
+around a signing challenge while an outer MCP availability call waits for HTTP.
+Only the disposable fixture owner creates its paused test goals; production
+clients still refuse goal mutation. Native metadata forwarding, cross-registration
+refusal, signature checks and teardown are covered against the actual 0.174
+executable. Separate broker/API tests cover qualified offers, own-parent intake,
+changed goals/privacy/source, forgery and the Terminal-mode boundary. These
+checks do not establish live worker execution or multi-host placement acceptance.
+Real shared-viewer/agent and peer execution qualification remain required before
+rollout. Windows binding credentials remain unqualified; baseline Windows
+behavior is preserved.

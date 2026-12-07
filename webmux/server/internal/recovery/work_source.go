@@ -273,3 +273,17 @@ func readCLIWorkSource(parent context.Context, session, key string, info *WorkSo
 	out.MAC = mac
 	return out, nil
 }
+
+// Explicit MCP restrictions keep their legacy source path. They never publish a
+// signing key for a registration which NativeLaunch intentionally did not add.
+func (s *cliWorkSource) disableBinding() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.bindingCleanup != nil {
+		s.bindingCleanup()
+	}
+	s.bindingFile, s.bindingPublic, s.bindingCleanup = "", "", nil
+}

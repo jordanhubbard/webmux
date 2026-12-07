@@ -214,8 +214,11 @@ hook trust or daemon policy.
 A separate [native MCP binding checkpoint](native-worker-binding.md) now has
 real-daemon qualification for per-invocation signed challenges, cross-registration
 refusal, reentrant challenges through the production native client and credential
-teardown. The broker/worker fallback integration remains unfinished, so this does
-not yet make latest-CLI worker offers executable or qualify TUI selection.
+teardown. Broker/scoped-worker admission now consumes those proofs, with a
+second live-source challenge and native goal/privacy checks around signing.
+Recorded native targets are reused for placement and pending delivery. This
+qualifies the binding path; real worker execution and shared-viewer/fleet
+acceptance remain unfinished. It does not qualify TUI focus or recovery selection.
 
 An unavailable, unloaded or replaced goal leaves execution uncertain and capacity
 reserved. Offer expiry, CLI exit, worker disappearance, result reporting,
