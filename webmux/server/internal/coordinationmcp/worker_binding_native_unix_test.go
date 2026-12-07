@@ -84,7 +84,7 @@ func (p *bindingProbeRPC) read(in io.Reader) {
 			continue
 		}
 		if len(row.Error) > 0 {
-			reply <- bindingProbeReply{err: errors.New("native binding probe RPC refused")}
+			reply <- bindingProbeReply{err: fmt.Errorf("native binding probe RPC refused: %.1024s", row.Error)}
 		} else {
 			reply <- bindingProbeReply{result: row.Result}
 		}
