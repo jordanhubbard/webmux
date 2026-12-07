@@ -202,3 +202,34 @@ omits raw shell commands and per-command duration. Absence of SSH text in that
 projection is therefore not evidence that work executed locally. Proxying and
 wall-time analysis need authorized recordings or separately scoped execution
 telemetry; incomplete output alone cannot supply those measurements.
+
+
+Peer source outbox checkpoint (#1030, draft #1031): selecting a destination now
+atomically retains its server ID, node/account/TLS pin, destination history epoch,
+worker incarnation, offer revision and complete immutable work envelope before
+network admission. Competing destinations cannot win the same unit. A fresh
+original native parent and committed context are checked both at selection and
+before an admission attempt; each attempt needs a new same-epoch absent readback.
+Expiry, timeout, authorization loss and restart retain the selection. Destination
+history loss freezes it. Schema 3 prevents older writers from erasing the outbox,
+and later incoming peer admissions cannot downgrade that protection.
+
+The source projection holds its local source-worktree occupancy while excluding
+remote CPU, memory, disk and GPU needs from source hardware accounting. Generic
+local delivery and native completion cannot consume that projection. Pinned HTTPS
+status/admission transport performs the existing same-channel node/account proof
+before bearer transmission, refuses plaintext and redirects, bounds request bytes
+and accepts a fully JSON-escaped 8 KiB reported result within a 64 KiB response.
+Current permission and retained identity are rechecked before applying readback.
+
+Deterministic bounded maintenance reads selected peers' status without a model
+call or active original goal. State and delivery evidence progress monotonically;
+a worker report alone never proves stop. An authenticated destination completion
+feeds the existing original-source result/decision and native-notification paths.
+The reviewer audit exposes changes without putting worker-authored result text
+into steering input. Frozen histories and revoked connections do not keep polling.
+Tests exercise actual pinned TLS/account handshakes and the native protocol
+fixture's one-notice path; controlled receipts do not establish real remote worker
+execution. Model selection-to-outbox integration, admission orchestration,
+purpose-bound destination native dispatch and real multi-host acceptance remain
+required before this draft is ready for production deployment.

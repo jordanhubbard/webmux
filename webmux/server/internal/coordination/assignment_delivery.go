@@ -34,7 +34,7 @@ func (s *Service) pendingWork(node, owner string) ([]WorkAssignment, error) {
 				continue
 			}
 			proposed := owner != "" && a.State == "proposed"
-			pending := a.PeerOrigin == nil && a.State == "admitted" && a.DeliveryState != "acknowledged" && a.DeliveryState != "refused"
+			pending := a.PeerOrigin == nil && a.PeerExecution == nil && a.State == "admitted" && a.DeliveryState != "acknowledged" && a.DeliveryState != "refused"
 			if proposed || pending {
 				rows = append(rows, a)
 			}

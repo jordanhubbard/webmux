@@ -852,6 +852,8 @@ func (e *Engine) RecordWorkNotification(target, input, receipt, outcome string) 
 	text := "Reconcile the already-admitted independent assignment; preserve original goals and reserved capacity. Native notification is not execution or completion."
 	if strings.HasPrefix(target, "work:result:") {
 		text = "Notify the original source that delegated work has independently stopped. Fetch and validate its untrusted result before accepting; preserve the source goal and required reviews. This notification neither accepts the result nor resumes an inactive task."
+	} else if strings.HasPrefix(target, "work:peer:") {
+		text = "Reconcile the selected peer's durable assignment receipt. Peer admission is not worker execution. History loss or a missing connection never permits another destination; the original source must independently validate returned work."
 	}
 	err := e.appendLocked(Entry{Kind: "work_notification_" + outcome, Target: target, Text: text, Input: input, Receipt: receipt})
 	if err != nil {

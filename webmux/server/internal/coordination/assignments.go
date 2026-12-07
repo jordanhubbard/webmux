@@ -86,6 +86,7 @@ type WorkOffer struct {
 	Expires           time.Time           `json:"expires_at"`
 }
 type WorkAssignment struct {
+	PeerExecution        *PeerWorkSelection  `json:"peer_execution,omitempty"`
 	PeerOrigin           *PeerWorkEnvelope   `json:"peer_origin,omitempty"`
 	SourceNotice         *WorkResultNotice   `json:"source_notification,omitempty"`
 	Acceptance           *WorkAcceptance     `json:"source_decision,omitempty"`
@@ -164,7 +165,7 @@ var assignmentBuckets = []string{"work_assignments", "work_offers", "work_report
 func assignmentTables(tx *bolt.Tx) error {
 	meta := bucket(tx, "meta")
 	version := string(meta.Get([]byte("assignment_schema")))
-	if version != "" && version != "1" && version != "2" {
+	if version != "" && version != "1" && version != "2" && version != "3" {
 		return errors.New("unsupported work assignment schema")
 	}
 	for _, name := range assignmentBuckets {
@@ -429,14 +430,14 @@ func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision ui
 		if err = checkTaskAuthority(tx, node, owner, a.Project); err != nil {
 			return err
 		}
+		if a.PeerOrigin != nil || a.PeerExecution != nil {
+			return ErrAssignmentConflict
+		}
 		if a.State != "proposed" {
 			if a.Worker != nil && *a.Worker == worker && a.OfferRevision == offerRevision {
 				out = a
 				return nil
 			}
-			return ErrAssignmentConflict
-		}
-		if a.PeerOrigin != nil {
 			return ErrAssignmentConflict
 		}
 		out, err = reserveWorkAssignment(tx, node, a, worker, offerRevision, inputs, proof, hardware, now)
@@ -524,7 +525,7 @@ func assignmentCapacity(needs WorkNeeds, h hostmetrics.Snapshot, homeFS bool, al
 		}
 	}
 	for _, held := range all {
-		if !holdsCapacity(held) {
+		if !holdsCapacity(held) || held.PeerExecution != nil {
 			continue
 		}
 		cpu -= float64(held.Spec.Needs.CPUMillis)

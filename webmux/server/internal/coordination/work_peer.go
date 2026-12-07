@@ -86,6 +86,9 @@ func incomingWork(a WorkAssignment, node, owner string) bool {
 	return e != nil && e.Valid() && e.Worker.Node == node && e.Worker.Owner == owner && a.Owner == owner && a.Authority == node && a.ID == e.DestinationID() && a.Project == e.Project && a.Spec == e.Spec && a.SourceWorktree == "" && (a.Worker == nil || *a.Worker == e.Worker)
 }
 func workCompletionAuthority(tx *bolt.Tx, node, owner string, a WorkAssignment) error {
+	if a.PeerExecution != nil {
+		return ErrAssignmentConflict // Remote completion arrives only in a bound peer receipt.
+	}
 	if a.PeerOrigin != nil {
 		if !incomingWork(a, node, owner) {
 			return ErrAssignmentConflict
@@ -150,8 +153,10 @@ func (s *Service) ExchangePeerWork(node string, scope SenderScope, inputs []Memb
 			}
 			// Older binaries must refuse this namespace rather than silently
 			// dropping the peer origin when they rewrite a worker receipt.
-			if err = bucket(tx, "meta").Put([]byte("assignment_schema"), []byte("2")); err != nil {
-				return err
+			if string(bucket(tx, "meta").Get([]byte("assignment_schema"))) != "3" {
+				if err = bucket(tx, "meta").Put([]byte("assignment_schema"), []byte("2")); err != nil {
+					return err
+				}
 			}
 			a = WorkAssignment{PeerOrigin: &e, Contract: AssignmentContract, ID: e.DestinationID(), Owner: scope.ReceiverOwner, Project: e.Project, Authority: node, Spec: e.Spec, State: "proposed", GPUs: []string{}, Created: now, Updated: now}
 			a, err = reserveWorkAssignment(tx, node, a, e.Worker, e.OfferRevision, inputs, *proof, *hardware, now)
