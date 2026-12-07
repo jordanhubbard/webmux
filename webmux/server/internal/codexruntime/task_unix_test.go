@@ -16,17 +16,20 @@ import (
 )
 
 type taskDaemonState struct {
-	mu       sync.Mutex
-	goal     map[string]any
-	turn     map[string]any
-	status   string
-	private  bool
-	turns    []any
-	alter    func(string)
-	writes   int
-	reject   bool
-	wrongACK bool
-	items    []any
+	mu              sync.Mutex
+	goal            map[string]any
+	turn            map[string]any
+	status          string
+	private         bool
+	turns           []any
+	alter           func(string)
+	writes          int
+	reject          bool
+	wrongACK        bool
+	items           []any
+	background      any
+	backgroundPages map[string]any
+	backgroundError bool
 }
 
 func (s *taskDaemonState) reply(t *testing.T, method string, r map[string]json.RawMessage) string {
@@ -52,6 +55,22 @@ func (s *taskDaemonState) reply(t *testing.T, method string, r map[string]json.R
 			thread["threadSource"] = "cooperating.private.future:fixture"
 		}
 		result = map[string]any{"thread": thread}
+	case "thread/backgroundTerminals/list":
+		if params["limit"] != float64(32) || len(params) < 2 || len(params) > 3 {
+			t.Error("unbounded background read")
+		}
+		if s.backgroundError {
+			raw, _ := json.Marshal(map[string]any{"id": json.RawMessage(r["id"]), "error": map[string]any{"code": -32601, "message": "PRIVATE backend refusal"}})
+			return string(raw)
+		}
+		result = s.background
+		if s.backgroundPages != nil {
+			cursor, _ := params["cursor"].(string)
+			result = s.backgroundPages[cursor]
+		}
+		if result == nil {
+			result = map[string]any{"data": []any{}}
+		}
 	case "thread/goal/get":
 		result = map[string]any{"goal": s.goal}
 	case "thread/turns/list":
@@ -152,7 +171,7 @@ func TestNativeTaskReadPreservesGoalIdentityWithoutLoggingOrMutation(t *testing.
 	}
 	for _, method := range f.methods() {
 		switch method {
-		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list":
+		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list", "thread/backgroundTerminals/list":
 		default:
 			t.Fatal("task observation mutated native worker", method)
 		}

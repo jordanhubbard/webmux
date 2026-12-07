@@ -41,17 +41,18 @@ type TaskTurn struct {
 }
 
 type TaskSnapshot struct {
-	Thread         Thread    `json:"-"`
-	ThreadID       string    `json:"thread_id"`
-	TaskID         string    `json:"task_id"`
-	Revision       string    `json:"revision"`
-	NativeInstance string    `json:"native_instance"`
-	Kind           string    `json:"kind"`
-	Status         string    `json:"status"`
-	NativeStatus   string    `json:"native_status"`
-	Goal           *TaskGoal `json:"goal,omitempty"`
-	Turn           *TaskTurn `json:"turn,omitempty"`
-	ObservedAt     time.Time `json:"observed_at"`
+	Background     TaskBackground `json:"managed_background_terminals"`
+	Thread         Thread         `json:"-"`
+	ThreadID       string         `json:"thread_id"`
+	TaskID         string         `json:"task_id"`
+	Revision       string         `json:"revision"`
+	NativeInstance string         `json:"native_instance"`
+	Kind           string         `json:"kind"`
+	Status         string         `json:"status"`
+	NativeStatus   string         `json:"native_status"`
+	Goal           *TaskGoal      `json:"goal,omitempty"`
+	Turn           *TaskTurn      `json:"turn,omitempty"`
+	ObservedAt     time.Time      `json:"observed_at"`
 }
 
 func taskDigest(value any) string {
@@ -192,6 +193,7 @@ func (c *AuthorizedCatalog) Task(ctx context.Context, owner string, expected Thr
 	if err != nil {
 		return TaskSnapshot{}, err
 	}
+	background := c.client.taskBackground(ctx, before.ID, guard)
 	afterGoal, err := c.client.taskGoal(ctx, before.ID, guard)
 	if err != nil || !sameTaskGoal(goal, afterGoal) {
 		return TaskSnapshot{}, ErrTaskUnavailable
@@ -208,7 +210,7 @@ func (c *AuthorizedCatalog) Task(ctx context.Context, owner string, expected Thr
 		return TaskSnapshot{}, err
 	}
 
-	snapshot := TaskSnapshot{Thread: after, ThreadID: before.ID, NativeInstance: instance, Goal: goal, Turn: turn, NativeStatus: after.ObservedStatus(), ObservedAt: time.Now().UTC()}
+	snapshot := TaskSnapshot{Background: background, Thread: after, ThreadID: before.ID, NativeInstance: instance, Goal: goal, Turn: turn, NativeStatus: after.ObservedStatus(), ObservedAt: time.Now().UTC()}
 	if goal != nil {
 		snapshot.Kind = "goal"
 		snapshot.TaskID = fmt.Sprintf("goal:%d", goal.CreatedAt)
@@ -473,4 +475,10 @@ func (c *AuthorizedCatalog) ReceiptContext(ctx context.Context, owner string, ex
 		return TaskSnapshot{}, err
 	}
 	return TaskSnapshot{Thread: thread, ThreadID: thread.ID, NativeInstance: instance, NativeStatus: thread.ObservedStatus(), ObservedAt: time.Now().UTC()}, nil
+}
+
+// CompletedManagedWork additionally requires a fresh, complete managed-terminal
+// inventory. This is still not an execution fence for detached or remote work.
+func (t TaskSnapshot) CompletedManagedWork() bool {
+	return t.CompletedGoal() && t.Background.Empty() && !t.Background.ObservedAt.IsZero() && !t.ObservedAt.Before(t.Background.ObservedAt) && t.ObservedAt.Sub(t.Background.ObservedAt) <= 5*time.Second
 }

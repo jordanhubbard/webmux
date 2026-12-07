@@ -1,0 +1,20 @@
+--- FAIL: TestSignedWorkerBindingConnectsScopedIntakeAndAvailabilityToNativeOwner (5.43s)
+    --- FAIL: TestSignedWorkerBindingConnectsScopedIntakeAndAvailabilityToNativeOwner/shared-template=false (2.90s)
+        coordinator_work_binding_unix_test.go:179: binding caused native execution thread/backgroundTerminals/list
+    --- FAIL: TestSignedWorkerBindingConnectsScopedIntakeAndAvailabilityToNativeOwner/shared-template=true (2.52s)
+        coordinator_work_binding_unix_test.go:179: binding caused native execution thread/backgroundTerminals/list
+2026/12/07 15:03:40 http: TLS handshake error from 127.0.0.1:54854: read tcp 127.0.0.1:54844->127.0.0.1:54854: use of closed network connection
+--- FAIL: TestScopedWorkRequestDerivesOnlyOwnNativeParentWithoutDispatch (1.98s)
+    coordinator_work_request_unix_test.go:122: work request caused native effect thread/backgroundTerminals/list
+--- FAIL: TestOwnerWorkIntakeDerivesNativeParentAndSourceWithoutDispatch (0.86s)
+    coordinator_work_unix_test.go:71: proposal caused native effect thread/backgroundTerminals/list
+2026/12/07 15:04:21 http: TLS handshake error from 127.0.0.1:55021: read tcp 127.0.0.1:55019->127.0.0.1:55021: use of closed network connection
+2026/12/07 15:05:03 http: TLS handshake error from 127.0.0.1:55255: remote error: tls: bad certificate
+2026/12/07 15:05:22 http: TLS handshake error from 127.0.0.1:55299: read tcp 127.0.0.1:55297->127.0.0.1:55299: use of closed network connection
+2026/12/07 15:05:22 http: TLS handshake error from 127.0.0.1:55306: read tcp 127.0.0.1:55304->127.0.0.1:55306: use of closed network connection
+2026/12/07 15:05:23 http: TLS handshake error from 127.0.0.1:55315: read tcp 127.0.0.1:55314->127.0.0.1:55315: use of closed network connection
+2026/12/07 15:05:23 http: TLS handshake error from 127.0.0.1:55317: read tcp 127.0.0.1:55316->127.0.0.1:55317: use of closed network connection
+2026/12/07 15:05:25 http: TLS handshake error from 127.0.0.1:55349: remote error: tls: bad certificate
+FAIL
+FAIL	github.com/jordanhubbard/webmux/server/internal/httpapi	254.145s
+FAIL

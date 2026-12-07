@@ -66,7 +66,7 @@ func TestOwnerWorkIntakeDerivesNativeParentAndSourceWithoutDispatch(t *testing.T
 	requireStatus(t, request(f.handler, "GET", "/api/coordinator/assignments?path=/etc/passwd", "", admin), 400)
 	for _, method := range f.methods() {
 		switch method {
-		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list":
+		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list", "thread/backgroundTerminals/list":
 		default:
 			t.Fatal("proposal caused native effect", method)
 		}

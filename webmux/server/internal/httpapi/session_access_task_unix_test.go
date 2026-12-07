@@ -36,7 +36,7 @@ func TestScopedNativeTaskReadsWithoutRecordingOrNativeWrites(t *testing.T) {
 	requireStatus(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/sessions/native-private/task", "", f.key), 404)
 	for _, method := range f.methods() {
 		switch method {
-		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list":
+		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list", "thread/backgroundTerminals/list":
 		default:
 			t.Fatal("task read caused a native effect", method)
 		}

@@ -174,7 +174,7 @@ func testSignedWorkerBinding(t *testing.T, shared bool) {
 	}
 	for _, method := range f.methods() {
 		switch method {
-		case "initialize", "initialized", "thread/list", "thread/read", "thread/goal/get", "thread/turns/list", "mcpServer/tool/call":
+		case "initialize", "initialized", "thread/list", "thread/read", "thread/goal/get", "thread/turns/list", "thread/backgroundTerminals/list", "mcpServer/tool/call":
 		default:
 			t.Fatal("binding caused native execution", method)
 		}

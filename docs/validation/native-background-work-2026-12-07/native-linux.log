@@ -1,0 +1,11 @@
+=== RUN   TestNativeTaskSteeringIsolatedExecutable
+    task_isolated_unix_test.go:328: actual status-only native goal resume started work; independent owner connection verified unchanged goal and budget; stale resume refused
+    task_isolated_unix_test.go:329: actual native exact-turn ACK and independent transcript receipt verified; stale task refused, original turn=01a252bf-291d-7572-811f-e0d007124ad8, provider_calls=3
+--- PASS: TestNativeTaskSteeringIsolatedExecutable (0.53s)
+=== RUN   TestNativeGoalCompletionIsolatedExecutable
+    task_isolated_unix_test.go:243: actual native goal completion and idle turn verified; provider_calls=1
+--- PASS: TestNativeGoalCompletionIsolatedExecutable (0.60s)
+=== RUN   TestNativeManagedBackgroundIsolatedExecutable
+    task_isolated_unix_test.go:236: actual managed background command blocked capacity after native goal completion, then exited; provider_calls=2
+--- PASS: TestNativeManagedBackgroundIsolatedExecutable (8.62s)
+PASS

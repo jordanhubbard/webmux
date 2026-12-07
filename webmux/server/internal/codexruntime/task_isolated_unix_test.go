@@ -29,7 +29,12 @@ func TestNativeGoalCompletionIsolatedExecutable(t *testing.T) {
 	runNativeTaskIsolated(t, true)
 }
 
-func runNativeTaskIsolated(t *testing.T, withGoal bool) {
+func TestNativeManagedBackgroundIsolatedExecutable(t *testing.T) {
+	runNativeTaskIsolated(t, true, true)
+}
+
+func runNativeTaskIsolated(t *testing.T, withGoal bool, background ...bool) {
+	withBackground := len(background) > 0 && background[0]
 	if os.Getenv("WEBMUX_ISOLATED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("requires explicit isolated native executable qualification")
 	}
@@ -66,7 +71,17 @@ func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 		if r.Header.Get("Authorization") != "" {
 			t.Error("isolated task provider received credentials")
 		}
-		calls.Add(1)
+		number := calls.Add(1)
+		if withBackground && number == 1 {
+			w.Header().Set("Content-Type", "text/event-stream")
+			arguments, _ := json.Marshal(map[string]any{"cmd": "python3 -c 'import time; time.sleep(8)'", "yield_time_ms": 1000, "max_output_tokens": 128})
+			item := map[string]any{"type": "function_call", "id": "fixture-background-call", "call_id": "fixture-background-call", "name": "exec_command", "namespace": "functions", "arguments": string(arguments)}
+			for _, event := range []any{map[string]any{"type": "response.output_item.done", "item": item}, map[string]any{"type": "response.completed", "response": map[string]any{"id": "background-response", "usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}}}} {
+				raw, _ := json.Marshal(event)
+				fmt.Fprintf(w, "data: %s\n\n", raw)
+			}
+			return
+		}
 		select {
 		case requested <- struct{}{}:
 		default:
@@ -173,6 +188,22 @@ func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 	if err != nil || task.Turn == nil || !withGoal && !task.CanSteer() || admission.StartedTurnID != "" && task.Turn.ID != admission.StartedTurnID {
 		t.Fatal("isolated active task identity", err)
 	}
+	if withBackground {
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
+			current, e := reviewer.Task(ctx, "fixture-owner", thread, allow)
+			if e != nil {
+				t.Fatal("background observation", e)
+			}
+			if current.Background.Status == "available" && current.Background.Count == 1 {
+				task = current
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if task.Background.Status != "available" || task.Background.Count != 1 {
+			t.Fatal("native managed command did not become visible", task.Background)
+		}
+	}
 	if withGoal {
 		if task.Goal == nil || task.Goal.Status != "paused" || task.CompletedGoal() {
 			t.Fatal("paused native goal granted completion")
@@ -191,6 +222,23 @@ func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 			if current.CompletedGoal() {
 				if current.TaskID != task.TaskID || current.Revision != task.Revision || current.NativeInstance != task.NativeInstance {
 					t.Fatal("completed native task identity changed")
+				}
+				if withBackground {
+					if current.Background.Status != "available" || current.Background.Count != 1 || current.CompletedManagedWork() {
+						t.Fatal("completed native goal released a running managed command", current.Background)
+					}
+					for end := time.Now().Add(15 * time.Second); time.Now().Before(end); {
+						current, e = reviewer.Task(ctx, "fixture-owner", thread, allow)
+						if e != nil {
+							t.Fatal("managed command exit observation", e)
+						}
+						if current.CompletedManagedWork() {
+							t.Logf("actual managed background command blocked capacity after native goal completion, then exited; provider_calls=%d", calls.Load())
+							return
+						}
+						time.Sleep(100 * time.Millisecond)
+					}
+					t.Fatal("owned bounded managed command did not finish")
 				}
 				t.Logf("actual native goal completion and idle turn verified; provider_calls=%d", calls.Load())
 				return
@@ -244,10 +292,9 @@ func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 	for len(requested) > 0 {
 		<-requested
 	}
-	var goalReply any
-	if err = client.call(ctx, 30, "thread/goal/set", map[string]any{"threadId": thread.ID, "objective": "Preserve this disposable paused goal and its original budget.", "tokenBudget": 10000, "status": "paused", "origin": "user"}, &goalReply, allow); err != nil {
-		t.Fatal("fixture paused goal creation", err)
-	}
+	// Create only this disposable goal through the fixture owner's transport.
+	// The production client deliberately refuses creating/replacing goal scope.
+	setIsolatedFixtureGoal(t, ctx, socket, map[string]any{"threadId": thread.ID, "objective": "Preserve this disposable paused goal and its original budget.", "tokenBudget": 10000, "status": "paused", "origin": "user"})
 	paused, err := reviewer.Task(ctx, "fixture-owner", thread, allow)
 	if err != nil || !paused.CanResumeGoal() {
 		t.Fatal("native paused-goal evidence", err, paused.Status, paused.NativeStatus)

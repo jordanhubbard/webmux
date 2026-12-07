@@ -33,6 +33,8 @@ type nativeCodexHTTPFixture struct {
 	activityNotifications chan map[string]any
 	workerBindingHook     atomic.Value
 	itemsOverride         atomic.Value
+	backgroundOverride    atomic.Value
+	backgroundReject      atomic.Bool
 	taskCwd               atomic.Value
 	steered               []map[string]any
 	loseSteerReply        atomic.Bool
@@ -259,6 +261,18 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 					continue
 				}
 				result = map[string]any{"structuredContent": value}
+			case "thread/backgroundTerminals/list":
+				if len(request.Params) != 2 || request.Params["limit"] != float64(32) {
+					t.Error("unbounded background observation")
+				}
+				if f.backgroundReject.Load() {
+					writeJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32601, "message": "unsupported optional read"}})
+					continue
+				}
+				result = map[string]any{"data": []any{}}
+				if value := f.backgroundOverride.Load(); value != nil {
+					result = value
+				}
 			case "thread/goal/get":
 				if hook := f.taskHook.Load(); hook != nil {
 					hook.(func())()

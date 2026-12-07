@@ -126,6 +126,14 @@ func TestWorkCompletionMaintenanceUsesNativeGoalAndQuiescenceWithoutModel(t *tes
 	f.s.maintainWorkCompletion(context.Background())
 	check("reported") // idle alone is insufficient
 	f.taskTurnStatus.Store("completed")
+	f.backgroundOverride.Store(map[string]any{"data": []any{map[string]any{"processId": "managed-worker-command", "command": "private command", "cwd": "/private"}}})
+	f.s.maintainWorkCompletion(context.Background())
+	check("reported") // Native completion alone cannot release a managed background command.
+	f.backgroundOverride.Store(map[string]any{"data": []any{}})
+	f.backgroundReject.Store(true)
+	f.s.maintainWorkCompletion(context.Background())
+	check("reported") // Unsupported inventory is unknown, never empty.
+	f.backgroundReject.Store(false)
 	f.s.maintainWorkCompletion(context.Background())
 	check("completed")
 	if len(f.s.sessions.List("owner")) != original {
@@ -133,7 +141,7 @@ func TestWorkCompletionMaintenanceUsesNativeGoalAndQuiescenceWithoutModel(t *tes
 	}
 	for _, method := range f.methods() {
 		switch method {
-		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list":
+		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list", "thread/backgroundTerminals/list":
 		default:
 			t.Fatal("completion caused native writes/model activity", method)
 		}

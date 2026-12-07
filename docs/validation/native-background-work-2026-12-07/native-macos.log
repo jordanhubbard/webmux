@@ -1,0 +1,12 @@
+=== RUN   TestNativeTaskSteeringIsolatedExecutable
+    task_isolated_unix_test.go:328: actual status-only native goal resume started work; independent owner connection verified unchanged goal and budget; stale resume refused
+    task_isolated_unix_test.go:329: actual native exact-turn ACK and independent transcript receipt verified; stale task refused, original turn=01a252be-306d-7330-bbd6-6773d5bad829, provider_calls=3
+--- PASS: TestNativeTaskSteeringIsolatedExecutable (0.65s)
+=== RUN   TestNativeGoalCompletionIsolatedExecutable
+    task_isolated_unix_test.go:243: actual native goal completion and idle turn verified; provider_calls=1
+--- PASS: TestNativeGoalCompletionIsolatedExecutable (0.72s)
+=== RUN   TestNativeManagedBackgroundIsolatedExecutable
+    task_isolated_unix_test.go:236: actual managed background command blocked capacity after native goal completion, then exited; provider_calls=2
+--- PASS: TestNativeManagedBackgroundIsolatedExecutable (10.10s)
+PASS
+ok  	github.com/jordanhubbard/webmux/server/internal/codexruntime	11.478s
