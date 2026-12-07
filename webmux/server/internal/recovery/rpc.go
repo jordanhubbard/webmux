@@ -39,17 +39,23 @@ type RPCRequest struct {
 // NativeTaskAction is versioned so old workers reject instead of ignoring task evidence.
 const NativeTaskAction = "native-task-v1"
 
+// Old waiting workers must reject these actions instead of ignoring a selector
+// or opening a different saved conversation.
+const NativePickerAction = "native-picker-v1"
+const NativeSelectAction = "native-select-v1"
+
 // RefreshSameTask is emitted only for a refusal known to precede consumption.
 const RefreshSameTask = "refresh-same-task"
 
 type RecoveryAction struct {
-	Task     *TaskCheckpoint `json:"task,omitempty"`
-	ID       string          `json:"id"`
-	Instance string          `json:"instance"`
-	Revision uint64          `json:"revision"`
-	Kind     string          `json:"kind"` // native, replay, or shell
-	Confirm  bool            `json:"confirm"`
-	Context  string          `json:"context,omitempty"`
+	NativeSessionID string          `json:"native_session_id,omitempty"`
+	Task            *TaskCheckpoint `json:"task,omitempty"`
+	ID              string          `json:"id"`
+	Instance        string          `json:"instance"`
+	Revision        uint64          `json:"revision"`
+	Kind            string          `json:"kind"` // native, replay, or shell
+	Confirm         bool            `json:"confirm"`
+	Context         string          `json:"context,omitempty"`
 }
 
 type RPCResponse struct {

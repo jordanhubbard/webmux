@@ -57,13 +57,28 @@ func cachedActivity(state HostState) Activity {
 
 func preflightAction(state HostState, action RecoveryAction) (preparedAction, error) {
 	activity := cachedActivity(state)
+	if action.NativeSessionID != "" && action.Kind != NativeSelectAction {
+		return preparedAction{}, errors.New("native selection requires a versioned explicit recovery action")
+	}
 	switch action.Kind {
 	case "shell":
 		if action.Context != "" {
 			return preparedAction{}, errors.New("shell recovery does not accept transcript handoff")
 		}
 		return preparedAction{Kind: "shell"}, nil
-	case "native", NativeTaskAction:
+	case NativePickerAction:
+		if !action.Confirm || action.Context != "" || action.Task != nil || action.NativeSessionID != "" {
+			return preparedAction{}, errors.New("opening the native conversation picker requires explicit confirmation")
+		}
+		args, err := prepareNativeResume(NativeResume{Activity: activity, Picker: true})
+		return preparedAction{Kind: "native", Cwd: activity.Cwd, Argv: args, CLI: activity.CLI, Configuration: activity.Configuration.Clone()}, err
+	case "native", NativeTaskAction, NativeSelectAction:
+		if action.Kind == NativeSelectAction {
+			if !action.Confirm || action.Task != nil || action.Context != "" || !ValidNativeID(activity.CLI, action.NativeSessionID) {
+				return preparedAction{}, errors.New("selecting a native conversation requires an explicit valid selection")
+			}
+			activity.NativeSessionID, activity.NativeStateFile = action.NativeSessionID, ""
+		}
 		if action.Context != "" && !action.Confirm {
 			return preparedAction{}, errors.New("transcript handoff requires explicit confirmation")
 		}

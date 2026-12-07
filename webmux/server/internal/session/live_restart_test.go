@@ -119,3 +119,24 @@ func TestLiveRestartRefusesRemoteAndManagedLifecycles(t *testing.T) {
 		})
 	}
 }
+
+func TestWaitingTerminalCanRefreshOldRecoveryHelper(t *testing.T) {
+	b, p, s := controlFixture(t, false)
+	p.mu.Lock()
+	p.restartSelection = strings.Repeat("a", 64)
+	p.mu.Unlock()
+	view, err := b.Recovery("owner", s.ID)
+	if err != nil || !view.Waiting || !view.CanRestart {
+		t.Fatal(view, err)
+	}
+	id, _ := uuid()
+	request := RecoveryRequest{ID: id, Kind: "restart", Confirm: true, Revision: view.State.Revision, HostRevision: view.HostRevision, Instance: view.RestartSelection}
+	if result, err := b.Recover("owner", s.ID, request); err != nil || result.Outcome != "consumed" {
+		t.Fatal(result, err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.actions != 1 || p.lastKind != "restart" {
+		t.Fatal("old waiting worker was not refreshed", p.actions, p.lastKind)
+	}
+}

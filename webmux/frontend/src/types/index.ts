@@ -75,7 +75,7 @@ export interface SessionRecovery {
   waiting?: boolean; host_revision?: number; instance?: string; warning?: string;
   session_id: string; hostname: string; transport: string; lifecycle_owner: string;
   history: string; history_available: boolean; shell_ready: boolean; message: string;
-  can_resume_cli: boolean; can_replay: boolean;
+  can_resume_cli: boolean; can_choose_native?: boolean; can_replay: boolean;
   state?: { revision: number; pending: boolean; disposition?: string; auto_resume: boolean; manager_message?: string;
     activity?: RecoveryActivity; transcripts?: string[];
     task?: { provider: string; native_session_id?: string; task_id?: string;
@@ -83,8 +83,9 @@ export interface SessionRecovery {
 }
 
 export interface RecoveryRequest {
-  id: string; kind: 'native' | 'replay' | 'shell' | 'restart'; revision: number; host_revision: number;
+  id: string; kind: 'native' | 'native-picker' | 'replay' | 'shell' | 'restart'; revision: number; host_revision: number;
   instance: string; confirm: boolean; context?: string; inspect?: boolean;
+  native_session_id?: string;
 }
 
 export interface TerminalTheme {

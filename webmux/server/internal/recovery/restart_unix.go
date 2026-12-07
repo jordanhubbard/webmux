@@ -62,9 +62,8 @@ func restartLiveProviderWithHelper(ctx context.Context, request RPCRequest, help
 				return nil
 			}
 		}
-		if state.Control != nil && state.Control.Mode == "waiting" {
-			return errors.New("the provider is already waiting; refresh recovery")
-		}
+		// A waiting worker may belong to an older immutable release. The same
+		// confirmed pane identity safely refreshes it with this server's helper.
 		target, selection, err := liveRestartTarget(ctx, request.SessionID)
 		if err != nil {
 			return err
