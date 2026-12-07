@@ -527,8 +527,10 @@ CODEX_HOME, PATH and explicit per-conversation MCP grants retain their existing
 semantics.
 
 The wrapper supplies one noncredential denial marker,
-`WEBMUX_BROWSER_CONTROL=0`, after filtering. This is not a retained source grant:
+`WEBMUX_BROWSER_UNBOUND=1`, after filtering. This is not a retained source grant:
 it prevents WebMux URL helpers from falling back to another pane's tmux or TTY.
+It is separate from `WEBMUX_BROWSER_CONTROL`, whose zero value is also used by
+ordinary terminal shells and must retain their existing browser handoff.
 An unbound browser request returns a visible instruction to open the printed
 sign-in link manually, without echoing the URL's private state. Ordinary non-URL
 file/application opening searches the owner's PATH while skipping WebMux's own

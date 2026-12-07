@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 			// Fixture controls must survive without becoming pane authority.
 			for _, entry := range os.Environ() {
 				// Explicit refusal is not inherited source-pane authority.
-				if entry == "WEBMUX_BROWSER_CONTROL=0" {
+				if entry == "WEBMUX_BROWSER_UNBOUND=1" {
 					continue
 				}
 				name, _, _ := strings.Cut(entry, "=")

@@ -22,5 +22,5 @@ func CodexProcessEnvironment(environment []string) []string {
 		}
 		out = append(out, entry)
 	}
-	return append(out, "WEBMUX_BROWSER_CONTROL=0")
+	return append(out, "WEBMUX_BROWSER_UNBOUND=1")
 }

@@ -37,8 +37,8 @@ case "$1" in
  --version) echo 'codex-cli 0.174.0'; exit 0 ;;
  --help) echo 'fixture help'; exit 0 ;;
 esac
-[ "$WEBMUX_BROWSER_CONTROL" = 0 ] || exit 35
-unset WEBMUX_BROWSER_CONTROL
+[ "$WEBMUX_BROWSER_UNBOUND" = 1 ] || exit 35
+unset WEBMUX_BROWSER_UNBOUND
 if /usr/bin/env | /usr/bin/grep -E -q '^(WEBMUX_|CODEX_THREAD_ID=|CODEX_SESSION_ID=|TMUX=|TMUX_PANE=)'; then exit 31; fi
 [ "$OWNER_SETTING" = fixture-owner-setting ] || exit 32
 [ "$OPENAI_API_KEY" = fixture-owner-provider ] || exit 33

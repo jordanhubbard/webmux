@@ -13,7 +13,7 @@ func TestCodexEnvironmentCannotRetainWindowsAuthorityAliases(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		want = append(append([]string(nil), aliases...), want...)
 	}
-	want = append(want, "WEBMUX_BROWSER_CONTROL=0")
+	want = append(want, "WEBMUX_BROWSER_UNBOUND=1")
 	if got := CodexProcessEnvironment(input); !reflect.DeepEqual(got, want) {
 		t.Fatal("platform environment aliases retained authority or changed owner settings")
 	}

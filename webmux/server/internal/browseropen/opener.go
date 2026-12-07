@@ -21,7 +21,7 @@ func Open(args []string) error {
 	if len(args) != 1 || !ValidURL(args[0]) {
 		return errors.New("webmux-open expects one HTTP or HTTPS URL")
 	}
-	if os.Getenv("WEBMUX_BROWSER_CONTROL") == "0" {
+	if os.Getenv("WEBMUX_BROWSER_UNBOUND") == "1" {
 		return errors.New("This shared coding backend has no verified WebMux pane for browser requests; open the printed sign-in link in your browser")
 	}
 	if os.Getenv("WEBMUX_BROWSER_CONTROL") == "1" {

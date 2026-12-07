@@ -16,6 +16,7 @@ func TestSharedBackendBrowserRefusalNeverUsesAmbientPane(t *testing.T) {
 	t.Setenv("PATH", root)
 	t.Setenv("TMUX", "first-source")
 	t.Setenv("TMUX_PANE", "%123")
+	t.Setenv("WEBMUX_BROWSER_UNBOUND", "1")
 	t.Setenv("WEBMUX_BROWSER_CONTROL", "0")
 	if err := os.WriteFile(filepath.Join(root, "tmux"), []byte("#!/bin/sh\nprintf called > \"$OWNER_OPEN_WITNESS\"\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
@@ -27,6 +28,31 @@ func TestSharedBackendBrowserRefusalNeverUsesAmbientPane(t *testing.T) {
 	}
 	if _, err := os.Stat(witness); !os.IsNotExist(err) {
 		t.Fatal("shared backend used first pane's tmux", err)
+	}
+}
+
+func TestOrdinaryTerminalControlZeroPreservesBrowserHandoff(t *testing.T) {
+	root := t.TempDir()
+	tty := filepath.Join(root, "bound-tty")
+	if err := os.WriteFile(tty, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root)
+	t.Setenv("TMUX", "bound-source")
+	t.Setenv("TMUX_PANE", "%123")
+	t.Setenv("WEBMUX_BROWSER_CONTROL", "0")
+	t.Setenv("WEBMUX_BROWSER_UNBOUND", "")
+	t.Setenv("FIXTURE_BOUND_TTY", tty)
+	if err := os.WriteFile(filepath.Join(root, "tmux"), []byte("#!/bin/sh\nif [ \"$1\" = display-message ]; then printf 'fixture-session\\n'; else printf '%s\\n' \"$FIXTURE_BOUND_TTY\"; fi\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	url := "https://login.example/authorize?state=fixture"
+	if err := Open([]string{url}); err != nil {
+		t.Fatal("ordinary terminal browser request refused", err)
+	}
+	raw, err := os.ReadFile(tty)
+	if err != nil || string(raw) != Packet(url) {
+		t.Fatal("browser request did not reach the bound terminal", err)
 	}
 }
 
@@ -49,7 +75,7 @@ func TestNonURLRequestsUseOwnerPATHWithoutPaneBootstrap(t *testing.T) {
 	witness := filepath.Join(root, "opened")
 	t.Setenv("OWNER_OPEN_WITNESS", witness)
 	t.Setenv("WEBMUX_BROWSER_ORIGINAL_PATH", "")
-	t.Setenv("WEBMUX_BROWSER_CONTROL", "0")
+	t.Setenv("WEBMUX_BROWSER_UNBOUND", "1")
 	t.Setenv("PATH", shim+string(os.PathListSeparator)+native)
 	if err = os.WriteFile(filepath.Join(native, "open"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$OWNER_OPEN_WITNESS\"\n"), 0700); err != nil {
 		t.Fatal(err)
