@@ -298,6 +298,40 @@ func TestNativeHistoryIsBoundedAndRejectsForeignOrRevokedEvidence(t *testing.T) 
 	}
 }
 
+func TestNativeHistoryFollowsConversationAcrossDirectoryChanges(t *testing.T) {
+	f := peerTestFixture(t)
+	snapshot := f.snapshot(t)
+	var journal []byte
+	for _, row := range []struct {
+		session, cwd, version, text string
+		sidechain                   bool
+	}{
+		{fixtureSession, f.root, "2.1.337", "Original directory", false},
+		{fixtureSession, filepath.Join(f.root, ".worktrees", "fix"), "2.1.337", "Worktree progress", false},
+		{fixtureSession, "/another/project", "2.1.337", "Latest conversation result", false},
+		{"foreign", "/another/project", "2.1.337", "FOREIGN", false},
+		{fixtureSession, "/another/project", "2.1.278", "OTHER_VERSION", false},
+		{fixtureSession, "/another/project", "2.1.337", "SIDECHAIN", true},
+	} {
+		raw, err := json.Marshal(map[string]any{"uuid": fixtureUser, "sessionId": row.session, "cwd": row.cwd, "version": row.version, "isSidechain": row.sidechain, "type": "assistant", "message": map[string]any{"role": "assistant", "content": row.text}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		journal = append(journal, append(raw, '\n')...)
+	}
+	path := filepath.Join(f.root, "projects", "fixture", fixtureSession+".jsonl")
+	if err := os.WriteFile(path, journal, 0600); err != nil {
+		t.Fatal(err)
+	}
+	history, err := f.catalog.History(context.Background(), "owner", snapshot, func() error { return nil })
+	if err != nil || !history.Available || history.Truncated || len(history.Items) != 3 {
+		t.Fatal(history, err)
+	}
+	if history.Items[1].Text != "Worktree progress" || history.Items[2].Text != "Latest conversation result" {
+		t.Fatal("directory changes hid current conversation history", history)
+	}
+}
+
 func TestPeerRegistryRequiresQualifiedVersionAndProtocol(t *testing.T) {
 	for _, version := range []string{"2.1.277", "2.1.279", "2.1.336", "2.1.338", "2.1.278-preview", ""} {
 		t.Run(version, func(t *testing.T) {

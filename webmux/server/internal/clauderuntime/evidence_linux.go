@@ -186,7 +186,12 @@ func (c *Catalog) History(ctx context.Context, owner string, expected Snapshot, 
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
-		if json.Unmarshal(line, &row) != nil || row.Session != expected.ID || row.Cwd != expected.cwd || row.Version != expected.Version || row.Sidechain || row.Type != "user" && row.Type != "assistant" {
+		// A conversation can cd into a worktree or another directory while its
+		// native registration retains the launch directory. History belongs to
+		// the enrolled conversation, not to that directory. The protected journal,
+		// exact session/version and fresh incarnation checks establish its scope.
+		// Receipt matching remains stricter and is independent of this read path.
+		if json.Unmarshal(line, &row) != nil || row.Session != expected.ID || row.Version != expected.Version || row.Sidechain || row.Type != "user" && row.Type != "assistant" {
 			continue
 		}
 		text := ""
