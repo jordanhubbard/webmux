@@ -232,3 +232,18 @@ processes. It selects fresh metadata after creation, as production enrollment
 does: Codex 0.174.0's creation response and persisted metadata can differ by one
 second at a clock boundary. Native identity checks continue to reject stale
 creation snapshots; the fixture does not relax them.
+
+A restarted native Codex daemon changes its private endpoint incarnation while
+its retained conversation and goal may stay the same. Fresh enrolled native
+observations can refresh that endpoint binding on the existing task record.
+The full original scope and revision, owner, repository, native conversation,
+task and execution host must still match. The task ID, explicit key, history and
+execution state remain intact; the old steering lease is cleared and its fence
+advances. The refresh is recorded once in the task event journal.
+
+A conflicting scope, transferred custodian or unresolved dispatch prevents this
+refresh. Endpoint disappearance or a restart never proves task completion,
+releases execution capacity or permits replaying an earlier instruction. Blocked
+and paused goals retain their native lifecycle; refreshing a binding does not
+activate them. Ordinary lookup remains strict and cannot refresh an endpoint;
+only the authenticated native adapter path supplies the required current proof.

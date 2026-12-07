@@ -260,7 +260,7 @@ func TestNativeCoordinatorAdviceExposesMissingAuthorityAndPendingReceipt(t *test
 				source.task.ID = "goal:100"
 				source.task.Revision = "changed-scope"
 			}
-			advice, ready, reason := f.s.nativeCoordinatorAdvice(context.Background(), "owner", codexNativeThread{ID: "public-one", Cwd: f.taskCwd.Load().(string)}, source.task)
+			advice, ready, reason := f.s.nativeCoordinatorAdvice(context.Background(), "owner", codexNativeThread{ID: "public-one", Cwd: f.taskCwd.Load().(string)}, source.task, source.assert)
 			if kind == "local" {
 				if !ready || reason != "" || advice["authority_node_id"] == nil {
 					t.Fatal(advice, ready, reason)
@@ -302,5 +302,38 @@ func TestNativePermitSameReviewerRenewsBeforeDistinctBoundedAction(t *testing.T)
 	f.queuedMu.Unlock()
 	if count != 2 {
 		t.Fatal("retained request replayed", count)
+	}
+}
+
+func TestNativeReviewerRecoversSameGoalAfterDaemonRestart(t *testing.T) {
+	f := nativePermitFixture(t)
+	f.s.operation.effects.RLock()
+	defer f.s.operation.effects.RUnlock()
+	source, err := f.s.coordinatorNativeSource(context.Background(), "owner", "public-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed the ledger from the previous endpoint, leaving the live enrolled API
+	// as the independent source of the current conversation, goal and turn.
+	old := source
+	old.task.Instance = strings.Repeat("a", 64)
+	old.spec = nativeCoordinatorSpec(source.node, "owner", "public-one", old.task)
+	old.input.NativeIncarnation = old.task.Instance
+	old.input.Ref = old.spec.Original
+	registered, err := f.s.registerNativeCoordinatorTask("owner", "previous-daemon-register", "", old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	advice, ready, reason := f.s.nativeCoordinatorAdvice(context.Background(), "owner", codexNativeThread{ID: "public-one", Cwd: f.taskCwd.Load().(string)}, source.task, source.assert)
+	if !ready || reason != "" {
+		t.Fatal("fresh active original goal remained unsteerable", advice, reason)
+	}
+	receipt, err := f.s.steerNativeCoordinatorTask(context.Background(), "owner", "public-one", "Preserve the original goal and required validation.", "fresh-input-after-restart")
+	if err != nil || receipt == "" {
+		t.Fatal("recovered reviewer could not steer", receipt, err)
+	}
+	tasks := nativePermitTasks(t, f).Tasks
+	if len(tasks) != 1 || tasks[0].ID != registered.Task.ID || tasks[0].Spec.NativeIncarnation != source.task.Instance || tasks[0].Spec.NativeRevision != registered.Task.Spec.NativeRevision {
+		t.Fatal("recovery duplicated or changed the goal", tasks)
 	}
 }
