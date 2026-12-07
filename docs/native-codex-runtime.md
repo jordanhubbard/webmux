@@ -515,3 +515,29 @@ partial coverage and unknown Codex execution/reachability. Test credentials,
 WebMux identities and configurations are disposable fixtures; this verifies
 actual daemon/HTTP composition, not production fleet routing, enrollment,
 control permissions or the physical phone. No native mutations were performed.
+
+## Shared CLI backend bootstrap and browser requests
+
+The Codex wrapper removes ambient WebMux bootstrap variables, native conversation
+selectors and tmux pane selectors at both tracked and fast exec boundaries. A
+shared backend can outlive its first CLI and serve several conversations. Its
+first pane's recovery key, coordination grant or controlling terminal cannot
+identify a later caller. Owner arguments, provider configuration, HOME,
+CODEX_HOME, PATH and explicit per-conversation MCP grants retain their existing
+semantics.
+
+The wrapper supplies one noncredential denial marker,
+`WEBMUX_BROWSER_CONTROL=0`, after filtering. This is not a retained source grant:
+it prevents WebMux URL helpers from falling back to another pane's tmux or TTY.
+An unbound browser request returns a visible instruction to open the printed
+sign-in link manually, without echoing the URL's private state. Ordinary non-URL
+file/application opening searches the owner's PATH while skipping WebMux's own
+shim, even when the source's original-PATH bootstrap variable is absent.
+
+An independently scoped terminal with its own authenticated browser context
+continues using the sealed browser-request path. Shared-backend automatic URL
+routing and nested recovery require a separately authenticated conversation
+context; this change does not provide that bridge or infer it from CWD, pane
+focus, a process name or a discovery result. Owner CLI flags are not rewritten to
+force embedded execution. Tracking #1051 and #1053 remains open for native
+multi-conversation, restart, revocation and baseline integration acceptance.
