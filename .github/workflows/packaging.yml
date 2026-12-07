@@ -245,6 +245,9 @@ jobs:
             ${{ runner.temp }}/webmux-msi-diagnostics/**/progress.jsonl
             ${{ runner.temp }}/webmux-msi-diagnostics/**/*.log
             ${{ runner.temp }}/webmux-msi-diagnostics/**/service-status.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/private-log-access.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/cleanup-access.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/log-access.json
             ${{ runner.temp }}/winsw-download-controls/**
       - name: Set up Homebrew for native installation
         if: runner.os != 'Windows' && runner.environment != 'self-hosted'

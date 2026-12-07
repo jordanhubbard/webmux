@@ -252,11 +252,21 @@ function Uninstall-WebMuxService {
     Stop-Service -Name $ServiceName
     $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
   }
-  if (-not (Test-Path -LiteralPath $WrapperPath)) {
-    throw "The service wrapper is missing at $WrapperPath; remove the service manually with sc.exe delete $ServiceName."
-  }
-  & $WrapperPath uninstall
-  if ($LASTEXITCODE -ne 0) { throw "WinSW service removal failed with exit code $LASTEXITCODE." }
+  # WinSW opens its configured log before processing "uninstall". Those logs
+  # belong to the service account, and an operator need not have data access.
+  # Use the SCM control plane directly; preserve all private runtime state.
+  $service.Dispose()
+  & (Join-Path $env:SystemRoot 'System32/sc.exe') delete $ServiceName
+  if ($LASTEXITCODE -ne 0) { throw "SCM service removal failed with exit code $LASTEXITCODE." }
+  $deadline = [DateTime]::UtcNow.AddSeconds(30)
+  do {
+    $remaining = Get-WebMuxService
+    if (-not $remaining) { break }
+    $remaining.Dispose()
+    if ([DateTime]::UtcNow -ge $deadline) { throw 'Service deletion remains pending; close other service controllers before retrying. Runtime and wrapper files were preserved.' }
+    Start-Sleep -Milliseconds 100
+  } while ($true)
+
   Remove-Item -LiteralPath $ConfigPath -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $WrapperPath -Force -ErrorAction SilentlyContinue
   if ((Test-Path -LiteralPath $ServiceDirectory) -and
