@@ -315,3 +315,49 @@ transfer task custody or infer that any old execution stopped. Destination-side
 remote assignment admission, dispatch, receipt reconciliation and return transport
 remain required before peer placement is enabled. Existing summary, message and
 shared-reservation grants do not gain assignment authority through this change.
+
+## Destination-side peer admission
+
+`POST /api/federation/coordination/work` accepts `operation` (`status` or `admit`)
+and a `webmux-peer-work/v1` envelope through the dedicated HTTPS server grant.
+The source node/account and destination receiving account must match the grant.
+The destination project must already be explicitly pinned to that source node;
+admission neither changes that pin nor registers a copy of the remote parent.
+The envelope carries the independent scope, resource needs, committed context,
+source assignment and history epoch, selected worker/offer revision, and expected
+destination epoch. It cannot supply worker native IDs, invocation keys, source
+paths, metrics, a local start claim or completion evidence.
+
+The destination derives fresh signed worker/native identity and committed inputs
+from its retained local offer, then reserves resources using the same transaction
+and hardware sampler as local admission. Local and incoming work share worker,
+worktree and CPU/memory/disk/GPU accounting. Concurrent requests cannot reserve
+the same headroom. Unknown metrics, stale offers, changed native goals/instances,
+changed inputs and mismatched authority refuse admission without retaining a
+reservation. Comparing literal path strings across hosts is not an isolation
+check; the destination uses its own verified worktree and native binding.
+
+The exact envelope and destination assignment are retained atomically. Status and
+an exact admission retry return that original state without probing or starting
+a worker, including after restart/disconnection. Changed scope, selected worker,
+offer or source history under the same source assignment conflicts. Destination
+history changes return `history-changed`; they do not imply safe re-execution.
+The incoming namespace upgrades assignment history to schema 2 atomically, so
+older binaries fail closed instead of rewriting records without their peer origin.
+
+Peer receipts expose only envelope-bound assignment state, fence, delivery state,
+untrusted result/outcome and independent stop evidence. They always have
+`execution_admission: false`. The selected worker still uses its own local scoped
+acknowledgement and unique `start-once` claim; a remote peer cannot call a start or
+completion operation. A report does not free capacity. The destination's enrolled
+native adapter confirms the exact goal's completion and quiescence before release,
+without needing to elect local project authority. Revoking peer permission blocks
+new peer operations; it does not kill retained worker-owned work or invent stop
+proof. Incoming work does not enter the destination's source-notification queue.
+
+This destination path is implemented and tested through HTTPS, a live broker,
+signed native identity, local worker receipts and independent completion. It does
+not yet connect reviewer selection to a retained source-side remote intent,
+automatic destination native delivery, or receipt application back to the original
+source. Those integrations and real multi-host coding-agent acceptance remain
+required before cross-host placement is enabled or this draft is deployed.

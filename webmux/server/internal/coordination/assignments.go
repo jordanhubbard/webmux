@@ -86,6 +86,7 @@ type WorkOffer struct {
 	Expires           time.Time           `json:"expires_at"`
 }
 type WorkAssignment struct {
+	PeerOrigin           *PeerWorkEnvelope   `json:"peer_origin,omitempty"`
 	SourceNotice         *WorkResultNotice   `json:"source_notification,omitempty"`
 	Acceptance           *WorkAcceptance     `json:"source_decision,omitempty"`
 	DeliveryInput        string              `json:"delivery_input,omitempty"`
@@ -163,12 +164,12 @@ var assignmentBuckets = []string{"work_assignments", "work_offers", "work_report
 func assignmentTables(tx *bolt.Tx) error {
 	meta := bucket(tx, "meta")
 	version := string(meta.Get([]byte("assignment_schema")))
-	if version != "" && version != "1" {
+	if version != "" && version != "1" && version != "2" {
 		return errors.New("unsupported work assignment schema")
 	}
 	for _, name := range assignmentBuckets {
 		exists := bucket(tx, name) != nil
-		if (version == "1" && !exists) || (version == "" && exists) {
+		if (version != "" && !exists) || (version == "" && exists) {
 			return errors.New("invalid retained work assignment history")
 		}
 	}
@@ -435,56 +436,67 @@ func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision ui
 			}
 			return ErrAssignmentConflict
 		}
-		offer, err := usableOffer(tx, node, owner, a.Project, worker, offerRevision, a.Spec.ContextDigest, now)
-		if err != nil {
-			return err
-		}
-		if !currentWorkSource(inputs, worker, proof, now) || proof.Instance != offer.Instance || proof.Invocation != offer.Invocation || !sameWorkNative(proof.Native, offer.Native) || !proof.Local || proof.Ref != worker || proof.Project != a.Project || proof.ContextDigest != a.Spec.ContextDigest || proof.ExecutionHost != offer.ExecutionHost || proof.Worktree != offer.Worktree || proof.HomeFilesystem != offer.HomeFilesystem {
+		if a.PeerOrigin != nil {
 			return ErrAssignmentConflict
 		}
+		out, err = reserveWorkAssignment(tx, node, a, worker, offerRevision, inputs, proof, hardware, now)
+		return err
+	})
+	return out, err
+}
+
+// Reserve only local measured resources. Callers separately establish either
+// local parent authority or authenticated immutable peer delegation.
+func reserveWorkAssignment(tx *bolt.Tx, node string, a WorkAssignment, worker Ref, offerRevision uint64, inputs []MemberInput, proof WorkerContext, hardware hostmetrics.Snapshot, now time.Time) (WorkAssignment, error) {
+	offer, err := usableOffer(tx, node, a.Owner, a.Project, worker, offerRevision, a.Spec.ContextDigest, now)
+	if err != nil {
+		return WorkAssignment{}, err
+	}
+	if !currentWorkSource(inputs, worker, proof, now) || proof.BrokerRun != offer.BrokerRun || proof.Instance != offer.Instance || proof.Invocation != offer.Invocation || !sameWorkNative(proof.Native, offer.Native) || !proof.Local || proof.Ref != worker || proof.Project != a.Project || proof.ContextDigest != a.Spec.ContextDigest || proof.ExecutionHost != offer.ExecutionHost || proof.Worktree != offer.Worktree || proof.HomeFilesystem != offer.HomeFilesystem {
+		return WorkAssignment{}, ErrAssignmentConflict
+	}
+	if a.PeerOrigin == nil {
 		if a.SourceWorktree == "" || a.SourceWorktree == proof.Worktree {
-			return ErrCapacity
+			return WorkAssignment{}, ErrCapacity
 		}
 		parent, present, err := get[CoordinatorTask](bucket(tx, "tasks"), a.Spec.Parent)
 		if err != nil {
-			return err
+			return WorkAssignment{}, err
 		}
-		if !present || parent.Owner != owner || parent.Spec.NativeRevision != a.ParentNativeRevision || parent.Spec.Runtime == offer.Native.Runtime && parent.Spec.NativeSession == offer.Native.Session {
-			return ErrAssignmentConflict
+		if !present || parent.Owner != a.Owner || parent.Spec.NativeRevision != a.ParentNativeRevision || parent.Spec.Runtime == offer.Native.Runtime && parent.Spec.NativeSession == offer.Native.Session {
+			return WorkAssignment{}, ErrAssignmentConflict
 		}
-		all, err := readAll[WorkAssignment](bucket(tx, "work_assignments"))
-		if err != nil {
-			return err
+	}
+	all, err := readAll[WorkAssignment](bucket(tx, "work_assignments"))
+	if err != nil {
+		return WorkAssignment{}, err
+	}
+	for _, held := range all {
+		if holdsCapacity(held) && held.Worker != nil && (*held.Worker == worker || held.Worktree == proof.Worktree || held.SourceWorktree == proof.Worktree) {
+			return WorkAssignment{}, ErrCapacity
 		}
-		for _, held := range all {
-			if holdsCapacity(held) && held.Worker != nil && (*held.Worker == worker || held.Worktree == proof.Worktree || held.SourceWorktree == proof.Worktree) {
-				return ErrCapacity
-			}
-		}
-		gpus, err := assignmentCapacity(a.Spec.Needs, hardware, offer.HomeFilesystem, all, now)
-		if err != nil {
-			return err
-		}
-		if a.Fence == math.MaxUint64 {
-			return ErrTaskLimit
-		}
-		a.WorkerInvocation = proof.Invocation
-		a.WorkerInstance = proof.Instance
-		a.Native = proof.Native
-		a.Worktree = proof.Worktree
-		a.Worker = &worker
-		a.OfferRevision = offerRevision
-		a.Fence++
-		a.GPUs = gpus
-		a.State = "admitted"
-		a.Updated = now
-		if err = put(bucket(tx, "work_assignments"), a.ID, a); err != nil {
-			return err
-		}
-		out = a
-		return nil
-	})
-	return out, err
+	}
+	gpus, err := assignmentCapacity(a.Spec.Needs, hardware, offer.HomeFilesystem, all, now)
+	if err != nil {
+		return WorkAssignment{}, err
+	}
+	if a.Fence == math.MaxUint64 {
+		return WorkAssignment{}, ErrTaskLimit
+	}
+	a.WorkerInvocation = proof.Invocation
+	a.WorkerInstance = proof.Instance
+	a.Native = proof.Native
+	a.Worktree = proof.Worktree
+	a.Worker = &worker
+	a.OfferRevision = offerRevision
+	a.Fence++
+	a.GPUs = gpus
+	a.State = "admitted"
+	a.Updated = now
+	if err = put(bucket(tx, "work_assignments"), a.ID, a); err != nil {
+		return WorkAssignment{}, err
+	}
+	return a, nil
 }
 
 func assignmentCapacity(needs WorkNeeds, h hostmetrics.Snapshot, homeFS bool, all []WorkAssignment, now time.Time) ([]string, error) {
@@ -657,7 +669,7 @@ func (s *Service) ConfirmWorkStopped(node, owner, id string, worker Ref, instanc
 		if !exists || a.Owner != owner {
 			return ErrUnauthorized
 		}
-		if err = checkTaskAuthority(tx, node, owner, a.Project); err != nil {
+		if err = workCompletionAuthority(tx, node, owner, a); err != nil {
 			return err
 		}
 		if a.Worker == nil || *a.Worker != worker || a.WorkerInstance != instance || a.Fence != fence {

@@ -1,0 +1,247 @@
+//go:build darwin || linux
+
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
+	"github.com/jordanhubbard/webmux/server/internal/recovery"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
+)
+
+func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *testing.T) {
+	f := newNativeCodexHTTPFixture(t)
+	sourceServer, _, process, original, _ := taskAdoptionFixture(t)
+	if err := f.s.sessions.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.s.sessions = sourceServer.sessions
+	f.taskCwd.Store(process.repo)
+	f.profile.AllowMessages = true
+	if err := f.s.store.WriteConfig("codex-runtime.yaml", f.profile); err != nil {
+		t.Fatal(err)
+	}
+	const nativeID = "cadc08a9-0d73-4b44-af10-084a60b44f5b"
+	invocation := strings.Repeat("a", 32)
+	file, pub, cleanup, err := workerbinding.New(invocation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	var reads atomic.Int64
+	var revoke atomic.Bool
+	process.workSourceHook = func(frame recovery.WorkSourceSnapshot) recovery.WorkSourceSnapshot {
+		frame.Nonce = fmt.Sprintf("%032x", reads.Add(1))
+		frame.Version = "codex-cli 0.174.0"
+		frame.MCPPublicKey = pub
+		frame.NativeEvidence = "launch-selector"
+		return frame
+	}
+	f.workerBindingHook.Store(func(params map[string]any) (any, error) {
+		args, _ := params["arguments"].(map[string]any)
+		nonce, _ := args["nonce"].(string)
+		if revoke.CompareAndSwap(true, false) {
+			d, err := f.s.serverDirectory()
+			if err != nil {
+				return nil, err
+			}
+			for i := range d.Grants {
+				if d.Grants[i].ID == "work-source" {
+					d.Grants[i].CoordinationWork = false
+				}
+			}
+			if err = f.s.store.WriteConfig("servers.yaml", d); err != nil {
+				return nil, err
+			}
+		}
+		return workerbinding.Sign(file, invocation, nonce, nativeID, workerbinding.CodexVersion)
+	})
+	agent := f.s.CoordinationAgentHandler()
+	listener := httptest.NewServer(agent)
+	defer listener.Close()
+	f.s.EnableSessionCoordination(listener.URL)
+	node, _ := f.s.coordinationNode()
+	snapshots, err := f.s.coordinationSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := f.s.coordinationInputs(node, snapshots)
+	if len(inputs) != 1 {
+		t.Fatal(inputs)
+	}
+	if err = f.s.sessionCoord.service.Sync(node, inputs); err != nil {
+		t.Fatal(err)
+	}
+	capability, err := f.s.sessionCoord.service.Provision(node, inputs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	callAgent := func(route string, body any) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", route, strings.NewReader(directoryJSON(body)))
+		r.Header.Set("Authorization", "Bearer "+capability)
+		r.Header.Set(coordinationclient.WorkerInstanceHeader, invocation)
+		r.Header.Set(coordinationclient.NativeCandidateHeader, nativeID)
+		w := httptest.NewRecorder()
+		agent.ServeHTTP(w, r)
+		return w
+	}
+	available := callAgent("/availability", map[string]any{"available": true, "seconds": 120})
+	requireStatus(t, available, 200)
+	var offer plane.WorkOffer
+	if json.Unmarshal(available.Body.Bytes(), &offer) != nil || !offer.NativeQualified {
+		t.Fatal(available.Body.String())
+	}
+	source := strings.Repeat("b", 32)
+	if _, err = f.s.sessionCoord.service.PinTaskAuthority(node, "owner", offer.Project, source); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.s.sessionCoord.service.WorkInventory(node, "owner", "", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := plane.WorkSpec{Key: "https-peer-unit", Parent: strings.Repeat("c", 64), Scope: "Inspect this independent committed input; preserve original goals and validation.", ContextDigest: offer.ContextDigest, Needs: plane.WorkNeeds{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUMillis: 1, MemoryBytes: 1}}
+	hash := sha256.Sum256([]byte("source-owner\n" + offer.Project + "\n" + spec.Parent + "\n" + spec.Key))
+	e := plane.PeerWorkEnvelope{Contract: plane.PeerWorkContract, SourceNode: source, SourceOwner: "source-owner", SourceEpoch: strings.Repeat("d", 32), Assignment: hex.EncodeToString(hash[:]), DestinationEpoch: view.HistoryEpoch, Worker: offer.Worker, OfferRevision: offer.Revision, Project: offer.Project, Spec: spec}
+	secret := strings.Repeat("peer-admission-fixture-", 3)
+	d, err := f.s.serverDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Grants = append(d.Grants, serverGrant{ID: "work-source", Owner: "owner", Credential: secret, Coordination: true, CoordinationWork: true, SourceNode: source, SourceOwner: "source-owner"})
+	federationConfig(t, f.s, d)
+	tls := httptest.NewTLSServer(f.handler)
+	defer tls.Close()
+	call := func(payload any) (int, []byte) {
+		t.Helper()
+		raw, _ := json.Marshal(payload)
+		r, err := http.NewRequest("POST", tls.URL+coordinationWorkPath, bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+secret)
+		r.Header.Set("Content-Type", "application/json")
+		response, err := tls.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(response.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response.StatusCode, body
+	}
+	status, raw := call(peerWorkExchange{Operation: "status", Envelope: e})
+	var receipt plane.PeerWorkReceipt
+	if status != 200 || json.Unmarshal(raw, &receipt) != nil || receipt.State != "absent" || !receipt.Valid(e) {
+		t.Fatal(status, string(raw))
+	}
+	requireStatus(t, request(f.handler, "POST", coordinationWorkPath, directoryJSON(peerWorkExchange{Operation: "status", Envelope: e}), secret), 403)
+	requireStatus(t, request(f.handler, "POST", coordinationWorkPath, directoryJSON(peerWorkExchange{Operation: "status", Envelope: e}), token(t, f.s, "owner")), 401)
+	status, _ = call(peerWorkExchange{Operation: "running", Envelope: e})
+	if status != 400 {
+		t.Fatal("peer received a worker start operation", status)
+	}
+	status, _ = call(map[string]any{"operation": "admit", "envelope": e, "native_session_id": "forged"})
+	if status != 400 {
+		t.Fatal("peer supplied native identity", status)
+	}
+	foreign := e
+	foreign.Worker.Owner = "other"
+	status, _ = call(peerWorkExchange{Operation: "admit", Envelope: foreign})
+	if status != 403 {
+		t.Fatal("wrong receiving owner admitted", status)
+	}
+	f.taskGoalCreation.Store(200)
+	status, _ = call(peerWorkExchange{Operation: "admit", Envelope: e})
+	if status != 409 {
+		t.Fatal("changed worker goal admitted", status)
+	}
+	f.taskGoalCreation.Store(100)
+	// Real host sampling is independent of the request. Linux needs a second
+	// kernel-counter interval; Darwin supplies its own iostat interval.
+	hardware := f.s.hardware.Sample(context.Background(), f.s.store.Home)
+	if hardware.CPU.Utilization.Value == nil {
+		time.Sleep(10100 * time.Millisecond)
+		hardware = f.s.hardware.Sample(context.Background(), f.s.store.Home)
+	}
+	if !hardware.Fresh(time.Now()) || hardware.CPU.Utilization.Value == nil || hardware.Memory.Available.Value == nil {
+		t.Fatal("measurable native fixture hardware unavailable")
+	}
+	revoke.Store(true)
+	status, raw = call(peerWorkExchange{Operation: "admit", Envelope: e})
+	if status != 401 {
+		t.Fatal("grant withdrawn during native probing still admitted work", status, string(raw))
+	}
+	unadmitted, err := f.s.sessionCoord.service.WorkInventory(node, "owner", "", "", 100)
+	if err != nil || len(unadmitted.Assignments) != 0 {
+		t.Fatal("revoked admission reserved resources", unadmitted, err)
+	}
+	requireStatus(t, request(f.handler, "PUT", "/api/server-grants/work-source", `{"owner":"owner","coordination_work":true}`, token(t, f.s, "owner")), 204)
+	status, raw = call(peerWorkExchange{Operation: "admit", Envelope: e})
+	if status != 200 || json.Unmarshal(raw, &receipt) != nil || receipt.State != "admitted" || !receipt.Valid(e) {
+		t.Fatal(status, string(raw))
+	}
+	before := reads.Load()
+	status, raw = call(peerWorkExchange{Operation: "admit", Envelope: e})
+	if status != 200 || reads.Load() != before {
+		t.Fatal("retry probed worker or repeated admission", status, string(raw))
+	}
+	for _, action := range []string{"acknowledge", "running", "result"} {
+		r := plane.WorkReport{Request: "https-worker-" + action, Assignment: e.DestinationID(), Fence: receipt.Fence, Action: action}
+		if action == "result" {
+			r.Text = "Untrusted test result; source validation remains required."
+		}
+		requireStatus(t, callAgent("/assignments/report", r), 200)
+	}
+	f.taskGoalStatus.Store("complete")
+	f.taskTurnStatus.Store("completed")
+	f.statusType.Store("idle")
+	f.s.maintainWorkCompletion(context.Background())
+	status, raw = call(peerWorkExchange{Operation: "status", Envelope: e})
+	if status != 200 || json.Unmarshal(raw, &receipt) != nil || receipt.State != "completed" || !receipt.Valid(e) || receipt.ExecutionAdmission {
+		t.Fatal(status, string(raw))
+	}
+	for _, private := range []string{nativeID, process.repo, invocation, "wmc1."} {
+		if strings.Contains(string(raw), private) {
+			t.Fatal("receipt leaked private worker context", private)
+		}
+	}
+	tasks, err := f.s.sessionCoord.service.TaskInventory(node, "owner", offer.Project, "", 100)
+	if err != nil || len(tasks.Tasks) != 0 || len(tasks.Authorities) != 1 || tasks.Authorities[0].Node != source {
+		t.Fatal("remote admission changed task authority", tasks, err)
+	}
+	if process.inputs.Load() != 0 || len(f.s.sessions.List("owner")) != 1 {
+		t.Fatal("admission typed into or replaced worker")
+	}
+	for _, method := range f.methods() {
+		if method == "turn/steer" || method == "turn/start" || method == "thread/goal/set" {
+			t.Fatal("admission caused native input", method)
+		}
+	}
+	// Summary permission without the dedicated work grant cannot fetch history.
+	requireStatus(t, request(f.handler, "PUT", "/api/server-grants/work-source", `{"owner":"owner","coordination_work":false}`, token(t, f.s, "owner")), 204)
+	status, _ = call(peerWorkExchange{Operation: "status", Envelope: e})
+	if status != 403 {
+		t.Fatal("revoked work grant retained access", status)
+	}
+	current, err := f.s.sessions.Get("owner", original.ID)
+	if err != nil || current.CreatedAt != original.CreatedAt || current.State != "connected" {
+		t.Fatal("admission replaced original process", current, err)
+	}
+}

@@ -39,7 +39,7 @@ type WorkResultNotice struct {
 
 func needsSourceNotice(a WorkAssignment) bool {
 	r := sourceResult(a)
-	return r.NativeStopped && r.Digest != "" && a.Acceptance == nil && (a.SourceNotice == nil || a.SourceNotice.State != "acknowledged")
+	return a.PeerOrigin == nil && r.NativeStopped && r.Digest != "" && a.Acceptance == nil && (a.SourceNotice == nil || a.SourceNotice.State != "acknowledged")
 }
 
 // Internal bounded-ledger inventory; never exposed as a worker discovery API.

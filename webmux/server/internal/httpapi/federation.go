@@ -384,6 +384,7 @@ func (s *Server) registerFederation(mux *router) {
 	mux.Handle("GET /api/federation/saved-connections", s.federationInbound(s.listSavedConnections))
 	mux.Handle("POST "+coordinationMessagesPath, s.federationInbound(s.exchangeCoordinationMessage))
 	mux.Handle("POST "+coordinationOwnerMessagesPath, s.federationInbound(s.exchangeOwnerMessage))
+	mux.Handle("POST "+coordinationWorkPath, s.federationInbound(s.exchangePeerWork))
 	mux.Handle("POST "+coordinationReservationsPath, s.federationInbound(s.exchangeCoordinationReservation))
 	mux.Handle("POST "+coordinationSnapshotPath, s.federationInbound(s.exportCoordinationSnapshot))
 	mux.Handle("GET /api/servers", s.protected(false, s.listServers))
