@@ -16,6 +16,7 @@ func TestMissionIsolationFixedActionsAndRestartCooldown(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
 	calls, sends := 0, 0
+	sentMessage := ""
 	now := time.Now()
 	evidence := "unchanged tool polling"
 	question := false
@@ -38,9 +39,10 @@ func TestMissionIsolationFixedActionsAndRestartCooldown(t *testing.T) {
 		},
 		Steer: func(_ context.Context, o Observation, message, id string) (string, error) {
 			sends++
-			if o.ID != "own" || message != Interventions["event_wait"] || !strings.HasPrefix(id, "evaluator-") {
-				t.Fatal("unbound or model-controlled input")
+			if o.ID != "own" || !strings.HasPrefix(message, Interventions["event_wait"]) || !strings.Contains(message, "Specific finding: same checks repeatedly") || !strings.Contains(message, "grants no new scope, approval or execution authority") || !strings.HasPrefix(id, "evaluator-") {
+				t.Fatal("unbound input or missing concrete finding/authority boundary")
 			}
+			sentMessage = message
 			return "", errors.New("uncertain delivery")
 		},
 	}
@@ -89,7 +91,7 @@ func TestMissionIsolationFixedActionsAndRestartCooldown(t *testing.T) {
 	d := json.NewDecoder(f)
 	found := false
 	for d.Decode(&row) == nil {
-		if row.Kind == "steering_intent" && row.Input == Interventions["event_wait"] {
+		if row.Kind == "steering_intent" && row.Input == sentMessage {
 			found = true
 		}
 	}

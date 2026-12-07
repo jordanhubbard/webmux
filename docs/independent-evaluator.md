@@ -19,18 +19,27 @@ authority. These are qualitative observations, **not measured percentages of
 productive time**: transcript timestamps and tool durations remain incomplete
 (see #995). No worker or SSH subprocess timing is invented.
 
-Every steering input is one of five server-owned suggestions: event waiting,
+Every steering input combines one of five server-owned suggestions—event waiting,
 consolidated review, batched necessary remote work, focused failure diagnosis,
-or respecting a real blocker. Model prose supplies explanations, never executable
-commands or arbitrary terminal input. Codex messages use a private owner-bound
+or respecting a real blocker—with the reviewer's concrete finding. The worker
+receives the observed loop, job or failure that motivated the suggestion, labelled
+as an assessment to verify within its existing task. The finding grants no new
+scope, approval or execution authority. Model output cannot select a command,
+terminal, endpoint or permission. Complete advice is bounded to 4,000 UTF-8 bytes,
+with space reserved for native prefixes; whitespace is flattened for the guarded
+terminal transport and other control characters are refused before an intent is
+committed. The intent and receipt audits contain the actual complete message. Codex messages use a private owner-bound
 `session-client` credential, limited to the Codex runtime and `session.read`,
 `session.message`, `operation.read`, through the same scoped API and native
 message/privacy policy as external clients. There is no account JWT, SSH key,
 arbitrary tool or model-selected endpoint. The credential is never sent to the
 model. Revocation, account deletion and native policy still apply.
 
-Claude steering supports only an already-reviewed, local tmux attachment with
-one live foreground Claude pane. The exact server/session/process incarnation is
+Enrolled Linux Claude 2.1.278 and 2.1.337 conversations also support
+[conversation-scoped native advice](claude-native-coordination.md), with independent
+native transcript receipts and no exact-turn or execution-transfer authority.
+The guarded terminal fallback supports only an already-reviewed, local tmux
+attachment with one live foreground Claude pane. The exact server/session/process incarnation is
 rechecked immediately before bracketed paste using tmux's own format guard.
 Shells, multiple panes, remote transports and changed bindings are refused.
 Windows and unsupported coding CLIs remain observation-only. Codex policy that

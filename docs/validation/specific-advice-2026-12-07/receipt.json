@@ -1,0 +1,30 @@
+{
+  "captured_at": "2026-12-07T18:32:49.663196+00:00",
+  "scope": "Isolated real native Claude, synthetic loopback model providers; full specific finding in audited input and native receipt after controller restoration. No production worker restart or fleet speedup claim.",
+  "native_results": [
+    {
+      "version": "2.1.337",
+      "protocol": 1,
+      "provider_calls": 2,
+      "native_provider_saw_input": true,
+      "socket_write_only_is_ack": false,
+      "client_returncode": 0,
+      "passed": true
+    },
+    {
+      "version": "2.1.278",
+      "protocol": 1,
+      "provider_calls": 2,
+      "native_provider_saw_input": true,
+      "socket_write_only_is_ack": false,
+      "client_returncode": 0,
+      "passed": true
+    }
+  ],
+  "source_sha256": {
+    "webmux/server/internal/evaluator/evaluator.go": "31c3b04bc5831da67cc67b7bdc199ccd47df1b44d5cc26118f8f01f585f89b05",
+    "webmux/server/internal/evaluator/steering_advice.go": "788dfb581289b1f261ba22c5ac8426c49fb90a5fe97c73058e9f598f4ae24f4d",
+    "webmux/server/internal/evaluator/steering_advice_test.go": "3fd0fabaad2be8f81b3ac241c78ded98f83046e6750064bdb1225aabd09f3a54",
+    "webmux/server/internal/httpapi/coordinator_claude_live_linux_test.go": "5fccb860a1dfd041558369edb388664443be383773f1ed934739dfb2ec6e7a79"
+  }
+}
