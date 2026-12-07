@@ -19,9 +19,14 @@ foreach ($directory in $directories) {
   try {
     $entry = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
     if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-    Get-ChildItem -LiteralPath $directory -File -Filter '*.log' -ErrorAction Stop |
-      Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
-      ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 200 -ErrorAction Stop | Set-Content (Join-Path $destination "$index-$($_.Name)") }
+    # The PowerShell filtered provider may silently skip inaccessible entries.
+    # The explicit .NET SearchOption overload reports access denial instead of
+    # making an unreadable directory look like an empty readable directory.
+    foreach ($file in [IO.Directory]::GetFiles($directory, '*.log', [IO.SearchOption]::TopDirectoryOnly)) {
+      $log = Get-Item -LiteralPath $file -Force -ErrorAction Stop
+      if ($log.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+      Get-Content -LiteralPath $log.FullName -Tail 200 -ErrorAction Stop | Set-Content (Join-Path $destination "$index-$($log.Name)")
+    }
     $access += @{ index = $index; state = 'readable' }
   } catch {
     # Interrupted fixtures may have no retained service-identity token. Report

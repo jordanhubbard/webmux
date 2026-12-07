@@ -29,7 +29,7 @@ try {
     $protected.AddAccessRule($deny)
     Set-Acl -LiteralPath $denied -AclObject $protected
     $probeDenied = $false
-    try { $null = Get-ChildItem -LiteralPath $denied -File -Filter '*.log' -ErrorAction Stop } catch {
+    try { $null = [IO.Directory]::GetFiles($denied, '*.log', [IO.SearchOption]::TopDirectoryOnly) } catch {
       if ($_.Exception.GetBaseException() -isnot [UnauthorizedAccessException]) { throw }
       $probeDenied = $true
     }
