@@ -21,6 +21,7 @@ try {
   if ($env:OS -eq 'Windows_NT') {
     $denied = Join-Path $dataRoot 'webmux-service-smoke-denied/logs'
     [IO.Directory]::CreateDirectory($denied) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $denied 'denied.log'), 'private-denied-fixture-data')
     $originalAcl = Get-Acl -LiteralPath $denied
     $protected = Get-Acl -LiteralPath $denied
     $operatorSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
@@ -28,7 +29,7 @@ try {
     $protected.AddAccessRule($deny)
     Set-Acl -LiteralPath $denied -AclObject $protected
     $probeDenied = $false
-    try { $null = Get-ChildItem -LiteralPath $denied -ErrorAction Stop } catch {
+    try { $null = Get-ChildItem -LiteralPath $denied -File -Filter '*.log' -ErrorAction Stop } catch {
       if ($_.Exception.GetBaseException() -isnot [UnauthorizedAccessException]) { throw }
       $probeDenied = $true
     }
@@ -63,7 +64,7 @@ try {
   $tail = @(Get-Content -LiteralPath (Join-Path $output '1-service.log'))
   if ($tail.Count -ne 200 -or $tail[0] -cne 'line-51' -or $tail[-1] -cne 'line-250') { throw 'Snapshot did not bound the retained log tail.' }
   $text = (Get-ChildItem -LiteralPath $output -File | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n"
-  foreach ($private in @('unrelated private data', 'non-log private data', 'private-account', 'private-command-line')) {
+  foreach ($private in @('unrelated private data', 'non-log private data', 'private-account', 'private-command-line', 'private-denied-fixture-data')) {
     if ($text.Contains($private)) { throw 'Snapshot exposed unrelated/private fixture data.' }
   }
   Write-Host 'Interrupted MSI snapshot passed: fixed bounded service query, field allowlist, known logs and bounded tails.'
