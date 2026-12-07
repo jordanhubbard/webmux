@@ -23,7 +23,8 @@
     "go vet ./internal/codexruntime",
     "Full evaluator, coordination and HTTP race suites; focused tests after final binding changes.",
     "Actual Codex HTTP controller fixtures: exact-turn advice and goal resume, acknowledged and lost-receipt cases.",
-    "Strict TypeScript checks, frontend lint, 13 Settings tests, frontend production build."
+    "Strict TypeScript checks, frontend lint, 13 Settings tests, frontend production build.",
+    "Full frontend suite: 53 files, 491 tests passed with no unhandled errors after completing the App settings API mock."
   ],
   "limitation": "Native thread/goal/set has no compare-and-set field and accepts automatic active mutations from blocked, limited and complete states. WebMux must enforce eligibility through fresh owner/task checks; native concurrent edits cannot be atomically excluded. Readback is a postcondition observation, not attribution of another actor\u2019s mutation. Production reviewer integration is wired; fleet rollout is not part of this source receipt.",
   "source_sha256": {
