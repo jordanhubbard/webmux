@@ -17,6 +17,62 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/coordination"
 )
 
+func TestLocalStatusAndReportCommandsKeepRoutingAndIntent(t *testing.T) {
+	intent := `{"request_id":"stable-progress-intent","action":"work","text":"Validated"}`
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer wmc1.local.test" {
+			t.Error("lost scoped authorization")
+		}
+		switch r.URL.Path {
+		case "/work":
+			if r.Method != "GET" || r.URL.Query().Get("after") != "9" {
+				t.Error("wrong local read")
+			}
+			_, _ = io.WriteString(w, `{"contract":"webmux-local-work/v1","next_cursor":9}`)
+		case "/report":
+			body, _ := io.ReadAll(r.Body)
+			if r.Method != "POST" || string(body) != intent {
+				t.Error("report intent changed", string(body))
+			}
+			_, _ = io.WriteString(w, `{"status":"updated"}`)
+		default:
+			t.Error("global route used", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer endpoint.Close()
+	file := filepath.Join(t.TempDir(), "access.json")
+	t.Setenv("WEBMUX_COORDINATION_FILE", file)
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "")
+	t.Setenv("WEBMUX_RECOVERY_SESSION", "")
+	access := Access{Contract: coordination.Contract, Endpoint: endpoint.URL, Capability: "wmc1.local.test"}
+	if err := WriteAccess(file, access); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Run([]string{"status", "--after", "9"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), coordination.WorkerContract) {
+		t.Fatal(out.String(), err)
+	}
+	out.Reset()
+	if err := Run([]string{"report"}, strings.NewReader(intent), &out); err != nil || !strings.Contains(out.String(), "updated") {
+		t.Fatal(out.String(), err)
+	}
+	// A replacement controller is reloaded instead of reusing the old endpoint.
+	access.Endpoint = "http://example.test:8080"
+	if err := WriteAccess(file, access); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run([]string{"status"}, strings.NewReader(""), &out); err == nil {
+		t.Fatal("stale controller access cached")
+	}
+	access.Endpoint = endpoint.URL
+	for _, route := range []struct{ method, path string }{{"POST", "/work"}, {"GET", "/report"}, {"POST", "/report?after=1"}, {"GET", "/work?after=1&after=2"}} {
+		if err := Request(context.Background(), access, route.method, route.path, strings.NewReader(intent), &out); err == nil {
+			t.Fatal("invalid local route accepted", route)
+		}
+	}
+}
+
 func TestLocalClientScopesCapabilityAndRefusesRedirects(t *testing.T) {
 	token := "wmc1.fixture.capability"
 	arrived := false
