@@ -209,7 +209,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 								_ = json.Unmarshal(proof.Metadata, &metadata)
 								delete(metadata, "observed_at")
 								metadata["scope"] = proof.Scope
-								advice, allowed, reason := s.nativeCoordinatorAdvice(nativeCtx, owner, candidate, proof)
+								advice, allowed, reason := s.nativeCoordinatorAdvice(nativeCtx, owner, candidate, proof, assert)
 								metadata["coordination"] = advice
 								admissionReason = reason
 								nativeReady = proof.CanSteer && allowed

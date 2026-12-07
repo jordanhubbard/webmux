@@ -812,6 +812,22 @@ func (s *Service) AdvanceTaskReadback(node, owner, id, dispatch, expected, next 
 // Callers may reuse its retained explicit key only when the rest of the spec is
 // unchanged. It also returns this request's dispatch, if one was already held.
 func (s *Service) NativeTaskRecord(node, owner, project string, spec TaskSpec, request string) (CoordinatorTask, *TaskDispatch, error) {
+	return s.nativeTaskRecord(node, owner, project, spec, request, nil)
+}
+
+// RefreshNativeTaskRecord consumes fresh authenticated native adapter evidence.
+// A daemon restart may change its endpoint incarnation without changing the
+// original conversation/goal. Only that incarnation can be rebound; custody,
+// scope, unresolved input and execution/resource state must remain intact.
+func (s *Service) RefreshNativeTaskRecord(node, owner string, observed NativeTaskInput, spec TaskSpec) (CoordinatorTask, error) {
+	if !validTaskSpec(spec) || observed.Project == nil || !nativeTaskSubject(observed, spec, owner, node, observed.Project.ID) {
+		return CoordinatorTask{}, ErrUnauthorized
+	}
+	task, _, err := s.nativeTaskRecord(node, owner, observed.Project.ID, spec, "", &observed)
+	return task, err
+}
+
+func (s *Service) nativeTaskRecord(node, owner, project string, spec TaskSpec, request string, observed *NativeTaskInput) (CoordinatorTask, *TaskDispatch, error) {
 	var task CoordinatorTask
 	var dispatch *TaskDispatch
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
@@ -835,7 +851,40 @@ func (s *Service) NativeTaskRecord(node, owner, project string, spec TaskSpec, r
 		a, _ := json.Marshal(expected)
 		b, _ := json.Marshal(saved.Spec)
 		if string(a) != string(b) {
-			return ErrTaskConflict
+			// Compare the complete original scope after substituting only the
+			// endpoint identity. A changed goal, owner, project or
+			// transferred custodian cannot inherit this retained task.
+			previous := saved.Spec
+			previous.NativeIncarnation = expected.NativeIncarnation
+			previous.Original.Incarnation = expected.Original.Incarnation
+			prior, _ := json.Marshal(previous)
+			if observed == nil || string(a) != string(prior) || saved.Spec.NativeIncarnation == expected.NativeIncarnation || saved.Custodian != saved.Spec.Original || saved.Pending != nil {
+				return ErrTaskConflict
+			}
+			if saved.Revision == math.MaxUint64 || saved.Fence == math.MaxUint64 {
+				return ErrTaskLimit
+			}
+			events := bucket(tx, "task_events")
+			if events.Stats().KeyN >= 8192 {
+				return ErrTaskLimit
+			}
+			saved.Spec = expected
+			saved.Custodian = expected.Original
+			saved.Lease = nil
+			saved.Revision++
+			saved.Fence++
+			saved.Updated = now
+			seq, err := events.NextSequence()
+			if err != nil {
+				return err
+			}
+			event := TaskEvent{Sequence: seq, At: now, Owner: owner, Project: project, Task: saved.ID, Kind: "native-incarnation-rebound", Fence: saved.Fence}
+			if err = put(events, string(sequence(seq)), event); err != nil {
+				return err
+			}
+			if err = put(bucket(tx, "tasks"), saved.ID, saved); err != nil {
+				return err
+			}
 		}
 		task = saved
 		if request != "" {

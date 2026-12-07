@@ -111,16 +111,17 @@ func (s *Server) nativeTaskSource(ctx context.Context, owner, id string, readbac
 }
 
 func (s *Server) registerNativeCoordinatorTask(owner, requestID, key string, source coordinatorNativeSource) (plane.TaskResult, error) {
+	if source.assert == nil || source.assert() != nil {
+		return plane.TaskResult{}, errors.New("native task authority changed")
+	}
+	retained, err := s.sessionCoord.service.RefreshNativeTaskRecord(source.node, owner, source.input, source.spec)
+	if err != nil {
+		return plane.TaskResult{}, err
+	}
 	if key != "" {
 		source.spec.Key = key
-	} else {
-		retained, _, e := s.sessionCoord.service.NativeTaskRecord(source.node, owner, source.input.Project.ID, source.spec, "")
-		if e != nil {
-			return plane.TaskResult{}, e
-		}
-		if retained.ID != "" {
-			source.spec.Key = retained.Spec.Key
-		}
+	} else if retained.ID != "" {
+		source.spec.Key = retained.Spec.Key
 	}
 	if source.assert() != nil {
 		return plane.TaskResult{}, errors.New("native task authority changed")
@@ -146,7 +147,7 @@ func nativeCoordinatorSpec(node, owner, id string, task nativeCoordinatorTask) p
 // Model context is advisory: it contains no dispatch permit. Missing pins,
 // conflicting retained custody and unresolved sends are visible before a model
 // proposes an intervention, reducing known-refused action churn.
-func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thread codexNativeThread, proof nativeCoordinatorTask) (map[string]any, bool, string) {
+func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thread codexNativeThread, proof nativeCoordinatorTask, assert func() error) (map[string]any, bool, string) {
 	advice := map[string]any{"state": "observation-only"}
 	if len(proof.Instance) != 64 {
 		return advice, false, "Native incarnation is unavailable."
@@ -163,7 +164,15 @@ func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thre
 	}
 	advice["project_id"] = project.ID
 	spec := nativeCoordinatorSpec(node, owner, thread.ID, proof)
-	retained, _, err := s.sessionCoord.service.NativeTaskRecord(node, owner, project.ID, spec, "")
+	if assert == nil || assert() != nil || ctx.Err() != nil {
+		return advice, false, "Native authority changed; observation only."
+	}
+	subject := plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: "verified-git", Interface: "native-task"}
+	observed := plane.NativeTaskInput{MemberInput: subject, Runtime: "codex", NativeSession: thread.ID, NativeTask: proof.ID, NativeRevision: proof.Revision, NativeIncarnation: proof.Instance}
+	retained, err := s.sessionCoord.service.RefreshNativeTaskRecord(node, owner, observed, spec)
+	if assert() != nil || ctx.Err() != nil {
+		return advice, false, "Native authority changed; observation only."
+	}
 	if err != nil {
 		if errors.Is(err, plane.ErrTaskAuthority) {
 			return advice, false, "No matching local task authority. An administrator must select the project's steering authority; observation continues."
