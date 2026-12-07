@@ -86,12 +86,21 @@ func (b *bindingViewerOutput) append(raw []byte) {
 		b.data = append([]byte(nil), b.data[len(b.data)-16384:]...)
 	}
 }
-func (b *bindingViewerOutput) text() string { b.mu.Lock(); defer b.mu.Unlock(); return string(b.data) }
+func (b *bindingViewerOutput) text() string                  { b.mu.Lock(); defer b.mu.Unlock(); return string(b.data) }
+func (b *bindingViewerOutput) Write(raw []byte) (int, error) { b.append(raw); return len(raw), nil }
 
 // Use real TUI viewers, the production launch preparer and the native managed
 // daemon. The bridge adds registration to the TUI's own start/resume request.
 // This qualifies launch transport, not model-driven worker execution.
 func TestNativeWorkerBindingSharedViewers(t *testing.T) {
+	testNativeWorkerBindingSharedViewers(t, false)
+}
+
+func TestNativeManagedTemplateServiceRestart(t *testing.T) {
+	testNativeWorkerBindingSharedViewers(t, true)
+}
+
+func testNativeWorkerBindingSharedViewers(t *testing.T, serviceRestart bool) {
 	if os.Getenv("WEBMUX_QUALIFY_NATIVE_MCP") != "owner-fixture" {
 		t.Skip("explicit isolated shared-viewer qualification only")
 	}
@@ -124,6 +133,12 @@ func TestNativeWorkerBindingSharedViewers(t *testing.T) {
 	if err = coordinationclient.WriteAccess(ownerAccess, coordinationclient.Access{Contract: coordination.Contract, Endpoint: "http://127.0.0.1:9", Capability: "wmc1.owner.fixture", Subject: coordination.Ref{Session: "owner-fixture"}}); err != nil {
 		t.Fatal(err)
 	}
+	providerURL := "http://127.0.0.1:9/v1"
+	var model *managedRestartModel
+	if serviceRestart {
+		model = newManagedRestartModel(t)
+		providerURL = model.url + "/v1"
+	}
 	config := fmt.Sprintf(`model = "gpt-6.1-sol"
 model_provider = "fixture"
 approval_policy = "never"
@@ -134,7 +149,7 @@ plugins = false
 remote_plugin = false
 [model_providers.fixture]
 name = "No model execution in viewer qualification"
-base_url = "http://127.0.0.1:9/v1"
+base_url = %q
 wire_api = "responses"
 requires_openai_auth = false
 [analytics]
@@ -149,7 +164,7 @@ args = ["coordinate", "mcp"]
 [mcp_servers.owner_fixture.env]
 WEBMUX_COORDINATION_FILE = %q
 WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
-`, one, two, helper, ownerAccess)
+`, providerURL, one, two, helper, ownerAccess)
 	if err = os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +442,20 @@ WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
 	if copyErr != nil || closeErr != nil {
 		t.Fatal("copy private upgraded helper", copyErr, closeErr)
 	}
-	if err := codexruntime.EnsureCoordinationTemplate(ctx, daemon.Socket, home, one, upgraded, true, func() error { return nil }); err != nil {
+	if serviceRestart {
+		threads := []string{viewers[0].thread, viewers[1].thread}
+		assertJobs := model.holdOwnedJobs(t, ctx, rpc, threads)
+		verify := func() {
+			assertJobs()
+			for _, current := range viewers {
+				proof, err := rpc.bind(ctx, current.thread, current.server, strings.Repeat("f", 32))
+				if err != nil || !workerbinding.Verify(current.public, current.invocation, strings.Repeat("f", 32), current.thread, proof) {
+					t.Fatal("service restart changed private invocation grant", err)
+				}
+			}
+		}
+		qualifyManagedServiceRestart(t, ctx, root, home, daemon.Socket, helper, upgraded, verify)
+	} else if err := codexruntime.EnsureCoordinationTemplate(ctx, daemon.Socket, home, one, upgraded, true, func() error { return nil }); err != nil {
 		t.Fatal("production template upgrade", err)
 	}
 	for _, current := range viewers {

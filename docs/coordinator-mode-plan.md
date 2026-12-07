@@ -133,8 +133,8 @@ These boxes describe the complete release requirements, not isolated milestones.
   refreshed the changed server across two loaded conversations while retaining
   the unrelated server, the original active goal and an in-flight tool call.
   The changed-config/no-reload control retained old tools. This establishes a
-  native refresh mechanism, not WebMux implementation or authorization: scoped
-  configuration ownership, readback and per-thread overrides remain open. See
+  native refresh mechanism; WebMux ownership, readback and scoped overrides are
+  implemented in the draft described below. See
   the [controlled refresh evidence](https://github.com/jordanhubbard/webmux/issues/1030#issuecomment-7482536074).
   A further [shared-template qualification](scoped-mcp-refresh.md) refreshes two
   enrolled conversations while keeping their private grant environments separate,
@@ -142,8 +142,10 @@ These boxes describe the complete release requirements, not isolated milestones.
   connector. Its repeatable native script includes a no-action control; the draft
   manager now creates/reuses those templates and supports explicit upgrades.
   Coordinator startup now refreshes existing managed templates with revision
-  caching and bounded retry. Service restart acceptance, legacy migration and
-  broader release qualification remain open in #1048.
+  caching and bounded retry. An isolated macOS real-service restart preserves
+  active native turns/goals and private grants, with a Terminal-mode negative
+  control. Browser-pane restoration, other native platforms, real providers and
+  legacy migration remain open in #1048.
 - [ ] Real multi-host acceptance covers uneven loading, stale metrics, expired
   grants, provider failure, coordinator restart and original job custody;
   isolated successful receipts alone do not prove production effectiveness.

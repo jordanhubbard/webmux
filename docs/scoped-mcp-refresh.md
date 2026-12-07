@@ -2,8 +2,8 @@
 
 Tracking: #1048, under #1004 and #1030. The draft implementation now manages fresh wrapper
 registrations and exposes an explicit upgrade operation. Coordinator startup upgrade
-wiring is included; legacy registration migration and service restart acceptance
-remain open. The opt-in native
+wiring is included. An isolated macOS service restart is qualified; legacy
+registration migration and broader native/fleet acceptance remain open. The opt-in native
 qualification below establishes the mechanism on Codex 0.174.0; it does not grant
 production refresh authority or constitute a fleet deployment.
 
@@ -106,8 +106,36 @@ backoff. Shutdown and mode changes cancel the bounded refresh. The native
 handshake must report the expected home, platform and exact qualified runtime
 version; a different first frontend name is allowed.
 
-Before deployment, qualify service restart and legacy migration, and verify
-invocation binding, revocation and privacy across the documented native platforms.
+`TestNativeManagedTemplateServiceRestart` goes further on macOS: it keeps two
+actual native turns and their original goals active against a held loopback
+provider response, starts and stops a real WebMux process, starts the replacement
+executable in Terminal mode as a negative control, then starts that executable in
+coordinator mode. Only the coordinator startup updates the managed helper. The
+same active turn IDs, goal identities/scopes/status and private signing grants
+survive every phase. Teardown pauses only the fixture's goals, releases the
+synthetic responses and verifies those original turns finish.
+
+The provider accounts separately for bounded native title-generation requests.
+It refuses unrecognized extra work requests and uses no paid model or account
+credentials. The fixture uses a private daemon/home, external TUI viewers,
+a headless asset root and a read-only provisioning stub. It does not qualify
+restoration of browser-owned panes, real providers, legacy registrations or the
+other native platforms.
+
+Run the opt-in service check from `webmux/server`, using an actual freshly built
+WebMux executable and the qualified Codex executable:
+
+```sh
+go build -o /absolute/path/to/fixture-webmux ./cmd/webmux
+WEBMUX_QUALIFY_NATIVE_MCP=owner-fixture \
+WEBMUX_CODEX_BINARY=/absolute/path/to/codex \
+WEBMUX_MCP_HELPER=/absolute/path/to/fixture-webmux \
+go test -race ./internal/coordinationmcp -run '^TestNativeManagedTemplateServiceRestart$' -count=1 -v
+```
+
+Before deployment, qualify legacy migration, remaining native platforms, real
+providers and restored panes, and verify invocation binding, revocation and
+privacy across that release scope.
 Do not unload a running job or replace its goal to migrate registrations. The
 existing no-grant, pending-call, original-goal and unrelated-connector native
 controls remain required. This draft does not claim the full #1048 acceptance or
