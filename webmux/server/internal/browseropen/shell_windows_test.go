@@ -20,12 +20,22 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("WEBMUX_TEST_SHELL_HELPER") == "1" {
+	if os.Getenv("GO_BROWSER_SHELL_FIXTURE") == "1" {
 		self, _ := os.Executable()
-		if strings.EqualFold(self, os.Getenv("WEBMUX_TEST_ORIGINAL_CLI")) {
+		if strings.EqualFold(self, os.Getenv("GO_BROWSER_SHELL_ORIGINAL_CLI")) {
 			if len(os.Args) == 2 && os.Args[1] == "--version" {
 				fmt.Println("codex-cli 0.153.0")
 				os.Exit(0)
+			}
+			// This is the native child, not the wrapper that owns recovery.
+			// Fixture controls must survive without becoming pane authority.
+			for _, entry := range os.Environ() {
+				name, _, _ := strings.Cut(entry, "=")
+				name = strings.ToUpper(name)
+				if strings.HasPrefix(name, "WEBMUX_") || name == "CODEX_THREAD_ID" || name == "CODEX_SESSION_ID" {
+					fmt.Fprintln(os.Stderr, "native fixture inherited pane context name:", name)
+					os.Exit(11)
+				}
 			}
 			data, _ := json.Marshal(os.Args[1:])
 			fmt.Printf("NATIVE_ARGS:%s;\n", data)
@@ -38,7 +48,7 @@ func TestMain(m *testing.M) {
 		case len(os.Args) == 2 && os.Args[1] == "--browser-shell":
 			err = browseropen.Shell()
 		case len(os.Args) == 2 && os.Args[1] == "--recovery-wait":
-			if os.Getenv("WEBMUX_TEST_WAIT_FAILURE") == "1" {
+			if os.Getenv("GO_BROWSER_SHELL_WAIT_FAILURE") == "1" {
 				os.Exit(10)
 			}
 			err = recovery.WaitForRecovery(context.Background())
@@ -109,8 +119,8 @@ func shellFixture(t *testing.T, waiting bool) (*terminal.Process, *shellCapture,
 		t.Fatal(err)
 	}
 	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", cache)
-	t.Setenv("WEBMUX_TEST_SHELL_HELPER", "1")
-	t.Setenv("WEBMUX_TEST_ORIGINAL_CLI", fake)
+	t.Setenv("GO_BROWSER_SHELL_FIXTURE", "1")
+	t.Setenv("GO_BROWSER_SHELL_ORIGINAL_CLI", fake)
 	t.Setenv("PATH", bin)
 	t.Setenv("WEBMUX_BROWSER_ORIGINAL_PATH", bin)
 	if err := os.WriteFile(filepath.Join(bin, "opencode.cmd"), []byte("@echo SCRIPT_SHIM_PRESERVED\r\n"), 0600); err != nil {
@@ -230,7 +240,7 @@ func TestWindowsShellWaitsForDeliberateChoice(t *testing.T) {
 }
 
 func TestWindowsShellRefusesFailedWaiter(t *testing.T) {
-	t.Setenv("WEBMUX_TEST_WAIT_FAILURE", "1")
+	t.Setenv("GO_BROWSER_SHELL_WAIT_FAILURE", "1")
 	p, c, snapshot := shellFixture(t, true)
 	done := make(chan terminal.Exit, 1)
 	go func() { done <- p.Wait() }()
