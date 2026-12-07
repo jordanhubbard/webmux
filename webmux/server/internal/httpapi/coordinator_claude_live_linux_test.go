@@ -130,7 +130,7 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 		t.Fatal("reconciliation called model or omitted native receipt", engine.View(), calls)
 	}
 	nativeContext := s.nativeProjectContext(ctx, "owner", inventory.Tasks[0].Project)
-	if nativeContext == nil || !nativeContext.Valid() || len(nativeContext.Tasks) != 1 || nativeContext.Tasks[0].ScopeKind != "conversation_advice" || !nativeContext.Incomplete {
+	if nativeContext == nil || !nativeContext.Valid() || len(nativeContext.Tasks) != 1 || nativeContext.Tasks[0].ScopeKind != "conversation_advice" || nativeContext.Tasks[0].NativeState == "" || nativeContext.Tasks[0].NativeState == "unknown" || !nativeContext.Incomplete {
 		t.Fatal("real native project context unavailable", nativeContext)
 	}
 

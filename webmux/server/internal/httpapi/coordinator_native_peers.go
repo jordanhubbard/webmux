@@ -65,7 +65,7 @@ func (s *Server) nativeProjectContext(parent context.Context, owner, project str
 		var metadata struct {
 			Status  string `json:"status"`
 			Session struct {
-				Status string `json:"status"`
+				Status string `json:"native_status"`
 			} `json:"session"`
 		}
 		_ = json.Unmarshal(source.task.Metadata, &metadata)
