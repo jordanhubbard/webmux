@@ -9,3 +9,5 @@ Deterministic controls cover bounded pagination, duplicate/malformed/unsupported
 The native registry covers managed background terminals. It is not an OS execution fence and does not establish that detached children, remote commands or autonomous future work cannot run. This result does not qualify existing-work migration or claim a productivity improvement. No installed service, provider configuration, existing conversation or goal was changed.
 
 See `receipt.json` for source and executable hashes and the native logs for results. Explicit opt-in: `WEBMUX_ISOLATED_NATIVE_PROBE=owner-fixture`, `WEBMUX_CODEX_BINARY` and a trusted private `WEBMUX_NATIVE_FIXTURE_ROOT`; run `TestNativeManagedBackgroundIsolatedExecutable`.
+
+A review-evidence regression control verifies that changing only native/background sampling timestamps does not invalidate an unchanged task review. Resource counts and unknown status remain evidence; source task API timestamps remain present. Focused API race checks passed in 4.273 seconds, and vet passed after this integration change.

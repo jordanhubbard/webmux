@@ -14,7 +14,8 @@
     "webmux/server/internal/codexruntime/metadata_unix.go": "8277beff6fad7699805f39a4be7cd25a3a92f5fa0b1746af94bc8dc4157bd854",
     "webmux/server/internal/codexruntime/owner_transport_unix.go": "9ccaad023d9fb7247ad85b5b4b0634f8bf835012b7dc755fecc7ad94302ee81b",
     "webmux/server/internal/codexruntime/task_isolated_unix_test.go": "4a145307bd633e8775207a716bedf52d08ef0d89ab2a7cffc30acee0e5c4d098",
-    "webmux/server/internal/httpapi/session_access_codex_unix.go": "fcb3af58ffb64c7e952263ce027848848fd58069818f370aa25a714b3856f137"
+    "webmux/server/internal/httpapi/session_access_codex_unix.go": "fcb3af58ffb64c7e952263ce027848848fd58069818f370aa25a714b3856f137",
+    "webmux/server/internal/httpapi/evaluator.go": "ac7a85cd5dc8b506ea1e5c690c84563717bf8fc8c9b07d877e8c61760741f6d7"
   },
   "linux_test_executable_sha256": "ed8cc4ca471e08d4b355eafc5f75ba18c3d761e6efe793428a81137fba06b21e",
   "provider": "synthetic loopback only",
@@ -37,5 +38,6 @@
     "correction": "Only those allowlists were updated to admit the authenticated read.",
     "corrected_controls": "All three failed tests, including both binding variants, pass under the race detector in 12.704 seconds.",
     "fresh_full_suite_after_correction": "CI pending; not claimed as a local full-suite pass"
-  }
+  },
+  "review_sampling_guard": "Nested managed-background observed_at remains in task API but is excluded from review evidence, preserving unchanged-work review coverage. Changed count/status stays visible; focused API race checks pass (4.273s)."
 }

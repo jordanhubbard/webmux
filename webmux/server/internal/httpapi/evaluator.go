@@ -206,9 +206,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 						admissionReason := ""
 						if adapter, ok := view.catalog.(codexTaskCoordinator); ok && containsCapability(status.Session.Capabilities, "session.task") {
 							if proof, e := adapter.CoordinatorTask(nativeCtx, owner, candidate, assert); e == nil {
-								metadata := map[string]any{}
-								_ = json.Unmarshal(proof.Metadata, &metadata)
-								delete(metadata, "observed_at")
+								metadata := evaluatorNativeTaskMetadata(proof.Metadata)
 								metadata["scope"] = proof.Scope
 								advice, allowed, reason := s.nativeCoordinatorAdvice(nativeCtx, owner, candidate, proof, assert)
 								metadata["coordination"] = advice
@@ -621,4 +619,17 @@ func decodeEvaluatorJSON(w http.ResponseWriter, r *http.Request, out any) bool {
 		return false
 	}
 	return true
+}
+
+// Observation timestamps remain in the authorized task API. The review's outer
+// observation carries freshness; nested sampling times are not progress and
+// must not invalidate successful review coverage on every metadata read.
+func evaluatorNativeTaskMetadata(raw json.RawMessage) map[string]any {
+	metadata := map[string]any{}
+	_ = json.Unmarshal(raw, &metadata)
+	delete(metadata, "observed_at")
+	if background, ok := metadata["managed_background_terminals"].(map[string]any); ok {
+		delete(background, "observed_at")
+	}
+	return metadata
 }
