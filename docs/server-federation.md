@@ -193,6 +193,19 @@ the other direction, add a separate server entry and grant with a fresh
 credential. Each controller's server directory is its own allowlist.
 
 HTTPS verifies the peer's certificate with the operating system trust store.
+Private fleets can add CA certificates in
+`$WEBMUX_HOME/config/tls/peer-roots.pem` before starting WebMux. This optional,
+service-owned file must contain only CA certificate PEM blocks (at most 16,
+64 KiB total). Symlinks, leaf certificates, private keys and malformed bundles
+are refused at startup. Normal startup protection applies private file/ACL
+permissions. The bundle augments trust only for WebMux peer clients; it does not
+change OS trust or model-provider clients. Certificate validity, hostname
+verification and exact node/account/TLS-key enrollment still apply. An explicit
+embedded `Options.PeerRoots` takes precedence. With no bundle, existing OS trust
+behavior is unchanged. Restart the service after changing this file; no running
+coding CLI needs to restart. Bootstrap certificates and owner grants through an
+already authenticated administrative channel such as strict SSH, not discovery.
+
 Only origin URLs are allowed; userinfo, paths, query strings and fragments are
 rejected. For loopback development or an already secured private tunnel only,
 an explicit `allow_http: true` enables an HTTP origin. There is no option to

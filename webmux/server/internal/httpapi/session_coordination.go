@@ -204,6 +204,12 @@ func (s *Server) coordinationInputs(node string, snapshots []session.Session) []
 	s.sessionCoord.bindingsMu.RLock()
 	defer s.sessionCoord.bindingsMu.RUnlock()
 	for _, snapshot := range snapshots {
+		// Old terminal records may predate account ownership. They keep their
+		// original process, but cannot be assigned an account or coordinator
+		// capability by inference, nor poison valid members' ledger admission.
+		if snapshot.Owner == "" {
+			continue
+		}
 		host := snapshot.Hostname
 
 		if host == "" {

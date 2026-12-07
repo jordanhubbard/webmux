@@ -93,7 +93,8 @@ type Server struct {
 }
 
 type Options struct {
-	// PeerRoots optionally supplies trust for an embedded private deployment. Nil uses OS roots.
+	// PeerRoots explicitly overrides peer trust for an embedded deployment. Nil
+	// uses OS roots plus an optional private config/tls/peer-roots.pem CA bundle.
 	PeerRoots *x509.CertPool
 	// Optional embedding hooks; never configured through browser or peer input.
 	AIHTTPClient  *http.Client
@@ -108,6 +109,13 @@ type Options struct {
 }
 
 func New(store *storage.Store, options Options) (*Server, error) {
+	if options.PeerRoots == nil {
+		roots, err := loadPeerRoots(store)
+		if err != nil {
+			return nil, err
+		}
+		options.PeerRoots = roots
+	}
 	var nativeSecret [32]byte
 	if _, err := rand.Read(nativeSecret[:]); err != nil {
 		return nil, err
