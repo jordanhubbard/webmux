@@ -69,6 +69,19 @@ func (s *taskDaemonState) reply(t *testing.T, method string, r map[string]json.R
 			items = []any{}
 		}
 		result = map[string]any{"data": items, "nextCursor": "next-page"}
+	case "thread/goal/set":
+		s.writes++
+		if len(params) != 3 || params["status"] != "active" || params["origin"] != "automatic" {
+			t.Error("goal resume must be status-only with automatic provenance")
+		}
+		if s.reject {
+			raw, _ := json.Marshal(map[string]any{"id": json.RawMessage(r["id"]), "error": map[string]any{"code": -32602, "message": "goal resume rejected"}})
+			return string(raw)
+		}
+		s.goal["status"] = "active"
+		s.status = "active"
+		s.turn["status"] = "inProgress"
+		result = map[string]any{"goal": s.goal}
 	case "turn/steer":
 		s.writes++
 		if len(params) != 4 || params["expectedTurnId"] != "turn-1" || params["clientUserMessageId"] != "review-one" {

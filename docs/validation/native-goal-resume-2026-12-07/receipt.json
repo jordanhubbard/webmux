@@ -1,0 +1,26 @@
+{
+  "scope": "Native adapter only; reviewer policy/dispatch/UI integration and fleet deployment remain incomplete.",
+  "native_version": "codex-cli 0.174.0",
+  "native_fixture": "Disposable owner-private daemon with a loopback deterministic provider and no production credentials.",
+  "verified": [
+    "Status-only automatic resume preserved original goal identity, scope and token budget.",
+    "Resumed goal reached its provider.",
+    "Independent owner connection observed the unchanged active goal.",
+    "Stale paused intent refused without another mutation.",
+    "Known blocked/limited/complete, running, private/unloaded, changed owner/scope/budget/goal contexts refused before dispatch.",
+    "Changed postcondition retained uncertainty; readback never resent."
+  ],
+  "checks": [
+    "go test -race ./internal/codexruntime -count=1",
+    "go test -race ./internal/codexruntime -run ^TestGoalResume -count=1",
+    "Actual installed native isolated executable test with race detector",
+    "go vet ./internal/codexruntime"
+  ],
+  "limitation": "Native thread/goal/set has no compare-and-set field and accepts automatic active mutations from blocked, limited and complete states. WebMux must enforce eligibility through fresh owner/task checks; native concurrent edits cannot be atomically excluded. Readback is a postcondition observation, not attribution of another actor\u2019s mutation. No production caller is wired yet.",
+  "source_sha256": {
+    "webmux/server/internal/codexruntime/goal_resume_unix.go": "6882c1b810e0ce3769d593eb50f52fbe2d8e2ebeb6080bd54b94882fb83c88dd",
+    "webmux/server/internal/codexruntime/goal_resume_unix_test.go": "3ba6e01d027818a2b13b467bce640c54db8332f54fc8b9e95fd5e21b105edb6c",
+    "webmux/server/internal/codexruntime/task_isolated_unix_test.go": "539df71f2d2394818cc59dade5f6104ccd43189b9e7f1749ef3a9b712505dacc",
+    "webmux/server/internal/codexruntime/owner_transport_unix.go": "2717add016a772db500603f56735b738ae19be3403afd4d37a20e296ba42b332"
+  }
+}
