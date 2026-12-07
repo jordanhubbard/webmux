@@ -20,10 +20,30 @@ import (
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
+	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
+
+// These tests qualify HTTPS authority, native delivery and replay protection,
+// not the CI machine's spare capacity. Resource refusals are covered separately
+// in coordination/assignments_test.go; real host collection has hostmetrics tests
+// and the two-host native qualification. Never condition protocol success on
+// whether concurrent compiler jobs happen to saturate the runner's CPU.
+type peerProtocolHardware struct{}
+
+func (peerProtocolHardware) Sample(context.Context, string) hostmetrics.Snapshot {
+	now := time.Now().UTC()
+	metric := func(v float64) hostmetrics.Metric {
+		return hostmetrics.Metric{Value: &v, Source: "peer protocol fixture"}
+	}
+	return hostmetrics.Snapshot{Contract: hostmetrics.Contract, OS: runtime.GOOS, Arch: runtime.GOARCH, ObservedAt: now, ExpiresAt: now.Add(hostmetrics.MaxAge), CPU: hostmetrics.CPU{Logical: 4, Utilization: metric(0), Load1: metric(0)}, Memory: hostmetrics.Memory{Total: metric(8 << 30), Available: metric(8 << 30), Pressure: metric(0)}, Swap: hostmetrics.Swap{Total: metric(0), Used: metric(0), In: metric(0), Out: metric(0)}, Disk: hostmetrics.Disk{Scope: "webmux-home", Total: metric(100 << 30), Available: metric(100 << 30)}, GPUStatus: "observed", GPUs: []hostmetrics.GPU{}}
+}
+func (p peerProtocolHardware) Latest() *hostmetrics.Snapshot {
+	s := p.Sample(context.Background(), "")
+	return &s
+}
 
 type peerAdmissionHTTPFixture struct {
 	tls                                        *httptest.Server
@@ -43,6 +63,7 @@ type peerAdmissionHTTPFixture struct {
 func newPeerAdmissionHTTPFixture(t *testing.T, sourceNodes ...string) *peerAdmissionHTTPFixture {
 	t.Helper()
 	f := newNativeCodexHTTPFixture(t)
+	f.s.hardware = peerProtocolHardware{}
 	sourceServer, _, process, original, _ := taskAdoptionFixture(t)
 	if err := f.s.sessions.Close(); err != nil {
 		t.Fatal(err)
@@ -211,16 +232,6 @@ func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *test
 		t.Fatal("changed worker goal admitted", status)
 	}
 	f.taskGoalCreation.Store(100)
-	// Real host sampling is independent of the request. Linux needs a second
-	// kernel-counter interval; Darwin supplies its own iostat interval.
-	hardware := f.s.hardware.Sample(context.Background(), f.s.store.Home)
-	if hardware.CPU.Utilization.Value == nil {
-		time.Sleep(10100 * time.Millisecond)
-		hardware = f.s.hardware.Sample(context.Background(), f.s.store.Home)
-	}
-	if !hardware.Fresh(time.Now()) || hardware.CPU.Utilization.Value == nil || hardware.Memory.Available.Value == nil {
-		t.Fatal("measurable native fixture hardware unavailable")
-	}
 	revoke.Store(true)
 	status, raw = call(peerWorkExchange{Operation: "admit", Envelope: e})
 	if status != 401 {
