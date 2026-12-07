@@ -165,8 +165,11 @@ var assignmentBuckets = []string{"work_assignments", "work_offers", "work_report
 func assignmentTables(tx *bolt.Tx) error {
 	meta := bucket(tx, "meta")
 	version := string(meta.Get([]byte("assignment_schema")))
-	if version != "" && version != "1" && version != "2" && version != "3" {
+	if version != "" && version != "1" && version != "2" && version != "3" && version != "4" {
 		return errors.New("unsupported work assignment schema")
+	}
+	if (version == "4") != (bucket(tx, peerWorkDeliveriesBucket) != nil) {
+		return errors.New("invalid retained peer work delivery history")
 	}
 	for _, name := range assignmentBuckets {
 		exists := bucket(tx, name) != nil

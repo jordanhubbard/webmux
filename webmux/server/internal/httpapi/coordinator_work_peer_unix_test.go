@@ -21,10 +21,25 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
+	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
-func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *testing.T) {
+type peerAdmissionHTTPFixture struct {
+	f                                          *nativeCodexHTTPFixture
+	process                                    *taskAdoptionProcess
+	original                                   session.Session
+	nativeID, invocation, node, source, secret string
+	offer                                      plane.WorkOffer
+	envelope                                   plane.PeerWorkEnvelope
+	reads                                      *atomic.Int64
+	revoke                                     *atomic.Bool
+	call                                       func(any) (int, []byte)
+	callAgent                                  func(string, any) *httptest.ResponseRecorder
+}
+
+func newPeerAdmissionHTTPFixture(t *testing.T) *peerAdmissionHTTPFixture {
+	t.Helper()
 	f := newNativeCodexHTTPFixture(t)
 	sourceServer, _, process, original, _ := taskAdoptionFixture(t)
 	if err := f.s.sessions.Close(); err != nil {
@@ -42,7 +57,7 @@ func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cleanup()
+	t.Cleanup(cleanup)
 	var reads atomic.Int64
 	var revoke atomic.Bool
 	process.workSourceHook = func(frame recovery.WorkSourceSnapshot) recovery.WorkSourceSnapshot {
@@ -73,7 +88,7 @@ func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *test
 	})
 	agent := f.s.CoordinationAgentHandler()
 	listener := httptest.NewServer(agent)
-	defer listener.Close()
+	t.Cleanup(listener.Close)
 	f.s.EnableSessionCoordination(listener.URL)
 	node, _ := f.s.coordinationNode()
 	snapshots, err := f.s.coordinationSnapshots()
@@ -125,7 +140,7 @@ func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *test
 	d.Grants = append(d.Grants, serverGrant{ID: "work-source", Owner: "owner", Credential: secret, Coordination: true, CoordinationWork: true, SourceNode: source, SourceOwner: "source-owner"})
 	federationConfig(t, f.s, d)
 	tls := httptest.NewTLSServer(f.handler)
-	defer tls.Close()
+	t.Cleanup(tls.Close)
 	call := func(payload any) (int, []byte) {
 		t.Helper()
 		raw, _ := json.Marshal(payload)
@@ -146,6 +161,15 @@ func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *test
 		}
 		return response.StatusCode, body
 	}
+	return &peerAdmissionHTTPFixture{f: f, process: process, original: original, nativeID: nativeID, invocation: invocation, node: node, source: source, secret: secret, offer: offer, envelope: e, reads: &reads, revoke: &revoke, call: call, callAgent: callAgent}
+}
+
+func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *testing.T) {
+	p := newPeerAdmissionHTTPFixture(t)
+	f, process, original := p.f, p.process, p.original
+	nativeID, invocation, node, source, secret := p.nativeID, p.invocation, p.node, p.source, p.secret
+	offer, e, reads, revoke, call, callAgent := p.offer, p.envelope, p.reads, p.revoke, p.call, p.callAgent
+	var err error
 	status, raw := call(peerWorkExchange{Operation: "status", Envelope: e})
 	var receipt plane.PeerWorkReceipt
 	if status != 200 || json.Unmarshal(raw, &receipt) != nil || receipt.State != "absent" || !receipt.Valid(e) {

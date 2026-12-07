@@ -26,6 +26,7 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
+	steerThreadID         atomic.Value
 	activityLoaded        atomic.Value
 	activityGoalStatus    atomic.Value
 	activityFlags         atomic.Value
@@ -275,7 +276,11 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				result = map[string]any{"goal": map[string]any{"threadId": request.Params["threadId"], "createdAt": created, "objective": "PRIVATE_NATIVE_ORIGINAL_SCOPE", "status": status, "tokensUsed": 123, "timeUsedSeconds": 45}}
 			case "turn/steer":
-				if len(request.Params) != 4 || request.Params["expectedTurnId"] != "task-turn-one" || request.Params["threadId"] != "public-one" {
+				expectedThread := "public-one"
+				if v := f.steerThreadID.Load(); v != nil {
+					expectedThread = v.(string)
+				}
+				if len(request.Params) != 4 || request.Params["expectedTurnId"] != "task-turn-one" || request.Params["threadId"] != expectedThread {
 					t.Error("lost exact native turn precondition")
 					return
 				}

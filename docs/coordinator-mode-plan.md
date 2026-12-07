@@ -233,3 +233,30 @@ fixture's one-notice path; controlled receipts do not establish real remote work
 execution. Model selection-to-outbox integration, admission orchestration,
 purpose-bound destination native dispatch and real multi-host acceptance remain
 required before this draft is ready for production deployment.
+
+
+Incoming native delivery checkpoint (#1030, draft #1031): an already-admitted
+peer unit now has a purpose-bound native notification path. Its explicit source
+node/account grant, destination worker capability, signed invocation, original
+local native goal and exact turn are rechecked before input. The project remains
+pinned to the source; this path creates no local copy of the remote parent and
+cannot acquire a generic local project steering lease. The worker still needs
+its own unique local start-once receipt before execution.
+
+Schema 4 retains private native dispatch and readback state. The one durable
+prepared-to-uncertain transition permits the first send. Lost replies, process
+restarts, empty readback pages and changed turns never permit another send.
+Only a never-attempted intent can follow the next turn of the same active goal.
+Historical acknowledgement can be recovered after that goal unloads without
+requiring a running CLI, resuming a thread or accepting a replacement daemon.
+Exact input and intent/outcome are visible in the independent reviewer pane.
+Private pagination and native identities stay out of the peer receipt.
+
+Tests use the signed worker challenge, real HTTPS admission and native protocol
+fixture: exact acknowledgement, reply loss across database reopen, unloaded
+readback, revocation during worker verification, changed goal, idle worker and
+definite native refusal. They preserve the original terminal process and remote
+authority, observe no terminal paste or native goal start/resume/replacement,
+and distinguish a delivered notice from execution. Model selection-to-outbox
+integration, source admission orchestration and real multi-host execution
+acceptance remain required; this checkpoint does not claim production rollout.

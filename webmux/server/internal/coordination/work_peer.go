@@ -153,7 +153,7 @@ func (s *Service) ExchangePeerWork(node string, scope SenderScope, inputs []Memb
 			}
 			// Older binaries must refuse this namespace rather than silently
 			// dropping the peer origin when they rewrite a worker receipt.
-			if string(bucket(tx, "meta").Get([]byte("assignment_schema"))) != "3" {
+			if string(bucket(tx, "meta").Get([]byte("assignment_schema"))) == "1" {
 				if err = bucket(tx, "meta").Put([]byte("assignment_schema"), []byte("2")); err != nil {
 					return err
 				}

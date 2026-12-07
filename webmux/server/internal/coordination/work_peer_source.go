@@ -68,8 +68,10 @@ func (s *Service) PreparePeerWork(node, owner, id string, route RemoteRoute, off
 		}
 		// Downgrade protection: older writers must not drop this outbox and
 		// accidentally turn a remotely assigned unit back into local work.
-		if err = bucket(tx, "meta").Put([]byte("assignment_schema"), []byte("3")); err != nil {
-			return err
+		if string(bucket(tx, "meta").Get([]byte("assignment_schema"))) != "4" {
+			if err = bucket(tx, "meta").Put([]byte("assignment_schema"), []byte("3")); err != nil {
+				return err
+			}
 		}
 		a.PeerExecution = &PeerWorkSelection{Route: route, Envelope: e, Transport: "pending"}
 		a.Worker, a.OfferRevision, a.Fence = &e.Worker, offer.Revision, 1
