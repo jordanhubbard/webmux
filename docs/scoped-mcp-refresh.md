@@ -42,6 +42,8 @@ nine actual native turns and seven actual MCP calls, including:
 
 - Two loaded conversations using the same disabled shared template, with distinct
   private grants and model-visible tool names.
+- Version-checked native configuration installation and update, exact layer
+  readback, and a stale-version write refused without mutating the file.
 - An unrelated connector whose original process and v1 tools remain in place.
 - A conversation without a grant whose actual model requests omit fixture tools
   and whose direct calls to both templates are refused before and after reload.

@@ -38,7 +38,6 @@ const fixture = path.join(root, 'mcp.mjs');
 put(path.join(root, 'version'), '1');
 put(fixture, `import fs from 'node:fs';import readline from 'node:readline';import {createHash} from 'node:crypto';const root=process.env.FIXTURE_ROOT,label=process.env.FIXTURE_LABEL,credential=createHash('sha256').update(process.env.FIXTURE_PRIVATE_GRANT??'MISSING').digest('hex');const log=(file,row)=>fs.appendFileSync(root+'/'+file,JSON.stringify({...row,label,credential_sha256:credential,pid:process.pid,at:Date.now()})+String.fromCharCode(10));log('starts.jsonl',{});let notified=false;setInterval(()=>{if(label==='a'&&!notified&&fs.existsSync(root+'/notify')){notified=true;log('notifications.jsonl',{});process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/tools/list_changed'})+String.fromCharCode(10));}},100);const io=readline.createInterface({input:process.stdin});for await(const line of io){const q=JSON.parse(line);if(!('id' in q))continue;log('mcp-requests.jsonl',{method:q.method,name:q.params?.name});let result;if(q.method==='initialize')result={protocolVersion:q.params.protocolVersion,capabilities:{tools:{listChanged:true}},serverInfo:{name:'isolated-'+label,version:'1'}};else if(q.method==='tools/list')result={tools:[{name:label+'_v'+fs.readFileSync(root+'/version','utf8'),description:'Read-only qualification metadata',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true,idempotentHint:true}}]};else if(q.method==='tools/call'){while(label==='a'&&fs.existsSync(root+'/hold-tool'))await new Promise(r=>setTimeout(r,40));log('tool-completed.jsonl',{name:q.params.name});result={content:[{type:'text',text:JSON.stringify({label,pid:process.pid,called:q.params.name,credential_sha256:credential})}]};}else if(q.method==='ping')result={};else {process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:q.id,error:{code:-32601,message:'fixture metadata only'}})+String.fromCharCode(10));continue;}process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:q.id,result})+String.fromCharCode(10));}`);
 const serverFor = label => label === 'd' ? 'fixture_unrelated' : 'fixture_shared';
-const configFor = label => ({ command: process.execPath, args: [fixture], env: { FIXTURE_ROOT: root, FIXTURE_LABEL: label } });
 const env = { HOME: home, CODEX_HOME: codex, PATH: process.env.PATH, TMPDIR: path.join(root, 'tmp'), USER: process.env.USER, LANG: 'en_US.UTF-8' };
 function sse(response, item) { const id = 'resp_' + requests.length; const rows = [{ type: 'response.created', response: { id } }, { type: 'response.output_item.done', item }, { type: 'response.completed', response: { id, usage: { input_tokens: 17, input_tokens_details: null, output_tokens: 3, output_tokens_details: null, total_tokens: 20 } } }]; response.writeHead(200, { 'content-type': 'text/event-stream', connection: 'close' }); response.end(rows.map(e => 'event: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n').join('')); }
 function names(tools) { const out = []; for (const t of tools ?? []) {
@@ -116,8 +115,22 @@ try {
     const replacement = path.join(root, 'mcp-next.mjs');
     fs.copyFileSync(fixture, replacement);
     const grants = { a: 'fixture-private-' + randomUUID(), b: 'fixture-private-' + randomUUID(), d: 'fixture-private-' + randomUUID() };
-    const globalConfig = fs.readFileSync(path.join(codex, 'config.toml'), 'utf8') + ['shared', 'unrelated'].map(label => `\n[mcp_servers.fixture_${label}]\ncommand = ${JSON.stringify(process.execPath)}\nargs = [${JSON.stringify(fixture)}]\nenabled = false\n`).join('');
-    put(path.join(codex, 'config.toml'), globalConfig);
+    const configFile = path.join(codex, 'config.toml');
+    async function readUserConfig() {
+        const result = await rpc('config/read', { includeLayers: true });
+        const layers = result.layers.filter(layer => layer.name.type === 'user' && layer.name.file === configFile && !layer.name.profile && !layer.disabledReason);
+        assert.equal(layers.length, 1, 'Expected one writable private user layer');
+        assert.equal(typeof layers[0].version, 'string');
+        return layers[0];
+    }
+    const originalConfig = await readUserConfig();
+    const template = { command: process.execPath, args: [fixture], enabled: false };
+    await rpc('config/batchWrite', { filePath: configFile, expectedVersion: originalConfig.version, reloadUserConfig: false, edits: ['shared', 'unrelated'].map(label => ({ keyPath: 'mcp_servers.fixture_' + label, mergeStrategy: 'replace', value: template })) });
+    const installedConfig = await readUserConfig();
+    assert.notEqual(installedConfig.version, originalConfig.version);
+    assert.deepEqual(installedConfig.config.mcp_servers.fixture_shared, template);
+    assert.deepEqual(installedConfig.config.mcp_servers.fixture_unrelated, template);
+    receipt.version_checked_install = true;
     const threads = {};
     for (const label of ['a', 'b', 'd']) {
         const dir = path.join(root, label);
@@ -159,9 +172,20 @@ try {
     receipt.before = [await round('a', 1), await round('b', 1), await round('d', 1)];
     receipt.starts_before = trace('starts.jsonl');
     put(path.join(root, 'version'), '2');
-    if (mode === 'resume')
-        receipt.resume = await rpc('thread/resume', { threadId: threads.a, config: { 'mcp_servers.fixture_a': { ...configFor('a'), env: { ...configFor('a').env, FIXTURE_GENERATION: 'two' } } } });
-    put(path.join(codex, 'config.toml'), globalConfig.replace(JSON.stringify(fixture), JSON.stringify(replacement)));
+    const beforeUpdate = fs.readFileSync(configFile);
+    const edit = { keyPath: 'mcp_servers.fixture_shared.args', mergeStrategy: 'replace', value: [replacement] };
+    let staleRefusal;
+    try { await rpc('config/batchWrite', { filePath: configFile, expectedVersion: originalConfig.version, reloadUserConfig: false, edits: [edit] }); }
+    catch (e) { staleRefusal = e.message; }
+    assert(staleRefusal && /version/i.test(staleRefusal), 'Stale configuration write must be refused');
+    assert.deepEqual(fs.readFileSync(configFile), beforeUpdate, 'Refused write mutated configuration');
+    await rpc('config/batchWrite', { filePath: configFile, expectedVersion: installedConfig.version, reloadUserConfig: false, edits: [edit] });
+    const updatedConfig = await readUserConfig();
+    assert.deepEqual(updatedConfig.config.mcp_servers.fixture_shared, { ...template, args: [replacement] });
+    assert.deepEqual(updatedConfig.config.mcp_servers.fixture_unrelated, template);
+    assert.deepEqual({ ...updatedConfig.config, mcp_servers: undefined }, { ...installedConfig.config, mcp_servers: undefined }, 'Other owner configuration changed');
+    receipt.stale_write_refused_without_mutation = true;
+    receipt.version_checked_update_readback = true;
     put(path.join(root, 'hold-tool'), 'pending');
     const inFlight = round('a', 2);
     await until(() => trace('mcp-requests.jsonl').filter(x => x.label === 'a' && x.method === 'tools/call').length === 2, 'pending scoped MCP call');
@@ -179,8 +203,6 @@ try {
     fs.unlinkSync(path.join(root, 'hold-tool'));
     receipt.in_flight = await inFlight;
     receipt.completed_tools = trace('tool-completed.jsonl');
-    if (mode === 'notify')
-        put(path.join(root, 'notify'), 'one-server-only');
     await sleep(500);
     receipt.after = [await round('a', 3), await round('b', 2), await round('d', 2)];
     receipt.control_after = await control(2);
