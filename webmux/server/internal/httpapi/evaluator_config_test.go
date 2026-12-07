@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -117,5 +118,66 @@ func TestEvaluatorFileManagedConfigurationNeedsNoRevisionAndDetectsEdits(t *test
 	changed, err := s.loadEvaluatorConnection()
 	if err != nil || changed.Revision == loaded.Revision {
 		t.Fatal("manual change not detected")
+	}
+}
+
+func TestEvaluatorLimitPersistsHotRefreshesAndPreservesLegacyClients(t *testing.T) {
+	s, h := fixture(t, "local")
+	admin := responseToken(t, request(h, "POST", "/api/auth/bootstrap", `{"username":"owner","password":"owner-password"}`, ""))
+	path := "/api/evaluator/config"
+	var initial evaluatorConnectionView
+	first := request(h, "GET", path, "", admin)
+	requireStatus(t, first, 200)
+	if err := json.Unmarshal(first.Body.Bytes(), &initial); err != nil || initial.ModelCallsPerHour != 6 {
+		t.Fatal("legacy default unavailable", initial, err)
+	}
+	e, err := s.evaluatorFor("owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(extra string) *httptest.ResponseRecorder {
+		return request(h, "PUT", path, `{"provider":"openrouter","base_url":"https://openrouter.ai/api/v1","model":"fixture","api_key":"private-fixture-key"`+extra+`}`, admin)
+	}
+	saved := save(`,"model_calls_per_hour":12`)
+	requireStatus(t, saved, 200)
+	var twelve evaluatorConnectionView
+	if err = json.Unmarshal(saved.Body.Bytes(), &twelve); err != nil || twelve.ModelCallsPerHour != 12 || strings.Contains(saved.Body.String(), "private-fixture-key") {
+		t.Fatal("unsafe or incorrect limit view", err)
+	}
+	if e.View().ModelCallLimit != 12 {
+		t.Fatal("running reviewer not refreshed", e.View())
+	}
+	loaded, err := s.loadEvaluatorConfiguration()
+	if err != nil || loaded.ModelCallsPerHour != 12 || loaded.APIKey != "private-fixture-key" || loaded.Revision != twelve.Revision {
+		t.Fatal("startup limit not persisted", err)
+	}
+	// An older client omitting the new field must not silently reset policy.
+	requireStatus(t, save(""), 200)
+	loaded, err = s.loadEvaluatorConfiguration()
+	if err != nil || loaded.ModelCallsPerHour != 12 {
+		t.Fatal("legacy client reset limit", err)
+	}
+	for _, invalid := range []string{"0", "-1", "121", "1.5", "\"12\""} {
+		requireStatus(t, save(`,"model_calls_per_hour":`+invalid), 400)
+	}
+	prior := loaded.Revision
+	requireStatus(t, save(`,"model_calls_per_hour":24`), 200)
+	after, err := s.loadEvaluatorConfiguration()
+	if err != nil || after.Revision == prior || after.ModelCallsPerHour != 24 || e.View().ModelCallLimit != 24 {
+		t.Fatal("limit change missing from authorization revision", err)
+	}
+	stale := request(h, "PUT", path, `{"provider":"openrouter","base_url":"https://openrouter.ai/api/v1","model":"fixture","model_calls_per_hour":1,"revision":"`+prior+`"}`, admin)
+	requireStatus(t, stale, 409)
+	// File-managed edits need no revision field and must invalidate an old model reply.
+	after.ModelCallsPerHour = 7
+	if err = s.store.WriteConfig(evaluatorConfigFile, after); err != nil {
+		t.Fatal(err)
+	}
+	manual, err := s.loadEvaluatorConfiguration()
+	if err != nil || manual.Revision == after.Revision || manual.ModelCallsPerHour != 7 {
+		t.Fatal("file limit edit was ignored", err)
+	}
+	if err = e.RefreshConfiguration(context.Background()); err != nil || e.View().ModelCallLimit != 7 {
+		t.Fatal("manual policy not applied", err)
 	}
 }

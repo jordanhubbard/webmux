@@ -39,8 +39,8 @@ disables native messages is respected; terminal input does not bypass it.
 The service wakes on a 30-second timer. Session observation uses a separate,
 bounded five-minute interval and continues when the model-call limit is reached.
 An initial observation runs at startup. The worker calls a model only on changed
-evidence, no more often than every five minutes and at most six times
-per owner/hour, including questions. Questions are separately limited to two per
+evidence, normally no more often than every five minutes, with a configurable
+rolling-hour limit per owner (default six calls), including questions. Questions are separately limited to two per
 hour so they cannot consume the entire mission budget. Each target/intervention
 has a persistent one-hour cooldown. The intent and cooldown are saved before
 sending; uncertain sends are displayed and never automatically replayed.
@@ -75,7 +75,7 @@ Coordinator-only APIs return 409 while ordinary terminal federation and recorded
 log APIs remain available with their existing authorization.
 
 Open the gear icon → **Evaluator model connection** at any time. Select a provider,
-API base URL, model and API key; use **Save model connection**, then **Test saved
+API base URL, model, API key and **Model calls per hour (per account)**; use **Save model connection**, then **Test saved
 connection**. The model connection is server-wide and independent of Codex, Claude,
 OpenCode, Pi or another terminal CLI's login. Running coding sessions do not restart.
 OpenRouter, OpenAI, NVIDIA and other OpenAI-compatible APIs use `/chat/completions`;
@@ -92,7 +92,25 @@ provider: openrouter
 base_url: https://openrouter.ai/api/v1
 model: openai/gpt-6.1-sol
 api_key: YOUR_PROVIDER_API_KEY
+model_calls_per_hour: 6
 ```
+
+`model_calls_per_hour` accepts integers from 1 to 120, defaults to 6 when omitted
+from an older file, and applies independently to each account's reviewer. The
+administrator-only `GET /api/evaluator/config` returns it; `PUT` can update it
+alongside the connection fields. Older API clients that omit the field preserve
+the stored limit. API values outside the range are refused. File edits and limit
+changes participate in the configuration revision, so an old model reply cannot
+steer after the policy changes.
+
+Spent call timestamps survive saves, provider repair and restarts. Raising the
+limit adds only the newly configured headroom; lowering it waits for enough
+previous calls to age out of the rolling hour. Observation and deterministic
+receipt maintenance continue while capped. Questions still have their separate
+two-per-hour cap; explicit connection tests make a separate provider request and
+do not use reviewer quota. The reviewer header reports the actual configured
+limit and next eligibility time. Changing the limit never changes the mission,
+steering cooldowns or task authorization.
 
 The configuration file is private (0600 beneath a 0700 home on Unix, protected
 service-account ACLs on Windows). The API returns only `key_configured`, never the
