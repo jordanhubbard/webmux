@@ -85,6 +85,13 @@ type WorkOffer struct {
 	Expires           time.Time           `json:"expires_at"`
 }
 type WorkAssignment struct {
+	DeliveryInput        string              `json:"delivery_input,omitempty"`
+	WorkerInvocation     string              `json:"worker_invocation,omitempty"`
+	ParentRuntime        string              `json:"parent_runtime,omitempty"`
+	ParentNativeSession  string              `json:"parent_native_session_id,omitempty"`
+	ParentNativeInstance string              `json:"parent_native_instance,omitempty"`
+	DeliveryState        string              `json:"delivery_state,omitempty"`
+	DeliveryReceipt      string              `json:"delivery_receipt_sha256,omitempty"`
 	Native               *WorkNativeIdentity `json:"native_execution,omitempty"`
 	SourceWorktree       string              `json:"source_worktree"`
 	WorkerInstance       string              `json:"execution_instance,omitempty"`
@@ -265,7 +272,7 @@ func (s *Service) proposeWork(node, owner string, spec WorkSpec, native *NativeT
 		if bucket(tx, "work_assignments").Stats().KeyN >= assignmentLimit {
 			return ErrTaskLimit
 		}
-		out = WorkAssignment{Contract: AssignmentContract, ID: id, Owner: owner, Project: parent.Project, Authority: node, Spec: spec, SourceWorktree: sourceWorktree, ParentScope: parent.Spec.Scope, ParentNativeRevision: parent.Spec.NativeRevision, State: "proposed", GPUs: []string{}, Created: now, Updated: now}
+		out = WorkAssignment{Contract: AssignmentContract, ID: id, Owner: owner, Project: parent.Project, Authority: node, Spec: spec, SourceWorktree: sourceWorktree, ParentScope: parent.Spec.Scope, ParentNativeRevision: parent.Spec.NativeRevision, ParentRuntime: parent.Spec.Runtime, ParentNativeSession: parent.Spec.NativeSession, ParentNativeInstance: parent.Spec.NativeIncarnation, State: "proposed", GPUs: []string{}, Created: now, Updated: now}
 		return put(bucket(tx, "work_assignments"), id, out)
 	})
 	return out, err
@@ -427,6 +434,7 @@ func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision ui
 		if a.Fence == math.MaxUint64 {
 			return ErrTaskLimit
 		}
+		a.WorkerInvocation = proof.Invocation
 		a.WorkerInstance = proof.Instance
 		a.Native = proof.Native
 		a.Worktree = proof.Worktree

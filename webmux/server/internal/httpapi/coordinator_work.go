@@ -69,6 +69,10 @@ func (s *Server) proposeCoordinatorWork(w http.ResponseWriter, r *http.Request, 
 		s.workAssignmentError(w, err)
 		return
 	}
+	if !workScopeDeliverable(input.Scope) {
+		writeError(w, 400, "The complete work scope exceeds the native delivery bound.")
+		return
+	}
 	ctx, cancel, err := s.coordinatorContext(r.Context())
 	if err != nil {
 		s.workAssignmentError(w, err)
@@ -107,5 +111,6 @@ func (s *Server) proposeCoordinatorWork(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	s.wakeWorkReviewer(owner)
 	writeJSON(w, 200, assignment)
 }

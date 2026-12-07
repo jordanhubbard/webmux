@@ -3,18 +3,39 @@
 Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), part of
 [#1004](https://github.com/jordanhubbard/webmux/issues/1004).
 
-This branch implements the durable admission ledger, committed-source
-verification, explicit owner proposal intake, scoped CLI/MCP availability and
-receipts, and native Codex completion reconciliation. Model placement, worker
-dispatch and cross-host execution are **not enabled by this change**. Existing
-worker status projects only work retained for its exact custodian; reading grants
-no execution permission. The fleet deployment continues to run the earlier release.
+This branch implements durable capacity admission, committed-source verification,
+explicit owner proposals, local CLI/MCP offers and receipts, reviewer placement,
+native notification, and native Codex completion reconciliation. Cross-host
+assignment execution and real multi-host acceptance remain unfinished. The fleet
+still runs the earlier release; this draft is not deployed.
 
-The remaining implementation connects this ledger to bounded reviewer placement,
-scoped worker dispatch, explicit peer transport and real multi-host acceptance.
-Existing-task transfer remains separate: it requires a source checkpoint/stop
-acknowledgement plus verified destination context/artifacts. This work does not
-complete the coordinator-mode acceptance checklist.
+The reviewer chooses only among server-bound proposed-work/worker observations.
+It cannot invent a scope, worker identity or source digest. Placement repeats the
+live CLI challenge, native goal, committed-input and hardware checks before
+transactional admission. The placement action is a separate channel: ordinary
+session advice cannot become placement, and placement cannot apply generic
+steering to a terminal. The exact server-authored native input is committed to
+the reviewer audit before dispatch, alongside the model's reason.
+
+A committed proposal or qualified availability offer wakes observation without
+bypassing the retained hourly model budget. This prevents the routine five-minute
+review cooldown from hiding an offer that expires in two minutes. Unchanged
+observations still do not invoke the model.
+
+Admission persists before native notification. Notification uses the existing
+exact-turn task adapter and one deterministic request identity per assignment
+fence. Its complete input bytes are retained once and reused after restart or an
+upgrade. A native acknowledgement is separate from the worker's acknowledgement,
+start receipt, result and independently verified completion. Lost acknowledgements
+use native receipt readback and never authorize replay.
+
+Bounded maintenance resumes pending admitted notifications without a provider
+call, reauthorizes the owner and exact worker, and preserves reserved capacity
+when evidence is unavailable. Its audit deduplicates unchanged outcomes across
+restart. Existing-task transfer still requires a separately verified source
+checkpoint/stop acknowledgement and destination context/artifacts. Cross-host
+transport, native CLI qualification and real agent acceptance remain release gates;
+this does not complete the coordinator-mode checklist.
 
 ## Ownership and source inputs
 

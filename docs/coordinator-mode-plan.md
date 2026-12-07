@@ -121,7 +121,7 @@ CLI/MCP guidance. Capability-bound local reads expose only exact retained custod
 and inbox; explicit progress and message receipts reach the reviewer without
 changing execution state. Legacy claim/reservation protections remain available
 and enforced. See [local work interface](local-work-interface.md). This is the
-reporting foundation; server-owned assignment admission and placement remain open.
+reporting foundation; the separate assignment draft adds admission and local placement but has not completed fleet execution acceptance.
 
 The toolbar’s **Hide reviewer** / **Show reviewer** control changes only this browser’s presentation. Its preference is retained for this server origin. Hiding removes the reviewer’s layout space so the terminal grid can expand; the mounted conversation, draft question, server audit, model connection, and steering permissions stay intact. Terminal mode has no reviewer toggle and continues to keep the coordinator inactive.
 
@@ -129,9 +129,11 @@ Assignment integration checkpoint (#1030, draft #1031): the local admission
 ledger now has session-scoped CLI/MCP availability and receipt operations backed
 by fresh authenticated native invocation evidence, including with transcript
 recording paused. Replaced CLI conversations and broker runs cannot reuse old
-worker receipts. This remains a draft: owner intake, reviewer placement, verified
-native completion and remote execution transport are still required before
-production assignment or the fleet acceptance boxes above can be completed.
+worker receipts. The draft also has explicit owner intake, local reviewer
+placement, native notification/readback and independently verified completion.
+Remote transport, latest CLI qualification and real-agent execution acceptance
+remain required before production rollout or the fleet acceptance boxes above
+can be completed.
 
 Native assignment completion checkpoint (#1030, draft #1031): offers and worker
 receipts now bind an enrolled Codex goal, scope revision and daemon incarnation
@@ -140,4 +142,15 @@ unqualified state and cannot admit execution. Deterministic completion maintenan
 requires the same goal to be complete with a stopped turn and idle native thread;
 it does not depend on model credentials or transcript logging. Installed Codex
 0.174.0 passed isolated real-executable completion qualification. This does not
-qualify its CLI MCP injection or establish dispatch, placement or fleet acceptance.
+qualify its CLI MCP injection or establish fleet acceptance.
+
+Local delivery checkpoint (#1030, draft #1031): the reviewer selects only bound
+work/offer candidates. Native notifications retain immutable scope/input bytes,
+use one deterministic request identity per assignment fence, and expose exact
+input plus rationale in the audit pane. Pending admitted deliveries reconcile
+without a model call; unchanged readback outcomes do not flood the audit.
+Owner proposals and qualified worker offers wake observation without bypassing
+the hourly model budget, avoiding the five-minute review/two-minute offer timing
+mismatch. Notification ACK, worker ACK, start-once, result and native completion
+remain distinct. These paths have isolated protocol/ledger coverage; real CLI,
+peer, artifact and multi-host execution acceptance is still pending.

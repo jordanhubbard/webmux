@@ -15,7 +15,7 @@ import (
 
 // The real native adapter talks to the isolated protocol fixture. The ledger is
 // seeded through public service operations; no worker/production daemon is run.
-func nativeReportedAssignmentFixture(t *testing.T) (*nativeCodexHTTPFixture, plane.WorkAssignment) {
+func nativeReportedAssignmentFixture(t *testing.T, admittedOnly ...bool) (*nativeCodexHTTPFixture, plane.WorkAssignment) {
 	t.Helper()
 	f := nativePermitFixture(t)
 	source, err := f.s.nativeSourceForRuntime(context.Background(), "owner", "codex", "public-one", false)
@@ -69,6 +69,9 @@ func nativeReportedAssignmentFixture(t *testing.T) (*nativeCodexHTTPFixture, pla
 	a, err = service.AdmitWork(source.node, "owner", a.ID, ref, offer.Revision, []plane.MemberInput{input}, proof, hardware)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(admittedOnly) > 0 && admittedOnly[0] {
+		return f, a
 	}
 	for _, action := range []string{"acknowledge", "running", "result"} {
 		report := plane.WorkReport{Request: "native-worker-" + action, Assignment: a.ID, Fence: a.Fence, Action: action}

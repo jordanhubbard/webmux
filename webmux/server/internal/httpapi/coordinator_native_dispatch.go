@@ -72,6 +72,13 @@ func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runti
 	if err != nil {
 		return "", evaluatorRefused("Fresh enrolled native task or verified repository evidence is unavailable.")
 	}
+	return s.steerObservedNativeSubject(ctx, owner, source, instruction, requestID, guards...)
+}
+
+// The caller supplies a freshly enrolled adapter source. Its typed native
+// closure rechecks the exact goal, turn and daemon before accepting input.
+func (s *Server) steerObservedNativeSubject(ctx context.Context, owner string, source coordinatorNativeSource, instruction, requestID string, guards ...func() error) (string, error) {
+	var err error
 	if len(guards) > 1 || len(guards) == 1 && guards[0] == nil {
 		return "", evaluatorRefused("Invalid coordinator guard.")
 	}
@@ -84,7 +91,7 @@ func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runti
 			return guards[0]()
 		}
 		if source.assert() != nil {
-			return "", evaluatorRefused("Model configuration changed before native admission.")
+			return "", evaluatorRefused("Native authority or the caller admission guard changed before dispatch.")
 		}
 	}
 	result, err := s.registerNativeCoordinatorTask(owner, requestID+"-adopt", "", source)

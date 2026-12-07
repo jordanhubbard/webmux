@@ -141,5 +141,8 @@ func (s *Server) coordinationWorkAgent(w http.ResponseWriter, r *http.Request, n
 	if ctx.Err() != nil {
 		return
 	}
+	if r.URL.Path == "/availability" && *offer.Available && proof.Native != nil {
+		s.wakeWorkReviewer(ref.Owner)
+	}
 	writeJSON(w, 200, response)
 }
