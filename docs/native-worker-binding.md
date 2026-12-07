@@ -7,8 +7,10 @@ Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), draft
 Codex 0.174 invocations using saved policy settings. Explicit permission flags,
 profiles, custom config, remote endpoints, images, pickers and other unqualified
 options retain their original local CLI launch, without injected overrides. Real
-worker execution, loaded-conversation registration refresh and fleet acceptance
-remain unfinished; this draft is not a fleet steering completion claim.
+worker execution is qualified against the real OpenRouter provider in an isolated
+fixture. Source-result acceptance, loaded-conversation registration refresh and
+fleet acceptance remain unfinished; this draft is not a fleet steering completion
+claim.
 
 Real TUI testing found that `-c mcp_servers...` and named `--profile` layers force
 embedded mode. Explicit `--remote` ignores those local MCP overrides and rejects
@@ -148,7 +150,34 @@ This establishes new-conversation and cold-resume transport with real TUI
 viewers through the production launch preparer. The recovery wrapper is wired to
 that preparer and records bridge-backed source metadata without claiming UI
 focus. It never falls back to injected `-c` arguments for modern Codex, including
-when no scoped source exists. End-to-end live worker execution, dynamic
-registration refresh on already-loaded conversations, broader CLI option support,
-recovery selection, peer placement and measured fleet speedup remain release
-gates. No sandbox or approval flags are removed to obtain a passing result.
+when no scoped source exists. Source-result acceptance, dynamic registration
+refresh on already-loaded conversations, broader CLI option support, recovery
+selection, peer placement and measured fleet speedup remain release gates. No sandbox or approval flags are removed to obtain a passing result.
+
+Qualified coordinator launches approve four capability-scoped MCP protocol tools:
+`webmux_work_report`, `webmux_work_request`, `webmux_worker_availability` and
+`webmux_assignment_report`. Codex otherwise asks approval for these mutations,
+which prevents the authorized coordinator protocol under `approval_policy=never`.
+These per-tool settings do not alter shell sandboxing, unrelated MCP servers or
+legacy claim/control tool approvals. Explicit owner MCP configuration still
+prevents automatic injection. Every call still requires its live session capability,
+and an availability announcement or report cannot substitute for admission.
+
+The opt-in full-stack provider qualification below uses a separate WebMux HTTP
+service, native daemon, tmux namespace, Codex home and two disposable Git clones.
+It spends tokens from the explicitly supplied OpenRouter key on both the worker
+and evaluator. The source goal stays paused. Success requires an actual worker
+command, the expected sum and input digest, and independently observed native
+completion with released capacity; a placement or receipt alone cannot pass.
+Only private fixture processes are stopped on exit, and the saved provider key
+is removed from fixture configuration. Retained artifacts are private and must
+still be reviewed before sharing.
+
+```sh
+go -C webmux/server build -o /absolute/private/webmux ./cmd/webmux
+WEBMUX_QUALIFY_NATIVE_ASSIGNMENT=owner-fixture \
+  node webmux/scripts/qualify-native-assignment.mts \
+    --codex /absolute/path/to/codex \
+    --helper /absolute/private/webmux \
+    --key-file /absolute/private/openrouter-key.txt
+```

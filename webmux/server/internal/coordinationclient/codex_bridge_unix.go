@@ -233,6 +233,15 @@ func (b *codexBridge) inject(raw []byte) ([]byte, string, string) {
 	}
 	p := b.registration
 	spec := map[string]any{"command": p.Helper, "args": []string{"coordinate", "mcp"}, "env": map[string]string{"WEBMUX_COORDINATION_FILE": p.AccessFile, "WEBMUX_COORDINATION_EXPECTED_SESSION": p.Session, WorkerInstanceEnv: p.Invocation, workerbinding.FileEnv: p.CredentialFile}}
+	// Coordinator mode authorizes this capability-scoped local protocol. Native
+	// MCP write approvals otherwise reject its announcements/receipts under
+	// approval_policy=never. Approve only these bounded protocol methods, never
+	// the legacy action tool, shell execution or another MCP server.
+	tools := map[string]any{}
+	for _, name := range []string{"webmux_work_report", "webmux_work_request", "webmux_worker_availability", "webmux_assignment_report"} {
+		tools[name] = map[string]string{"approval_mode": "approve"}
+	}
+	spec["tools"] = tools
 	encoded, _ := json.Marshal(spec)
 	config["mcp_servers."+p.Server] = encoded
 	params["config"], _ = json.Marshal(config)

@@ -320,7 +320,7 @@ func TestCoordinationEnvironmentDoesNotCrossSessionBoundary(t *testing.T) {
 		t.Run(platform, func(t *testing.T) {
 			p := testPlanner()
 			p.platform = platform
-			p.environment = append(p.environment, "WEBMUX_COORDINATION_FILE=foreign-file", "WEBMUX_COORDINATION_CLI=foreign-cli", "WEBMUX_COORDINATION_TOKEN=foreign-token", "TMUX=foreign-tmux", "TMUX_PANE=foreign-pane")
+			p.environment = append(p.environment, "WEBMUX_COORDINATION_FILE=foreign-file", "WEBMUX_COORDINATION_CLI=foreign-cli", "WEBMUX_COORDINATION_TOKEN=foreign-token", "WEBMUX_COORDINATION_CACHE_HOME=foreign-cache", "TMUX=foreign-tmux", "TMUX_PANE=foreign-pane")
 			if platform == "windows" {
 				p.environment = append(p.environment, "WebMux_Coordination_File=foreign-mixed-case")
 			}
@@ -328,7 +328,7 @@ func TestCoordinationEnvironmentDoesNotCrossSessionBoundary(t *testing.T) {
 			r.Transport, r.ExecCommand = "exec", "echo ready"
 			for _, provision := range []bool{false, true} {
 				if provision {
-					r.Coordination = &CoordinationAccess{File: "/private/own.json", CLI: "/installed/webmux"}
+					r.Coordination = &CoordinationAccess{File: "/private/own.json", CLI: "/installed/webmux", CacheHome: "/private/own-cache"}
 				}
 				c, err := p.build(r, "", "", "")
 				if err != nil {
@@ -341,8 +341,28 @@ func TestCoordinationEnvironmentDoesNotCrossSessionBoundary(t *testing.T) {
 				if own != provision || strings.Contains(strings.Join(c.Args, " "), "own.json") {
 					t.Fatal("scoped interface missing or present in argv")
 				}
+				if strings.Contains(strings.Join(c.Env, "\n"), "WEBMUX_COORDINATION_CACHE_HOME=/private/own-cache") != provision {
+					t.Fatal("trusted local locator root was lost or inherited")
+				}
 			}
 		})
+	}
+}
+
+func TestCoordinationCacheRootStaysOnExecutionHost(t *testing.T) {
+	p := testPlanner()
+	p.environment = append(p.environment, "WEBMUX_COORDINATION_CACHE_HOME=/foreign/cache")
+	r := testRequest()
+	r.Transport = "ssh"
+	r.Coordination = &CoordinationAccess{File: "/private/own.json", CLI: "/installed/webmux", CacheHome: "/local/cache"}
+	command, err := p.build(r, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range append(command.Env, command.Args...) {
+		if strings.Contains(value, "WEBMUX_COORDINATION_CACHE_HOME=") || strings.Contains(value, "/local/cache") || strings.Contains(value, "/foreign/cache") {
+			t.Fatal("local coordination cache root leaked into remote launch")
+		}
 	}
 }
 

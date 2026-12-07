@@ -42,6 +42,22 @@ func TestCodexBridgeAddsOnlyScopedRegistrationToOwnerRequests(t *testing.T) {
 	if len(config) != 2 || string(config["model_reasoning_effort"]) != `"high"` || config["mcp_servers.webmux_012345abcdef"] == nil {
 		t.Fatal("owner config replaced", config)
 	}
+	var registration struct {
+		Tools map[string]struct {
+			Mode string `json:"approval_mode"`
+		} `json:"tools"`
+	}
+	if json.Unmarshal(config["mcp_servers.webmux_012345abcdef"], &registration) != nil || len(registration.Tools) != 4 {
+		t.Fatal("scoped tool policy missing")
+	}
+	for _, name := range []string{"webmux_work_report", "webmux_work_request", "webmux_worker_availability", "webmux_assignment_report"} {
+		if registration.Tools[name].Mode != "approve" {
+			t.Fatal("scoped coordinator tool not authorized", name)
+		}
+	}
+	if _, ok := registration.Tools["webmux_coordination_act"]; ok {
+		t.Fatal("legacy action policy broadened")
+	}
 	for _, original := range []string{
 		`{"id":1,"method":"turn/start","params":{"input":[{"text":"exact user prompt"}]}}`,
 		`{"id":2,"method":"thread/resume","params":{"threadId":"not-a-native-id"}}`,

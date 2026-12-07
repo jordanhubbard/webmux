@@ -275,7 +275,18 @@ func TestMCPAssignmentStartReceiptCannotBeReplayed(t *testing.T) {
 	if err != nil || offered.IsError {
 		t.Fatal(offered, err)
 	}
-	args := map[string]any{"request_id": "one-running-intent", "assignment_id": strings.Repeat("b", 32), "fence": 1, "action": "running"}
+	for _, action := range []string{"acknowledge", "running"} {
+		invalid := map[string]any{"request_id": "invalid-text-intent", "assignment_id": strings.Repeat("b", 64), "fence": 1, "action": action, "text": "extra explanation"}
+		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_assignment_report", Arguments: invalid})
+		if err != nil || !result.IsError {
+			t.Fatalf("invalid %s receipt was accepted: %v %v", action, result, err)
+		}
+		encoded, _ := json.Marshal(result)
+		if !strings.Contains(string(encoded), "must omit text") {
+			t.Fatalf("receipt validation lost actionable correction: %s", encoded)
+		}
+	}
+	args := map[string]any{"request_id": "one-running-intent", "assignment_id": strings.Repeat("b", 64), "fence": 1, "action": "running"}
 	for i := 0; i < 2; i++ {
 		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_assignment_report", Arguments: args})
 		if err != nil || result.IsError != (i == 1) {

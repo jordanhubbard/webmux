@@ -325,7 +325,12 @@ func (s *Server) provisionCoordination(node string, snapshots []session.Session,
 	if err = coordinationclient.WriteAccess(name, access); err != nil {
 		return nil, err
 	}
+	cacheHome := ""
 	if coordinationLocal(current) && current.RecoveryKey != "" {
+		cacheHome, err = coordinationclient.CacheRoot()
+		if err != nil {
+			return nil, err
+		}
 		locator, err := coordinationclient.Locator(current.ID, current.RecoveryKey)
 		if err != nil {
 			return nil, err
@@ -337,7 +342,7 @@ func (s *Server) provisionCoordination(node string, snapshots []session.Session,
 	if err = s.sessionCoord.service.MarkProvisioned(node, ref); err != nil {
 		return nil, err
 	}
-	return &terminal.CoordinationAccess{File: name, CLI: executable}, nil
+	return &terminal.CoordinationAccess{File: name, CLI: executable, CacheHome: cacheHome}, nil
 }
 
 // EnableSessionCoordination is called once, before restoration/serving. The

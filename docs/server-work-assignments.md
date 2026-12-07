@@ -164,7 +164,10 @@ existing unmanaged processes can still change actual resource use.
 
 ## Receipts and resource release
 
-Only one successful `running` request returns `start-once`; retries return a historical receipt and never authorize another start. `start-claimed` is not independently verified native execution. Worker receipts progress through `admitted`, `acknowledged`, `start-claimed` and
+Only one successful `running` request returns `start-once` with `replayed: false`; retries return a historical receipt and never authorize another start.
+The `execution_admission: false` field on the read-only status response describes
+that read: it never grants a new start. It does not revoke a fresh start receipt
+and is not an additional condition that must become true before execution. `start-claimed` is not independently verified native execution. Worker receipts progress through `admitted`, `acknowledged`, `start-claimed` and
 `reported`. Request IDs retain their exact original response and reject changed
 payloads. The capability, assignment fence and current project are checked before
 receipt replay. A worker result is explicitly a report; it cannot independently

@@ -44,7 +44,7 @@ func Locator(session, key string) (string, error) {
 	if len(session) > 128 || session == "" || strings.ContainsAny(session, "/\\.:\x00\r\n") || len(key) < 32 {
 		return "", errors.New("session coordination locator is unavailable")
 	}
-	root, err := cacheRoot()
+	root, err := CacheRoot()
 	if err != nil {
 		return "", err
 	}
@@ -52,7 +52,10 @@ func Locator(session, key string) (string, error) {
 	_, _ = mac.Write([]byte("webmux-coordination-locator/v1"))
 	return filepath.Join(root, "webmux", "coordination", session, hex.EncodeToString(mac.Sum(nil))+".json"), nil
 }
-func cacheRoot() (string, error) {
+
+// CacheRoot is shared with the trusted local launcher so a durable provider
+// resolves its locator in the same configured directory as its server.
+func CacheRoot() (string, error) {
 	root := os.Getenv("WEBMUX_COORDINATION_CACHE_HOME")
 	if root == "" {
 		var err error
