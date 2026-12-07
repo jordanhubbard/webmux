@@ -36,7 +36,18 @@ type coordinationPeerCache struct {
 
 // Pointer identity distinguishes continuous authorization from a later identical
 // mapping. Keeping the key also makes these tokens nonzero-sized allocations.
-type coordinationPeerScope struct{ key string }
+type coordinationPeerScope struct {
+	key    string
+	serial uint64
+}
+
+var coordinationPeerScopeSerial atomic.Uint64
+
+func newCoordinationPeerScope(key string) *coordinationPeerScope {
+	return &coordinationPeerScope{key: key, serial: coordinationPeerScopeSerial.Add(1)}
+}
+
+type coordinationPeerProject struct{ owner, project string }
 
 type coordinationPeerJob struct {
 	key, project string
@@ -50,7 +61,7 @@ type coordinationPeerJob struct {
 func (c *coordinationPeerCache) withdraw() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.policy = &coordinationPeerScope{key: "policy"}
+	c.policy = newCoordinationPeerScope("policy")
 	clear(c.scopes)
 	clear(c.values)
 	clear(c.sizes)
@@ -63,11 +74,12 @@ func coordinationPeerKey(peer serverPeer, token, project string) string {
 	data, _ := json.Marshal(struct {
 		Peer                serverPeer
 		URL, Token, Project string
-	}{peer, peer.URL, token, project})
+		CredentialEpoch     string
+	}{peer, peer.URL, token, project, peer.CredentialEpoch})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
-func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput) ([]coordinationPeerJob, error) {
+func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput, retained ...coordinationPeerProject) ([]coordinationPeerJob, error) {
 	directory, err := s.serverDirectory()
 	if err != nil {
 		return nil, err
@@ -75,6 +87,17 @@ func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput) ([]coordinatio
 	jobs := []coordinationPeerJob{}
 	seen := map[string]bool{}
 	projects := map[string]map[string]bool{}
+	// A server-retained independent unit can request its owner's project view
+	// without pretending that the original native task is a broker worker.
+	for _, p := range retained {
+		if !s.federationOwnerAllowed(p.owner) || !plane.ValidProjectSelector(p.project) {
+			continue
+		}
+		if projects[p.owner] == nil {
+			projects[p.owner] = map[string]bool{}
+		}
+		projects[p.owner][p.project] = true
+	}
 	for _, input := range inputs {
 		if input.Active && input.Project != nil {
 			if projects[input.Ref.Owner] == nil {
@@ -96,6 +119,21 @@ func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput) ([]coordinatio
 					projects[owner] = map[string]bool{}
 				}
 				projects[owner][project] = true
+			}
+			if s.coordinatorEnabled() && s.sessionCoord.service != nil {
+				if node, e := s.coordinationNode(); e == nil {
+					if units, e := s.sessionCoord.service.PendingOwnerWork(node, owner); e == nil {
+						for _, a := range units {
+							if a.State != "proposed" || a.PeerOrigin != nil {
+								continue
+							}
+							if projects[owner] == nil {
+								projects[owner] = map[string]bool{}
+							}
+							projects[owner][a.Project] = true
+						}
+					}
+				}
 			}
 			loaded[owner] = true
 		}
@@ -290,7 +328,7 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 	for i, job := range jobs {
 		keep[job.key] = true
 		if cache.scopes[job.key] == nil {
-			cache.scopes[job.key] = &coordinationPeerScope{key: job.key}
+			cache.scopes[job.key] = newCoordinationPeerScope(job.key)
 		}
 		jobs[i].scope = cache.scopes[job.key]
 	}
@@ -357,7 +395,7 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 				if state == "unauthorized" || state == "disabled" || state == "invalid" {
 					// Every response already in flight belongs to the old scope.
 					// New requests can recover without wall-clock ordering checks.
-					cache.scopes[job.key] = &coordinationPeerScope{key: job.key}
+					cache.scopes[job.key] = newCoordinationPeerScope(job.key)
 				}
 				if state == "current" {
 					expires := now.Add(coordinationPeerAge)

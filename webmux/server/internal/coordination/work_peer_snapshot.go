@@ -6,16 +6,20 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
+const PeerNativeDeliveryContract = "webmux-peer-native-delivery/v1"
+
 // Peer offers are observations, never capacity permits. Native IDs, invocation
 // secrets, source paths and other projects are kept on the execution host.
 type PeerWorkOffer struct {
-	Worker   Ref       `json:"worker"`
-	Project  string    `json:"project_id"`
-	Context  string    `json:"context_sha256"`
-	Revision uint64    `json:"offer_revision"`
-	Expires  time.Time `json:"expires_at"`
+	HomeFilesystem bool      `json:"uses_sampled_home_filesystem"`
+	Worker         Ref       `json:"worker"`
+	Project        string    `json:"project_id"`
+	Context        string    `json:"context_sha256"`
+	Revision       uint64    `json:"offer_revision"`
+	Expires        time.Time `json:"expires_at"`
 }
 type PeerWorkSnapshot struct {
+	NativeDelivery     string          `json:"native_delivery_contract,omitempty"`
 	Contract           string          `json:"contract"`
 	Offers             []PeerWorkOffer `json:"offers"`
 	Incomplete         bool            `json:"incomplete"`
@@ -23,7 +27,7 @@ type PeerWorkSnapshot struct {
 }
 
 func (s PeerWorkSnapshot) Valid(node, owner, project string, at time.Time) bool {
-	if s.Contract != AssignmentContract || s.ExecutionAdmission || at.IsZero() || len(s.Offers) > 16 {
+	if s.Contract != AssignmentContract || s.ExecutionAdmission || at.IsZero() || len(s.Offers) > 16 || s.NativeDelivery != "" && !validText(s.NativeDelivery, 128) {
 		return false
 	}
 	seen := map[string]bool{}
@@ -39,7 +43,7 @@ func (s PeerWorkSnapshot) Valid(node, owner, project string, at time.Time) bool 
 // No task-authority pin is needed to advertise an explicit local offer. This
 // does not elect a local task authority when the project is pinned remotely.
 func (s *Service) PeerWorkOffers(node, owner, project string, inputs []MemberInput) (PeerWorkSnapshot, time.Time, error) {
-	out := PeerWorkSnapshot{Contract: AssignmentContract, Offers: []PeerWorkOffer{}}
+	out := PeerWorkSnapshot{Contract: AssignmentContract, NativeDelivery: PeerNativeDeliveryContract, Offers: []PeerWorkOffer{}}
 	var at time.Time
 	if !validText(owner, 256) || !ValidProjectSelector(project) {
 		return out, at, ErrInvalid
@@ -85,7 +89,7 @@ func (s *Service) PeerWorkOffers(node, owner, project string, inputs []MemberInp
 				out.Incomplete = true
 				break
 			}
-			out.Offers = append(out.Offers, PeerWorkOffer{Worker: offer.Worker, Project: project, Context: offer.ContextDigest, Revision: offer.Revision, Expires: offer.Expires})
+			out.Offers = append(out.Offers, PeerWorkOffer{HomeFilesystem: offer.HomeFilesystem, Worker: offer.Worker, Project: project, Context: offer.ContextDigest, Revision: offer.Revision, Expires: offer.Expires})
 		}
 		return nil
 	})

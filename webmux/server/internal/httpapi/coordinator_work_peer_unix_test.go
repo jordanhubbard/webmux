@@ -26,6 +26,8 @@ import (
 )
 
 type peerAdmissionHTTPFixture struct {
+	tls                                        *httptest.Server
+	exchangeHook                               *atomic.Value
 	f                                          *nativeCodexHTTPFixture
 	process                                    *taskAdoptionProcess
 	original                                   session.Session
@@ -38,7 +40,7 @@ type peerAdmissionHTTPFixture struct {
 	callAgent                                  func(string, any) *httptest.ResponseRecorder
 }
 
-func newPeerAdmissionHTTPFixture(t *testing.T) *peerAdmissionHTTPFixture {
+func newPeerAdmissionHTTPFixture(t *testing.T, sourceNodes ...string) *peerAdmissionHTTPFixture {
 	t.Helper()
 	f := newNativeCodexHTTPFixture(t)
 	sourceServer, _, process, original, _ := taskAdoptionFixture(t)
@@ -122,6 +124,9 @@ func newPeerAdmissionHTTPFixture(t *testing.T) *peerAdmissionHTTPFixture {
 		t.Fatal(available.Body.String())
 	}
 	source := strings.Repeat("b", 32)
+	if len(sourceNodes) > 0 {
+		source = sourceNodes[0]
+	}
 	if _, err = f.s.sessionCoord.service.PinTaskAuthority(node, "owner", offer.Project, source); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +144,16 @@ func newPeerAdmissionHTTPFixture(t *testing.T) *peerAdmissionHTTPFixture {
 	}
 	d.Grants = append(d.Grants, serverGrant{ID: "work-source", Owner: "owner", Credential: secret, Coordination: true, CoordinationWork: true, SourceNode: source, SourceOwner: "source-owner"})
 	federationConfig(t, f.s, d)
-	tls := httptest.NewTLSServer(f.handler)
+	var exchangeHook atomic.Value
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == coordinationWorkPath {
+			if hook := exchangeHook.Load(); hook != nil {
+				hook.(func(http.Handler, http.ResponseWriter, *http.Request))(f.handler, w, r)
+				return
+			}
+		}
+		f.handler.ServeHTTP(w, r)
+	}))
 	t.Cleanup(tls.Close)
 	call := func(payload any) (int, []byte) {
 		t.Helper()
@@ -161,7 +175,7 @@ func newPeerAdmissionHTTPFixture(t *testing.T) *peerAdmissionHTTPFixture {
 		}
 		return response.StatusCode, body
 	}
-	return &peerAdmissionHTTPFixture{f: f, process: process, original: original, nativeID: nativeID, invocation: invocation, node: node, source: source, secret: secret, offer: offer, envelope: e, reads: &reads, revoke: &revoke, call: call, callAgent: callAgent}
+	return &peerAdmissionHTTPFixture{tls: tls, exchangeHook: &exchangeHook, f: f, process: process, original: original, nativeID: nativeID, invocation: invocation, node: node, source: source, secret: secret, offer: offer, envelope: e, reads: &reads, revoke: &revoke, call: call, callAgent: callAgent}
 }
 
 func TestPeerWorkHTTPSAdmissionBindsLiveSignedWorkerAndRetainsCompletion(t *testing.T) {

@@ -15,12 +15,13 @@ import (
 )
 
 type workPlacementBinding struct {
-	NativeSession string    `json:"native_session"`
-	WorkDigest    string    `json:"work_sha256"`
-	Assignment    string    `json:"assignment"`
-	Worker        plane.Ref `json:"worker"`
-	OfferRevision uint64    `json:"offer_revision"`
-	Invocation    string    `json:"invocation"`
+	Peer          *peerWorkPlacementBinding `json:"peer,omitempty"`
+	NativeSession string                    `json:"native_session"`
+	WorkDigest    string                    `json:"work_sha256"`
+	Assignment    string                    `json:"assignment"`
+	Worker        plane.Ref                 `json:"worker"`
+	OfferRevision uint64                    `json:"offer_revision"`
+	Invocation    string                    `json:"invocation"`
 }
 
 func workPlacementDigest(a plane.WorkAssignment) string {
@@ -94,6 +95,7 @@ func (s *Server) workPlacementObservations(ctx context.Context, owner string, po
 			continue
 		}
 		sort.Slice(offers, func(i, j int) bool { return offers[i].Worker.Key() < offers[j].Worker.Key() })
+		local := []evaluator.Observation{}
 		for _, o := range offers {
 			if o.ContextDigest != a.Spec.ContextDigest || o.Worktree == a.SourceWorktree || o.Native == nil || o.Native.Session == a.ParentNativeSession {
 				continue
@@ -102,9 +104,20 @@ func (s *Server) workPlacementObservations(ctx context.Context, owner string, po
 			if len(observation.Evidence) > 24000 {
 				continue
 			} // Full scope is never silently truncated.
-			out = append(out, observation)
-			if len(out) == 4 {
-				break
+			local = append(local, observation)
+		}
+		remote := s.peerWorkPlacementObservations(node, a, position)
+		// Interleave hosts with local options instead of filling the whole
+		// model window with the first local worktree's offers.
+		for len(out) < 4 && (len(local) > 0 || len(remote) > 0) {
+			if len(local) > 0 {
+				i := observationIndex(position, "work-local:"+a.ID, len(local))
+				out = append(out, local[i])
+				local = append(local[:i], local[i+1:]...)
+			}
+			if len(out) < 4 && len(remote) > 0 {
+				out = append(out, remote[0])
+				remote = remote[1:]
 			}
 		}
 	}
@@ -168,11 +181,14 @@ func workDeliveryText(a plane.WorkAssignment) (string, error) {
 
 func (s *Server) placeObservedWork(ctx context.Context, owner string, o evaluator.Observation, current func() error) (string, error) {
 	var binding workPlacementBinding
-	if o.Kind != "work-placement" || json.Unmarshal([]byte(o.Binding), &binding) != nil || o.ID != "work-placement:"+evaluatorDigest(o.Binding) || binding.Worker.Owner != owner {
+	if o.Kind != "work-placement" || json.Unmarshal([]byte(o.Binding), &binding) != nil || o.ID != "work-placement:"+evaluatorDigest(o.Binding) || binding.Peer == nil && binding.Worker.Owner != owner {
 		return "", evaluatorRefused("Placement target is not bound to this owner observation.")
 	}
 	if current == nil {
 		current = func() error { return nil }
+	}
+	if binding.Peer != nil {
+		return s.placeObservedPeerWork(ctx, owner, o, binding, current)
 	}
 	node, err := s.coordinationNode()
 	if err != nil || binding.Worker.Node != node {

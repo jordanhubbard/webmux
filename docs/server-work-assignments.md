@@ -5,8 +5,10 @@ Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), part of
 
 This branch implements durable capacity admission, committed-source verification,
 explicit owner and scoped agent proposals, local CLI/MCP offers and receipts, reviewer placement,
-native notification, and native Codex completion reconciliation. Cross-host
-assignment execution and real multi-host acceptance remain unfinished. The fleet
+native notification, native Codex completion reconciliation, and the connected
+source-to-peer admission/delivery/result path. Real multi-host coding-agent
+acceptance and safe recovery from a rejected or expired selected offer remain
+unfinished. The fleet
 still runs the earlier release; this draft is not deployed.
 
 The reviewer chooses only among server-bound proposed-work/worker observations.
@@ -55,7 +57,11 @@ WebMux server's local resources as their own.
 The initial source context covers a clean committed Git baseline. Its digest
 includes verified repository identity and commit identity and is portable across
 separate worktrees at the same commit. Dirty, staged and untracked source is
-refused. Configured Git filters, partial/sparse checkouts and submodules are refused before inspecting
+refused at initial proposal. After retention, the original source may edit and
+stage files while a peer is selected: admission rechecks the frozen commit digest
+without transferring those edits. A changed source commit refuses new admission.
+Execution workers always require a clean worktree at the frozen commit.
+Configured Git filters, partial/sparse checkouts and submodules are refused before inspecting
 content; commands disable hooks, fsmonitor, external/global Git configuration and
 lazy fetching, with bounded output and one shared two-second deadline. Ignored
 build artifacts and dependencies are not represented as transferred input.
@@ -302,7 +308,10 @@ in and the requester asks for version `v1` through `X-WebMux-Work-Offers`.
 The receiver rejects work context returned under the wrong source mapping.
 The projection exposes at most 16 eligible offers with an explicit `incomplete`
 flag, their broker member references, offer revisions, context digests and
-expiry. Native conversation/task IDs, invocation bindings and source paths stay
+expiry, and whether the sampled home filesystem describes the worktree. A
+`native_delivery_contract` advertises destination support; absent or unknown
+contracts remain observable but cannot be selected for automatic placement.
+Native conversation/task IDs, invocation bindings and source paths stay
 on the execution host. Only active local broker members in the selected
 account/project can advertise a qualified native offer. Expired/withdrawn offers,
 replaced broker generations and workers/worktrees with outstanding capacity
@@ -311,9 +320,7 @@ for a project pinned to a different node.
 
 This is authenticated placement context with `execution_admission: false`.
 It does not reserve capacity, deliver native input, renew offers, start an agent,
-transfer task custody or infer that any old execution stopped. Destination-side
-remote assignment admission, dispatch, receipt reconciliation and return transport
-remain required before peer placement is enabled. Existing summary, message and
+transfer task custody or infer that any old execution stopped. Existing summary, message and
 shared-reservation grants do not gain assignment authority through this change.
 
 ## Destination-side peer admission
@@ -355,9 +362,50 @@ without needing to elect local project authority. Revoking peer permission block
 new peer operations; it does not kill retained worker-owned work or invent stop
 proof. Incoming work does not enter the destination's source-notification queue.
 
-This destination path is implemented and tested through HTTPS, a live broker,
-signed native identity, local worker receipts and independent completion. It does
-not yet connect reviewer selection to a retained source-side remote intent,
-automatic destination native delivery, or receipt application back to the original
-source. Those integrations and real multi-host coding-agent acceptance remain
-required before cross-host placement is enabled or this draft is deployed.
+## Source selection and peer progression
+
+The reviewer sees a bounded interleaved window of local and remote candidates.
+Remote candidates require current bilateral permission, the supported native
+input contract, the exact committed context, and fresh compatible hardware.
+Resource filtering is advisory; the destination transaction independently checks
+all retained reservations. Pending owner proposals can request their project
+snapshot without inventing a local broker worker for the original native task.
+
+Selection binds the saved peer, mapped accounts, node/TLS identities, both history
+epochs, exact offer revision and a continuous authorization generation. Routine
+metric refresh preserves a bound choice; permission withdrawal and restoration
+invalidates it even if no maintenance pass observed the intervening withdrawal.
+Before any admission request, the source retains an immutable outbox envelope
+and rechecks its original active goal, committed input and parent custody. The
+reviewer audit contains the exact native input the destination will deliver.
+
+Deterministic maintenance queries status over the identity-verified pinned HTTPS
+connection. Only an authenticated `absent` response followed by fresh original
+source authorization permits an admission attempt. A lost admission reply keeps
+the same envelope and route; after a database reopen, status reconciles the
+existing destination assignment without another selection or worker probe.
+Already-admitted work can be observed while its original source is inactive;
+maintenance never resumes the source to obtain a receipt.
+
+Destination delivery retains a private one-attempt native dispatch ledger and
+uses the selected worker's exact active goal/turn. A missing acknowledgement
+requires native readback, never input replay. It does not copy the source parent
+or change the destination project's remote authority pin. The worker must still
+obtain its own unique start receipt. Independent native completion releases
+capacity; the source applies the envelope-bound receipt and later sends the
+original goal its result-ready notice. Source acceptance stays independent.
+
+The connected HTTP/native-protocol fixture covers selection, admission, exact
+input delivery, worker receipts, independent stop, returned result and a single
+source notice. It also covers permission withdrawal/regrant, legacy peers,
+stale snapshots/offers, changed goals/commits, altered native input, wrong owners,
+Terminal mode and a lost admission reply recovered across ledger reopen. These
+fixtures do not prove real coding-agent execution across multiple hosts.
+
+A selected route currently remains frozen if the original offer expires or the
+destination refuses admission. Neither `absent` status nor a transport timeout
+proves that an earlier in-flight admission cannot arrive. Safe cancellation must
+retain a destination no-admission tombstone (or equivalent exclusion evidence)
+before another envelope or route can be selected. This recovery protocol and
+real multi-host coding-agent acceptance are production rollout gates; this draft
+is not deployed.

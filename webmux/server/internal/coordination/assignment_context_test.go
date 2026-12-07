@@ -94,3 +94,45 @@ func TestWorkContextDoesNotExecuteRepositoryFilters(t *testing.T) {
 		t.Fatal("inspection executed a repository filter", err)
 	}
 }
+
+func TestSourceWorkContextKeepsOnlyFrozenCommitWhileOriginalSourceEdits(t *testing.T) {
+	repo := repositoryFixture(t)
+	binding, err := InspectRepository(repositoryContext(t), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := membersFixture()[0]
+	input.Project = binding
+	original, err := InspectWorkContext(repositoryContext(t), input, repo, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(repo, "source-in-progress.txt")
+	if err = os.WriteFile(path, []byte("uncommitted work stays local"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, staged := range []bool{false, true} {
+		if staged {
+			gitFixture(t, repo, "add", "source-in-progress.txt")
+		}
+		frozen, err := InspectSourceWorkContext(repositoryContext(t), input, repo, true)
+		if err != nil || frozen.ContextDigest != original.ContextDigest {
+			t.Fatal("source edits replaced frozen commit", frozen, err)
+		}
+		if _, err = InspectWorkContext(repositoryContext(t), input, repo, true); err == nil {
+			t.Fatal("worker accepted dirty or staged execution input")
+		}
+	}
+	gitFixture(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "next source commit")
+	next, err := InspectSourceWorkContext(repositoryContext(t), input, repo, true)
+	if err != nil || next.ContextDigest == original.ContextDigest {
+		t.Fatal("source HEAD change retained old digest", next, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "uncommitted work stays local" {
+		t.Fatal("source inspection changed source files", err)
+	}
+	if _, err = InspectSourceWorkContext(context.Background(), input, repo, false); err == nil {
+		t.Fatal("proxy supplied committed source proof")
+	}
+}

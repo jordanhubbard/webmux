@@ -503,6 +503,17 @@ func reserveWorkAssignment(tx *bolt.Tx, node string, a WorkAssignment, worker Re
 	return a, nil
 }
 
+// WorkFitsObservation is a conservative candidate filter, never an admission
+// permit. Only the destination knows all outstanding reservations and repeats
+// the same checks transactionally with fresh local worker/filesystem proof.
+func WorkFitsObservation(needs WorkNeeds, h hostmetrics.Snapshot, homeFS bool, now time.Time) bool {
+	if !validWorkNeeds(needs) {
+		return false
+	}
+	_, err := assignmentCapacity(needs, h, homeFS, nil, now)
+	return err == nil
+}
+
 func assignmentCapacity(needs WorkNeeds, h hostmetrics.Snapshot, homeFS bool, all []WorkAssignment, now time.Time) ([]string, error) {
 	if !h.Fresh(now) || h.OS != needs.OS || h.Arch != needs.Arch || h.CPU.Utilization.Value == nil || h.Memory.Available.Value == nil || (needs.DiskBytes > 0 && (!homeFS || h.Disk.Available.Value == nil)) {
 		return nil, ErrCapacity

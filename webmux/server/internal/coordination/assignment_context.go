@@ -18,6 +18,18 @@ import (
 // installs dependencies or treats ignored build artifacts as transferred input.
 // 'local' and 'input' come from broker observation, never availability JSON.
 func InspectWorkContext(parent context.Context, input MemberInput, home string, local bool) (WorkerContext, error) {
+	return inspectWorkContext(parent, input, home, local, true)
+}
+
+// InspectSourceWorkContext rechecks a previously retained committed input. The
+// original source may keep editing; those dirty/staged/untracked bytes are not
+// delegated. Callers must compare the digest with the frozen proposal. Workers
+// always use InspectWorkContext and still require a clean execution worktree.
+func InspectSourceWorkContext(parent context.Context, input MemberInput, home string, local bool) (WorkerContext, error) {
+	return inspectWorkContext(parent, input, home, local, false)
+}
+
+func inspectWorkContext(parent context.Context, input MemberInput, home string, local, clean bool) (WorkerContext, error) {
 	var out WorkerContext
 	if !local || !input.Active || !validRef(input.Ref) || input.Project == nil || input.Project.Source != "verified-git" || !filepath.IsAbs(input.Project.Worktree) {
 		return out, ErrRepository
@@ -86,9 +98,11 @@ func InspectWorkContext(parent context.Context, input MemberInput, home string, 
 	if err != nil || (!validHex(first, 20) && !validHex(first, 32)) {
 		return out, ErrRepository
 	}
-	status, err := run("assignment.context-clean", "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=all")
-	if err != nil || status != "" {
-		return out, ErrRepository
+	if clean {
+		status, err := run("assignment.context-clean", "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=all")
+		if err != nil || status != "" {
+			return out, ErrRepository
+		}
 	}
 	last, err := run("assignment.context-after", "rev-parse", "--verify", "HEAD^{commit}")
 	after, statErr := os.Stat(binding.Worktree)
