@@ -48,6 +48,7 @@ type managedPeer struct {
 	SessionPrincipal         protocol.Principal `json:"session_principal,omitempty"`
 	SessionRuntimes          sessionGrantSet    `json:"session_runtimes,omitempty"`
 	SavedConnections         bool               `json:"saved_connections,omitempty"`
+	CoordinationWork         bool               `json:"coordination_work,omitempty"`
 	CoordinationReservations bool               `json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool               `json:"coordination_messages,omitempty"`
 	CoordinationOwner        string             `json:"coordination_owner,omitempty"`
@@ -69,6 +70,7 @@ type managedGrant struct {
 	ExpiresAt                string                  `json:"expires_at,omitempty"`
 	SavedConnections         bool                    `json:"saved_connections,omitempty"`
 	CredentialSharing        bool                    `json:"credential_sharing"`
+	CoordinationWork         bool                    `json:"coordination_work,omitempty"`
 	CoordinationReservations bool                    `json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool                    `json:"coordination_messages,omitempty"`
 	SourceNode               string                  `json:"source_node_id,omitempty"`
@@ -92,10 +94,10 @@ func (s *Server) getServerDirectory(w http.ResponseWriter, r *http.Request, owne
 	peers := []managedPeer{}
 	grants := []managedGrant{}
 	for _, p := range d.Servers {
-		peers = append(peers, managedPeer{SessionOwner: p.SessionOwner, SessionPrincipal: p.SessionPrincipal, SessionRuntimes: p.SessionRuntimes, SavedConnections: p.SavedConnections, CoordinationReservations: p.CoordinationReservations, CoordinationMessages: p.CoordinationMessages, CoordinationOwner: p.CoordinationOwner, ID: p.ID, Name: p.Name, URL: p.URL, AllowHTTP: p.AllowHTTP, TokenEnv: p.TokenEnv, CredentialReady: validSavedCredential(serverCredential(p.TokenEnv, p.Credential)), Identity: p.Identity, ExpectedNodeID: p.ExpectedNodeID})
+		peers = append(peers, managedPeer{SessionOwner: p.SessionOwner, SessionPrincipal: p.SessionPrincipal, SessionRuntimes: p.SessionRuntimes, SavedConnections: p.SavedConnections, CoordinationWork: p.CoordinationWork, CoordinationReservations: p.CoordinationReservations, CoordinationMessages: p.CoordinationMessages, CoordinationOwner: p.CoordinationOwner, ID: p.ID, Name: p.Name, URL: p.URL, AllowHTTP: p.AllowHTTP, TokenEnv: p.TokenEnv, CredentialReady: validSavedCredential(serverCredential(p.TokenEnv, p.Credential)), Identity: p.Identity, ExpectedNodeID: p.ExpectedNodeID})
 	}
 	for _, g := range d.Grants {
-		grants = append(grants, managedGrant{Presentation: g.Presentation, Scopes: g.Scopes, Runtimes: g.Runtimes, CredentialSharing: g.CredentialSharing, Kind: g.Kind, NativeBridge: g.NativeBridge, ExpiresAt: g.ExpiresAt, SavedConnections: g.SavedConnections, CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
+		grants = append(grants, managedGrant{Presentation: g.Presentation, Scopes: g.Scopes, Runtimes: g.Runtimes, CredentialSharing: g.CredentialSharing, Kind: g.Kind, NativeBridge: g.NativeBridge, ExpiresAt: g.ExpiresAt, SavedConnections: g.SavedConnections, CoordinationWork: g.CoordinationWork, CoordinationReservations: g.CoordinationReservations, CoordinationMessages: g.CoordinationMessages, SourceNode: g.SourceNode, SourceOwner: g.SourceOwner, Coordination: g.Coordination, ID: g.ID, Owner: g.Owner, TokenEnv: g.TokenEnv, CredentialReady: validSavedCredential(serverCredential(g.TokenEnv, g.Credential))})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"servers": peers, "grants": grants})
@@ -147,6 +149,7 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 		SessionPrincipal         *protocol.Principal `json:"session_principal"`
 		SessionRuntimes          *sessionGrantSet    `json:"session_runtimes"`
 		SavedConnections         *bool               `json:"saved_connections"`
+		CoordinationWork         *bool               `json:"coordination_work"`
 		CoordinationReservations *bool               `json:"coordination_reservations"`
 		CoordinationMessages     *bool               `json:"coordination_messages"`
 		CoordinationOwner        *string             `json:"coordination_owner"`
@@ -192,6 +195,9 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 		if body.CoordinationOwner != nil {
 			p.CoordinationOwner = *body.CoordinationOwner
 		}
+		if body.CoordinationWork != nil {
+			p.CoordinationWork = *body.CoordinationWork
+		}
 		if body.CoordinationReservations != nil {
 			p.CoordinationReservations = *body.CoordinationReservations
 		}
@@ -213,6 +219,9 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 				p.TokenEnv, p.Credential = updateServerCredential(body.TokenEnv, body.Credential, old.TokenEnv, old.Credential)
 				if body.SavedConnections == nil && p.URL == old.URL && p.TokenEnv == old.TokenEnv && p.Credential == old.Credential {
 					p.SavedConnections = old.SavedConnections
+				}
+				if body.CoordinationWork == nil && (body.CoordinationOwner == nil || *body.CoordinationOwner == old.CoordinationOwner) {
+					p.CoordinationWork = old.CoordinationWork
 				}
 				if body.CoordinationReservations == nil && (body.CoordinationOwner == nil || *body.CoordinationOwner == old.CoordinationOwner) {
 					p.CoordinationReservations = old.CoordinationReservations
@@ -272,6 +281,7 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		ExpiresAt                *string                  `json:"expires_at"`
 		SavedConnections         *bool                    `json:"saved_connections"`
 		CredentialSharing        *bool                    `json:"credential_sharing"`
+		CoordinationWork         *bool                    `json:"coordination_work"`
 		CoordinationReservations *bool                    `json:"coordination_reservations"`
 		CoordinationMessages     *bool                    `json:"coordination_messages"`
 		SourceNode               *string                  `json:"source_node_id"`
@@ -321,6 +331,9 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 		if body.Coordination != nil {
 			g.Coordination = *body.Coordination
 		}
+		if body.CoordinationWork != nil {
+			g.CoordinationWork = *body.CoordinationWork
+		}
 		if body.CoordinationReservations != nil {
 			g.CoordinationReservations = *body.CoordinationReservations
 		}
@@ -369,6 +382,9 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 				if body.SourceOwner == nil {
 					g.SourceOwner = old.SourceOwner
 				}
+				if body.CoordinationWork == nil && same {
+					g.CoordinationWork = old.CoordinationWork
+				}
 				if body.CoordinationReservations == nil && same {
 					g.CoordinationReservations = old.CoordinationReservations
 				}
@@ -378,6 +394,7 @@ func (s *Server) saveServerGrant(w http.ResponseWriter, r *http.Request, owner s
 				if body.Coordination != nil && !*body.Coordination {
 					g.CoordinationMessages = false
 					g.CoordinationReservations = false
+					g.CoordinationWork = false
 				}
 				if body.Coordination == nil && old.Owner == g.Owner {
 					g.Coordination = old.Coordination

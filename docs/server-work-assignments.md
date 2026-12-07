@@ -285,3 +285,33 @@ native dispatch ID reconcile lost acknowledgements across ledger reopen without
 resending input. An accepted/rejected result leaves the pending notification
 queue; a notification does not itself record acceptance or alter capacity.
 Peer execution remains a draft rollout gate.
+
+## Verified peer worker offers
+
+Assignment coordination uses a separate, default-off `coordination_work` flag
+on the saved outgoing peer and its incoming server grant. It requires project
+summaries, a mapped local account, a pinned HTTPS node/account/TLS identity, and
+an incoming grant bound to the source node and source account. These settings
+are available in Manage servers and the server/grant management API. Native
+bridge and session-client credentials cannot acquire this permission. Removing
+summary permission clears assignment permission; changing the mapped owner or
+source does not carry it forward implicitly.
+
+The ordinary bounded project snapshot includes `work` only when both sides opt
+in and the requester asks for version `v1` through `X-WebMux-Work-Offers`.
+The receiver rejects work context returned under the wrong source mapping.
+The projection exposes at most 16 eligible offers with an explicit `incomplete`
+flag, their broker member references, offer revisions, context digests and
+expiry. Native conversation/task IDs, invocation bindings and source paths stay
+on the execution host. Only active local broker members in the selected
+account/project can advertise a qualified native offer. Expired/withdrawn offers,
+replaced broker generations and workers/worktrees with outstanding capacity
+reservations are excluded. Advertising does not create a local task authority
+for a project pinned to a different node.
+
+This is authenticated placement context with `execution_admission: false`.
+It does not reserve capacity, deliver native input, renew offers, start an agent,
+transfer task custody or infer that any old execution stopped. Destination-side
+remote assignment admission, dispatch, receipt reconciliation and return transport
+remain required before peer placement is enabled. Existing summary, message and
+shared-reservation grants do not gain assignment authority through this change.

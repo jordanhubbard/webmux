@@ -16,6 +16,39 @@ beforeEach(() => {
 });
 
 describe('server management', () => {
+  it('keeps assignment coordination separate from summary and reservation permissions', async () => {
+    render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add incoming grant' }));
+    const work = screen.getByLabelText('Allow incoming assignment coordination');
+    expect(work).not.toBeChecked();
+    expect(work).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Allow project coordination summaries'));
+    expect(work).toBeEnabled();
+    expect(work).not.toBeChecked();
+    fireEvent.click(work);
+    expect(screen.getByLabelText('Allow incoming shared worker reservations')).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'assignment-source' } });
+    fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'w'.repeat(40) } });
+    fireEvent.change(screen.getByLabelText('Sending node ID'), { target: { value: 'a'.repeat(32) } });
+    fireEvent.change(screen.getByLabelText('Sending account'), { target: { value: 'source-owner' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('assignment-source', expect.objectContaining({ coordination: true, coordination_work: true, coordination_messages: false, coordination_reservations: false, source_node_id: 'a'.repeat(32), source_owner: 'source-owner' })));
+  });
+  it('requires a verified mapped peer for outgoing assignment coordination', async () => {
+    mocks.directory.mockResolvedValue({ servers: [{ ...peer, coordination_owner: 'owner', identity: { node_id: 'b'.repeat(32), owner: 'destination', tls_key_sha256: 'c'.repeat(64) } }], grants: [] });
+    render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Builder' }));
+    const work = screen.getByLabelText('Allow assignment coordination with this peer');
+    expect(work).not.toBeChecked();
+    fireEvent.click(work);
+    fireEvent.change(screen.getByLabelText('Coordination account on this server'), { target: { value: '' } });
+    expect(work).toBeDisabled();
+    expect(work).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText('Coordination account on this server'), { target: { value: 'owner' } });
+    fireEvent.click(work);
+    fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('remote', expect.objectContaining({ coordination_work: true, coordination_reservations: false, coordination_owner: 'owner' })));
+  });
   it('adds the first peer and discards its transient credential after saving', async () => {
     mocks.directory.mockResolvedValue({ servers: [], grants: [] });
     const changed = vi.fn().mockResolvedValue(undefined);
@@ -26,7 +59,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Server URL'), { target: { value: 'https://new' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'a'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { saved_connections: false, name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { saved_connections: false, name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_work: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(screen.queryByDisplayValue('a'.repeat(40))).not.toBeInTheDocument();
   });
@@ -54,7 +87,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'controller' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'c'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
-    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { kind: 'server', native_bridge: false, saved_connections: false, owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { kind: 'server', native_bridge: false, saved_connections: false, owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_work: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
   });
 });
 

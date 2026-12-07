@@ -69,6 +69,7 @@ type WorkerContext struct {
 	HomeFilesystem bool
 }
 type WorkOffer struct {
+	BrokerRun         uint64              `json:"broker_run"`
 	NativeQualified   bool                `json:"native_qualified"`
 	NativeUnavailable string              `json:"native_unavailable,omitempty"`
 	Invocation        string              `json:"invocation_id,omitempty"`
@@ -343,7 +344,7 @@ func (s *Service) OfferWork(node, token string, inputs []MemberInput, proof Work
 		if !ok && bucket(tx, "work_offers").Stats().KeyN >= assignmentLimit {
 			return ErrTaskLimit
 		}
-		out = WorkOffer{Invocation: proof.Invocation, Native: proof.Native, Instance: proof.Instance, Worktree: proof.Worktree, ExecutionHost: proof.ExecutionHost, Worker: self.Ref, Project: proof.Project, ContextDigest: proof.ContextDigest, HomeFilesystem: proof.HomeFilesystem, Revision: revision, Available: available, Expires: now.Add(time.Duration(seconds) * time.Second)}
+		out = WorkOffer{BrokerRun: proof.BrokerRun, Invocation: proof.Invocation, Native: proof.Native, Instance: proof.Instance, Worktree: proof.Worktree, ExecutionHost: proof.ExecutionHost, Worker: self.Ref, Project: proof.Project, ContextDigest: proof.ContextDigest, HomeFilesystem: proof.HomeFilesystem, Revision: revision, Available: available, Expires: now.Add(time.Duration(seconds) * time.Second)}
 		out.NativeQualified = validWorkNative(proof.Native)
 		if available && !out.NativeQualified {
 			out.NativeUnavailable = "An enrolled active Codex goal with native message access is required; this metadata-only offer cannot admit execution."

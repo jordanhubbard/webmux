@@ -21,6 +21,7 @@ import (
 
 const coordinationSnapshotPath = "/api/federation/coordination/snapshot"
 const coordinationPeerAge = 30 * time.Second
+const coordinationWorkHeader = "X-WebMux-Work-Offers"
 const coordinationNativeContextHeader = "X-WebMux-Native-Project-Context"
 
 type coordinationPeerCache struct {
@@ -155,9 +156,17 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var view plane.View
+	var work *plane.PeerWorkSnapshot
+	var workAt time.Time
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
 		var e error
-		view, e = s.sessionCoord.service.OwnerView(node, owner, s.coordinationInputs(node, all))
+		inputs := s.coordinationInputs(node, all)
+		view, e = s.sessionCoord.service.OwnerView(node, owner, inputs)
+		if e == nil && view.Enabled && grant.CoordinationWork && r.Header.Get(coordinationWorkHeader) == "v1" {
+			var offers plane.PeerWorkSnapshot
+			offers, workAt, e = s.sessionCoord.service.PeerWorkOffers(node, owner, selector.Project, inputs)
+			work = &offers
+		}
 		return e
 	})
 	if err != nil {
@@ -184,6 +193,11 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		snapshot.SourceNode = grant.SourceNode
 		snapshot.SourceOwner = grant.SourceOwner
 	}
+	if work != nil {
+		snapshot.Work = work
+		snapshot.AuthorityTime = workAt
+		snapshot.SourceNode, snapshot.SourceOwner = grant.SourceNode, grant.SourceOwner
+	}
 	writeJSON(w, 200, snapshot)
 }
 func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordinationPeerJob) (plane.ProjectSnapshot, string) {
@@ -206,6 +220,9 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 	request.Header = nodeScopeHeaders(job.peer, job.token)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(coordinationNativeContextHeader, "v1")
+	if job.peer.CoordinationWork {
+		request.Header.Set(coordinationWorkHeader, "v1")
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.ForceAttemptHTTP2 = false
@@ -227,8 +244,14 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 		return snapshot, "unavailable"
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
-	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &snapshot) != nil || !snapshot.Valid(job.peer.Identity.NodeID, job.peer.Identity.Owner, job.project) {
+	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &snapshot) != nil || !snapshot.Valid(job.peer.Identity.NodeID, job.peer.Identity.Owner, job.project) || snapshot.Work != nil && !job.peer.CoordinationWork {
 		return plane.ProjectSnapshot{}, "invalid"
+	}
+	if snapshot.Work != nil {
+		node, e := s.coordinationNode()
+		if e != nil || snapshot.SourceNode != node || snapshot.SourceOwner != job.peer.CoordinationOwner {
+			return plane.ProjectSnapshot{}, "invalid"
+		}
 	}
 	if !snapshot.Enabled {
 		return snapshot, "disabled"

@@ -30,6 +30,7 @@ type serverPeer struct {
 	SessionRuntimes          sessionGrantSet    `yaml:"session_runtimes,omitempty" json:"session_runtimes,omitempty"`
 	SavedConnections         bool               `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
 	CredentialEpoch          string             `yaml:"credential_epoch,omitempty" json:"-"`
+	CoordinationWork         bool               `yaml:"coordination_work,omitempty" json:"coordination_work,omitempty"`
 	CoordinationReservations bool               `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool               `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
 	CoordinationOwner        string             `yaml:"coordination_owner,omitempty" json:"coordination_owner,omitempty"`
@@ -53,6 +54,7 @@ type serverGrant struct {
 	SavedConnections         bool                    `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
 	CredentialSharing        bool                    `yaml:"credential_sharing,omitempty" json:"credential_sharing,omitempty"`
 	CredentialEpoch          string                  `yaml:"credential_epoch,omitempty" json:"-"`
+	CoordinationWork         bool                    `yaml:"coordination_work,omitempty" json:"coordination_work,omitempty"`
 	CoordinationReservations bool                    `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool                    `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
 	SourceNode               string                  `yaml:"source_node_id,omitempty" json:"source_node_id,omitempty"`
@@ -100,7 +102,7 @@ func validateServerDirectory(d serverDirectory) error {
 		if !federationID.MatchString(p.ID) || seen[p.ID] || p.Name == "" || !validServerCredential(p.TokenEnv, p.Credential) || err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "https" && !(u.Scheme == "http" && p.AllowHTTP)) {
 			return errors.New("invalid server directory entry (unique ID, name, origin URL and credential or token_env required; HTTP requires allow_http)")
 		}
-		if (p.CoordinationMessages || p.CoordinationReservations) && p.CoordinationOwner == "" {
+		if (p.CoordinationMessages || p.CoordinationReservations || p.CoordinationWork) && p.CoordinationOwner == "" {
 			return errors.New("coordination messages require a local coordination account mapping")
 		}
 		if p.CoordinationOwner != "" && (len(p.CoordinationOwner) > 256 || strings.ContainsFunc(p.CoordinationOwner, unicode.IsControl) || p.Identity == (nodeIdentity{}) || u.Scheme != "https") {
@@ -138,7 +140,7 @@ func validateServerDirectory(d serverDirectory) error {
 			return errors.New("credential sharing requires a source node/account and independent enrollment generation")
 		}
 
-		if (g.CoordinationMessages || g.CoordinationReservations) && (!g.Coordination || !plane.ValidSenderScope(g.SourceNode, g.SourceOwner)) {
+		if (g.CoordinationMessages || g.CoordinationReservations || g.CoordinationWork) && (!g.Coordination || !plane.ValidSenderScope(g.SourceNode, g.SourceOwner)) {
 			return errors.New("coordination messages require summary permission and a source node/account binding")
 		}
 		token := serverCredential(g.TokenEnv, g.Credential)
