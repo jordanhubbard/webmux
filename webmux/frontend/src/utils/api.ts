@@ -50,10 +50,13 @@ export interface EvaluatorView {
   omitted: number; calls_this_hour: number; model_calls_per_hour?: number; model_wait_reason?: 'call_limit' | 'cooldown';
 }
 
+export interface EvaluatorGuidance { content: string; revision: string; path: string; default_content: string }
+
 export interface EvaluatorConnection {
+ resume_paused_goals?: boolean;
  model_calls_per_hour: number; version: number; revision: string; provider: string; base_url: string; model: string; key_configured: boolean; configured: boolean;
 }
-export interface EvaluatorConnectionUpdate { model_calls_per_hour?: number; provider: string; base_url: string; model: string; revision?: string; api_key?: string; clear_api_key?: boolean }
+export interface EvaluatorConnectionUpdate { resume_paused_goals?: boolean; model_calls_per_hour?: number; provider: string; base_url: string; model: string; revision?: string; api_key?: string; clear_api_key?: boolean }
 
 export interface ExternalTmuxPreview {
   selection: string;
@@ -197,6 +200,8 @@ export const api = {
     const link = document.createElement('a'); link.href = url; link.download = 'evaluator-audit.jsonl'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
+  getEvaluatorGuidance: () => request<EvaluatorGuidance>('/evaluator/guidance', { cache: 'no-store' }),
+  updateEvaluatorGuidance: (input: { content: string; revision?: string }) => request<EvaluatorGuidance>('/evaluator/guidance', { method: 'PUT', body: JSON.stringify(input) }),
   getEvaluatorConfig: () => request<EvaluatorConnection>('/evaluator/config'),
   updateEvaluatorConfig: (config: EvaluatorConnectionUpdate) => request<EvaluatorConnection>('/evaluator/config', { method: 'PUT', body: JSON.stringify(config) }),
   testEvaluatorConfig: () => request<{ ok: boolean; code: string; message: string; revision: string }>('/evaluator/config/test', { method: 'POST', body: '{}' }),

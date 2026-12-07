@@ -5,6 +5,7 @@ package codexruntime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -55,6 +56,8 @@ func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 	requested := make(chan struct{}, 1)
 	var once sync.Once
 	var calls atomic.Int64
+	var resumeFixture atomic.Bool
+	resumeRelease := make(chan struct{})
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/v1/responses" {
 			http.Error(w, "fixture route", 404)
@@ -68,6 +71,13 @@ func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 		case requested <- struct{}{}:
 		default:
 		}
+		if resumeFixture.Load() {
+			select {
+			case <-resumeRelease:
+			case <-r.Context().Done():
+			}
+			return
+		}
 		select {
 		case <-release:
 		case <-r.Context().Done():
@@ -80,8 +90,8 @@ func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 			fmt.Fprintf(w, "data: %s\n\n", raw)
 		}
 	}))
-	defer func() { once.Do(func() { close(release) }); provider.Close() }()
-	config := fmt.Sprintf("model = \"mock-model\"\nmodel_provider = \"fixture\"\napproval_policy = \"on-request\"\napprovals_reviewer = \"user\"\nsandbox_mode = \"read-only\"\n[model_providers.fixture]\nname = \"Isolated task provider\"\nbase_url = %q\nwire_api = \"responses\"\nrequires_openai_auth = false\nrequest_max_retries = 0\nstream_max_retries = 0\n[analytics]\nenabled = false\n", provider.URL+"/v1")
+	defer func() { once.Do(func() { close(release) }); close(resumeRelease); provider.Close() }()
+	config := fmt.Sprintf("model = \"mock-model\"\nmodel_provider = \"fixture\"\napproval_policy = \"on-request\"\napprovals_reviewer = \"user\"\nsandbox_mode = \"read-only\"\n[model_providers.fixture]\nname = \"Isolated task provider\"\nbase_url = %q\nwire_api = \"responses\"\nrequires_openai_auth = false\nrequest_max_retries = 0\nstream_max_retries = 0\n[features]\ngoals = true\n[analytics]\nenabled = false\n", provider.URL+"/v1")
 	if err = os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -227,6 +237,48 @@ func runNativeTaskIsolated(t *testing.T, withGoal bool) {
 	if strings.Contains(stale.InputSHA256, "Do not") {
 		t.Fatal("input text escaped digest")
 	}
+
+	// Qualify the real paused-goal lifecycle on the same disposable daemon. The
+	// provider holds the resumed turn open, avoiding an artificial fast goal loop.
+	resumeFixture.Store(true)
+	for len(requested) > 0 {
+		<-requested
+	}
+	var goalReply any
+	if err = client.call(ctx, 30, "thread/goal/set", map[string]any{"threadId": thread.ID, "objective": "Preserve this disposable paused goal and its original budget.", "tokenBudget": 10000, "status": "paused", "origin": "user"}, &goalReply, allow); err != nil {
+		t.Fatal("fixture paused goal creation", err)
+	}
+	paused, err := reviewer.Task(ctx, "fixture-owner", thread, allow)
+	if err != nil || !paused.CanResumeGoal() {
+		t.Fatal("native paused-goal evidence", err, paused.Status, paused.NativeStatus)
+	}
+	resumed, err := reviewer.ResumeGoal(ctx, "fixture-owner", paused, allow)
+	if err != nil || resumed.Outcome != "acknowledged" {
+		t.Fatal("native paused goal resume", resumed, err)
+	}
+	select {
+	case <-requested:
+	case <-ctx.Done():
+		t.Fatal("resumed goal did not reach its provider")
+	}
+	readClient, err := DialForOwnerReviews(ctx, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer readClient.Close()
+	readCatalog, err := NewAuthorizedCatalog(readClient, Enrollment{WebMuxOwner: "fixture-owner", NativeUID: uint32(os.Geteuid()), Reservations: []ReservationSource{source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := readCatalog.GoalResumeReadback(ctx, "fixture-owner", thread, resumed.Intent, allow)
+	if err != nil || observed.Outcome != "postcondition_observed" {
+		t.Fatal("independent goal resume readback", observed, err)
+	}
+	staleResume, err := reviewer.ResumeGoal(ctx, "fixture-owner", paused, allow)
+	if !errors.Is(err, ErrNotDispatched) || staleResume.Outcome != "not_attempted" {
+		t.Fatal("stale paused-goal intent was not refused", staleResume, err)
+	}
+	t.Log("actual status-only native goal resume started work; independent owner connection verified unchanged goal and budget; stale resume refused")
 	t.Logf("actual native exact-turn ACK and independent transcript receipt verified; stale task refused, original turn=%s, provider_calls=%d", task.Turn.ID, calls.Load())
 }
 

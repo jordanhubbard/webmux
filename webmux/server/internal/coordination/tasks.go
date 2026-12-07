@@ -57,21 +57,40 @@ type SteeringLease struct {
 	Holder  SteeringHolder `json:"holder"`
 	Expires time.Time      `json:"expires_at"`
 }
+
+// GoalResumeIntent is the exact status-only native operation, retained before
+// dispatch. Its digest includes the original budget and task incarnation.
+type GoalResumeIntent struct {
+	PausedTurnID    string `json:"paused_turn_id,omitempty"`
+	ThreadID        string `json:"thread_id"`
+	GoalID          string `json:"goal_id"`
+	Revision        string `json:"revision"`
+	NativeInstance  string `json:"native_instance"`
+	ObjectiveSHA256 string `json:"objective_sha256"`
+	TokenBudget     *int64 `json:"token_budget"`
+}
+
+func (i GoalResumeIntent) Digest() string { b, _ := json.Marshal(i); return digest(b) }
+func (i GoalResumeIntent) valid() bool {
+	return (i.PausedTurnID == "" || validText(i.PausedTurnID, 192)) && validText(i.ThreadID, 192) && strings.HasPrefix(i.GoalID, "goal:") && validText(i.GoalID, 192) && validHex(i.Revision, 32) && validHex(i.NativeInstance, 32) && validHex(i.ObjectiveSHA256, 32) && (i.TokenBudget == nil || *i.TokenBudget >= 0)
+}
+
 type TaskDispatch struct {
-	NativeSenderPID     int       `json:"native_sender_pid,omitempty"`
-	NativeSenderStart   string    `json:"native_sender_start,omitempty"`
-	AdviceText          string    `json:"advice_text,omitempty"`
-	NativeTurn          string    `json:"native_turn_id,omitempty"`
-	ID                  string    `json:"id"`
-	BeginRequest        string    `json:"begin_request,omitempty"`
-	Action              string    `json:"action"`
-	InputDigest         string    `json:"input_sha256"`
-	Target              Ref       `json:"target"`
-	Fence               uint64    `json:"fence"`
-	State               string    `json:"state"`
-	NativeReceiptDigest string    `json:"native_receipt_sha256,omitempty"`
-	Receipt             string    `json:"receipt,omitempty"`
-	Updated             time.Time `json:"updated_at"`
+	GoalResume          *GoalResumeIntent `json:"goal_resume,omitempty"`
+	NativeSenderPID     int               `json:"native_sender_pid,omitempty"`
+	NativeSenderStart   string            `json:"native_sender_start,omitempty"`
+	AdviceText          string            `json:"advice_text,omitempty"`
+	NativeTurn          string            `json:"native_turn_id,omitempty"`
+	ID                  string            `json:"id"`
+	BeginRequest        string            `json:"begin_request,omitempty"`
+	Action              string            `json:"action"`
+	InputDigest         string            `json:"input_sha256"`
+	Target              Ref               `json:"target"`
+	Fence               uint64            `json:"fence"`
+	State               string            `json:"state"`
+	NativeReceiptDigest string            `json:"native_receipt_sha256,omitempty"`
+	Receipt             string            `json:"receipt,omitempty"`
+	Updated             time.Time         `json:"updated_at"`
 }
 type CoordinatorTask struct {
 	Contract  string   `json:"contract"`
@@ -247,7 +266,7 @@ func validTaskCommand(c TaskCommand) bool {
 	case "renew":
 		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && c.Seconds >= 15 && c.Seconds <= 120 && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil
 	case "prepare":
-		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && c.Dispatch.Action == "steer" && (c.Dispatch.NativeTurn == "" || validText(c.Dispatch.NativeTurn, 192)) && validAdviceDispatch(*c.Dispatch) && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == ""
+		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && (c.Dispatch.Action == "steer" && c.Dispatch.GoalResume == nil || c.Dispatch.Action == "resume_goal" && c.Dispatch.GoalResume != nil && c.Dispatch.GoalResume.valid() && c.Dispatch.NativeTurn == "" && c.Dispatch.InputDigest == c.Dispatch.GoalResume.Digest()) && (c.Dispatch.NativeTurn == "" || validText(c.Dispatch.NativeTurn, 192)) && validAdviceDispatch(*c.Dispatch) && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == ""
 	case "begin-dispatch":
 		return validText(c.Record, 128) && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil && c.Seconds == 0
 	}
@@ -466,10 +485,16 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 					if task.Pending != nil {
 						return ErrTaskBusy
 					}
-					if task.Spec.Transport == "native-codex" && (!validText(c.Dispatch.NativeTurn, 192) || c.Dispatch.NativeSenderPID != 0 || c.Dispatch.AdviceText != "" || c.Dispatch.NativeSenderStart != "") {
+					if c.Dispatch.Action == "resume_goal" && (task.Spec.Transport != "native-codex" || task.Spec.Runtime != "codex" || c.Dispatch.GoalResume == nil || c.Dispatch.GoalResume.ThreadID != task.Spec.NativeSession || c.Dispatch.GoalResume.GoalID != task.Spec.NativeTask || c.Dispatch.GoalResume.Revision != task.Spec.NativeRevision || c.Dispatch.GoalResume.NativeInstance != task.Spec.NativeIncarnation) {
+						return ErrInvalid
+					}
+					if task.Spec.Transport == "native-codex" && (c.Dispatch.Action == "steer" && !validText(c.Dispatch.NativeTurn, 192) || c.Dispatch.NativeSenderPID != 0 || c.Dispatch.AdviceText != "" || c.Dispatch.NativeSenderStart != "") {
 						return ErrInvalid
 					}
 					if task.Spec.Transport == "native-claude-advice" && (c.Dispatch.NativeTurn != "" || c.Dispatch.NativeSenderPID <= 1 || c.Dispatch.NativeSenderStart == "" || c.Dispatch.AdviceText == "") {
+						return ErrInvalid
+					}
+					if c.Dispatch.Action == "resume_goal" && (c.Dispatch.NativeSenderPID != 0 || c.Dispatch.NativeSenderStart != "" || c.Dispatch.AdviceText != "") {
 						return ErrInvalid
 					}
 					if c.Dispatch.Target != task.Custodian {

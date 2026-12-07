@@ -16,6 +16,7 @@ func TestMissionIsolationFixedActionsAndRestartCooldown(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
 	calls, sends := 0, 0
+	sentMessage := ""
 	now := time.Now()
 	evidence := "unchanged tool polling"
 	question := false
@@ -38,9 +39,10 @@ func TestMissionIsolationFixedActionsAndRestartCooldown(t *testing.T) {
 		},
 		Steer: func(_ context.Context, o Observation, message, id string) (string, error) {
 			sends++
-			if o.ID != "own" || message != Interventions["event_wait"] || !strings.HasPrefix(id, "evaluator-") {
-				t.Fatal("unbound or model-controlled input")
+			if o.ID != "own" || !strings.HasPrefix(message, Interventions["event_wait"]) || !strings.Contains(message, "Specific finding: same checks repeatedly") || !strings.Contains(message, "grants no new scope, approval or execution authority") || !strings.HasPrefix(id, "evaluator-") {
+				t.Fatal("unbound input or missing concrete finding/authority boundary")
 			}
+			sentMessage = message
 			return "", errors.New("uncertain delivery")
 		},
 	}
@@ -89,7 +91,7 @@ func TestMissionIsolationFixedActionsAndRestartCooldown(t *testing.T) {
 	d := json.NewDecoder(f)
 	found := false
 	for d.Decode(&row) == nil {
-		if row.Kind == "steering_intent" && row.Input == Interventions["event_wait"] {
+		if row.Kind == "steering_intent" && row.Input == sentMessage {
 			found = true
 		}
 	}
@@ -428,17 +430,18 @@ func TestReplacedProviderFailureCannotBlockRefreshedModel(t *testing.T) {
 }
 
 func TestPlacementInterventionCannotCrossSessionChannel(t *testing.T) {
-	for _, kind := range []string{"work-placement", "terminal"} {
-		t.Run(kind, func(t *testing.T) {
+	for _, tc := range []struct{ kind, intervention string }{
+		{"work-placement", "event_wait"},
+		{"work-placement", "resume_goal"},
+		{"terminal", "place_work"},
+		{"codex", "place_work"},
+	} {
+		t.Run(tc.kind+"/"+tc.intervention, func(t *testing.T) {
 			sends := 0
 			cb := Callbacks{Observe: func(context.Context) ([]Observation, error) {
-				return []Observation{{ID: "bound", Kind: kind, Evidence: "explicit owned work", CanSteer: true}}, nil
+				return []Observation{{ID: "bound", Kind: tc.kind, Evidence: "explicit owned work", CanSteer: true, CanResumeGoal: true, ActionInput: "server-bound assignment", ResumeGoalBinding: "native-paused-episode"}}, nil
 			}, Complete: func(context.Context, string, string, Settings) (string, error) {
-				intervention := "place_work"
-				if kind == "work-placement" {
-					intervention = "event_wait"
-				}
-				raw, _ := json.Marshal(Decision{Summary: "Invalid cross-channel action", Actions: []Action{{Target: "bound", Intervention: intervention, Reason: "must be refused"}}})
+				raw, _ := json.Marshal(Decision{Summary: "Invalid cross-channel action", Actions: []Action{{Target: "bound", Intervention: tc.intervention, Reason: "must be refused"}}})
 				return string(raw), nil
 			}, Steer: func(context.Context, Observation, string, string) (string, error) { sends++; return "", nil }}
 			e, err := New(t.TempDir(), "owner", cb)

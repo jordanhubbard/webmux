@@ -325,6 +325,7 @@ export function TopBar({
       <div className="webmux-topbar" style={styles.bar}>
         <div style={styles.left}>
           <span style={styles.logo}>{'\u25a6'} {appName.toLowerCase() === 'webmux' ? 'WebMux' : appName}</span>
+          <div id="webmux-session-navigation" style={{ display: 'contents' }} />
           {operating.coordinator && onToggleReviewer && <button type="button" style={styles.iconBtn}
             aria-expanded={reviewerVisible} aria-controls="webmux-reviewer" onClick={onToggleReviewer}
             title="Show or hide the reviewer pane. Server review and steering continue while hidden.">

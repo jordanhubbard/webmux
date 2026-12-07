@@ -19,6 +19,10 @@ type nativeCoordinatorTask struct {
 	WorkerBinding                       func(context.Context, string, string, string, string) (workerbinding.Proof, error)
 	Goal, CompletedGoal                 bool
 	ObservedAt                          time.Time
+	ResumeBinding                       string
+	CanResumeGoal                       bool
+	PrepareResume                       func(string) (plane.TaskDispatch, error)
+	Resume                              func(context.Context, string, func() error) (nativeSteeringReceipt, error)
 	ID, Revision, Instance, Turn, Scope string
 	Prepare                             func(string, string) (plane.TaskDispatch, error)
 	Metadata                            json.RawMessage
@@ -27,11 +31,12 @@ type nativeCoordinatorTask struct {
 	Readback                            func(context.Context, plane.TaskDispatch, string) (nativeSteeringReadback, error)
 }
 type nativeSteeringReceipt struct {
-	Outcome    string `json:"outcome"`
-	Turn       string `json:"turn_id,omitempty"`
-	ClientID   string `json:"client_message_id"`
-	Digest     string `json:"input_sha256"`
-	NativeCode *int   `json:"native_code,omitempty"`
+	GoalResume *plane.GoalResumeIntent `json:"goal_resume,omitempty"`
+	Outcome    string                  `json:"outcome"`
+	Turn       string                  `json:"turn_id,omitempty"`
+	ClientID   string                  `json:"client_message_id"`
+	Digest     string                  `json:"input_sha256"`
+	NativeCode *int                    `json:"native_code,omitempty"`
 }
 type nativeSteeringReadback struct {
 	Receipt   nativeSteeringReceipt

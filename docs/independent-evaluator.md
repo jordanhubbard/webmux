@@ -19,18 +19,27 @@ authority. These are qualitative observations, **not measured percentages of
 productive time**: transcript timestamps and tool durations remain incomplete
 (see #995). No worker or SSH subprocess timing is invented.
 
-Every steering input is one of five server-owned suggestions: event waiting,
+Every steering input combines one of five server-owned suggestions—event waiting,
 consolidated review, batched necessary remote work, focused failure diagnosis,
-or respecting a real blocker. Model prose supplies explanations, never executable
-commands or arbitrary terminal input. Codex messages use a private owner-bound
+or respecting a real blocker—with the reviewer's concrete finding. The worker
+receives the observed loop, job or failure that motivated the suggestion, labelled
+as an assessment to verify within its existing task. The finding grants no new
+scope, approval or execution authority. Model output cannot select a command,
+terminal, endpoint or permission. Complete advice is bounded to 4,000 UTF-8 bytes,
+with space reserved for native prefixes; whitespace is flattened for the guarded
+terminal transport and other control characters are refused before an intent is
+committed. The intent and receipt audits contain the actual complete message. Codex messages use a private owner-bound
 `session-client` credential, limited to the Codex runtime and `session.read`,
 `session.message`, `operation.read`, through the same scoped API and native
 message/privacy policy as external clients. There is no account JWT, SSH key,
 arbitrary tool or model-selected endpoint. The credential is never sent to the
 model. Revocation, account deletion and native policy still apply.
 
-Claude steering supports only an already-reviewed, local tmux attachment with
-one live foreground Claude pane. The exact server/session/process incarnation is
+Enrolled Linux Claude 2.1.278 and 2.1.337 conversations also support
+[conversation-scoped native advice](claude-native-coordination.md), with independent
+native transcript receipts and no exact-turn or execution-transfer authority.
+The guarded terminal fallback supports only an already-reviewed, local tmux
+attachment with one live foreground Claude pane. The exact server/session/process incarnation is
 rechecked immediately before bracketed paste using tmux's own format guard.
 Shells, multiple panes, remote transports and changed bindings are refused.
 Windows and unsupported coding CLIs remain observation-only. Codex policy that
@@ -58,6 +67,73 @@ resource/worker repair. There is no pause/close/mission-edit control. Invalid mo
 output, unavailable providers and audit storage failures stop steering and request
 intervention. Audit storage is capped at 32 MiB; archive it while the worker is
 blocked, then retry. It does not silently discard past steering evidence.
+
+## Steering skills (AGENTS.md)
+
+Open the gear icon → **Steering skills (AGENTS.md)** to edit the server's Markdown
+instructions. Starter skills cover resuming paused goals without another
+confirmation, evidence-based steering, waiting on exact jobs, efficient remote
+execution, consolidated reviews and truthful completion. **Use starter skills**
+loads the template into the editor; **Save steering skills** applies it.
+
+The saved document is `WEBMUX_HOME/config/AGENTS.md`, stored as private plain
+Markdown. When it is absent, the embedded starter document is used. Every reviewer
+loads the document at initialization, including after a restart. UI/API edits
+refresh running reviewers; direct file edits are detected on their next cycle.
+An in-flight review using an older document cannot dispatch after an edit.
+Provider settings, call history, cooldowns, operating mode and task custody are
+preserved. Skills remain editable but inactive in Terminal mode.
+
+Administrators can remotely read and update the same document:
+
+- `GET /api/evaluator/guidance` returns `content`, `revision`, `path` and
+  `default_content`.
+- `PUT /api/evaluator/guidance` accepts `{"content":"# My skills\n...","revision":"CURRENT_REVISION"}`.
+  This creates or replaces the Markdown file. Omit `revision` for an unconditional
+  replacement; send the revision from GET to detect conflicting UI/API edits.
+  A stale revision returns 409 and preserves the current document. The UI keeps
+  the unsaved draft so it can be reconciled with the remote edit.
+
+The document is limited to 32,768 UTF-8 bytes. Guidance shapes the steering
+workflow within the fixed mission and existing permissions; it cannot grant new
+tools, credentials or native capabilities. The explanation-only question channel
+reads the same skills but cannot edit them or change its mission. A skill that
+requires an unsupported native operation remains unavailable until that adapter
+supports it.
+
+## Resuming paused goals
+
+Administrators can enable **Automatically resume paused Codex goals** under
+**Evaluator model connection** and save it with the model settings. The same
+`resume_paused_goals` boolean is readable and writable through
+`GET`/`PUT /api/evaluator/config` and stored in `config/evaluator.yaml`. It defaults
+to false; an API update omitting the field preserves the saved policy. Changing
+it invalidates an in-flight review. The Markdown skills describe the workflow;
+they do not grant this authorization. Terminal mode never performs the operation.
+
+The reviewer has a separate `resume_goal` action for an enrolled native Codex
+connection. It requires an existing, idle, paused goal and the original owner,
+goal, scope, native incarnation, budget and paused-turn binding. Blocked,
+usage-limited, budget-limited, completed, unloaded, private and still-running
+goals are ineligible. Other adapters retain their existing advice channels.
+Resumption sends a native status-only update with `origin: automatic`; it sends
+no replacement objective, token budget, terminal command or permission override.
+A new paused episode has its own cooldown binding, so it does not inherit an
+hour-long advice cooldown from an earlier episode.
+
+The coordinator retains the exact resume intent before claiming one dispatch.
+Receipt maintenance can recover after controller restart without another model
+call or resend. A successful native RPC and unchanged-goal readback are recorded
+as acknowledged. If the RPC reply was lost, observing the original active goal is
+recorded explicitly as a postcondition observation, without claiming that WebMux
+caused another actor's concurrent resume. Unresolved outcomes do not authorize a
+retry. Execution custody and required validation stay with the original job.
+
+The qualified Codex 0.174.0 API has no compare-and-set argument for goal updates.
+WebMux checks fresh eligibility before dispatch and verifies the result, but
+cannot atomically exclude a simultaneous native goal edit. Native provenance
+alone does not protect blocked or completed states; those checks belong to the
+adapter. This is not a general goal editing or goal creation API.
 
 ## Server model connection
 

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,10 +54,22 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 	requireStatus(t, request(h, "GET", "/api/coordinator/claude/sessions", "", token(t, s, "other")), 503)
 	pin, _ := json.Marshal(map[string]any{"session_id": "claude:" + id, "authority_server_id": "local"})
 	requireStatus(t, request(h, "POST", "/api/coordinator/task-authorities", string(pin), admin), 200)
+	const skills = "Use the original job identity; preserve this native conversation."
+	guide, _ := json.Marshal(map[string]string{"content": skills})
+	requireStatus(t, request(h, "PUT", "/api/evaluator/guidance", string(guide), admin), 200)
 	calls := 0
+	const finding = "The owned native conversation is busy while its fixture provider waits."
 	reviewer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		decision, _ := json.Marshal(evaluator.Decision{Summary: "The disposable native job awaits its provider; preserve its scope.", Actions: []evaluator.Action{{Target: "claude:" + id, Intervention: "event_wait", Reason: "The owned native conversation is busy while its fixture provider waits."}}})
+		var input map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+			t.Error(err)
+		}
+		modelInput, _ := json.Marshal(input)
+		if !strings.Contains(string(modelInput), skills) {
+			t.Error("native controller model did not read saved steering skills")
+		}
+		decision, _ := json.Marshal(evaluator.Decision{Summary: "The disposable native job awaits its provider; preserve its scope.", Actions: []evaluator.Action{{Target: "claude:" + id, Intervention: "event_wait", Reason: finding}}})
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(decision)}}}})
 	}))
@@ -72,6 +85,9 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 	uncertain := false
 	for _, entry := range engine.View().Entries {
 		if entry.Kind == "steering_intent" {
+			if !strings.Contains(entry.Input, "Specific finding: "+finding) {
+				t.Fatal("controller dropped the concrete finding before native admission", entry.Input)
+			}
 			intent = entry.Receipt
 		}
 		if entry.Kind == "steering_uncertain" {

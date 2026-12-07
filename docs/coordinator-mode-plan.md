@@ -6,11 +6,14 @@ isolated qualification, deployment and measured effectiveness are separate gates
 
 ## Current release and scope
 
-As of 2026-12-07, the four authorized fleet hosts were last deployed at merged
-release `4a4820e9`, explicitly configured in coordinator mode with their own
-persistent OpenRouter connection and model selection. Puck is currently
-unreachable; its present health cannot be verified. Existing server settings
-remain independent of the coding CLI selected in any pane.
+As of 2026-12-07, Puck and Sparky run merged release `bd33132b`;
+Madmax and Meateater run `9344510b`, which fixes Claude history after directory
+changes. All four are reachable and explicitly configured in coordinator mode
+with persistent OpenRouter settings and paused-goal resumption enabled. Puck
+runs a stable Developer ID signed application; actual reboot and protected-folder
+acceptance remain unverified. These deployments preserve existing job processes.
+The placement branch remains undeployed. Server settings stay independent of
+the coding CLI selected in any pane.
 
 Draft [#1031](https://github.com/jordanhubbard/webmux/pull/1031) adds local and peer
 execution assignments. Its fresh-terminal Sparky-to-Puck fixture passed at
@@ -91,6 +94,15 @@ unrelated dirty source progress survived. No parent task was copied to the
 worker. The preceding fixture failed source acceptance when its agent stopped
 waiting; that failed control remains part of the evidence. See the assignment
 document for scope, receipts, validation and cleanup.
+
+Claude integration is tracked in #1011. The new internal Linux peer adapter is
+qualified against isolated Claude Code 2.1.278 and 2.1.337 processes; native accept/hold/
+refuse policy was exercised without using production credentials or jobs. It is
+connected to administrator Settings/API enrollment, owner-scoped inventory/logs,
+durable conversation-advice admission and reviewer receipt maintenance in merged
+#1012. Actual isolated controller acceptance passed, including server restoration,
+owner separation and Terminal-mode refusal. Conversation-scoped advice remains distinct from exact-turn task
+steering and verified handoff. See [adapter scope](claude-native-coordination.md).
 
 Reviewer observation rotates across bounded native/terminal samples, retaining
 sampling positions across restart. Hardware timestamps do not themselves cause

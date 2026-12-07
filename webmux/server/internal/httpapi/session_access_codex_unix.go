@@ -213,7 +213,7 @@ func (c *codexCatalogAdapter) CoordinatorReadback(ctx context.Context, owner str
 	return c.coordinatorTask(snapshot, owner, assert), nil
 }
 func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owner string, assert func() error) nativeCoordinatorTask {
-	task := nativeCoordinatorTask{ID: snapshot.TaskID, Revision: snapshot.Revision, Instance: snapshot.NativeInstance, CanSteer: snapshot.CanSteer(), Scope: fmt.Sprintf("Preserve the original native %s %s in conversation %s and its exact scope revision %s, including all required validation. This record neither starts nor duplicates that job.", snapshot.Kind, snapshot.TaskID, snapshot.ThreadID, snapshot.Revision)}
+	task := nativeCoordinatorTask{ID: snapshot.TaskID, Revision: snapshot.Revision, Instance: snapshot.NativeInstance, CanSteer: snapshot.CanSteer(), CanResumeGoal: snapshot.CanResumeGoal(), ResumeBinding: snapshot.GoalResumeIntent().Digest(), Scope: fmt.Sprintf("Preserve the original native %s %s in conversation %s and its exact scope revision %s, including all required validation. This record neither starts nor duplicates that job.", snapshot.Kind, snapshot.TaskID, snapshot.ThreadID, snapshot.Revision)}
 	task.WorkerBinding = func(ctx context.Context, server, public, invocation, nonce string) (workerbinding.Proof, error) {
 		return c.catalog.WorkerBinding(ctx, owner, snapshot, server, public, invocation, nonce, assert)
 	}
@@ -257,7 +257,40 @@ func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owne
 		}
 		return project(receipt), e
 	}
+	task.PrepareResume = func(id string) (plane.TaskDispatch, error) {
+		if !snapshot.CanResumeGoal() {
+			return plane.TaskDispatch{}, errCodexNotDispatched
+		}
+		intent := plane.GoalResumeIntent(snapshot.GoalResumeIntent())
+		return plane.TaskDispatch{ID: id, Action: "resume_goal", InputDigest: intent.Digest(), GoalResume: &intent}, nil
+	}
+	task.Resume = func(ctx context.Context, id string, permit func() error) (nativeSteeringReceipt, error) {
+		guard := func() error {
+			if e := assert(); e != nil {
+				return e
+			}
+			if permit == nil || permit() != nil {
+				return errCodexNotDispatched
+			}
+			return nil
+		}
+		r, e := c.catalog.ResumeGoal(ctx, owner, snapshot, guard)
+		if errors.Is(e, native.ErrNotDispatched) {
+			e = errCodexNotDispatched
+		}
+		intent := plane.GoalResumeIntent(r.Intent)
+		return nativeSteeringReceipt{Outcome: r.Outcome, ClientID: id, Digest: r.InputSHA256, NativeCode: r.NativeCode, GoalResume: &intent}, e
+	}
 	task.Readback = func(ctx context.Context, dispatch plane.TaskDispatch, cursor string) (nativeSteeringReadback, error) {
+		if dispatch.Action == "resume_goal" {
+			if dispatch.GoalResume == nil {
+				return nativeSteeringReadback{}, errCodexNotDispatched
+			}
+			r, e := c.catalog.GoalResumeReadback(ctx, owner, snapshot.Thread, native.GoalResumeIntent(*dispatch.GoalResume), assert)
+			intent := plane.GoalResumeIntent(r.Intent)
+			return nativeSteeringReadback{Receipt: nativeSteeringReceipt{Outcome: r.Outcome, ClientID: dispatch.ID, Digest: r.InputSHA256, GoalResume: &intent}}, e
+		}
+
 		id, turn, digest := dispatch.ID, dispatch.NativeTurn, dispatch.InputDigest
 		retained := snapshot
 		retained.Turn = &native.TaskTurn{ID: turn}

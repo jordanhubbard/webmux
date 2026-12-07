@@ -25,6 +25,12 @@ import (
 var nativeID = regexp.MustCompile(`^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$`)
 var adviceID = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 
+// Each exact version requires isolated native accept/hold/refuse and Go sender
+// receipt qualification. A protocol number alone does not establish compatibility.
+func qualifiedPeerVersion(version string) bool {
+	return version == "2.1.278" || version == "2.1.337"
+}
+
 type Catalog struct {
 	enrollment Enrollment
 	root       os.FileInfo
@@ -198,7 +204,7 @@ func (c *Catalog) Read(ctx context.Context, owner, id string, assert func() erro
 		if selected != nil {
 			return Snapshot{}, ErrUnavailable
 		}
-		if row.PID <= 1 || entry.Name() != strconv.Itoa(row.PID)+".json" || row.Process == "" || row.Process != processStart(row.PID) || row.Started <= 0 || row.Protocol != 1 || row.Version != "2.1.337" || !filepath.IsAbs(row.Cwd) || strings.ContainsAny(row.Cwd, "\x00\r\n") || row.Kind != "interactive" && row.Kind != "bg" || row.Entrypoint != "cli" && row.Entrypoint != "sdk-cli" {
+		if row.PID <= 1 || entry.Name() != strconv.Itoa(row.PID)+".json" || row.Process == "" || row.Process != processStart(row.PID) || row.Started <= 0 || row.Protocol != 1 || !qualifiedPeerVersion(row.Version) || !filepath.IsAbs(row.Cwd) || strings.ContainsAny(row.Cwd, "\x00\r\n") || row.Kind != "interactive" && row.Kind != "bg" || row.Entrypoint != "cli" && row.Entrypoint != "sdk-cli" {
 			return Snapshot{}, ErrUnavailable
 		}
 		selected = &row

@@ -32,7 +32,7 @@ export function EvaluatorSettings() {
         const result = await api.testEvaluatorConfig();
         if (result.ok) setNotice(result.message); else setError(result.message);
       } else {
-        const saved = await api.updateEvaluatorConfig({ provider: value.provider, base_url: value.base_url.trim(), model: value.model.trim(), revision: value.revision, model_calls_per_hour: value.model_calls_per_hour,
+        const saved = await api.updateEvaluatorConfig({ provider: value.provider, base_url: value.base_url.trim(), model: value.model.trim(), revision: value.revision, model_calls_per_hour: value.model_calls_per_hour, resume_paused_goals: !!value.resume_paused_goals,
           ...(key ? { api_key: key } : {}), ...(clearKey ? { clear_api_key: true } : {}) });
         setValue(saved); setKey(''); setClearKey(false); setDirty(false);
         setNotice('Model connection saved on this server. It loads at startup and applies to running reviewers. Test the saved connection below.');
@@ -58,6 +58,8 @@ export function EvaluatorSettings() {
       </div>
       <label>Model calls per hour (per account)<input type="number" min={1} max={120} step={1} value={value.model_calls_per_hour} disabled={busy} onChange={e => { setValue({ ...value, model_calls_per_hour: Number(e.target.value) }); setDirty(true); setNotice(''); }} /></label>
       <p className="evaluator-settings-hint">1–120 calls per rolling hour for each account's reviewer, including questions (at most two questions per hour). Default: 6. Saving or restarting preserves spent calls and steering cooldowns. Lowering the limit can delay the next model call until enough earlier calls expire. Observation and receipt maintenance continue while capped. Saved connection tests make a separate provider request.</p>
+      <label className="evaluator-key-clear"><input type="checkbox" checked={!!value.resume_paused_goals} disabled={busy} onChange={e => { setValue({ ...value, resume_paused_goals: e.target.checked }); setDirty(true); setNotice(''); }} /> Automatically resume paused Codex goals</label>
+      <p className="evaluator-settings-hint">Authorizes the reviewer to resume an existing paused goal in Agent coordinator mode, preserving its scope and budget. Blocked, limited and completed goals remain ineligible. Other coding CLIs continue to receive advice through their supported controls.</p>
       {!validLimit && <p role="alert">Enter a whole number from 1 to 120 for model calls per hour.</p>}
       {value.key_configured && <label className="evaluator-key-clear"><input type="checkbox" checked={clearKey} disabled={busy} onChange={e => { setClearKey(e.target.checked); setKey(''); setDirty(true); }} /> Remove the stored API key</label>}
       <p className="evaluator-settings-hint">Changing provider or API URL requires a replacement key or explicit removal of the stored key. Loopback OpenAI-compatible services can run without a key.</p>
