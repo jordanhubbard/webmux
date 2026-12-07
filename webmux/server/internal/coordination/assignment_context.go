@@ -64,7 +64,11 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 		command.Env = env
 		command.WaitDelay = 200 * time.Millisecond
 		var stdout, stderr bytes.Buffer
-		command.Stdout = &assignmentContextOutput{buffer: &stdout}
+		limit := 1 << 20
+		if phase == "assignment.context-artifact-manifest" {
+			limit = 32 << 10
+		}
+		command.Stdout = &assignmentContextOutput{buffer: &stdout, limit: limit}
 		command.Stderr = &assignmentContextOutput{buffer: &stderr}
 		err := gitobserve.Run(ctx, phase, time.Now(), command, prepared)
 		// No matching config entry is the one expected exit-1 result.
@@ -73,6 +77,9 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 				return "", nil
 			}
 			return "", ErrRepository
+		}
+		if phase == "assignment.context-artifact-manifest" {
+			return stdout.String(), nil
 		}
 		return strings.TrimSpace(stdout.String()), nil
 	}
@@ -127,10 +134,17 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 
 // Metadata/content witnesses are capped independently of repository size. Large
 // unsupported contexts fail explicitly rather than silently omitting inputs.
-type assignmentContextOutput struct{ buffer *bytes.Buffer }
+type assignmentContextOutput struct {
+	buffer *bytes.Buffer
+	limit  int
+}
 
 func (w *assignmentContextOutput) Write(p []byte) (int, error) {
-	if w.buffer.Len()+len(p) > 1<<20 {
+	limit := w.limit
+	if limit == 0 {
+		limit = 1 << 20
+	}
+	if w.buffer.Len()+len(p) > limit {
 		return 0, errors.Join(ErrRepository, io.ErrShortBuffer)
 	}
 	return w.buffer.Write(p)

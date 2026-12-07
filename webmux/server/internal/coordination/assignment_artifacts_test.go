@@ -182,6 +182,25 @@ func TestWorkArtifactRootAndCommittedEntryMustMatch(t *testing.T) {
 	}
 }
 
+func TestWorkArtifactManifestByteLimitIncludesCommittedWhitespace(t *testing.T) {
+	repo, input, data := artifactRepositoryFixture(t)
+	provisionArtifact(t, repo, data)
+	file := filepath.Join(repo, workInputManifest)
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, []byte(strings.Repeat("\n", 32<<10))...)
+	if err := os.WriteFile(file, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitFixture(t, repo, "add", workInputManifest)
+	gitFixture(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "Oversized padded declaration")
+	if _, err := InspectWorkContext(repositoryContext(t), input, repo, true); err == nil {
+		t.Fatal("committed declaration exceeded its byte limit through trimmed whitespace")
+	}
+}
+
 func provisionArtifact(t *testing.T, repo string, data []byte) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(repo, "artifacts"), 0700); err != nil {
