@@ -91,7 +91,7 @@ turn. The bounded maintenance queue rotates across retained tasks so an
 unreachable session cannot permanently starve other pending receipts.
 
 Claude integration is tracked in #1011. The new internal Linux peer adapter is
-qualified against an isolated Claude Code 2.1.337 process; native accept/hold/
+qualified against isolated Claude Code 2.1.278 and 2.1.337 processes; native accept/hold/
 refuse policy was exercised without using production credentials or jobs. It is
 connected to administrator Settings/API enrollment, owner-scoped inventory/logs,
 durable conversation-advice admission and reviewer receipt maintenance in merged

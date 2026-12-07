@@ -7,7 +7,7 @@ Tracking: [#1011](https://github.com/jordanhubbard/webmux/issues/1011), within
 ## Current boundary
 
 `internal/clauderuntime` is an internal Linux adapter qualified against Claude
-Code 2.1.337. The server connects it to administrator enrollment in Settings and
+Code 2.1.278 and 2.1.337. The server connects it to administrator enrollment in Settings and
 the API, owner-scoped native inventory/logs, the independent reviewer, durable
 one-attempt admission and model-independent receipt maintenance. Terminal mode
 retains enrollment as inactive configuration and refuses native observations and
@@ -55,7 +55,7 @@ establish delivery. A missing or truncated record remains unknown, never proof
 that resending is safe. Readback does not require the original sender to remain
 alive, but the receiving native conversation incarnation must still match.
 
-On 2.1.337 the native record can omit `verifiedLocal` when a peer supplies no
+On the qualified versions the native record can omit `verifiedLocal` when a peer supplies no
 reply address. Exact kernel-derived sender PID/birth evidence remains required;
 an explicit contradictory local flag is refused. This is covered by the native
 qualification and negative tests.
@@ -83,7 +83,8 @@ adapter, retains its sender identity, waits for independent native transcript
 readback and reads that receipt again without sending another input. The fixture
 returns nonzero when the required evidence is missing.
 
-Linux unit tests cover enrollment/revocation, process/session/version changes,
+Both exact versions run the same Linux unit tests for enrollment/revocation,
+process/session/version changes,
 one native write, metadata symlinks, private authority, no discovery-derived
 access, exact native receipts, queue/echo/wrong-sender refusals, duplicate records
 and bounded-tail uncertainty. These checks do not establish production fleet
@@ -95,6 +96,14 @@ Wire-format references are unofficial and require installed-version qualificatio
 [cc-peer protocol](https://github.com/mikekelly/cc-peer/blob/main/docs/PROTOCOL.md),
 [Go socket transport](https://github.com/PeterSR/claude-code-socket-transport).
 This implementation adds no dependency on those projects.
+
+The 2.1.278 qualification (#1068) also exercises an executable retained from
+the existing worker, without stopping or restarting that worker. Native
+accept/hold/refuse and the actual Go sender plus independent receipt readback
+pass against an isolated synthetic provider. The exact version allowlist remains
+closed: neighboring releases, prerelease labels and unknown protocols are refused.
+These checks establish transport compatibility; fleet enrollment and controller
+acceptance are separate steps.
 
 ## Server configuration and APIs
 
