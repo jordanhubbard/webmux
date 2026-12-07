@@ -13,6 +13,9 @@ import (
 func artifactRepositoryFixture(t *testing.T) (string, MemberInput, []byte) {
 	t.Helper()
 	repo := repositoryFixture(t)
+	// Match the inspector's isolated Git environment on every platform, even
+	// when the runner's global config would check text out with CRLF endings.
+	gitFixture(t, repo, "config", "core.autocrlf", "false")
 	data := []byte("explicitly provisioned work input\n")
 	manifest, err := json.Marshal(map[string]any{"contract": "webmux-work-inputs/v1", "files": []any{map[string]any{"path": "artifacts/input.dat", "bytes": len(data), "sha256": digest(data)}}})
 	if err != nil {
@@ -212,6 +215,13 @@ func provisionArtifact(t *testing.T, repo string, data []byte) {
 }
 
 func TestWorkContextRequiresDeclaredArtifactOnEachExecutionHost(t *testing.T) {
+	// A native Windows runner can normalize checkout text through global Git
+	// configuration. Fixture construction must agree with sterile inspection.
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(config, []byte("[core]\n\tautocrlf = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
 	repo, input, data := artifactRepositoryFixture(t)
 	if _, err := InspectWorkContext(repositoryContext(t), input, repo, true); err == nil {
 		t.Fatal("missing declared artifact was treated as ready")
