@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +16,69 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func TestMCPLocalWorkToolsUseOnlyLocalRoutes(t *testing.T) {
+	var calls atomic.Int32
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Header.Get("Authorization") != "Bearer wmc1.local.fixture" {
+			t.Error("lost private scoped access")
+		}
+		switch r.URL.Path {
+		case "/work":
+			if r.Method != "GET" || r.URL.Query().Get("after") != "17" {
+				t.Error("wrong local cursor/method")
+			}
+			_ = json.NewEncoder(w).Encode(coordination.WorkerView{Contract: coordination.WorkerContract, NextCursor: 18})
+		case "/report":
+			var report coordination.WorkerReport
+			if err := json.NewDecoder(r.Body).Decode(&report); err != nil || report.ID != "one-progress-intent" || report.Action != "work" || report.Text != "Validation passed" {
+				t.Error("changed report", report, err)
+			}
+			_ = json.NewEncoder(w).Encode(coordination.Result{Status: "updated"})
+		default:
+			t.Error("local tool used a global route", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer endpoint.Close()
+	file := filepath.Join(t.TempDir(), "access.json")
+	t.Setenv("WEBMUX_COORDINATION_FILE", file)
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "")
+	t.Setenv("WEBMUX_RECOVERY_SESSION", "")
+	if err := coordinationclient.WriteAccess(file, coordinationclient.Access{Contract: coordination.Contract, Endpoint: endpoint.URL, Capability: "wmc1.local.fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	one, two := mcp.NewInMemoryTransports()
+	server, err := NewServer().Connect(ctx, one, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "local-worker-test", Version: "1"}, nil).Connect(ctx, two, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for _, test := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"webmux_work_status", map[string]any{"after": 17}},
+		{"webmux_work_report", map[string]any{"request_id": "one-progress-intent", "action": "work", "text": "Validation passed"}},
+	} {
+		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: test.name, Arguments: test.args})
+		if err != nil || result.IsError {
+			t.Fatal(test.name, result, err)
+		}
+	}
+	result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_work_report", Arguments: map[string]any{"request_id": "cannot-reserve-here", "action": "reserve"}})
+	if err != nil || !result.IsError || calls.Load() != 2 {
+		t.Fatal("invalid operation sent or treated as success", result, err, calls.Load())
+	}
+}
 
 func TestMCPGuidanceToolsAndAdmissionSemantics(t *testing.T) {
 	var mu sync.Mutex
@@ -58,11 +122,11 @@ func TestMCPGuidanceToolsAndAdmissionSemantics(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer session.Close()
-	if !strings.Contains(session.InitializeResult().Instructions, "before starting work") {
+	if !strings.Contains(session.InitializeResult().Instructions, "server responsibilities") {
 		t.Fatal("no startup guidance")
 	}
 	tools, err := session.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 2 {
+	if err != nil || len(tools.Tools) != 4 {
 		t.Fatal(tools, err)
 	}
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_coordination_view", Arguments: map[string]any{}})

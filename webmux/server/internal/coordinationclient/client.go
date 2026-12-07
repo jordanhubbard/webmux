@@ -139,7 +139,7 @@ func Request(ctx context.Context, access Access, method, path string, body io.Re
 		return err
 	}
 	route, err := url.Parse(path)
-	if err != nil || route.IsAbs() || route.Host != "" || route.Fragment != "" || route.RawPath != "" || (route.Path != "/view" && route.Path != "/act") {
+	if err != nil || route.IsAbs() || route.Host != "" || route.Fragment != "" || route.RawPath != "" || (route.Path != "/view" && route.Path != "/act" && route.Path != "/work" && route.Path != "/report") {
 		return errors.New("unknown coordination operation")
 	}
 	query, err := url.ParseQuery(route.RawQuery)
@@ -147,18 +147,18 @@ func Request(ctx context.Context, access Access, method, path string, body io.Re
 		return errors.New("invalid coordination cursor")
 	}
 	for key, values := range query {
-		if route.Path != "/view" || key != "after" || len(values) != 1 {
+		if (route.Path != "/view" && route.Path != "/work") || key != "after" || len(values) != 1 {
 			return errors.New("unknown coordination query")
 		}
 		if _, err := strconv.ParseUint(values[0], 10, 64); err != nil {
 			return errors.New("invalid coordination cursor")
 		}
 	}
-	if (route.Path == "/view" && method != "GET") || (route.Path == "/act" && method != "POST") {
+	if ((route.Path == "/view" || route.Path == "/work") && method != "GET") || ((route.Path == "/act" || route.Path == "/report") && method != "POST") {
 		return errors.New("invalid coordination method")
 	}
 	timeout := 5 * time.Second
-	if route.Path == "/act" {
+	if route.Path == "/act" || route.Path == "/report" {
 		if body == nil {
 			return errors.New("coordination operation requires a JSON body")
 		}
@@ -214,11 +214,14 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if len(args) == 0 || args[0] == "view" {
+	if len(args) == 0 || args[0] == "view" || args[0] == "status" {
 		path := "/view"
+		if len(args) > 0 && args[0] == "status" {
+			path = "/work"
+		}
 		if len(args) > 1 {
 			if len(args) != 3 || args[1] != "--after" {
-				return errors.New("usage: coordinate view [--after cursor]")
+				return errors.New("usage: coordinate [status|view] [--after cursor]")
 			}
 			cursor, err := strconv.ParseUint(args[2], 10, 64)
 			if err != nil {
@@ -240,13 +243,17 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 	if args[0] == "wait" {
 		return waitReservation(args[1:], access, out)
 	}
-	if args[0] == "act" {
+	if args[0] == "act" || args[0] == "report" {
 		body, err := io.ReadAll(io.LimitReader(in, (16<<10)+1))
 		if err != nil || len(body) > 16<<10 {
 			return errors.New("coordination operation exceeds 16 KiB")
 		}
 		var response bytes.Buffer
-		if err := Request(context.Background(), access, "POST", "/act", strings.NewReader(string(body)), &response); err != nil {
+		path := "/act"
+		if args[0] == "report" {
+			path = "/report"
+		}
+		if err := Request(context.Background(), access, "POST", path, strings.NewReader(string(body)), &response); err != nil {
 			return err
 		}
 		if _, err := out.Write(response.Bytes()); err != nil {
@@ -258,7 +265,7 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		}
 		return AdmissionError(result)
 	}
-	return errors.New("usage: webmux coordinate [view|guide|act|wait|mcp]; act reads a JSON request with a stable request_id from stdin")
+	return errors.New("usage: webmux coordinate [status|report|guide|view|act|wait|mcp]; report and act read a JSON request with a stable request_id from stdin")
 }
 
 // AdmissionError preserves denial, expiry and advisory-conflict semantics for all clients.

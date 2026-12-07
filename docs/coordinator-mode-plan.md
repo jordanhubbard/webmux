@@ -115,3 +115,10 @@ native sources. Quota waits use the next recorded attempt expiry rather than an
 extra hour after denial. Native receipt reconciliation and hardware sampling
 remain independent of model admission. Omitted work is unknown; sampled logs and
 native usage counters still cannot establish productive-work percentages.
+
+The local work interface (#1019) removes automatic fleet polling duties from new
+CLI/MCP guidance. Capability-bound local reads expose only exact retained custody
+and inbox; explicit progress and message receipts reach the reviewer without
+changing execution state. Legacy claim/reservation protections remain available
+and enforced. See [local work interface](local-work-interface.md). This is the
+reporting foundation; server-owned assignment admission and placement remain open.

@@ -108,6 +108,15 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				terminalLimit -= claudeReserve
 			}
 		}
+		var view plane.View
+		_ = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
+			node, e := s.coordinationNode()
+			if e != nil {
+				return e
+			}
+			view, e = s.sessionCoord.service.OwnerView(node, owner, s.coordinationInputs(node, all))
+			return e
+		})
 		observations := []evaluator.Observation{}
 		// Bound all task probes together, independent of pane count. Missing or
 		// ambiguous proof leaves a target readable without granting write authority.
@@ -121,6 +130,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				continue
 			}
 			text = cleanEvaluatorEvidence(recovery.PlainText(text), 8000)
+			text += workerProgressEvidence(view, v)
 			logs, logErr := s.sessions.Logs(owner, v.ID, "", 100)
 			if logErr == nil && len(logs.Logs) > 0 {
 				latest := logs.Logs[len(logs.Logs)-1]
@@ -229,15 +239,6 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				raw, _ := json.Marshal(sample)
 				observations = append(observations, evaluator.Observation{ID: "hardware:local", Kind: "hardware", Host: s.name, State: "fresh", ObservedAt: sample.ObservedAt.Format(time.RFC3339Nano), Evidence: string(raw), CanSteer: false})
 			}
-			var view plane.View
-			_ = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
-				node, e := s.coordinationNode()
-				if e != nil {
-					return e
-				}
-				view, e = s.sessionCoord.service.OwnerView(node, owner, s.coordinationInputs(node, all))
-				return e
-			})
 			s.attachCoordinationPeers(&view, owner)
 			for _, peer := range view.Peers {
 				if len(observations) >= 24 {
