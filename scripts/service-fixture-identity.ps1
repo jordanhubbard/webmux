@@ -24,18 +24,43 @@ public sealed class WebMuxServiceFixtureIdentity : IDisposable {
   [DllImport("advapi32.dll", SetLastError=true)] static extern bool DuplicateTokenEx(IntPtr token, uint access, IntPtr attributes, int level, int kind, out IntPtr duplicate);
   [DllImport("advapi32.dll", SetLastError=true)] static extern bool ImpersonateLoggedOnUser(IntPtr token);
   [DllImport("advapi32.dll", SetLastError=true)] static extern bool RevertToSelf();
+  [DllImport("advapi32.dll", EntryPoint="LogonUserW", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool LogonUser(string user, string domain, IntPtr password, int kind, int provider, out IntPtr token);
   IntPtr token;
   readonly string root, sid;
   WebMuxServiceFixtureIdentity(string root, string sid, IntPtr token) { this.root=root; this.sid=sid; this.token=token; }
   static void Check(bool success) { if (!success) throw new Win32Exception(Marshal.GetLastWin32Error()); }
 
-  public static WebMuxServiceFixtureIdentity Capture(string home, int pid, string expectedSid) {
+  static string FixtureRoot(string home) {
     string root=Path.GetFullPath(home).TrimEnd(Path.DirectorySeparatorChar);
     string parent=Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)).TrimEnd(Path.DirectorySeparatorChar);
     if (!String.Equals(Path.GetDirectoryName(root), parent, StringComparison.OrdinalIgnoreCase) ||
-        !Regex.IsMatch(Path.GetFileName(root), @"\Awebmux-service-smoke-[0-9a-fA-F-]{36}\z") ||
-        pid<=0)
+        !Regex.IsMatch(Path.GetFileName(root), @"\Awebmux-service-smoke-[0-9a-fA-F-]{36}\z"))
       throw new InvalidOperationException("Not an owned disposable service fixture home.");
+    return root;
+  }
+  public static WebMuxServiceFixtureIdentity CaptureAccount(string home, string user, string domain, System.Security.SecureString password, string expectedSid) {
+    string root=FixtureRoot(home);
+    if (!Regex.IsMatch(user??"", @"\Awmx[0-9a-f]{12}\z") ||
+        !String.Equals(domain, Environment.MachineName, StringComparison.OrdinalIgnoreCase) || password==null)
+      throw new InvalidOperationException("Only the disposable local fixture account may be logged on.");
+    new SecurityIdentifier(expectedSid);
+    IntPtr secret=IntPtr.Zero, loggedOn=IntPtr.Zero;
+    try {
+      secret=Marshal.SecureStringToGlobalAllocUnicode(password);
+      Check(LogonUser(user, domain, secret, 5, 0, out loggedOn));
+      using (WindowsIdentity identity=new WindowsIdentity(loggedOn)) {
+        if (identity.User==null || identity.User.Value!=expectedSid)
+          throw new InvalidOperationException("Fixture token has an unexpected account SID.");
+      }
+      var result=new WebMuxServiceFixtureIdentity(root, expectedSid, loggedOn); loggedOn=IntPtr.Zero; return result;
+    } finally {
+      if (secret!=IntPtr.Zero) Marshal.ZeroFreeGlobalAllocUnicode(secret);
+      if (loggedOn!=IntPtr.Zero) CloseHandle(loggedOn);
+    }
+  }
+  public static WebMuxServiceFixtureIdentity Capture(string home, int pid, string expectedSid) {
+    string root=FixtureRoot(home);
+    if (pid<=0) throw new InvalidOperationException("Missing service fixture process.");
     new SecurityIdentifier(expectedSid);
     IntPtr current=IntPtr.Zero, process=IntPtr.Zero, original=IntPtr.Zero, duplicate=IntPtr.Zero;
     Privileges previous=new Privileges(); bool adjusted=false;
@@ -53,7 +78,7 @@ public sealed class WebMuxServiceFixtureIdentity : IDisposable {
       Check(DuplicateTokenEx(original, 0xC, IntPtr.Zero, 2, 2, out duplicate));
       using (WindowsIdentity identity=new WindowsIdentity(duplicate)) {
         if (identity.User==null || identity.User.Value!=expectedSid)
-          throw new InvalidOperationException("SCM fixture process has an unexpected account SID.");
+          throw new InvalidOperationException("Fixture token has an unexpected account SID.");
       }
       var result=new WebMuxServiceFixtureIdentity(root, expectedSid, duplicate); duplicate=IntPtr.Zero; return result;
     } finally {
@@ -101,7 +126,19 @@ public sealed class WebMuxServiceFixtureIdentity : IDisposable {
         file=OwnedPath(Path.Combine("logs",name));
         // These are wrapper/server logs, never XML, credentials or transcripts.
         var info=new FileInfo(file); if (info.Length>4*1024*1024) continue;
-        string text=String.Join(Environment.NewLine,File.ReadLines(file).Reverse().Take(200).Reverse());
+        // WinSW/server writers can still own these files while diagnostics run.
+        // Sharing their existing write/delete access does not grant data access.
+        var tail=new Queue<string>();
+        using (var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+        using (var reader=new StreamReader(stream)) {
+          string line; long consumed=0;
+          while ((line=reader.ReadLine())!=null) {
+            consumed+=line.Length;
+            if (consumed>4*1024*1024) throw new InvalidOperationException("Fixture log exceeded its read bound.");
+            tail.Enqueue(line); if (tail.Count>200) tail.Dequeue();
+          }
+        }
+        string text=String.Join(Environment.NewLine,tail);
         if (text.Length>65536) text=text.Substring(text.Length-65536);
         result.Add(name,text);
       }

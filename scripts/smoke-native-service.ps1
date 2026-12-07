@@ -26,7 +26,14 @@ function Save-ServiceDiagnostics {
     } else {
       [IO.File]::WriteAllText((Join-Path $serviceEvidence 'private-log-access.json'), '{"state":"unavailable","reason":"service identity was not captured"}')
     }
-  } catch { Write-Warning 'Could not collect all service fixture diagnostics.' }
+  } catch {
+    $errorType = $_.Exception.GetBaseException().GetType().Name
+    Write-Warning "Could not collect all service fixture diagnostics ($errorType)."
+    try {
+      @{ state = 'unavailable'; error_type = $errorType } |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $serviceEvidence 'private-log-access.json')
+    } catch { Write-Warning 'Could not retain private-log access status.' }
+  }
 }
 
 $serviceDirectory = Join-Path $env:ProgramData 'WebMux'
@@ -243,7 +250,12 @@ try {
   $accountSid = if ($UserAccount) { $fixtureSid } else { 'S-1-5-18' }
   $scm = Get-CimInstance Win32_Service -Filter "Name='WebMux'"
   if ($scm.State -ne 'Running' -or $scm.ProcessId -le 0) { throw 'Fixture service has no current running process.' }
-  $fixtureIdentity = [WebMuxServiceFixtureIdentity]::Capture($homeDirectory, [int]$scm.ProcessId, $accountSid)
+  if ($UserAccount) {
+    if ($scm.StartName -notin @(".\$fixtureAccount", "$env:COMPUTERNAME\$fixtureAccount")) { throw 'SCM selected another fixture account.' }
+    $fixtureIdentity = [WebMuxServiceFixtureIdentity]::CaptureAccount($homeDirectory, $fixtureAccount, $env:COMPUTERNAME, $fixtureCredential.Password, $accountSid)
+  } else {
+    $fixtureIdentity = [WebMuxServiceFixtureIdentity]::Capture($homeDirectory, [int]$scm.ProcessId, $accountSid)
+  }
   if ($fixtureIdentity.ReadApp() -cne $app) { throw 'Service identity could not verify its original configuration.' }
   # A successful same-account read must not grant the operator lasting access.
   $operatorDenied = $false
@@ -252,12 +264,18 @@ try {
     $operatorDenied = $true
   }
   if (-not $operatorDenied) { throw 'Private fixture data unexpectedly grants the installing operator access.' }
+  # The anonymous-user SID is an identity mismatch, never a credential.
+  $wrongAccountSid = 'S-1-5-7'
   $wrongIdentityRefused = $false
   try {
-    $wrong = [WebMuxServiceFixtureIdentity]::Capture($homeDirectory, [int]$scm.ProcessId, 'S-1-5-7')
+    $wrong = if ($UserAccount) {
+      [WebMuxServiceFixtureIdentity]::CaptureAccount($homeDirectory, $fixtureAccount, $env:COMPUTERNAME, $fixtureCredential.Password, $wrongAccountSid)
+    } else {
+      [WebMuxServiceFixtureIdentity]::Capture($homeDirectory, [int]$scm.ProcessId, $wrongAccountSid)
+    }
     $wrong.Dispose()
   } catch {
-    if ($_.Exception.GetBaseException().Message -ne 'SCM fixture process has an unexpected account SID.') { throw }
+    if ($_.Exception.GetBaseException().Message -ne 'Fixture token has an unexpected account SID.') { throw }
     $wrongIdentityRefused = $true
   }
   if (-not $wrongIdentityRefused) { throw 'Fixture captured a service under the wrong account identity.' }
