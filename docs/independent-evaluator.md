@@ -1,8 +1,8 @@
 # Independent evaluator and recorded logs
 
 In **Agent coordinator** mode, each server runs a persistent, owner-scoped evaluator
-without a browser being open. Its dedicated teal/slate pane stays visible across
-workspaces. Terminal mode has no evaluator worker, model calls or reviewer pane. The server
+without a browser being open. Its dedicated teal/slate pane remains available across
+workspaces; the menu bar can hide or show it without stopping the worker. Terminal mode has no evaluator worker, model calls or reviewer pane. The server
 owns the mission: improve useful progress per wall time, identify repeated
 polling/reviews, unnecessary remote proxying and concrete failures, and preserve
 the original tasks and required validation. Questions use a separate explanation
@@ -36,12 +36,17 @@ Shells, multiple panes, remote transports and changed bindings are refused.
 Windows and unsupported coding CLIs remain observation-only. Codex policy that
 disables native messages is respected; terminal input does not bypass it.
 
-The worker checks observations on a 30-second timer but calls a model only on
-changed evidence, no more often than every five minutes and at most six times
+The service wakes on a 30-second timer. Session observation uses a separate,
+bounded five-minute interval and continues when the model-call limit is reached.
+An initial observation runs at startup. The worker calls a model only on changed
+evidence, no more often than every five minutes and at most six times
 per owner/hour, including questions. Questions are separately limited to two per
 hour so they cannot consume the entire mission budget. Each target/intervention
 has a persistent one-hour cooldown. The intent and cooldown are saved before
 sending; uncertain sends are displayed and never automatically replayed.
+The pane shows the last observation time separately from model-review eligibility,
+including whether a cooldown or hourly call limit is delaying the next review.
+Eligibility is not a promise of a call: unchanged evidence still spends no tokens.
 Admission or pasted input is **not proof of execution**. Native execution and
 required acceptance evidence remain the coding agent's responsibility.
 

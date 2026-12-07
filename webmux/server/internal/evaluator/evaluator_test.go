@@ -267,6 +267,7 @@ func TestHardwareAndPeerContextDoNotCreateModelSpendLoop(t *testing.T) {
 		t.Fatal("hardware-only change spent model tokens")
 	}
 	work = "task failed"
+	now = now.Add(5 * time.Minute) // next bounded observation, independent of model evidence
 	engine.Tick(context.Background())
 	if calls != 2 {
 		t.Fatal("new work evidence was ignored")
@@ -420,5 +421,66 @@ func TestReplacedProviderFailureCannotBlockRefreshedModel(t *testing.T) {
 	engine.Tick(context.Background())
 	if engine.View().Status == "blocked" || engine.View().Model != "new-model" {
 		t.Fatal("old provider error blocked new connection", engine.View())
+	}
+}
+
+func TestObservationContinuesAcrossModelLimitsAndRestart(t *testing.T) {
+	now := time.Now().UTC()
+	observations, calls, sends := 0, 0, 0
+	cb := Callbacks{
+		ObserveWindow: func(_ context.Context, cursor map[string]uint64) ([]Observation, error) {
+			if cursor["worker"] != uint64(observations) {
+				t.Fatalf("lost persisted observation cursor: %v", cursor)
+			}
+			observations++
+			cursor["worker"]++
+			return []Observation{{ID: "own", Evidence: fmt.Sprintf("new evidence %d", observations), CanSteer: true}}, nil
+		},
+		Complete: func(context.Context, string, string, Settings) (string, error) {
+			calls++
+			return `{"summary":"new work","actions":[{"target":"own","intervention":"event_wait","reason":"unchanged polling after completed work"}]}`, nil
+		},
+		Steer: func(context.Context, Observation, string, string) (string, error) {
+			sends++
+			return "acknowledged", nil
+		},
+	}
+	home := t.TempDir()
+	e, err := New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.now = func() time.Time { return now }
+	for range ModelCallsPerHour {
+		e.state.LastCalls = append(e.state.LastCalls, now.Add(-10*time.Minute))
+	}
+	e.state.View.NextEvaluation = now.Add(50 * time.Minute).Format(time.RFC3339Nano)
+	e.Tick(context.Background())
+	v := e.View()
+	if observations != 1 || calls != 0 || sends != 0 || v.LastObserved != now.Format(time.RFC3339Nano) || v.ModelWaitReason != "call_limit" || v.Calls != ModelCallsPerHour {
+		t.Fatal("limit stopped observation or allowed effects", observations, calls, sends, v)
+	}
+	e, err = New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(5 * time.Minute)
+	e.now = func() time.Time { return now }
+	e.Tick(context.Background())
+	if observations != 2 || calls != 0 || sends != 0 {
+		t.Fatal("restart changed model admission", observations, calls, sends)
+	}
+	now = now.Add(50 * time.Minute)
+	if e.View().Calls != 0 || e.View().ModelWaitReason != "" {
+		t.Fatal("expired quota remains visible", e.View())
+	}
+	e.Tick(context.Background())
+	if observations != 3 || calls != 1 || sends != 1 {
+		t.Fatal("fresh review did not resume", observations, calls, sends)
+	}
+	now = now.Add(time.Second)
+	e.Tick(context.Background())
+	if observations != 3 || calls != 1 || sends != 1 || e.View().ModelWaitReason != "cooldown" {
+		t.Fatal("cooldown stopped observation or allowed effects", observations, calls, sends, e.View())
 	}
 }
