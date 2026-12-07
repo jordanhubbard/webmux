@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,6 +76,32 @@ func TestScopedWorkRequestDerivesOnlyOwnNativeParentWithoutDispatch(t *testing.T
 	inventory, err := f.s.sessionCoord.service.WorkInventory(node, "owner", "", "", 100)
 	if err != nil || len(inventory.Assignments) != 1 || inventory.Assignments[0].ParentNativeSession != nativeID || inventory.Assignments[0].Worker != nil {
 		t.Fatal(inventory, err)
+	}
+	// A source can inspect its requested work while independently editing its
+	// own tree. Reading a result does not admit execution or accept a report.
+	resultBody := directoryJSON(plane.WorkResultQuery{Key: input.Key})
+	dirty := filepath.Join(p.repo, "source-in-progress.txt")
+	if err = os.WriteFile(dirty, []byte("independent parent edits"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(dirty) })
+	read := request(agent, "POST", "/work/result", resultBody, capability)
+	requireStatus(t, read, 200)
+	var sourceResult plane.WorkSourceResult
+	if err = json.Unmarshal(read.Body.Bytes(), &sourceResult); err != nil || coordinationclient.SourceResultError(input.Key, sourceResult) != nil || sourceResult.State != "proposed" || sourceResult.NativeStopped || sourceResult.ExecutionAdmission {
+		t.Fatal(sourceResult, err)
+	}
+	for _, field := range []string{"worker", "owner", "native_session", "worktree", "parent_scope"} {
+		if strings.Contains(read.Body.String(), `"`+field+`"`) {
+			t.Fatal("source read leaked placement details", field)
+		}
+	}
+	requireStatus(t, request(plain, "POST", "/work/result", resultBody, capability), 409)
+	requireStatus(t, request(agent, "POST", "/work/result", `{"work_key":"independent-own-review","parent_task_id":"foreign"}`, capability), 400)
+	decision := plane.WorkResultDecision{Request: "cannot-accept-proposal", Key: input.Key, Digest: strings.Repeat("f", 64), Decision: "accept", Evidence: "An unexecuted proposal must not become a result."}
+	requireStatus(t, request(agent, "POST", "/work/decision", directoryJSON(decision), capability), 409)
+	if err = os.Remove(dirty); err != nil {
+		t.Fatal(err)
 	}
 	changed := input
 	changed.Scope = "Different intent under the same key"

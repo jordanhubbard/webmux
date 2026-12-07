@@ -8,7 +8,8 @@ Codex 0.174 invocations using saved policy settings. Explicit permission flags,
 profiles, custom config, remote endpoints, images, pickers and other unqualified
 options retain their original local CLI launch, without injected overrides. Real
 worker execution is qualified against the real OpenRouter provider in an isolated
-fixture. Source-result acceptance, loaded-conversation registration refresh and
+fixture, including source read, independent recomputation and explicit acceptance.
+Automatic source notification, loaded-conversation registration refresh and
 fleet acceptance remain unfinished; this draft is not a fleet steering completion
 claim.
 
@@ -150,13 +151,13 @@ This establishes new-conversation and cold-resume transport with real TUI
 viewers through the production launch preparer. The recovery wrapper is wired to
 that preparer and records bridge-backed source metadata without claiming UI
 focus. It never falls back to injected `-c` arguments for modern Codex, including
-when no scoped source exists. Source-result acceptance, dynamic registration
+when no scoped source exists. Automatic source notification, dynamic registration
 refresh on already-loaded conversations, broader CLI option support, recovery
 selection, peer placement and measured fleet speedup remain release gates. No sandbox or approval flags are removed to obtain a passing result.
 
-Qualified coordinator launches approve four capability-scoped MCP protocol tools:
+Qualified coordinator launches approve five capability-scoped MCP protocol tools:
 `webmux_work_report`, `webmux_work_request`, `webmux_worker_availability` and
-`webmux_assignment_report`. Codex otherwise asks approval for these mutations,
+`webmux_assignment_report` and `webmux_work_decision`. Codex otherwise asks approval for these mutations,
 which prevents the authorized coordinator protocol under `approval_policy=never`.
 These per-tool settings do not alter shell sandboxing, unrelated MCP servers or
 legacy claim/control tool approvals. Explicit owner MCP configuration still
@@ -165,10 +166,13 @@ and an availability announcement or report cannot substitute for admission.
 
 The opt-in full-stack provider qualification below uses a separate WebMux HTTP
 service, native daemon, tmux namespace, Codex home and two disposable Git clones.
-It spends tokens from the explicitly supplied OpenRouter key on both the worker
-and evaluator. The source goal stays paused. Success requires an actual worker
-command, the expected sum and input digest, and independently observed native
-completion with released capacity; a placement or receipt alone cannot pass.
+It spends tokens from the explicitly supplied OpenRouter key on the worker,
+evaluator and source. The source goal stays paused while the worker executes.
+The disposable fixture owner then explicitly resumes that same source goal for
+validation; production result access never resumes it. Success requires actual
+worker and source commands, matching sum/digest, independent worker completion,
+a retained source acceptance receipt and unchanged source edits. A placement or
+receipt alone cannot pass.
 Only private fixture processes are stopped on exit, and the saved provider key
 is removed from fixture configuration. Retained artifacts are private and must
 still be reviewed before sharing.

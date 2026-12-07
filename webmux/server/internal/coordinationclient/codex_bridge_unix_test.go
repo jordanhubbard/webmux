@@ -47,10 +47,10 @@ func TestCodexBridgeAddsOnlyScopedRegistrationToOwnerRequests(t *testing.T) {
 			Mode string `json:"approval_mode"`
 		} `json:"tools"`
 	}
-	if json.Unmarshal(config["mcp_servers.webmux_012345abcdef"], &registration) != nil || len(registration.Tools) != 4 {
+	if json.Unmarshal(config["mcp_servers.webmux_012345abcdef"], &registration) != nil || len(registration.Tools) != 5 {
 		t.Fatal("scoped tool policy missing")
 	}
-	for _, name := range []string{"webmux_work_report", "webmux_work_request", "webmux_worker_availability", "webmux_assignment_report"} {
+	for _, name := range []string{"webmux_work_report", "webmux_work_request", "webmux_worker_availability", "webmux_assignment_report", "webmux_work_decision"} {
 		if registration.Tools[name].Mode != "approve" {
 			t.Fatal("scoped coordinator tool not authorized", name)
 		}

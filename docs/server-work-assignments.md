@@ -237,3 +237,36 @@ validation; it does not complete or transfer the parent task.
 Local status exposes only the selected worker's assignments, capped at 100 with
 an explicit incomplete flag, plus its own availability offer. Other workers,
 accounts and projects are excluded. Missing retained history fails closed.
+
+## Returning results to the original task
+
+The source CLI can use `webmux coordinate work-result` (MCP
+`webmux_work_result`) with `{"work_key":"original-key"}`. The local endpoint is
+`POST /work/result`. It independently binds the current invocation to its original
+native goal, repository and worktree. The caller cannot supply a parent, worker,
+native selector or owner. Dirty source files are allowed: reading results admits
+no execution and does not require stopping the source's own edits. The returned
+`context_sha256` describes the original input, even if the source has advanced.
+
+A worker report is untrusted task data. `native_stopped` requires the separate
+native completion reconciliation. `result_sha256` binds the exact assignment,
+fence, input digest, report, outcome and stop evidence; a provisional report's
+digest changes when independent completion is recorded.
+
+After its required validation, the source can call `webmux coordinate
+work-decision` (MCP `webmux_work_decision`, endpoint `POST /work/decision`) with
+`request_id`, `work_key`, that exact `result_sha256`, `decision` (`accept` or
+`reject`) and concrete `evidence`. Decisions require independent stop evidence;
+accepting requires a successful reported outcome. The decision records the
+source's validation claim. It does not independently prove result correctness,
+complete a native goal, transfer custody or release capacity. A later decision
+needs a new request ID. Exact retries return a `replayed` historical receipt;
+changed retries are refused. Current source authorization is checked before any
+receipt replay. An updated source decision does not change the result digest.
+
+The scoped result projection omits worker/peer identities, capacity and the
+parent's full scope. Source result API/CLI/MCP access and decision receipts are
+implemented and qualified with separate real Codex 0.174 terminals and the
+OpenRouter provider. The fixture checks source validation and acceptance with
+unrelated dirty source files present. Automatic source notification and peer
+execution remain draft rollout gates.

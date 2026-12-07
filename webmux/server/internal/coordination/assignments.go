@@ -85,6 +85,7 @@ type WorkOffer struct {
 	Expires           time.Time           `json:"expires_at"`
 }
 type WorkAssignment struct {
+	Acceptance           *WorkAcceptance     `json:"source_decision,omitempty"`
 	DeliveryInput        string              `json:"delivery_input,omitempty"`
 	WorkerInvocation     string              `json:"worker_invocation,omitempty"`
 	ParentRuntime        string              `json:"parent_runtime,omitempty"`

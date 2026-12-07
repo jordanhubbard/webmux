@@ -238,7 +238,7 @@ func (b *codexBridge) inject(raw []byte) ([]byte, string, string) {
 	// approval_policy=never. Approve only these bounded protocol methods, never
 	// the legacy action tool, shell execution or another MCP server.
 	tools := map[string]any{}
-	for _, name := range []string{"webmux_work_report", "webmux_work_request", "webmux_worker_availability", "webmux_assignment_report"} {
+	for _, name := range []string{"webmux_work_report", "webmux_work_request", "webmux_worker_availability", "webmux_assignment_report", "webmux_work_decision"} {
 		tools[name] = map[string]string{"approval_mode": "approve"}
 	}
 	spec["tools"] = tools

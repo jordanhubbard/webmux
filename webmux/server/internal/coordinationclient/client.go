@@ -146,7 +146,7 @@ func Request(ctx context.Context, access Access, method, path string, body io.Re
 		return err
 	}
 	route, err := url.Parse(path)
-	if err != nil || route.IsAbs() || route.Host != "" || route.Fragment != "" || route.RawPath != "" || (route.Path != "/view" && route.Path != "/act" && route.Path != "/work" && route.Path != "/report" && route.Path != "/availability" && route.Path != "/assignments/report" && route.Path != "/work/request") {
+	if err != nil || route.IsAbs() || route.Host != "" || route.Fragment != "" || route.RawPath != "" || (route.Path != "/view" && route.Path != "/act" && route.Path != "/work" && route.Path != "/report" && route.Path != "/availability" && route.Path != "/assignments/report" && route.Path != "/work/request" && route.Path != "/work/result" && route.Path != "/work/decision") {
 		return errors.New("unknown coordination operation")
 	}
 	query, err := url.ParseQuery(route.RawQuery)
@@ -161,11 +161,11 @@ func Request(ctx context.Context, access Access, method, path string, body io.Re
 			return errors.New("invalid coordination cursor")
 		}
 	}
-	if ((route.Path == "/view" || route.Path == "/work") && method != "GET") || ((route.Path == "/act" || route.Path == "/report" || route.Path == "/availability" || route.Path == "/assignments/report" || route.Path == "/work/request") && method != "POST") {
+	if ((route.Path == "/view" || route.Path == "/work") && method != "GET") || ((route.Path == "/act" || route.Path == "/report" || route.Path == "/availability" || route.Path == "/assignments/report" || route.Path == "/work/request" || route.Path == "/work/result" || route.Path == "/work/decision") && method != "POST") {
 		return errors.New("invalid coordination method")
 	}
 	timeout := 5 * time.Second
-	if route.Path == "/availability" || route.Path == "/assignments/report" || route.Path == "/work/request" {
+	if route.Path == "/availability" || route.Path == "/assignments/report" || route.Path == "/work/request" || route.Path == "/work/result" || route.Path == "/work/decision" {
 		timeout = 8 * time.Second
 	}
 	if route.Path == "/act" || route.Path == "/report" {
@@ -267,9 +267,9 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 	if args[0] == "wait" {
 		return waitReservation(args[1:], access, out)
 	}
-	if args[0] == "availability" || args[0] == "assignment-report" || args[0] == "work-request" {
+	if args[0] == "availability" || args[0] == "assignment-report" || args[0] == "work-request" || args[0] == "work-result" || args[0] == "work-decision" {
 		if len(args) != 1 {
-			return errors.New("usage: coordinate [availability|assignment-report|work-request]; read JSON from stdin")
+			return errors.New("usage: coordinate [availability|assignment-report|work-request|work-result|work-decision]; read JSON from stdin")
 		}
 		body, e := io.ReadAll(io.LimitReader(in, (16<<10)+1))
 		if e != nil || len(body) > 16<<10 {
@@ -281,6 +281,12 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		}
 		if args[0] == "work-request" {
 			path = "/work/request"
+		}
+		if args[0] == "work-result" {
+			path = "/work/result"
+		}
+		if args[0] == "work-decision" {
+			path = "/work/decision"
 		}
 		var response bytes.Buffer
 		if e = Request(context.Background(), access, "POST", path, bytes.NewReader(body), &response); e != nil {
@@ -300,6 +306,20 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 			var receipt coordination.WorkRequestReceipt
 			if json.Unmarshal(body, &original) != nil || json.Unmarshal(response.Bytes(), &receipt) != nil || WorkRequestReceiptError(original, receipt) != nil {
 				return errors.New("invalid work request receipt")
+			}
+		} else if args[0] == "work-result" || args[0] == "work-decision" {
+			var query coordination.WorkResultQuery
+			var decision coordination.WorkResultDecision
+			var result coordination.WorkSourceResult
+			if json.Unmarshal(response.Bytes(), &result) != nil {
+				return errors.New("invalid source result receipt")
+			}
+			if args[0] == "work-result" {
+				if json.Unmarshal(body, &query) != nil || SourceResultError(query.Key, result) != nil {
+					return errors.New("invalid source result response")
+				}
+			} else if json.Unmarshal(body, &decision) != nil || SourceDecisionError(decision, result) != nil {
+				return errors.New("invalid source decision receipt")
 			}
 		} else {
 			var offer coordination.WorkOffer
@@ -332,7 +352,7 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		}
 		return AdmissionError(result)
 	}
-	return errors.New("usage: webmux coordinate [status|report|availability|assignment-report|work-request|guide|view|act|wait|mcp]; report and act read a JSON request with a stable request_id from stdin")
+	return errors.New("usage: webmux coordinate [status|report|availability|assignment-report|work-request|work-result|work-decision|guide|view|act|wait|mcp]; report and act read a JSON request with a stable request_id from stdin")
 }
 
 // AdmissionError preserves denial, expiry and advisory-conflict semantics for all clients.
