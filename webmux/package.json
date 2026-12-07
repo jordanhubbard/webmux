@@ -41,7 +41,7 @@
     "preinstall": "node ../scripts/node-build-runtime.mts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.0",
+    "@playwright/test": "^1.65.2",
     "@types/js-yaml": "^4.0.9",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^26.6.6",
