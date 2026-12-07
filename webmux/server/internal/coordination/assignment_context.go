@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -63,7 +64,11 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 		command.Env = env
 		command.WaitDelay = 200 * time.Millisecond
 		var stdout, stderr bytes.Buffer
-		command.Stdout = &assignmentContextOutput{buffer: &stdout}
+		limit := 1 << 20
+		if phase == "assignment.context-artifact-manifest" {
+			limit = 32 << 10
+		}
+		command.Stdout = &assignmentContextOutput{buffer: &stdout, limit: limit}
 		command.Stderr = &assignmentContextOutput{buffer: &stderr}
 		err := gitobserve.Run(ctx, phase, time.Now(), command, prepared)
 		// No matching config entry is the one expected exit-1 result.
@@ -72,6 +77,9 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 				return "", nil
 			}
 			return "", ErrRepository
+		}
+		if phase == "assignment.context-artifact-manifest" {
+			return stdout.String(), nil
 		}
 		return strings.TrimSpace(stdout.String()), nil
 	}
@@ -104,22 +112,39 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 			return out, ErrRepository
 		}
 	}
+	artifactBlob, err := inspectWorkArtifacts(ctx, binding.Worktree, first, clean, before, run)
+	if err != nil {
+		return out, fmt.Errorf("%w: declared work inputs could not be verified; check committed .webmux/work-inputs.json and its local files", ErrRepository)
+	}
 	last, err := run("assignment.context-after", "rev-parse", "--verify", "HEAD^{commit}")
 	after, statErr := os.Stat(binding.Worktree)
 	if err != nil || statErr != nil || !os.SameFile(before, after) || first != last || ctx.Err() != nil {
 		return out, ErrRepository
 	}
 	now := time.Now().UTC()
-	out = WorkerContext{ObservedAt: now, ExpiresAt: now.Add(10 * time.Second), Local: true, ExecutionHost: input.ExecutionHost, Ref: input.Ref, Project: binding.ID, Worktree: binding.Worktree, ContextDigest: digest([]byte("webmux-committed-input/v1\n" + binding.ID + "\n" + first)), HomeFilesystem: sameWorkFilesystem(binding.Worktree, home)}
+	identity := "webmux-committed-input/v1\n" + binding.ID + "\n" + first
+	if artifactBlob != "" {
+		// Older inspectors do not verify declared artifacts. Their v1 proof
+		// cannot match an artifact-bearing proposal or execution offer.
+		identity = "webmux-declared-input/v2\n" + binding.ID + "\n" + first + "\n" + artifactBlob
+	}
+	out = WorkerContext{ObservedAt: now, ExpiresAt: now.Add(10 * time.Second), Local: true, ExecutionHost: input.ExecutionHost, Ref: input.Ref, Project: binding.ID, Worktree: binding.Worktree, ContextDigest: digest([]byte(identity)), HomeFilesystem: sameWorkFilesystem(binding.Worktree, home)}
 	return out, nil
 }
 
 // Metadata/content witnesses are capped independently of repository size. Large
 // unsupported contexts fail explicitly rather than silently omitting inputs.
-type assignmentContextOutput struct{ buffer *bytes.Buffer }
+type assignmentContextOutput struct {
+	buffer *bytes.Buffer
+	limit  int
+}
 
 func (w *assignmentContextOutput) Write(p []byte) (int, error) {
-	if w.buffer.Len()+len(p) > 1<<20 {
+	limit := w.limit
+	if limit == 0 {
+		limit = 1 << 20
+	}
+	if w.buffer.Len()+len(p) > limit {
 		return 0, errors.Join(ErrRepository, io.ErrShortBuffer)
 	}
 	return w.buffer.Write(p)
