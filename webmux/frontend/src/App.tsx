@@ -115,6 +115,15 @@ function AuthenticatedApp({
 }: AuthenticatedAppProps) {
   const { activePane, setActivePane } = useWorkspacePane();
   const operating = useOperatingMode();
+  const [reviewerVisible, setReviewerVisible] = useState(() => {
+    try { return localStorage.getItem('webmux-reviewer-visible') !== 'false'; }
+    catch { return true; }
+  });
+  const toggleReviewer = () => {
+    const next = !reviewerVisible;
+    setReviewerVisible(next);
+    try { localStorage.setItem('webmux-reviewer-visible', String(next)); } catch { /* Keep the control usable without browser storage. */ }
+  };
   const [servers, setServers] = useState<ConnectedServer[]>([]);
   const [showServers, setShowServers] = useState<'add' | 'manage' | null>(null);
   const [serverDirectoryRevision, setServerDirectoryRevision] = useState(0);
@@ -193,6 +202,8 @@ function AuthenticatedApp({
         onManageServers={() => setShowServers('manage')}
         onAddServer={() => setShowServers('add')}
         onRefreshServers={refreshServerDirectory}
+        reviewerVisible={reviewerVisible}
+        onToggleReviewer={toggleReviewer}
         remoteServersActive={serverView !== 'local'}
         serverSelector={servers.length > 1 && <select aria-label="Server view" value={serverView} onChange={event => { setServerView(event.target.value); sessionStorage.setItem('webmux-server-view', event.target.value); setActivePane('terminals'); }} style={{ maxWidth: 300, background: '#1a1a3a', color: '#eee', border: '1px solid #333366', borderRadius: 4, padding: 4 }}>
           <option value="local">Show my windows only · {window.location.hostname}</option>
@@ -201,7 +212,9 @@ function AuthenticatedApp({
         </select>}
       />
 
-      {operating.coordinator && <EvaluatorPane onConfigure={canManageSettings ? onManageSettings : undefined} />}
+      {operating.coordinator && <div id="webmux-reviewer" hidden={!reviewerVisible} style={{ display: reviewerVisible ? 'contents' : 'none' }}>
+        <EvaluatorPane onConfigure={canManageSettings ? onManageSettings : undefined} />
+      </div>}
       {canManageSettings && <PresentationReceiver fontSize={fontSize} fontFamily={fontFamily} />}
       {showServers && <ServersDialog initiallyAddServer={showServers === 'add'} onClose={() => setShowServers(null)} onChanged={refreshServerDirectory} currentUser={currentUser} />}
       {serverDirectoryError && <p role="alert" style={{ margin: 0, padding: '4px 8px', color: '#ffb86c' }}>{serverDirectoryError}</p>}
