@@ -19,6 +19,16 @@ describe('independent evaluator pane', () => {
   await screen.findByText('This avoids repeated checks.');
   expect(mock.askEvaluator).toHaveBeenCalledWith('Why this steering?'); expect(mock.repairEvaluator).not.toHaveBeenCalled();
  });
+ it('distinguishes continuous observation from the model call limit', async () => {
+  mock.getEvaluator.mockResolvedValue({ ...view, calls_this_hour: 6, model_calls_per_hour: 6, model_wait_reason: 'call_limit', last_observed: '2026-12-06T12:05:00Z', next_evaluation: '2026-12-06T12:35:00Z' });
+  render(<EvaluatorPane />);
+  await screen.findByText(/Hourly model-call limit reached/);
+  expect(screen.getByText(/Session observation continues/)).toHaveTextContent(/steering requires a new review/);
+  expect(screen.getByText(/Last session observation/)).toBeInTheDocument();
+  expect(screen.queryByText('Intervention needed')).not.toBeInTheDocument();
+  expect(mock.askEvaluator).not.toHaveBeenCalled();
+  expect(mock.repairEvaluator).not.toHaveBeenCalled();
+ });
  it('opens server Settings for an unconfigured worker without asking for keys in the pane', async () => {
   mock.getEvaluator.mockResolvedValue({ ...view, status: 'blocked', blocker_code: 'not_configured', blocker: 'Evaluator model connection is not configured.' });
   const configure = vi.fn();

@@ -70,18 +70,23 @@ type Entry struct {
 	Input    string `json:"input,omitempty"`
 	Receipt  string `json:"receipt,omitempty"`
 }
+
+const ModelCallsPerHour = 6
+
 type View struct {
-	Mission        string  `json:"mission"`
-	Status         string  `json:"status"`
-	BlockerCode    string  `json:"blocker_code,omitempty"`
-	Blocker        string  `json:"blocker,omitempty"`
-	Provider       string  `json:"provider"`
-	Model          string  `json:"model"`
-	LastObserved   string  `json:"last_observed,omitempty"`
-	NextEvaluation string  `json:"next_evaluation,omitempty"`
-	Entries        []Entry `json:"entries"`
-	Omitted        uint64  `json:"omitted"`
-	Calls          int     `json:"calls_this_hour"`
+	ModelCallLimit  int     `json:"model_calls_per_hour"`
+	ModelWaitReason string  `json:"model_wait_reason,omitempty"`
+	Mission         string  `json:"mission"`
+	Status          string  `json:"status"`
+	BlockerCode     string  `json:"blocker_code,omitempty"`
+	Blocker         string  `json:"blocker,omitempty"`
+	Provider        string  `json:"provider"`
+	Model           string  `json:"model"`
+	LastObserved    string  `json:"last_observed,omitempty"`
+	NextEvaluation  string  `json:"next_evaluation,omitempty"`
+	Entries         []Entry `json:"entries"`
+	Omitted         uint64  `json:"omitted"`
+	Calls           int     `json:"calls_this_hour"`
 }
 type Settings struct {
 	Provider string `json:"provider"`
@@ -112,14 +117,16 @@ type Callbacks struct {
 	Steer         func(context.Context, Observation, string, string) (string, error)
 }
 type Engine struct {
-	mu      sync.Mutex
-	gate    chan struct{}
-	state   persisted
-	file    string
-	journal string
-	cb      Callbacks
-	now     func() time.Time
-	err     error
+	// Observe immediately at startup, then at bounded intervals independently of model admission.
+	nextObservation time.Time
+	mu              sync.Mutex
+	gate            chan struct{}
+	state           persisted
+	file            string
+	journal         string
+	cb              Callbacks
+	now             func() time.Time
+	err             error
 }
 
 func New(home, owner string, cb Callbacks) (*Engine, error) {
@@ -246,6 +253,31 @@ func (e *Engine) View() View {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	v := e.state.View
+	v.ModelCallLimit = ModelCallsPerHour
+	v.Calls = 0
+	now := e.now()
+	for _, at := range e.state.LastCalls {
+		if now.Sub(at) < time.Hour {
+			v.Calls++
+		}
+	}
+	v.ModelWaitReason = ""
+	if v.Status != "blocked" && v.Status != "evaluating" {
+		next := e.nextEvaluationLocked(now)
+		if quota := e.nextBudgetTimeLocked(now); !quota.IsZero() {
+			v.ModelWaitReason = "call_limit"
+			if quota.After(next) {
+				next = quota
+			}
+		} else if now.Before(next) {
+			v.ModelWaitReason = "cooldown"
+		}
+		if now.Before(next) {
+			v.NextEvaluation = next.UTC().Format(time.RFC3339Nano)
+		} else {
+			v.NextEvaluation = ""
+		}
+	}
 	v.Entries = append([]Entry{}, v.Entries...)
 	return v
 }
@@ -269,7 +301,7 @@ func (e *Engine) budgetLocked(now time.Time) bool {
 	}
 	e.state.LastCalls = kept
 	e.state.View.Calls = len(kept)
-	if len(kept) >= 6 {
+	if len(kept) >= ModelCallsPerHour {
 		return false
 	}
 	e.state.LastCalls = append(kept, now)
@@ -290,7 +322,7 @@ func (e *Engine) nextBudgetTimeLocked(now time.Time) time.Time {
 			}
 		}
 	}
-	if count < 6 {
+	if count < ModelCallsPerHour {
 		return time.Time{}
 	}
 	return earliest
@@ -328,18 +360,8 @@ func (e *Engine) Tick(ctx context.Context) {
 		e.mu.Unlock()
 		return
 	}
-	now := e.now()
-	if next := e.nextEvaluationLocked(now); !next.IsZero() && now.Before(next) {
+	if e.now().Before(e.nextObservation) {
 		e.mu.Unlock()
-		return
-	}
-	if next := e.nextBudgetTimeLocked(now); !next.IsZero() {
-		e.state.View.NextEvaluation = next.UTC().Format(time.RFC3339Nano)
-		err := e.saveLocked()
-		e.mu.Unlock()
-		if err != nil {
-			e.block("Evaluator state cannot be saved. Repair storage before retrying.")
-		}
 		return
 	}
 	position := map[string]uint64{}
@@ -379,26 +401,44 @@ func (e *Engine) Tick(ctx context.Context) {
 	canonical, _ := json.Marshal(stable)
 	sum := sha256.Sum256(canonical)
 	fingerprint := hex.EncodeToString(sum[:])
-	now = e.now()
+	now := e.now()
 	e.mu.Lock()
 	if e.err != nil || e.state.View.Status == "blocked" {
 		e.mu.Unlock()
 		return
 	}
 	e.state.ObservationCursor = position
-	e.state.View.LastObserved = now.UTC().Format(time.RFC3339Nano)
-	if len(stable) == 0 || fingerprint == e.state.Fingerprint {
-		e.mu.Unlock()
-		return
+	if len(stable) != 0 {
+		e.nextObservation = now.Add(5 * time.Minute)
+	} else {
+		e.nextObservation = time.Time{}
 	}
-	if next, err := time.Parse(time.RFC3339Nano, e.state.View.NextEvaluation); err == nil && now.Before(next) {
+	e.state.View.LastObserved = now.UTC().Format(time.RFC3339Nano)
+	// Observation and native metadata maintenance continue every cycle. Only
+	// provider calls and their possible steering effects consume the budget.
+	next := e.nextEvaluationLocked(now)
+	quota := e.nextBudgetTimeLocked(now)
+	if quota.After(next) {
+		next = quota
+	}
+	if len(stable) == 0 || fingerprint == e.state.Fingerprint || now.Before(next) {
+		if !quota.IsZero() {
+			e.state.View.NextEvaluation = next.UTC().Format(time.RFC3339Nano)
+		}
+		err = e.saveLocked()
 		e.mu.Unlock()
+		if err != nil {
+			e.block("Evaluator state cannot be saved. Repair storage before retrying.")
+		}
 		return
 	}
 	if !e.budgetLocked(now) {
 		e.state.View.NextEvaluation = e.nextBudgetTimeLocked(now).UTC().Format(time.RFC3339Nano)
-		_ = e.saveLocked()
+		err = e.saveLocked()
 		e.mu.Unlock()
+		if err != nil {
+			e.block("Evaluator state cannot be saved. Repair storage before retrying.")
+		}
 		return
 	}
 	e.state.View.Status = "evaluating"
@@ -628,6 +668,7 @@ func (e *Engine) Recover(settings Settings) error {
 		e.state.View.Model = e.state.Settings.Model
 	}
 	e.state.View.NextEvaluation = ""
+	e.nextObservation = time.Time{}
 	e.state.Fingerprint = ""
 	return e.appendLocked(Entry{Kind: "intervention", Text: fmt.Sprintf("Operator repaired access/resources or selected provider %q and model %q. Mission unchanged.", settings.Provider, settings.Model)})
 }
@@ -720,6 +761,7 @@ func (e *Engine) refreshConfiguration(ctx context.Context) error {
 	e.state.View.Model = config.Model
 	e.state.Fingerprint = ""
 	e.state.View.NextEvaluation = ""
+	e.nextObservation = time.Time{}
 	// Storage/worker blocks require their own repair. Connection changes repair only provider blocks.
 	if e.err == nil && (e.state.View.Status != "blocked" || e.state.View.BlockerCode != "" || strings.HasPrefix(e.state.View.Blocker, "Provider") || e.state.ConfigRevision == "unconfigured") {
 		e.state.View.Status = "watching"
@@ -831,6 +873,7 @@ func (e *Engine) WakeWork() error {
 		return nil
 	}
 	now := e.now()
+	e.nextObservation = now
 	if !e.nextBudgetTimeLocked(now).IsZero() {
 		return nil
 	}

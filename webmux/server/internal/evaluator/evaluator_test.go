@@ -267,6 +267,7 @@ func TestHardwareAndPeerContextDoNotCreateModelSpendLoop(t *testing.T) {
 		t.Fatal("hardware-only change spent model tokens")
 	}
 	work = "task failed"
+	now = now.Add(5 * time.Minute) // next bounded observation, independent of model evidence
 	engine.Tick(context.Background())
 	if calls != 2 {
 		t.Fatal("new work evidence was ignored")
@@ -492,7 +493,7 @@ func TestCommittedWorkWakePreservesBudgetAndAuditHistory(t *testing.T) {
 	if err = e.WakeWork(); err != nil {
 		t.Fatal(err)
 	}
-	if e.View().NextEvaluation != now.Format(time.RFC3339Nano) || e.state.Sent["uncertain-dispatch"].IsZero() || len(e.state.LastCalls) != 0 {
+	if e.View().ModelWaitReason != "" || e.nextObservation.After(now) || e.state.Sent["uncertain-dispatch"].IsZero() || len(e.state.LastCalls) != 0 {
 		t.Fatal("wake consumed a call or erased dispatch evidence")
 	}
 	for range 6 {
@@ -545,5 +546,110 @@ func TestExpiredAdviceCooldownsDoNotDiscardWorkAuditOrLiveUncertainty(t *testing
 	e.pruneCooldownsLocked(now)
 	if len(e.state.Sent) != 2 || !e.state.Sent["expired-advice"].IsZero() || e.state.Sent["recent-uncertain-advice"].IsZero() || e.state.Sent["work-audit:retained:uncertain"].IsZero() {
 		t.Fatal(e.state.Sent)
+	}
+}
+
+func TestObservationContinuesAcrossModelLimitsAndRestart(t *testing.T) {
+	now := time.Now().UTC()
+	observations, calls, sends := 0, 0, 0
+	cb := Callbacks{
+		ObserveWindow: func(_ context.Context, cursor map[string]uint64) ([]Observation, error) {
+			if cursor["worker"] != uint64(observations) {
+				t.Fatalf("lost persisted observation cursor: %v", cursor)
+			}
+			observations++
+			cursor["worker"]++
+			return []Observation{{ID: "own", Evidence: fmt.Sprintf("new evidence %d", observations), CanSteer: true}}, nil
+		},
+		Complete: func(context.Context, string, string, Settings) (string, error) {
+			calls++
+			return `{"summary":"new work","actions":[{"target":"own","intervention":"event_wait","reason":"unchanged polling after completed work"}]}`, nil
+		},
+		Steer: func(context.Context, Observation, string, string) (string, error) {
+			sends++
+			return "acknowledged", nil
+		},
+	}
+	home := t.TempDir()
+	e, err := New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.now = func() time.Time { return now }
+	for range ModelCallsPerHour {
+		e.state.LastCalls = append(e.state.LastCalls, now.Add(-10*time.Minute))
+	}
+	e.state.View.NextEvaluation = now.Add(50 * time.Minute).Format(time.RFC3339Nano)
+	e.Tick(context.Background())
+	v := e.View()
+	if observations != 1 || calls != 0 || sends != 0 || v.LastObserved != now.Format(time.RFC3339Nano) || v.ModelWaitReason != "call_limit" || v.Calls != ModelCallsPerHour {
+		t.Fatal("limit stopped observation or allowed effects", observations, calls, sends, v)
+	}
+	e, err = New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(5 * time.Minute)
+	e.now = func() time.Time { return now }
+	e.Tick(context.Background())
+	if observations != 2 || calls != 0 || sends != 0 {
+		t.Fatal("restart changed model admission", observations, calls, sends)
+	}
+	now = now.Add(50 * time.Minute)
+	if e.View().Calls != 0 || e.View().ModelWaitReason != "" {
+		t.Fatal("expired quota remains visible", e.View())
+	}
+	e.Tick(context.Background())
+	if observations != 3 || calls != 1 || sends != 1 {
+		t.Fatal("fresh review did not resume", observations, calls, sends)
+	}
+	now = now.Add(time.Second)
+	e.Tick(context.Background())
+	if observations != 3 || calls != 1 || sends != 1 || e.View().ModelWaitReason != "cooldown" {
+		t.Fatal("cooldown stopped observation or allowed effects", observations, calls, sends, e.View())
+	}
+}
+
+func TestWorkWakeRefreshesObservationWithoutBypassingModelBudget(t *testing.T) {
+	for _, limited := range []bool{false, true} {
+		t.Run(fmt.Sprint(limited), func(t *testing.T) {
+			now := time.Now().UTC()
+			observations, calls := 0, 0
+			e, err := New(t.TempDir(), "owner", Callbacks{
+				Observe: func(context.Context) ([]Observation, error) {
+					observations++
+					return []Observation{{ID: "own", Evidence: fmt.Sprint(observations)}}, nil
+				},
+				Complete: func(context.Context, string, string, Settings) (string, error) {
+					calls++
+					return `{"summary":"observed","actions":[]}`, nil
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.now = func() time.Time { return now }
+			e.Tick(context.Background())
+			if limited {
+				for i := 1; i < ModelCallsPerHour; i++ {
+					e.state.LastCalls = append(e.state.LastCalls, now)
+				}
+			}
+			if err = e.WakeWork(); err != nil {
+				t.Fatal(err)
+			}
+			e.Tick(context.Background())
+			expected := 2
+			if limited {
+				expected = 1
+			}
+			if observations != 2 || calls != expected {
+				t.Fatal("work wake lost observation or exceeded budget", observations, calls)
+			}
+			e.Tick(context.Background())
+			if observations != 2 || calls != expected {
+				t.Fatal("wake disabled bounded observation", observations, calls)
+			}
+		})
 	}
 }
