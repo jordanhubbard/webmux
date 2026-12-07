@@ -1,8 +1,10 @@
 # Loaded Codex coordination tool refresh
 
-Tracking: #1048, under #1004 and #1030. Production registration management and
-migration remain unimplemented. The opt-in native qualification below establishes
-one mechanism on Codex 0.174.0; it does not grant production refresh authority.
+Tracking: #1048, under #1004 and #1030. The draft implementation now manages fresh wrapper
+registrations and exposes an explicit upgrade operation. Service startup upgrade
+wiring and legacy registration migration remain open. The opt-in native
+qualification below establishes the mechanism on Codex 0.174.0; it does not grant
+production refresh authority or constitute a fleet deployment.
 
 ## Mechanism
 
@@ -20,9 +22,11 @@ reload has no thread selector: every enrolled conversation inheriting the change
 template is affected. The shared configuration must never contain a session's
 credential, grant path, session identifier or invocation identifier.
 
-This differs from the current WebMux bridge's complete per-conversation server
-specification. That specification pins the launch command and cannot inherit a
-later template update. The fixture does not migrate those existing registrations.
+New WebMux wrappers inherit the managed template command and arguments, enabling
+it with private conversation overrides and the existing five bounded tool approval
+policies. Existing complete per-conversation specifications still pin their launch
+command and cannot inherit a later template update. Neither manager nor fixture
+migrates those existing registrations.
 
 ## Repeatable native qualification
 
@@ -59,17 +63,43 @@ daemon. Receipts and private raw protocol evidence remain on disk for inspection
 the stdout summary includes the temporary evidence root. These probes test the
 native capability, not WebMux's eventual permission checks or rollout lifecycle.
 
-## Implementation requirements
+## Draft implementation and remaining release work
 
-Before enabling this in WebMux, implement managed template ownership and collision
-handling, preserve explicit owner MCP policy, and use atomic version-checked
-configuration changes with deterministic readback after a lost response. Keep
-private grants in conversation overrides, preserve invocation binding and
-revocation, and refuse installation in Terminal mode or excluded sessions.
+`codexruntime.EnsureCoordinationTemplate` has a dedicated native configuration
+role. Ordinary metadata and owner execution transports retain their existing
+allowlists. The configuration role can read layers, replace only the one disabled
+WebMux table with fixed `coordinate mcp` arguments using an expected version, and
+explicitly reload MCP configuration. It cannot enable a shared server, add grant
+environments or modify another configuration field.
 
-Helper upgrades must affect only WebMux-owned templates and retain active native
-turns, pending calls, goals and terminal custody. The disabled shared template
-should have bounded cardinality rather than adding one global entry per CLI
-invocation. Legacy full-spec registrations need an explicit migration strategy;
-unloading a running job or replacing its goal is not a migration strategy.
-Qualify the implementation on the documented native platforms before deployment.
+The manager serializes its own writers with a bounded private lock and keeps a
+private, atomically persisted ownership/intent record beside the Codex config.
+It refuses unowned collisions, owner edits/deletion, project/profile/managed
+policy overrides, unsafe helper files and config symlinks. A lost write reply
+causes a fresh pinned readback, never an automatic write replay. Interrupted
+upgrade intent survives an older wrapper's launch. Wrappers only create or reuse
+the managed table; they cannot downgrade a newer helper. Explicit upgrades can
+change the inherited helper and reload loaded conversations.
+
+The production wrapper rechecks its provisioning identity and the live
+coordinator's read-only `/view` permission at configuration dispatch and at
+conversation registration. Terminal mode, expired grants and changed provisioning
+therefore prevent new installation. Private grants still belong to individual
+conversation overrides. An authenticated optional server-name field in the live
+work-source snapshot lets the broker address the shared template; old wrappers
+retain their original invocation-specific name and signing verification.
+
+The real `TestNativeWorkerBindingSharedViewers` fixture exercises the production
+preparer with two loaded Codex TUIs, verifies distinct private signing keys,
+changes the inherited helper through the production upgrade manager, and verifies
+both signing grants again. It uses a private daemon, a read-only provisioning
+fixture and no model execution. Focused tests cover collisions, revocation,
+stale writes, lost replies, interrupted reloads and protection against downgrade.
+
+Before deployment, wire the explicit upgrade operation into the coordinator's
+service lifecycle, qualify that lifecycle and legacy migration, and verify
+invocation binding, revocation and privacy across the documented native platforms.
+Do not unload a running job or replace its goal to migrate registrations. The
+existing no-grant, pending-call, original-goal and unrelated-connector native
+controls remain required. This draft does not claim the full #1048 acceptance or
+fleet effectiveness requirements are complete.

@@ -20,6 +20,10 @@ const FileEnv = "WEBMUX_WORKER_BINDING_FILE"
 const Tool = "webmux_worker_binding"
 const CodexVersion = "0.174.0"
 
+// SharedServer is a disabled launch template, not a grant. Each conversation
+// supplies its own private invocation environment when enabling it.
+const SharedServer = "webmux_c006d1a71001"
+
 var ErrUnavailable = errors.New("native worker binding is unavailable")
 
 type Proof struct {

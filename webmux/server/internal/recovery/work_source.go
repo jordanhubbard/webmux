@@ -31,6 +31,7 @@ type WorkSourceInfo struct {
 	Instance string `json:"instance"`
 }
 type WorkSourceSnapshot struct {
+	MCPServer      string    `json:"mcp_server,omitempty"`
 	MCPPublicKey   string    `json:"mcp_public_key,omitempty"`
 	Instance       string    `json:"instance"`
 	Nonce          string    `json:"nonce"`
@@ -70,6 +71,9 @@ func (s WorkSourceSnapshot) Valid() bool {
 	if s.MCPPublicKey != "" && (!workerbinding.ValidPublicKey(s.MCPPublicKey) || s.CLI != "codex" || s.Version != "codex-cli "+workerbinding.CodexVersion) {
 		return false
 	}
+	if s.MCPServer != "" && (s.MCPServer != workerbinding.SharedServer || s.MCPPublicKey == "") {
+		return false
+	}
 	if s.NativeSession != "" && !ValidNativeID(s.CLI, s.NativeSession) {
 		return false
 	}
@@ -86,6 +90,7 @@ func VerifyWorkSourceSnapshot(snapshot WorkSourceSnapshot, key string) bool {
 }
 
 type cliWorkSource struct {
+	bindingServer  string
 	bindingFile    string
 	bindingPublic  string
 	bindingCleanup func()
@@ -97,6 +102,17 @@ type cliWorkSource struct {
 	session, key   string
 	info           WorkSourceInfo
 	server         *http.Server
+}
+
+func (s *cliWorkSource) setBindingServer(server string) {
+	if s == nil || server != workerbinding.SharedServer {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed && s.bindingPublic != "" {
+		s.bindingServer = server
+	}
 }
 
 // The wrapper prepares a unique endpoint, activates it after child start, and closes
@@ -230,7 +246,7 @@ func (s *cliWorkSource) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 		return
 	}
-	snapshot := WorkSourceSnapshot{MCPPublicKey: s.bindingPublic, Instance: s.info.Instance, Nonce: q.Nonce, CLI: s.event.CLI, Version: s.event.Version, NativeSession: s.event.SessionID, NativeEvidence: s.event.NativeEvidence, Directory: s.event.Cwd, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
+	snapshot := WorkSourceSnapshot{MCPServer: s.bindingServer, MCPPublicKey: s.bindingPublic, Instance: s.info.Instance, Nonce: q.Nonce, CLI: s.event.CLI, Version: s.event.Version, NativeSession: s.event.SessionID, NativeEvidence: s.event.NativeEvidence, Directory: s.event.Cwd, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
 	if !snapshot.Valid() {
 		w.WriteHeader(409)
 		return
@@ -300,4 +316,5 @@ func (s *cliWorkSource) disableBinding() {
 		s.bindingCleanup()
 	}
 	s.bindingFile, s.bindingPublic, s.bindingCleanup = "", "", nil
+	s.bindingServer = ""
 }

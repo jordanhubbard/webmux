@@ -120,6 +120,9 @@ type Client struct {
 	readErr        error
 	readerDone     chan struct{}
 	activityHints  chan struct{}
+	templateHome   string // Set only on the dedicated coordinator template connection.
+	templateHelper string
+	templateDir    string
 }
 
 func safeText(value string, limit int) bool {
@@ -402,7 +405,11 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 	// This private allowlist cannot be widened by an HTTP caller. No resume,
 	// attachment, approvals, turn mutations or arbitrary RPC is supported.
 	// Queue operations require a synchronous fresh grant assertion at dispatch.
-	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" {
+	templateCall := c.validTemplateRPC(method, params)
+	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" && !templateCall {
+		return ErrProtocol
+	}
+	if templateCall && (len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
 	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/turns/list" || method == "thread/items/list" || method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {

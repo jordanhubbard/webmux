@@ -203,6 +203,7 @@ func runCLI(name string, args []string, binary string) error {
 				return prepareErr
 			}
 			codexNativeLaunches = prepared.Native
+			workSource.setBindingServer(prepared.Server)
 		}
 	} else {
 		launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)

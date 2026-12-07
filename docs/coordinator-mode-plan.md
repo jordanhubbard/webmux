@@ -139,8 +139,10 @@ These boxes describe the complete release requirements, not isolated milestones.
   A further [shared-template qualification](scoped-mcp-refresh.md) refreshes two
   enrolled conversations while keeping their private grant environments separate,
   denying access to a conversation without a grant, and preserving an unrelated
-  connector. Its repeatable native script includes a no-action control; production
-  template management and legacy registration migration remain open in #1048.
+  connector. Its repeatable native script includes a no-action control; the draft
+  manager now creates/reuses those templates and supports explicit upgrades.
+  Service lifecycle upgrade wiring, legacy migration and broader release
+  qualification remain open in #1048.
 - [ ] Real multi-host acceptance covers uneven loading, stale metrics, expired
   grants, provider failure, coordinator restart and original job custody;
   isolated successful receipts alone do not prove production effectiveness.
