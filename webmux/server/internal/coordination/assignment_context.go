@@ -104,13 +104,23 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 			return out, ErrRepository
 		}
 	}
+	artifactBlob, err := inspectWorkArtifacts(ctx, binding.Worktree, first, clean, before, run)
+	if err != nil {
+		return out, ErrRepository
+	}
 	last, err := run("assignment.context-after", "rev-parse", "--verify", "HEAD^{commit}")
 	after, statErr := os.Stat(binding.Worktree)
 	if err != nil || statErr != nil || !os.SameFile(before, after) || first != last || ctx.Err() != nil {
 		return out, ErrRepository
 	}
 	now := time.Now().UTC()
-	out = WorkerContext{ObservedAt: now, ExpiresAt: now.Add(10 * time.Second), Local: true, ExecutionHost: input.ExecutionHost, Ref: input.Ref, Project: binding.ID, Worktree: binding.Worktree, ContextDigest: digest([]byte("webmux-committed-input/v1\n" + binding.ID + "\n" + first)), HomeFilesystem: sameWorkFilesystem(binding.Worktree, home)}
+	identity := "webmux-committed-input/v1\n" + binding.ID + "\n" + first
+	if artifactBlob != "" {
+		// Older inspectors do not verify declared artifacts. Their v1 proof
+		// cannot match an artifact-bearing proposal or execution offer.
+		identity = "webmux-declared-input/v2\n" + binding.ID + "\n" + first + "\n" + artifactBlob
+	}
+	out = WorkerContext{ObservedAt: now, ExpiresAt: now.Add(10 * time.Second), Local: true, ExecutionHost: input.ExecutionHost, Ref: input.Ref, Project: binding.ID, Worktree: binding.Worktree, ContextDigest: digest([]byte(identity)), HomeFilesystem: sameWorkFilesystem(binding.Worktree, home)}
 	return out, nil
 }
 

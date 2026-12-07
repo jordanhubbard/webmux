@@ -67,8 +67,51 @@ Configured Git filters, partial/sparse checkouts and submodules are refused befo
 content; commands disable hooks, fsmonitor, external/global Git configuration and
 lazy fetching, with bounded output and one shared two-second deadline. Ignored
 build artifacts and dependencies are not represented as transferred input.
-Jobs requiring those artifacts need an explicit artifact-readiness path before
-placement can be enabled for them.
+Jobs requiring those artifacts can declare bounded local files using the
+committed manifest described below. Larger dependency trees and artifact
+transport remain separate release work.
+
+### Declared local work inputs
+
+Commit `.webmux/work-inputs.json` to require explicitly provisioned files in
+addition to the Git baseline:
+
+```json
+{
+  "contract": "webmux-work-inputs/v1",
+  "files": [
+    {"path": "artifacts/input.dat", "bytes": 5,
+     "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}
+  ]
+}
+```
+
+This example requires the five bytes `hello`, without a newline. Paths are
+relative to the execution worktree. The initial contract accepts 1–32 regular
+files, at most 32 MiB combined, and a declaration of at most 32 KiB. Declare
+each file's exact SHA-256 and byte count. Paths use ASCII letters, digits,
+underscores, hyphens, dots and `/`, with no traversal, Git metadata, symlinks or
+case-colliding duplicates. Unknown/duplicate JSON fields and unsupported versions
+are refused. Platform-specific filesystem restrictions still apply.
+
+The source proposal, worker availability and execution admission verify the
+local bytes under the existing bounded context-inspection deadline. A missing or
+different file refuses readiness even when the worker has the right commit.
+Files can be ignored by Git; an untracked, unignored file still fails the clean
+worktree requirement. Inspection reads and hashes declared content locally; it
+does not download, install, execute or send file bytes to a peer or model.
+
+The declaration is read from the frozen commit, and artifact-bearing contexts
+use a distinct versioned digest. Older workers that ignore declarations cannot
+match that digest and obtain admission. The source's subsequent dirty builds
+and declaration edits cannot change an already-retained unit: source readback
+uses its frozen committed declaration without requiring source build output to
+remain unchanged. Execution workers continue verifying their actual local files.
+
+Readiness is a fresh observation, not an immutable filesystem mount or proof that
+a binary is executable on the target platform. The existing runtime/platform and
+native start checks still apply. Larger files, directories, automatic transfer
+and provisioning are not covered by this initial declaration contract.
 
 ## Explicit owner intake
 

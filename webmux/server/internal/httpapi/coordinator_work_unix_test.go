@@ -3,6 +3,8 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -97,5 +99,38 @@ func TestOwnerWorkIntakeRefusesUnreadyInputsAndMissingAuthority(t *testing.T) {
 				t.Fatal("refusal retained executable work", view, err)
 			}
 		})
+	}
+}
+
+func TestOwnerWorkIntakeRequiresDeclaredLocalArtifacts(t *testing.T) {
+	f := nativePermitFixture(t)
+	repo := f.taskCwd.Load().(string)
+	data := []byte("required private build input\n")
+	hash := sha256.Sum256(data)
+	manifest := directoryJSON(map[string]any{"contract": "webmux-work-inputs/v1", "files": []any{map[string]any{"path": "artifact.dat", "bytes": len(data), "sha256": hex.EncodeToString(hash[:])}}})
+	if err := os.MkdirAll(filepath.Join(repo, ".webmux"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{".gitignore": "artifact.dat\n", ".webmux/work-inputs.json": manifest} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	coordinationGit(t, repo, "add", ".gitignore", ".webmux/work-inputs.json")
+	coordinationGit(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "Declare local work inputs")
+	body, admin := directoryJSON(nativeWorkRequest()), token(t, f.s, "owner")
+	requireStatus(t, request(f.handler, "POST", "/api/coordinator/assignments", body, admin), 409)
+	node, _ := f.s.coordinationNode()
+	view, err := f.s.sessionCoord.service.WorkInventory(node, "owner", "", "", 100)
+	if err != nil || len(view.Assignments) != 0 {
+		t.Fatal("missing artifact retained work", view, err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "artifact.dat"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	response := request(f.handler, "POST", "/api/coordinator/assignments", body, admin)
+	requireStatus(t, response, 200)
+	if strings.Contains(response.Body.String(), string(data)) || strings.Contains(response.Body.String(), "artifact.dat") {
+		t.Fatal("artifact contents or inventory leaked into assignment receipt")
 	}
 }
