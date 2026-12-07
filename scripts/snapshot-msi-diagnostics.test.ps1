@@ -19,14 +19,21 @@ try {
   New-Item -ItemType $linkType -Path (Join-Path $nestedFixture 'logs') -Target $unrelated | Out-Null
   $denied = $null; $originalAcl = $null
   if ($env:OS -eq 'Windows_NT') {
-    $denied = Join-Path $dataRoot 'webmux-service-smoke-denied'
-    [IO.Directory]::CreateDirectory((Join-Path $denied 'logs')) | Out-Null
+    $denied = Join-Path $dataRoot 'webmux-service-smoke-denied/logs'
+    [IO.Directory]::CreateDirectory($denied) | Out-Null
     $originalAcl = Get-Acl -LiteralPath $denied
     $protected = Get-Acl -LiteralPath $denied
     $operatorSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
     $deny = [Security.AccessControl.FileSystemAccessRule]::new($operatorSid, 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Deny')
     $protected.AddAccessRule($deny)
     Set-Acl -LiteralPath $denied -AclObject $protected
+    $probeDenied = $false
+    try { $null = Get-ChildItem -LiteralPath $denied -ErrorAction Stop } catch {
+      if ($_.Exception.GetBaseException() -isnot [UnauthorizedAccessException]) { throw }
+      $probeDenied = $true
+    }
+    if (-not $probeDenied) { throw 'Private-directory denial fixture did not deny an actual directory read.' }
+
   }
   # Exercise the real collector/filesystem with a controlled service query.
   # This function is confined to this test process; no real service is changed.
