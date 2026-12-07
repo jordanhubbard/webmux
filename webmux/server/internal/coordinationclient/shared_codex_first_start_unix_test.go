@@ -6,11 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"sync"
+
+	"github.com/creack/pty"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,7 +47,7 @@ func TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped(t *testing.
 	if err := os.MkdirAll(filepath.Join(home, "app-server-daemon"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	config := `model = "gpt-6.1-sol"
+	config := `model = "gpt-6.2-sol"
 model_provider = "fixture"
 approval_policy = "never"
 sandbox_mode = "read-only"
@@ -65,12 +69,40 @@ enabled = false
 inherit = "all"
 ignore_default_excludes = true
 `
+	config += fmt.Sprintf("\n[projects.%q]\ntrust_level = \"trusted\"\n", root)
 	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(home, "app-server-daemon", "settings.json"), []byte(`{"remoteControlEnabled":false,"featureOverrides":{},"shutdownGraceSeconds":1,"updater":{"autoUpdateEnabled":false,"updateIntervalMinutes":60}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// An empty thread/start has no saved rollout. Seed a synthetic saved chat
+	// using the native legacy rollout format so resume exercises actual history.
+	const modelResumeThread = "11111111-1111-4111-8111-111111111183"
+	stamp := time.Now().UTC()
+	historyDir := filepath.Join(home, "sessions", stamp.Format("2006/01/02"))
+	if err := os.MkdirAll(historyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	history := []map[string]any{
+		{"type": "session_meta", "payload": map[string]any{"id": modelResumeThread, "session_id": modelResumeThread, "timestamp": stamp.Format(time.RFC3339Nano), "cwd": root, "originator": "codex", "cli_version": "0.174.0", "source": "cli", "model_provider": "fixture", "history_mode": "legacy", "selected_capability_roots": []string{}}},
+		{"type": "response_item", "payload": map[string]any{"type": "message", "role": "user", "content": []map[string]string{{"type": "input_text", "text": "Synthetic saved model-selection fixture; no model turn."}}}},
+		{"type": "event_msg", "payload": map[string]any{"type": "user_message", "message": "Synthetic saved model-selection fixture; no model turn.", "kind": "plain"}},
+	}
+	var historyBytes []byte
+	for _, entry := range history {
+		entry["timestamp"] = stamp.Format(time.RFC3339Nano)
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		historyBytes = append(historyBytes, raw...)
+		historyBytes = append(historyBytes, '\n')
+	}
+	if err := os.WriteFile(filepath.Join(historyDir, "rollout-"+stamp.Format("2006-01-02T15-04-05")+"-"+modelResumeThread+".jsonl"), historyBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+
 	t.Setenv("HOME", root)
 	t.Setenv("CODEX_HOME", home)
 	t.Setenv("OPENAI_API_KEY", "fixture-owner-provider-key")
@@ -115,7 +147,7 @@ ignore_default_excludes = true
 			t.Errorf("private daemon cleanup: %v", err)
 		}
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	prepared, err := PrepareSharedCodexLaunch(ctx, binary, root, helper, public, nil, func() error { return nil })
 	if err != nil || prepared.Status != "mcp-shared-configured" || len(prepared.Args) < 2 {
@@ -238,6 +270,34 @@ ignore_default_excludes = true
 	if _, err := rpc(bare, "mcpServer/tool/call", map[string]any{"threadId": other.Thread.ID, "server": server, "tool": workerbinding.Tool, "arguments": map[string]string{"nonce": nonce}}); err == nil {
 		t.Fatal("ungranted conversation inherited the launcher's MCP registration")
 	}
+	// Exercise the actual TUI argument parser and thread settings, not just an
+	// API client supplying a model itself. No prompt or model turn is submitted.
+	for _, option := range [][]string{{"-m", "gpt-6.1-sol"}, {"--model=gpt-6.1-sol"}, {"--model", "gpt-6.1-sol", "resume", modelResumeThread}} {
+		t.Run(strings.Join(option, " "), func(t *testing.T) {
+			launch, err := PrepareSharedCodexLaunch(ctx, binary, root, helper, public, option, func() error { return nil })
+			if err != nil || launch.Status != "mcp-shared-configured" {
+				t.Fatal("explicit model lost managed steering", launch.Status, err)
+			}
+			defer launch.Close()
+			qualifyNativeCLIModel(t, binary, root, launch.Args, "gpt-6.1-sol")
+			var thread string
+			select {
+			case thread = <-launch.Native:
+			case <-time.After(5 * time.Second):
+				t.Fatal("explicit-model conversation lost its scoped bridge identity")
+			}
+			raw, err := rpc(bare, "mcpServer/tool/call", map[string]any{"threadId": thread, "server": server, "tool": workerbinding.Tool, "arguments": map[string]string{"nonce": nonce}})
+			var proof struct {
+				Proof   workerbinding.Proof `json:"structuredContent"`
+				IsError bool                `json:"isError"`
+			}
+			if err != nil || json.Unmarshal(raw, &proof) != nil || proof.IsError || !workerbinding.Verify(public, invocation, nonce, thread, proof.Proof) {
+				t.Fatal("explicit-model conversation lost its scoped signing grant", err)
+			}
+
+		})
+	}
+
 	raw, err = rpc(bare, "command/exec", map[string]any{"command": []string{os.Args[0], "-test.run=^TestSharedCodexDaemonEnvironmentChild$"}, "cwd": root, "timeoutMs": 8000, "outputBytesCap": 4096, "env": map[string]string{"GO_WANT_SHARED_DAEMON_ENV_CHILD": "1", "GO_SHARED_DAEMON_NATIVE_PROBE": "1"}})
 	var output struct {
 		ExitCode int    `json:"exitCode"`
@@ -248,4 +308,140 @@ ignore_default_excludes = true
 		t.Fatal("native child inherited pane bootstrap context", err, output.ExitCode)
 	}
 	t.Log("production first launch: native child has no ambient pane context; granted conversation signs; ungranted conversation refused; zero model requests")
+}
+
+// qualifyNativeCLIModel observes the real frontend's request and the real
+// daemon's accepted response through a transparent fixture-only proxy.
+func qualifyNativeCLIModel(t *testing.T, binary, directory string, args []string, model string) {
+	t.Helper()
+	type observed struct {
+		method, requested, accepted string
+		err                         error
+	}
+	seen := make(chan observed, 1)
+	var sockets sync.WaitGroup
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dialer := websocket.Dialer{NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", strings.TrimPrefix(args[1], "unix://"))
+		}}
+		up, _, err := dialer.Dial("ws://localhost/rpc", nil)
+		if err != nil {
+			select {
+			case seen <- observed{err: err}:
+			default:
+			}
+			http.Error(w, "fixture upstream", 502)
+			return
+		}
+		defer up.Close()
+		down, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer down.Close()
+		sockets.Add(1)
+		defer sockets.Done()
+		var mu sync.Mutex
+		pending := map[string]observed{}
+		finished := make(chan struct{})
+		go func() {
+			defer close(finished)
+			defer up.Close()
+			defer down.Close()
+			for {
+				kind, raw, err := down.ReadMessage()
+				if err != nil {
+					return
+				}
+				var req struct {
+					ID     json.RawMessage
+					Method string
+					Params struct{ Model string }
+				}
+				if json.Unmarshal(raw, &req) == nil && (req.Method == "thread/start" || req.Method == "thread/resume") {
+					mu.Lock()
+					pending[string(req.ID)] = observed{method: req.Method, requested: req.Params.Model}
+					mu.Unlock()
+				}
+				if up.WriteMessage(kind, raw) != nil {
+					return
+				}
+			}
+		}()
+		defer func() { down.Close(); up.Close(); <-finished }()
+		for {
+			kind, raw, err := up.ReadMessage()
+			if err != nil {
+				return
+			}
+			var resp struct {
+				ID     json.RawMessage
+				Result struct{ Model string }
+				Error  json.RawMessage
+			}
+			if json.Unmarshal(raw, &resp) == nil && len(resp.ID) > 0 {
+				mu.Lock()
+				item, ok := pending[string(resp.ID)]
+				delete(pending, string(resp.ID))
+				mu.Unlock()
+				if ok {
+					item.accepted = resp.Result.Model
+					if len(resp.Error) > 0 {
+						item.err = fmt.Errorf("native thread request refused: %s", resp.Error)
+					}
+					select {
+					case seen <- item:
+					default:
+					}
+				}
+			}
+			if down.WriteMessage(kind, raw) != nil {
+				return
+			}
+		}
+	}))
+	defer proxy.Close()
+	cliArgs := append([]string(nil), args...)
+	cliArgs[1] = "ws" + strings.TrimPrefix(proxy.URL, "http")
+	cmd := exec.Command(binary, cliArgs...)
+	cmd.Dir = directory
+	cmd.Env = append(CodexProcessEnvironment(os.Environ()), "TERM=xterm-256color")
+	terminal, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 40, Cols: 120})
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.CreateTemp(t.TempDir(), "tui-*.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	drained := make(chan struct{})
+	go func() { defer close(drained); _, _ = io.Copy(output, terminal) }()
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	defer func() {
+		_ = cmd.Process.Kill()
+		select {
+		case <-exited:
+		case <-time.After(5 * time.Second):
+			t.Error("owned TUI did not exit")
+		}
+		terminal.Close()
+		<-drained
+		sockets.Wait()
+	}()
+	select {
+	case got := <-seen:
+		if got.err != nil || got.requested != model || got.accepted != model {
+			t.Fatalf("model selection changed: %+v; native error: %v", got, got.err)
+		}
+		t.Logf("actual TUI %s requested and native daemon accepted %s", got.method, model)
+	case err := <-exited:
+		exited <- err
+		<-drained
+		raw, _ := os.ReadFile(output.Name())
+		t.Fatalf("native TUI exited before thread settings: %v %q", err, raw)
+	case <-time.After(25 * time.Second):
+		t.Fatal("native TUI did not create/resume a conversation")
+	}
 }

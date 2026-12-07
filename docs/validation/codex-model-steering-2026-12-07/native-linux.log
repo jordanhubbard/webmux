@@ -1,0 +1,14 @@
+=== RUN   TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped
+=== RUN   TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped/-m_gpt-6.1-sol
+    shared_codex_first_start_unix_test.go:282: actual TUI thread/start requested and native daemon accepted gpt-6.1-sol
+=== RUN   TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped/--model=gpt-6.1-sol
+    shared_codex_first_start_unix_test.go:282: actual TUI thread/start requested and native daemon accepted gpt-6.1-sol
+=== RUN   TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped/--model_gpt-6.1-sol_resume_11111111-1111-4111-8111-111111111183
+    shared_codex_first_start_unix_test.go:282: actual TUI thread/resume requested and native daemon accepted gpt-6.1-sol
+=== NAME  TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped
+    shared_codex_first_start_unix_test.go:310: production first launch: native child has no ambient pane context; granted conversation signs; ungranted conversation refused; zero model requests
+--- PASS: TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped (4.05s)
+    --- PASS: TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped/-m_gpt-6.1-sol (0.43s)
+    --- PASS: TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped/--model=gpt-6.1-sol (0.46s)
+    --- PASS: TestNativeSharedCodexFirstStartKeepsBootstrapConversationScoped/--model_gpt-6.1-sol_resume_11111111-1111-4111-8111-111111111183 (0.37s)
+PASS
