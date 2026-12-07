@@ -216,3 +216,24 @@ it('requires explicit confirmation to replace a live terminal and refreshes befo
   expect(close).not.toHaveBeenCalled();
   expect(await screen.findByRole('button', { name: 'Restart terminal' })).toBeDisabled();
 });
+
+it('offers the native picker when a saved Codex conversation has no recorded ID', async () => {
+  const value = waitingEvidence();
+  value.can_resume_cli = false;
+  value.can_choose_native = true;
+  value.state!.activity!.native_session_id = undefined;
+  value.message = 'Choose the saved conversation in Codex’s native picker.';
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
+  const close = vi.fn();
+  render(<RecoveryDialog sessionId="one" onClose={close} />);
+  expect(await screen.findByRole('button', { name: 'Choose saved Codex conversation' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Resume codex conversation' })).toBeNull();
+  expect(recover).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose saved Codex conversation' }));
+  await waitFor(() => expect(recover).toHaveBeenCalledOnce());
+  expect(recover.mock.calls[0][1]).toMatchObject({ kind: 'native-picker', confirm: true, revision: 4, host_revision: 17 });
+  expect(recover.mock.calls[0][1].context).toBeUndefined();
+  expect(recover.mock.calls[0][1].native_session_id).toBeUndefined();
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+});

@@ -49,7 +49,7 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
       const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
       const request: RecoveryRequest = { id, kind, revision: value.state.revision,
         host_revision: value.host_revision, instance: kind === 'restart' ? value.restart_selection! : value.instance!,
-        confirm: kind === 'restart' ? approveRestart : kind === 'replay' ? approveReplay : shareContext, ...(selected ? { context: selected } : {}) };
+        confirm: kind === 'restart' ? approveRestart : kind === 'native-picker' ? true : kind === 'replay' ? approveReplay : shareContext, ...(selected ? { context: selected } : {}) };
       const result = await api.recoverSession(sessionId, request);
       if (result.outcome === 'uncertain' || kind === 'restart') { refreshPreview(); return; }
       onClose();
@@ -148,6 +148,7 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
           </label>}
           <div className="recovery-actions">
             {value.can_resume_cli && <button type="button" disabled={busy} onClick={() => void perform('native')}>Resume {activity?.cli} conversation</button>}
+            {value.can_choose_native && <button type="button" disabled={busy} onClick={() => void perform('native-picker')}>Choose saved Codex conversation</button>}
             {value.can_replay && <button type="button" disabled={busy || !approveReplay} onClick={() => void perform('replay')}>Run recorded command</button>}
             <button type="button" disabled={busy} onClick={() => void perform('shell')}>Start a shell</button>
           </div>

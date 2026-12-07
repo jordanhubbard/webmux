@@ -15,6 +15,7 @@ import (
 // RecoveryView is owner-scoped like the terminal itself. History is plain text;
 // browser/clipboard/shell protocol packets are never replayed from disk.
 type RecoveryView struct {
+	CanChooseNative  bool            `json:"can_choose_native"`
 	CanRestart       bool            `json:"can_restart"`
 	RestartSelection string          `json:"restart_selection,omitempty"`
 	ProjectLabel     string          `json:"project_label,omitempty"`
@@ -95,6 +96,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	if s.Recovery != nil && s.Recovery.Activity != nil && view.Waiting && view.LifecycleOwner == "webmux" {
 		a := s.Recovery.Activity
 		view.CanResumeCLI = helper != "" && a.NativeRecoverable()
+		view.CanChooseNative = helper != "" && a.CLI == "codex" && !view.CanResumeCLI && (a.Configuration == nil || a.Configuration.ManualReason == "")
 		view.CanReplay = a.Replayable && (platform == "linux" || platform == "darwin")
 	}
 	if s.Recovery == nil {
@@ -141,6 +143,12 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	}
 	if view.Waiting {
 		view.Message = "The previous provider was interrupted. Review the recorded work, then choose how to continue."
+		if view.CanChooseNative {
+			view.Message += " WebMux did not record a usable conversation ID. Choose the saved conversation in Codex's native picker; replaying the recorded command can open a fresh conversation."
+		}
+	}
+	if s.Recovery.Intent != nil && s.Recovery.Intent.Kind == "native-picker" && s.Recovery.Intent.Outcome == "consumed" && !view.Waiting {
+		view.Message = "Native conversation recovery was opened. Select or verify the saved conversation in the terminal; WebMux has not verified which conversation is selected."
 	}
 	if s.Recovery.Disposition == "execution-uncertain" {
 		view.Message = "The previous recovery request may have started before the connection was lost. Refresh the host state before choosing another action."
