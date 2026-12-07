@@ -60,8 +60,9 @@ public sealed class WebMuxServiceFixtureIdentity : IDisposable {
       if (duplicate!=IntPtr.Zero) CloseHandle(duplicate);
       if (original!=IntPtr.Zero) CloseHandle(original);
       if (process!=IntPtr.Zero) CloseHandle(process);
-      if (adjusted) { Privileges ignored; uint needed; Check(AdjustTokenPrivileges(current, false, ref previous, 0, out ignored, out needed)); }
-      if (current!=IntPtr.Zero) CloseHandle(current);
+      try {
+        if (adjusted) { Privileges ignored; uint needed; Check(AdjustTokenPrivileges(current, false, ref previous, (uint)Marshal.SizeOf(typeof(Privileges)), out ignored, out needed)); }
+      } finally { if (current!=IntPtr.Zero) CloseHandle(current); }
     }
   }
   T AsService<T>(Func<T> action) {
@@ -141,7 +142,8 @@ public sealed class WebMuxServiceFixtureIdentity : IDisposable {
       OwnedPath("config"); DeleteTree(root); return true;
     });
   }
-  public void Dispose() { if (token!=IntPtr.Zero) { CloseHandle(token); token=IntPtr.Zero; } }
+  ~WebMuxServiceFixtureIdentity() { Dispose(); }
+  public void Dispose() { if (token!=IntPtr.Zero) { CloseHandle(token); token=IntPtr.Zero; } GC.SuppressFinalize(this); }
 }
 '@
 }
