@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20260812204455-68fa937c71be
 	github.com/charmbracelet/x/ansi v0.12.0
-	github.com/chromedp/cdproto v0.160.12
+	github.com/chromedp/cdproto v0.161.1
 	github.com/chromedp/chromedp v0.24.0
 	github.com/creack/pty v1.1.24
 	github.com/ebitengine/purego v0.11.3
@@ -21,6 +21,7 @@ require (
 	golang.org/x/term v0.48.0
 	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.63.0
+	tuios.dev/progstatus v0.1.0
 	tuios.dev/vt v0.3.2
 )
 
@@ -54,7 +55,6 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	tuios.dev/progstatus v0.1.0
 )
 
 replace tuios.dev/vt => ./internal/thirdparty/vt
