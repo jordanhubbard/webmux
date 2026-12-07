@@ -20,14 +20,29 @@ func workHardware(now time.Time) hostmetrics.Snapshot {
 	return hostmetrics.Snapshot{Contract: hostmetrics.Contract, OS: "linux", Arch: "amd64", ObservedAt: now, ExpiresAt: now.Add(hostmetrics.MaxAge), CPU: hostmetrics.CPU{Logical: 4, Utilization: m(0), Load1: m(0)}, Memory: hostmetrics.Memory{Total: m(8 << 30), Available: m(8 << 30), Pressure: m(0)}, Swap: hostmetrics.Swap{Total: m(0), Used: m(0), In: m(0), Out: m(0)}, Disk: hostmetrics.Disk{Scope: "webmux-home", Total: m(100 << 30), Available: m(100 << 30)}, GPUs: []hostmetrics.GPU{}, GPUStatus: "observed"}
 }
 func workFixture(t *testing.T) (*harness, CoordinatorTask) {
-	h, parent := taskFixture(t)
+	h := fixture(t)
 	for i := 0; i < 2; i++ {
 		h.inputs[i].ExecutionHost = testNode
 		h.inputs[i].BrokerRun = 1
 	}
+	source := h.inputs[0]
+	source.Ref.Session = "source-parent"
+	source.Ref.Incarnation = strings.Repeat("5", 32)
+	project := *source.Project
+	project.Worktree = "/work/parent"
+	source.Project = &project
+	h.inputs = append(h.inputs, source)
 	if err := h.s.Sync(testNode, h.inputs); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := h.s.PinTaskAuthority(testNode, "owner", project.ID, testNode); err != nil {
+		t.Fatal(err)
+	}
+	registered, err := h.s.ExecuteTask(testNode, "owner", h.inputs, TaskCommand{ID: "register-original-parent", Action: "register", Project: project.ID, Spec: &TaskSpec{Key: "original-parent", Scope: "Preserve the original goal and mandatory validation.", Original: source.Ref, Runtime: "codex", ExecutionHost: testNode, Transport: source.Transport, NativeIncarnation: strings.Repeat("d", 64), NativeSession: "parent-native-session", NativeTask: "parent-native-goal", NativeRevision: "original-parent-revision"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := registered.Task
 	return h, parent
 }
 func proposeFixture(t *testing.T, h *harness, parent CoordinatorTask, key string, needs WorkNeeds) WorkAssignment {
@@ -386,5 +401,20 @@ func TestWorkAssignmentRejectsChangedNativeInvocationAndBrokerRun(t *testing.T) 
 				t.Fatalf("old proof crossed current broker run: %v", err)
 			}
 		})
+	}
+}
+
+func TestWorkAssignmentCannotUseOriginalParentsWorktree(t *testing.T) {
+	h, parent := workFixture(t)
+	a := proposeFixture(t, h, parent, "isolated-destination", workNeeds())
+	if a.SourceWorktree != "/work/parent" {
+		t.Fatal("lost source workspace", a)
+	}
+	project := *h.inputs[1].Project
+	project.Worktree = a.SourceWorktree
+	h.inputs[1].Project = &project
+	offer := offerFixture(t, h, 1)
+	if _, err := h.s.AdmitWork(testNode, "owner", a.ID, offer.Worker, offer.Revision, h.inputs, fixtureWorkerProof(h, offer), workHardware(h.now)); !errors.Is(err, ErrCapacity) {
+		t.Fatal("worker could edit original parent's workspace", err)
 	}
 }

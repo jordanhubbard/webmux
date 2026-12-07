@@ -4,14 +4,14 @@ Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), part of
 [#1004](https://github.com/jordanhubbard/webmux/issues/1004).
 
 This branch implements the durable admission ledger, committed-source
-verification, and session-scoped availability and receipt operations. Assignment
-creation, native completion confirmation and model placement are **not exposed
-through production routes or enabled by this change**. Existing worker status
+verification, explicit owner proposal intake, and session-scoped availability
+and receipt operations. Native completion confirmation and model placement are
+**not exposed through production routes or enabled by this change**. Existing worker status
 projects only work retained for its exact custodian; reading grants no execution
 permission. The fleet deployment continues to run the earlier release.
 
-The remaining implementation connects this ledger to authenticated owner intake,
-bounded reviewer placement, verified native stop/completion, explicit peer
+The remaining implementation connects this ledger to bounded reviewer
+placement, verified native stop/completion, explicit peer
 transport and real multi-host acceptance. Existing-task transfer is separate and still requires a source
 checkpoint/stop acknowledgement plus verified destination context/artifacts.
 This work does not complete the coordinator-mode acceptance checklist.
@@ -40,6 +40,28 @@ lazy fetching, with bounded output and one shared two-second deadline. Ignored
 build artifacts and dependencies are not represented as transferred input.
 Jobs requiring those artifacts need an explicit artifact-readiness path before
 placement can be enabled for them.
+
+## Explicit owner intake
+
+`POST /api/coordinator/assignments` accepts `session_id` (an enrolled local
+`codex:<native-id>`), `work_key`, `scope`, and `needs`. The owner explicitly
+authorizes an independent work unit; this does not start a worker. The server
+reads the current native goal, preserves its original scope and revision,
+verifies committed inputs, and derives the retained parent and source digest.
+The body cannot supply a parent identity, source digest, execution host or worker.
+A local project authority pin is required. Privacy exclusions, native access
+revocation and the Terminal-mode boundary remain enforced.
+
+An exact retry returns the retained proposal. Changed scope or source under the
+same parent/key is refused. The source worktree is retained, and admission
+refuses a destination in the original parent's worktree. Independent work needs
+an isolated destination workspace.
+
+`GET /api/coordinator/assignments` returns only the authenticated owner's retained
+work, without probing native agents, peers, Git or the model. Optional `project`,
+`cursor` and `limit` (1–100) bound the page. Follow `next_cursor`; restart from
+zero if `history_epoch` changes. Account JWT access is required; terminal agent
+capabilities and native session-client grants cannot create or list owner work.
 
 ## Live CLI availability
 

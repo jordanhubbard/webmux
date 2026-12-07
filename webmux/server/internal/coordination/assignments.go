@@ -41,6 +41,15 @@ type WorkSpec struct {
 	Needs         WorkNeeds `json:"needs"`
 }
 
+// ValidateWorkRequest checks the immutable user-authored work description. The context
+// digest and parent ID are supplied separately by trusted server observation.
+func ValidateWorkRequest(key, scope string, needs WorkNeeds) error {
+	if !validText(key, 128) || !validWorkText(scope, 8192) || !validWorkNeeds(needs) {
+		return ErrInvalid
+	}
+	return nil
+}
+
 // WorkerContext is assembled by the execution-host resolver, never decoded
 // from a worker's availability request. ContextDigest identifies verified input
 // artifacts, not a CWD or self-reported branch name.
@@ -70,6 +79,7 @@ type WorkOffer struct {
 	Expires        time.Time `json:"expires_at"`
 }
 type WorkAssignment struct {
+	SourceWorktree       string    `json:"source_worktree"`
 	WorkerInstance       string    `json:"execution_instance,omitempty"`
 	Worktree             string    `json:"worktree,omitempty"`
 	Contract             string    `json:"contract"`
@@ -185,8 +195,18 @@ func holdsCapacity(a WorkAssignment) bool {
 // ProposeWork retains an explicit work unit and its original parent scope. It
 // neither starts a worker nor changes the parent's execution/steering custody.
 func (s *Service) ProposeWork(node, owner string, spec WorkSpec) (WorkAssignment, error) {
+	return s.proposeWork(node, owner, spec, nil, nil)
+}
+
+// ProposeNativeWork connects explicit owner intake to fresh native task and
+// committed-input observations. Neither proof may come from the HTTP body.
+func (s *Service) ProposeNativeWork(node, owner string, spec WorkSpec, native NativeTaskInput, context WorkerContext) (WorkAssignment, error) {
+	return s.proposeWork(node, owner, spec, &native, &context)
+}
+
+func (s *Service) proposeWork(node, owner string, spec WorkSpec, native *NativeTaskInput, context *WorkerContext) (WorkAssignment, error) {
 	var out WorkAssignment
-	if !validText(owner, 256) || !validText(spec.Key, 128) || !validHex(spec.Parent, 32) || !validWorkText(spec.Scope, 8192) || !validHex(spec.ContextDigest, 32) || !validWorkNeeds(spec.Needs) {
+	if !validText(owner, 256) || ValidateWorkRequest(spec.Key, spec.Scope, spec.Needs) != nil || !validHex(spec.Parent, 32) || !validHex(spec.ContextDigest, 32) {
 		return out, ErrInvalid
 	}
 	err := s.assignmentUpdate(node, nil, func(tx *bolt.Tx, now time.Time) error {
@@ -200,8 +220,26 @@ func (s *Service) ProposeWork(node, owner string, spec WorkSpec) (WorkAssignment
 		if parent.Spec.ScopeKind == "conversation_advice" {
 			return ErrAssignmentConflict
 		}
+		if native != nil && (!nativeTaskSubject(*native, parent.Spec, owner, node, parent.Project) || context == nil || !freshWorkContext(*context, now) || !context.Local || context.Ref != native.Ref || context.Project != parent.Project || context.ContextDigest != spec.ContextDigest || context.ExecutionHost != node || native.ExecutionHost != node || native.Project == nil || context.Worktree != native.Project.Worktree) {
+			return ErrAssignmentConflict
+		}
 		if err = checkTaskAuthority(tx, node, owner, parent.Project); err != nil {
 			return err
+		}
+		sourceWorktree := ""
+		if context != nil {
+			sourceWorktree = context.Worktree
+		} else {
+			member, exists, e := get[Member](bucket(tx, "members"), parent.Custodian.Key())
+			if e != nil {
+				return e
+			}
+			if exists && member.Project != nil && member.Project.ID == parent.Project {
+				sourceWorktree = member.Project.Worktree
+			}
+		}
+		if sourceWorktree == "" {
+			return ErrAssignmentConflict
 		}
 		id := workID(owner, parent.Project, spec.Parent, spec.Key)
 		prior, ok, err := get[WorkAssignment](bucket(tx, "work_assignments"), id)
@@ -211,7 +249,7 @@ func (s *Service) ProposeWork(node, owner string, spec WorkSpec) (WorkAssignment
 		if ok {
 			a, _ := json.Marshal(prior.Spec)
 			b, _ := json.Marshal(spec)
-			if string(a) != string(b) {
+			if string(a) != string(b) || prior.SourceWorktree != sourceWorktree {
 				return ErrAssignmentConflict
 			}
 			out = prior
@@ -220,7 +258,7 @@ func (s *Service) ProposeWork(node, owner string, spec WorkSpec) (WorkAssignment
 		if bucket(tx, "work_assignments").Stats().KeyN >= assignmentLimit {
 			return ErrTaskLimit
 		}
-		out = WorkAssignment{Contract: AssignmentContract, ID: id, Owner: owner, Project: parent.Project, Authority: node, Spec: spec, ParentScope: parent.Spec.Scope, ParentNativeRevision: parent.Spec.NativeRevision, State: "proposed", GPUs: []string{}, Created: now, Updated: now}
+		out = WorkAssignment{Contract: AssignmentContract, ID: id, Owner: owner, Project: parent.Project, Authority: node, Spec: spec, SourceWorktree: sourceWorktree, ParentScope: parent.Spec.Scope, ParentNativeRevision: parent.Spec.NativeRevision, State: "proposed", GPUs: []string{}, Created: now, Updated: now}
 		return put(bucket(tx, "work_assignments"), id, out)
 	})
 	return out, err
@@ -352,12 +390,15 @@ func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision ui
 		if !currentWorkSource(inputs, worker, proof, now) || proof.Instance != offer.Instance || !proof.Local || proof.Ref != worker || proof.Project != a.Project || proof.ContextDigest != a.Spec.ContextDigest || proof.ExecutionHost != offer.ExecutionHost || proof.Worktree != offer.Worktree || proof.HomeFilesystem != offer.HomeFilesystem {
 			return ErrAssignmentConflict
 		}
+		if a.SourceWorktree == "" || a.SourceWorktree == proof.Worktree {
+			return ErrCapacity
+		}
 		all, err := readAll[WorkAssignment](bucket(tx, "work_assignments"))
 		if err != nil {
 			return err
 		}
 		for _, held := range all {
-			if holdsCapacity(held) && held.Worker != nil && (*held.Worker == worker || held.Worktree == proof.Worktree) {
+			if holdsCapacity(held) && held.Worker != nil && (*held.Worker == worker || held.Worktree == proof.Worktree || held.SourceWorktree == proof.Worktree) {
 				return ErrCapacity
 			}
 		}
