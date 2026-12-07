@@ -156,3 +156,11 @@ the hourly model budget, avoiding the five-minute review/two-minute offer timing
 mismatch. Notification ACK, worker ACK, start-once, result and native completion
 remain distinct. These paths have isolated protocol/ledger coverage; real CLI,
 peer, artifact and multi-host execution acceptance is still pending.
+
+Scoped intake checkpoint (#1030, draft #1031): a local agent can request bounded
+independent help for its own verified native goal through MCP or stdin JSON.
+Parent, project, committed inputs and caller incarnation are server-derived;
+workers and hosts are selected centrally. Intake is a proposal only, and retries
+recheck capability, broker, goal and context. Local broker execution now shares
+the stable node identity used by native goals, hardware and delivery checks.
+The shared-daemon worker identity and peer execution acceptance gates remain open.

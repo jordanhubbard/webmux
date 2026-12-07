@@ -4,7 +4,7 @@ Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), part of
 [#1004](https://github.com/jordanhubbard/webmux/issues/1004).
 
 This branch implements durable capacity admission, committed-source verification,
-explicit owner proposals, local CLI/MCP offers and receipts, reviewer placement,
+explicit owner and scoped agent proposals, local CLI/MCP offers and receipts, reviewer placement,
 native notification, and native Codex completion reconciliation. Cross-host
 assignment execution and real multi-host acceptance remain unfinished. The fleet
 still runs the earlier release; this draft is not deployed.
@@ -82,7 +82,37 @@ an isolated destination workspace.
 work, without probing native agents, peers, Git or the model. Optional `project`,
 `cursor` and `limit` (1–100) bound the page. Follow `next_cursor`; restart from
 zero if `history_epoch` changes. Account JWT access is required; terminal agent
-capabilities and native session-client grants cannot create or list owner work.
+capabilities and native session-client grants cannot select a parent or list owner work.
+
+## Local agent work requests
+
+`webmux_work_request` (MCP) and `webmux coordinate work-request` (JSON on stdin)
+submit the caller's own explicit independent work unit through the private
+`POST /work/request` listener. The input contains `work_key`, complete bounded
+`scope`, and `needs` (required OS, architecture, CPU millis and memory bytes;
+disk and GPU requirements are optional). The original goal, reviews and tests
+remain in force. This API does not infer independent scope from a blocked goal.
+
+The server derives the native parent from a fresh authenticated live CLI
+challenge and independently reads its enrolled goal and project. It verifies
+clean committed inputs and a local project authority pin. No owner, parent,
+peer, worker, host, native ID or source digest can be supplied in the request.
+The capability, current broker run, worktree, committed context and native goal
+are checked again in the retention transaction, including exact retries. A
+replaced CLI, revoked capability or changed goal cannot reuse an old proposal.
+Terminal mode refuses intake. No model call, native input or worker launch
+occurs during intake; a committed proposal wakes the existing reviewer.
+
+The receipt contains only the assignment ID, original key/scope and retained
+state, with `execution_admission: false`. It omits worker/peer identities,
+parent scope, worktree and inventory. A later admitted or completed state on
+retry still grants the requester no execution permission. Both CLI and MCP
+refuse receipts claiming execution or changing the requested scope. Work
+placement and source acceptance remain separate duties.
+
+Local broker execution uses the stable node ID, matching native goal authority
+and hardware placement. The terminal's hostname remains its display/address
+field; a `localhost` label cannot substitute for a node identity.
 
 ## Live CLI availability
 

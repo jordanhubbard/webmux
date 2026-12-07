@@ -29,9 +29,9 @@ type WorkNeeds struct {
 	Arch         string `json:"arch"`
 	CPUMillis    uint64 `json:"cpu_millis"`
 	MemoryBytes  uint64 `json:"memory_bytes"`
-	DiskBytes    uint64 `json:"disk_bytes"`
-	GPUCount     int    `json:"gpu_count"`
-	GPUVRAMBytes uint64 `json:"gpu_vram_bytes"`
+	DiskBytes    uint64 `json:"disk_bytes,omitempty"`
+	GPUCount     int    `json:"gpu_count,omitempty"`
+	GPUVRAMBytes uint64 `json:"gpu_vram_bytes,omitempty"`
 }
 type WorkSpec struct {
 	Key           string    `json:"key"`
@@ -209,21 +209,52 @@ func holdsCapacity(a WorkAssignment) bool {
 // ProposeWork retains an explicit work unit and its original parent scope. It
 // neither starts a worker nor changes the parent's execution/steering custody.
 func (s *Service) ProposeWork(node, owner string, spec WorkSpec) (WorkAssignment, error) {
-	return s.proposeWork(node, owner, spec, nil, nil)
+	return s.proposeWork(node, owner, spec, nil, nil, nil)
 }
 
 // ProposeNativeWork connects explicit owner intake to fresh native task and
 // committed-input observations. Neither proof may come from the HTTP body.
 func (s *Service) ProposeNativeWork(node, owner string, spec WorkSpec, native NativeTaskInput, context WorkerContext) (WorkAssignment, error) {
-	return s.proposeWork(node, owner, spec, &native, &context)
+	return s.proposeWork(node, owner, spec, &native, &context, nil)
 }
 
-func (s *Service) proposeWork(node, owner string, spec WorkSpec, native *NativeTaskInput, context *WorkerContext) (WorkAssignment, error) {
+// RequestNativeWork admits a caller's own explicit work proposal, not execution.
+// Capability, broker incarnation, project and native parent are checked in the
+// same transaction that retains the proposal, including idempotent retries.
+func (s *Service) RequestNativeWork(node, token string, inputs []MemberInput, caller WorkerContext, spec WorkSpec, native NativeTaskInput, context WorkerContext) (WorkAssignment, error) {
+	return s.proposeWork(node, caller.Ref.Owner, spec, &native, &context, &workRequestCaller{token: token, inputs: inputs, proof: caller})
+}
+
+type workRequestCaller struct {
+	token  string
+	inputs []MemberInput
+	proof  WorkerContext
+}
+
+func (s *Service) proposeWork(node, owner string, spec WorkSpec, native *NativeTaskInput, context *WorkerContext, caller *workRequestCaller) (WorkAssignment, error) {
 	var out WorkAssignment
 	if !validText(owner, 256) || ValidateWorkRequest(spec.Key, spec.Scope, spec.Needs) != nil || !validHex(spec.Parent, 32) || !validHex(spec.ContextDigest, 32) {
 		return out, ErrInvalid
 	}
-	err := s.assignmentUpdate(node, nil, func(tx *bolt.Tx, now time.Time) error {
+	var inputs []MemberInput
+	if caller != nil {
+		inputs = caller.inputs
+	}
+	err := s.assignmentUpdate(node, inputs, func(tx *bolt.Tx, now time.Time) error {
+		if caller != nil {
+			self, e := authenticate(tx, caller.token)
+			if e != nil {
+				return e
+			}
+			p := caller.proof
+			if native == nil || context == nil || self.Ref != p.Ref || self.Ref.Owner != owner || !currentWorkSource(inputs, self.Ref, p, now) || !validHex(p.Invocation, 16) || !p.Local || self.ExecutionHost != node || p.ExecutionHost != node || self.Project == nil || self.Project.Source != "verified-git" || projectID(self) != p.Project || self.Project.Worktree != p.Worktree || p.Project != context.Project || p.Worktree != context.Worktree || p.ContextDigest != context.ContextDigest {
+				return ErrUnauthorized
+			}
+			identity := WorkNativeIdentity{Runtime: native.Runtime, Session: native.NativeSession, Task: native.NativeTask, Revision: native.NativeRevision, Instance: native.NativeIncarnation}
+			if !validWorkNative(p.Native) || !sameWorkNative(p.Native, &identity) {
+				return ErrAssignmentConflict
+			}
+		}
 		parent, ok, err := get[CoordinatorTask](bucket(tx, "tasks"), spec.Parent)
 		if err != nil {
 			return err

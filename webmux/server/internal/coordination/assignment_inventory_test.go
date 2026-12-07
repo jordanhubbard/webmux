@@ -70,7 +70,7 @@ func nativeWorkParentFixture(t *testing.T) (*harness, CoordinatorTask, NativeTas
 	if _, err := h.s.PinTaskAuthority(testNode, "owner", project.ID, testNode); err != nil {
 		t.Fatal(err)
 	}
-	native := NativeTaskInput{MemberInput: MemberInput{Ref: Ref{Node: testNode, Owner: "owner", Session: "codex:native-thread", Incarnation: strings.Repeat("d", 32)}, Active: true, ExecutionHost: testNode, Transport: "native-codex", Project: project}, Runtime: "codex", NativeSession: "native-thread", NativeTask: "goal:100", NativeRevision: "native-scope-revision", NativeIncarnation: strings.Repeat("d", 64)}
+	native := NativeTaskInput{MemberInput: MemberInput{Ref: Ref{Node: testNode, Owner: "owner", Session: "codex:native-thread", Incarnation: strings.Repeat("d", 32)}, Active: true, ExecutionHost: testNode, Transport: "native-codex", Project: project}, Runtime: "codex", NativeSession: "native-thread", NativeTask: "goal:100", NativeRevision: strings.Repeat("e", 64), NativeIncarnation: strings.Repeat("d", 64)}
 	spec := TaskSpec{Key: "native-work-parent", Scope: "Original task, required reviews and tests remain required.", Original: native.Ref, ExecutionHost: native.ExecutionHost, Transport: native.Transport, Runtime: native.Runtime, NativeSession: native.NativeSession, NativeTask: native.NativeTask, NativeRevision: native.NativeRevision, NativeIncarnation: native.NativeIncarnation}
 	parent, err := h.s.ExecuteNativeTask(testNode, "owner", native, TaskCommand{ID: "native-work-parent-registration", Action: "register", Project: project.ID, Spec: &spec})
 	if err != nil {

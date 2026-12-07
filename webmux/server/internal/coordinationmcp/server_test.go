@@ -126,7 +126,7 @@ func TestMCPGuidanceToolsAndAdmissionSemantics(t *testing.T) {
 		t.Fatal("no startup guidance")
 	}
 	tools, err := session.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 6 {
+	if err != nil || len(tools.Tools) != 7 {
 		t.Fatal(tools, err)
 	}
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_coordination_view", Arguments: map[string]any{}})
