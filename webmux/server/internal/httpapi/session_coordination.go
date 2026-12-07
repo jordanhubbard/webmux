@@ -28,6 +28,7 @@ type sessionCoordination struct {
 	peers              coordinationPeerCache
 	bindingCursor      int    // Owned only by the maintenance goroutine.
 	receiptCursor      int    // Rotates native readback fairly across the bounded ledger.
+	workResultCursor   int    // Completed results rotate independently of model admission.
 	workDeliveryCursor int    // Pending deliveries rotate independently of the model.
 	workReceiptCursor  string // Retained assignment completion rotates independently.
 	service            *plane.Service
@@ -388,6 +389,7 @@ func (s *Server) StartSessionCoordination() {
 			s.maintainNativeTaskReceipts(ctx)
 			s.maintainWorkDeliveries(ctx)
 			s.maintainWorkCompletion(ctx)
+			s.maintainWorkResultNotices(ctx)
 			if err != nil && ctx.Err() == nil {
 				if err.Error() != lastError {
 					s.logger.Warn("session coordination maintenance unavailable", "error", err)

@@ -33,6 +33,10 @@ func nativeReportedAssignmentFixture(t *testing.T, admittedOnly ...bool) (*nativ
 	nativeParent.Project = parentBinding
 	nativeParent.NativeSession = "original-parent"
 	nativeParent.Ref.Session = "codex:original-parent"
+	if len(admittedOnly) > 1 && admittedOnly[1] {
+		nativeParent.NativeSession = "public-one"
+		nativeParent.Ref.Session = "codex:public-one"
+	}
 	parentSpec := source.spec
 	parentSpec.Key = "original-parent"
 	parentSpec.Original = nativeParent.Ref
@@ -48,6 +52,12 @@ func nativeReportedAssignmentFixture(t *testing.T, admittedOnly ...bool) (*nativ
 	a, err := service.ProposeNativeWork(source.node, "owner", plane.WorkSpec{Key: "native-independent-completion", Parent: parent.Task.ID, Scope: "One independent bounded work unit; mandatory validation remains required.", ContextDigest: ctxProof.ContextDigest, Needs: plane.WorkNeeds{OS: "linux", Arch: "amd64", CPUMillis: 1000, MemoryBytes: 1 << 30}}, nativeParent, ctxProof)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(admittedOnly) > 1 && admittedOnly[1] {
+		source, err = f.s.nativeSourceForRuntime(context.Background(), "owner", "codex", "public-two", false)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	now := time.Now().UTC()
 	ref := plane.Ref{Node: source.node, Owner: "owner", Session: "worker-broker-session", Incarnation: strings.Repeat("1", 32)}

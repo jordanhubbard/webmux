@@ -223,7 +223,7 @@ Recorded native targets are reused for placement and pending delivery. This
 qualifies the binding path. New and cold-resumed TUI viewers also pass through
 the production private transport preparer while retaining the owner's existing
 MCP configuration. Explicit sandbox/approval flags and other unqualified options
-retain their original local CLI launch. Live worker execution, loaded-conversation
+retain their original local CLI launch. Fleet worker execution, loaded-conversation
 registration refresh, broader option support and peer/fleet acceptance remain
 unfinished. These checks do not qualify TUI focus or recovery selection.
 
@@ -268,5 +268,20 @@ The scoped result projection omits worker/peer identities, capacity and the
 parent's full scope. Source result API/CLI/MCP access and decision receipts are
 implemented and qualified with separate real Codex 0.174 terminals and the
 OpenRouter provider. The fixture checks source validation and acceptance with
-unrelated dirty source files present. Automatic source notification and peer
-execution remain draft rollout gates.
+unrelated dirty source files present.
+
+After independent native completion, deterministic maintenance sends a
+`webmux-work-result-ready/v1` notice to the original source goal. This requires
+no reviewer model call or provider budget. The notice contains the original work
+key, result digest and input digest, never worker-authored output. It asks the
+source to fetch and independently validate the untrusted result. The reviewer
+pane records the exact input, purpose and native receipt.
+
+Notification requires current owner/project authority, original source custody,
+the same native goal/scope/repository/worktree and an active native turn. Paused,
+blocked, complete, idle or changed goals retain the result without resumption.
+Dirty source files do not block notification. Exact retained input and a stable
+native dispatch ID reconcile lost acknowledgements across ledger reopen without
+resending input. An accepted/rejected result leaves the pending notification
+queue; a notification does not itself record acceptance or alter capacity.
+Peer execution remains a draft rollout gate.
