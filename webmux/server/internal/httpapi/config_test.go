@@ -3,12 +3,14 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/golang-jwt/jwt/v5"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/config"
 )
@@ -133,5 +135,33 @@ func TestIdleSessionTimeoutSettingPersistsAndRejectsMalformedValues(t *testing.T
 	requireStatus(t, request(handler, "PUT", "/api/config", `{"app":{"ui":{"idle_timeout_minutes":0}}}`, ""), 200)
 	if got := get()["idle_timeout_minutes"]; got != float64(0) {
 		t.Fatalf("Never = %v", got)
+	}
+}
+
+func TestLoginLifetimeSettingsApplyToLoginAndRefresh(t *testing.T) {
+	_, handler := settingsFixture(t, "local")
+	owner := responseToken(t, request(handler, "POST", "/api/auth/bootstrap", `{"username":"owner","password":"password"}`, ""))
+	requireStatus(t, request(handler, "PUT", "/api/config", `{"app":{"login_lifetime_minutes":90}}`, owner), 200)
+	check := func(value string) {
+		t.Helper()
+		claims := jwt.RegisteredClaims{}
+		if _, _, err := jwt.NewParser().ParseUnverified(value, &claims); err != nil {
+			t.Fatal(err)
+		}
+		if claims.ExpiresAt.Sub(claims.IssuedAt.Time) != 90*time.Minute {
+			t.Fatalf("wrong lifetime: %+v", claims)
+		}
+	}
+	check(responseToken(t, request(handler, "POST", "/api/auth/login", `{"username":"owner","password":"password"}`, "")))
+	check(responseToken(t, request(handler, "POST", "/api/auth/refresh", `{}`, owner)))
+	requireStatus(t, request(handler, "PUT", "/api/config", `{"app":{"login_lifetime_minutes":0}}`, owner), 400)
+	var document config.Document
+	response := request(handler, "GET", "/api/config", "", owner)
+	requireStatus(t, response, 200)
+	if err := json.Unmarshal(response.Body.Bytes(), &document); err != nil {
+		t.Fatal(err)
+	}
+	if document.App["login_lifetime_minutes"] != float64(90) {
+		t.Fatalf("invalid update changed policy: %+v", document.App)
 	}
 }

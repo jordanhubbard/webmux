@@ -6,14 +6,17 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
 	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jordanhubbard/webmux/server/internal/config"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
-const TokenTTL = 8 * time.Hour
+// TokenTTL is the migration default. Issuance reads the saved policy each time.
+const TokenTTL = config.DefaultLoginLifetimeMinutes * time.Minute
 const TicketTTL = time.Minute
 
 type ticket struct {
@@ -91,8 +94,16 @@ func (s *Service) Sign(username string) (string, error) {
 
 // SignGeneration binds the exact password record authenticated by the caller.
 func (s *Service) SignGeneration(username, generation string) (string, error) {
+	var document config.Document
+	if err := s.store.ReadConfig("app.yaml", &document); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	minutes, err := config.LoginLifetimeMinutes(document.App["login_lifetime_minutes"])
+	if err != nil {
+		return "", err
+	}
 	now := s.now()
-	claims := sessionClaims{RegisteredClaims: jwt.RegisteredClaims{Subject: username, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(TokenTTL))}, Generation: generation}
+	claims := sessionClaims{RegisteredClaims: jwt.RegisteredClaims{Subject: username, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(minutes) * time.Minute))}, Generation: generation}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
 }
 func (s *Service) claims(token string) (sessionClaims, error) {

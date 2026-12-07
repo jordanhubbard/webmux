@@ -91,6 +91,11 @@ func Normalize(document Document, environment bool) (Document, error) {
 		return Document{}, errors.New("app configuration is missing")
 	}
 	app := clone(document.App)
+	lifetime, err := LoginLifetimeMinutes(app["login_lifetime_minutes"])
+	if err != nil {
+		return Document{}, err
+	}
+	app["login_lifetime_minutes"] = lifetime
 	agents, err := normalizeAgents(AsObject(app["agents"]))
 	if err != nil {
 		return Document{}, err
@@ -218,7 +223,7 @@ func NormalizeAgents(raw Object) (Object, error) { return normalizeAgents(raw) }
 // Update returns persisted settings; API-only fields and environment overrides
 // are applied separately to the public response.
 func Update(current Document, updates Object) (Document, error) {
-	mutable := []string{"name", "default_term", "font_faces", "terminal_grid", "session_logging", "transport", "ui", "coordination"}
+	mutable := []string{"name", "login_lifetime_minutes", "default_term", "font_faces", "terminal_grid", "session_logging", "transport", "ui", "coordination"}
 	for _, key := range slices.Sorted(maps.Keys(updates)) {
 		if !slices.Contains(mutable, key) {
 			return Document{}, invalid(fmt.Sprintf("Field '%s' cannot be changed at runtime", key))

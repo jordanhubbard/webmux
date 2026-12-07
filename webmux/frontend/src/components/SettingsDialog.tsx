@@ -32,6 +32,7 @@ interface SettingsForm {
   moshServerPath: string;
   defaultPane: WorkspaceName;
   idleTimeout: string;
+  loginLifetime: string;
   fontFaces: Array<{
     family: string;
     source: string;
@@ -63,6 +64,7 @@ function formFromConfig(config: AppConfig): SettingsForm {
     moshServerPath: config.app.transport?.mosh_server_path ?? '',
     defaultPane: config.app.ui?.default_pane ?? 'terminals',
     idleTimeout: config.app.ui?.idle_timeout_minutes ? String(config.app.ui.idle_timeout_minutes) : '',
+    loginLifetime: String(config.app.login_lifetime_minutes ?? 480),
     fontFaces: (config.app.font_faces ?? []).map(face => ({
       family: face.family,
       source: face.source,
@@ -186,12 +188,15 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
       const hostSwitcherChanged = form.hostSwitcherEnabled !== originalForm.hostSwitcherEnabled
         || form.hostSwitcherSuffixes !== originalForm.hostSwitcherSuffixes
         || JSON.stringify(form.hostSwitcherHosts) !== JSON.stringify(originalForm.hostSwitcherHosts);
+      const loginChanged = form.loginLifetime.trim() !== originalForm.loginLifetime.trim();
+      const loginMinutes = boundedInteger(form.loginLifetime, 'Login lifetime', 1, 525600);
       const idleChanged = form.idleTimeout.trim() !== originalForm.idleTimeout.trim();
       // Blank means Never (0); otherwise whole minutes from 1 to 10080.
       const idleMinutes = form.idleTimeout.trim() === '' ? 0 : boundedInteger(form.idleTimeout, 'Idle session timeout', 1, 10080);
       const fontFacesChanged = JSON.stringify(form.fontFaces) !== JSON.stringify(originalForm.fontFaces);
 
       const appUpdate = {
+        ...(loginChanged ? { login_lifetime_minutes: loginMinutes } : {}),
         ...(form.name !== originalForm.name ? { name } : {}),
         ...(terminalChanged ? {
           default_term: {
@@ -287,8 +292,11 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
                   {paneOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </Field>
-              <Field label="Idle session timeout (minutes)" hint="Sign this browser out after this many minutes without keyboard, mouse or touch activity in any tab. Leave blank for Never. Running terminals and agent sessions keep running and can be resumed after signing in; the login token's own eight-hour expiry is separate. Not used when authentication is off.">
+              <Field label="Idle session timeout (minutes)" hint="Sign this browser out after this many minutes without keyboard, mouse or touch activity in any tab. Leave blank for Never. Running terminals and agent sessions keep running and can be resumed after signing in; the login lifetime below is separate. Not used when authentication is off.">
                 <input style={styles.input} inputMode="numeric" placeholder="Never" value={form.idleTimeout} onChange={event => update('idleTimeout', event.target.value)} />
+              </Field>
+              <Field label="Login lifetime (minutes)" hint="Lifetime of new and refreshed logins: 1–525600 minutes. Existing logins keep their signed expiry. This is separate from browser inactivity and is not used when authentication is off.">
+                <input style={styles.input} inputMode="numeric" value={form.loginLifetime} onChange={event => update('loginLifetime', event.target.value)} />
               </Field>
             </Section>
 
