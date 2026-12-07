@@ -4,17 +4,17 @@ Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), part of
 [#1004](https://github.com/jordanhubbard/webmux/issues/1004).
 
 This branch implements the durable admission ledger, committed-source
-verification, explicit owner proposal intake, and session-scoped availability
-and receipt operations. Native completion confirmation and model placement are
-**not exposed through production routes or enabled by this change**. Existing worker status
-projects only work retained for its exact custodian; reading grants no execution
-permission. The fleet deployment continues to run the earlier release.
+verification, explicit owner proposal intake, scoped CLI/MCP availability and
+receipts, and native Codex completion reconciliation. Model placement, worker
+dispatch and cross-host execution are **not enabled by this change**. Existing
+worker status projects only work retained for its exact custodian; reading grants
+no execution permission. The fleet deployment continues to run the earlier release.
 
-The remaining implementation connects this ledger to bounded reviewer
-placement, verified native stop/completion, explicit peer
-transport and real multi-host acceptance. Existing-task transfer is separate and still requires a source
-checkpoint/stop acknowledgement plus verified destination context/artifacts.
-This work does not complete the coordinator-mode acceptance checklist.
+The remaining implementation connects this ledger to bounded reviewer placement,
+scoped worker dispatch, explicit peer transport and real multi-host acceptance.
+Existing-task transfer remains separate: it requires a source checkpoint/stop
+acknowledgement plus verified destination context/artifacts. This work does not
+complete the coordinator-mode acceptance checklist.
 
 ## Ownership and source inputs
 
@@ -72,6 +72,15 @@ existing session capability and a per-invocation selector; clients cannot name
 another worker. An idle or blocked original goal is not authorization to change
 its mission.
 
+Offers expose `native_qualified` and, when unavailable, a clear
+`native_unavailable` explanation. Availability can be recorded as metadata when
+native enrollment is missing, but it cannot pass execution admission. The initial
+execution adapter requires an explicitly enrolled active Codex goal with native
+message access. The server separately verifies its goal, scope revision,
+conversation and daemon incarnation against the CLI-selected conversation and
+execution worktree. Other runtimes retain their existing terminal, logging and
+review services; they do not qualify for this assignment execution adapter.
+
 The CLI wrapper publishes a private routing record independently of optional
 transcript recording. The server challenges that live invocation over loopback
 using a fresh nonce and HMAC with the existing terminal recovery secret. The
@@ -110,11 +119,31 @@ payloads. The capability, assignment fence and current project are checked befor
 receipt replay. A worker result is explicitly a report; it cannot independently
 prove completion, release capacity, change task ownership or authorize transfer.
 
-Native stop confirmation is a separate server-adapter operation. No worker
-report endpoint may expose it. Until native confirmation is integrated and
-qualified, these assignments must not be enabled for production execution.
-Offer expiry, worker disappearance, result reporting, coordinator restart and
-provider failure never free an uncertain execution for duplicate work.
+Native completion confirmation is a separate server-adapter operation; worker
+reports and model output cannot supply it. Admission retains the exact native
+goal, revision, conversation and daemon incarnation. Every worker receipt must
+still match that binding. A new goal in the same CLI cannot inherit an offer or
+replay the old goal's start receipt.
+
+Bounded deterministic maintenance independently reads the enrolled native API.
+Capacity is released only after the bound goal is complete, its last native turn
+is stopped, and its thread is idle. It rechecks the original execution project,
+worktree, native identity and a short evidence deadline in the ledger transaction.
+Goal completion while a final turn is in flight is insufficient. The queue rotates
+past unavailable workers and runs without a model/provider or transcript logging.
+
+The completion adapter cannot set a native goal's status. Production native
+clients still refuse `thread/goal/set`; only the disposable fixture owner uses
+that RPC in the real-executable qualification. Codex 0.174.0 passed isolated
+native completion and idle-turn qualification with a local deterministic provider.
+This does not qualify that version's separate CLI MCP injection interface.
+
+An unavailable, unloaded or replaced goal leaves execution uncertain and capacity
+reserved. Offer expiry, CLI exit, worker disappearance, result reporting,
+coordinator restart and provider failure do not free it. Native quiescence is not
+OS resource isolation or proof about detached external processes. A completed
+assignment still requires the original source task's acceptance, reviews and
+validation; it does not complete or transfer the parent task.
 
 Local status exposes only the selected worker's assignments, capped at 100 with
 an explicit incomplete flag, plus its own availability offer. Other workers,

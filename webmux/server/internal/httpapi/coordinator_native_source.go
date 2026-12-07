@@ -15,6 +15,8 @@ import (
 // These closures are installed only by the native adapter. They never cross a
 // JSON boundary, and cannot be manufactured by a model or an API request body.
 type nativeCoordinatorTask struct {
+	Goal, CompletedGoal                 bool
+	ObservedAt                          time.Time
 	ID, Revision, Instance, Turn, Scope string
 	Prepare                             func(string, string) (plane.TaskDispatch, error)
 	Metadata                            json.RawMessage

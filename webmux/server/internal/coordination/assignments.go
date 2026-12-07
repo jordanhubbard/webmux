@@ -54,6 +54,8 @@ func ValidateWorkRequest(key, scope string, needs WorkNeeds) error {
 // from a worker's availability request. ContextDigest identifies verified input
 // artifacts, not a CWD or self-reported branch name.
 type WorkerContext struct {
+	Invocation     string
+	Native         *WorkNativeIdentity
 	Instance       string
 	BrokerRun      uint64
 	ObservedAt     time.Time
@@ -67,39 +69,44 @@ type WorkerContext struct {
 	HomeFilesystem bool
 }
 type WorkOffer struct {
-	Instance       string    `json:"execution_instance"`
-	Worktree       string    `json:"worktree"`
-	ExecutionHost  string    `json:"execution_host"`
-	Worker         Ref       `json:"worker"`
-	Project        string    `json:"project_id"`
-	ContextDigest  string    `json:"context_sha256"`
-	HomeFilesystem bool      `json:"home_filesystem"`
-	Revision       uint64    `json:"revision"`
-	Available      bool      `json:"available"`
-	Expires        time.Time `json:"expires_at"`
+	NativeQualified   bool                `json:"native_qualified"`
+	NativeUnavailable string              `json:"native_unavailable,omitempty"`
+	Invocation        string              `json:"invocation_id,omitempty"`
+	Native            *WorkNativeIdentity `json:"native_execution,omitempty"`
+	Instance          string              `json:"execution_instance"`
+	Worktree          string              `json:"worktree"`
+	ExecutionHost     string              `json:"execution_host"`
+	Worker            Ref                 `json:"worker"`
+	Project           string              `json:"project_id"`
+	ContextDigest     string              `json:"context_sha256"`
+	HomeFilesystem    bool                `json:"home_filesystem"`
+	Revision          uint64              `json:"revision"`
+	Available         bool                `json:"available"`
+	Expires           time.Time           `json:"expires_at"`
 }
 type WorkAssignment struct {
-	SourceWorktree       string    `json:"source_worktree"`
-	WorkerInstance       string    `json:"execution_instance,omitempty"`
-	Worktree             string    `json:"worktree,omitempty"`
-	Contract             string    `json:"contract"`
-	ID                   string    `json:"id"`
-	Owner                string    `json:"owner"`
-	Project              string    `json:"project_id"`
-	Authority            string    `json:"authority_node_id"`
-	Spec                 WorkSpec  `json:"spec"`
-	ParentScope          string    `json:"parent_scope"`
-	ParentNativeRevision string    `json:"parent_native_revision"`
-	State                string    `json:"state"`
-	Worker               *Ref      `json:"worker,omitempty"`
-	OfferRevision        uint64    `json:"offer_revision,omitempty"`
-	Fence                uint64    `json:"fence"`
-	GPUs                 []string  `json:"gpu_ids"`
-	Result               string    `json:"reported_result,omitempty"`
-	ReportedOutcome      string    `json:"reported_outcome,omitempty"`
-	StopEvidence         string    `json:"stop_evidence_sha256,omitempty"`
-	Created              time.Time `json:"created_at"`
-	Updated              time.Time `json:"updated_at"`
+	Native               *WorkNativeIdentity `json:"native_execution,omitempty"`
+	SourceWorktree       string              `json:"source_worktree"`
+	WorkerInstance       string              `json:"execution_instance,omitempty"`
+	Worktree             string              `json:"worktree,omitempty"`
+	Contract             string              `json:"contract"`
+	ID                   string              `json:"id"`
+	Owner                string              `json:"owner"`
+	Project              string              `json:"project_id"`
+	Authority            string              `json:"authority_node_id"`
+	Spec                 WorkSpec            `json:"spec"`
+	ParentScope          string              `json:"parent_scope"`
+	ParentNativeRevision string              `json:"parent_native_revision"`
+	State                string              `json:"state"`
+	Worker               *Ref                `json:"worker,omitempty"`
+	OfferRevision        uint64              `json:"offer_revision,omitempty"`
+	Fence                uint64              `json:"fence"`
+	GPUs                 []string            `json:"gpu_ids"`
+	Result               string              `json:"reported_result,omitempty"`
+	ReportedOutcome      string              `json:"reported_outcome,omitempty"`
+	StopEvidence         string              `json:"stop_evidence_sha256,omitempty"`
+	Created              time.Time           `json:"created_at"`
+	Updated              time.Time           `json:"updated_at"`
 }
 
 // WorkReport is an explicit worker receipt, not independently verified native
@@ -268,7 +275,7 @@ func (s *Service) proposeWork(node, owner string, spec WorkSpec, native *NativeT
 // execution-host resolver binds context to this exact live capability holder.
 func (s *Service) OfferWork(node, token string, inputs []MemberInput, proof WorkerContext, available bool, seconds int) (WorkOffer, error) {
 	var out WorkOffer
-	if seconds < 15 || seconds > 120 || !validHex(proof.ContextDigest, 32) {
+	if seconds < 15 || seconds > 120 || !validHex(proof.ContextDigest, 32) || proof.Native != nil && (!validWorkNative(proof.Native) || !validHex(proof.Invocation, 16)) {
 		return out, ErrInvalid
 	}
 	err := s.assignmentUpdate(node, inputs, func(tx *bolt.Tx, now time.Time) error {
@@ -296,7 +303,11 @@ func (s *Service) OfferWork(node, token string, inputs []MemberInput, proof Work
 		if !ok && bucket(tx, "work_offers").Stats().KeyN >= assignmentLimit {
 			return ErrTaskLimit
 		}
-		out = WorkOffer{Instance: proof.Instance, Worktree: proof.Worktree, ExecutionHost: proof.ExecutionHost, Worker: self.Ref, Project: proof.Project, ContextDigest: proof.ContextDigest, HomeFilesystem: proof.HomeFilesystem, Revision: revision, Available: available, Expires: now.Add(time.Duration(seconds) * time.Second)}
+		out = WorkOffer{Invocation: proof.Invocation, Native: proof.Native, Instance: proof.Instance, Worktree: proof.Worktree, ExecutionHost: proof.ExecutionHost, Worker: self.Ref, Project: proof.Project, ContextDigest: proof.ContextDigest, HomeFilesystem: proof.HomeFilesystem, Revision: revision, Available: available, Expires: now.Add(time.Duration(seconds) * time.Second)}
+		out.NativeQualified = validWorkNative(proof.Native)
+		if available && !out.NativeQualified {
+			out.NativeUnavailable = "An enrolled active Codex goal with native message access is required; this metadata-only offer cannot admit execution."
+		}
 		return put(bucket(tx, "work_offers"), self.Ref.Key(), out)
 	})
 	return out, err
@@ -311,7 +322,7 @@ func usableOffer(tx *bolt.Tx, node, owner, project string, worker Ref, revision 
 	if err != nil {
 		return offer, err
 	}
-	if !exists || !present || offer.Worker != worker || offer.Revision != revision || !offer.Available || !now.Before(offer.Expires) || offer.Project != project || offer.ContextDigest != context || member.Ref != worker || !member.Present || !member.Active || member.Revoked != nil || member.Ref.Owner != owner || member.Ref.Node != node || member.ExecutionHost != offer.ExecutionHost || member.Project == nil || member.Project.Source != "verified-git" || member.Project.Worktree != offer.Worktree || projectID(member) != project {
+	if !exists || !present || !validWorkNative(offer.Native) || !validHex(offer.Invocation, 16) || offer.Worker != worker || offer.Revision != revision || !offer.Available || !now.Before(offer.Expires) || offer.Project != project || offer.ContextDigest != context || member.Ref != worker || !member.Present || !member.Active || member.Revoked != nil || member.Ref.Owner != owner || member.Ref.Node != node || member.ExecutionHost != offer.ExecutionHost || member.Project == nil || member.Project.Source != "verified-git" || member.Project.Worktree != offer.Worktree || projectID(member) != project {
 		return offer, ErrAssignmentConflict
 	}
 	return offer, nil
@@ -387,11 +398,18 @@ func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision ui
 		if err != nil {
 			return err
 		}
-		if !currentWorkSource(inputs, worker, proof, now) || proof.Instance != offer.Instance || !proof.Local || proof.Ref != worker || proof.Project != a.Project || proof.ContextDigest != a.Spec.ContextDigest || proof.ExecutionHost != offer.ExecutionHost || proof.Worktree != offer.Worktree || proof.HomeFilesystem != offer.HomeFilesystem {
+		if !currentWorkSource(inputs, worker, proof, now) || proof.Instance != offer.Instance || proof.Invocation != offer.Invocation || !sameWorkNative(proof.Native, offer.Native) || !proof.Local || proof.Ref != worker || proof.Project != a.Project || proof.ContextDigest != a.Spec.ContextDigest || proof.ExecutionHost != offer.ExecutionHost || proof.Worktree != offer.Worktree || proof.HomeFilesystem != offer.HomeFilesystem {
 			return ErrAssignmentConflict
 		}
 		if a.SourceWorktree == "" || a.SourceWorktree == proof.Worktree {
 			return ErrCapacity
+		}
+		parent, present, err := get[CoordinatorTask](bucket(tx, "tasks"), a.Spec.Parent)
+		if err != nil {
+			return err
+		}
+		if !present || parent.Owner != owner || parent.Spec.NativeRevision != a.ParentNativeRevision || parent.Spec.Runtime == offer.Native.Runtime && parent.Spec.NativeSession == offer.Native.Session {
+			return ErrAssignmentConflict
 		}
 		all, err := readAll[WorkAssignment](bucket(tx, "work_assignments"))
 		if err != nil {
@@ -410,6 +428,7 @@ func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision ui
 			return ErrTaskLimit
 		}
 		a.WorkerInstance = proof.Instance
+		a.Native = proof.Native
 		a.Worktree = proof.Worktree
 		a.Worker = &worker
 		a.OfferRevision = offerRevision
@@ -515,7 +534,7 @@ func (s *Service) ReportWork(node, token string, inputs []MemberInput, proof *Wo
 		if !exists || a.Owner != self.Ref.Owner || a.Worker == nil || *a.Worker != self.Ref || a.Project != projectID(self) {
 			return ErrUnauthorized
 		}
-		if proof == nil || !currentWorkSource(inputs, self.Ref, *proof, now) || proof.Instance != a.WorkerInstance {
+		if proof == nil || !currentWorkSource(inputs, self.Ref, *proof, now) || proof.Instance != a.WorkerInstance || !sameWorkNative(proof.Native, a.Native) {
 			return ErrAssignmentConflict
 		}
 		if a.Fence != r.Fence {
@@ -583,9 +602,9 @@ func (s *Service) ReportWork(node, token string, inputs []MemberInput, proof *Wo
 // ConfirmWorkStopped is called only with independently authenticated native
 // completion/stop evidence by the server adapter. No worker/API report invokes
 // this operation. It is deliberately separate from accepting a result's claims.
-func (s *Service) ConfirmWorkStopped(node, owner, id string, worker Ref, instance string, fence uint64, evidence string) (WorkAssignment, error) {
+func (s *Service) ConfirmWorkStopped(node, owner, id string, worker Ref, instance string, fence uint64, proof WorkNativeCompletion) (WorkAssignment, error) {
 	var out WorkAssignment
-	if !validText(owner, 256) || !validHex(id, 32) || !validRef(worker) || !validHex(instance, 32) || fence == 0 || !validHex(evidence, 32) {
+	if !validText(owner, 256) || !validHex(id, 32) || !validRef(worker) || !validHex(instance, 32) || fence == 0 || !validHex(proof.EvidenceDigest, 32) {
 		return out, ErrInvalid
 	}
 	err := s.assignmentUpdate(node, nil, func(tx *bolt.Tx, now time.Time) error {
@@ -602,8 +621,11 @@ func (s *Service) ConfirmWorkStopped(node, owner, id string, worker Ref, instanc
 		if a.Worker == nil || *a.Worker != worker || a.WorkerInstance != instance || a.Fence != fence {
 			return ErrAssignmentConflict
 		}
+		if !proof.Quiet || !sameWorkNative(a.Native, &proof.Native) || proof.Project != a.Project || proof.ExecutionHost != node || proof.Worktree != a.Worktree || !freshWorkContext(WorkerContext{ObservedAt: proof.ObservedAt, ExpiresAt: proof.ExpiresAt}, now) {
+			return ErrAssignmentConflict
+		}
 		if a.StopEvidence != "" {
-			if a.StopEvidence != evidence {
+			if a.StopEvidence != proof.EvidenceDigest {
 				return ErrAssignmentConflict
 			}
 			out = a
@@ -612,7 +634,7 @@ func (s *Service) ConfirmWorkStopped(node, owner, id string, worker Ref, instanc
 		if a.State != "reported" {
 			return ErrAssignmentConflict
 		}
-		a.StopEvidence = evidence
+		a.StopEvidence = proof.EvidenceDigest
 		a.State = "completed"
 		if a.ReportedOutcome == "failure" {
 			a.State = "failed"

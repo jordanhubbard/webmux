@@ -8,6 +8,13 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 )
 
+type coordinatorWorkProposal struct {
+	Session string          `json:"session_id"`
+	Key     string          `json:"work_key"`
+	Scope   string          `json:"scope"`
+	Needs   plane.WorkNeeds `json:"needs"`
+}
+
 func (s *Server) registerCoordinatorWork(mux *router) {
 	mux.Handle("GET /api/coordinator/assignments", s.protected(false, s.coordinatorHandler(s.getCoordinatorWork)))
 	mux.Handle("POST /api/coordinator/assignments", s.protected(false, s.coordinatorHandler(s.proposeCoordinatorWork)))
@@ -54,12 +61,7 @@ func (s *Server) proposeCoordinatorWork(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	var input struct {
-		Session string          `json:"session_id"`
-		Key     string          `json:"work_key"`
-		Scope   string          `json:"scope"`
-		Needs   plane.WorkNeeds `json:"needs"`
-	}
+	var input coordinatorWorkProposal
 	if !decodeEvaluatorJSON(w, r, &input) {
 		return
 	}

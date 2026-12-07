@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -73,6 +74,9 @@ func (s *Server) coordinationWorkAgent(w http.ResponseWriter, r *http.Request, n
 		return
 	}
 	defer cancel()
+	bounded, stop := context.WithTimeout(ctx, 6*time.Second)
+	defer stop()
+	ctx = bounded
 	// Authorize against the current broker before probing even an owned path.
 	err = s.withCoordinationAdmission(ctx, time.Now().UnixNano(), node, func(inputs []plane.MemberInput) error {
 		_, e := s.sessionCoord.service.LocalWork(node, token, inputs, 0)
@@ -108,8 +112,19 @@ func (s *Server) coordinationWorkAgent(w http.ResponseWriter, r *http.Request, n
 		contextProof.ExpiresAt = source.ObservedAt.Add(10 * time.Second)
 		proof = &contextProof
 	}
+	proof.Invocation = source.Invocation
+	// A metadata-only offer remains useful when enrollment is unavailable, but
+	// it cannot pass execution admission. Worker reports require an exact bound
+	// native goal in addition to their session capability and live invocation.
+	nativeSource, nativeErr := s.workerNativeSource(ctx, ref.Owner, source)
+	if nativeErr == nil && (r.URL.Path != "/availability" || nativeSource.canMessage && nativeSource.task.CanSteer) {
+		proof.Native = workNativeIdentity(nativeSource)
+	}
 	var response any
 	err = s.withCoordinationAdmission(ctx, time.Now().UnixNano(), node, func(inputs []plane.MemberInput) error {
+		if proof.Native != nil && nativeSource.assert() != nil {
+			return plane.ErrAssignmentConflict
+		}
 		if r.URL.Path == "/availability" {
 			value, e := s.sessionCoord.service.OfferWork(node, token, inputs, *proof, *offer.Available, offer.Seconds)
 			response = value

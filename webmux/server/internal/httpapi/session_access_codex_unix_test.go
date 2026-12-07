@@ -32,6 +32,8 @@ type nativeCodexHTTPFixture struct {
 	loseSteerReply   atomic.Bool
 	rejectSteer      atomic.Bool
 	taskGoalCreation atomic.Int64
+	taskGoalStatus   atomic.Value
+	taskTurnStatus   atomic.Value
 	taskHook         atomic.Value
 	itemsHook        atomic.Value
 	createHook       atomic.Value
@@ -220,7 +222,11 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				if created == 0 {
 					created = 100
 				}
-				result = map[string]any{"goal": map[string]any{"threadId": request.Params["threadId"], "createdAt": created, "objective": "PRIVATE_NATIVE_ORIGINAL_SCOPE", "status": "active", "tokensUsed": 123, "timeUsedSeconds": 45}}
+				status := "active"
+				if value := f.taskGoalStatus.Load(); value != nil {
+					status = value.(string)
+				}
+				result = map[string]any{"goal": map[string]any{"threadId": request.Params["threadId"], "createdAt": created, "objective": "PRIVATE_NATIVE_ORIGINAL_SCOPE", "status": status, "tokensUsed": 123, "timeUsedSeconds": 45}}
 			case "turn/steer":
 				if len(request.Params) != 4 || request.Params["expectedTurnId"] != "task-turn-one" || request.Params["threadId"] != "public-one" {
 					t.Error("lost exact native turn precondition")
@@ -243,7 +249,11 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				if request.Params["limit"] != float64(1) || request.Params["itemsView"] != "summary" {
 					t.Error("unbounded native task read")
 				}
-				result = map[string]any{"data": []any{map[string]any{"id": "task-turn-one", "status": "inProgress", "items": []any{}}}}
+				status := "inProgress"
+				if value := f.taskTurnStatus.Load(); value != nil {
+					status = value.(string)
+				}
+				result = map[string]any{"data": []any{map[string]any{"id": "task-turn-one", "status": status, "items": []any{}}}}
 			case "thread/start":
 				cwd, _ := request.Params["cwd"].(string)
 				if len(request.Params) != 1 || cwd == "" {

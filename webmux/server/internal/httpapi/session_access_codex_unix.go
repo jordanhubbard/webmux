@@ -214,6 +214,9 @@ func (c *codexCatalogAdapter) CoordinatorReadback(ctx context.Context, owner str
 func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owner string, assert func() error) nativeCoordinatorTask {
 	task := nativeCoordinatorTask{ID: snapshot.TaskID, Revision: snapshot.Revision, Instance: snapshot.NativeInstance, CanSteer: snapshot.CanSteer(), Scope: fmt.Sprintf("Preserve the original native %s %s in conversation %s and its exact scope revision %s, including all required validation. This record neither starts nor duplicates that job.", snapshot.Kind, snapshot.TaskID, snapshot.ThreadID, snapshot.Revision)}
 	task.Metadata, _ = json.Marshal(snapshot)
+	task.Goal = snapshot.Kind == "goal" && snapshot.Goal != nil
+	task.CompletedGoal = snapshot.CompletedGoal()
+	task.ObservedAt = snapshot.ObservedAt
 	if snapshot.Goal != nil {
 		objective := strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) && r != '\n' && r != '\t' && r != '\r' {

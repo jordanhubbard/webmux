@@ -132,3 +132,12 @@ recording paused. Replaced CLI conversations and broker runs cannot reuse old
 worker receipts. This remains a draft: owner intake, reviewer placement, verified
 native completion and remote execution transport are still required before
 production assignment or the fleet acceptance boxes above can be completed.
+
+Native assignment completion checkpoint (#1030, draft #1031): offers and worker
+receipts now bind an enrolled Codex goal, scope revision and daemon incarnation
+in addition to the live CLI invocation. Metadata-only offers explain their
+unqualified state and cannot admit execution. Deterministic completion maintenance
+requires the same goal to be complete with a stopped turn and idle native thread;
+it does not depend on model credentials or transcript logging. Installed Codex
+0.174.0 passed isolated real-executable completion qualification. This does not
+qualify its CLI MCP injection or establish dispatch, placement or fleet acceptance.

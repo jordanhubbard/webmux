@@ -14,6 +14,7 @@ import (
 var ErrWorkSourceUnavailable = errors.New("live CLI invocation evidence is unavailable; use the current WebMux CLI helper and wait for native session identification; existing work is preserved")
 
 type WorkSource struct {
+	Invocation    string
 	Runtime       string
 	NativeSession string
 	Session       Session
@@ -83,5 +84,5 @@ func (b *Broker) ObserveWorkSource(parent context.Context, owner, id, expectedIn
 	value.CoordinationRun = run.generation
 	value.CoordinationLive = true
 	instance := sha256.Sum256([]byte(key + "\x00" + native.Instance + "\x00" + native.CLI + "\x00" + native.NativeSession))
-	return WorkSource{Runtime: native.CLI, NativeSession: native.NativeSession, Session: value, Instance: hex.EncodeToString(instance[:]), BrokerRun: run.generation, ObservedAt: native.ObservedAt}, nil
+	return WorkSource{Invocation: native.Instance, Runtime: native.CLI, NativeSession: native.NativeSession, Session: value, Instance: hex.EncodeToString(instance[:]), BrokerRun: run.generation, ObservedAt: native.ObservedAt}, nil
 }

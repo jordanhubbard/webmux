@@ -23,19 +23,20 @@ import (
 )
 
 type sessionCoordination struct {
-	messagesCursor int // Owned only by the message delivery worker.
-	messagesWake   chan struct{}
-	peers          coordinationPeerCache
-	bindingCursor  int // Owned only by the maintenance goroutine.
-	receiptCursor  int // Rotates native readback fairly across the bounded ledger.
-	service        *plane.Service
-	once           sync.Once
-	cancel         context.CancelFunc
-	done           chan struct{}
-	endpoint       string
-	bindingsMu     sync.RWMutex
-	bindings       map[string]coordinationProjectObservation
-	bindingsPolicy *coordinationBindingRequest
+	messagesCursor    int // Owned only by the message delivery worker.
+	messagesWake      chan struct{}
+	peers             coordinationPeerCache
+	bindingCursor     int    // Owned only by the maintenance goroutine.
+	receiptCursor     int    // Rotates native readback fairly across the bounded ledger.
+	workReceiptCursor string // Retained assignment completion rotates independently.
+	service           *plane.Service
+	once              sync.Once
+	cancel            context.CancelFunc
+	done              chan struct{}
+	endpoint          string
+	bindingsMu        sync.RWMutex
+	bindings          map[string]coordinationProjectObservation
+	bindingsPolicy    *coordinationBindingRequest
 }
 
 // Nonzero size gives every observation and withdrawal a distinct identity.
@@ -372,6 +373,7 @@ func (s *Server) StartSessionCoordination() {
 		for {
 			err := s.maintainSessionCoordination(ctx)
 			s.maintainNativeTaskReceipts(ctx)
+			s.maintainWorkCompletion(ctx)
 			if err != nil && ctx.Err() == nil {
 				if err.Error() != lastError {
 					s.logger.Warn("session coordination maintenance unavailable", "error", err)
