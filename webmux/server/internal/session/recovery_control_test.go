@@ -131,6 +131,27 @@ func previewAction(t *testing.T, b *Broker, id, kind string) RecoveryRequest {
 	return RecoveryRequest{ID: actionID, Kind: kind, Revision: view.State.Revision, HostRevision: view.HostRevision, Instance: view.Instance}
 }
 
+func TestMissingNativeIdentityOffersExplicitPickerWithoutClaimingRecovery(t *testing.T) {
+	b, _, s := controlFixture(t, false)
+	b.mu.Lock()
+	state := b.entries[s.ID].value.Recovery
+	state.Activity.NativeSessionID = ""
+	state.Activity.NativeStateFile = ""
+	state.Activity.NativeEvidence = "unavailable"
+	b.mu.Unlock()
+	view, err := b.Recovery("owner", s.ID)
+	if err != nil || !view.CanChooseNative || view.CanResumeCLI || !strings.Contains(view.Message, "fresh conversation") {
+		t.Fatal(view, err)
+	}
+	b.mu.Lock()
+	state.Activity.Configuration.ManualReason = "Restore this invocation manually."
+	b.mu.Unlock()
+	view, err = b.Recovery("owner", s.ID)
+	if err != nil || view.CanChooseNative || view.CanResumeCLI {
+		t.Fatal("manual-only configuration offered native recovery", view, err)
+	}
+}
+
 func TestBrokerRecoveryBindsPreviewOwnerAndConsumesOnlyOnce(t *testing.T) {
 	b, p, s := controlFixture(t, false)
 	input := previewAction(t, b, s.ID, "native")
@@ -338,5 +359,49 @@ func TestPauseRequiresHostAcknowledgementAndSurvivesRestart(t *testing.T) {
 	next.mu.Unlock()
 	if active || preference == nil || *preference {
 		t.Fatal("paused capture was reenabled by the global default")
+	}
+}
+
+func TestBrokerNativePickerRequiresOwnerConfirmationAndUsesVersionedAction(t *testing.T) {
+	b, p, s := controlFixture(t, false)
+	input := previewAction(t, b, s.ID, "native-picker")
+	if _, err := b.Recover("other", s.ID, input); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if _, err := b.Recover("owner", s.ID, input); err == nil {
+		t.Fatal("picker did not require confirmation")
+	}
+	input.Confirm = true
+	result, err := b.Recover("owner", s.ID, input)
+	if err != nil || result.Outcome != "consumed" {
+		t.Fatal(result, err)
+	}
+	p.mu.Lock()
+	kind, actions := p.lastKind, p.actions
+	p.mu.Unlock()
+	if kind != recovery.NativePickerAction || actions != 1 {
+		t.Fatal("picker was an unversioned or duplicate native action", kind, actions)
+	}
+	if _, err := b.Recover("owner", s.ID, input); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.actions != 1 {
+		t.Fatal("picker retried with a second execution")
+	}
+}
+
+func TestBrokerNativeSelectionRequiresValidExplicitIntent(t *testing.T) {
+	b, _, s := controlFixture(t, false)
+	input := previewAction(t, b, s.ID, "native")
+	input.NativeSessionID = "cadc08a9-0d73-4b44-af10-084a60b44f5b"
+	if _, err := b.Recover("owner", s.ID, input); err == nil {
+		t.Fatal("selected conversation without owner confirmation")
+	}
+	input.Confirm = true
+	input.NativeSessionID = "not-an-id"
+	if _, err := b.Recover("owner", s.ID, input); err == nil {
+		t.Fatal("accepted an invalid explicit native ID")
 	}
 }

@@ -81,7 +81,7 @@ func (s *Server) recoverSession(w http.ResponseWriter, r *http.Request, owner st
 		return
 	}
 
-	if input.Kind != "native" && input.Kind != "shell" && input.Kind != "replay" && input.Kind != "restart" {
+	if input.Kind != "native" && input.Kind != "native-picker" && input.Kind != "shell" && input.Kind != "replay" && input.Kind != "restart" {
 		writeError(w, http.StatusConflict, "Unsupported recovery action. Review this session and use an available WebMux recovery action.")
 		return
 	}

@@ -15,6 +15,7 @@ import (
 )
 
 type NativeResume struct {
+	Picker   bool            `json:"picker,omitempty"`
 	Task     *TaskCheckpoint `json:"task,omitempty"`
 	Activity Activity        `json:"activity"`
 	Context  string          `json:"context,omitempty"`
@@ -70,10 +71,16 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 		return nil, errors.New("native recovery context is too large")
 	}
 	a := request.Activity
+	if request.Picker && (a.CLI != "codex" || request.Task != nil || request.Context != "") {
+		return nil, errors.New("native conversation selection requires an explicit Codex picker action")
+	}
 	if request.Task != nil && (request.Context != "" || !request.Task.AllowsAutomaticNative(&a)) {
 		return nil, errors.New("invalid native task continuation")
 	}
 	args, err := ResumeArgv(a.CLI, a.NativeSessionID)
+	if request.Picker {
+		args, err = []string{"codex", "resume"}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +127,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	}
 	switch a.CLI {
 	case "codex":
-		if !findCodexState(a.NativeSessionID, a.Cwd, a.NativeStateFile) {
+		if !request.Picker && !findCodexState(a.NativeSessionID, a.Cwd, a.NativeStateFile) {
 			return nil, errors.New("the native Codex conversation is missing or belongs to a different project")
 		}
 	case "claude":
