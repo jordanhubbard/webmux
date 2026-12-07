@@ -1,5 +1,6 @@
 import { OperatingModeSettings } from './OperatingModeSettings';
 import { EvaluatorSettings } from './EvaluatorSettings';
+import { SteeringGuidanceSettings } from './SteeringGuidanceSettings';
 import { ClaudeCoordinatorSettings } from './ClaudeCoordinatorSettings';
 import { Dialog } from './Dialog';
 import { FormEvent, useEffect, useState } from 'react';
@@ -282,6 +283,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
           <div style={styles.body}>
             <OperatingModeSettings />
             <EvaluatorSettings />
+            <SteeringGuidanceSettings />
             <ClaudeCoordinatorSettings />
             <Section title="General">
               <Field label="Application name">

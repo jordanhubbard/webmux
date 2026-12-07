@@ -67,6 +67,39 @@ output, unavailable providers and audit storage failures stop steering and reque
 intervention. Audit storage is capped at 32 MiB; archive it while the worker is
 blocked, then retry. It does not silently discard past steering evidence.
 
+## Steering skills (AGENTS.md)
+
+Open the gear icon → **Steering skills (AGENTS.md)** to edit the server's Markdown
+instructions. Starter skills cover resuming paused goals without another
+confirmation, evidence-based steering, waiting on exact jobs, efficient remote
+execution, consolidated reviews and truthful completion. **Use starter skills**
+loads the template into the editor; **Save steering skills** applies it.
+
+The saved document is `WEBMUX_HOME/config/AGENTS.md`, stored as private plain
+Markdown. When it is absent, the embedded starter document is used. Every reviewer
+loads the document at initialization, including after a restart. UI/API edits
+refresh running reviewers; direct file edits are detected on their next cycle.
+An in-flight review using an older document cannot dispatch after an edit.
+Provider settings, call history, cooldowns, operating mode and task custody are
+preserved. Skills remain editable but inactive in Terminal mode.
+
+Administrators can remotely read and update the same document:
+
+- `GET /api/evaluator/guidance` returns `content`, `revision`, `path` and
+  `default_content`.
+- `PUT /api/evaluator/guidance` accepts `{"content":"# My skills\n...","revision":"CURRENT_REVISION"}`.
+  This creates or replaces the Markdown file. Omit `revision` for an unconditional
+  replacement; send the revision from GET to detect conflicting UI/API edits.
+  A stale revision returns 409 and preserves the current document. The UI keeps
+  the unsaved draft so it can be reconciled with the remote edit.
+
+The document is limited to 32,768 UTF-8 bytes. Guidance shapes the steering
+workflow within the fixed mission and existing permissions; it cannot grant new
+tools, credentials or native capabilities. The explanation-only question channel
+reads the same skills but cannot edit them or change its mission. A skill that
+requires an unsupported native operation remains unavailable until that adapter
+supports it.
+
 ## Server model connection
 
 Open the gear icon → **WebMux operating mode** to select Terminal or Agent coordinator.
