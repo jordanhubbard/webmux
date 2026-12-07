@@ -124,7 +124,7 @@ describe('Workspace', () => {
     expect(api.getCoordination).not.toHaveBeenCalled();
   });
 
-  it('hides a retained local terminal immediately and restores it from the dock without remounting', async () => {
+  it('hides a retained local terminal immediately and restores it from the session menu without remounting', async () => {
     const { api } = await import('@frontend/utils/api');
     let local = { ...mockSessions[0], transport: 'local' as const, local_lifecycle: {
       contract: 'webmux-local-provider-lifecycle/v1' as const, state: 'running' as const, selection: 'a'.repeat(64),
@@ -142,7 +142,7 @@ describe('Workspace', () => {
     expect(screen.getByTestId('terminal-s1')).toBe(terminal);
     expect(api.stopLocalSession).not.toHaveBeenCalled();
     expect(api.deleteSession).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('dock-s1'));
+    fireEvent.click(screen.getByTestId('session-option-s1'));
     await waitFor(() => expect(api.setMinimized).toHaveBeenLastCalledWith('s1', false));
     expect(screen.getByTestId('tile-cell-s1')).not.toHaveStyle({ visibility: 'hidden' });
     expect(screen.getByTestId('terminal-s1')).toBe(terminal);
@@ -242,7 +242,7 @@ describe('Workspace', () => {
     render(<Workspace {...defaultProps} />, { wrapper });
     fireEvent.click(await screen.findByRole('button', { name: 'Pack' }));
     expect(screen.getByRole('button', { name: 'Packing…' })).toBeDisabled();
-    expect(screen.getByTestId('dock-s1')).toBeDisabled();
+    expect(screen.getByTestId('session-option-s1')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Packing…' }));
     fireEvent.click(screen.getByTestId('add-cell-2-1'));
     expect(screen.queryByText('Connect to Host')).toBeNull();
@@ -311,6 +311,33 @@ describe('Workspace', () => {
     });
   });
 
+  it('selects and reselects an off-screen session without minimizing or moving it', async () => {
+    const {api}=await import('@frontend/utils/api');
+    vi.mocked(api.getSessions).mockResolvedValue([mockSessions[0],{...mockSessions[0],id:'far',title:'Distant worker',row:8,col:7}]);
+    render(<Workspace {...defaultProps} />, {wrapper});await screen.findByTestId('terminal-far');
+    const workspace=screen.getByTestId('workspace-scroll');const pane=screen.getByTestId('tile-cell-far');
+    Object.defineProperty(workspace,'clientWidth',{configurable:true,value:100});Object.defineProperty(workspace,'clientHeight',{configurable:true,value:100});
+    const rootRect=vi.spyOn(workspace,'getBoundingClientRect').mockReturnValue(rect(0,0,100,100));
+    const paneRect=vi.spyOn(pane,'getBoundingClientRect').mockImplementation(()=>rect(700-workspace.scrollLeft,800-workspace.scrollTop,800-workspace.scrollLeft,900-workspace.scrollTop));
+    for(let i=0;i<2;i++){
+      workspace.scrollLeft=0;workspace.scrollTop=0;
+      fireEvent.click(screen.getByRole('button',{name:'Go to session'}));fireEvent.click(screen.getByTestId('session-option-far'));
+      await waitFor(()=>{expect(workspace.scrollLeft).toBe(700);expect(workspace.scrollTop).toBe(800)});
+      expect(pane).toHaveStyle({gridColumn:'8',gridRow:'9'});
+    }
+    expect(terminalFocusFns.get('far')).toHaveBeenCalled();expect(api.setMinimized).not.toHaveBeenCalled();expect(api.moveSession).not.toHaveBeenCalled();
+    rootRect.mockRestore();paneRect.mockRestore();
+  });
+
+  it('restores a minimized session at its saved cell when selected', async()=>{
+    const {api}=await import('@frontend/utils/api');const saved={...mockSessions[0],id:'hidden',row:9,col:8,minimized:true};
+    vi.mocked(api.getSessions).mockResolvedValue([mockSessions[0],saved]);vi.mocked(api.setMinimized).mockResolvedValue({...saved,minimized:false});
+    render(<Workspace {...defaultProps}/>,{wrapper});await screen.findByTestId('terminal-hidden');
+    fireEvent.click(screen.getByRole('button',{name:'Go to session'}));fireEvent.click(screen.getByTestId('session-option-hidden'));
+    await waitFor(()=>expect(screen.getByTestId('tile-cell-hidden')).toHaveStyle({gridColumn:'9',gridRow:'10'}));
+    expect(api.setMinimized).toHaveBeenCalledWith('hidden',false);expect(api.moveSession).not.toHaveBeenCalled();
+  });
+
   it('scrolls the focused terminal tile fully into view', async () => {
     const { api } = await import('@frontend/utils/api');
     const sessions = [
@@ -350,7 +377,7 @@ describe('Workspace', () => {
     tileRect.mockRestore();
   });
 
-  it('highlights the dock icon for the focused terminal', async () => {
+  it('highlights the session menu entry for the focused terminal', async () => {
     const { api } = await import('@frontend/utils/api');
     const sessions = [
       { ...mockSessions[0], id: 's1', title: 'one', row: 0, col: 0 },
@@ -360,26 +387,26 @@ describe('Workspace', () => {
 
     render(<Workspace {...defaultProps} />, { wrapper });
     await waitFor(() => {
-      expect(screen.getByTestId('dock-s1')).toBeDefined();
-      expect(screen.getByTestId('dock-s2')).toBeDefined();
+      expect(screen.getByTestId('session-option-s1')).toBeDefined();
+      expect(screen.getByTestId('session-option-s2')).toBeDefined();
     });
 
-    expect(screen.getByTestId('dock-s1').getAttribute('data-focused')).toBe('false');
-    expect(screen.getByTestId('dock-s2').getAttribute('data-focused')).toBe('false');
+    expect(screen.getByTestId('session-option-s1').getAttribute('data-focused')).toBe('false');
+    expect(screen.getByTestId('session-option-s2').getAttribute('data-focused')).toBe('false');
 
     fireEvent.mouseDown(screen.getByTestId('terminal-s2'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('dock-s2').getAttribute('data-focused')).toBe('true');
+      expect(screen.getByTestId('session-option-s2').getAttribute('data-focused')).toBe('true');
     });
-    expect(screen.getByTestId('dock-s1').getAttribute('data-focused')).toBe('false');
+    expect(screen.getByTestId('session-option-s1').getAttribute('data-focused')).toBe('false');
 
     fireEvent.mouseDown(screen.getByTestId('terminal-s1'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('dock-s1').getAttribute('data-focused')).toBe('true');
+      expect(screen.getByTestId('session-option-s1').getAttribute('data-focused')).toBe('true');
     });
-    expect(screen.getByTestId('dock-s2').getAttribute('data-focused')).toBe('false');
+    expect(screen.getByTestId('session-option-s2').getAttribute('data-focused')).toBe('false');
   });
 
   it('does not scroll when the focused terminal tile is already fully visible', async () => {
@@ -430,7 +457,7 @@ describe('Workspace', () => {
     }
     expect(terminalFocusFns.get('s1')).not.toHaveBeenCalled();
     fireEvent.mouseDown(terminal);
-    expect(screen.getByTestId('dock-s1')).toHaveAttribute('data-focused', 'true');
+    expect(screen.getByTestId('session-option-s1')).toHaveAttribute('data-focused', 'true');
   });
 });
 

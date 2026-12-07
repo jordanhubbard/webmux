@@ -3,6 +3,8 @@ import { movePair } from '../utils/movePair';
 import { AddSessionCell } from './AddSessionCell';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Tile } from './Tile';
+import { SessionNavigator } from './SessionNavigator';
+import { revealSessionPane } from '../utils/revealSession';
 import { LocalTerminalCloseDialog } from './LocalTerminalCloseDialog';
 import { ExternalAttachmentDialog } from './ExternalAttachmentDialog';
 import { ConnectionDialog } from './ConnectionDialog';
@@ -75,30 +77,6 @@ function isWithinTerminalGridLimit(
   return (maxCols === undefined || col < maxCols) && (maxRows === undefined || row < maxRows);
 }
 
-function scrollElementFullyIntoView(container: HTMLElement, element: HTMLElement): void {
-  const containerRect = container.getBoundingClientRect();
-  const elementRect = element.getBoundingClientRect();
-  let nextScrollLeft = container.scrollLeft;
-  let nextScrollTop = container.scrollTop;
-
-  if (elementRect.left < containerRect.left) {
-    nextScrollLeft -= containerRect.left - elementRect.left;
-  } else if (elementRect.right > containerRect.right) {
-    nextScrollLeft += elementRect.right - containerRect.right;
-  }
-
-  if (elementRect.top < containerRect.top) {
-    nextScrollTop -= containerRect.top - elementRect.top;
-  } else if (elementRect.bottom > containerRect.bottom) {
-    nextScrollTop += elementRect.bottom - containerRect.bottom;
-  }
-
-  nextScrollLeft = Math.max(0, nextScrollLeft);
-  nextScrollTop = Math.max(0, nextScrollTop);
-
-  if (nextScrollLeft !== container.scrollLeft) container.scrollLeft = nextScrollLeft;
-  if (nextScrollTop !== container.scrollTop) container.scrollTop = nextScrollTop;
-}
 
 function getAddPositions(
   sessions: Session[],
@@ -148,7 +126,7 @@ export function Workspace({
   onGlobalLockChange,
 }: WorkspaceProps) {
   const [sessions, setSessions] = useState<Session[]>([]);
-  const { activePane } = useWorkspacePane();
+  const { activePane,setActivePane } = useWorkspacePane();
   const [managedClients, setManagedClients] = useState<ManagedClient[]>([]);
   const [savedHosts, setSavedHosts] = useState<HostEntry[]>([]);
   const refreshManagedClients = useCallback(() => {
@@ -179,6 +157,7 @@ export function Workspace({
   const [collapsedSessions, setCollapsedSessions] = useState<Set<string>>(new Set());
   const [sessionToReveal, setSessionToReveal] = useState<{ id: string; request: number } | null>(null);
   const sessionRequestRef = useRef(0);
+ const revealRequestRef=useRef(0);
   const { focusedSessionId, setFocusedSessionId, broadcastMode, broadcastScope, isBroadcastRecipient, setBroadcastRecipients, toggleBroadcastExclude } = useInputBroadcast();
   useEffect(() => () => { document.title = appName; }, [appName]);
 
@@ -260,7 +239,7 @@ export function Workspace({
     const outer = outerRef.current;
     const tileElement = tileElementRefs.current.get(focusedSessionId);
     if (!outer || !tileElement) return;
-    scrollElementFullyIntoView(outer, tileElement);
+    revealSessionPane(outer, tileElement);
   }, [focusedSessionId]);
 
   useEffect(() => {
@@ -270,7 +249,7 @@ export function Workspace({
     if (!outer || !tileElement) return;
     const frame = requestAnimationFrame(() => {
       if (outer.clientWidth === 0 || outer.clientHeight === 0) return;
-      scrollElementFullyIntoView(outer, tileElement);
+      revealSessionPane(outer, tileElement);
       setSessionToReveal(null);
     });
     return () => cancelAnimationFrame(frame);
@@ -409,49 +388,30 @@ export function Workspace({
 
   const handleToggleCollapse = useCallback((sessionId: string) => {
     if (movePendingRef.current) return;
-    setCollapsedSessions(prev => {
-      const next = new Set(prev);
-      if (next.has(sessionId)) {
-        next.delete(sessionId);
-        setBellSessions(b => { const nb = new Set(b); nb.delete(sessionId); return nb; });
+    const minimized = !collapsedSessionsRef.current.has(sessionId);
+    void api.setMinimized(sessionId, minimized).then(() => {
+      setCollapsedSessions(previous => { const next = new Set(previous); if (minimized) next.add(sessionId); else next.delete(sessionId); return next; });
+      setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, minimized } : session));
+    }).catch(err => setOperationError(`Could not change session visibility: ${String(err)}`));
+  }, []);
 
-        // Move restored tile to nearest empty cell adjacent to visible tiles
-        const current = sessionsRef.current;
-        const visible = current.filter(s => s.id !== sessionId && !next.has(s.id));
-        const occupied = new Set(visible.map(s => `${s.row},${s.col}`));
-
-        // Collect candidate cells: all cells adjacent to visible tiles
-        const candidates: { row: number; col: number; dist: number }[] = [];
-        for (const s of visible) {
-          for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
-            const r = s.row + dr;
-            const c = s.col + dc;
-            if (r >= 0 && c >= 0 && !occupied.has(`${r},${c}`) && isWithinTerminalGridLimit(r, c, terminalGridLimit)) {
-              // Distance from center of visible tiles
-              const avgRow = visible.reduce((a, v) => a + v.row, 0) / (visible.length || 1);
-              const avgCol = visible.reduce((a, v) => a + v.col, 0) / (visible.length || 1);
-              candidates.push({ row: r, col: c, dist: Math.abs(r - avgRow) + Math.abs(c - avgCol) });
-            }
-          }
-        }
-        // Sort by distance, pick closest
-        candidates.sort((a, b) => a.dist - b.dist);
-        const target = candidates[0];
-        if (target) {
-          const session = current.find(s => s.id === sessionId);
-          if (session && (session.row !== target.row || session.col !== target.col)) {
-            setSessions(p => p.map(s => s.id === sessionId ? { ...s, row: target.row, col: target.col } : s));
-            api.moveSession(sessionId, target.row, target.col).catch(err => setOperationError(`Could not save layout: ${String(err)}`));
-          }
-        }
-        api.setMinimized(sessionId, false).catch(err => setOperationError(`Could not restore session: ${String(err)}`));
-      } else {
-        next.add(sessionId);
-        api.setMinimized(sessionId, true).catch(err => setOperationError(`Could not minimize session: ${String(err)}`));
-      }
-      return next;
-    });
-  }, [terminalGridLimit]);
+  const handleRevealSession = useCallback((sessionId: string) => {
+    if (movePendingRef.current) return;
+    const request=++revealRequestRef.current;
+    const reveal = () => {
+      setCollapsedSessions(previous => { const next = new Set(previous); next.delete(sessionId); return next; });
+      setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, minimized: false } : session));
+      if(request!==revealRequestRef.current)return;
+      setActivePane('terminals');
+      setBellSessions(previous => { const next = new Set(previous); next.delete(sessionId); return next; });
+      setFocusedSessionId(sessionId);
+      setSessionToReveal({ id: sessionId, request: ++sessionRequestRef.current });
+    };
+    // Navigation restores visibility in place. It never moves or minimizes a pane.
+    if (collapsedSessionsRef.current.has(sessionId)) {
+      void api.setMinimized(sessionId, false).then(reveal).catch(err => setOperationError(`Could not restore session: ${String(err)}`));
+    } else reveal();
+  }, [setFocusedSessionId,setActivePane]);
 
   const getGridCell = useCallback((clientX: number, clientY: number): { row: number; col: number } | null => {
     if (!gridRef.current) return null;
@@ -677,51 +637,14 @@ export function Workspace({
         <button type="button" onClick={() => setBroadcastRecipients(sessions.map(s => s.id), [])}>None</button>
         {sessions.map(session => <label key={session.id} style={{ whiteSpace: 'nowrap' }}><input type="checkbox" checked={isBroadcastRecipient(session.id)} onChange={() => toggleBroadcastExclude(session.id)} />{recipientLabels.get(session.id)}</label>)}
       </div>}
-      {sessions.length > 0 && (
-        <div style={styles.dock} role="toolbar" aria-label="Terminal layout">
-          <button
-            style={{ ...styles.dockItem, opacity: packing || packMoves.length === 0 ? 0.5 : 1 }}
-            onClick={handlePack}
-            disabled={packing || !!draggingId || !!dialogPos || packMoves.length === 0}
-            title="Pack visible sessions from the top left, keeping the current column count"
-          >
-            {packing ? 'Packing…' : 'Pack'}
-          </button>
-          {[...sessions].sort((a, b) => a.title.localeCompare(b.title)).map(session => {
-            const isMinimized = collapsedSessions.has(session.id);
-            const hasBell = bellSessions.has(session.id);
-            const isFocused = focusedSessionId === session.id;
-            return (
-              <button
-                key={session.id}
-                disabled={packing}
-                data-testid={`dock-${session.id}`}
-                data-focused={isFocused ? 'true' : 'false'}
-                aria-current={isFocused ? 'true' : undefined}
-                style={{
-                  ...styles.dockItem,
-                  opacity: isMinimized && !hasBell ? 0.5 : 1,
-                  background: isFocused ? '#7c6af7' : '#1a1a3a',
-                  borderColor: hasBell ? '#f1fa8c' : isFocused ? '#9b8cff' : isMinimized ? '#222244' : '#333366',
-                  color: isFocused ? '#fff' : '#ccc',
-                }}
-                onClick={() => {
-                  handleToggleCollapse(session.id);
-                  setBellSessions(prev => {
-                    const next = new Set(prev);
-                    next.delete(session.id);
-                    return next;
-                  });
-                }}
-                title={isMinimized ? `Show: ${sessionIdentity(session).label}` : `Minimize: ${sessionIdentity(session).label}`}
-              >
-                <span style={{ color: hasBell ? '#f1fa8c' : isFocused ? '#fff' : isMinimized ? '#666' : '#4aaa6a', fontSize: 8 }}>{'\u25cf'}</span>
-                <span style={styles.dockTitle}>{sessionIdentity(session).label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <SessionNavigator selected={focusedSessionId} disabled={packing}
+        entries={[...sessions].sort((a,b) => sessionIdentity(a).label.localeCompare(sessionIdentity(b).label)).map(session => ({
+          id: session.id, label: sessionIdentity(session).label, minimized: collapsedSessions.has(session.id), attention:bellSessions.has(session.id),
+          detail: `${session.hostname || 'localhost'} · row ${session.row + 1}, column ${session.col + 1} · ${session.state} terminal · #${session.id.slice(0,8)}`,
+        }))} onSelect={handleRevealSession}>
+        {sessions.length > 0 && <button type="button" onClick={handlePack} disabled={packing || !!draggingId || !!dialogPos || packMoves.length === 0}
+          title="Pack visible sessions from the top left, keeping the current column count">{packing ? 'Packing…' : 'Pack'}</button>}
+      </SessionNavigator>
       <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
         <div style={styles.hint}>Two fingers: selected window · Shift: pan grid</div>
         {hasOverlappingWindows && <div role="status" style={styles.hint}>Some saved windows overlap. Use Pack to separate them.</div>}
@@ -892,34 +815,5 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     padding: 32,
     textAlign: 'center',
-  },
-  dock: {
-    display: 'flex',
-    flexWrap: 'wrap' as const,
-    gap: 4,
-    padding: '6px 8px',
-    background: '#12122a',
-    borderBottom: '1px solid #2a2a5a',
-    position: 'sticky' as const,
-    top: 0,
-    zIndex: 100,
-  },
-  dockItem: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    padding: '4px 10px',
-    background: '#1a1a3a',
-    border: '1px solid #333366',
-    borderRadius: 4,
-    cursor: 'pointer',
-    color: '#ccc',
-    fontSize: 12,
-  },
-  dockTitle: {
-    maxWidth: 150,
-    overflow: 'hidden' as const,
-    textOverflow: 'ellipsis' as const,
-    whiteSpace: 'nowrap' as const,
   },
 };
