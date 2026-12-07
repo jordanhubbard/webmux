@@ -6,8 +6,8 @@ Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), part of
 This branch implements durable capacity admission, committed-source verification,
 explicit owner and scoped agent proposals, local CLI/MCP offers and receipts, reviewer placement,
 native notification, native Codex completion reconciliation, and the connected
-source-to-peer admission/delivery/result path. Real multi-host coding-agent
-acceptance and safe recovery from a rejected or expired selected offer remain
+source-to-peer admission/delivery/result path, including durable no-admission
+exclusion before reselection. Real multi-host coding-agent acceptance remains
 unfinished. The fleet
 still runs the earlier release; this draft is not deployed.
 
@@ -309,8 +309,10 @@ The receiver rejects work context returned under the wrong source mapping.
 The projection exposes at most 16 eligible offers with an explicit `incomplete`
 flag, their broker member references, offer revisions, context digests and
 expiry, and whether the sampled home filesystem describes the worktree. A
-`native_delivery_contract` advertises destination support; absent or unknown
-contracts remain observable but cannot be selected for automatic placement.
+`native_delivery_contract` advertises destination support. Automatic placement
+requires `webmux-peer-native-delivery/v2`, which includes durable exclusion and
+reselection. Absent, v1 or unknown contracts remain observable but cannot be
+selected for automatic placement.
 Native conversation/task IDs, invocation bindings and source paths stay
 on the execution host. Only active local broker members in the selected
 account/project can advertise a qualified native offer. Expired/withdrawn offers,
@@ -325,11 +327,11 @@ shared-reservation grants do not gain assignment authority through this change.
 
 ## Destination-side peer admission
 
-`POST /api/federation/coordination/work` accepts `operation` (`status` or `admit`)
+`POST /api/federation/coordination/work` accepts `operation` (`status`, `admit` or `cancel`)
 and a `webmux-peer-work/v1` envelope through the dedicated HTTPS server grant.
 The source node/account and destination receiving account must match the grant.
-The destination project must already be explicitly pinned to that source node;
-admission neither changes that pin nor registers a copy of the remote parent.
+For admission, the destination project must already be explicitly pinned to that
+source node; admission neither changes that pin nor registers a copy of the remote parent.
 The envelope carries the independent scope, resource needs, committed context,
 source assignment and history epoch, selected worker/offer revision, and expected
 destination epoch. It cannot supply worker native IDs, invocation keys, source
@@ -346,8 +348,8 @@ check; the destination uses its own verified worktree and native binding.
 
 The exact envelope and destination assignment are retained atomically. Status and
 an exact admission retry return that original state without probing or starting
-a worker, including after restart/disconnection. Changed scope, selected worker,
-offer or source history under the same source assignment conflicts. Destination
+a worker, including after restart/disconnection. Once admitted, changed scope, selected
+worker, offer or source history under the same source assignment conflicts. Destination
 history changes return `history-changed`; they do not imply safe re-execution.
 The incoming namespace upgrades assignment history to schema 2 atomically, so
 older binaries fail closed instead of rewriting records without their peer origin.
@@ -402,10 +404,58 @@ stale snapshots/offers, changed goals/commits, altered native input, wrong owner
 Terminal mode and a lost admission reply recovered across ledger reopen. These
 fixtures do not prove real coding-agent execution across multiple hosts.
 
-A selected route currently remains frozen if the original offer expires or the
-destination refuses admission. Neither `absent` status nor a transport timeout
-proves that an earlier in-flight admission cannot arrive. Safe cancellation must
-retain a destination no-admission tombstone (or equivalent exclusion evidence)
-before another envelope or route can be selected. This recovery protocol and
-real multi-host coding-agent acceptance are production rollout gates; this draft
-is not deployed.
+## Excluding a never-admitted peer attempt
+
+An expired selected offer or a definitive admission refusal starts a separate
+cancellation protocol. The source persists cancellation intent before network
+I/O; no new admission attempt may begin afterward. A transport timeout or an
+`absent` read alone never releases the selected route or its worktree occupancy.
+Every source write also binds the exact envelope hash, so a late old attempt
+cannot update a newer selection on the same saved peer.
+
+The destination serializes `cancel` with admission. If admission won, cancellation
+returns that retained assignment and leaves its work, capacity and native goal
+untouched. If no assignment exists, it atomically retains an envelope-hash
+tombstone before returning `cancelled` with `no_admission_evidence_sha256`, fence
+zero and `execution_admission: false`. That evidence is separate from a native
+stop, worker result, execution start or source acceptance. It is trusted only
+through the exact pinned HTTPS identity and current dedicated server grant.
+
+An authenticated sender may exclude its own never-admitted envelope without a
+project execution-authority pin. This allows recovery when admission was refused
+for a mismatched pin. It cannot cancel an admitted assignment, affect a different
+source/account, change a pin or acquire execution authority. Admission continues
+to require the explicit project pin and fresh local worker/context/resources.
+Cancellation needs no worker/native/Git probe or active original source goal;
+status/exclusion also support a retained legacy scope that cannot be encoded for
+native delivery. Missing legacy offer-expiry metadata requests exclusion rather
+than guessing a new admission deadline.
+
+Every later status/admit/cancel for the exact excluded envelope returns its
+exclusion evidence before considering a newer assignment. Tombstones survive
+ledger reopen and offer renewal; delayed old requests cannot revive execution.
+The source retains a compact closed-selection history before returning the same
+immutable independent unit to `proposed`. It excludes the old worker/offer in
+that destination history; another host or a genuinely renewed offer still needs
+fresh model selection and original-source/worker admission checks. A lost cancel
+reply recovers through authenticated status, including while the source is
+blocked. Neither parent nor worker is resumed to obtain exclusion evidence.
+
+The source audit records the cancellation reason and bound envelope before I/O,
+then the exclusion receipt and requeue. Permission loss keeps the route held;
+destination history loss freezes it even if an old exclusion reply arrives
+later. Schema 5 protects cancellation intent, tombstones, closed selections and
+schema-4 native send/readback records from older writers. Missing retained
+namespaces fail closed. History is bounded to 64 closed selections per unit and
+65,536 destination tombstones; exhaustion refuses new state without evicting
+exclusion evidence or reviving old offers. Older retained peer selections may
+need their receiver upgraded before cancellation can reconcile; there is no
+unsafe fallback.
+
+Tests cover both serialization winners, delayed old admission after reopen and
+renewal, interrupted cancellation, source/receiving account checks, permission
+withdrawal/regrant, history loss, unchanged native send claims, bounded history,
+late same-peer writers, inactive source recovery, and fresh selection of a renewed
+offer through HTTPS. These are controlled protocol/native fixtures. Actual
+multi-host coding-agent execution/acceptance remains a production rollout gate;
+this draft is not deployed.

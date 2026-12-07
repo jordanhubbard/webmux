@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -28,7 +29,7 @@ func (s *Server) peerWorkSourceContext(ctx context.Context, a plane.WorkAssignme
 
 // Continue exactly one retained route. Every admit follows authenticated absent
 // readback and fresh original-parent proof; a model is needed only for selection.
-// An ambiguous reply keeps the same envelope, worker and destination forever.
+// Ambiguity retains the route. Only durable destination exclusion permits reselection.
 func (s *Server) progressPeerWork(ctx context.Context, a plane.WorkAssignment, current func() error) (plane.WorkAssignment, error) {
 	if a.PeerExecution == nil {
 		return a, plane.ErrAssignmentConflict
@@ -50,7 +51,7 @@ func (s *Server) progressPeerWork(ctx context.Context, a plane.WorkAssignment, c
 		if errors.Is(cause, errPeerWorkScope) {
 			state = "authorization-unavailable"
 		}
-		updated, e := s.sessionCoord.service.MarkPeerWorkTransport(a.Authority, a.Owner, a.ID, a.PeerExecution.Route, state)
+		updated, e := s.sessionCoord.service.MarkPeerWorkTransport(a.Authority, a.Owner, a.ID, a.PeerExecution.Route, a.PeerExecution.Envelope.Hash(), state)
 		if e != nil {
 			return a, e
 		}
@@ -84,8 +85,40 @@ func (s *Server) progressPeerWork(ctx context.Context, a plane.WorkAssignment, c
 	if err != nil {
 		return a, err
 	}
-	if reply.State != "absent" || a.State != "peer-pending" || a.PeerExecution.Transport == "history-changed" {
+	if a.PeerExecution == nil || reply.State != "absent" || a.State != "peer-pending" || a.PeerExecution.Transport == "history-changed" {
 		return a, nil
+	}
+	cancelSelected := func(reason string) (plane.WorkAssignment, error) {
+		if allowed() != nil {
+			return mark(errPeerWorkScope)
+		}
+		updated, e := s.sessionCoord.service.BeginPeerWorkCancellation(a.Authority, a.Owner, a.ID, a.PeerExecution.Route, a.PeerExecution.Envelope.Hash(), reason)
+		if e != nil {
+			return a, e
+		}
+		a = updated
+		engine, e := s.evaluatorFor(a.Owner)
+		if e != nil {
+			return a, e
+		}
+		evidence, _ := json.Marshal(map[string]any{"reason": a.PeerExecution.CancellationReason, "envelope_sha256": a.PeerExecution.Envelope.Hash(), "destination_assignment_id": a.PeerExecution.Envelope.DestinationID(), "does_not_stop_admitted_work": true})
+		if e = engine.RecordWorkNotification("work:peer-cancel:"+a.PeerExecution.Envelope.Hash(), "Request durable destination exclusion for an unusable selected offer. Retain the same route until authenticated no-admission evidence arrives; never stop admitted work or resume the original goal.", string(evidence), "intent"); e != nil {
+			return a, e
+		}
+		reply, e := rpc("cancel")
+		if e != nil {
+			return mark(e)
+		}
+		return s.sessionCoord.service.RecordPeerWorkReply(a.Authority, a.Owner, a.ID, a.PeerExecution.Route, reply)
+	}
+	if a.PeerExecution.CancelRequested {
+		return cancelSelected(a.PeerExecution.CancellationReason)
+	}
+	if a.PeerExecution.OfferExpires.IsZero() {
+		return cancelSelected("legacy-offer-expiry-unknown")
+	}
+	if !time.Now().Before(a.PeerExecution.OfferExpires) {
+		return cancelSelected("offer-expired")
 	}
 	parent, proof, err := s.peerWorkSourceContext(ctx, a)
 	if err != nil {
@@ -94,7 +127,7 @@ func (s *Server) progressPeerWork(ctx context.Context, a plane.WorkAssignment, c
 	if allowed() != nil || parent.assert() != nil {
 		return mark(errPeerWorkScope)
 	}
-	a, err = s.sessionCoord.service.BeginPeerWorkAdmission(a.Authority, a.Owner, a.ID, a.PeerExecution.Route, parent.input, proof)
+	a, err = s.sessionCoord.service.BeginPeerWorkAdmission(a.Authority, a.Owner, a.ID, a.PeerExecution.Route, a.PeerExecution.Envelope.Hash(), parent.input, proof)
 	if err != nil {
 		return a, err
 	}
@@ -102,6 +135,9 @@ func (s *Server) progressPeerWork(ctx context.Context, a plane.WorkAssignment, c
 		return mark(errPeerWorkScope)
 	}
 	reply, err = rpc("admit")
+	if errors.Is(err, errPeerWorkAdmissionRejected) {
+		return cancelSelected("admission-refused")
+	}
 	if err != nil {
 		return mark(err)
 	}

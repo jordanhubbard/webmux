@@ -54,6 +54,14 @@ func (s *Server) reconcilePeerWorkReceipt(parent context.Context, a plane.WorkAs
 	defer cancel()
 	updated, progressErr := s.progressPeerWork(ctx, a, nil)
 	if updated.PeerExecution == nil {
+		if updated.State == "proposed" && len(updated.ClosedPeerWork) > 0 {
+			closure := updated.ClosedPeerWork[len(updated.ClosedPeerWork)-1]
+			raw, _ := json.Marshal(closure.Receipt)
+			if engine, e := s.evaluatorFor(a.Owner); e == nil {
+				_ = engine.RecordWorkNotification("work:peer-closed:"+a.ID+":"+closure.Receipt.Hash, "The destination durably excluded the previous envelope from admission. Requeue this same independent unit for a fresh selection; this is not execution, native stop or source acceptance.", string(raw), "acknowledged")
+				_ = engine.WakeWork()
+			}
+		}
 		return
 	}
 	// Audit only changes, with no worker-authored result in steering input.

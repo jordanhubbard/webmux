@@ -160,8 +160,10 @@ func (s *Service) PreparePeerWorkDelivery(node, owner, id string, scope SenderSc
 		if _, err = tx.CreateBucketIfNotExists([]byte(peerWorkDeliveriesBucket)); err != nil {
 			return err
 		}
-		if err = bucket(tx, "meta").Put([]byte("assignment_schema"), []byte("4")); err != nil {
-			return err
+		if string(bucket(tx, "meta").Get([]byte("assignment_schema"))) != "5" {
+			if err = bucket(tx, "meta").Put([]byte("assignment_schema"), []byte("4")); err != nil {
+				return err
+			}
 		}
 		out = PeerWorkDelivery{Assignment: a.ID, Envelope: a.PeerOrigin.Hash(), Native: *a.Native, Dispatch: TaskDispatch{ID: peerWorkDeliveryID(a), Action: "steer", Target: native.Ref, InputDigest: digest([]byte(input)), NativeTurn: turn, Fence: a.Fence, State: "prepared", Updated: now}}
 		a.DeliveryInput, a.Updated = input, now

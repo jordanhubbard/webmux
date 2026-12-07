@@ -21,6 +21,8 @@ func workAssignmentSchema() schema {
 	for _, name := range []string{"created_at", "updated_at"} {
 		props[name] = schema{"type": "string", "format": "date-time"}
 	}
+	props["peer_execution"].(schema)["properties"].(map[string]any)["selected_offer_expires_at"] = schema{"type": "string", "format": "date-time"}
+	props["closed_peer_selections"].(schema)["items"].(schema)["properties"].(map[string]any)["closed_at"] = schema{"type": "string", "format": "date-time"}
 	return out
 }
 

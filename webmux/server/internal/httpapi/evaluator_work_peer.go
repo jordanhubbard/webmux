@@ -58,7 +58,7 @@ func (s *Server) peerWorkCandidates(node string, a plane.WorkAssignment) []peerW
 		}
 		candidates := []peerWorkCandidate{}
 		for _, offer := range p.Work.Offers {
-			if offer.Context != a.Spec.ContextDigest || !now.Before(offer.Expires) || !plane.WorkFitsObservation(a.Spec.Needs, *p.Hardware, offer.HomeFilesystem, now) {
+			if plane.PeerWorkSelectionClosed(a, route, offer) || offer.Context != a.Spec.ContextDigest || !now.Before(offer.Expires) || !plane.WorkFitsObservation(a.Spec.Needs, *p.Hardware, offer.HomeFilesystem, now) {
 				continue
 			}
 			candidates = append(candidates, peerWorkCandidate{binding: peerWorkPlacementBinding{Key: job.key, Scope: scope.serial, Route: route, Offer: offer}, hardware: p.Hardware})
@@ -158,6 +158,9 @@ func (s *Server) placeObservedPeerWork(ctx context.Context, owner string, o eval
 
 func peerWorkProgressDetail(a plane.WorkAssignment) string {
 	if a.PeerExecution == nil {
+		if a.State == "proposed" && len(a.ClosedPeerWork) > 0 {
+			return "The destination retained no-admission exclusion evidence. The original independent unit is queued for a fresh eligible worker selection; no execution or native stop is claimed."
+		}
 		return "Peer work progress is unavailable; no new destination selected."
 	}
 	return fmt.Sprintf("assignment=%s destination=%s worker=%s state=%s transport=%s; notification/admission is not worker execution or source acceptance", a.ID, a.PeerExecution.Route.Node, a.PeerExecution.Envelope.Worker.Session, a.State, a.PeerExecution.Transport)

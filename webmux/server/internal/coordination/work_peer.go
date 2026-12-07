@@ -40,22 +40,29 @@ func (e PeerWorkEnvelope) Authorized(node string, scope SenderScope) bool {
 // A receipt is a scoped projection, never a start permit. Only a worker's own
 // unique local running claim grants start-once; a peer cannot request that here.
 type PeerWorkReceipt struct {
-	Contract           string `json:"contract"`
-	Assignment         string `json:"source_assignment_id"`
-	Destination        string `json:"destination_assignment_id"`
-	Hash               string `json:"envelope_sha256"`
-	Epoch              string `json:"history_epoch"`
-	State              string `json:"state"`
-	Fence              uint64 `json:"fence"`
-	Delivery           string `json:"delivery_state,omitempty"`
-	Outcome            string `json:"reported_outcome,omitempty"`
-	Result             string `json:"reported_result,omitempty"`
-	StopEvidence       string `json:"stop_evidence_sha256,omitempty"`
-	ExecutionAdmission bool   `json:"execution_admission"`
+	NoAdmissionEvidence string `json:"no_admission_evidence_sha256,omitempty"`
+	Contract            string `json:"contract"`
+	Assignment          string `json:"source_assignment_id"`
+	Destination         string `json:"destination_assignment_id"`
+	Hash                string `json:"envelope_sha256"`
+	Epoch               string `json:"history_epoch"`
+	State               string `json:"state"`
+	Fence               uint64 `json:"fence"`
+	Delivery            string `json:"delivery_state,omitempty"`
+	Outcome             string `json:"reported_outcome,omitempty"`
+	Result              string `json:"reported_result,omitempty"`
+	StopEvidence        string `json:"stop_evidence_sha256,omitempty"`
+	ExecutionAdmission  bool   `json:"execution_admission"`
 }
 
 func (r PeerWorkReceipt) Valid(e PeerWorkEnvelope) bool {
 	if !e.Valid() || r.Contract != PeerWorkContract || r.Assignment != e.Assignment || r.Destination != e.DestinationID() || r.Hash != e.Hash() || !validHex(r.Epoch, 16) || r.ExecutionAdmission {
+		return false
+	}
+	if r.State == "cancelled" {
+		return r.Epoch == e.DestinationEpoch && r.NoAdmissionEvidence == peerNoAdmissionEvidence(e.Hash(), r.Epoch) && r.Fence == 0 && r.Result == "" && r.Outcome == "" && r.StopEvidence == "" && r.Delivery == ""
+	}
+	if r.NoAdmissionEvidence != "" {
 		return false
 	}
 	if r.State == "history-changed" {
@@ -118,7 +125,7 @@ func (s *Service) PeerWorkOfferRecord(node string, scope SenderScope, e PeerWork
 // Status/retries need no live worker: they return immutable historical evidence.
 func (s *Service) ExchangePeerWork(node string, scope SenderScope, inputs []MemberInput, operation string, e PeerWorkEnvelope, proof *WorkerContext, hardware *hostmetrics.Snapshot) (PeerWorkReceipt, error) {
 	var out PeerWorkReceipt
-	if !e.Authorized(node, scope) || operation != "status" && operation != "admit" {
+	if !e.Authorized(node, scope) || operation != "status" && operation != "admit" && operation != "cancel" {
 		return out, ErrUnauthorized
 	}
 	err := s.assignmentUpdate(node, inputs, func(tx *bolt.Tx, now time.Time) error {
@@ -127,6 +134,19 @@ func (s *Service) ExchangePeerWork(node string, scope SenderScope, inputs []Memb
 		if epoch != e.DestinationEpoch {
 			out.State = "history-changed"
 			return nil
+		}
+		if b := bucket(tx, peerWorkCancellationsBucket); b != nil {
+			closed, found, err := get[PeerWorkReceipt](b, e.Hash())
+			if err != nil {
+				return err
+			}
+			if found {
+				if closed.State != "cancelled" || !closed.Valid(e) {
+					return ErrAssignmentConflict
+				}
+				out = closed
+				return nil
+			}
 		}
 		a, found, err := get[WorkAssignment](bucket(tx, "work_assignments"), e.DestinationID())
 		if err != nil {
@@ -140,11 +160,26 @@ func (s *Service) ExchangePeerWork(node string, scope SenderScope, inputs []Memb
 			if operation == "status" {
 				return nil
 			}
+			// Excluding this authenticated sender's own never-admitted envelope
+			// needs no execution authority pin. This also recovers an admission
+			// refused because a candidate had the wrong project authority.
+			if operation == "cancel" {
+				if err = enablePeerWorkRecovery(tx); err != nil {
+					return err
+				}
+				if bucket(tx, peerWorkCancellationsBucket).Stats().KeyN >= assignmentLimit*peerWorkClosureLimit {
+					return ErrTaskLimit
+				}
+				out.State = "cancelled"
+				out.NoAdmissionEvidence = peerNoAdmissionEvidence(e.Hash(), epoch)
+				return put(bucket(tx, peerWorkCancellationsBucket), e.Hash(), out)
+			}
 			// The destination explicitly recognizes the source authority for this
 			// mapped project. Admission never elects this node or rewrites a pin.
 			if err = checkTaskAuthority(tx, e.SourceNode, scope.ReceiverOwner, e.Project); err != nil {
 				return err
 			}
+
 			if proof == nil || hardware == nil || proof.ExecutionHost != node {
 				return ErrAssignmentConflict
 			}

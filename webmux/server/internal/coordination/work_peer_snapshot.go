@@ -6,7 +6,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-const PeerNativeDeliveryContract = "webmux-peer-native-delivery/v1"
+const PeerNativeDeliveryContract = "webmux-peer-native-delivery/v2"
 
 // Peer offers are observations, never capacity permits. Native IDs, invocation
 // secrets, source paths and other projects are kept on the execution host.

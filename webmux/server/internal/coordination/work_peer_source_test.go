@@ -49,21 +49,21 @@ func TestSourcePeerSelectionRetainsRouteAcrossLostReplyAndRestart(t *testing.T) 
 	if err != nil || selected.State != "peer-pending" || !outgoingWork(selected, testNode, "owner") || !holdsCapacity(selected) {
 		t.Fatal(selected, err)
 	}
-	if _, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, native, proof); err == nil {
+	if _, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, selected.PeerExecution.Envelope.Hash(), native, proof); err == nil {
 		t.Fatal("admission attempted without absent readback")
 	}
 	absent := sourcePeerReceipt(selected, "absent")
 	if _, err = h.s.RecordPeerWorkReply(testNode, "owner", a.ID, route, absent); err != nil {
 		t.Fatal(err)
 	}
-	selected, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, native, proof)
+	selected, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, selected.PeerExecution.Envelope.Hash(), native, proof)
 	if err != nil || !selected.PeerExecution.Attempted || selected.PeerExecution.Receipt != nil {
 		t.Fatal(selected, err)
 	}
-	if _, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, native, proof); err == nil {
+	if _, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, selected.PeerExecution.Envelope.Hash(), native, proof); err == nil {
 		t.Fatal("pending attempt reused stale absent readback")
 	}
-	if _, err = h.s.MarkPeerWorkTransport(testNode, "owner", a.ID, route, "uncertain"); err != nil {
+	if _, err = h.s.MarkPeerWorkTransport(testNode, "owner", a.ID, route, selected.PeerExecution.Envelope.Hash(), "uncertain"); err != nil {
 		t.Fatal(err)
 	}
 	if err = h.s.Close(); err != nil {
@@ -157,7 +157,7 @@ func TestSourcePeerSelectionAndAdmissionRepeatNativeParentChecks(t *testing.T) {
 			if _, err = h.s.PreparePeerWork(testNode, "owner", a.ID, route, offer, native, proof); err == nil {
 				t.Fatal("retry accepted changed native parent", reason)
 			}
-			if _, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, native, proof); err == nil {
+			if _, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, selected.PeerExecution.Envelope.Hash(), native, proof); err == nil {
 				t.Fatal("admission accepted changed native parent", reason)
 			}
 		})
@@ -233,10 +233,10 @@ func TestSourcePeerHistoryResetFreezesSelection(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(late, frozen) {
 		t.Fatal(late, err)
 	}
-	if unavailable, err := h.s.MarkPeerWorkTransport(testNode, "owner", a.ID, route, "uncertain"); err != nil || !reflect.DeepEqual(unavailable, frozen) {
+	if unavailable, err := h.s.MarkPeerWorkTransport(testNode, "owner", a.ID, route, a.PeerExecution.Envelope.Hash(), "uncertain"); err != nil || !reflect.DeepEqual(unavailable, frozen) {
 		t.Fatal("transport failure erased history-reset evidence", unavailable, err)
 	}
-	if _, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, native, proof); err == nil {
+	if _, err = h.s.BeginPeerWorkAdmission(testNode, "owner", a.ID, route, a.PeerExecution.Envelope.Hash(), native, proof); err == nil {
 		t.Fatal("history loss permitted another admission")
 	}
 	rows, err := h.s.PendingPeerWork(testNode)
@@ -335,7 +335,7 @@ func TestConcurrentSourceSelectionCannotChooseTwoDestinations(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err = db.View(func(tx *bolt.Tx) error {
-		if string(bucket(tx, "meta").Get([]byte("assignment_schema"))) != "3" {
+		if string(bucket(tx, "meta").Get([]byte("assignment_schema"))) != "5" {
 			t.Fatal("source outbox lacks downgrade protection")
 		}
 		return nil

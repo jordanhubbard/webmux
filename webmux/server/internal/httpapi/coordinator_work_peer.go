@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -36,11 +38,20 @@ func (s *Server) exchangePeerWork(w http.ResponseWriter, r *http.Request, owner 
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
 	var input peerWorkExchange
-	if !decodeEvaluatorJSON(w, r, &input) {
+	// Keep the dedicated envelope bound: the settings decoder's 8 KiB limit
+	// would reject a valid 8 KiB scope plus its immutable routing metadata.
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		jsonError(w, err)
 		return
 	}
-	if input.Operation != "status" && input.Operation != "admit" || !input.Envelope.Valid() || !workScopeDeliverable(input.Envelope.Spec.Scope) {
-		writeError(w, 400, "Expected a bounded assignment status or admission envelope")
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		writeError(w, 400, "Invalid JSON request body")
+		return
+	}
+	if input.Operation != "status" && input.Operation != "admit" && input.Operation != "cancel" || !input.Envelope.Valid() || input.Operation == "admit" && !workScopeDeliverable(input.Envelope.Spec.Scope) {
+		writeError(w, 400, "Expected a bounded assignment status, admission or cancellation envelope")
 		return
 	}
 	node, err := s.coordinationNode()
@@ -70,6 +81,22 @@ func (s *Server) exchangePeerWork(w http.ResponseWriter, r *http.Request, owner 
 	}
 	if err = current(); err != nil {
 		s.peerWorkError(w, err)
+		return
+	}
+	if input.Operation == "cancel" {
+		if err = current(); err != nil {
+			s.peerWorkError(w, err)
+			return
+		}
+		reply, err := s.sessionCoord.service.ExchangePeerWork(node, scope, nil, "cancel", input.Envelope, nil, nil)
+		if err == nil {
+			err = current()
+		}
+		if err != nil {
+			s.peerWorkError(w, err)
+			return
+		}
+		writeJSON(w, 200, reply)
 		return
 	}
 	// Read retained state before probing the worker. Lost admissions reconcile

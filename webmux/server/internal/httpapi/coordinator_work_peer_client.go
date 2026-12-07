@@ -12,6 +12,8 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 )
 
+var errPeerWorkAdmissionRejected = errors.New("peer assignment admission refused; exclusion evidence required before reselection")
+
 var errPeerWorkScope = errors.New("peer assignment authorization unavailable")
 
 // Resolve only the retained peer ID, account and TLS identity. Discovery expiry,
@@ -46,7 +48,7 @@ func (s *Server) peerWorkConnection(a plane.WorkAssignment) (serverPeer, string,
 // A reply is observation only; the destination never grants execution here.
 func (s *Server) fetchPeerWorkReply(ctx context.Context, peer serverPeer, credential, operation string, e plane.PeerWorkEnvelope) (plane.PeerWorkReceipt, error) {
 	var reply plane.PeerWorkReceipt
-	if !e.Valid() || operation != "status" && operation != "admit" || !peer.CoordinationWork || peer.CoordinationOwner != e.SourceOwner || !validNodePin(peer.Identity) || peer.Identity.NodeID != e.Worker.Node || peer.Identity.Owner != e.Worker.Owner || !validSavedCredential(credential) {
+	if !e.Valid() || operation != "status" && operation != "admit" && operation != "cancel" || !peer.CoordinationWork || peer.CoordinationOwner != e.SourceOwner || !validNodePin(peer.Identity) || peer.Identity.NodeID != e.Worker.Node || peer.Identity.Owner != e.Worker.Owner || !validSavedCredential(credential) {
 		return reply, errPeerWorkScope
 	}
 	target, err := url.Parse(peer.URL)
@@ -80,6 +82,9 @@ func (s *Server) fetchPeerWorkReply(ctx context.Context, peer serverPeer, creden
 	if response.StatusCode == 401 || response.StatusCode == 403 {
 		return reply, errPeerWorkScope
 	}
+	if operation == "admit" && (response.StatusCode == 400 || response.StatusCode == 409 || response.StatusCode == 422) {
+		return reply, errPeerWorkAdmissionRejected
+	}
 	if response.StatusCode != 200 {
 		return reply, errors.New("peer assignment authority unavailable")
 	}
@@ -87,7 +92,7 @@ func (s *Server) fetchPeerWorkReply(ctx context.Context, peer serverPeer, creden
 	if err != nil {
 		return reply, err
 	}
-	if len(data) > 64<<10 || json.Unmarshal(data, &reply) != nil || !reply.Valid(e) {
+	if len(data) > 64<<10 || json.Unmarshal(data, &reply) != nil || !reply.Valid(e) || operation == "cancel" && reply.State == "absent" {
 		return plane.PeerWorkReceipt{}, errors.New("invalid peer assignment receipt")
 	}
 	return reply, nil

@@ -86,6 +86,7 @@ type WorkOffer struct {
 	Expires           time.Time           `json:"expires_at"`
 }
 type WorkAssignment struct {
+	ClosedPeerWork       []PeerWorkClosure   `json:"closed_peer_selections,omitempty"`
 	PeerExecution        *PeerWorkSelection  `json:"peer_execution,omitempty"`
 	PeerOrigin           *PeerWorkEnvelope   `json:"peer_origin,omitempty"`
 	SourceNotice         *WorkResultNotice   `json:"source_notification,omitempty"`
@@ -165,11 +166,14 @@ var assignmentBuckets = []string{"work_assignments", "work_offers", "work_report
 func assignmentTables(tx *bolt.Tx) error {
 	meta := bucket(tx, "meta")
 	version := string(meta.Get([]byte("assignment_schema")))
-	if version != "" && version != "1" && version != "2" && version != "3" && version != "4" {
+	if version != "" && version != "1" && version != "2" && version != "3" && version != "4" && version != "5" {
 		return errors.New("unsupported work assignment schema")
 	}
-	if (version == "4") != (bucket(tx, peerWorkDeliveriesBucket) != nil) {
+	if (version == "4" || version == "5") != (bucket(tx, peerWorkDeliveriesBucket) != nil) {
 		return errors.New("invalid retained peer work delivery history")
+	}
+	if (version == "5") != (bucket(tx, peerWorkCancellationsBucket) != nil) {
+		return errors.New("invalid retained peer work cancellation history")
 	}
 	for _, name := range assignmentBuckets {
 		exists := bucket(tx, name) != nil
