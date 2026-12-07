@@ -1,0 +1,28 @@
+{
+  "captured_at": "2026-12-07T19:07:11.863156+00:00",
+  "scope": "Isolated Settings/API browser flow and real native Claude controller using synthetic loopback providers. No production rollout or autonomous paused-goal resumption is established by this receipt.",
+  "browser": {
+    "passed": true,
+    "uiSave": true,
+    "plainMarkdownPersistence": true,
+    "authenticatedApiReadWrite": true,
+    "uiReloadsRemoteEdit": true,
+    "terminalModePreserved": true
+  },
+  "native": {
+    "version": "2.1.337",
+    "protocol": 1,
+    "provider_calls": 2,
+    "native_provider_saw_input": true,
+    "socket_write_only_is_ack": false,
+    "client_returncode": 0,
+    "passed": true
+  },
+  "source_sha256": {
+    "webmux/server/internal/evaluator/evaluator.go": "752b90fee10f82bfd4c9cf0b3410ae3e9e8592b99360487b54692b09a9b4333d",
+    "webmux/server/internal/evaluator/guidance.go": "ac91cb314dd171ff4d69a0fadc8c5aa3f2e21df74d12b8c5f3d1c38d9d3d232e",
+    "webmux/server/internal/httpapi/evaluator_guidance.go": "b79c5ae3081b54cbe273a18162ef91c583cd0fedb786cd4449c1fa94a148aaf9",
+    "webmux/server/internal/httpapi/coordinator_claude_live_linux_test.go": "2b8deebce8d56eef40ef6c46a3a4768c55f354b21b4c4fbfc0035c7f23c887cb",
+    "webmux/frontend/src/components/SteeringGuidanceSettings.tsx": "528946ac94fc3edc8e60542f4b77809911e5297052fcd5df2399ae066826a38e"
+  }
+}

@@ -94,6 +94,8 @@ func evaluatorConnectionRevision(c ai.Connection) string {
 	return hex.EncodeToString(sum[:])
 }
 func (s *Server) registerEvaluatorConfig(mux *router) {
+	mux.Handle("GET /api/evaluator/guidance", s.protected(true, s.getEvaluatorGuidance))
+	mux.Handle("PUT /api/evaluator/guidance", s.protected(true, s.putEvaluatorGuidance))
 	mux.Handle("GET /api/evaluator/config", s.protected(true, s.getEvaluatorConfig))
 	mux.Handle("PUT /api/evaluator/config", s.protected(true, s.putEvaluatorConfig))
 	mux.Handle("POST /api/evaluator/config/test", s.protected(true, s.testEvaluatorConfig))
