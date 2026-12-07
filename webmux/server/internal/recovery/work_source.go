@@ -20,6 +20,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
 // WorkSourceInfo is routing metadata, not a process or execution permit. The
@@ -29,6 +31,7 @@ type WorkSourceInfo struct {
 	Instance string `json:"instance"`
 }
 type WorkSourceSnapshot struct {
+	MCPPublicKey   string    `json:"mcp_public_key,omitempty"`
 	Instance       string    `json:"instance"`
 	Nonce          string    `json:"nonce"`
 	CLI            string    `json:"cli"`
@@ -64,6 +67,9 @@ func (s WorkSourceSnapshot) Valid() bool {
 	if !sourceOpaque(s.Instance) || !sourceOpaque(s.Nonce) || CLIName(s.CLI) != s.CLI || s.CLI == "" || len(s.Version) > 512 || !utf8.ValidString(s.Version) || strings.ContainsFunc(s.Version, unicode.IsControl) || !filepath.IsAbs(s.Directory) || len(s.Directory) > 4096 || !utf8.ValidString(s.Directory) || strings.ContainsFunc(s.Directory, unicode.IsControl) || s.Platform != runtime.GOOS || s.ObservedAt.IsZero() {
 		return false
 	}
+	if s.MCPPublicKey != "" && (!workerbinding.ValidPublicKey(s.MCPPublicKey) || s.CLI != "codex" || s.Version != "codex-cli "+workerbinding.CodexVersion) {
+		return false
+	}
 	if s.NativeSession != "" && !ValidNativeID(s.CLI, s.NativeSession) {
 		return false
 	}
@@ -80,14 +86,17 @@ func VerifyWorkSourceSnapshot(snapshot WorkSourceSnapshot, key string) bool {
 }
 
 type cliWorkSource struct {
-	mu           sync.Mutex
-	once         sync.Once
-	alive        bool
-	closed       bool
-	event        Event
-	session, key string
-	info         WorkSourceInfo
-	server       *http.Server
+	bindingFile    string
+	bindingPublic  string
+	bindingCleanup func()
+	mu             sync.Mutex
+	once           sync.Once
+	alive          bool
+	closed         bool
+	event          Event
+	session, key   string
+	info           WorkSourceInfo
+	server         *http.Server
 }
 
 // The wrapper prepares a unique endpoint, activates it after child start, and closes
@@ -107,6 +116,13 @@ func prepareCLIWorkSource(event Event) (*cliWorkSource, error) {
 		return nil, err
 	}
 	s := &cliWorkSource{alive: false, event: event, session: session, key: key, info: WorkSourceInfo{Endpoint: "http://" + listener.Addr().String() + "/work-source", Instance: instance}}
+	if (runtime.GOOS == "darwin" || runtime.GOOS == "linux") && event.CLI == "codex" && event.Version == "codex-cli "+workerbinding.CodexVersion {
+		s.bindingFile, s.bindingPublic, s.bindingCleanup, err = workerbinding.New(instance)
+		if err != nil {
+			_ = listener.Close()
+			return nil, err
+		}
+	}
 	s.server = &http.Server{Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: time.Second, IdleTimeout: time.Second, MaxHeaderBytes: 4096}
 	if _, err = updateHostState(session, key, false, func(state *HostState) error {
 		if len(state.WorkSources) >= 16 {
@@ -122,6 +138,9 @@ func prepareCLIWorkSource(event Event) (*cliWorkSource, error) {
 		return nil
 	}); err != nil {
 		_ = listener.Close()
+		if s.bindingCleanup != nil {
+			s.bindingCleanup()
+		}
 		return nil, err
 	}
 	go func() { _ = s.server.Serve(listener) }()
@@ -155,6 +174,9 @@ func (s *cliWorkSource) close() {
 		s.closed = true
 		s.mu.Unlock()
 		_ = s.server.Close()
+		if s.bindingCleanup != nil {
+			s.bindingCleanup()
+		}
 		// A late old-child cleanup must not erase its replacement's endpoint.
 		_, _ = updateHostState(s.session, s.key, false, func(state *HostState) error {
 			if current, exists := state.WorkSources[s.info.Instance]; exists && current == s.info {
@@ -194,7 +216,7 @@ func (s *cliWorkSource) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 		return
 	}
-	snapshot := WorkSourceSnapshot{Instance: s.info.Instance, Nonce: q.Nonce, CLI: s.event.CLI, Version: s.event.Version, NativeSession: s.event.SessionID, NativeEvidence: s.event.NativeEvidence, Directory: s.event.Cwd, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
+	snapshot := WorkSourceSnapshot{MCPPublicKey: s.bindingPublic, Instance: s.info.Instance, Nonce: q.Nonce, CLI: s.event.CLI, Version: s.event.Version, NativeSession: s.event.SessionID, NativeEvidence: s.event.NativeEvidence, Directory: s.event.Cwd, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
 	if !snapshot.Valid() {
 		w.WriteHeader(409)
 		return

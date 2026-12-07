@@ -164,3 +164,12 @@ workers and hosts are selected centrally. Intake is a proposal only, and retries
 recheck capability, broker, goal and context. Local broker execution now shares
 the stable node identity used by native goals, hardware and delivery checks.
 The shared-daemon worker identity and peer execution acceptance gates remain open.
+
+Native binding checkpoint (#1030, draft #1031): per-invocation public keys are
+authenticated by the existing live wrapper challenge. A fixed read-only MCP tool
+signs only native transport identity and a fresh nonce. The restricted owner
+transport and real Codex 0.174 Unix-socket daemon pass two-registration,
+reentrant challenge and credential teardown qualification. This identifies an
+MCP conversation, never pane focus or execution permission. Broker/scoped worker
+fallback integration and real agent acceptance are still pending; see
+[native worker binding](native-worker-binding.md).

@@ -101,6 +101,7 @@ func NewServer() *mcp.Server {
 		}
 		return nil, result, nil
 	})
+	registerWorkerBinding(server)
 	return server
 }
 func request(ctx context.Context, method, path string, input, output any) error {

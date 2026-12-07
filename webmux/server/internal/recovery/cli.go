@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 	"golang.org/x/term"
 )
 
@@ -171,6 +172,20 @@ func runCLI(name string, args []string, binary string) error {
 		if workSource != nil {
 			_ = os.Setenv(coordinationclient.WorkerInstanceEnv, workSource.info.Instance)
 		}
+	}
+	// The path is an invocation-scoped adapter credential, never key bytes.
+	// Restore any caller environment when this wrapper returns.
+	priorBinding, hadBinding := os.LookupEnv(workerbinding.FileEnv)
+	_ = os.Unsetenv(workerbinding.FileEnv)
+	defer func() {
+		if hadBinding {
+			_ = os.Setenv(workerbinding.FileEnv, priorBinding)
+		} else {
+			_ = os.Unsetenv(workerbinding.FileEnv)
+		}
+	}()
+	if workSource != nil && workSource.bindingFile != "" {
+		_ = os.Setenv(workerbinding.FileEnv, workSource.bindingFile)
 	}
 	helper, _ := os.Executable()
 	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)

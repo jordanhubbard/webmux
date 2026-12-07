@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -174,5 +176,34 @@ func TestWorkerSourceConcurrentUpdatesKeepSnapshotsCoherent(t *testing.T) {
 	source.update(invalid)
 	if _, err = readCLIWorkSource(context.Background(), testHostSession, testHostKey, &source.info); err == nil {
 		t.Fatal("relative source directory accepted")
+	}
+}
+
+func TestWorkerBindingPublicKeyIsAuthenticatedAndCredentialEndsWithInvocation(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("native binding credential is not qualified on this platform")
+	}
+	hostFixture(t)
+	event := sourceEvent(t)
+	event.Version = "codex-cli 0.174.0"
+	source, err := prepareCLIWorkSource(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.close()
+	source.activate()
+	snapshot, err := readCLIWorkSource(context.Background(), testHostSession, testHostKey, &source.info)
+	if err != nil || snapshot.MCPPublicKey == "" || !VerifyWorkSourceSnapshot(snapshot, testHostKey) {
+		t.Fatal("missing authenticated public key", err)
+	}
+	changed := snapshot
+	changed.MCPPublicKey = strings.Repeat("0", 64)
+	if VerifyWorkSourceSnapshot(changed, testHostKey) {
+		t.Fatal("binding public key could be substituted")
+	}
+	path := source.bindingFile
+	source.close()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("exited invocation retained its signing credential", err)
 	}
 }

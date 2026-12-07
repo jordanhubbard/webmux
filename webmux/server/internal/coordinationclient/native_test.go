@@ -7,11 +7,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
 func nativeAccess(t *testing.T) string {
@@ -186,5 +188,33 @@ func TestNativeMCPBindingsSeparateWorkerInvocations(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(first, " "), `WEBMUX_WORKER_INSTANCE="`+strings.Repeat("a", 32)+`"`) {
 		t.Fatal("native MCP lost its invocation selector", first)
+	}
+}
+
+func TestNativeBindingCredentialPathIsScopedToQualifiedInvocation(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("native binding credential is not qualified on this platform")
+	}
+	nativeAccess(t)
+	t.Setenv(WorkerInstanceEnv, strings.Repeat("a", 32))
+	key, _, cleanup, err := workerbinding.New(strings.Repeat("a", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	t.Setenv(workerbinding.FileEnv, key)
+	helper := filepath.Join(t.TempDir(), "webmux")
+	for _, version := range []string{"codex-cli 0.174.0", "codex-cli 0.171.0"} {
+		args, status := NativeLaunch("codex", version, helper, nil)
+		joined := strings.Join(args, " ")
+		if status != "mcp-configured" || strings.Contains(joined, workerbinding.FileEnv) != (version == "codex-cli 0.174.0") {
+			t.Fatal("binding credential reached an unqualified runtime", status)
+		}
+		data, _ := os.ReadFile(key)
+		var c map[string]string
+		json.Unmarshal(data, &c)
+		if strings.Contains(joined, c["private_key"]) {
+			t.Fatal("binding secret leaked into argv")
+		}
 	}
 }

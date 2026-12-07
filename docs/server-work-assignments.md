@@ -211,6 +211,12 @@ The test uses fresh homes/workspaces and cleans up only its private daemon if
 one was started. It neither reads production credentials nor changes production
 hook trust or daemon policy.
 
+A separate [native MCP binding checkpoint](native-worker-binding.md) now has
+real-daemon qualification for per-invocation signed challenges, cross-registration
+refusal, reentrant challenges through the production native client and credential
+teardown. The broker/worker fallback integration remains unfinished, so this does
+not yet make latest-CLI worker offers executable or qualify TUI selection.
+
 An unavailable, unloaded or replaced goal leaves execution uncertain and capacity
 reserved. Offer expiry, CLI exit, worker disappearance, result reporting,
 coordinator restart and provider failure do not free it. Native quiescence is not

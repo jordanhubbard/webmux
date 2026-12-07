@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
 // NativeLaunch adds only this session's stdio MCP server. It never rewrites user
@@ -77,22 +80,26 @@ func NativeLaunch(cli, version, helper string, args []string) ([]string, string)
 	if _, e := hex.DecodeString(workerInstance); len(workerInstance) != 32 || e != nil || strings.ToLower(workerInstance) != workerInstance {
 		workerInstance = ""
 	}
-	namespace := access.Subject.Key()
-	if len(workerInstance) == 32 {
-		namespace += "\n" + workerInstance
-	}
-	digest := sha256.Sum256([]byte(namespace))
-	server := "webmux_" + hex.EncodeToString(digest[:6])
+	server := NativeMCPServerName(access.Subject, workerInstance)
+
 	environment := map[string]string{"WEBMUX_COORDINATION_FILE": name, "WEBMUX_COORDINATION_EXPECTED_SESSION": access.Subject.Session}
 	if workerInstance != "" {
 		environment[WorkerInstanceEnv] = workerInstance
+	}
+	bindingEnv := ""
+	if codexVersion == workerbinding.CodexVersion && workerInstance != "" {
+		if name := os.Getenv(workerbinding.FileEnv); filepath.IsAbs(name) {
+			environment[workerbinding.FileEnv] = name
+			encoded, _ := json.Marshal(name)
+			bindingEnv = "," + workerbinding.FileEnv + "=" + string(encoded)
+		}
 	}
 	var prefix []string
 	if cli == "codex" {
 		value, _ := json.Marshal(helper)
 		envFile, _ := json.Marshal(name)
 		expected, _ := json.Marshal(access.Subject.Session)
-		prefix = []string{"-c", "mcp_servers." + server + ".command=" + string(value), "-c", "mcp_servers." + server + ".args=[\"coordinate\",\"mcp\"]", "-c", "mcp_servers." + server + ".env={WEBMUX_COORDINATION_FILE=" + string(envFile) + ",WEBMUX_COORDINATION_EXPECTED_SESSION=" + string(expected) + workerInstanceTOML(workerInstance) + "}"}
+		prefix = []string{"-c", "mcp_servers." + server + ".command=" + string(value), "-c", "mcp_servers." + server + ".args=[\"coordinate\",\"mcp\"]", "-c", "mcp_servers." + server + ".env={WEBMUX_COORDINATION_FILE=" + string(envFile) + ",WEBMUX_COORDINATION_EXPECTED_SESSION=" + string(expected) + workerInstanceTOML(workerInstance) + bindingEnv + "}"}
 		// Codex 0.171.0's default gRPC host timed out during native acceptance;
 		// the same host/tools pass using its supported non-gRPC transport. This is
 		// a version-bound transport adjustment, never a sandbox/approval override.
@@ -113,4 +120,15 @@ func workerInstanceTOML(instance string) string {
 	}
 	value, _ := json.Marshal(instance)
 	return ",WEBMUX_WORKER_INSTANCE=" + string(value)
+}
+
+// NativeMCPServerName names one scoped registration, not an authorization token.
+// The signed native challenge independently proves its live invocation binding.
+func NativeMCPServerName(subject coordination.Ref, instance string) string {
+	namespace := subject.Key()
+	if len(instance) == 32 {
+		namespace += "\n" + instance
+	}
+	digest := sha256.Sum256([]byte(namespace))
+	return "webmux_" + hex.EncodeToString(digest[:6])
 }

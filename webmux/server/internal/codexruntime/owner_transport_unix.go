@@ -168,10 +168,13 @@ func (c *Client) callOwner(ctx context.Context, id uint64, method string, params
 	// This private allowlist cannot be widened by an HTTP caller. The typed
 	// message path may resume its exact unloaded target without policy overrides.
 	// Effectful operations require a fresh grant assertion at native dispatch.
-	if method != "thread/start" && method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "turn/steer" && method != "thread/resume" && method != "thread/queue/add" && method != "thread/queue/list" && method != "thread/queue/start" {
+	if method == "mcpServer/tool/call" && !validWorkerBindingParams(params) {
 		return ErrProtocol
 	}
-	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/turns/list" || method == "turn/steer" || method == "thread/items/list" || method == "thread/start" || method == "thread/resume" || method == "thread/queue/add" || method == "thread/queue/list" || method == "thread/queue/start") && (len(assertions) != 1 || assertions[0] == nil) {
+	if method != "mcpServer/tool/call" && method != "thread/start" && method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "turn/steer" && method != "thread/resume" && method != "thread/queue/add" && method != "thread/queue/list" && method != "thread/queue/start" {
+		return ErrProtocol
+	}
+	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "mcpServer/tool/call" || method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/turns/list" || method == "turn/steer" || method == "thread/items/list" || method == "thread/start" || method == "thread/resume" || method == "thread/queue/add" || method == "thread/queue/list" || method == "thread/queue/start") && (len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
 	if ctx.Err() != nil || c.current() != nil {
