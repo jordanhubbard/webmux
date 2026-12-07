@@ -106,7 +106,8 @@ backoff. Shutdown and mode changes cancel the bounded refresh. The native
 handshake must report the expected home, platform and exact qualified runtime
 version; a different first frontend name is allowed.
 
-`TestNativeManagedTemplateServiceRestart` goes further on macOS: it keeps two
+`TestNativeManagedTemplateServiceRestart` goes further on macOS and Linux AMD64:
+it keeps two
 actual native turns and their original goals active against a held loopback
 provider response, starts and stops a real WebMux process, starts the replacement
 executable in Terminal mode as a negative control, then starts that executable in
@@ -119,8 +120,23 @@ The provider accounts separately for bounded native title-generation requests.
 It refuses unrecognized extra work requests and uses no paid model or account
 credentials. The fixture uses a private daemon/home, external TUI viewers,
 a headless asset root and a read-only provisioning stub. It does not qualify
-restoration of browser-owned panes, real providers, legacy registrations or the
-other native platforms.
+restoration of browser-owned panes, real providers, legacy registrations or
+native platforms beyond the ones exercised.
+
+The Linux AMD64 qualification used Codex 0.174.0 on Madmax, cross-built Go test
+executables (without the race detector), and a same-source helper. The two-viewer
+check passed in 5.022 seconds and the service-restart check in 5.222 seconds.
+The latter made exactly two original work requests and two title requests to the
+loopback provider. All nine recorded viewer, native-daemon and service process
+IDs were absent after cleanup. These were private fixtures; production sessions
+were untouched. The separate first-start environment check from #1052 passed in
+2.368 seconds; this does not establish that the two branches are integrated.
+
+Keep the fixture helper executable under protected ancestors as required by the
+production manager. An initial Linux viewer run correctly refused a helper below
+a group-writable audit directory. Moving the fixture helper to a private sibling
+under the protected state directory allowed qualification without weakening the
+path check or changing the operator's directory permissions.
 
 Run the opt-in service check from `webmux/server`, using an actual freshly built
 WebMux executable and the qualified Codex executable:
