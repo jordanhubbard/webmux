@@ -57,13 +57,16 @@ func TestProductionNativeClientsCannotSetGoalCompletion(t *testing.T) {
 			{"threadId": "thread-1", "status": "active", "origin": "automatic", "tokenBudget": 999},
 			{"threadId": "", "status": "active", "origin": "automatic"},
 		} {
-			before := len(peer.methods())
 			var result any
 			if err := catalog.client.call(context.Background(), 20, "thread/goal/set", params, &result, allow); !errors.Is(err, ErrProtocol) {
 				t.Fatal("production client permitted unsupported goal mutation", owner, err)
 			}
-			if len(peer.methods()) != before {
-				t.Fatal("unsupported goal mutation reached native transport")
+			for _, method := range peer.methods() {
+				// The initialized notification can arrive after Dial returns. It
+				// must not be mistaken for a refused goal mutation being sent.
+				if method == "thread/goal/set" {
+					t.Fatal("unsupported goal mutation reached native transport")
+				}
 			}
 		}
 	}

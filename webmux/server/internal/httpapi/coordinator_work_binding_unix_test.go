@@ -19,6 +19,12 @@ import (
 )
 
 func TestSignedWorkerBindingConnectsScopedIntakeAndAvailabilityToNativeOwner(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shared-template=%v", shared), func(t *testing.T) { testSignedWorkerBinding(t, shared) })
+	}
+}
+
+func testSignedWorkerBinding(t *testing.T, shared bool) {
 	f := newNativeCodexHTTPFixture(t)
 	sourceServer, _, process, original, _ := taskAdoptionFixture(t)
 	if err := f.s.sessions.Close(); err != nil {
@@ -44,6 +50,12 @@ func TestSignedWorkerBindingConnectsScopedIntakeAndAvailabilityToNativeOwner(t *
 		frame.Nonce = fmt.Sprintf("%032x", n)
 		frame.Version = "codex-cli 0.174.0"
 		frame.MCPPublicKey = pub
+		if shared {
+			frame.MCPServer = workerbinding.SharedServer
+		}
+		if scenario.Load().(string) == "forged-server" {
+			frame.MCPServer = "owner-chosen-server"
+		}
 		frame.NativeEvidence = "launch-selector"
 		if scenario.Load().(string) == "source-changed" && n == 2 {
 			frame.Directory += "-replacement"
@@ -52,11 +64,15 @@ func TestSignedWorkerBindingConnectsScopedIntakeAndAvailabilityToNativeOwner(t *
 	}
 	node, _ := f.s.coordinationNode()
 	ref := coordinationRef(node, original)
+	expectedServer := coordinationclient.NativeMCPServerName(ref, invocation)
+	if shared {
+		expectedServer = workerbinding.SharedServer
+	}
 	f.workerBindingHook.Store(func(params map[string]any) (any, error) {
 		bindings.Add(1)
 		args, _ := params["arguments"].(map[string]any)
 		nonce, _ := args["nonce"].(string)
-		if len(params) != 4 || params["tool"] != workerbinding.Tool || params["threadId"] != nativeID || params["server"] != coordinationclient.NativeMCPServerName(ref, invocation) || len(args) != 1 {
+		if len(params) != 4 || params["tool"] != workerbinding.Tool || params["threadId"] != nativeID || params["server"] != expectedServer || len(args) != 1 {
 			return nil, errors.New("wrong registration")
 		}
 		proof, e := workerbinding.Sign(file, invocation, nonce, nativeID, workerbinding.CodexVersion)
@@ -126,7 +142,7 @@ func TestSignedWorkerBindingConnectsScopedIntakeAndAvailabilityToNativeOwner(t *
 	if err != nil || len(inventory.Assignments) != 1 || inventory.Assignments[0].ParentNativeSession != nativeID {
 		t.Fatal(inventory, err)
 	}
-	for _, reason := range []string{"missing-candidate", "invalid-candidate", "unregistered-thread", "wrong-invocation", "forged-proof", "goal-changed", "privacy-changed", "source-changed"} {
+	for _, reason := range []string{"missing-candidate", "invalid-candidate", "unregistered-thread", "wrong-invocation", "forged-server", "forged-proof", "goal-changed", "privacy-changed", "source-changed"} {
 		scenario.Store(reason)
 		reads.Store(0)
 		f.taskGoalCreation.Store(100)

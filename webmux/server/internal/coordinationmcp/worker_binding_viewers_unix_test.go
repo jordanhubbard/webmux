@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/gorilla/websocket"
+	"github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	"github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
@@ -53,9 +56,17 @@ func openBindingProbe(t *testing.T, ctx context.Context, socket string) *binding
 	}()
 	rpc := &bindingProbeRPC{out: bindingProbeWriter{conn: conn}, pending: map[uint64]chan bindingProbeReply{}}
 	go rpc.read(reader)
-	if _, err = rpc.call(ctx, "initialize", map[string]any{"clientInfo": map[string]any{"name": "webmux-private-viewer-probe", "version": "1"}, "capabilities": map[string]any{"experimentalApi": true}}); err != nil {
+	initialized, err := rpc.call(ctx, "initialize", map[string]any{"clientInfo": map[string]any{"name": "webmux-private-viewer-probe", "version": "1"}, "capabilities": map[string]any{"experimentalApi": true}})
+	if err != nil {
 		t.Fatal(err)
 	}
+	var handshake struct {
+		Agent string `json:"userAgent"`
+	}
+	if json.Unmarshal(initialized, &handshake) != nil {
+		t.Fatal("invalid private handshake")
+	}
+	t.Logf("private native runtime: %s", handshake.Agent)
 	if err = json.NewEncoder(rpc.out).Encode(map[string]any{"method": "initialized"}); err != nil {
 		t.Fatal(err)
 	}
@@ -75,12 +86,21 @@ func (b *bindingViewerOutput) append(raw []byte) {
 		b.data = append([]byte(nil), b.data[len(b.data)-16384:]...)
 	}
 }
-func (b *bindingViewerOutput) text() string { b.mu.Lock(); defer b.mu.Unlock(); return string(b.data) }
+func (b *bindingViewerOutput) text() string                  { b.mu.Lock(); defer b.mu.Unlock(); return string(b.data) }
+func (b *bindingViewerOutput) Write(raw []byte) (int, error) { b.append(raw); return len(raw), nil }
 
 // Use real TUI viewers, the production launch preparer and the native managed
 // daemon. The bridge adds registration to the TUI's own start/resume request.
 // This qualifies launch transport, not model-driven worker execution.
 func TestNativeWorkerBindingSharedViewers(t *testing.T) {
+	testNativeWorkerBindingSharedViewers(t, false)
+}
+
+func TestNativeManagedTemplateServiceRestart(t *testing.T) {
+	testNativeWorkerBindingSharedViewers(t, true)
+}
+
+func testNativeWorkerBindingSharedViewers(t *testing.T, serviceRestart bool) {
 	if os.Getenv("WEBMUX_QUALIFY_NATIVE_MCP") != "owner-fixture" {
 		t.Skip("explicit isolated shared-viewer qualification only")
 	}
@@ -113,6 +133,12 @@ func TestNativeWorkerBindingSharedViewers(t *testing.T) {
 	if err = coordinationclient.WriteAccess(ownerAccess, coordinationclient.Access{Contract: coordination.Contract, Endpoint: "http://127.0.0.1:9", Capability: "wmc1.owner.fixture", Subject: coordination.Ref{Session: "owner-fixture"}}); err != nil {
 		t.Fatal(err)
 	}
+	providerURL := "http://127.0.0.1:9/v1"
+	var model *managedRestartModel
+	if serviceRestart {
+		model = newManagedRestartModel(t)
+		providerURL = model.url + "/v1"
+	}
 	config := fmt.Sprintf(`model = "gpt-6.1-sol"
 model_provider = "fixture"
 approval_policy = "never"
@@ -123,7 +149,7 @@ plugins = false
 remote_plugin = false
 [model_providers.fixture]
 name = "No model execution in viewer qualification"
-base_url = "http://127.0.0.1:9/v1"
+base_url = %q
 wire_api = "responses"
 requires_openai_auth = false
 [analytics]
@@ -138,7 +164,7 @@ args = ["coordinate", "mcp"]
 [mcp_servers.owner_fixture.env]
 WEBMUX_COORDINATION_FILE = %q
 WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
-`, one, two, helper, ownerAccess)
+`, providerURL, one, two, helper, ownerAccess)
 	if err = os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -200,6 +226,17 @@ WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
 	t.Setenv("CODEX_HOME", home)
 	t.Setenv("WEBMUX_RECOVERY_SESSION", "")
 	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "")
+	// Model execution remains disabled. This fixture grants only the read-only
+	// live provisioning check used by the production launch preparer.
+	provisioning := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/view" || r.Header.Get("Authorization") != "Bearer wmc1.private.viewer.fixture" {
+			http.Error(w, "fixture grant unavailable", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	t.Cleanup(provisioning.Close)
 	type viewer struct {
 		thread, server, public, invocation string
 		pid                                int
@@ -242,10 +279,10 @@ WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
 		t.Cleanup(cleanup)
 		subject := coordination.Ref{Session: "viewer-" + letter}
 		access := filepath.Join(root, "access-"+letter+".json")
-		if e = coordinationclient.WriteAccess(access, coordinationclient.Access{Contract: coordination.Contract, Endpoint: "http://127.0.0.1:9", Capability: "wmc1.private.viewer.fixture", Subject: subject}); e != nil {
+		if e = coordinationclient.WriteAccess(access, coordinationclient.Access{Contract: coordination.Contract, Endpoint: provisioning.URL, Capability: "wmc1.private.viewer.fixture", Subject: subject}); e != nil {
 			t.Fatal(e)
 		}
-		server := coordinationclient.NativeMCPServerName(subject, invocation)
+		server := workerbinding.SharedServer
 		t.Setenv("WEBMUX_COORDINATION_FILE", access)
 		t.Setenv(coordinationclient.WorkerInstanceEnv, invocation)
 		t.Setenv(workerbinding.FileEnv, key)
@@ -378,13 +415,63 @@ WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
 		default:
 		}
 		other := viewers[1-i]
-		if _, err = rpc.bind(ctx, current.thread, other.server, strings.Repeat("d", 32)); err == nil {
-			t.Fatal("TUI inherited another viewer's scoped registration")
+		proof, e := rpc.bind(ctx, current.thread, other.server, strings.Repeat("d", 32))
+		if e != nil || !workerbinding.Verify(current.public, current.invocation, strings.Repeat("d", 32), current.thread, proof) || workerbinding.Verify(other.public, other.invocation, strings.Repeat("d", 32), current.thread, proof) {
+			t.Fatal("shared launch template confused private invocation grants", e)
 		}
-		proof, e := rpc.bind(ctx, current.thread, current.server, strings.Repeat("e", 32))
+		proof, e = rpc.bind(ctx, current.thread, current.server, strings.Repeat("e", 32))
 		if e != nil || !workerbinding.Verify(current.public, current.invocation, strings.Repeat("e", 32), current.thread, proof) {
 			t.Fatal("second viewer changed first registration", e)
 		}
 	}
-	t.Logf("real TUI viewers %d/%d use distinct registrations on private managed daemon %d; cross-viewer calls refused", viewers[0].pid, viewers[1].pid, daemon.PID)
+	// Exercise the production manager's explicit upgrade path while both native
+	// viewers remain loaded. Their grants must survive the inherited helper change.
+	upgraded := filepath.Join(root, "upgraded-webmux")
+	in, err := os.Open(helper)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.OpenFile(upgraded, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+	if err != nil {
+		in.Close()
+		t.Fatal(err)
+	}
+	_, copyErr := io.Copy(out, in)
+	in.Close()
+	closeErr := out.Close()
+	if copyErr != nil || closeErr != nil {
+		t.Fatal("copy private upgraded helper", copyErr, closeErr)
+	}
+	if serviceRestart {
+		threads := []string{viewers[0].thread, viewers[1].thread}
+		assertJobs := model.holdOwnedJobs(t, ctx, rpc, threads)
+		verify := func() {
+			assertJobs()
+			for _, current := range viewers {
+				proof, err := rpc.bind(ctx, current.thread, current.server, strings.Repeat("f", 32))
+				if err != nil || !workerbinding.Verify(current.public, current.invocation, strings.Repeat("f", 32), current.thread, proof) {
+					t.Fatal("service restart changed private invocation grant", err)
+				}
+			}
+		}
+		qualifyManagedServiceRestart(t, ctx, root, home, daemon.Socket, helper, upgraded, verify)
+	} else if err := codexruntime.EnsureCoordinationTemplate(ctx, daemon.Socket, home, one, upgraded, true, func() error { return nil }); err != nil {
+		t.Fatal("production template upgrade", err)
+	}
+	for _, current := range viewers {
+		proof, err := rpc.bind(ctx, current.thread, current.server, strings.Repeat("f", 32))
+		if err != nil || !workerbinding.Verify(current.public, current.invocation, strings.Repeat("f", 32), current.thread, proof) {
+			t.Fatal("helper upgrade changed private grant", err)
+		}
+	}
+	configBytes, err := os.ReadFile(filepath.Join(home, "config.toml"))
+	if err != nil || !bytes.Contains(configBytes, []byte(upgraded)) {
+		t.Fatal("upgraded helper was not retained", err)
+	}
+	for _, label := range []string{"a", "b"} {
+		if bytes.Contains(configBytes, []byte(filepath.Join(root, "access-"+label+".json"))) {
+			t.Fatal("conversation grant entered shared configuration")
+		}
+	}
+	t.Logf("real TUI viewers %d/%d inherit one disabled template on private managed daemon %d; private invocation keys remain distinct", viewers[0].pid, viewers[1].pid, daemon.PID)
 }

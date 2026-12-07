@@ -29,7 +29,11 @@ func (s *Server) observeWorkerSource(ctx context.Context, owner string, worker p
 		if err != nil || project == nil || project.ID != native.input.Project.ID || project.Worktree != native.input.Project.Worktree || native.assert() != nil {
 			return workerbinding.Proof{}, session.ErrWorkSourceUnavailable
 		}
-		proof, err := native.task.WorkerBinding(ctx, coordinationclient.NativeMCPServerName(worker, invocation), observed.MCPPublicKey, invocation, nonce)
+		server := observed.MCPServer
+		if server == "" { // Existing wrappers retain their original registration.
+			server = coordinationclient.NativeMCPServerName(worker, invocation)
+		}
+		proof, err := native.task.WorkerBinding(ctx, server, observed.MCPPublicKey, invocation, nonce)
 		if err != nil || native.assert() != nil {
 			return workerbinding.Proof{}, session.ErrWorkSourceUnavailable
 		}

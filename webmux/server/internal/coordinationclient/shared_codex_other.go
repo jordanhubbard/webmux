@@ -5,6 +5,7 @@ package coordinationclient
 import "context"
 
 type SharedCodexLaunch struct {
+	Server string
 	Args   []string
 	Status string
 	Close  func()

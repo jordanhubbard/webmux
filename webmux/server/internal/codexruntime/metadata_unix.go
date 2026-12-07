@@ -120,6 +120,13 @@ type Client struct {
 	readErr        error
 	readerDone     chan struct{}
 	activityHints  chan struct{}
+	templateHome   string // Set only on the dedicated coordinator template connection.
+	templateHelper string
+	templateDir    string
+	nativeHome     string
+	nativeAgent    string
+	nativeFamily   string
+	nativeOS       string
 }
 
 func safeText(value string, limit int) bool {
@@ -250,6 +257,9 @@ func dialNative(ctx context.Context, path string, ownerReviews bool) (*Client, e
 	}
 	var initialized struct {
 		UserAgent string `json:"userAgent"`
+		Home      string `json:"codexHome"`
+		Family    string `json:"platformFamily"`
+		OS        string `json:"platformOs"`
 	}
 	capabilities := map[string]any{"experimentalApi": true, "optOutNotificationMethods": metadataNotificationOptOut}
 	if ownerReviews {
@@ -263,6 +273,7 @@ func dialNative(ctx context.Context, path string, ownerReviews bool) (*Client, e
 		c.Close()
 		return nil, err
 	}
+	c.nativeHome, c.nativeAgent, c.nativeFamily, c.nativeOS = initialized.Home, initialized.UserAgent, initialized.Family, initialized.OS
 	deadline := time.Now().Add(5 * time.Second)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
@@ -402,7 +413,11 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 	// This private allowlist cannot be widened by an HTTP caller. No resume,
 	// attachment, approvals, turn mutations or arbitrary RPC is supported.
 	// Queue operations require a synchronous fresh grant assertion at dispatch.
-	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" {
+	templateCall := c.validTemplateRPC(method, params)
+	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" && !templateCall {
+		return ErrProtocol
+	}
+	if templateCall && (len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
 	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/turns/list" || method == "thread/items/list" || method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {

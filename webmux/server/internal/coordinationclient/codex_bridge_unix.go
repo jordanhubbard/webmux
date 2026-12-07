@@ -242,8 +242,17 @@ func (b *codexBridge) inject(raw []byte) ([]byte, string, string) {
 		tools[name] = map[string]string{"approval_mode": "approve"}
 	}
 	spec["tools"] = tools
-	encoded, _ := json.Marshal(spec)
-	config["mcp_servers."+p.Server] = encoded
+	if p.Template {
+		// Inherit command/args from the disabled managed template, so future
+		// helper upgrades can refresh loaded threads. Private grants and bounded
+		// approval policy belong solely to this invocation's conversation.
+		for key, value := range map[string]any{"enabled": true, "env": spec["env"], "tools": tools} {
+			config["mcp_servers."+p.Server+"."+key], _ = json.Marshal(value)
+		}
+	} else {
+		encoded, _ := json.Marshal(spec)
+		config["mcp_servers."+p.Server] = encoded
+	}
 	params["config"], _ = json.Marshal(config)
 	if method == "thread/start" && (len(params["cwd"]) == 0 || string(params["cwd"]) == "null") {
 		params["cwd"], _ = json.Marshal(b.directory)

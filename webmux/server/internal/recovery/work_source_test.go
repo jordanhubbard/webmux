@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
 func sourceEvent(t *testing.T) Event {
@@ -201,6 +203,16 @@ func TestWorkerBindingPublicKeyIsAuthenticatedAndCredentialEndsWithInvocation(t 
 	if VerifyWorkSourceSnapshot(changed, testHostKey) {
 		t.Fatal("binding public key could be substituted")
 	}
+	changed = snapshot
+	changed.MCPServer = workerbinding.SharedServer
+	if VerifyWorkSourceSnapshot(changed, testHostKey) {
+		t.Fatal("binding server could be substituted")
+	}
+	source.setBindingServer(workerbinding.SharedServer)
+	shared, err := readCLIWorkSource(context.Background(), testHostSession, testHostKey, &source.info)
+	if err != nil || shared.MCPServer != workerbinding.SharedServer || !VerifyWorkSourceSnapshot(shared, testHostKey) {
+		t.Fatal("shared server not authenticated", err)
+	}
 	path := source.bindingFile
 	source.close()
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -221,10 +233,11 @@ func TestExplicitMCPRestrictionDoesNotPublishAnUnavailableBinding(t *testing.T) 
 	}
 	defer source.close()
 	file := source.bindingFile
+	source.setBindingServer(workerbinding.SharedServer)
 	source.disableBinding()
 	source.activate()
 	frame, err := readCLIWorkSource(context.Background(), testHostSession, testHostKey, &source.info)
-	if err != nil || frame.MCPPublicKey != "" || source.bindingFile != "" {
+	if err != nil || frame.MCPPublicKey != "" || frame.MCPServer != "" || source.bindingFile != "" {
 		t.Fatal("disabled registration kept a public key", err)
 	}
 	if _, err = os.Stat(file); !os.IsNotExist(err) {

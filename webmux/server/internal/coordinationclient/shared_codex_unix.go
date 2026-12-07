@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,9 +19,11 @@ import (
 
 type sharedCodexRegistration struct {
 	Server, Helper, AccessFile, Session, Invocation, CredentialFile string
+	Template                                                        bool
 }
 
 type SharedCodexLaunch struct {
+	Server string
 	Args   []string
 	Status string
 	Close  func()
@@ -29,7 +32,9 @@ type SharedCodexLaunch struct {
 
 // PrepareSharedCodexLaunch is used only by a coordinator-provisioned CLI wrapper.
 // It preserves explicit embedded/remote/profile/config choices. There is no
-// provider credential discovery, global config write, daemon restart or input RPC.
+// provider credential discovery, daemon restart or input RPC. The dedicated
+// manager may create one disabled credential-free shared launch template; only
+// this conversation's leaf overrides enable it with private invocation grants.
 func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, public string, args []string, assert func() error) (SharedCodexLaunch, error) {
 	out := SharedCodexLaunch{Args: append([]string(nil), args...), Status: "mcp-shared-launch-unavailable"}
 	if !sharedCodexSupported(args) {
@@ -40,12 +45,27 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	if err != nil || assert == nil || assert() != nil {
 		return out, nil
 	}
+	// Revalidate the provisioning identity and ask the live coordinator before
+	// each configuration dispatch. A retained locator alone is not evidence that
+	// coordinator mode or this invocation's grant is still enabled.
+	permit := func() error {
+		fresh, err := Load()
+		if err != nil || fresh.Subject != access.Subject || fresh.Capability != access.Capability || fresh.Endpoint != access.Endpoint || fresh.Socket != access.Socket || assert() != nil {
+			return native.ErrNotAuthorized
+		}
+		probe, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return Request(probe, fresh, "GET", "/view", nil, io.Discard)
+	}
+	if permit() != nil {
+		return out, nil
+	}
 	file, err := AccessPath()
 	if err != nil {
 		return out, nil
 	}
 	p := sharedCodexRegistration{}
-	p.Server = NativeMCPServerName(access.Subject, os.Getenv(WorkerInstanceEnv))
+	p.Server, p.Template = workerbinding.SharedServer, true
 	p.Helper, p.AccessFile, p.Session = helper, file, access.Subject.Session
 	p.Invocation, p.CredentialFile = os.Getenv(WorkerInstanceEnv), os.Getenv(workerbinding.FileEnv)
 	for _, path := range []string{binary, directory, helper, file, p.CredentialFile} {
@@ -106,7 +126,10 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	if err != nil {
 		return out, nil
 	}
-	bridge, err := newCodexBridge(socket, directory, p, assert)
+	if err := native.EnsureCoordinationTemplate(ctx, socket, home, directory, helper, false, permit); err != nil {
+		return out, nil
+	}
+	bridge, err := newCodexBridge(socket, directory, p, permit)
 	if err != nil {
 		return out, nil
 	}
@@ -114,6 +137,7 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	out.Status = "mcp-shared-configured"
 	out.Close = bridge.close
 	out.Native = bridge.native
+	out.Server = p.Server
 	return out, nil
 }
 

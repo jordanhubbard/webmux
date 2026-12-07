@@ -16,7 +16,43 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
+
+func TestCodexBridgeTemplateLeavesLaunchInheritedAndGrantsPrivate(t *testing.T) {
+	b := &codexBridge{directory: "/original", registration: sharedCodexRegistration{Template: true, Server: workerbinding.SharedServer, Helper: "/release/webmux", AccessFile: "/private/access.json", Session: "original", Invocation: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", CredentialFile: "/private/signing.json"}, permit: func() error { return nil }}
+	for _, method := range []string{"thread/start", "thread/resume"} {
+		raw := []byte(`{"id":1,"method":"` + method + `","params":{"threadId":"11111111-1111-4111-8111-111111111111","config":{"model_reasoning_effort":"high"}}}`)
+		modified, id, _ := b.inject(raw)
+		if id == "" {
+			t.Fatal("scoped request not installed")
+		}
+		var envelope struct {
+			Params struct {
+				Config map[string]json.RawMessage `json:"config"`
+			} `json:"params"`
+		}
+		if json.Unmarshal(modified, &envelope) != nil {
+			t.Fatal("invalid native request")
+		}
+		config := envelope.Params.Config
+		prefix := "mcp_servers." + workerbinding.SharedServer
+		if len(config) != 4 || string(config[prefix+".enabled"]) != "true" || config[prefix] != nil || config[prefix+".command"] != nil || config[prefix+".args"] != nil || bytes.Contains(modified, []byte(b.registration.Helper)) {
+			t.Fatal("launch definition pinned instead of inherited", string(modified))
+		}
+		var env map[string]string
+		if json.Unmarshal(config[prefix+".env"], &env) != nil || env[workerbinding.FileEnv] != b.registration.CredentialFile || env[WorkerInstanceEnv] != b.registration.Invocation {
+			t.Fatal("private grant lost")
+		}
+		var tools map[string]struct {
+			Mode string `json:"approval_mode"`
+		}
+		if json.Unmarshal(config[prefix+".tools"], &tools) != nil || len(tools) != 5 || tools["webmux_work_report"].Mode != "approve" {
+			t.Fatal("bounded tool policy lost")
+		}
+	}
+}
 
 func TestCodexBridgeAddsOnlyScopedRegistrationToOwnerRequests(t *testing.T) {
 	b := &codexBridge{directory: "/original", registration: sharedCodexRegistration{Server: "webmux_012345abcdef", Helper: "/private/webmux", AccessFile: "/private/access.json", Session: "original", Invocation: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", CredentialFile: "/private/signing.json"}, permit: func() error { return nil }}
