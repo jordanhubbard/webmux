@@ -197,6 +197,8 @@ func TestServerConfigurationRepairsBlockedWorkersWithoutResettingBudgets(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
+	now := time.Now()
+	e.now = func() time.Time { return now }
 	e.Tick(ctx)
 	if calls != 0 || e.View().BlockerCode != "not_configured" || e.View().Calls != 0 {
 		t.Fatal("unconfigured worker attempted inference")
@@ -209,6 +211,7 @@ func TestServerConfigurationRepairsBlockedWorkersWithoutResettingBudgets(t *test
 	if calls != 1 || sends != 1 || e.View().Provider != "openrouter" {
 		t.Fatal("configured worker did not resume")
 	}
+	now = now.Add(6 * time.Minute)
 	config.Revision = "changed"
 	changeDuringCall = true
 	e.RefreshConfiguration(ctx)
@@ -651,5 +654,78 @@ func TestWorkWakeRefreshesObservationWithoutBypassingModelBudget(t *testing.T) {
 				t.Fatal("wake disabled bounded observation", observations, calls)
 			}
 		})
+	}
+}
+
+func TestConfiguredReviewerLimitPreservesRollingHistoryCooldownAndRestart(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	config := Configuration{Revision: "initial", Provider: "openrouter", Model: "m", Configured: true, ModelCallsPerHour: 3}
+	calls := 0
+	observation := 0
+	cb := Callbacks{Configuration: func(context.Context) (Configuration, error) { return config, nil }, Observe: func(context.Context) ([]Observation, error) {
+		observation++
+		return []Observation{{ID: fmt.Sprintf("work-%d", observation), State: "active"}}, nil
+	}, Complete: func(context.Context, string, string, Settings) (string, error) {
+		calls++
+		return `{"summary":"reviewed","actions":[]}`, nil
+	}}
+	home := t.TempDir()
+	e, err := New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.now = func() time.Time { return now }
+	for i := 0; i < 3; i++ {
+		e.Tick(ctx)
+		now = now.Add(6 * time.Minute)
+	}
+	if calls != 3 || e.View().Calls != 3 || e.View().ModelCallLimit != 3 || e.View().ModelWaitReason != "call_limit" {
+		t.Fatal("configured cap not enforced", calls, e.View())
+	}
+	config.ModelCallsPerHour = 1
+	config.Revision = "lowered"
+	if err = e.RefreshConfiguration(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expected := e.state.LastCalls[2].Add(time.Hour)
+	if next, _ := time.Parse(time.RFC3339Nano, e.View().NextEvaluation); !next.Equal(expected) {
+		t.Fatal("lowered limit did not wait for enough calls to expire", next, expected)
+	}
+	e.Tick(ctx)
+	if calls != 3 || e.View().Calls != 3 {
+		t.Fatal("lowering reset history")
+	}
+	config.ModelCallsPerHour = 5
+	config.Revision = "raised"
+	e.RefreshConfiguration(ctx)
+	e.Tick(ctx)
+	if calls != 4 || e.View().Calls != 4 || e.View().ModelCallLimit != 5 {
+		t.Fatal("new headroom not honored", calls, e.View())
+	}
+	now = now.Add(time.Minute)
+	config.Revision = "provider-repair"
+	e.RefreshConfiguration(ctx)
+	e.Tick(ctx)
+	if calls != 4 || e.View().ModelWaitReason != "cooldown" {
+		t.Fatal("saving bypassed cooldown", calls, e.View())
+	}
+	e, err = New(home, "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.now = func() time.Time { return now }
+	e.RefreshConfiguration(ctx)
+	e.Tick(ctx)
+	if calls != 4 || e.View().Calls != 4 || e.View().ModelCallLimit != 5 {
+		t.Fatal("restart reset history/limit", calls, e.View())
+	}
+	config.ModelCallsPerHour = 121
+	config.Revision = "invalid"
+	if err = e.RefreshConfiguration(ctx); err == nil || e.View().BlockerCode != "configuration_unavailable" {
+		t.Fatal("invalid budget permitted inference", e.View(), err)
+	}
+	if calls != 4 || e.View().Calls != 4 {
+		t.Fatal("invalid configuration spent/reset budget")
 	}
 }

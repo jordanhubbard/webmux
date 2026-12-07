@@ -51,9 +51,9 @@ export interface EvaluatorView {
 }
 
 export interface EvaluatorConnection {
- version: number; revision: string; provider: string; base_url: string; model: string; key_configured: boolean; configured: boolean;
+ model_calls_per_hour: number; version: number; revision: string; provider: string; base_url: string; model: string; key_configured: boolean; configured: boolean;
 }
-export interface EvaluatorConnectionUpdate { provider: string; base_url: string; model: string; revision?: string; api_key?: string; clear_api_key?: boolean }
+export interface EvaluatorConnectionUpdate { model_calls_per_hour?: number; provider: string; base_url: string; model: string; revision?: string; api_key?: string; clear_api_key?: boolean }
 
 export interface ExternalTmuxPreview {
   selection: string;
