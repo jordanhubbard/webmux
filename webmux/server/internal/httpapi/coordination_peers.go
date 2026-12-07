@@ -21,6 +21,7 @@ import (
 
 const coordinationSnapshotPath = "/api/federation/coordination/snapshot"
 const coordinationPeerAge = 30 * time.Second
+const coordinationNativeContextHeader = "X-WebMux-Native-Project-Context"
 
 type coordinationPeerCache struct {
 	policy *coordinationPeerScope // Invalidates preparation across global policy withdrawal.
@@ -72,18 +73,36 @@ func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput) ([]coordinatio
 	}
 	jobs := []coordinationPeerJob{}
 	seen := map[string]bool{}
+	projects := map[string]map[string]bool{}
+	for _, input := range inputs {
+		if input.Active && input.Project != nil {
+			if projects[input.Ref.Owner] == nil {
+				projects[input.Ref.Owner] = map[string]bool{}
+			}
+			projects[input.Ref.Owner][input.Project.ID] = true
+		}
+	}
+	loaded := map[string]bool{}
 	for _, peer := range directory.Servers {
 		if peer.CoordinationOwner == "" || !s.federationOwnerAllowed(peer.CoordinationOwner) || !validNodePin(peer.Identity) {
 			continue
 		}
-		for _, input := range inputs {
-			if !input.Active || input.Ref.Owner != peer.CoordinationOwner || input.Project == nil {
-				continue
+
+		owner := peer.CoordinationOwner
+		if !loaded[owner] {
+			for _, project := range s.nativePeerProjects(owner) {
+				if projects[owner] == nil {
+					projects[owner] = map[string]bool{}
+				}
+				projects[owner][project] = true
 			}
+			loaded[owner] = true
+		}
+		for project := range projects[owner] {
 			token := serverCredential(peer.TokenEnv, peer.Credential)
-			key := coordinationPeerKey(peer, token, input.Project.ID)
+			key := coordinationPeerKey(peer, token, project)
 			if !seen[key] {
-				jobs = append(jobs, coordinationPeerJob{key: key, project: input.Project.ID, peer: peer, token: token})
+				jobs = append(jobs, coordinationPeerJob{key: key, project: project, peer: peer, token: token})
 				seen[key] = true
 			}
 		}
@@ -128,8 +147,8 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	defer cancel()
 	s.refreshCoordinationBindings(ctx, own)
-	cancel()
 	node, err := s.coordinationNode()
 	if err != nil {
 		s.coordinationError(w, err)
@@ -148,7 +167,10 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	// No network/peer aggregation occurs here: cyclic node connections cannot
 	// recurse, and grants never transitively share another node's data.
 	snapshot := plane.Snapshot(view, node, owner, selector.Project)
-	if view.Enabled && len(snapshot.Members) > 0 {
+	if view.Enabled && r.Header.Get(coordinationNativeContextHeader) == "v1" {
+		snapshot.Native = s.nativeProjectContext(ctx, owner, selector.Project)
+	}
+	if view.Enabled && (len(snapshot.Members) > 0 || snapshot.Native != nil && len(snapshot.Native.Tasks) > 0) {
 		snapshot.Hardware = s.hardwareObservation()
 	}
 	if view.Enabled && grant.CoordinationMessages {
@@ -183,6 +205,7 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 	}
 	request.Header = nodeScopeHeaders(job.peer, job.token)
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(coordinationNativeContextHeader, "v1")
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.ForceAttemptHTTP2 = false

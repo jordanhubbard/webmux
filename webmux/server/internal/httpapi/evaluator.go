@@ -236,11 +236,16 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 					break
 				}
 				if peer.State != "current" || peer.Snapshot == nil {
+					raw, _ := json.Marshal(map[string]string{"server_id": peer.Server, "project_id": peer.Project, "state": peer.State, "reason": peer.Reason, "coverage": "Remote context is incomplete; no absence of work, claims or capacity is established."})
+					observations = append(observations, evaluator.Observation{ID: "peer:" + peer.Server + ":" + peer.Project, Kind: "peer_project", Host: peer.Node, State: peer.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: string(raw), CanSteer: false})
 					continue
 				}
 				summary := *peer.Snapshot
 				// An expired hardware observation conveys no capacity, even
 				// when the surrounding project summary is still current.
+				if summary.Native != nil && !summary.Native.Fresh(time.Now()) {
+					summary.Native = nil
+				}
 				if summary.Hardware != nil && !summary.Hardware.Fresh(time.Now()) {
 					summary.Hardware = nil
 				}

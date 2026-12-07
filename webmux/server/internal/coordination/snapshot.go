@@ -10,6 +10,7 @@ import (
 // ProjectSnapshot is read-only context exported by a node/account authority.
 // It contains no capability, inbox, outbox, request receipt or process control.
 type ProjectSnapshot struct {
+	Native         *NativeProjectContext `json:"native,omitempty"`
 	Hardware       *hostmetrics.Snapshot `json:"hardware,omitempty"`
 	Reservations   bool                  `json:"reservations,omitempty"`
 	AuthorityTime  time.Time             `json:"authority_time,omitempty"`
@@ -87,7 +88,10 @@ func (s ProjectSnapshot) Valid(node, owner, project string) bool {
 	if s.HistoryEpoch != "" && !validHex(s.HistoryEpoch, 16) {
 		return false
 	}
-	if s.Hardware != nil && (!s.Enabled || len(s.Members) == 0 || !s.Hardware.Valid()) {
+	if s.Native != nil && (!s.Enabled || !s.Native.Valid()) {
+		return false
+	}
+	if s.Hardware != nil && (!s.Enabled || len(s.Members) == 0 && (s.Native == nil || len(s.Native.Tasks) == 0) || !s.Hardware.Valid()) {
 		return false
 	}
 	if !s.Enabled && (len(s.Members) != 0 || len(s.Claims) != 0 || len(s.Resources) != 0) {
