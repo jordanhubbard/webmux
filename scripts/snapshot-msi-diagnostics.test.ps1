@@ -17,6 +17,17 @@ try {
   $linkType = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
   New-Item -ItemType $linkType -Path $linkedFixture -Target (Split-Path $unrelated) | Out-Null
   New-Item -ItemType $linkType -Path (Join-Path $nestedFixture 'logs') -Target $unrelated | Out-Null
+  $denied = $null; $originalAcl = $null
+  if ($env:OS -eq 'Windows_NT') {
+    $denied = Join-Path $dataRoot 'webmux-service-smoke-denied'
+    [IO.Directory]::CreateDirectory((Join-Path $denied 'logs')) | Out-Null
+    $originalAcl = Get-Acl -LiteralPath $denied
+    $protected = Get-Acl -LiteralPath $denied
+    $operatorSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $deny = [Security.AccessControl.FileSystemAccessRule]::new($operatorSid, 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Deny')
+    $protected.AddAccessRule($deny)
+    Set-Acl -LiteralPath $denied -AclObject $protected
+  }
   # Exercise the real collector/filesystem with a controlled service query.
   # This function is confined to this test process; no real service is changed.
   function Get-CimInstance {
@@ -33,6 +44,10 @@ try {
   if (($status.PSObject.Properties.Name | Sort-Object) -join ',' -cne 'ExitCode,Name,ServiceSpecificExitCode,State') {
     throw 'Snapshot exposed non-allowlisted service fields.'
   }
+  if ($denied) {
+    $access = @(Get-Content -Raw -LiteralPath (Join-Path $output 'log-access.json') | ConvertFrom-Json)
+    if (-not ($access | Where-Object { $_.state -eq 'access-denied' })) { throw 'Snapshot lost real private-directory access denial.' }
+  }
   $logs = @(Get-ChildItem -LiteralPath $output -Filter '*.log')
   if ($logs.Count -ne 2) { throw 'Snapshot did not retain exactly the known fixture logs.' }
   $tail = @(Get-Content -LiteralPath (Join-Path $output '1-service.log'))
@@ -43,5 +58,6 @@ try {
   }
   Write-Host 'Interrupted MSI snapshot passed: fixed bounded service query, field allowlist, known logs and bounded tails.'
 } finally {
+  if ($denied -and $originalAcl) { Set-Acl -LiteralPath $denied -AclObject $originalAcl }
   if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }
