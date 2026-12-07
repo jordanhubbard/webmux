@@ -1,0 +1,602 @@
+package coordination
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
+	bolt "go.etcd.io/bbolt"
+)
+
+const AssignmentContract = "webmux-work-assignment/v1"
+const assignmentLimit = 1024
+
+var (
+	ErrCapacity           = errors.New("fresh verified execution capacity is unavailable")
+	ErrAssignmentConflict = errors.New("work assignment or worker offer changed")
+)
+
+// WorkNeeds describes one explicitly independent work unit. Reservations are
+// conservative admission accounting, not OS resource isolation. Disk bytes may
+// use the home sample only after the server proves the workspace shares its FS.
+type WorkNeeds struct {
+	OS           string `json:"os"`
+	Arch         string `json:"arch"`
+	CPUMillis    uint64 `json:"cpu_millis"`
+	MemoryBytes  uint64 `json:"memory_bytes"`
+	DiskBytes    uint64 `json:"disk_bytes"`
+	GPUCount     int    `json:"gpu_count"`
+	GPUVRAMBytes uint64 `json:"gpu_vram_bytes"`
+}
+type WorkSpec struct {
+	Key           string    `json:"key"`
+	Parent        string    `json:"parent_task_id"`
+	Scope         string    `json:"scope"`
+	ContextDigest string    `json:"context_sha256"`
+	Needs         WorkNeeds `json:"needs"`
+}
+
+// WorkerContext is assembled by the execution-host resolver, never decoded
+// from a worker's availability request. ContextDigest identifies verified input
+// artifacts, not a CWD or self-reported branch name.
+type WorkerContext struct {
+	ObservedAt     time.Time
+	ExpiresAt      time.Time
+	Worktree       string
+	Local          bool
+	ExecutionHost  string
+	Ref            Ref
+	Project        string
+	ContextDigest  string
+	HomeFilesystem bool
+}
+type WorkOffer struct {
+	Worktree       string    `json:"worktree"`
+	ExecutionHost  string    `json:"execution_host"`
+	Worker         Ref       `json:"worker"`
+	Project        string    `json:"project_id"`
+	ContextDigest  string    `json:"context_sha256"`
+	HomeFilesystem bool      `json:"home_filesystem"`
+	Revision       uint64    `json:"revision"`
+	Available      bool      `json:"available"`
+	Expires        time.Time `json:"expires_at"`
+}
+type WorkAssignment struct {
+	Worktree             string    `json:"worktree,omitempty"`
+	Contract             string    `json:"contract"`
+	ID                   string    `json:"id"`
+	Owner                string    `json:"owner"`
+	Project              string    `json:"project_id"`
+	Authority            string    `json:"authority_node_id"`
+	Spec                 WorkSpec  `json:"spec"`
+	ParentScope          string    `json:"parent_scope"`
+	ParentNativeRevision string    `json:"parent_native_revision"`
+	State                string    `json:"state"`
+	Worker               *Ref      `json:"worker,omitempty"`
+	OfferRevision        uint64    `json:"offer_revision,omitempty"`
+	Fence                uint64    `json:"fence"`
+	GPUs                 []string  `json:"gpu_ids"`
+	Result               string    `json:"reported_result,omitempty"`
+	ReportedOutcome      string    `json:"reported_outcome,omitempty"`
+	StopEvidence         string    `json:"stop_evidence_sha256,omitempty"`
+	Created              time.Time `json:"created_at"`
+	Updated              time.Time `json:"updated_at"`
+}
+
+// WorkReport is an explicit worker receipt, not independently verified native
+// completion. A result never releases capacity; only native stop confirmation
+// may do that. Timeout, disappearance and offer withdrawal do not release it.
+type WorkReport struct {
+	Request    string `json:"request_id"`
+	Assignment string `json:"assignment_id"`
+	Fence      uint64 `json:"fence"`
+	Action     string `json:"action"`
+	Text       string `json:"text,omitempty"`
+}
+
+// WorkReportResult separates a unique start claim from historical receipts.
+// An acknowledged/reporting response and every replay grant no execution.
+type WorkReportResult struct {
+	Assignment  WorkAssignment `json:"assignment"`
+	Disposition string         `json:"disposition"`
+	Replayed    bool           `json:"replayed"`
+}
+
+func freshWorkContext(p WorkerContext, now time.Time) bool {
+	return !p.ObservedAt.IsZero() && !p.ObservedAt.After(now.Add(5*time.Second)) && p.ExpiresAt.After(p.ObservedAt) && p.ExpiresAt.Sub(p.ObservedAt) <= 10*time.Second && now.Before(p.ExpiresAt)
+}
+
+type workReceipt struct {
+	Hash  string         `json:"hash"`
+	Value WorkAssignment `json:"value"`
+}
+
+var assignmentBuckets = []string{"work_assignments", "work_offers", "work_reports"}
+
+func assignmentTables(tx *bolt.Tx) error {
+	meta := bucket(tx, "meta")
+	version := string(meta.Get([]byte("assignment_schema")))
+	if version != "" && version != "1" {
+		return errors.New("unsupported work assignment schema")
+	}
+	for _, name := range assignmentBuckets {
+		exists := bucket(tx, name) != nil
+		if (version == "1" && !exists) || (version == "" && exists) {
+			return errors.New("invalid retained work assignment history")
+		}
+	}
+	if version == "" {
+		for _, name := range assignmentBuckets {
+			if _, err := tx.CreateBucket([]byte(name)); err != nil {
+				return err
+			}
+		}
+		return meta.Put([]byte("assignment_schema"), []byte("1"))
+	}
+	return nil
+}
+func (s *Service) assignmentUpdate(node string, inputs []MemberInput, fn func(*bolt.Tx, time.Time) error) error {
+	return s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		if err := assignmentTables(tx); err != nil {
+			return err
+		}
+		if inputs != nil {
+			if err := syncMembers(tx, node, inputs, now); err != nil {
+				return err
+			}
+		}
+		return fn(tx, now)
+	})
+}
+func validWorkText(s string, limit int) bool {
+	return len(s) > 0 && len(s) <= limit && utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' })
+}
+func validWorkNeeds(n WorkNeeds) bool {
+	const maxSafe = 1<<53 - 1
+	return validText(n.OS, 32) && validText(n.Arch, 32) && n.CPUMillis > 0 && n.CPUMillis <= 1<<30 && n.MemoryBytes > 0 && n.MemoryBytes <= maxSafe && n.DiskBytes <= maxSafe && n.GPUCount >= 0 && n.GPUCount <= 32 && n.GPUVRAMBytes <= maxSafe && ((n.GPUCount == 0) == (n.GPUVRAMBytes == 0))
+}
+func workID(owner, project, parent, key string) string {
+	return digest([]byte(owner + "\n" + project + "\n" + parent + "\n" + key))
+}
+func holdsCapacity(a WorkAssignment) bool {
+	return a.State != "proposed" && a.State != "completed" && a.State != "failed"
+}
+
+// ProposeWork retains an explicit work unit and its original parent scope. It
+// neither starts a worker nor changes the parent's execution/steering custody.
+func (s *Service) ProposeWork(node, owner string, spec WorkSpec) (WorkAssignment, error) {
+	var out WorkAssignment
+	if !validText(owner, 256) || !validText(spec.Key, 128) || !validHex(spec.Parent, 32) || !validWorkText(spec.Scope, 8192) || !validHex(spec.ContextDigest, 32) || !validWorkNeeds(spec.Needs) {
+		return out, ErrInvalid
+	}
+	err := s.assignmentUpdate(node, nil, func(tx *bolt.Tx, now time.Time) error {
+		parent, ok, err := get[CoordinatorTask](bucket(tx, "tasks"), spec.Parent)
+		if err != nil {
+			return err
+		}
+		if !ok || parent.Owner != owner {
+			return ErrUnauthorized
+		}
+		if parent.Spec.ScopeKind == "conversation_advice" {
+			return ErrAssignmentConflict
+		}
+		if err = checkTaskAuthority(tx, node, owner, parent.Project); err != nil {
+			return err
+		}
+		id := workID(owner, parent.Project, spec.Parent, spec.Key)
+		prior, ok, err := get[WorkAssignment](bucket(tx, "work_assignments"), id)
+		if err != nil {
+			return err
+		}
+		if ok {
+			a, _ := json.Marshal(prior.Spec)
+			b, _ := json.Marshal(spec)
+			if string(a) != string(b) {
+				return ErrAssignmentConflict
+			}
+			out = prior
+			return nil
+		}
+		if bucket(tx, "work_assignments").Stats().KeyN >= assignmentLimit {
+			return ErrTaskLimit
+		}
+		out = WorkAssignment{Contract: AssignmentContract, ID: id, Owner: owner, Project: parent.Project, Authority: node, Spec: spec, ParentScope: parent.Spec.Scope, ParentNativeRevision: parent.Spec.NativeRevision, State: "proposed", GPUs: []string{}, Created: now, Updated: now}
+		return put(bucket(tx, "work_assignments"), id, out)
+	})
+	return out, err
+}
+
+// OfferWork has no agent-supplied identity or resource counters. The trusted
+// execution-host resolver binds context to this exact live capability holder.
+func (s *Service) OfferWork(node, token string, inputs []MemberInput, proof WorkerContext, available bool, seconds int) (WorkOffer, error) {
+	var out WorkOffer
+	if seconds < 15 || seconds > 120 || !validHex(proof.ContextDigest, 32) {
+		return out, ErrInvalid
+	}
+	err := s.assignmentUpdate(node, inputs, func(tx *bolt.Tx, now time.Time) error {
+		self, err := authenticate(tx, token)
+		if err != nil {
+			return err
+		}
+		if !freshWorkContext(proof, now) {
+			return ErrAssignmentConflict
+		}
+		if self.Ref != proof.Ref || projectID(self) != proof.Project || self.Project == nil || self.Project.Source != "verified-git" || (!proof.Local || self.ExecutionHost != proof.ExecutionHost || self.Project.Worktree != proof.Worktree) {
+			return ErrUnauthorized
+		}
+		previous, ok, err := get[WorkOffer](bucket(tx, "work_offers"), self.Ref.Key())
+		if err != nil {
+			return err
+		}
+		revision := uint64(1)
+		if ok {
+			if previous.Revision == math.MaxUint64 {
+				return ErrTaskLimit
+			}
+			revision = previous.Revision + 1
+		}
+		if !ok && bucket(tx, "work_offers").Stats().KeyN >= assignmentLimit {
+			return ErrTaskLimit
+		}
+		out = WorkOffer{Worktree: proof.Worktree, ExecutionHost: proof.ExecutionHost, Worker: self.Ref, Project: proof.Project, ContextDigest: proof.ContextDigest, HomeFilesystem: proof.HomeFilesystem, Revision: revision, Available: available, Expires: now.Add(time.Duration(seconds) * time.Second)}
+		return put(bucket(tx, "work_offers"), self.Ref.Key(), out)
+	})
+	return out, err
+}
+
+func usableOffer(tx *bolt.Tx, node, owner, project string, worker Ref, revision uint64, context string, now time.Time) (WorkOffer, error) {
+	offer, exists, err := get[WorkOffer](bucket(tx, "work_offers"), worker.Key())
+	if err != nil {
+		return offer, err
+	}
+	member, present, err := get[Member](bucket(tx, "members"), worker.Key())
+	if err != nil {
+		return offer, err
+	}
+	if !exists || !present || offer.Worker != worker || offer.Revision != revision || !offer.Available || !now.Before(offer.Expires) || offer.Project != project || offer.ContextDigest != context || member.Ref != worker || !member.Present || !member.Active || member.Revoked != nil || member.Ref.Owner != owner || member.Ref.Node != node || member.ExecutionHost != offer.ExecutionHost || member.Project == nil || member.Project.Source != "verified-git" || member.Project.Worktree != offer.Worktree || projectID(member) != project {
+		return offer, ErrAssignmentConflict
+	}
+	return offer, nil
+}
+
+// WorkCandidates is a bounded owner/project view for the server reviewer. A
+// candidate is observation only; AdmitWork repeats every check transactionally.
+func (s *Service) WorkCandidates(node, owner, project string, inputs []MemberInput) ([]WorkAssignment, []WorkOffer, error) {
+	assignments := []WorkAssignment{}
+	offers := []WorkOffer{}
+	err := s.assignmentUpdate(node, inputs, func(tx *bolt.Tx, now time.Time) error {
+		if !validText(owner, 256) || !ValidProjectSelector(project) {
+			return ErrInvalid
+		}
+		if err := checkTaskAuthority(tx, node, owner, project); err != nil {
+			return err
+		}
+		rows, err := readAll[WorkAssignment](bucket(tx, "work_assignments"))
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if row.Owner == owner && row.Project == project {
+				assignments = append(assignments, row)
+			}
+		}
+		rowsOffer, err := readAll[WorkOffer](bucket(tx, "work_offers"))
+		if err != nil {
+			return err
+		}
+		for _, row := range rowsOffer {
+			if row.Worker.Owner != owner || row.Project != project {
+				continue
+			}
+			if _, err := usableOffer(tx, node, owner, project, row.Worker, row.Revision, row.ContextDigest, now); err == nil {
+				offers = append(offers, row)
+			} else if !errors.Is(err, ErrAssignmentConflict) {
+				return err
+			}
+		}
+		return nil
+	})
+	return assignments, offers, err
+}
+
+// AdmitWork reserves one available worker and measured capacity in the same
+// transaction. All outstanding assignments count across owners and projects.
+// Hardware comes directly from this execution host's sampler, never model JSON.
+func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision uint64, inputs []MemberInput, proof WorkerContext, hardware hostmetrics.Snapshot) (WorkAssignment, error) {
+	var out WorkAssignment
+	if !validText(owner, 256) || !validHex(id, 32) || !validRef(worker) || offerRevision == 0 {
+		return out, ErrInvalid
+	}
+	err := s.assignmentUpdate(node, inputs, func(tx *bolt.Tx, now time.Time) error {
+		a, exists, err := get[WorkAssignment](bucket(tx, "work_assignments"), id)
+		if err != nil {
+			return err
+		}
+		if !exists || a.Owner != owner {
+			return ErrUnauthorized
+		}
+		if err = checkTaskAuthority(tx, node, owner, a.Project); err != nil {
+			return err
+		}
+		if a.State != "proposed" {
+			if a.Worker != nil && *a.Worker == worker && a.OfferRevision == offerRevision {
+				out = a
+				return nil
+			}
+			return ErrAssignmentConflict
+		}
+		offer, err := usableOffer(tx, node, owner, a.Project, worker, offerRevision, a.Spec.ContextDigest, now)
+		if err != nil {
+			return err
+		}
+		if !freshWorkContext(proof, now) || !proof.Local || proof.Ref != worker || proof.Project != a.Project || proof.ContextDigest != a.Spec.ContextDigest || proof.ExecutionHost != offer.ExecutionHost || proof.Worktree != offer.Worktree || proof.HomeFilesystem != offer.HomeFilesystem {
+			return ErrAssignmentConflict
+		}
+		all, err := readAll[WorkAssignment](bucket(tx, "work_assignments"))
+		if err != nil {
+			return err
+		}
+		for _, held := range all {
+			if holdsCapacity(held) && held.Worker != nil && (*held.Worker == worker || held.Worktree == proof.Worktree) {
+				return ErrCapacity
+			}
+		}
+		gpus, err := assignmentCapacity(a.Spec.Needs, hardware, offer.HomeFilesystem, all, now)
+		if err != nil {
+			return err
+		}
+		if a.Fence == math.MaxUint64 {
+			return ErrTaskLimit
+		}
+		a.Worktree = proof.Worktree
+		a.Worker = &worker
+		a.OfferRevision = offerRevision
+		a.Fence++
+		a.GPUs = gpus
+		a.State = "admitted"
+		a.Updated = now
+		if err = put(bucket(tx, "work_assignments"), a.ID, a); err != nil {
+			return err
+		}
+		out = a
+		return nil
+	})
+	return out, err
+}
+
+func assignmentCapacity(needs WorkNeeds, h hostmetrics.Snapshot, homeFS bool, all []WorkAssignment, now time.Time) ([]string, error) {
+	if !h.Fresh(now) || h.OS != needs.OS || h.Arch != needs.Arch || h.CPU.Utilization.Value == nil || h.Memory.Available.Value == nil || (needs.DiskBytes > 0 && (!homeFS || h.Disk.Available.Value == nil)) {
+		return nil, ErrCapacity
+	}
+	cpu := float64(h.CPU.Logical) * 1000 * (1 - *h.CPU.Utilization.Value/100)
+	memory := *h.Memory.Available.Value
+	disk := float64(0)
+	if h.Disk.Available.Value != nil {
+		disk = *h.Disk.Available.Value
+	}
+	gpuFree := map[string]float64{}
+	seenGPU := map[string]bool{}
+	if needs.GPUCount > 0 && h.GPUStatus != "observed" {
+		return nil, ErrCapacity
+	}
+	for _, gpu := range h.GPUs {
+		if seenGPU[gpu.ID] {
+			return nil, ErrCapacity
+		}
+		seenGPU[gpu.ID] = true
+		if gpu.MemoryTotal.Value != nil && gpu.MemoryUsed.Value != nil && gpu.Utilization.Value != nil && *gpu.Utilization.Value < 90 {
+			gpuFree[gpu.ID] = *gpu.MemoryTotal.Value - *gpu.MemoryUsed.Value
+		}
+	}
+	for _, held := range all {
+		if !holdsCapacity(held) {
+			continue
+		}
+		cpu -= float64(held.Spec.Needs.CPUMillis)
+		memory -= float64(held.Spec.Needs.MemoryBytes)
+		disk -= float64(held.Spec.Needs.DiskBytes)
+		for _, id := range held.GPUs {
+			gpuFree[id] -= float64(held.Spec.Needs.GPUVRAMBytes)
+		}
+	}
+	if cpu < float64(needs.CPUMillis) || memory < float64(needs.MemoryBytes) || disk < float64(needs.DiskBytes) {
+		return nil, ErrCapacity
+	}
+	gpus := []string{}
+	for _, gpu := range h.GPUs {
+		if len(gpus) == needs.GPUCount {
+			break
+		}
+		if free, ok := gpuFree[gpu.ID]; ok && free >= float64(needs.GPUVRAMBytes) {
+			gpus = append(gpus, gpu.ID)
+		}
+	}
+	if len(gpus) != needs.GPUCount {
+		return nil, ErrCapacity
+	}
+	return gpus, nil
+}
+
+func (s *Service) ReportWork(node, token string, inputs []MemberInput, proof *WorkerContext, r WorkReport) (WorkReportResult, error) {
+	var out WorkReportResult
+	if !validText(r.Request, 128) || len(r.Request) < 8 || !validHex(r.Assignment, 32) || r.Fence == 0 {
+		return out, ErrInvalid
+	}
+	switch r.Action {
+	case "acknowledge", "running":
+		if r.Text != "" {
+			return out, ErrInvalid
+		}
+	case "result", "failure":
+		if !validWorkText(r.Text, 8192) {
+			return out, ErrInvalid
+		}
+	default:
+		return out, ErrInvalid
+	}
+	err := s.assignmentUpdate(node, inputs, func(tx *bolt.Tx, now time.Time) error {
+		self, err := authenticate(tx, token)
+		if err != nil {
+			return err
+		}
+		a, exists, err := get[WorkAssignment](bucket(tx, "work_assignments"), r.Assignment)
+		if err != nil {
+			return err
+		}
+		if !exists || a.Owner != self.Ref.Owner || a.Worker == nil || *a.Worker != self.Ref || a.Project != projectID(self) {
+			return ErrUnauthorized
+		}
+		if a.Fence != r.Fence {
+			return ErrAssignmentConflict
+		}
+		key := digest([]byte(self.Ref.Key() + "\n" + r.Request))
+		encoded, _ := json.Marshal(r)
+		hash := digest(encoded)
+		prior, exists, err := get[workReceipt](bucket(tx, "work_reports"), key)
+		if err != nil {
+			return err
+		}
+		if exists {
+			if prior.Hash != hash {
+				return ErrAssignmentConflict
+			}
+			out = WorkReportResult{Assignment: prior.Value, Disposition: "historical", Replayed: true}
+			return nil
+		}
+		if bucket(tx, "work_reports").Stats().KeyN >= 8192 {
+			return ErrTaskLimit
+		}
+		switch r.Action {
+		case "acknowledge":
+			if proof == nil || !freshWorkContext(*proof, now) || !proof.Local || proof.Ref != self.Ref || proof.Project != a.Project || proof.ContextDigest != a.Spec.ContextDigest || proof.Worktree != a.Worktree {
+				return ErrAssignmentConflict
+			}
+			if a.State != "admitted" {
+				return ErrAssignmentConflict
+			}
+			a.State = "acknowledged"
+		case "running":
+			if proof == nil || !freshWorkContext(*proof, now) || !proof.Local || proof.Ref != self.Ref || proof.Project != a.Project || proof.ContextDigest != a.Spec.ContextDigest || proof.Worktree != a.Worktree {
+				return ErrAssignmentConflict
+			}
+			if a.State != "acknowledged" {
+				return ErrAssignmentConflict
+			}
+			a.State = "start-claimed"
+		case "result", "failure":
+			if (r.Action == "result" && a.State != "start-claimed") || (r.Action == "failure" && a.State != "acknowledged" && a.State != "start-claimed") {
+				return ErrAssignmentConflict
+			}
+			a.State = "reported"
+			a.Result = r.Text
+			a.ReportedOutcome = r.Action
+		}
+		a.Updated = now
+		if err = put(bucket(tx, "work_assignments"), a.ID, a); err != nil {
+			return err
+		}
+		if err = put(bucket(tx, "work_reports"), key, workReceipt{hash, a}); err != nil {
+			return err
+		}
+		disposition := "recorded"
+		if r.Action == "running" {
+			disposition = "start-once"
+		}
+		out = WorkReportResult{Assignment: a, Disposition: disposition}
+		return nil
+	})
+	return out, err
+}
+
+// ConfirmWorkStopped is called only with independently authenticated native
+// completion/stop evidence by the server adapter. No worker/API report invokes
+// this operation. It is deliberately separate from accepting a result's claims.
+func (s *Service) ConfirmWorkStopped(node, owner, id string, worker Ref, fence uint64, evidence string) (WorkAssignment, error) {
+	var out WorkAssignment
+	if !validText(owner, 256) || !validHex(id, 32) || !validRef(worker) || fence == 0 || !validHex(evidence, 32) {
+		return out, ErrInvalid
+	}
+	err := s.assignmentUpdate(node, nil, func(tx *bolt.Tx, now time.Time) error {
+		a, exists, err := get[WorkAssignment](bucket(tx, "work_assignments"), id)
+		if err != nil {
+			return err
+		}
+		if !exists || a.Owner != owner {
+			return ErrUnauthorized
+		}
+		if err = checkTaskAuthority(tx, node, owner, a.Project); err != nil {
+			return err
+		}
+		if a.Worker == nil || *a.Worker != worker || a.Fence != fence {
+			return ErrAssignmentConflict
+		}
+		if a.StopEvidence != "" {
+			if a.StopEvidence != evidence {
+				return ErrAssignmentConflict
+			}
+			out = a
+			return nil
+		}
+		if a.State != "reported" {
+			return ErrAssignmentConflict
+		}
+		a.StopEvidence = evidence
+		a.State = "completed"
+		if a.ReportedOutcome == "failure" {
+			a.State = "failed"
+		}
+		a.Updated = now
+		if err = put(bucket(tx, "work_assignments"), id, a); err != nil {
+			return err
+		}
+		out = a
+		return nil
+	})
+	return out, err
+}
+
+func localAssignments(tx *bolt.Tx, self Member) ([]WorkAssignment, *WorkOffer, bool, error) {
+	rows := []WorkAssignment{}
+	if len(bucket(tx, "meta").Get([]byte("assignment_schema"))) == 0 {
+		anyHistory := false
+		for _, name := range assignmentBuckets {
+			anyHistory = anyHistory || bucket(tx, name) != nil
+		}
+		if !anyHistory {
+			return rows, nil, false, nil
+		}
+	}
+	if err := assignmentTables(tx); err != nil {
+		return nil, nil, false, err
+	}
+	incomplete := false
+	all, err := readAll[WorkAssignment](bucket(tx, "work_assignments"))
+	if err != nil {
+		return nil, nil, false, err
+	}
+	for _, a := range all {
+		if a.Worker != nil && *a.Worker == self.Ref && a.Owner == self.Ref.Owner && a.Project == projectID(self) {
+			if len(rows) == 100 {
+				incomplete = true
+			} else {
+				rows = append(rows, a)
+			}
+		}
+	}
+	offer, exists, err := get[WorkOffer](bucket(tx, "work_offers"), self.Ref.Key())
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if !exists {
+		return rows, nil, incomplete, nil
+	}
+	if offer.Worker != self.Ref || offer.Project != projectID(self) {
+		return rows, nil, incomplete, nil
+	}
+	return rows, &offer, incomplete, nil
+}

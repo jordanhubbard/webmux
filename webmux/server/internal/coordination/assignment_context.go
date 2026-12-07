@@ -1,0 +1,112 @@
+package coordination
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/jordanhubbard/webmux/server/internal/gitobserve"
+)
+
+// InspectWorkContext identifies committed source inputs on the execution host.
+// It refuses dirty/untracked source and never fetches, checks out, invokes hooks,
+// installs dependencies or treats ignored build artifacts as transferred input.
+// 'local' and 'input' come from broker observation, never availability JSON.
+func InspectWorkContext(parent context.Context, input MemberInput, home string, local bool) (WorkerContext, error) {
+	var out WorkerContext
+	if !local || !input.Active || !validRef(input.Ref) || input.Project == nil || input.Project.Source != "verified-git" || !filepath.IsAbs(input.Project.Worktree) {
+		return out, ErrRepository
+	}
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	ctx = gitobserve.EnsureCommandScope(ctx)
+	binding := *input.Project
+	if !validBinding(&binding) {
+		return out, ErrRepository
+	}
+	before, err := os.Stat(binding.Worktree)
+	if err != nil || !before.IsDir() {
+		return out, ErrRepository
+	}
+	env := []string{}
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		if !strings.HasPrefix(strings.ToUpper(name), "GIT_") {
+			env = append(env, entry)
+		}
+	}
+	null := "/dev/null"
+	if os.PathSeparator == '\\' {
+		null = "NUL"
+	}
+	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+null, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ATTR_NOSYSTEM=1")
+	run := func(phase string, args ...string) (string, error) {
+		fixed := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + null, "-C", binding.Worktree}
+		command, prepared := gitobserve.CommandContext(ctx, append(fixed, args...)...)
+		command.Env = env
+		command.WaitDelay = 200 * time.Millisecond
+		var stdout, stderr bytes.Buffer
+		command.Stdout = &assignmentContextOutput{buffer: &stdout}
+		command.Stderr = &assignmentContextOutput{buffer: &stderr}
+		err := gitobserve.Run(ctx, phase, time.Now(), command, prepared)
+		// No matching config entry is the one expected exit-1 result.
+		if err != nil {
+			if phase == "assignment.context-filters" && stdout.Len() == 0 && command.ProcessState != nil && command.ProcessState.ExitCode() == 1 {
+				return "", nil
+			}
+			return "", ErrRepository
+		}
+		return strings.TrimSpace(stdout.String()), nil
+	}
+	// Status can invoke configured clean/process filters or recurse into a
+	// submodule. Refuse these source shapes before any content inspection.
+	filters, e := run("assignment.context-filters", "config", "--includes", "--null", "--get-regexp", `^(filter\.|remote\..*\.promisor$|extensions\.partialclone$|core\.sparsecheckout$)`)
+	if e != nil || filters != "" {
+		return out, ErrRepository
+	}
+	freshBinding, verifyErr := InspectRepository(ctx, binding.Worktree)
+	if verifyErr != nil || freshBinding.ID != binding.ID || freshBinding.Repository != binding.Repository || freshBinding.Worktree != binding.Worktree {
+		return out, ErrRepository
+	}
+	modes, e := run("assignment.context-modes", "ls-files", "--format=%(objectmode)")
+	if e != nil {
+		return out, ErrRepository
+	}
+	for _, mode := range strings.Fields(modes) {
+		if mode == "160000" {
+			return out, ErrRepository
+		}
+	}
+	first, err := run("assignment.context-before", "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil || (!validHex(first, 20) && !validHex(first, 32)) {
+		return out, ErrRepository
+	}
+	status, err := run("assignment.context-clean", "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=all")
+	if err != nil || status != "" {
+		return out, ErrRepository
+	}
+	last, err := run("assignment.context-after", "rev-parse", "--verify", "HEAD^{commit}")
+	after, statErr := os.Stat(binding.Worktree)
+	if err != nil || statErr != nil || !os.SameFile(before, after) || first != last || ctx.Err() != nil {
+		return out, ErrRepository
+	}
+	now := time.Now().UTC()
+	out = WorkerContext{ObservedAt: now, ExpiresAt: now.Add(10 * time.Second), Local: true, ExecutionHost: input.ExecutionHost, Ref: input.Ref, Project: binding.ID, Worktree: binding.Worktree, ContextDigest: digest([]byte("webmux-committed-input/v1\n" + binding.ID + "\n" + first)), HomeFilesystem: sameWorkFilesystem(binding.Worktree, home)}
+	return out, nil
+}
+
+// Metadata/content witnesses are capped independently of repository size. Large
+// unsupported contexts fail explicitly rather than silently omitting inputs.
+type assignmentContextOutput struct{ buffer *bytes.Buffer }
+
+func (w *assignmentContextOutput) Write(p []byte) (int, error) {
+	if w.buffer.Len()+len(p) > 1<<20 {
+		return 0, errors.Join(ErrRepository, io.ErrShortBuffer)
+	}
+	return w.buffer.Write(p)
+}

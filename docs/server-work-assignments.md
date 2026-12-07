@@ -1,0 +1,77 @@
+# Server-managed work assignments
+
+Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), part of
+[#1004](https://github.com/jordanhubbard/webmux/issues/1004).
+
+This branch implements the durable admission ledger and committed-source
+verification. Assignment creation, worker availability, native execution
+confirmation and model placement are **not exposed through production routes
+or enabled by this change**. Existing worker status can project assignments
+already retained for its exact custodian, but that read grants no blanket
+execution permission. The fleet deployment continues to run the earlier release.
+
+The remaining implementation connects this ledger to authenticated owner intake,
+local CLI/MCP availability and receipt operations, bounded reviewer placement,
+verified native stop/completion, explicit peer transport and real multi-host
+acceptance. Existing-task transfer is separate and still requires a source
+checkpoint/stop acknowledgement plus verified destination context/artifacts.
+This work does not complete the coordinator-mode acceptance checklist.
+
+## Ownership and source inputs
+
+A work unit has an explicit key scoped to its owner, project and retained parent
+task. Its scope, source-context digest and resource requirements are immutable.
+The original parent's scope and native revision remain attached; neither
+proposal nor assignment changes parent execution custody or starts another copy
+of the parent job. Conversation-scoped Claude advice cannot become an execution
+parent by inference.
+
+A worker must offer availability using its exact live session capability. The
+execution host supplies its verified project, source worktree and context proof;
+request bodies cannot choose another worker, claim an arbitrary filesystem, or
+substitute a hostname for local execution. SSH proxy sessions cannot offer the
+WebMux server's local resources as their own.
+
+The initial source context covers a clean committed Git baseline. Its digest
+includes verified repository identity and commit identity and is portable across
+separate worktrees at the same commit. Dirty, staged and untracked source is
+refused. Configured Git filters, partial/sparse checkouts and submodules are refused before inspecting
+content; commands disable hooks, fsmonitor, external/global Git configuration and
+lazy fetching, with bounded output and one shared two-second deadline. Ignored
+build artifacts and dependencies are not represented as transferred input.
+Jobs requiring those artifacts need an explicit artifact-readiness path before
+placement can be enabled for them.
+
+## Admission and resource accounting
+
+Offers expire within 120 seconds and carry a monotonically increasing revision.
+Admission rechecks the current worker incarnation, owner, project, context and
+offer revision, and a fresh server context proof, in the same serializable
+transaction that reserves capacity. Changed proposals, stale offers and stale,
+invalidly future or unknown required measurements are refused.
+
+CPU, available memory, disk and individual GPU VRAM reservations account for
+outstanding assignments across owners and projects on this execution node.
+One outstanding assignment occupies its worker and source worktree. Disk
+admission can use the WebMux-home measurement only when filesystem identity
+proves that it also describes the worker's worktree. Unsupported identity is
+unknown. These are conservative placement reservations, not OS resource limits;
+existing unmanaged processes can still change actual resource use.
+
+## Receipts and resource release
+
+Only one successful `running` request returns `start-once`; retries return a historical receipt and never authorize another start. `start-claimed` is not independently verified native execution. Worker receipts progress through `admitted`, `acknowledged`, `start-claimed` and
+`reported`. Request IDs retain their exact original response and reject changed
+payloads. The capability, assignment fence and current project are checked before
+receipt replay. A worker result is explicitly a report; it cannot independently
+prove completion, release capacity, change task ownership or authorize transfer.
+
+Native stop confirmation is a separate server-adapter operation. No worker
+report endpoint may expose it. Until native confirmation is integrated and
+qualified, these assignments must not be enabled for production execution.
+Offer expiry, worker disappearance, result reporting, coordinator restart and
+provider failure never free an uncertain execution for duplicate work.
+
+Local status exposes only the selected worker's assignments, capped at 100 with
+an explicit incomplete flag, plus its own availability offer. Other workers,
+accounts and projects are excluded. Missing retained history fails closed.
