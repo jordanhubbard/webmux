@@ -157,6 +157,20 @@ func (s *cliWorkSource) activate() {
 	}
 }
 
+// The scoped bridge can be prepared before child start and remain live after
+// activation. Neither phase alone is an offer or execution permit.
+func (s *cliWorkSource) availableForBinding() error {
+	if s == nil {
+		return errors.New("native wrapper is unavailable")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.bindingFile == "" {
+		return errors.New("native wrapper binding changed")
+	}
+	return nil
+}
+
 func (s *cliWorkSource) update(event Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

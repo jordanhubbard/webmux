@@ -77,9 +77,9 @@ func (b *bindingViewerOutput) append(raw []byte) {
 }
 func (b *bindingViewerOutput) text() string { b.mu.Lock(); defer b.mu.Unlock(); return string(b.data) }
 
-// Use real TUI viewers and the native managed-daemon startup path. Per-thread
-// registration occurs server-side, then ordinary viewers attach without local
-// config overrides. This qualifies the transport, not production launch wiring.
+// Use real TUI viewers, the production launch preparer and the native managed
+// daemon. The bridge adds registration to the TUI's own start/resume request.
+// This qualifies launch transport, not model-driven worker execution.
 func TestNativeWorkerBindingSharedViewers(t *testing.T) {
 	if os.Getenv("WEBMUX_QUALIFY_NATIVE_MCP") != "owner-fixture" {
 		t.Skip("explicit isolated shared-viewer qualification only")
@@ -109,6 +109,10 @@ func TestNativeWorkerBindingSharedViewers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	ownerAccess := filepath.Join(root, "owner-access.json")
+	if err = coordinationclient.WriteAccess(ownerAccess, coordinationclient.Access{Contract: coordination.Contract, Endpoint: "http://127.0.0.1:9", Capability: "wmc1.owner.fixture", Subject: coordination.Ref{Session: "owner-fixture"}}); err != nil {
+		t.Fatal(err)
+	}
 	config := fmt.Sprintf(`model = "gpt-6.1-sol"
 model_provider = "fixture"
 approval_policy = "never"
@@ -128,7 +132,13 @@ enabled = false
 trust_level = "trusted"
 [projects.%q]
 trust_level = "trusted"
-`, one, two)
+[mcp_servers.owner_fixture]
+command = %q
+args = ["coordinate", "mcp"]
+[mcp_servers.owner_fixture.env]
+WEBMUX_COORDINATION_FILE = %q
+WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
+`, one, two, helper, ownerAccess)
 	if err = os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +197,9 @@ trust_level = "trusted"
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	rpc := openBindingProbe(t, ctx, daemon.Socket)
+	t.Setenv("CODEX_HOME", home)
+	t.Setenv("WEBMUX_RECOVERY_SESSION", "")
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "")
 	type viewer struct {
 		thread, server, public, invocation string
 		pid                                int
@@ -199,26 +212,29 @@ trust_level = "trusted"
 		// Resume disposable saved history, as recovered user panes do. A new
 		// empty TUI can remain a draft without publishing a loaded conversation.
 		threadID := fmt.Sprintf("11111111-1111-4111-8111-%012d", i+1)
-		stamp := time.Now().UTC()
-		folder := filepath.Join(home, "sessions", stamp.Format("2006/01/02"))
-		if e := os.MkdirAll(folder, 0700); e != nil {
-			t.Fatal(e)
-		}
-		records := []map[string]any{
-			{"type": "session_meta", "payload": map[string]any{"id": threadID, "session_id": threadID, "timestamp": stamp.Format(time.RFC3339Nano), "cwd": workspace, "originator": "codex", "cli_version": workerbinding.CodexVersion, "source": "cli", "account_scoped": false, "attached_thread": false, "model_provider": "fixture", "history_mode": "legacy", "selected_capability_roots": []string{}}},
-			{"type": "response_item", "payload": map[string]any{"type": "message", "role": "user", "content": []map[string]string{{"type": "input_text", "text": "Owned identity fixture; no pending work."}}}},
-			{"type": "event_msg", "payload": map[string]any{"type": "user_message", "message": "Owned identity fixture; no pending work.", "kind": "plain"}},
-		}
-		var history bytes.Buffer
-		for _, record := range records {
-			record["timestamp"] = stamp.Format(time.RFC3339Nano)
-			if e := json.NewEncoder(&history).Encode(record); e != nil {
+		if i == 0 {
+			stamp := time.Now().UTC()
+			folder := filepath.Join(home, "sessions", stamp.Format("2006/01/02"))
+			if e := os.MkdirAll(folder, 0700); e != nil {
+				t.Fatal(e)
+			}
+			records := []map[string]any{
+				{"type": "session_meta", "payload": map[string]any{"id": threadID, "session_id": threadID, "timestamp": stamp.Format(time.RFC3339Nano), "cwd": workspace, "originator": "codex", "cli_version": workerbinding.CodexVersion, "source": "cli", "account_scoped": false, "attached_thread": false, "model_provider": "fixture", "history_mode": "legacy", "selected_capability_roots": []string{}}},
+				{"type": "response_item", "payload": map[string]any{"type": "message", "role": "user", "content": []map[string]string{{"type": "input_text", "text": "Owned identity fixture; no pending work."}}}},
+				{"type": "event_msg", "payload": map[string]any{"type": "user_message", "message": "Owned identity fixture; no pending work.", "kind": "plain"}},
+			}
+			var history bytes.Buffer
+			for _, record := range records {
+				record["timestamp"] = stamp.Format(time.RFC3339Nano)
+				if e := json.NewEncoder(&history).Encode(record); e != nil {
+					t.Fatal(e)
+				}
+			}
+			if e := os.WriteFile(filepath.Join(folder, "rollout-"+stamp.Format("2006-01-02T15-04-05")+"-"+threadID+".jsonl"), history.Bytes(), 0600); e != nil {
 				t.Fatal(e)
 			}
 		}
-		if e := os.WriteFile(filepath.Join(folder, "rollout-"+stamp.Format("2006-01-02T15-04-05")+"-"+threadID+".jsonl"), history.Bytes(), 0600); e != nil {
-			t.Fatal(e)
-		}
+
 		key, public, cleanup, e := workerbinding.New(invocation)
 		if e != nil {
 			t.Fatal(e)
@@ -230,13 +246,19 @@ trust_level = "trusted"
 			t.Fatal(e)
 		}
 		server := coordinationclient.NativeMCPServerName(subject, invocation)
-		_, e = rpc.call(ctx, "thread/resume", map[string]any{"threadId": threadID, "cwd": workspace, "config": map[string]any{"mcp_servers": map[string]any{server: map[string]any{"command": helper, "args": []string{"coordinate", "mcp"}, "env": map[string]string{"WEBMUX_COORDINATION_FILE": access, "WEBMUX_COORDINATION_EXPECTED_SESSION": subject.Session, coordinationclient.WorkerInstanceEnv: invocation, workerbinding.FileEnv: key}}}}})
-		if e != nil {
-			t.Fatal("private native registration before TUI attach", e)
+		t.Setenv("WEBMUX_COORDINATION_FILE", access)
+		t.Setenv(coordinationclient.WorkerInstanceEnv, invocation)
+		t.Setenv(workerbinding.FileEnv, key)
+		args := []string{"--no-alt-screen"}
+		if i == 0 {
+			args = append(args, "resume", threadID)
 		}
-		// CLI config overrides and profiles force embedded mode in 0.174.
-		// Probe a server-side registration with an ordinary shared-daemon TUI.
-		args := []string{"--no-alt-screen", "--sandbox", "read-only", "-a", "never", "resume", threadID}
+		prepared, e := coordinationclient.PrepareSharedCodexLaunch(ctx, binary, workspace, helper, public, args, func() error { return nil })
+		if e != nil || prepared.Status != "mcp-shared-configured" {
+			t.Fatal("production shared launch preparation", prepared.Status, e)
+		}
+		t.Cleanup(prepared.Close)
+		args = prepared.Args
 
 		cmd := exec.Command(binary, args...)
 		cmd.Dir = workspace
@@ -283,7 +305,7 @@ trust_level = "trusted"
 		}()
 		for deadline := time.Now().Add(15 * time.Second); ; {
 			text := output.text()
-			if strings.Contains(text, "state=idle:app=codex") && strings.Contains(text, "Owned identity fixture; no pending work.") {
+			if strings.Contains(text, "state=idle:app=codex") && strings.Contains(text, "GPT-6.1-Sol") && (i != 0 || strings.Contains(text, "Owned identity fixture; no pending work.")) {
 				if strings.Contains(text, "Running without the shared background server") {
 					t.Fatal("viewer fell back to embedded mode")
 				}
@@ -299,6 +321,15 @@ trust_level = "trusted"
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
+		select {
+		case observed := <-prepared.Native:
+			if i == 0 && observed != threadID {
+				t.Fatal("original native identity changed")
+			}
+			threadID = observed
+		case <-ctx.Done():
+			t.Fatal("native launch identity was not observed")
+		}
 		current := viewer{thread: threadID, server: server, public: public, invocation: invocation, pid: cmd.Process.Pid, done: done}
 		row, readErr := rpc.call(ctx, "thread/read", map[string]any{"threadId": threadID, "includeTurns": false})
 		var item struct {
@@ -306,6 +337,22 @@ trust_level = "trusted"
 		}
 		if readErr != nil || json.Unmarshal(row, &item) != nil || item.Thread.ID != threadID || item.Thread.Cwd != workspace {
 			t.Fatal("native conversation changed during TUI attach", readErr)
+		}
+		inventory, inventoryErr := rpc.call(ctx, "mcpServerStatus/list", map[string]any{"threadId": threadID})
+		var servers struct {
+			Data []struct {
+				Name string `json:"name"`
+			} `json:"data"`
+		}
+		if inventoryErr != nil || json.Unmarshal(inventory, &servers) != nil {
+			t.Fatal("native MCP inventory", inventoryErr)
+		}
+		ownerPresent := false
+		for _, entry := range servers.Data {
+			ownerPresent = ownerPresent || entry.Name == "owner_fixture"
+		}
+		if !ownerPresent {
+			t.Fatal("scoped registration replaced the owner's MCP configuration")
 		}
 		for deadline := time.Now().Add(15 * time.Second); ; {
 			proof, e := rpc.bind(ctx, current.thread, current.server, strings.Repeat("c", 32))

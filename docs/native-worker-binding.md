@@ -3,14 +3,17 @@
 Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), draft
 [#1031](https://github.com/jordanhubbard/webmux/pull/1031).
 
-**Rollout gate:** the current CLI launch injection is not qualified for the
-Codex 0.174 shared daemon. Real TUI testing found that `-c mcp_servers...`
-forces embedded mode. Named `--profile` layers also force embedded mode.
-Adding explicit `--remote unix://...` connects to the daemon, but the injected
-registration is unavailable there (`unknown MCP server`). Do not deploy this
-draft as a fix for shared-daemon steering. The server-side registration transport
-below passes; production launch integration and actual worker execution remain
-unfinished.
+**Rollout gate:** shared-daemon launch integration is implemented for qualified
+Codex 0.174 invocations using saved policy settings. Explicit permission flags,
+profiles, custom config, remote endpoints, images, pickers and other unqualified
+options retain their original local CLI launch, without injected overrides. Real
+worker execution, loaded-conversation registration refresh and fleet acceptance
+remain unfinished; this draft is not a fleet steering completion claim.
+
+Real TUI testing found that `-c mcp_servers...` and named `--profile` layers force
+embedded mode. Explicit `--remote` ignores those local MCP overrides and rejects
+permission overrides on remote resume. The wrapper therefore preserves explicit
+options instead of stripping or translating the owner's security policy.
 
 A native MCP conversation binding identifies the conversation served by one
 live CLI invocation. It says nothing about which conversation a TUI currently
@@ -105,16 +108,33 @@ Production launch/agent and peer execution qualification remain required before
 rollout. Windows binding credentials remain unqualified; baseline Windows
 behavior is preserved.
 
-The shared-viewer fixture now registers each disposable saved conversation
-server-side through `thread/resume` before attaching its ordinary TUI. It uses
-the native managed-daemon lifecycle, a private home and two private workspaces,
-with no provider credentials or pending model work. Each TUI must finish
-displaying its saved fixture history and remain alive. The controller then
-verifies its exact native ID/directory and signed registration, starts the second
-viewer, verifies both registrations again and requires cross-registration calls
-to fail. Viewer process groups stop before keys, RPC connections, the private
-daemon and fixture files are removed. Plugin fetching and updater activity are
-disabled in this fixture only.
+The shared-viewer fixture now exercises the production launch preparer. A
+wrapper-owned private Unix WebSocket bridge forwards the TUI's own native
+requests and adds only its scoped MCP registration to `thread/start` or
+`thread/resume`. Dotted config preserves the owner's other MCP servers. It
+creates no extra conversation, sends no prompt, sets no goal and replays no
+request. Keeping this native connection alive also retains the registration;
+closing a separate preparation connection before attachment discarded it in
+native testing.
+
+The bridge uses a 0700 temporary directory and a 0600 Unix socket, rejects browser
+origins, and connects only to the validated same-account private native daemon
+socket. Each frontend connection pins its upstream socket during dial. Native
+reconnect requests can establish a new connection; the bridge does not initiate
+recovery or replay. Native policies, approvals, model messages and user input
+remain in the CLI's protocol. Losing a coordination grant prevents new
+registration injection while forwarding the original terminal request unchanged.
+The first successful native reply can supply an initial `launch-selector` ID;
+this is not continuous UI selection evidence.
+
+The fixture uses the native managed-daemon lifecycle, a private home and two
+workspaces, without provider credentials or pending model work. One TUI resumes
+saved history; the other starts a new conversation. Both must finish displaying
+and remain alive. Their exact IDs/directories and signed registrations are
+checked, the owner's baseline MCP server must remain available, and
+cross-registration calls must fail. Viewer process groups stop before bridges,
+keys, RPC connections, the private daemon and fixture files are removed. Plugin
+fetching and updater activity are disabled in this fixture only.
 
 ```sh
 WEBMUX_QUALIFY_NATIVE_MCP=owner-fixture \
@@ -124,9 +144,11 @@ WEBMUX_QUALIFY_NATIVE_MCP=owner-fixture \
     -run '^TestNativeWorkerBindingSharedViewers$' -v -count=1
 ```
 
-This establishes that per-thread server-side registration survives real shared
-TUI attachment. It does not establish production wrapper integration, dynamic
-registration refresh on an already loaded user conversation, new-conversation
-launch, recovery selection, work execution or fleet speedup. Native server-side
-registration must preserve the original CLI policy and task; neither forcing
-embedded mode nor changing global user MCP configuration is an acceptable fix.
+This establishes new-conversation and cold-resume transport with real TUI
+viewers through the production launch preparer. The recovery wrapper is wired to
+that preparer and records bridge-backed source metadata without claiming UI
+focus. It never falls back to injected `-c` arguments for modern Codex, including
+when no scoped source exists. End-to-end live worker execution, dynamic
+registration refresh on already-loaded conversations, broader CLI option support,
+recovery selection, peer placement and measured fleet speedup remain release
+gates. No sandbox or approval flags are removed to obtain a passing result.

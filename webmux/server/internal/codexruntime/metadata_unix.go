@@ -176,6 +176,22 @@ func (c *Client) current() error {
 	return nil
 }
 
+// CheckLocalEndpoint pins a same-account private Unix endpoint for the CLI's
+// transparent transport. It grants no catalog enrollment or API authority.
+func CheckLocalEndpoint(path string) (func() error, error) {
+	real, info, err := endpoint(path)
+	if err != nil {
+		return nil, err
+	}
+	return func() error {
+		current, fresh, e := endpoint(path)
+		if e != nil || current != real || !os.SameFile(info, fresh) {
+			return ErrUnavailable
+		}
+		return nil
+	}, nil
+}
+
 // Dial accepts only a trusted operator-supplied absolute Unix socket path.
 // There is no TCP, proxy, URL, process-launch or daemon-start fallback.
 func Dial(ctx context.Context, path string) (*Client, error) {

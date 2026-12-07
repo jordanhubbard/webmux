@@ -217,8 +217,12 @@ refusal, reentrant challenges through the production native client and credentia
 teardown. Broker/scoped-worker admission now consumes those proofs, with a
 second live-source challenge and native goal/privacy checks around signing.
 Recorded native targets are reused for placement and pending delivery. This
-qualifies the binding path; real worker execution and shared-viewer/fleet
-acceptance remain unfinished. It does not qualify TUI focus or recovery selection.
+qualifies the binding path. New and cold-resumed TUI viewers also pass through
+the production private transport preparer while retaining the owner's existing
+MCP configuration. Explicit sandbox/approval flags and other unqualified options
+retain their original local CLI launch. Live worker execution, loaded-conversation
+registration refresh, broader option support and peer/fleet acceptance remain
+unfinished. These checks do not qualify TUI focus or recovery selection.
 
 An unavailable, unloaded or replaced goal leaves execution uncertain and capacity
 reserved. Offer expiry, CLI exit, worker disappearance, result reporting,

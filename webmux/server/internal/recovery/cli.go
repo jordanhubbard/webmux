@@ -187,9 +187,27 @@ func runCLI(name string, args []string, binary string) error {
 	if workSource != nil && workSource.bindingFile != "" {
 		_ = os.Setenv(workerbinding.FileEnv, workSource.bindingFile)
 	}
+	var codexNativeLaunches <-chan string
 	helper, _ := os.Executable()
-	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
-	if event.Coordination != "mcp-configured" {
+	if cli == "codex" && version == "codex-cli "+workerbinding.CodexVersion {
+		event.Coordination = "mcp-shared-launch-unavailable"
+		if workSource != nil && workSource.bindingPublic != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+			prepared, prepareErr := coordinationclient.PrepareSharedCodexLaunch(ctx, binary, cwd, helper, workSource.bindingPublic, launchArgs, workSource.availableForBinding)
+			cancel()
+			if prepared.Close != nil {
+				defer prepared.Close()
+			}
+			launchArgs, event.Coordination = prepared.Args, prepared.Status
+			if prepareErr != nil {
+				return prepareErr
+			}
+			codexNativeLaunches = prepared.Native
+		}
+	} else {
+		launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+	}
+	if event.Coordination != "mcp-configured" && event.Coordination != "mcp-shared-configured" {
 		workSource.disableBinding()
 		_ = os.Unsetenv(workerbinding.FileEnv)
 	}
@@ -241,6 +259,14 @@ func runCLI(name string, args []string, binary string) error {
 	defer signal.Stop(signals)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	observeNativeLaunch := func(nativeID string) {
+		// This is the initial launch, never ongoing pane focus.
+		if event.SessionID == "" && ValidNativeID("codex", nativeID) {
+			event.SessionID = nativeID
+			event.NativeEvidence = "launch-selector"
+			event.StateFile = codexStateFile(nativeID, cwd, "")
+		}
+	}
 	emit := func() {
 		if workSource != nil {
 			workSource.update(event)
@@ -255,6 +281,8 @@ func runCLI(name string, args []string, binary string) error {
 			// already authenticated observations queued before completion.
 			for {
 				select {
+				case nativeID := <-codexNativeLaunches:
+					observeNativeLaunch(nativeID)
 				case selection := <-codexSelections:
 					observeCodexSelection(&event, selection, cwd)
 				case observation := <-observations:
@@ -265,6 +293,9 @@ func runCLI(name string, args []string, binary string) error {
 					return err
 				}
 			}
+		case nativeID := <-codexNativeLaunches:
+			observeNativeLaunch(nativeID)
+			emit()
 		case sig := <-signals:
 			// The terminal sends Ctrl-C to the complete foreground process group.
 			// Forwarding it again turns a single interrupt into a double interrupt.
