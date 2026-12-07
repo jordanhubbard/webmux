@@ -155,6 +155,23 @@ func runCLI(name string, args []string, binary string) error {
 			observations = observer.observations
 		}
 	}
+	priorWorkerInstance, hadWorkerInstance := os.LookupEnv(coordinationclient.WorkerInstanceEnv)
+	_ = os.Unsetenv(coordinationclient.WorkerInstanceEnv)
+	defer func() {
+		if hadWorkerInstance {
+			_ = os.Setenv(coordinationclient.WorkerInstanceEnv, priorWorkerInstance)
+		} else {
+			_ = os.Unsetenv(coordinationclient.WorkerInstanceEnv)
+		}
+	}()
+	var workSource *cliWorkSource
+	if _, accessErr := coordinationclient.Load(); accessErr == nil {
+		workSource, _ = prepareCLIWorkSource(event)
+		defer workSource.close()
+		if workSource != nil {
+			_ = os.Setenv(coordinationclient.WorkerInstanceEnv, workSource.info.Instance)
+		}
+	}
 	helper, _ := os.Executable()
 	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
 	cmd := exec.Command(binary, launchArgs...)
@@ -176,6 +193,7 @@ func runCLI(name string, args []string, binary string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	workSource.activate()
 	if observer != nil {
 		observer.start(cmd.Process.Pid)
 	}
@@ -194,13 +212,20 @@ func runCLI(name string, args []string, binary string) error {
 		}
 	}
 	completed := make(chan error, 1)
-	go func() { completed <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		workSource.close()
+		completed <- err
+	}()
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, cliSignals()...)
 	defer signal.Stop(signals)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	emit := func() {
+		if workSource != nil {
+			workSource.update(event)
+		}
 		_ = Emit(event, os.Stdout)
 	}
 	emit()

@@ -23,6 +23,7 @@ func workFixture(t *testing.T) (*harness, CoordinatorTask) {
 	h, parent := taskFixture(t)
 	for i := 0; i < 2; i++ {
 		h.inputs[i].ExecutionHost = testNode
+		h.inputs[i].BrokerRun = 1
 	}
 	if err := h.s.Sync(testNode, h.inputs); err != nil {
 		t.Fatal(err)
@@ -43,14 +44,14 @@ func workNeeds() WorkNeeds {
 func offerFixture(t *testing.T, h *harness, who int) WorkOffer {
 	t.Helper()
 	input := h.inputs[who]
-	offer, err := h.s.OfferWork(testNode, h.tokens[who], h.inputs, WorkerContext{ObservedAt: h.now, ExpiresAt: h.now.Add(10 * time.Second), Local: true, ExecutionHost: input.ExecutionHost, Worktree: input.Project.Worktree, Ref: input.Ref, Project: input.Project.ID, ContextDigest: strings.Repeat("e", 64), HomeFilesystem: true}, true, 120)
+	offer, err := h.s.OfferWork(testNode, h.tokens[who], h.inputs, WorkerContext{Instance: strings.Repeat("d", 64), BrokerRun: 1, ObservedAt: h.now, ExpiresAt: h.now.Add(10 * time.Second), Local: true, ExecutionHost: input.ExecutionHost, Worktree: input.Project.Worktree, Ref: input.Ref, Project: input.Project.ID, ContextDigest: strings.Repeat("e", 64), HomeFilesystem: true}, true, 120)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return offer
 }
 func fixtureWorkerProof(h *harness, o WorkOffer) WorkerContext {
-	return WorkerContext{ObservedAt: h.now, ExpiresAt: h.now.Add(10 * time.Second), Local: true, ExecutionHost: o.ExecutionHost, Ref: o.Worker, Project: o.Project, Worktree: o.Worktree, ContextDigest: o.ContextDigest, HomeFilesystem: o.HomeFilesystem}
+	return WorkerContext{Instance: strings.Repeat("d", 64), BrokerRun: 1, ObservedAt: h.now, ExpiresAt: h.now.Add(10 * time.Second), Local: true, ExecutionHost: o.ExecutionHost, Ref: o.Worker, Project: o.Project, Worktree: o.Worktree, ContextDigest: o.ContextDigest, HomeFilesystem: o.HomeFilesystem}
 }
 func admitFixture(t *testing.T, h *harness, a WorkAssignment, o WorkOffer) WorkAssignment {
 	t.Helper()
@@ -143,7 +144,7 @@ func TestWorkAssignmentAdmissionReceiptsAndNativeStop(t *testing.T) {
 	if _, err = h.s.AdmitWork(testNode, "owner", another.ID, offer.Worker, offer.Revision, h.inputs, fixtureWorkerProof(h, offer), workHardware(h.now)); !errors.Is(err, ErrCapacity) {
 		t.Fatal("report/timeout/restart released execution", err)
 	}
-	stopped, err := h.s.ConfirmWorkStopped(testNode, "owner", a.ID, offer.Worker, a.Fence, strings.Repeat("d", 64))
+	stopped, err := h.s.ConfirmWorkStopped(testNode, "owner", a.ID, offer.Worker, offer.Instance, a.Fence, strings.Repeat("d", 64))
 	if err != nil || stopped.State != "completed" {
 		t.Fatal(stopped, err)
 	}
@@ -207,7 +208,7 @@ func TestWorkAdmissionRefusesStaleUnknownChangedContextAndIncarnation(t *testing
 		},
 		"changed offer": func(h *harness, o *WorkOffer, s *hostmetrics.Snapshot) { _ = offerFixture(t, h, 1) },
 		"different context": func(h *harness, o *WorkOffer, s *hostmetrics.Snapshot) {
-			_, err := h.s.OfferWork(testNode, h.tokens[1], h.inputs, WorkerContext{ObservedAt: h.now, ExpiresAt: h.now.Add(10 * time.Second), Local: true, ExecutionHost: testNode, Worktree: h.inputs[1].Project.Worktree, Ref: o.Worker, Project: o.Project, ContextDigest: strings.Repeat("f", 64), HomeFilesystem: true}, true, 120)
+			_, err := h.s.OfferWork(testNode, h.tokens[1], h.inputs, WorkerContext{Instance: strings.Repeat("d", 64), BrokerRun: 1, ObservedAt: h.now, ExpiresAt: h.now.Add(10 * time.Second), Local: true, ExecutionHost: testNode, Worktree: h.inputs[1].Project.Worktree, Ref: o.Worker, Project: o.Project, ContextDigest: strings.Repeat("f", 64), HomeFilesystem: true}, true, 120)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +223,7 @@ func TestWorkAdmissionRefusesStaleUnknownChangedContextAndIncarnation(t *testing
 			h.inputs[1].Project = &p
 		},
 		"withdrawn": func(h *harness, o *WorkOffer, s *hostmetrics.Snapshot) {
-			_, err := h.s.OfferWork(testNode, h.tokens[1], h.inputs, WorkerContext{ObservedAt: h.now, ExpiresAt: h.now.Add(10 * time.Second), Local: true, ExecutionHost: testNode, Worktree: h.inputs[1].Project.Worktree, Ref: o.Worker, Project: o.Project, ContextDigest: o.ContextDigest, HomeFilesystem: true}, false, 120)
+			_, err := h.s.OfferWork(testNode, h.tokens[1], h.inputs, WorkerContext{Instance: strings.Repeat("d", 64), BrokerRun: 1, ObservedAt: h.now, ExpiresAt: h.now.Add(10 * time.Second), Local: true, ExecutionHost: testNode, Worktree: h.inputs[1].Project.Worktree, Ref: o.Worker, Project: o.Project, ContextDigest: o.ContextDigest, HomeFilesystem: true}, false, 120)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -292,10 +293,10 @@ func TestWorkReportsCannotBorrowAuthorityOrCompleteExecution(t *testing.T) {
 	if _, err := h.s.ReportWork(testNode, h.tokens[1], h.inputs, func() *WorkerContext { p := fixtureWorkerProof(h, offer); return &p }(), r); !errors.Is(err, ErrAssignmentConflict) {
 		t.Fatal("stale fence authorized", err)
 	}
-	if _, err := h.s.ConfirmWorkStopped(testNode, "foreign", a.ID, offer.Worker, a.Fence, strings.Repeat("d", 64)); !errors.Is(err, ErrUnauthorized) {
+	if _, err := h.s.ConfirmWorkStopped(testNode, "foreign", a.ID, offer.Worker, offer.Instance, a.Fence, strings.Repeat("d", 64)); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
-	if _, err := h.s.ConfirmWorkStopped(testNode, "owner", a.ID, offer.Worker, a.Fence, strings.Repeat("d", 64)); !errors.Is(err, ErrAssignmentConflict) {
+	if _, err := h.s.ConfirmWorkStopped(testNode, "owner", a.ID, offer.Worker, offer.Instance, a.Fence, strings.Repeat("d", 64)); !errors.Is(err, ErrAssignmentConflict) {
 		t.Fatal("stop before a result bypassed lifecycle", err)
 	}
 	if err := h.s.SetEnabled(testNode, false); err != nil {
@@ -352,5 +353,38 @@ func TestWorkAdmissionRechecksServerSourceProofAndClock(t *testing.T) {
 	h.now = h.now.Add(-time.Hour)
 	if _, err := h.s.AdmitWork(testNode, "owner", a.ID, offer.Worker, offer.Revision, h.inputs, fixtureWorkerProof(h, offer), workHardware(h.now)); !errors.Is(err, ErrClock) {
 		t.Fatal("clock rollback granted execution", err)
+	}
+}
+
+func TestWorkAssignmentRejectsChangedNativeInvocationAndBrokerRun(t *testing.T) {
+	for _, change := range []string{"native-instance", "broker-run"} {
+		t.Run(change, func(t *testing.T) {
+			h, parent := workFixture(t)
+			a := proposeFixture(t, h, parent, "incarnation-fence", workNeeds())
+			o := offerFixture(t, h, 1)
+			proof := fixtureWorkerProof(h, o)
+			changed := proof
+			if change == "native-instance" {
+				changed.Instance = strings.Repeat("f", 64)
+			} else {
+				changed.BrokerRun++
+			}
+			if _, err := h.s.AdmitWork(testNode, "owner", a.ID, o.Worker, o.Revision, h.inputs, changed, workHardware(h.now)); !errors.Is(err, ErrAssignmentConflict) {
+				t.Fatalf("changed source admitted: %v", err)
+			}
+			a = admitFixture(t, h, a, o)
+			report := WorkReport{Request: "incarnation-acknowledge", Assignment: a.ID, Fence: a.Fence, Action: "acknowledge"}
+			if _, err := h.s.ReportWork(testNode, h.tokens[1], h.inputs, &proof, report); err != nil {
+				t.Fatal(err)
+			}
+			// Even an exact retained receipt cannot authenticate a replacement CLI/run.
+			if _, err := h.s.ReportWork(testNode, h.tokens[1], h.inputs, &changed, report); !errors.Is(err, ErrAssignmentConflict) {
+				t.Fatalf("changed source replayed receipt: %v", err)
+			}
+			h.inputs[1].BrokerRun++
+			if _, err := h.s.ReportWork(testNode, h.tokens[1], h.inputs, &proof, report); !errors.Is(err, ErrAssignmentConflict) {
+				t.Fatalf("old proof crossed current broker run: %v", err)
+			}
+		})
 	}
 }

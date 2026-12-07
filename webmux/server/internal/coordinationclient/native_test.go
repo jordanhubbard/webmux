@@ -162,3 +162,20 @@ func TestNativeMCPConfigParsers(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeMCPBindingsSeparateWorkerInvocations(t *testing.T) {
+	nativeAccess(t)
+	t.Setenv(WorkerInstanceEnv, strings.Repeat("a", 32))
+	first, status := NativeLaunch("codex", "codex-cli 0.171.0", filepath.Join(t.TempDir(), "webmux"), nil)
+	if status != "mcp-configured" {
+		t.Fatal(status)
+	}
+	t.Setenv(WorkerInstanceEnv, strings.Repeat("b", 32))
+	second, status := NativeLaunch("codex", "codex-cli 0.171.0", filepath.Join(t.TempDir(), "webmux"), nil)
+	if status != "mcp-configured" || reflect.DeepEqual(first, second) {
+		t.Fatal("CLI invocations reused a process-scoped MCP binding", status)
+	}
+	if !strings.Contains(strings.Join(first, " "), `WEBMUX_WORKER_INSTANCE="`+strings.Repeat("a", 32)+`"`) {
+		t.Fatal("native MCP lost its invocation selector", first)
+	}
+}

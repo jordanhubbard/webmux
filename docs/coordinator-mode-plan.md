@@ -124,3 +124,11 @@ and enforced. See [local work interface](local-work-interface.md). This is the
 reporting foundation; server-owned assignment admission and placement remain open.
 
 The toolbar’s **Hide reviewer** / **Show reviewer** control changes only this browser’s presentation. Its preference is retained for this server origin. Hiding removes the reviewer’s layout space so the terminal grid can expand; the mounted conversation, draft question, server audit, model connection, and steering permissions stay intact. Terminal mode has no reviewer toggle and continues to keep the coordinator inactive.
+
+Assignment integration checkpoint (#1030, draft #1031): the local admission
+ledger now has session-scoped CLI/MCP availability and receipt operations backed
+by fresh authenticated native invocation evidence, including with transcript
+recording paused. Replaced CLI conversations and broker runs cannot reuse old
+worker receipts. This remains a draft: owner intake, reviewer placement, verified
+native completion and remote execution transport are still required before
+production assignment or the fleet acceptance boxes above can be completed.

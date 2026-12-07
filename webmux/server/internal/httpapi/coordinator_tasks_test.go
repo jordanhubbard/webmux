@@ -2,11 +2,15 @@ package httpapi
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,6 +63,14 @@ type taskAdoptionProcess struct {
 func (p *taskAdoptionProcess) Write(data []byte) (int, error) { p.inputs.Add(1); return len(data), nil }
 func (p *taskAdoptionProcess) RecoveryRPC(_ context.Context, r recovery.RPCRequest) recovery.RPCResponse {
 	p.calls.Add(1)
+	if r.Operation == "work-source" {
+		source := recovery.WorkSourceSnapshot{Instance: strings.Repeat("a", 32), Nonce: strings.Repeat("b", 32), CLI: "codex", Version: "0.167.0", NativeSession: "cadc08a9-0d73-4b44-af10-084a60b44f5b", NativeEvidence: "process-state", Directory: p.repo, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
+		raw, _ := json.Marshal(source)
+		mac := hmac.New(sha256.New, []byte(p.key))
+		_, _ = mac.Write(raw)
+		source.MAC = hex.EncodeToString(mac.Sum(nil))
+		return recovery.RPCResponse{Protocol: 1, WorkSource: &source}
+	}
 	if r.Operation != "snapshot" || !r.TaskEvidence || r.Recording != nil || r.Action != nil {
 		return recovery.RPCResponse{Error: "read-only fixture refuses policy/actions"}
 	}

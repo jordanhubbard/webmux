@@ -699,7 +699,7 @@ try {
   assert.ok(initialized.instructions.includes('server responsibilities'));
   mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + String.fromCharCode(10));
   const tools = await rpc('tools/list', {});
-  assert.equal(tools.tools.length, 4);
+  assert.deepEqual(tools.tools.map(tool => tool.name).sort(), ['webmux_assignment_report', 'webmux_coordination_act', 'webmux_coordination_view', 'webmux_work_report', 'webmux_work_status', 'webmux_worker_availability']);
   const context = await rpc('tools/call', { name: 'webmux_coordination_view', arguments: {} });
   assert.ok(!context.isError);
   assert.ok(JSON.stringify(context).includes('node-local'));

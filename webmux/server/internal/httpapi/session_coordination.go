@@ -222,7 +222,7 @@ func (s *Server) coordinationInputs(node string, snapshots []session.Session) []
 		// A retained terminal may outlive its WebMux account. Keep its lifecycle
 		// intact while refusing authority under the removed account's identity.
 		active := snapshot.CoordinationLive && accountErr == nil && federationAccountAllowed(accounts, snapshot.Owner)
-		input := plane.MemberInput{Ref: coordinationRef(node, snapshot), Active: active, Transport: transport, ExecutionHost: host}
+		input := plane.MemberInput{BrokerRun: snapshot.CoordinationRun, Ref: coordinationRef(node, snapshot), Active: active, Transport: transport, ExecutionHost: host}
 		input.Interface = "execution-host-onboarding-pending"
 		input.ProjectStatus = "execution-host-verification-pending"
 		if coordinationLocal(snapshot) || snapshot.CoordinationRemote() {
@@ -566,6 +566,8 @@ func (s *Server) CoordinationAgentHandler() http.Handler {
 	mux.HandleFunc("POST /act", s.coordinationAgent)
 	mux.HandleFunc("GET /work", s.coordinationAgent)
 	mux.HandleFunc("POST /report", s.coordinationAgent)
+	mux.HandleFunc("POST /availability", s.coordinationAgent)
+	mux.HandleFunc("POST /assignments/report", s.coordinationAgent)
 	return newLimiter(1200, globalWindow).wrap(mux)
 }
 func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
@@ -627,6 +629,10 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	phase("snapshot-end")
+	if r.URL.Path == "/availability" || r.URL.Path == "/assignments/report" {
+		s.coordinationWorkAgent(w, r, node, ref, token)
+		return
+	}
 	localWork := r.URL.Path == "/work" || r.URL.Path == "/report"
 	if !localWork {
 		// Resolve the caller first, then its same-account peers. Two ordinary

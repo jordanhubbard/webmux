@@ -69,15 +69,26 @@ func NativeLaunch(cli, version, helper string, args []string) ([]string, string)
 	if err != nil {
 		return unchanged("mcp-interface-unavailable")
 	}
-	digest := sha256.Sum256([]byte(access.Subject.Key()))
+	workerInstance := os.Getenv(WorkerInstanceEnv)
+	if _, e := hex.DecodeString(workerInstance); len(workerInstance) != 32 || e != nil || strings.ToLower(workerInstance) != workerInstance {
+		workerInstance = ""
+	}
+	namespace := access.Subject.Key()
+	if len(workerInstance) == 32 {
+		namespace += "\n" + workerInstance
+	}
+	digest := sha256.Sum256([]byte(namespace))
 	server := "webmux_" + hex.EncodeToString(digest[:6])
 	environment := map[string]string{"WEBMUX_COORDINATION_FILE": name, "WEBMUX_COORDINATION_EXPECTED_SESSION": access.Subject.Session}
+	if workerInstance != "" {
+		environment[WorkerInstanceEnv] = workerInstance
+	}
 	var prefix []string
 	if cli == "codex" {
 		value, _ := json.Marshal(helper)
 		envFile, _ := json.Marshal(name)
 		expected, _ := json.Marshal(access.Subject.Session)
-		prefix = []string{"-c", "mcp_servers." + server + ".command=" + string(value), "-c", "mcp_servers." + server + ".args=[\"coordinate\",\"mcp\"]", "-c", "mcp_servers." + server + ".env={WEBMUX_COORDINATION_FILE=" + string(envFile) + ",WEBMUX_COORDINATION_EXPECTED_SESSION=" + string(expected) + "}"}
+		prefix = []string{"-c", "mcp_servers." + server + ".command=" + string(value), "-c", "mcp_servers." + server + ".args=[\"coordinate\",\"mcp\"]", "-c", "mcp_servers." + server + ".env={WEBMUX_COORDINATION_FILE=" + string(envFile) + ",WEBMUX_COORDINATION_EXPECTED_SESSION=" + string(expected) + workerInstanceTOML(workerInstance) + "}"}
 		// Codex 0.171.0's default gRPC host timed out during native acceptance;
 		// the same host/tools pass using its supported non-gRPC transport. This is
 		// a version-bound transport adjustment, never a sandbox/approval override.
@@ -90,4 +101,12 @@ func NativeLaunch(cli, version, helper string, args []string) ([]string, string)
 		prefix = []string{"--mcp-config=" + string(config)}
 	}
 	return append(prefix, args...), "mcp-configured"
+}
+
+func workerInstanceTOML(instance string) string {
+	if instance == "" {
+		return ""
+	}
+	value, _ := json.Marshal(instance)
+	return ",WEBMUX_WORKER_INSTANCE=" + string(value)
 }

@@ -3,17 +3,16 @@
 Tracking: [#1030](https://github.com/jordanhubbard/webmux/issues/1030), part of
 [#1004](https://github.com/jordanhubbard/webmux/issues/1004).
 
-This branch implements the durable admission ledger and committed-source
-verification. Assignment creation, worker availability, native execution
-confirmation and model placement are **not exposed through production routes
-or enabled by this change**. Existing worker status can project assignments
-already retained for its exact custodian, but that read grants no blanket
-execution permission. The fleet deployment continues to run the earlier release.
+This branch implements the durable admission ledger, committed-source
+verification, and session-scoped availability and receipt operations. Assignment
+creation, native completion confirmation and model placement are **not exposed
+through production routes or enabled by this change**. Existing worker status
+projects only work retained for its exact custodian; reading grants no execution
+permission. The fleet deployment continues to run the earlier release.
 
 The remaining implementation connects this ledger to authenticated owner intake,
-local CLI/MCP availability and receipt operations, bounded reviewer placement,
-verified native stop/completion, explicit peer transport and real multi-host
-acceptance. Existing-task transfer is separate and still requires a source
+bounded reviewer placement, verified native stop/completion, explicit peer
+transport and real multi-host acceptance. Existing-task transfer is separate and still requires a source
 checkpoint/stop acknowledgement plus verified destination context/artifacts.
 This work does not complete the coordinator-mode acceptance checklist.
 
@@ -41,6 +40,29 @@ lazy fetching, with bounded output and one shared two-second deadline. Ignored
 build artifacts and dependencies are not represented as transferred input.
 Jobs requiring those artifacts need an explicit artifact-readiness path before
 placement can be enabled for them.
+
+## Live CLI availability
+
+`webmux coordinate availability` and the `webmux_worker_availability` MCP tool
+explicitly offer or withdraw a worker. `webmux coordinate assignment-report` and
+`webmux_assignment_report` receipt assigned work. These operations use the
+existing session capability and a per-invocation selector; clients cannot name
+another worker. An idle or blocked original goal is not authorization to change
+its mission.
+
+The CLI wrapper publishes a private routing record independently of optional
+transcript recording. The server challenges that live invocation over loopback
+using a fresh nonce and HMAC with the existing terminal recovery secret. The
+secret is never sent to the endpoint. Responses bind the invocation, native
+conversation, local directory and platform; the broker rechecks its current
+process generation before accepting them. Cached shell activity is insufficient.
+Only qualified native identity evidence is accepted. Old wrappers fail closed.
+
+The wrapper closes its source endpoint when its child exits. This is **not**
+native task completion: an agent daemon can continue after a CLI disconnects.
+Neither endpoint disappearance nor a replacement CLI releases retained capacity.
+The MCP adapter treats a historical running receipt as an error, preserving its
+structured evidence while refusing another execution start.
 
 ## Admission and resource accounting
 

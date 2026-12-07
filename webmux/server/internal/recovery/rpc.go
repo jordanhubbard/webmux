@@ -20,6 +20,7 @@ const recoveryWorkerTimeout = 25 * time.Second
 // RPCRequest travels through a local pipe or authenticated SSH stdin. Keys must
 // never appear in a URL, command-line argument, terminal input or transcript.
 type RPCRequest struct {
+	WorkerInstance        string                     `json:"worker_instance,omitempty"`
 	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
 	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
@@ -52,6 +53,7 @@ type RecoveryAction struct {
 }
 
 type RPCResponse struct {
+	WorkSource            *WorkSourceSnapshot   `json:"work_source,omitempty"`
 	Retry                 string                `json:"retry,omitempty"`
 	RestartSelection      string                `json:"restart_selection,omitempty"`
 	CoordinationDirectory string                `json:"coordination_directory,omitempty"`
@@ -169,6 +171,25 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		return RPCResponse{RestartSelection: selection}, err
 	case "restart":
 		return restartLiveProvider(ctx, request)
+	case "work-source":
+		info, exists := state.WorkSources[request.WorkerInstance]
+		if !exists || !sourceOpaque(request.WorkerInstance) {
+			return RPCResponse{}, errors.New("native worker source is unavailable")
+		}
+		source, e := readCLIWorkSource(ctx, request.SessionID, request.Key, &info)
+		if e != nil {
+			return RPCResponse{}, e
+		}
+		_, e = updateHostState(request.SessionID, request.Key, false, func(current *HostState) error {
+			if now, exists := current.WorkSources[request.WorkerInstance]; !exists || now != info {
+				return errors.New("native worker changed during observation")
+			}
+			return nil
+		})
+		if e != nil {
+			return RPCResponse{}, e
+		}
+		return RPCResponse{WorkSource: &source}, nil
 	case "coordination-observe":
 		directory, err := coordinationProviderDirectory(ctx, request.SessionID)
 		return RPCResponse{CoordinationDirectory: directory, CoordinationPlatform: runtime.GOOS}, err
