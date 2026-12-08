@@ -28,6 +28,7 @@ import (
 )
 
 const Contract = "webmux-handoff-checkpoint/v1"
+const ResultPurpose = "result"
 const maxManifest = 16 << 20
 const maxGoal = 4 << 20
 
@@ -63,6 +64,7 @@ func (l Limits) normalized() (Limits, error) {
 // Binding is supplied by the original task ledger and fresh native observation,
 // never reconstructed from a task title, CWD or model-produced archive fields.
 type Binding struct {
+	Purpose           string `json:"purpose,omitempty"`
 	Task              string `json:"original_task_id"`
 	Owner             string `json:"owner"`
 	SourceNode        string `json:"source_node_id"`
@@ -83,7 +85,7 @@ func hexText(s string, bytes int) bool {
 	return e == nil && len(b) == bytes && s == strings.ToLower(s)
 }
 func (b Binding) valid() bool {
-	return hexText(b.Task, 32) && text(b.Owner, 256) && hexText(b.SourceNode, 16) && text(b.Thread, 192) && text(b.OriginalGoal, 192) && text(b.CurrentGoal, 192) && hexText(b.NativeRevision, 32) && hexText(b.NativeIncarnation, 32) && hexText(b.ScopeSHA256, 32)
+	return (b.Purpose == "" || b.Purpose == ResultPurpose) && hexText(b.Task, 32) && text(b.Owner, 256) && hexText(b.SourceNode, 16) && text(b.Thread, 192) && text(b.OriginalGoal, 192) && text(b.CurrentGoal, 192) && hexText(b.NativeRevision, 32) && hexText(b.NativeIncarnation, 32) && hexText(b.ScopeSHA256, 32)
 }
 
 // Goal is private capsule data, not the owner/status API projection. Original
@@ -100,7 +102,7 @@ type Goal struct {
 
 func (g Goal) id() string { return "goal:" + strconv.FormatInt(g.Created, 10) }
 func (g Goal) valid() bool {
-	return text(g.Thread, 192) && g.Created > 0 && strings.TrimSpace(g.Objective) != "" && len(g.Objective) <= 256<<10 && utf8.ValidString(g.Objective) && (g.Status == "active" || g.Status == "paused") && g.Tokens >= 0 && g.Seconds >= 0 && (g.Budget == nil || *g.Budget >= 0)
+	return text(g.Thread, 192) && g.Created > 0 && strings.TrimSpace(g.Objective) != "" && len(g.Objective) <= 256<<10 && utf8.ValidString(g.Objective) && (g.Status == "active" || g.Status == "paused" || g.Status == "complete") && g.Tokens >= 0 && g.Seconds >= 0 && (g.Budget == nil || *g.Budget >= 0)
 }
 
 // Accounting retains the canonical original goal and cumulative usage from
@@ -116,7 +118,7 @@ type Accounting struct {
 }
 
 func (a Accounting) valid(b Binding) bool {
-	if !a.Original.valid() || !a.Current.valid() || a.Current.Status != "paused" || a.Original.Thread != b.Thread || a.Current.Thread != b.Thread || a.Original.id() != b.OriginalGoal || a.Current.id() != b.CurrentGoal || a.Original.Objective != a.Current.Objective || a.PriorTokens < 0 || a.PriorSeconds < 0 || a.PriorTokens > math.MaxInt64-a.Current.Tokens || a.PriorSeconds > math.MaxInt64-a.Current.Seconds {
+	if !b.valid() || !a.Original.valid() || a.Original.Status == "complete" || !a.Current.valid() || (b.Purpose == "" && a.Current.Status != "paused") || (b.Purpose == ResultPurpose && a.Current.Status != "complete") || a.Original.Thread != b.Thread || a.Current.Thread != b.Thread || a.Original.id() != b.OriginalGoal || a.Current.id() != b.CurrentGoal || a.Original.Objective != a.Current.Objective || a.PriorTokens < 0 || a.PriorSeconds < 0 || a.PriorTokens > math.MaxInt64-a.Current.Tokens || a.PriorSeconds > math.MaxInt64-a.Current.Seconds {
 		return false
 	}
 	raw, _ := json.Marshal([]any{b.Thread, b.CurrentGoal, digest([]byte(a.Current.Objective))})

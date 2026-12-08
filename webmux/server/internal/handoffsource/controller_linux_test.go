@@ -12,6 +12,7 @@ import (
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	checkpoint "github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint"
+	"github.com/jordanhubbard/webmux/server/internal/handoffresult"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 	"io"
@@ -47,6 +48,9 @@ func TestOfficialActiveSourceReconcilesAfterCaptureControllerRestart(t *testing.
 func TestOfficialSourceCheckpointPreparesPausedDestination(t *testing.T) {
 	runOfficialActiveSource(t, false, true)
 }
+func TestOfficialContinuationResultClosesOriginalTask(t *testing.T) {
+	runOfficialActiveSource(t, false, true, true)
+}
 func runOfficialActiveSource(t *testing.T, restartBeforeSeal bool, destination ...bool) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native qualification")
@@ -74,6 +78,9 @@ func runOfficialActiveSource(t *testing.T, restartBeforeSeal bool, destination .
 	}
 	requested, shutdown := make(chan struct{}, 1), make(chan struct{})
 	var destinationPhase, destinationAuthorized, warmupDone, destinationHistorySeen atomic.Bool
+	var completionStep atomic.Int64
+	completeAllowed := make(chan struct{})
+	withCompletion := len(destination) > 1 && destination[1]
 	withDestination := len(destination) > 0 && destination[0]
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if destinationPhase.Load() && !destinationAuthorized.Load() {
@@ -113,6 +120,17 @@ func runOfficialActiveSource(t *testing.T, restartBeforeSeal bool, destination .
 		select {
 		case requested <- struct{}{}:
 		default:
+		}
+		if withCompletion && destinationPhase.Load() {
+			select {
+			case <-completeAllowed:
+			case <-r.Context().Done():
+				return
+			case <-shutdown:
+				return
+			}
+			serveCompletionResponse(t, w, body, completionStep.Add(1))
+			return
 		}
 		select {
 		case <-r.Context().Done():
@@ -188,7 +206,11 @@ enabled = false
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixtureNativePausedGoal(t, ctx, strings.TrimPrefix(worker.RemoteArguments()[1], "unix://"), thread.ID)
+	objective := "Retain the exact paused controller goal and all required validation."
+	if withCompletion {
+		objective = "Continue this original task after handoff. Preserve unfinished.txt unchanged. Write result.txt containing original scope W1049 satisfied followed by a newline, run the required Python validation of both files, then mark the original goal complete."
+	}
+	fixtureNativePausedGoal(t, ctx, strings.TrimPrefix(worker.RemoteArguments()[1], "unix://"), thread.ID, objective)
 	paused, err := catalog.Task(ctx, "owner", thread, worker.Check)
 	if err != nil {
 		t.Fatal(err)
@@ -238,6 +260,12 @@ enabled = false
 		t.Fatal(err)
 	}
 	command := plane.TaskCommand{ID: "begin-active-source-handoff", Action: "handoff", Project: project.ID, Task: held.Task.ID, Revision: held.Task.Revision, Holder: holder, Lease: held.Task.Lease.ID, Fence: held.Task.Fence}
+	var validationPolicy handoffresult.Policy
+	if withCompletion {
+		binary, _ := os.ReadFile("/usr/bin/python3")
+		pythonHash := sha256.Sum256(binary)
+		validationPolicy = handoffresult.Policy{Contract: handoffresult.PolicyContract, Scope: active.Revision, Seconds: 10, Checks: []handoffresult.Check{{Command: []string{"/usr/bin/python3", "-c", "from pathlib import Path; assert Path('result.txt').read_text() == 'original scope W1049 satisfied\\n'; assert Path('unfinished.txt').read_text() == 'original progress and required validation remain unfinished\\n'; print('required original validation passed')"}, BinarySHA256: hex.EncodeToString(pythonHash[:])}}}
+	}
 	source := Source{Ledger: ledger, Node: node, Owner: "owner", Worker: worker, Catalog: catalog, Thread: thread, Assert: func() error {
 		if restartBeforeSeal {
 			if _, e := os.Stat(filepath.Join(supervisor, "capture.json")); e == nil {
@@ -246,6 +274,9 @@ enabled = false
 		}
 		return nil
 	}}
+	if withCompletion {
+		source.AcceptancePolicy = validationPolicy.Digest()
+	}
 	result, err := source.CaptureAndStop(ctx, command, "active-source-handoff", plane.Ref{Node: strings.Repeat("b", 32), Owner: "owner", Session: "codex:reserved-destination", Incarnation: strings.Repeat("c", 32)})
 	if restartBeforeSeal {
 		if err == nil {
@@ -458,13 +489,96 @@ enabled = false
 		if e != nil || sourceState.Phase != "stopped" || sourceState.Receipt == nil {
 			t.Fatal("source not independently stopped during destination execution", sourceState, e)
 		}
-		t.Log("actual native destination inference started only after durable original-task custody transfer; original Spec/ID unchanged, distinct destination incarnation, cumulative accounting linked, independently verified source remained stopped; discarded start acknowledgement recovered after ledger/observer restart without another inference; one-host lifecycle fixture, not multi-host transport or accepted completion")
+		if withCompletion {
+			close(completeAllowed)
+			permission := func() error {
+				state, e := ledger.NativeHandoffTask(node, "owner", original.ID)
+				if e != nil || state.Handoff.Continuation == nil || state.Handoff.Continuation.Digest() != continuation.Digest() || state.Custodian != continuation.Ref || (state.Handoff.State != "destination-running" && state.Handoff.State != "result-ready" && state.Handoff.State != "complete") {
+					return plane.ErrTaskConflict
+				}
+				return nil
+			}
+			timer := time.NewTicker(20 * time.Millisecond)
+			defer timer.Stop()
+			for {
+				completed, e := target.Task(ctx, "owner", observed.Snapshot.Thread, permission)
+				if e != nil {
+					t.Fatal("native completion observation", e)
+				}
+				if completed.CompletedManagedWork() {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					t.Fatal("official native goal never completed", completed)
+				case <-timer.C:
+				}
+			}
+			finalized, e := (handoffresult.Finalizer{Task: running.Task, Worker: dest, Catalog: target, Thread: observed.Snapshot.Thread, Accounting: observed.Accounting, Assert: permission}).Capture(ctx)
+			if e != nil {
+				t.Fatal("completed destination finalization", e)
+			}
+			resultRecord := plane.HandoffResultRecord{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "record-native-completed-result", Task: original.ID, ID: original.Handoff.ID, Revision: running.Task.Revision, Fence: running.Task.Fence, Continuation: continuation.Digest()}, Result: finalized.Result}
+			resultReady, e := ledger.RecordHandoffResult(node, "owner", resultRecord)
+			if e != nil || resultReady.Task.Handoff.Acceptance != nil {
+				t.Fatal("native declaration bypassed acceptance", resultReady, e)
+			}
+			if e = ledger.Close(); e != nil {
+				t.Fatal(e)
+			}
+			ledger = plane.New(ledgerHome)
+			replay, e := ledger.RecordHandoffResult(node, "owner", resultRecord)
+			if e != nil || replay.Status != "handoff-retained" {
+				t.Fatal("result acknowledgement replay", replay, e)
+			}
+			recovered, e := handoffresult.Reconcile(ctx, destTicket, resultReady.Task, permission)
+			if e != nil || !reflect.DeepEqual(recovered, finalized) {
+				t.Fatal("final result restart reconciliation", recovered, e)
+			}
+			resultStore, validationRun := filepath.Join(root, "completed-import"), filepath.Join(root, "validation-run")
+			for _, dir := range []string{resultStore, validationRun} {
+				if e = os.Mkdir(dir, 0700); e != nil {
+					t.Fatal(e)
+				}
+			}
+			resultFile, e := os.Open(finalized.Capsule.Path)
+			if e != nil {
+				t.Fatal(e)
+			}
+			resultImport, e := checkpoint.Import(ctx, resultStore, finalized.Capsule.Receipt, resultFile, checkpoint.Limits{}, permission)
+			resultFile.Close()
+			if e != nil {
+				t.Fatal("sealed result import", e)
+			}
+			validation, e := handoffresult.Validate(ctx, resultReady.Task, finalized, resultImport, validationPolicy, validationRun, permission)
+			if e != nil {
+				t.Fatal("independent required validation", e)
+			}
+			revalidated, e := handoffresult.Validate(ctx, resultReady.Task, finalized, resultImport, validationPolicy, validationRun, permission)
+			if e != nil || !reflect.DeepEqual(revalidated, validation) {
+				t.Fatal("validation reply reconciliation", revalidated, e)
+			}
+			accepted, e := ledger.AcceptHandoffResult(node, "owner", plane.HandoffResultAcceptance{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "accept-native-original-task", Task: original.ID, ID: original.Handoff.ID, Revision: resultReady.Task.Revision, Fence: resultReady.Task.Fence, Continuation: continuation.Digest()}, Result: finalized.Result.Digest(), Policy: validationPolicy.Digest(), Validation: validation.Digest()})
+			if e != nil || accepted.Status != "original-task-complete" || accepted.Task.ID != held.Task.ID || !reflect.DeepEqual(accepted.Task.Spec, held.Task.Spec) || accepted.Task.Handoff.Result.TotalTokens <= continuation.PriorTokens {
+				t.Fatal("accepted original completion", accepted, e)
+			}
+			inventory, e := ledger.TaskInventory(node, "owner", project.ID, "", 100)
+			if e != nil || len(inventory.Tasks) != 1 || inventory.Tasks[0].ID != original.ID {
+				t.Fatal("completion replaced original task", inventory, e)
+			}
+			originalData, e := os.ReadFile(filepath.Join(work, "unfinished.txt"))
+			if e != nil || string(originalData) != "original progress and required validation remain unfinished\n" {
+				t.Fatal("source progress changed after migration", e)
+			}
+			t.Log("native tools executed original destination file work and goal completion; frozen final result and verified destination termination sealed; owner-pinned independent validation passed; lost result/validation acknowledgements reconciled; ONE accepted result closed unchanged original task with cumulative usage and source changes intact; one physical host, no peer transport/production activation")
+		}
+		t.Log("actual native destination inference started only after durable original-task custody transfer; original Spec/ID unchanged, distinct destination incarnation, cumulative accounting linked, independently verified source remained stopped; discarded start acknowledgement recovered after ledger/observer restart without another inference; one-host lifecycle fixture; multi-host transport remains unqualified; accepted completion covered by completion variant")
 		t.Log("same native thread/history installed in separate destination home; exact original objective and remaining budget restored PAUSED with explicit cumulative generation; no provider/approval overrides, no inference before custody, observer restart reconciled without mutation; then activated only by the separate custody/start transaction")
 	}
 	t.Log("official active goal/turn paused and interrupted; exact original ledger fenced; dirty Git workspace, selected rollout and original goal/accounting captured; independent supervisor sealed/stopped; new ledger instance recovered identical task/capsule/custody; import preserved unfinished progress; source lifecycle complete, optional destination checks reported separately; no production credentials or existing user session")
 }
 
-func fixtureNativePausedGoal(t *testing.T, ctx context.Context, socket, thread string) {
+func fixtureNativePausedGoal(t *testing.T, ctx context.Context, socket, thread string, objectives ...string) {
 	t.Helper()
 	real, err := filepath.EvalSymlinks(socket)
 	if err != nil {
@@ -508,5 +622,9 @@ func fixtureNativePausedGoal(t *testing.T, ctx context.Context, socket, thread s
 	}
 	rpc(1, "initialize", map[string]any{"clientInfo": map[string]string{"name": "webmux_resume_fixture", "version": "1"}, "capabilities": map[string]bool{"experimentalApi": true}})
 	conn.WriteJSON(map[string]any{"method": "initialized"})
-	rpc(2, "thread/goal/set", map[string]any{"threadId": thread, "objective": "Retain the exact paused controller goal and all required validation.", "tokenBudget": 10000, "status": "paused", "origin": "user"})
+	objective := "Retain the exact paused controller goal and all required validation."
+	if len(objectives) > 0 {
+		objective = objectives[0]
+	}
+	rpc(2, "thread/goal/set", map[string]any{"threadId": thread, "objective": objective, "tokenBudget": 10000, "status": "paused", "origin": "user"})
 }

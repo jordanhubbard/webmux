@@ -8,11 +8,8 @@ package handoffsource
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
@@ -26,12 +23,13 @@ import (
 // throughout this operation. The caller also holds the coordinator mode gate.
 // Losing permission or any uncertain effect retains the original task freeze.
 type Source struct {
-	Ledger      *plane.Service
-	Node, Owner string
-	Worker      *native.ManagedWorker
-	Catalog     *native.AuthorizedCatalog
-	Thread      native.Thread
-	Assert      func() error
+	AcceptancePolicy string
+	Ledger           *plane.Service
+	Node, Owner      string
+	Worker           *native.ManagedWorker
+	Catalog          *native.AuthorizedCatalog
+	Thread           native.Thread
+	Assert           func() error
 }
 
 type Result struct {
@@ -81,7 +79,7 @@ func (s Source) CaptureAndStop(ctx context.Context, command plane.TaskCommand, h
 	if s.Assert() != nil || s.Worker.Check() != nil {
 		return out, plane.ErrUnauthorized
 	}
-	begun, err := s.Ledger.BeginNativeHandoff(s.Node, s.Owner, subject, plane.HandoffBegin{Command: command, ID: handoff, Destination: destination, Domain: peer.Domain})
+	begun, err := s.Ledger.BeginNativeHandoff(s.Node, s.Owner, subject, plane.HandoffBegin{AcceptancePolicy: s.AcceptancePolicy, Command: command, ID: handoff, Destination: destination, Domain: peer.Domain})
 	out.Task = begun
 	if err != nil {
 		return out, err
@@ -128,7 +126,7 @@ func (s Source) CaptureAndStop(ctx context.Context, command plane.TaskCommand, h
 		}
 		return observer.CheckFrozen()
 	}
-	rollout, err := selectedRollout(ctx, claim.NativeHome, claim.Thread)
+	rollout, err := checkpoint.SelectedRollout(ctx, claim.NativeHome, claim.Thread)
 	if err != nil {
 		return out, err
 	}
@@ -211,39 +209,4 @@ func Reconcile(ctx context.Context, ledger *plane.Service, node, owner, id strin
 	}
 	out.Capsule = checkpoint.Capsule{Receipt: receipt, Path: filepath.Join(ticket.Directory, "capsules", receipt.SHA256+".tar")}
 	return out, nil
-}
-
-func selectedRollout(ctx context.Context, home, thread string) (string, error) {
-	var found string
-	count := 0
-	err := filepath.WalkDir(filepath.Join(home, "sessions"), func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		count++
-		if count > 65536 {
-			return checkpoint.ErrLimit
-		}
-		if !entry.IsDir() && strings.HasPrefix(entry.Name(), "rollout-") && strings.HasSuffix(entry.Name(), "-"+thread+".jsonl") {
-			if found != "" {
-				return checkpoint.ErrChanged
-			}
-			relative, e := filepath.Rel(home, path)
-			if e != nil {
-				return e
-			}
-			found = filepath.ToSlash(relative)
-		}
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	if found == "" {
-		return "", errors.New("selected native rollout unavailable")
-	}
-	return found, nil
 }

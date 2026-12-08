@@ -23,7 +23,9 @@ func handoffDestinationFixture(t *testing.T, stopped bool) (*harness, Coordinato
 	if err = db.Update(func(tx *bolt.Tx) error { return put(bucket(tx, "tasks"), task.ID, task) }); err != nil {
 		t.Fatal(err)
 	}
-	begun, err := h.s.BeginNativeHandoff(testNode, "owner", proof, handoffInput(task))
+	begin := handoffInput(task)
+	begin.AcceptancePolicy = strings.Repeat("a", 64)
+	begun, err := h.s.BeginNativeHandoff(testNode, "owner", proof, begin)
 	if err != nil {
 		t.Fatal(err)
 	}

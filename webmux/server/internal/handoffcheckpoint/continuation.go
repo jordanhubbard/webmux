@@ -27,6 +27,9 @@ type Continuation struct {
 // destination reservation, source-stop authority and the ordinary-input fence.
 func ReadContinuation(ctx context.Context, store string, expected Receipt, limits Limits, assert func() error) (Continuation, error) {
 	var out Continuation
+	if expected.Binding.Purpose != "" {
+		return out, ErrUnsupported
+	}
 	imported, err := VerifyImported(ctx, store, expected, limits, assert)
 	if err != nil {
 		return out, err
@@ -87,7 +90,7 @@ func ReadContinuation(ctx context.Context, store string, expected Receipt, limit
 // No wall-clock ordering of native goal IDs is assumed across hosts.
 func (c Continuation) Next(goal Goal) (Accounting, error) {
 	a, b := c.Accounting, c.Imported.Receipt.Binding
-	if !a.valid(b) || !hexText(c.Imported.Receipt.SHA256, 32) || a.Generation == math.MaxUint64 || !goal.valid() || goal.Thread != b.Thread || goal.Objective != a.Original.Objective || goal.Status != "paused" || goal.Tokens != 0 || goal.Seconds != 0 || !reflect.DeepEqual(goal.Budget, a.RemainingBudget()) {
+	if b.Purpose != "" || !a.valid(b) || !hexText(c.Imported.Receipt.SHA256, 32) || a.Generation == math.MaxUint64 || !goal.valid() || goal.Thread != b.Thread || goal.Objective != a.Original.Objective || goal.Status != "paused" || goal.Tokens != 0 || goal.Seconds != 0 || !reflect.DeepEqual(goal.Budget, a.RemainingBudget()) {
 		return Accounting{}, ErrInvalid
 	}
 	return Accounting{Generation: a.Generation + 1, PreviousCheckpoint: c.Imported.Receipt.SHA256, Original: a.Original, Current: goal, PriorTokens: a.PriorTokens + a.Current.Tokens, PriorSeconds: a.PriorSeconds + a.Current.Seconds}, nil
