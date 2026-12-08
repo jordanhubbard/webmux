@@ -348,6 +348,25 @@ func TestManagedCodexInventoryKeepsBoundedPages(t *testing.T) {
 	}
 }
 
+func TestManagedActivitySubscriptionRetainsImmediateRegistryChange(t *testing.T) {
+	r, _, _, _ := managedRoutingFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hints := r.SubscribeActivityHints(ctx, "owner")
+	registry := &r.server.managedCodex
+	registry.mu.Lock()
+	registry.notifyHintsLocked()
+	registry.mu.Unlock()
+	select {
+	case _, open := <-hints:
+		if !open {
+			t.Fatal("subscription closed before registry wake")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("registration immediately after subscription was lost")
+	}
+}
+
 func TestManagedActivitySubscriptionWakesForOwnedWorkersAndEnds(t *testing.T) {
 	r, base, worker, claim := managedRoutingFixture(t)
 	base.hints = make(chan struct{}, 1)

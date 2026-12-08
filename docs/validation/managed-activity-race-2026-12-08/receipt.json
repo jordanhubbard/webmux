@@ -1,0 +1,26 @@
+{
+  "issue": 1107,
+  "failed_ci_job": "https://github.com/jordanhubbard/webmux/actions/runs/48152877388/job/147784383038",
+  "baseline_commit": "8acf8a67babcc610cf0de7716fa88fc58fef97c8",
+  "baseline_source_sha256": "9e7b0d7db10e60c45b83c3beee3f999749c733671af5690253fc372536758bdd",
+  "fixed_source_sha256": "f2b426ef7930e2cdc0526ae7f406ff83c03ed8d28640d879f673434fad76a501",
+  "regression_source_sha256": "0763bea65aaa04fa4f756066f7676046418d3d53cdac1726f6480795ec474611",
+  "baseline_control": {
+    "gomaxprocs": 1,
+    "race": true,
+    "exit_code": 1,
+    "failure": "registration immediately after subscription was lost",
+    "seconds": 1.053
+  },
+  "fixed_subscription_race": {
+    "count": 100,
+    "exit_code": 0,
+    "seconds": 12.861
+  },
+  "focused_subscription_and_authorized_activity_race": {
+    "exit_code": 0,
+    "seconds": 6.805
+  },
+  "windows_http_compilation": true,
+  "linux_http_vet": true
+}

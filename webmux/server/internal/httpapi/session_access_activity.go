@@ -262,6 +262,16 @@ func (s *Server) commonNativeActivity(w http.ResponseWriter, r *http.Request, ow
 		}
 		return nil
 	}
+	// Subscribe before sampling a cursor request. A registry change between
+	// sampling and subscription would otherwise wait for the periodic fallback.
+	hints := sampler.ActivityHints()
+	if token != "" {
+		if managed, ok := sampler.(interface {
+			SubscribeActivityHints(context.Context, string) <-chan struct{}
+		}); ok {
+			hints = managed.SubscribeActivityHints(ctx, owner)
+		}
+	}
 	if err = sample(); err != nil {
 		writeError(w, 503, "native_activity_unavailable")
 		return
@@ -271,14 +281,6 @@ func (s *Server) commonNativeActivity(w http.ResponseWriter, r *http.Request, ow
 	// Always return an initial snapshot. Later calls are a bounded subscription:
 	// native hints/owner events wake it; periodic resync covers providers that omit hints.
 	waiting := token != "" && len(page.Events) == 0 && !page.Reset
-	hints := sampler.ActivityHints()
-	if waiting {
-		if managed, ok := sampler.(interface {
-			SubscribeActivityHints(context.Context, string) <-chan struct{}
-		}); ok {
-			hints = managed.SubscribeActivityHints(ctx, owner)
-		}
-	}
 
 loop:
 	for waiting {
