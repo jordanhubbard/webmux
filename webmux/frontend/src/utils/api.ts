@@ -56,7 +56,12 @@ export interface HandoffValidationPolicy {
  timeout_seconds: number;
  checks: Array<{ command: string[]; binary_sha256: string }>;
 }
+export interface MigrationWorker {
+ binary: string; binary_sha256: string; account_home: string;
+ template_home: string; work_root: string; runtime_root: string;
+}
 export interface MigrationPolicy {
+ worker?: MigrationWorker | null;
  allow_source: boolean;
  allow_receive: boolean;
  automatic: boolean;

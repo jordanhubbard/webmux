@@ -14,7 +14,7 @@ it('requires explicit save and preserves revision while selecting receive peers'
  fireEvent.change(screen.getByLabelText('Approved peer IDs, separated by commas'), { target: { value: 'worker-one, worker-two' } });
  expect(mock.updateMigrationPolicy).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button', { name: 'Save migration policy' }));
- await waitFor(() => expect(mock.updateMigrationPolicy).toHaveBeenCalledWith({ allow_source: false, allow_receive: true, automatic: false, peers: ['worker-one', 'worker-two'], validation_policies: [], revision: 'p1' }));
+ await waitFor(() => expect(mock.updateMigrationPolicy).toHaveBeenCalledWith({ allow_source: false, allow_receive: true, automatic: false, worker: null, peers: ['worker-one', 'worker-two'], validation_policies: [], revision: 'p1' }));
  await screen.findByRole('status'); expect(receive).toBeChecked();
  expect(screen.getByLabelText('Let the steering agent initiate eligible migrations')).toBeDisabled();
 });

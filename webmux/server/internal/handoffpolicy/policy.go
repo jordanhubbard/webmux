@@ -24,6 +24,7 @@ var ErrDenied = errors.New("migration is not permitted by the owner's current po
 // Source and Receive are separate permissions. Neither enables coordinator
 // mode, grants peer access, adopts unmanaged work, or starts/stops a job.
 type Policy struct {
+	Worker     *Worker                `json:"worker,omitempty" yaml:"worker,omitempty"`
 	Source     bool                   `json:"allow_source" yaml:"allow_source"`
 	Receive    bool                   `json:"allow_receive" yaml:"allow_receive"`
 	Automatic  bool                   `json:"automatic" yaml:"automatic"`
@@ -53,6 +54,9 @@ func revision(p Policy) string {
 	return hex.EncodeToString(sum[:])
 }
 func (p Policy) valid() bool {
+	if p.Worker != nil && !p.Worker.valid() {
+		return false
+	}
 	if p.Automatic && !p.Source || len(p.Peers) > 64 || len(p.Validation) > 32 || (p.Source || p.Receive) && len(p.Peers) == 0 || p.Source && len(p.Validation) == 0 {
 		return false
 	}

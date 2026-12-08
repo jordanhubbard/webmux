@@ -378,10 +378,13 @@ func (s *Server) StartSessionCoordination() {
 	s.sessionCoord.cancel = cancel
 	s.sessionCoord.done = make(chan struct{})
 	s.sessionCoord.messagesWake = make(chan struct{}, 1)
+	migrationDone := make(chan struct{})
+	go func() { defer close(migrationDone); s.runMigrationMaintenance(ctx) }()
 	messageDone := make(chan struct{})
 	go func() { defer close(messageDone); s.runCoordinationMessages(ctx) }()
 	go func() {
 		defer close(s.sessionCoord.done)
+		defer func() { <-migrationDone }()
 		defer func() { <-messageDone }()
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()

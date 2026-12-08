@@ -12,3 +12,5 @@ func (*Domain) Freeze(context.Context) error              { return ErrUnsupporte
 func (*Domain) CheckFrozen() error                        { return ErrUnsupported }
 func (*Domain) Stop(context.Context) (StopReceipt, error) { return StopReceipt{}, ErrUnsupported }
 func (*Domain) Close() error                              { return nil }
+
+func Preflight(context.Context) error { return ErrUnsupported }

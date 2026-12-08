@@ -37,6 +37,7 @@ import (
 )
 
 type Server struct {
+	migrations          migrationRuntime
 	hardware            hardwareSampler
 	operation           operationRuntime
 	evaluatorMu         sync.Mutex

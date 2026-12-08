@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useOperatingMode } from '../contexts/OperatingModeContext';
-import { api, type HandoffValidationPolicy, type MigrationPolicy } from '../utils/api';
+import { api, type HandoffValidationPolicy, type MigrationPolicy, type MigrationWorker } from '../utils/api';
 
 export function MigrationPolicySettings() {
  const mode = useOperatingMode();
@@ -10,6 +10,7 @@ export function MigrationPolicySettings() {
  const [automatic, setAutomatic] = useState(false);
  const [peers, setPeers] = useState('');
  const [validation, setValidation] = useState('[]');
+ const [worker, setWorker] = useState('null');
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
  const [notice, setNotice] = useState('');
@@ -17,6 +18,7 @@ export function MigrationPolicySettings() {
   setSaved(value); setSource(value.allow_source); setReceive(value.allow_receive);
   setAutomatic(value.automatic); setPeers(value.peers.join(', '));
   setValidation(JSON.stringify(value.validation_policies, null, 2));
+  setWorker(JSON.stringify(value.worker ?? null, null, 2));
  }
  useEffect(() => {
   let active = true;
@@ -36,8 +38,10 @@ export function MigrationPolicySettings() {
   try {
    const parsed: unknown = JSON.parse(validation);
    if (!Array.isArray(parsed)) throw new Error('Validation policies must be a JSON array.');
+   const parsedWorker: unknown = JSON.parse(worker);
+   if (parsedWorker !== null && (typeof parsedWorker !== 'object' || Array.isArray(parsedWorker))) throw new Error('Receiver worker configuration must be a JSON object or null.');
    const value = await api.updateMigrationPolicy({
-    allow_source: source, allow_receive: receive, automatic,
+    allow_source: source, allow_receive: receive, automatic, worker: parsedWorker as MigrationWorker | null,
     peers: peers.split(',').map(peer => peer.trim()).filter(Boolean),
     validation_policies: parsed as HandoffValidationPolicy[], revision: saved.revision,
    });
@@ -65,6 +69,12 @@ export function MigrationPolicySettings() {
     <textarea id="migration-validation" className="steering-guidance-editor" rows={10} value={validation} spellCheck={false} disabled={busy} onChange={e => { setValidation(e.target.value); setNotice(''); }} />
     <p>Each policy fixes an original scope digest, timeout, required command arguments and executable SHA-256 digests. Commands run as this server’s service account. At least one policy is required to move work from this host.</p>
     <p>Editing or removing a current policy preserves the exact policy already bound to an in-flight migration. The working agent cannot choose its own acceptance commands.</p>
+   </details>
+   <details>
+    <summary>Receiver worker setup</summary>
+    <label htmlFor="migration-worker">Local receiver configuration (JSON)</label>
+    <textarea id="migration-worker" className="steering-guidance-editor" rows={8} value={worker} spellCheck={false} disabled={busy} onChange={e => { setWorker(e.target.value); setNotice(''); }} />
+    <p>Receiving requires an official Codex binary and its SHA-256 digest, an account home, a private local native configuration template, a work root and a runtime root. Provider credentials come from this receiver’s template. A fresh private home receives configuration and authentication files; conversation history comes from the verified task checkpoint.</p>
    </details>
    <div className="evaluator-settings-actions">
     <button type="button" disabled={busy} onClick={() => { void save(); }}>Save migration policy</button>

@@ -113,6 +113,10 @@ func StartManagedWorker(ctx context.Context, in ManagedLaunch) (*ManagedWorker, 
 	return connectManagedWorker(ctx, w, in, w.domain.Identity())
 }
 
+// QualifyManagedLaunch checks the pinned executable and protected local paths
+// without launching a process or claiming execution ownership.
+func QualifyManagedLaunch(in ManagedLaunch) error { return validateManagedLaunch(in) }
+
 func validateManagedLaunch(in ManagedLaunch) error {
 	if !filepath.IsAbs(in.Binary) || len(in.BinarySHA256) != 64 || !filepath.IsAbs(in.Directory) {
 		return ErrNotAuthorized

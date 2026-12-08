@@ -365,3 +365,19 @@ func (d *Domain) Close() error {
 	}
 	return err
 }
+
+// Preflight checks available Linux cgroup-v2 and user-manager interfaces without
+// launching or stopping anything. It is not ownership or execution-stop proof.
+func Preflight(ctx context.Context) error {
+	if _, err := os.Stat("/sys/fs/cgroup/cgroup.controllers"); err != nil {
+		return errors.New("cgroup-v2 execution control unavailable")
+	}
+	if _, err := exec.LookPath("systemd-run"); err != nil {
+		return errors.New("user execution manager unavailable")
+	}
+	version, err := manager(ctx, "show", "--property=Version", "--value")
+	if err != nil || strings.TrimSpace(version) == "" {
+		return errors.New("user execution manager unavailable")
+	}
+	return nil
+}

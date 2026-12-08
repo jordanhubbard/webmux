@@ -44,7 +44,7 @@ func (s Source) CaptureAndStop(ctx context.Context, command plane.TaskCommand, h
 		return out, plane.ErrUnauthorized
 	}
 	before, err := s.Catalog.Task(ctx, s.Owner, s.Thread, s.Assert)
-	if err != nil || before.Goal == nil || before.Kind != "goal" {
+	if err != nil || before.Goal == nil || before.Kind != "goal" || before.Goal.Status == "complete" {
 		return out, native.ErrTaskUnavailable
 	}
 	peer, ticket := s.Worker.Peer(), s.Worker.Supervision()

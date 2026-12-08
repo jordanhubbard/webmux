@@ -18,6 +18,11 @@ import (
 
 var errPeerHandoffScope = errors.New("pinned existing-task migration authority unavailable")
 
+type migrationPeerStatusError struct{ status int }
+
+func (e migrationPeerStatusError) Error() string { return errPeerHandoffScope.Error() }
+func (e migrationPeerStatusError) Unwrap() error { return errPeerHandoffScope }
+
 func (s *Server) handoffSourceConnection(owner string, route plane.HandoffSourceRoute) (serverPeer, string, bool) {
 	if !s.coordinatorEnabled() || !route.Valid() || !s.federationOwnerAllowed(owner) {
 		return serverPeer{}, "", false
@@ -51,6 +56,23 @@ func (s *Server) requestHandoffPeer(ctx context.Context, owner string, route pla
 	if !q.valid() || (endpoint == coordinationHandoffPath && (q.Operation == "result" || q.Operation == "result-capsule")) || (endpoint == coordinationHandoffReceiverPath && q.Operation != "status" && q.Operation != "result" && q.Operation != "result-capsule") {
 		return nil, nil, errPeerHandoffScope
 	}
+	raw, err := json.Marshal(q)
+	if err != nil || len(raw) > 2048 {
+		return nil, nil, errPeerHandoffScope
+	}
+	limit := 8 * time.Second
+	if q.Operation == "capsule" || q.Operation == "result-capsule" {
+		limit = 2 * time.Minute
+	}
+	return s.requestMigrationPeerBody(ctx, owner, route, endpoint, raw, limit)
+}
+
+// Internal callers select only fixed migration endpoints. The same pinned node
+// proof precedes credentials for control, archive and intake requests alike.
+func (s *Server) requestMigrationPeerBody(ctx context.Context, owner string, route plane.HandoffSourceRoute, endpoint string, raw []byte, limit time.Duration) (*http.Response, func(), error) {
+	if (endpoint != coordinationHandoffPath && endpoint != coordinationHandoffReceiverPath && endpoint != coordinationMigrationPath) || len(raw) > 16<<10 || limit <= 0 || limit > 2*time.Minute {
+		return nil, nil, errPeerHandoffScope
+	}
 	peer, credential, ok := s.handoffSourceConnection(owner, route)
 	if !ok {
 		return nil, nil, errPeerHandoffScope
@@ -60,14 +82,6 @@ func (s *Server) requestHandoffPeer(ctx context.Context, owner string, route pla
 		return nil, nil, err
 	}
 	target.Path, target.RawPath, target.RawQuery, target.Fragment = endpoint, "", "", ""
-	raw, err := json.Marshal(q)
-	if err != nil || len(raw) > 2048 {
-		return nil, nil, errPeerHandoffScope
-	}
-	limit := 8 * time.Second
-	if q.Operation == "capsule" || q.Operation == "result-capsule" {
-		limit = 2 * time.Minute
-	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	req, err := http.NewRequestWithContext(ctx, "POST", target.String(), bytes.NewReader(raw))
 	if err != nil {
@@ -90,7 +104,7 @@ func (s *Server) requestHandoffPeer(ctx context.Context, owner string, route pla
 	if response.StatusCode != 200 {
 		response.Body.Close()
 		close()
-		return nil, nil, errPeerHandoffScope
+		return nil, nil, migrationPeerStatusError{status: response.StatusCode}
 	}
 	if current, secret, ok := s.handoffSourceConnection(owner, route); !ok || current != peer || secret != credential {
 		response.Body.Close()
