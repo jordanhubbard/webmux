@@ -142,11 +142,40 @@ func Paths(w handoffpolicy.Worker, id string, source plane.HandoffSourceRoute) p
 
 // Prepare copies only local config/auth, never another host's auth or any
 // sessions/goals/history. Exclusive writes reconcile identical partial copies.
-func Prepare(ctx context.Context, r plane.MigrationAdmission, w handoffpolicy.Worker, assert func() error) (string, error) {
-	if !r.Valid() || assert == nil || ctx.Err() != nil || assert() != nil || r.Launch != Paths(w, r.Proposal.ID, r.SourceRoute) || !private(w.WorkRoot) || !private(w.RuntimeRoot) || !private(w.TemplateHome) {
+type LocalHome struct {
+	NativeHome          string `json:"native_home"`
+	SupervisorDirectory string `json:"supervisor_directory"`
+	Scratch             string `json:"scratch"`
+}
+
+func SourcePaths(w handoffpolicy.Worker, id string) LocalHome {
+	base := filepath.Join(w.WorkRoot, "source-"+id)
+	return LocalHome{NativeHome: filepath.Join(base, "native"), SupervisorDirectory: filepath.Join(base, "supervisor"), Scratch: filepath.Join(base, "scratch")}
+}
+func PrepareSource(ctx context.Context, w handoffpolicy.Worker, id, configuration string, assert func() error) (string, error) {
+	if len(id) != 64 || len(configuration) != 64 {
 		return "", plane.ErrUnauthorized
 	}
-	for _, dir := range []string{filepath.Dir(r.Launch.NativeHome), r.Launch.NativeHome, r.Launch.SupervisorDirectory, r.Launch.ImportStore} {
+	if _, err := hex.DecodeString(id); err != nil {
+		return "", plane.ErrUnauthorized
+	}
+	if _, err := hex.DecodeString(configuration); err != nil {
+		return "", plane.ErrUnauthorized
+	}
+	return prepareHome(ctx, w, id, configuration, SourcePaths(w, id), assert)
+}
+func Prepare(ctx context.Context, r plane.MigrationAdmission, w handoffpolicy.Worker, assert func() error) (string, error) {
+	if !r.Valid() || r.Launch != Paths(w, r.Proposal.ID, r.SourceRoute) {
+		return "", plane.ErrUnauthorized
+	}
+	return prepareHome(ctx, w, r.Proposal.ID, r.Configuration, LocalHome{NativeHome: r.Launch.NativeHome, SupervisorDirectory: r.Launch.SupervisorDirectory, Scratch: r.Launch.ImportStore}, assert)
+}
+func prepareHome(ctx context.Context, w handoffpolicy.Worker, id, configuration string, layout LocalHome, assert func() error) (string, error) {
+	if assert == nil || ctx.Err() != nil || assert() != nil || !private(w.WorkRoot) || !private(w.RuntimeRoot) || !private(w.TemplateHome) {
+		return "", plane.ErrUnauthorized
+	}
+
+	for _, dir := range []string{filepath.Dir(layout.NativeHome), layout.NativeHome, layout.SupervisorDirectory, layout.Scratch} {
 		if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
 			return "", err
 		}
@@ -158,7 +187,7 @@ func Prepare(ctx context.Context, r plane.MigrationAdmission, w handoffpolicy.Wo
 			return "", plane.ErrUnauthorized
 		}
 	}
-	if err := native.QualifyManagedLaunch(native.ManagedLaunch{Binary: w.Binary, BinarySHA256: w.BinarySHA256, AccountHome: w.AccountHome, NativeHome: r.Launch.NativeHome, Directory: r.Launch.ImportStore, RuntimeBase: w.RuntimeRoot}); err != nil {
+	if err := native.QualifyManagedLaunch(native.ManagedLaunch{Binary: w.Binary, BinarySHA256: w.BinarySHA256, AccountHome: w.AccountHome, NativeHome: layout.NativeHome, Directory: layout.Scratch, RuntimeBase: w.RuntimeRoot}); err != nil {
 		return "", err
 	}
 	template, err := os.OpenRoot(w.TemplateHome)
@@ -166,14 +195,14 @@ func Prepare(ctx context.Context, r plane.MigrationAdmission, w handoffpolicy.Wo
 		return "", err
 	}
 	defer template.Close()
-	target, err := os.OpenRoot(r.Launch.NativeHome)
+	target, err := os.OpenRoot(layout.NativeHome)
 	if err != nil {
 		return "", err
 	}
 	defer target.Close()
 	// These allocations have never hosted a native worker at preflight. Existing
 	// supervisor/import data requires the admitted lifecycle, not a new preflight.
-	for _, dir := range []string{r.Launch.SupervisorDirectory, r.Launch.ImportStore} {
+	for _, dir := range []string{layout.SupervisorDirectory, layout.Scratch} {
 		rows, err := os.ReadDir(dir)
 		if err != nil || len(rows) != 0 {
 			return "", plane.ErrTaskConflict
@@ -186,7 +215,7 @@ func Prepare(ctx context.Context, r plane.MigrationAdmission, w handoffpolicy.Wo
 	// template. Native credential refresh after actual admission is not re-copied.
 	if raw, err := read(target, "handoff-context.json", 16<<10); err == nil {
 		var saved receipt
-		if json.Unmarshal(raw, &saved) != nil || saved.Contract != "webmux-native-home/v1" || saved.Admission != r.Proposal.ID || saved.Configuration != r.Configuration || len(saved.Files) < 1 || len(saved.Files) > 2 {
+		if json.Unmarshal(raw, &saved) != nil || saved.Contract != "webmux-native-home/v1" || saved.Admission != id || saved.Configuration != configuration || len(saved.Files) < 1 || len(saved.Files) > 2 {
 			return "", plane.ErrTaskConflict
 		}
 		if err := verifyNames(target, saved.Files); err != nil {
@@ -208,7 +237,7 @@ func Prepare(ctx context.Context, r plane.MigrationAdmission, w handoffpolicy.Wo
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
-	saved := receipt{Contract: "webmux-native-home/v1", Admission: r.Proposal.ID, Configuration: r.Configuration, Files: []entry{}}
+	saved := receipt{Contract: "webmux-native-home/v1", Admission: id, Configuration: configuration, Files: []entry{}}
 	for _, name := range []string{"config.toml", "auth.json"} {
 		raw, err := read(template, name, 256<<10)
 		if os.IsNotExist(err) && name == "auth.json" {

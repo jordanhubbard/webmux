@@ -245,23 +245,35 @@ func (r contextReader) Read(b []byte) (int, error) {
 	return r.Reader.Read(b)
 }
 
+// checkSourceMetadata is shared by preflight and the frozen capture. Preflight
+// does not read file contents and cannot establish checkpoint consistency.
+func checkSourceMetadata(info os.FileInfo, limit int64) error {
+	if info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 || !info.ModTime().Equal(time.Unix(0, info.ModTime().UnixNano())) || !supportedFile(info) {
+		return ErrUnsupported
+	}
+	if info.IsDir() {
+		if info.Mode().Perm()&0500 != 0500 {
+			return ErrUnsupported
+		}
+		return nil
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0400 == 0 {
+		return ErrUnsupported
+	}
+	if info.Size() < 0 || info.Size() > limit {
+		return ErrLimit
+	}
+	return nil
+}
+
 func hashSource(ctx context.Context, root *os.Root, name string, info os.FileInfo, limit int64) (Entry, error) {
 	e := Entry{Name: name, Dir: info.IsDir(), Mode: uint32(info.Mode().Perm()), Bytes: info.Size(), MTime: info.ModTime().UnixNano(), info: info}
-	if info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 || !info.ModTime().Equal(time.Unix(0, e.MTime)) {
-		return e, ErrUnsupported
-	}
-	if !supportedFile(info) || e.Dir && e.Mode&0500 != 0500 || !e.Dir && e.Mode&0400 == 0 {
-		return e, ErrUnsupported
+	if err := checkSourceMetadata(info, limit); err != nil {
+		return e, err
 	}
 	if e.Dir {
 		e.Bytes = 0
 		return e, nil
-	}
-	if !info.Mode().IsRegular() {
-		return e, ErrUnsupported
-	}
-	if info.Size() > limit || info.Size() < 0 {
-		return e, ErrLimit
 	}
 	file, err := openSource(root, filepath.FromSlash(name))
 	if err != nil {

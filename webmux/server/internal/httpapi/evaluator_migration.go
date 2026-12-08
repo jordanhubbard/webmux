@@ -149,7 +149,7 @@ func (s *Server) migrationPlacementObservations(ctx context.Context, owner strin
 			continue
 		}
 		validation, e := settings.ForScope(source.spec.NativeRevision)
-		if e != nil || source.assert() != nil {
+		if e != nil || source.assert() != nil || s.preflightMigrationWorkspace(ctx, owner, source) != nil {
 			continue
 		}
 		candidates := s.migrationPeerCandidates(owner, source, settings, *local)

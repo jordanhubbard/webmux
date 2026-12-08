@@ -4,9 +4,6 @@ package httpapi
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"os"
 	"path/filepath"
 
@@ -16,11 +13,6 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 )
 
-func migrationConfiguration(v ...any) string {
-	raw, _ := json.Marshal(v)
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
 func (s *Server) prepareMigrationAdmission(ctx context.Context, owner string, p plane.MigrationProposal, route plane.HandoffSourceRoute, assert func() error) (plane.MigrationAdmission, error) {
 	var empty plane.MigrationAdmission
 	policy, err := handoffpolicy.Load(s.store, owner)

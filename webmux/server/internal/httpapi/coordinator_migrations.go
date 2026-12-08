@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"sync"
@@ -9,6 +12,7 @@ import (
 
 	"github.com/jordanhubbard/webmux/server/internal/auth"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	checkpoint "github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 )
 
@@ -23,6 +27,7 @@ type migrationView struct {
 }
 
 func (s *Server) registerMigrations(mux *router) {
+	s.registerManagedSources(mux)
 	mux.Handle("GET /api/coordinator/migrations", s.protected(true, s.getMigrations))
 	mux.Handle("POST /api/coordinator/migrations", s.protected(true, s.coordinatorHandler(s.proposeMigration)))
 	mux.Handle("POST /api/coordinator/migrations/{id}/advance", s.protected(true, s.coordinatorHandler(s.advanceMigration)))
@@ -158,6 +163,14 @@ func (s *Server) advanceMigration(w http.ResponseWriter, r *http.Request, owner 
 	writeJSON(w, 200, view)
 }
 func (s *Server) migrationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, checkpoint.ErrLimit) {
+		writeError(w, 409, "Workspace exceeds checkpoint size or entry limits. Inspect retained migration state before recovery.")
+		return
+	}
+	if errors.Is(err, checkpoint.ErrUnsupported) {
+		writeError(w, 409, "Workspace layout or checkpoint data is unsupported. Linked metadata and external object stores are not yet migratable. Inspect the retained migration state before recovery.")
+		return
+	}
 	if errors.Is(err, handoffpolicy.ErrDenied) {
 		writeError(w, 409, "Current owner policy or receiver worker configuration does not permit this migration")
 		return
@@ -273,4 +286,10 @@ func (s *Server) runMigrationMaintenance(ctx context.Context) {
 		}
 		timer.Reset(5 * time.Second)
 	}
+}
+
+func migrationConfiguration(v ...any) string {
+	raw, _ := json.Marshal(v)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }

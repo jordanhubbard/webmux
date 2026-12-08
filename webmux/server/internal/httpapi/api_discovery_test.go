@@ -13,8 +13,13 @@ import (
 // undocumentedRoutes lists every registered route that is intentionally not in
 // the discovery catalog yet. A new route fails TestCatalogCoversEveryRoute until
 // it is documented in api_discovery.go or listed here. Remove an entry when the
-// route gains documentation.
+// route gains documentation. Federation handoff routes are private peer protocols:
+// they require pinned mutual node identity and a separate coordination-handoff grant,
+// and are deliberately excluded from the account-bearer client catalog.
 const undocumentedRoutes = `
+POST /api/federation/coordination/handoff-receiver
+POST /api/federation/coordination/handoff-source
+POST /api/federation/coordination/migration
 DELETE /api/auth/users/{username}
 DELETE /api/clients/{id}
 DELETE /api/credentials/grants/{grant}

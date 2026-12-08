@@ -71,10 +71,10 @@ export function MigrationPolicySettings() {
     <p>Editing or removing a current policy preserves the exact policy already bound to an in-flight migration. The working agent cannot choose its own acceptance commands.</p>
    </details>
    <details>
-    <summary>Receiver worker setup</summary>
-    <label htmlFor="migration-worker">Local receiver configuration (JSON)</label>
+    <summary>Local managed worker setup</summary>
+    <label htmlFor="migration-worker">Local worker configuration (JSON)</label>
     <textarea id="migration-worker" className="steering-guidance-editor" rows={8} value={worker} spellCheck={false} disabled={busy} onChange={e => { setWorker(e.target.value); setNotice(''); }} />
-    <p>Receiving requires an official Codex binary and its SHA-256 digest, an account home, a private local native configuration template, a work root and a runtime root. Provider credentials come from this receiver’s template. A fresh private home receives configuration and authentication files; conversation history comes from the verified task checkpoint.</p>
+    <p>New managed source jobs and receiving require an official Codex binary and its SHA-256 digest, an account home, a private local native configuration template, a work root and a runtime root. Provider credentials come from this host’s template. A fresh private home receives configuration and authentication files; conversation history comes from the verified task checkpoint.</p>
    </details>
    <div className="evaluator-settings-actions">
     <button type="button" disabled={busy} onClick={() => { void save(); }}>Save migration policy</button>

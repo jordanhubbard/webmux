@@ -15,6 +15,11 @@ func TestCheckpointContinuationTransportRejectsOrdinaryOrUntypedMutations(t *tes
 		params       any
 		managed      bool
 	}{
+		{"global-source-goal", "thread/goal/set", managedSourceGoal{Thread: "thread-1", Objective: "explicit owner goal"}, false},
+		{"untyped-source-goal", "thread/goal/set", map[string]any{"threadId": "thread-1", "objective": "new goal", "status": "paused", "origin": "user"}, true},
+		{"source-goal-budget", "thread/goal/set", managedSourceGoal{Thread: "thread-1", Objective: "explicit", Budget: &negative}, true},
+		{"source-goal-empty", "thread/goal/set", managedSourceGoal{Thread: "thread-1"}, true},
+		{"source-goal-wrong-method", "thread/resume", managedSourceGoal{Thread: "thread-1", Objective: "explicit"}, true},
 		{"global-goal", "thread/goal/set", managedCheckpointGoal{Thread: "thread-1", Objective: "original scope"}, false},
 		{"global-history", "thread/resume", managedCheckpointResume{Thread: "thread-1", Path: "/native/sessions/rollout.jsonl", Cwd: "/work"}, false},
 		{"untyped-goal", "thread/goal/set", map[string]any{"threadId": "thread-1", "objective": "replacement", "status": "paused", "origin": "automatic"}, true},

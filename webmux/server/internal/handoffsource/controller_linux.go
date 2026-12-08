@@ -62,11 +62,10 @@ func (s Source) CaptureAndStop(ctx context.Context, command plane.TaskCommand, h
 	if ticket.ID == "" || claim.SupervisorID != ticket.ID || claim.SupervisorDirectory != ticket.Directory || claim.Domain != peer.Domain || claim.PID != peer.PID || claim.StartTicks != peer.StartTicks || claim.BinarySHA256 != peer.BinarySHA256 || claim.NativeInstance != before.NativeInstance || claim.ThreadCreated != s.Thread.CreatedAt || claim.Directory != before.Thread.Cwd || claim.NativeHome != s.Worker.NativeHome() {
 		return out, plane.ErrManagedExecutionConflict
 	}
-	// The current codec requires self-contained .git metadata. Refuse a known
-	// linked-worktree/symlink before pausing an otherwise healthy native job.
-	git, err := os.Lstat(filepath.Join(claim.Directory, ".git"))
-	if err != nil || !git.IsDir() {
-		return out, checkpoint.ErrUnsupported
+	// Reject known unsupported workspace data before the once-only handoff
+	// begins. Frozen capture repeats checks against the final contents.
+	if err := checkpoint.PreflightWorkspace(ctx, claim.Directory, checkpoint.Limits{}); err != nil {
+		return out, err
 	}
 	directory, err := os.Stat(claim.Directory)
 	if err != nil {

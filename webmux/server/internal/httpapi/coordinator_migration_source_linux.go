@@ -11,6 +11,7 @@ import (
 
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	checkpoint "github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 	"github.com/jordanhubbard/webmux/server/internal/handoffsource"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
@@ -28,6 +29,9 @@ func (s *Server) proposeManagedMigration(ctx context.Context, owner, session, pe
 	source, ok, err := s.coordinatorNativeReference(ctx, owner, session)
 	if err != nil || !ok || source.spec.Runtime != "codex" || source.spec.ScopeKind != "" || !source.task.Goal || source.task.CompletedGoal {
 		return empty, errCodexUnavailable
+	}
+	if err = s.preflightMigrationWorkspace(ctx, owner, source); err != nil {
+		return empty, err
 	}
 	validation, err := settings.ForScope(source.spec.NativeRevision)
 	if err != nil {
@@ -65,7 +69,7 @@ func (s *Server) proposeManagedMigration(ctx context.Context, owner, session, pe
 				return plane.ErrUnauthorized
 			}
 		}
-		return nil
+		return s.eligibleMigrationSource(owner, source)
 	}
 	registered, err := s.registerNativeCoordinatorTask(owner, "migration-register-"+evaluatorDigest(request), "", source)
 	if err != nil {
@@ -165,6 +169,9 @@ func (s *Server) advanceSourceMigration(ctx context.Context, owner, id string) (
 			return task, err
 		}
 		defer worker.Close()
+		if err := checkpoint.PreflightWorkspace(ctx, snapshot.Thread.Cwd, checkpoint.Limits{}); err != nil {
+			return task, err
+		}
 		project, err := plane.InspectRepository(ctx, snapshot.Thread.Cwd)
 		if err != nil || project == nil || project.ID != p.Project {
 			return task, plane.ErrRepository

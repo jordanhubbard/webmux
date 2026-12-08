@@ -28,9 +28,9 @@ Each validation policy has contract `webmux-handoff-validation-policy/v1`, an ex
 
 The private file is `config/handoff.yaml`. API updates atomically retain validation policies by their digests before they can be bound to a task. Editing or deleting a current policy preserves the exact historical policy for in-flight acceptance. Keep retained validation history when editing the file directly. Corrupt or unknown policy data fails closed; current job execution and terminal services do not become stopped merely because policy is unavailable.
 
-## Receiver worker setup
+## Local managed worker setup
 
-The optional `worker` object in the policy names receiver-local paths: `binary`, `binary_sha256`, `account_home`, `template_home`, `work_root`, and `runtime_root`. It can be edited under Receiver worker setup in the gear pane. The roots must already exist with protected ownership; the runtime root must be private. Select an official Codex binary and its actual executable SHA-256. The private template contains local `config.toml` and optionally `auth.json`. Authentication/config files must be owned by the service account, regular private files with a single link. Template history, goal stores and other sessions are excluded. Source authentication is never transferred to another host.
+The optional `worker` object in the policy names host-local paths: `binary`, `binary_sha256`, `account_home`, `template_home`, `work_root`, and `runtime_root`. It can be edited under Local managed worker setup in the gear pane. The roots must already exist with protected ownership; the runtime root must be private. Select an official Codex binary and its actual executable SHA-256. The private template contains local `config.toml` and optionally `auth.json`. Authentication/config files must be owned by the service account, regular private files with a single link. Template history, goal stores and other sessions are excluded. Source authentication is never transferred to another host.
 
 Preflight checks the configured executable/paths, Linux cgroup-v2 and user-manager availability and prepares a fresh native home under the receiver's work root. It retains a digest-bound context before source pause. This is configuration/capability preflight; it does not prove provider reachability, launch success, native readiness, source termination or execution custody. Native readiness is observed separately after verified source stop and capsule import. Existing private homes and partial preparations are reconciled without overwriting differing data.
 
@@ -55,3 +55,26 @@ Selection rotates over at most two eligible claims within the current visible na
 An otherwise empty receiver can advertise `migration_receiver_configured` and read-only hardware through its project summary only with Coordinator mode, Linux managed-profile version 3, local receiver worker settings, reciprocal scoped handoff permission, owner peer approval, and an explicit project authority pin selecting that source. An unrelated project or terminal-only grant receives no such idle-host hardware. The flag describes configured intake, not native readiness or capacity admission.
 
 Actual already-running TWO-HOST migration, server-instance restarts and a lost successful receiver reply are qualified; the complete failure matrix, abrupt process/OS restart and remaining production integration are still required before activation. Existing unmanaged coding CLIs cannot be adopted by supplying a PID or claiming a missing process has stopped. Shared/global native-daemon ownership, remote/service-manager escapes and repeated migrations remain unqualified. Local cgroup control covers local descendants; a peer lease is not evidence that external work stopped.
+
+## Starting an eligible new source job
+
+`POST /api/coordinator/managed-sessions` is an administrator-only Coordinator API for a **new user-requested job**. It requires version-3 managed Linux enrollment and saved local worker setup. It does not adopt an existing unmanaged session or turn an independent new job into a migration.
+
+```json
+{
+  "request_id": "my-stable-request-001",
+  "source_directory": "/home/example/Src/project",
+  "goal": "Implement the requested project change and run its required checks",
+  "token_budget": 100000
+}
+```
+
+The token budget is optional and must be positive when supplied. The goal is required, limited to 4,000 bytes and remains the exact user objective. The server captures the repository commit, creates a private independent checkout under its configured work root and uses only the local provider template. Dirty and untracked files in the selected original checkout are neither changed nor copied into this new job. Existing project authority is respected; an authority pinned elsewhere prevents creation. A previously unknown project is explicitly pinned locally by this administrator request.
+
+The journal records admission before launch. The official native worker creates the user goal paused, registers its owned conversation, then performs one initial resume. Goal materialization precedes binding the stable native thread metadata. No model, approval or sandbox override is supplied. Provider authentication remains local. Git cloning strips inherited Git configuration environment variables, disables hooks and global/system configuration, uses no shell and sanitizes origin credentials.
+
+An identical request ID returns the retained outcome; changing its input returns 409. An uncertain result consumes that request rather than launching again. `GET /api/coordinator/managed-sessions/{request_id}` reads retained status after restart without launching work. The response includes official CLI attachment arguments only while the exact retained worker passes live kernel/executable ownership checks and its input is unfenced. Terminal mode retains status without attachment. The configuration UI labels now cover both source and receiving workers; a source-launch form and automatic pane recovery are still pending.
+
+## Early workspace eligibility
+
+Before offering or proposing a move, and again before a source pause, metadata preflight rejects unsupported workspace entries and current file/total-byte/entry limits. This includes ignored/untracked files, links, special files, conflicting case-folded paths, privilege bits, linked Git metadata and external object stores. Preflight reads metadata only, is context-bounded and creates no checkpoint or lease. The final frozen capture repeats checks and hashes contents. A live job can change its files after preflight; rollout/accounting and capsule framing also consume space, so early workspace acceptance cannot guarantee a later capture succeeds.
