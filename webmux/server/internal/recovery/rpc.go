@@ -20,6 +20,7 @@ const recoveryWorkerTimeout = 25 * time.Second
 // RPCRequest travels through a local pipe or authenticated SSH stdin. Keys must
 // never appear in a URL, command-line argument, terminal input or transcript.
 type RPCRequest struct {
+	PiAction              *PiAdviceAction            `json:"pi_action,omitempty"`
 	WorkerInstance        string                     `json:"worker_instance,omitempty"`
 	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
@@ -59,6 +60,9 @@ type RecoveryAction struct {
 }
 
 type RPCResponse struct {
+	PiResult              *PiActionResult       `json:"pi_result,omitempty"`
+	PiSources             []WorkSourceSnapshot  `json:"pi_sources,omitempty"`
+	PiSourcesPartial      bool                  `json:"pi_sources_partial,omitempty"`
 	WorkSource            *WorkSourceSnapshot   `json:"work_source,omitempty"`
 	Retry                 string                `json:"retry,omitempty"`
 	RestartSelection      string                `json:"restart_selection,omitempty"`
@@ -172,6 +176,37 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		return RPCResponse{}, err
 	}
 	switch request.Operation {
+	case "pi-sources-v1":
+		out := RPCResponse{PiSources: []WorkSourceSnapshot{}}
+		for _, info := range state.WorkSources {
+			if info.CLI == "" {
+				out.PiSourcesPartial = true
+			}
+			if info.CLI != "pi" {
+				continue
+			}
+			if ctx.Err() != nil {
+				out.PiSourcesPartial = true
+				break
+			}
+			source, e := readCLIWorkSource(ctx, request.SessionID, request.Key, &info)
+			if e != nil || source.Pi == nil {
+				out.PiSourcesPartial = true
+				continue
+			}
+			out.PiSources = append(out.PiSources, source)
+		}
+		return out, nil
+	case "pi-advice-v1", "pi-readback-v1":
+		info, exists := state.WorkSources[request.WorkerInstance]
+		if !exists || info.CLI != "pi" || request.PiAction == nil || request.Operation == "pi-advice-v1" && request.PiAction.Permit.Operation != "steer" || request.Operation == "pi-readback-v1" && request.PiAction.Permit.Operation != "receipt" {
+			return RPCResponse{}, ErrPiNotDispatched
+		}
+		result, e := readPiSourceAction(ctx, request.SessionID, request.Key, info, *request.PiAction)
+		if e != nil {
+			return RPCResponse{}, e
+		}
+		return RPCResponse{PiResult: &result}, nil
 	case "restart-preview":
 		selection, err := liveRestartSelection(ctx, request.SessionID)
 		return RPCResponse{RestartSelection: selection}, err

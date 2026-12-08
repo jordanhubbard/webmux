@@ -3,6 +3,7 @@ package recovery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,53 @@ import (
 
 	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
+
+func TestPiWorkerSourceRequiresFreshNativeObservation(t *testing.T) {
+	hostFixture(t)
+	cwd := t.TempDir()
+	id := "a2530ae1-5803-4d2b-83f3-bdbfa19e022b"
+	file := filepath.Join(cwd, "session.jsonl")
+	header, _ := json.Marshal(map[string]any{"type": "session", "version": 3, "id": id, "cwd": cwd})
+	if err := os.WriteFile(file, append(header, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	status := PiStatus{Session: id, File: file, Directory: cwd, Generation: id, Run: id, Phase: "active"}
+	var mu sync.Mutex
+	available := true
+	observer := &piObserver{read: func(int) (PiStatus, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !available {
+			return PiStatus{}, errors.New("native observer disconnected")
+		}
+		return status, nil
+	}}
+	source, err := prepareCLIWorkSource(Event{CLI: "pi", Version: "0.84.2", NativeEvidence: "unavailable", Cwd: cwd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.close()
+	source.setPiObserver(observer, os.Getpid())
+	source.activate()
+	snapshot, err := readCLIWorkSource(t.Context(), testHostSession, testHostKey, &source.info)
+	if err != nil || snapshot.Pi == nil || snapshot.Pi.Phase != "active" || !VerifyWorkSourceSnapshot(snapshot, testHostKey) {
+		t.Fatalf("fresh signed Pi observation unavailable: %+v %v", snapshot, err)
+	}
+	changed := snapshot
+	copy := *snapshot.Pi
+	copy.Phase = "idle"
+	changed.Pi = &copy
+	if VerifyWorkSourceSnapshot(changed, testHostKey) {
+		t.Fatal("native run state escaped authenticated projection")
+	}
+	mu.Lock()
+	available = false
+	mu.Unlock()
+	next, err := readCLIWorkSource(t.Context(), testHostSession, testHostKey, &source.info)
+	if err != nil || next.Pi != nil || next.NativeEvidence != "unavailable" {
+		t.Fatal("disconnected observer retained cached Pi authority", next, err)
+	}
+}
 
 func sourceEvent(t *testing.T) Event {
 	t.Helper()

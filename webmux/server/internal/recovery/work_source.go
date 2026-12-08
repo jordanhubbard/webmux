@@ -27,12 +27,14 @@ import (
 // WorkSourceInfo is routing metadata, not a process or execution permit. The
 // child-owned endpoint must answer a fresh authenticated challenge every time.
 type WorkSourceInfo struct {
+	CLI      string `json:"cli,omitempty"`
 	Endpoint string `json:"endpoint"`
 	Instance string `json:"instance"`
 }
 type WorkSourceSnapshot struct {
 	MCPServer      string    `json:"mcp_server,omitempty"`
 	MCPPublicKey   string    `json:"mcp_public_key,omitempty"`
+	Pi             *PiStatus `json:"pi,omitempty"`
 	Instance       string    `json:"instance"`
 	Nonce          string    `json:"nonce"`
 	CLI            string    `json:"cli"`
@@ -45,10 +47,11 @@ type WorkSourceSnapshot struct {
 	MAC            string    `json:"mac"`
 }
 type workSourceChallenge struct {
-	Session  string `json:"session_id"`
-	Instance string `json:"instance"`
-	Nonce    string `json:"nonce"`
-	MAC      string `json:"mac"`
+	Pi       *PiAdviceAction `json:"pi_action,omitempty"`
+	Session  string          `json:"session_id"`
+	Instance string          `json:"instance"`
+	Nonce    string          `json:"nonce"`
+	MAC      string          `json:"mac"`
 }
 
 func workSourceMAC(key string, value any) string {
@@ -77,6 +80,9 @@ func (s WorkSourceSnapshot) Valid() bool {
 	if s.NativeSession != "" && !ValidNativeID(s.CLI, s.NativeSession) {
 		return false
 	}
+	if s.Pi != nil && (s.CLI != "pi" || s.Version != "0.84.2" || !s.Pi.valid() || s.Pi.Session != s.NativeSession || s.NativeEvidence != "native-hook") {
+		return false
+	}
 	return s.NativeEvidence == "unavailable" || s.NativeEvidence == "launch-selector" || s.NativeEvidence == "process-state" || s.NativeEvidence == "native-hook" || s.NativeEvidence == "native-selection"
 }
 
@@ -102,6 +108,21 @@ type cliWorkSource struct {
 	session, key   string
 	info           WorkSourceInfo
 	server         *http.Server
+	pi             func() (PiStatus, error)
+	piNative       *piObserver
+	piPID          int
+}
+
+func (s *cliWorkSource) setPiObserver(observer *piObserver, pid int) {
+	if s == nil || observer == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed && s.event.CLI == "pi" {
+		s.pi = func() (PiStatus, error) { return observer.read(pid) }
+		s.piNative, s.piPID = observer, pid
+	}
 }
 
 func (s *cliWorkSource) setBindingServer(server string) {
@@ -131,7 +152,7 @@ func prepareCLIWorkSource(event Event) (*cliWorkSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &cliWorkSource{alive: false, event: event, session: session, key: key, info: WorkSourceInfo{Endpoint: "http://" + listener.Addr().String() + "/work-source", Instance: instance}}
+	s := &cliWorkSource{alive: false, event: event, session: session, key: key, info: WorkSourceInfo{CLI: event.CLI, Endpoint: "http://" + listener.Addr().String() + "/work-source", Instance: instance}}
 	if (runtime.GOOS == "darwin" || runtime.GOOS == "linux") && event.CLI == "codex" && event.Version == "codex-cli "+workerbinding.CodexVersion {
 		s.bindingFile, s.bindingPublic, s.bindingCleanup, err = workerbinding.New(instance)
 		if err != nil {
@@ -139,7 +160,7 @@ func prepareCLIWorkSource(event Event) (*cliWorkSource, error) {
 			return nil, err
 		}
 	}
-	s.server = &http.Server{Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: time.Second, IdleTimeout: time.Second, MaxHeaderBytes: 4096}
+	s.server = &http.Server{Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: 12 * time.Second, IdleTimeout: time.Second, MaxHeaderBytes: 4096}
 	if _, err = updateHostState(session, key, false, func(state *HostState) error {
 		if len(state.WorkSources) >= 16 {
 			return errors.New("native worker source registry is full")
@@ -218,12 +239,16 @@ func (s *cliWorkSource) close() {
 }
 func (s *cliWorkSource) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method != "POST" || r.URL.Path != "/work-source" || r.URL.RawQuery != "" {
+	if r.Method != "POST" || (r.URL.Path != "/work-source" && r.URL.Path != "/pi-action-v1") || r.URL.RawQuery != "" {
 		w.WriteHeader(404)
 		return
 	}
 	var q workSourceChallenge
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+	limit := int64(2048)
+	if r.URL.Path == "/pi-action-v1" {
+		limit = 32 << 10
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&q) != nil {
 		w.WriteHeader(400)
@@ -246,7 +271,26 @@ func (s *cliWorkSource) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 		return
 	}
+	if r.URL.Path == "/pi-action-v1" {
+		result := s.piAction(r.Context(), q.Pi)
+		result.MAC = workSourceMAC(s.key, result)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
+		return
+	}
+	if q.Pi != nil {
+		w.WriteHeader(400)
+		return
+	}
 	snapshot := WorkSourceSnapshot{MCPServer: s.bindingServer, MCPPublicKey: s.bindingPublic, Instance: s.info.Instance, Nonce: q.Nonce, CLI: s.event.CLI, Version: s.event.Version, NativeSession: s.event.SessionID, NativeEvidence: s.event.NativeEvidence, Directory: s.event.Cwd, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
+	if s.pi != nil {
+		// Never project a cached active run as fresh execution authority.
+		snapshot.NativeEvidence = "unavailable"
+		if current, err := s.pi(); err == nil && piObservedStateFile(current, s.event.Cwd) != "" {
+			snapshot.Pi = &current
+			snapshot.NativeSession, snapshot.NativeEvidence = current.Session, "native-hook"
+		}
+	}
 	if !snapshot.Valid() {
 		w.WriteHeader(409)
 		return

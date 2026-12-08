@@ -40,6 +40,8 @@ func CLIName(name string) string {
 		return "claude"
 	case "opencode":
 		return "opencode"
+	case "pi":
+		return "pi"
 	case "agent", "cursor-agent":
 		return "cursor"
 	}
@@ -50,7 +52,7 @@ func ValidNativeID(cli, id string) bool {
 	if cli == "opencode" {
 		return openCodeID.MatchString(id)
 	}
-	return (cli == "codex" || cli == "claude" || cli == "cursor") && nativeUUID.MatchString(id)
+	return (cli == "codex" || cli == "claude" || cli == "cursor" || cli == "pi") && nativeUUID.MatchString(id)
 }
 
 // ResumeArgv uses the provider-native session selector, never --last/--continue.

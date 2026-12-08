@@ -130,7 +130,7 @@ func (s *Server) claudeEvaluatorObservations(parent context.Context, owner strin
 	return out
 }
 func (s *Server) coordinatorNativeReference(ctx context.Context, owner, reference string) (coordinatorNativeSource, bool, error) {
-	for _, runtime := range []string{"codex", "claude"} {
+	for _, runtime := range []string{"codex", "claude", "pi"} {
 		if strings.HasPrefix(reference, runtime+":") {
 			source, err := s.nativeSourceForRuntime(ctx, owner, runtime, strings.TrimPrefix(reference, runtime+":"), false)
 			return source, true, err

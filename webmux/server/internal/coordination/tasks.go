@@ -76,6 +76,7 @@ func (i GoalResumeIntent) valid() bool {
 }
 
 type TaskDispatch struct {
+	Pi                  *PiAdviceBinding  `json:"pi_advice,omitempty"`
 	GoalResume          *GoalResumeIntent `json:"goal_resume,omitempty"`
 	NativeSenderPID     int               `json:"native_sender_pid,omitempty"`
 	NativeSenderStart   string            `json:"native_sender_start,omitempty"`
@@ -235,10 +236,10 @@ func validTaskSpec(spec TaskSpec) bool {
 	if spec.ScopeKind != "" && spec.ScopeKind != "conversation_advice" {
 		return false
 	}
-	if spec.ScopeKind == "conversation_advice" && (spec.Transport != "native-claude-advice" || spec.Runtime != "claude" || spec.NativeTask != "conversation:"+spec.NativeSession+":"+spec.NativeIncarnation) {
+	if spec.ScopeKind == "conversation_advice" && (!(spec.Transport == "native-claude-advice" && spec.Runtime == "claude" || spec.Transport == "native-pi-advice" && spec.Runtime == "pi") || spec.NativeTask != "conversation:"+spec.NativeSession+":"+spec.NativeIncarnation) {
 		return false
 	}
-	if spec.Transport == "native-claude-advice" && spec.ScopeKind != "conversation_advice" {
+	if (spec.Transport == "native-claude-advice" || spec.Transport == "native-pi-advice") && spec.ScopeKind != "conversation_advice" {
 		return false
 	}
 	if !validText(spec.Key, 256) || (len(spec.Scope) == 0 || len(spec.Scope) > 4096 || !utf8.ValidString(spec.Scope) || strings.ContainsFunc(spec.Scope, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\t' && c != '\r' })) || !validRef(spec.Original) || !validText(spec.ExecutionHost, 1024) || !validText(spec.Transport, 64) || !validHex(spec.NativeIncarnation, 32) || !validText(spec.Runtime, 64) || !validText(spec.NativeSession, 256) || !validText(spec.NativeTask, 256) || !validText(spec.NativeRevision, 256) || len(spec.Requirements) > 32 {
@@ -492,6 +493,12 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 						return ErrInvalid
 					}
 					if task.Spec.Transport == "native-claude-advice" && (c.Dispatch.NativeTurn != "" || c.Dispatch.NativeSenderPID <= 1 || c.Dispatch.NativeSenderStart == "" || c.Dispatch.AdviceText == "") {
+						return ErrInvalid
+					}
+					if task.Spec.Transport == "native-pi-advice" && (c.Dispatch.Pi == nil || c.Dispatch.NativeTurn != "" || c.Dispatch.Pi.SourceKey() != task.Spec.Key || c.Dispatch.Pi.Session != task.Spec.NativeSession) {
+						return ErrInvalid
+					}
+					if task.Spec.Transport != "native-pi-advice" && c.Dispatch.Pi != nil {
 						return ErrInvalid
 					}
 					if c.Dispatch.Action == "resume_goal" && (c.Dispatch.NativeSenderPID != 0 || c.Dispatch.NativeSenderStart != "" || c.Dispatch.AdviceText != "") {
@@ -769,16 +776,19 @@ func taskSubject(tx *bolt.Tx, native *NativeTaskInput, ref Ref) (Member, bool, e
 	return get[Member](bucket(tx, "members"), ref.Key())
 }
 func nativeTransport(transport string) bool {
-	return transport == "native-codex" || transport == "native-claude-advice"
+	return transport == "native-codex" || transport == "native-claude-advice" || transport == "native-pi-advice"
 }
 func validAdviceDispatch(d TaskDispatch) bool {
+	if d.Pi != nil {
+		return d.Pi.Valid() && d.Action == "steer" && d.NativeTurn == "" && d.GoalResume == nil && d.NativeSenderPID == 0 && d.NativeSenderStart == "" && len(d.AdviceText) > 0 && len(d.AdviceText) <= 4096 && utf8.ValidString(d.AdviceText) && !strings.ContainsAny(d.AdviceText, "\x00\x1b") && d.InputDigest == digest([]byte(d.AdviceText))
+	}
 	if d.NativeSenderPID == 0 && d.NativeSenderStart == "" && d.AdviceText == "" {
 		return true
 	}
 	return d.NativeSenderPID > 1 && validText(d.NativeSenderStart, 128) && len(d.AdviceText) > 0 && len(d.AdviceText) <= 4096 && utf8.ValidString(d.AdviceText) && !strings.ContainsAny(d.AdviceText, "\x00\x1b")
 }
 func nativeTaskSubject(input NativeTaskInput, spec TaskSpec, owner, node, project string) bool {
-	kindOK := spec.Transport == "native-codex" && spec.Runtime == "codex" && spec.ScopeKind == "" || spec.Transport == "native-claude-advice" && spec.Runtime == "claude" && spec.ScopeKind == "conversation_advice"
+	kindOK := spec.Transport == "native-codex" && spec.Runtime == "codex" && spec.ScopeKind == "" || spec.Transport == "native-claude-advice" && spec.Runtime == "claude" && spec.ScopeKind == "conversation_advice" || spec.Transport == "native-pi-advice" && spec.Runtime == "pi" && spec.ScopeKind == "conversation_advice"
 	return kindOK && input.ScopeKind == spec.ScopeKind && input.Runtime == spec.Runtime && input.NativeSession == spec.NativeSession && input.NativeTask == spec.NativeTask && input.NativeRevision == spec.NativeRevision && input.NativeIncarnation == spec.NativeIncarnation && len(spec.NativeIncarnation) == 64 && input.Ref == spec.Original && input.Ref.Owner == owner && input.Ref.Node == node && input.Ref.Session == spec.Runtime+":"+spec.NativeSession && input.Ref.Incarnation == spec.NativeIncarnation[:32] && input.Transport == spec.Transport && input.ExecutionHost == spec.ExecutionHost && input.Active && input.Project != nil && input.Project.ID == project
 }
 
