@@ -23,6 +23,7 @@ type managedRoutingCatalog struct {
 	writes      int
 	closed      int
 	unavailable bool
+	beforeWrite func()
 }
 
 func (c *managedRoutingCatalog) ActivityHints() <-chan struct{} { return c.hints }
@@ -94,6 +95,12 @@ func (c *managedRoutingCatalog) CoordinatorTask(_ context.Context, owner string,
 	return nativeCoordinatorTask{Steer: func(_ context.Context, _, _ string, permit func() error) (nativeSteeringReceipt, error) {
 		if _, err := c.Check(owner, assert); err != nil || permit() != nil {
 			return nativeSteeringReceipt{}, errCodexNotDispatched
+		}
+		if c.beforeWrite != nil {
+			c.beforeWrite()
+			if permit() != nil {
+				return nativeSteeringReceipt{}, errCodexNotDispatched
+			}
 		}
 		c.writes++
 		return nativeSteeringReceipt{Outcome: "acknowledged"}, nil
@@ -241,6 +248,19 @@ func TestManagedCodexRetainedSteeringClosureRechecksRoutingAtDispatch(t *testing
 	r.server.managedCodex.bindings = nil
 	if _, err = task.Steer(context.Background(), "id", "input", allow); err == nil || base.writes != 0 || worker.writes != 0 {
 		t.Fatal("retained closure bypassed routing loss", err)
+	}
+}
+
+func TestManagedCodexBoundWriteRouteRechecksAfterInitialPermit(t *testing.T) {
+	r, base, worker, claim := managedRoutingFixture(t)
+	allow := func() error { return nil }
+	task, err := r.CoordinatorTask(context.Background(), "owner", codexNativeThread{ID: claim.Thread}, allow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker.beforeWrite = func() { r.server.managedCodex.bindings = nil }
+	if _, err = task.Steer(context.Background(), "id", "input", allow); err == nil || base.writes != 0 || worker.writes != 0 {
+		t.Fatal("bound route cached permission after worker revocation", err)
 	}
 }
 

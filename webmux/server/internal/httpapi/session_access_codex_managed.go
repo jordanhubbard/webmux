@@ -375,9 +375,17 @@ func (r *managedCodexCatalog) CoordinatorTask(ctx context.Context, owner string,
 		return task, err
 	}
 	writable := func(permit func() error) func() error {
+		// Bind the write route once per attempt. Rebuilding it inside every
+		// native guard recursively wrapped the observation guard, multiplying
+		// configuration/native checks until fresh reads missed their deadline.
+		// The captured observation guard still pins its original route; check
+		// independently rechecks current write routing at every effect boundary.
+		if guard() != nil || permit == nil {
+			return func() error { return errCodexNotDispatched }
+		}
+		_, check, routeErr := r.route(owner, t.ID, true, assert)
 		return func() error {
-			_, check, e := r.route(owner, t.ID, true, guard)
-			if e != nil || check() != nil || permit == nil || permit() != nil {
+			if routeErr != nil || check() != nil || permit() != nil {
 				return errCodexNotDispatched
 			}
 			return nil
