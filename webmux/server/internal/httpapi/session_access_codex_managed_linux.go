@@ -1,0 +1,76 @@
+//go:build linux
+
+package httpapi
+
+import (
+	"context"
+	"os"
+	"strings"
+
+	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
+	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+)
+
+// registerManagedCodex is called by the local launcher/controller only. No API
+// handler can supply a process identity, socket, execution domain or native
+// ownership proof. The persistent claim is installed before publishing routing.
+// On a lost registration reply, the claim still prevents shared-daemon fallback.
+func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, assert func() error) (plane.ManagedExecution, error) {
+	var empty plane.ManagedExecution
+	profile, key, err := s.codexRuntimeProfile(owner)
+	if err != nil || worker == nil || profile.NativeUID == nil || *profile.NativeUID != uint32(os.Geteuid()) || assert == nil {
+		return empty, errCodexUnavailable
+	}
+	guard := func() error {
+		_, current, err := s.codexRuntimeProfile(owner)
+		if err != nil || current != key || assert() != nil || worker.Check() != nil {
+			return errCodexUnavailable
+		}
+		return nil
+	}
+	sources := make([]native.ReservationSource, 0, len(profile.Reservations))
+	for _, source := range profile.Reservations {
+		sources = append(sources, native.ReservationSource{Path: source.Path, ApplicationID: source.ApplicationID, Contract: source.Contract})
+	}
+	catalog, snapshot, err := worker.CatalogForThread(ctx, native.Enrollment{WebMuxOwner: owner, NativeUID: *profile.NativeUID, Reservations: sources}, thread, guard)
+	if err != nil {
+		return empty, err
+	}
+	peer, remote := worker.Peer(), worker.RemoteArguments()
+	if len(remote) != 2 || !strings.HasPrefix(remote[1], "unix://") || guard() != nil {
+		return empty, errCodexUnavailable
+	}
+	claim := plane.ManagedExecution{Owner: owner, Thread: thread.ID, ThreadCreated: thread.CreatedAt, NativeInstance: snapshot.NativeInstance, Socket: strings.TrimPrefix(remote[1], "unix://"), Directory: snapshot.Thread.Cwd, PID: peer.PID, StartTicks: peer.StartTicks, BinarySHA256: peer.BinarySHA256, Domain: peer.Domain}
+	if err = s.sessionCoord.service.RegisterManagedExecution(claim); err != nil {
+		return empty, err
+	}
+	if guard() != nil {
+		return claim, errCodexUnavailable
+	}
+	registry := &s.managedCodex
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	// Never invoke the caller's grant callback while holding this lock: normal
+	// catalog refresh holds commonCodex.mu while checking registry liveness.
+	if registry.closed {
+		return claim, errCodexUnavailable
+	}
+	if registry.bindings == nil {
+		registry.bindings = map[string]*codexManagedBinding{}
+	}
+	id := managedCodexKey(owner, thread.ID)
+	if previous := registry.bindings[id]; previous != nil {
+		if previous.claim != claim || previous.current() != nil {
+			return claim, errCodexUnavailable
+		}
+		if previous.profile == key {
+			return claim, nil
+		}
+		// A fresh enrollment may restore access after operator policy changes.
+		// Replace only routing metadata for this same verified worker; do not
+		// close the shared native connection behind an in-flight old view. Its
+		// retained profile guard will reject the new binding at dispatch.
+	}
+	registry.bindings[id] = &codexManagedBinding{claim: claim, catalog: &codexCatalogAdapter{worker.NativeClient(), catalog}, current: worker.Check, release: worker.Close, profile: key}
+	return claim, nil
+}

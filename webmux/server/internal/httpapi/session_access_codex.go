@@ -185,6 +185,9 @@ func (s *Server) codexCatalogFor(ctx context.Context, p codexRuntimeProfile, key
 			catalog.Close()
 			return nil, "", errCodexUnavailable
 		}
+		if complete, ok := catalog.(completeCodexCatalog); ok {
+			catalog = &managedCodexCatalog{base: complete, server: s, profile: key}
+		}
 		state.catalog = catalog
 		state.owner = p.WebMuxOwner
 		state.key = key

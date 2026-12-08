@@ -230,6 +230,33 @@ func (w *ManagedWorker) ExecutionDomain() *executiondomain.Domain { return w.dom
 func (w *ManagedWorker) NativeClient() *Client                    { return w.client }
 func (w *ManagedWorker) RemoteArguments() []string                { return []string{"--remote", "unix://" + w.socket} }
 
+// CatalogForThread binds a fresh owner enrollment to the exact conversation
+// loaded by this dedicated worker. It does not adopt another daemon, load a
+// conversation, grant a new owner, or infer ownership from shared history.
+func (w *ManagedWorker) CatalogForThread(ctx context.Context, enrollment Enrollment, expected Thread, assert func() error) (*AuthorizedCatalog, TaskSnapshot, error) {
+	if w == nil || w.Check() != nil || assert == nil || assert() != nil {
+		return nil, TaskSnapshot{}, ErrNotAuthorized
+	}
+	catalog, err := NewAuthorizedCatalog(w.client, enrollment)
+	if err != nil {
+		return nil, TaskSnapshot{}, err
+	}
+	guard := func() error {
+		if w.Check() != nil || assert() != nil {
+			return ErrNotAuthorized
+		}
+		return nil
+	}
+	if catalog.soleManagedThread(ctx, expected.ID, guard) != nil {
+		return nil, TaskSnapshot{}, ErrNotAuthorized
+	}
+	snapshot, err := catalog.Task(ctx, enrollment.WebMuxOwner, expected, guard)
+	if err != nil || guard() != nil {
+		return nil, TaskSnapshot{}, ErrNotAuthorized
+	}
+	return catalog, snapshot, nil
+}
+
 // Close releases observation, not execution. A WebMux server restart must not
 // kill the owned coding job. A controller explicitly freezes/stops its domain.
 func (w *ManagedWorker) Close() error {
