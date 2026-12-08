@@ -3,7 +3,7 @@
 WebMux adapts the unmodified official OpenCode 2.4.1 root TUI in Coordinator
 mode on macOS and Linux. Terminal mode does not require an LLM connection or
 start an advisory backend. Other OpenCode versions, subcommands, external
-servers, positional project arguments and ambiguous session selectors pass
+servers, startup `--prompt`, positional project arguments and ambiguous session selectors pass
 through without steering authority.
 
 ## Operation and security
@@ -66,7 +66,9 @@ readback, lost-response reconciliation without replay, cross-owner isolation,
 revoked/stale/wrong-input permission refusal, preserved custody and Terminal-mode
 revocation. A project-local fixture model configuration, unset inherited inline overrides
 and a short explicit native binary search path prevent host login profiles or
-public default providers from taking over the test. Failed fixtures retain isolated diagnostics for inspection.
+public default providers from taking over the test. Prompts are submitted only
+after the actual TUI displays the local fixture model: startup `--prompt` can race
+native model initialization and is deliberately outside the adapted arguments. Failed fixtures retain isolated diagnostics for inspection.
 
 The lower-level native API control remains available:
 

@@ -107,6 +107,7 @@ func VerifyOpenCodeAdviceReceipt(r OpenCodeAdviceReceipt, expected OpenCodeStatu
 // selection, subcommands, positional projects and unknown settings pass through
 // untouched. A private server preserves the original on-disk configuration and
 // provider keys, loading user plugins once in the actual execution server.
+// Startup --prompt is not adapted: native TUI model selection can race it.
 func openCodeObserverEligible(version string, args []string) bool {
 	if version != "opencode v2.4.1" {
 		return false
@@ -118,7 +119,7 @@ func openCodeObserverEligible(version string, args []string) bool {
 			if assigned {
 				return false
 			}
-		case "--session", "-s", "--prompt", "--log-level":
+		case "--session", "-s", "--log-level":
 			if !assigned {
 				i++
 				if i >= len(args) {

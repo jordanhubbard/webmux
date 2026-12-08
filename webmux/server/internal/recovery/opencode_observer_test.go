@@ -17,12 +17,12 @@ import (
 )
 
 func TestOpenCodeObserverEligibilityAndStartupFraming(t *testing.T) {
-	for _, args := range [][]string{{}, {"--session", "ses_12345678"}, {"--standalone"}, {"--prompt", "original user request"}} {
+	for _, args := range [][]string{{}, {"--session", "ses_12345678"}, {"--standalone"}} {
 		if !openCodeObserverEligible("opencode v2.4.1", args) {
 			t.Fatalf("eligible arguments refused: %v", args)
 		}
 	}
-	for _, args := range [][]string{{"--server", "http://localhost:4096"}, {"run", "task"}, {"--continue"}, {"--fork"}, {"../other-project"}, {"--session", "bad"}, {"--session"}, {"--auto=true"}, {"--unknown"}} {
+	for _, args := range [][]string{{"--prompt", "original user request"}, {"--server", "http://localhost:4096"}, {"run", "task"}, {"--continue"}, {"--fork"}, {"../other-project"}, {"--session", "bad"}, {"--session"}, {"--auto=true"}, {"--unknown"}} {
 		if openCodeObserverEligible("opencode v2.4.1", args) {
 			t.Fatalf("unsafe/unqualified arguments admitted: %v", args)
 		}

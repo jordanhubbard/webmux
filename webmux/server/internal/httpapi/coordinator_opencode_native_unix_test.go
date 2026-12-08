@@ -146,7 +146,7 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 		fmt.Fprint(w, "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Fixture response.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(native.Close)
-	models := fmt.Sprintf(`{"model":"fixture/coder","providers":{"fixture":{"name":"WebMux fixture","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":%q},"models":{"coder":{"modelID":"fixture","capabilities":{"tools":false,"input":["text"],"output":["text"]},"limit":{"context":32768,"output":1024}}}}}}`, native.URL+"/v1")
+	models := fmt.Sprintf(`{"model":"fixture/coder","providers":{"fixture":{"name":"WebMux fixture","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":%q},"models":{"coder":{"modelID":"fixture","name":"WebMux fixture coder","capabilities":{"tools":false,"input":["text"],"output":["text"]},"limit":{"context":32768,"output":1024}}}}}}`, native.URL+"/v1")
 	if err := os.WriteFile(filepath.Join(repo, "opencode.json"), []byte(models), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 	if err := s.sessions.Close(); err != nil {
 		t.Fatal(err)
 	}
-	nativeArgs := []string{"--standalone", "--prompt", "Reply briefly for the original qualification task."}
+	nativeArgs := []string{"--standalone"}
 
 	broker, err := session.NewWithLauncher(s.store, s.logger, func(launch terminal.LaunchRequest, _ string) (session.Process, error) {
 		if launch.Coordination == nil || launch.RecoveryKey == "" {
@@ -301,6 +301,16 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 		if len(rows) == 1 {
 			sid = rows[0].Native.NativeSession
 		}
+		text, _ := s.sessions.Scrollback("owner", value.ID)
+		// Never submit a fixture prompt until the real TUI displays the
+		// configured local model. --prompt can race native model initialization.
+		return len(rows) == 1 && rows[0].Native.OpenCode.Phase == "idle" && strings.Contains(terminalReviewText(text, false), "coder")
+	})
+	if err := s.sessions.Input("owner", value.ID, "Reply briefly for the original qualification task.\r"); err != nil {
+		t.Fatal(err)
+	}
+	wait(func() bool {
+		rows, _ := s.openCodeSources(ctx, "owner")
 		return nativeCalls.Load() == 1 && len(rows) == 1 && rows[0].Native.OpenCode.Phase == "idle"
 	})
 
