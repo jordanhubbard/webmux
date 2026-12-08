@@ -57,19 +57,27 @@ at the last write boundary. Receipt maintenance uses the same retained request;
 it does not replay input. API discovery documents the owner-scoped inventory.
 
 `TestOfficialPiCoordinatorEndToEnd` passed on macOS with the official binary
-under the race detector (7.087s for normal and lost-reply cases). It uses a real PTY, actual WebMux wrapper,
+under the race detector (8.278s for normal, lost-reply and default-launcher cases). It uses a real PTY, actual WebMux wrapper,
 provider RPC, capability callback, admission ledger, reviewer and receipt
 maintenance. A private fake provider receives the next actual native request
 containing one reviewer finding. The original advice-only custody stays intact;
 repeating its ID makes no additional native model request. Missing capability,
 administrator JWT, another provider, wrong invocation/run/content and another
 account are refused. Terminal mode removes coordination while retaining the UI.
-The same normal/lost-reply controller passed on Linux ARM64 (2.52s), using an
-isolated official npm installation and no paid provider calls. See
-[the controller receipt](controller.json). The fixture uses a trusted test
-launcher, so it does not establish production launcher qualification. Linux
-AMD64 and Windows qualification remain outstanding. Automatic Pi recovery, goal control, exclusive
-stop fencing and host migration remain unqualified.
+The same controller passed on Linux ARM64 (3.89s) and Linux AMD64 (4.89s),
+including each platform's default tmux launcher. Both use isolated official npm
+installations and no paid provider calls. The Go test executable delegates
+server child entry points to the separately built actual WebMux binary; it does
+not replace the launcher. Private tmux socket namespaces and bounded cleanup
+prevent interference with existing terminals. See [the controller receipt](controller.json).
+Windows, automatic Pi recovery, goal control, exclusive stop fencing and host
+migration remain unqualified.
+
+The full HTTP API race suite passed (337.414s; 608 test/subtest passes), as did
+coordination, coordination client, recovery and session race suites. The first
+API run's five-minute suite timeout was insufficient; its route-catalog failure
+was corrected and separately verified before the complete passing run.
+Vet, server build and diff checks passed.
 
 The module removes write availability at `agent_end` and creates a new run ID
 at the next `agent_start`, excluding retry/compaction gaps. Full native retry

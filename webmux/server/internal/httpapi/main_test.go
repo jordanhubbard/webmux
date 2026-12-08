@@ -3,6 +3,8 @@ package httpapi
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
@@ -11,6 +13,25 @@ import (
 // Real terminal restoration executes the same child-mode entry point as the
 // standalone server, before Go's test flag parser handles the parent process.
 func TestMain(m *testing.M) {
+	// Native Pi opt-in fixtures use the normal terminal launcher. Delegate its
+	// child entry points to the separately built real server, since a Go test
+	// executable does not implement the server's command-line modes.
+	if os.Getenv("WEBMUX_TEST_NATIVE_PI") == "1" && os.Getenv("WEBMUX_PI_PLATFORM_LAUNCHER") == "1" && len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--session-shell", "--session-attach", "--browser-shell", "--recovery-rpc":
+			helper := os.Getenv("WEBMUX_PI_HELPER_BINARY")
+			if !filepath.IsAbs(helper) {
+				os.Exit(2)
+			}
+			cmd := exec.Command(helper, os.Args[1:]...)
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			if err := cmd.Run(); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			os.Exit(0)
+		}
+	}
 	if os.Getenv("WEBMUX_TEST_SSH_COORDINATION") == "1" && len(os.Args) == 3 && os.Args[1] == "--browser-connect" {
 		if err := terminal.ConnectBrowser(os.Args[2]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

@@ -10,10 +10,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -48,11 +51,12 @@ func (p *piNativeTestProvider) RecoveryRPC(ctx context.Context, r recovery.RPCRe
 
 func TestOfficialPiCoordinatorEndToEnd(t *testing.T) {
 	for _, lost := range []bool{false, true} {
-		t.Run(fmt.Sprintf("lost_reply=%t", lost), func(t *testing.T) { officialPiCoordinatorEndToEnd(t, lost) })
+		t.Run(fmt.Sprintf("lost_reply=%t", lost), func(t *testing.T) { officialPiCoordinatorEndToEnd(t, lost, false) })
 	}
+	t.Run("platform_launcher", func(t *testing.T) { officialPiCoordinatorEndToEnd(t, false, true) })
 }
 
-func officialPiCoordinatorEndToEnd(t *testing.T, lost bool) {
+func officialPiCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bool) {
 	if os.Getenv("WEBMUX_TEST_NATIVE_PI") != "1" {
 		t.Skip("requires opt-in official Pi and a freshly built WebMux helper")
 	}
@@ -60,7 +64,23 @@ func officialPiCoordinatorEndToEnd(t *testing.T, lost bool) {
 	if !filepath.IsAbs(helper) {
 		t.Fatal("absolute WEBMUX_PI_HELPER_BINARY required")
 	}
-	root := t.TempDir()
+	root, err := os.MkdirTemp("/tmp", "wmpi-api-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// The real provider completes its last locked cache write after tmux
+		// exits. Wait for that bounded cleanup instead of racing TempDir removal.
+		var err error
+		for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+			err = os.RemoveAll(root)
+			if err == nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Errorf("private native fixture cleanup: %v", err)
+	})
 	agentDir := filepath.Join(root, "pi")
 	repo := filepath.Join(root, "repo")
 	for _, p := range []string{agentDir, repo} {
@@ -141,6 +161,46 @@ func officialPiCoordinatorEndToEnd(t *testing.T, lost bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if platformLauncher {
+		if err := broker.Close(); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("WEBMUX_PI_PLATFORM_LAUNCHER", "1")
+		t.Setenv("HOME", root)
+		t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", "")
+		t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
+		tmuxRoot, err := os.MkdirTemp("/tmp", "wmpi-tmux-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("TMUX_TMPDIR", tmuxRoot)
+		t.Cleanup(func() {
+			_ = s.sessions.Close()
+			list := exec.Command("tmux", "list-panes", "-a", "-F", "#{pane_pid}")
+			list.Env = append(os.Environ(), "TMUX_TMPDIR="+tmuxRoot)
+			pids, _ := list.Output()
+			cmd := exec.Command("tmux", "kill-server")
+			cmd.Env = list.Env
+			_ = cmd.Run() // Only the fixture's private socket namespace.
+			for _, field := range strings.Fields(string(pids)) {
+				pid, err := strconv.Atoi(field)
+				if err != nil || pid <= 1 {
+					continue
+				}
+				for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+					if syscall.Kill(pid, 0) != nil {
+						break
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+			_ = os.RemoveAll(tmuxRoot)
+		})
+		broker, err = session.New(s.store, s.logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	s.sessions = broker
 	listener := httptest.NewServer(s.CoordinationAgentHandler())
 	t.Cleanup(listener.Close)
@@ -150,6 +210,16 @@ func officialPiCoordinatorEndToEnd(t *testing.T, lost bool) {
 	value, err := s.sessions.Create("owner", session.CreateRequest{Transport: "local"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if platformLauncher {
+		quote := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
+		argv := []string{"pi"}
+		for _, arg := range nativeArgs {
+			argv = append(argv, quote(arg))
+		}
+		if err := s.sessions.Input("owner", value.ID, "cd "+quote(repo)+" && "+strings.Join(argv, " ")+"\r"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ctx, stop := context.WithTimeout(t.Context(), 35*time.Second)
 	defer stop()
@@ -279,7 +349,7 @@ func officialPiCoordinatorEndToEnd(t *testing.T, lost bool) {
 	if _, err = s.steerNativeCoordinatorSubject(ctx, "owner", "pi", sid, instruction, dispatch.ID); err != nil {
 		t.Fatal("retained request did not resolve without replay", err)
 	}
-	if nativeCalls.Load() != 3 || reviews.Load() != 1 || adviceCalls.Load() != 1 {
+	if nativeCalls.Load() != 3 || reviews.Load() != 1 || !platformLauncher && adviceCalls.Load() != 1 {
 		t.Fatal("native advice or model decision replayed")
 	}
 	requireStatus(t, request(h, "PUT", "/api/operation-mode", `{"mode":"terminal"}`, admin), 200)
@@ -289,6 +359,15 @@ func officialPiCoordinatorEndToEnd(t *testing.T, lost bool) {
 	}
 	if live, e := s.sessions.Get("owner", value.ID); e != nil || live.State != "connected" {
 		t.Fatal("Terminal mode stopped the native UI", e)
+	}
+	if platformLauncher {
+		if err := s.sessions.Input("owner", value.ID, "/quit\r"); err != nil {
+			t.Fatal(err)
+		}
+		wait(func() bool {
+			rows, _, e := s.sessions.ObservePiSources(ctx, "owner", value.ID)
+			return e == nil && len(rows) == 0
+		})
 	}
 	t.Logf("official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained")
 }

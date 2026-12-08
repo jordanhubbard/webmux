@@ -1,8 +1,8 @@
 # Official Pi integration
 
 WebMux uses the installed official Pi coding agent. It does not patch, rebuild
-or fork Pi. The qualified version is 0.84.2 on macOS ARM64 and Linux ARM64; Linux AMD64
-and Windows runtime qualification remain outstanding.
+or fork Pi. The qualified version is 0.84.2 on macOS ARM64 and Linux ARM64/AMD64.
+Windows runtime qualification remains outstanding.
 
 In baseline terminal mode Pi runs normally, without an observer extension or
 model-provider requirement. With a provisioned scoped coordination locator,
