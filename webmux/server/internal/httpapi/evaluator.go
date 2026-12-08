@@ -122,6 +122,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		// Bound all task probes together, independent of pane count. Missing or
 		// ambiguous proof leaves a target readable without granting write authority.
 		subjects := map[string][]string{}
+		proposalBindings := map[string]bool{}
 		taskProbe, stopTasks := context.WithTimeout(ctx, 3*time.Second)
 		defer stopTasks()
 		for scanned := 0; scanned < len(values) && len(observations) < terminalLimit; scanned++ {
@@ -148,6 +149,9 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				if current, e := s.sessions.ObserveCoordinatorTask(taskProbe, owner, v.ID); e == nil && current.State == "in-progress" {
 					native = current
 					subjects[current.Runtime+":"+current.NativeSession] = append(subjects[current.Runtime+":"+current.NativeSession], v.ID)
+					if coordinationLocal(v) {
+						proposalBindings[v.ID] = true
+					}
 				}
 			}
 			binding := ""
@@ -234,7 +238,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 						} else if permitted {
 							reason = "Native task is inactive or exact-turn evidence is unavailable; observation only."
 						}
-						observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted, CanResumeGoal: resumeReady && permitted, ResumeGoalBinding: resumeBinding})
+						observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted, CanProposeWork: nativeReady && permitted && binding != "" && proposalBindings[binding], CanResumeGoal: resumeReady && permitted, ResumeGoalBinding: resumeBinding})
 					}
 				}
 			}
