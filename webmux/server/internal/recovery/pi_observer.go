@@ -78,6 +78,10 @@ func (r PiAdviceReceipt) matches(expected PiStatus, id, text string) bool {
 		(r.Outcome == "queued" && r.Entry == "" || r.Outcome == "journaled" && piAdviceID.MatchString(r.Entry))
 }
 
+func VerifyPiAdviceReceipt(r PiAdviceReceipt, expected PiStatus, id, text string) bool {
+	return r.matches(expected, id, text)
+}
+
 // The caller supplies current authorization, not a boolean copied from a prior
 // observation. The bridge checks it again after socket identity verification,
 // immediately before writing; the native extension rechecks its exact live run.

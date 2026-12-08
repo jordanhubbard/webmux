@@ -209,6 +209,7 @@ func (s *Server) routes() *router {
 	s.registerOperatingMode(mux)
 	s.registerCoordinatorTasks(mux)
 	s.registerClaudeCoordinator(mux)
+	s.registerPiCoordinator(mux)
 	mux.Handle("GET /api/coordinator/hardware", s.protected(false, s.coordinatorHandler(s.getHostMetrics)))
 	s.registerSessionLogs(mux)
 	s.registerEvaluator(mux)

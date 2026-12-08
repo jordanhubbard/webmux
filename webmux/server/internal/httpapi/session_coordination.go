@@ -600,6 +600,7 @@ func (s *Server) CoordinationAgentHandler() http.Handler {
 	mux.HandleFunc("POST /work/result", s.coordinationAgent)
 	mux.HandleFunc("POST /work/decision", s.coordinationAgent)
 	mux.HandleFunc("POST /assignments/report", s.coordinationAgent)
+	mux.HandleFunc("POST /pi/permit", s.coordinationAgent)
 	return newLimiter(1200, globalWindow).wrap(mux)
 }
 func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
@@ -641,6 +642,10 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	phase("resolve-end")
+	if r.URL.Path == "/pi/permit" {
+		s.coordinationPiPermit(w, r, node, ref)
+		return
+	}
 	phase("launch-wait-begin")
 	wait, err := s.sessions.WaitCoordinationLaunchReport(r.Context(), ref.Owner, ref.Session)
 	s.logger.Debug("coordination launch wait", "trace", trace,

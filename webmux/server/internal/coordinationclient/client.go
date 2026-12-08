@@ -146,7 +146,7 @@ func Request(ctx context.Context, access Access, method, path string, body io.Re
 		return err
 	}
 	route, err := url.Parse(path)
-	if err != nil || route.IsAbs() || route.Host != "" || route.Fragment != "" || route.RawPath != "" || (route.Path != "/view" && route.Path != "/act" && route.Path != "/work" && route.Path != "/report" && route.Path != "/availability" && route.Path != "/assignments/report" && route.Path != "/work/request" && route.Path != "/work/result" && route.Path != "/work/decision") {
+	if err != nil || route.IsAbs() || route.Host != "" || route.Fragment != "" || route.RawPath != "" || (route.Path != "/view" && route.Path != "/act" && route.Path != "/work" && route.Path != "/report" && route.Path != "/availability" && route.Path != "/assignments/report" && route.Path != "/work/request" && route.Path != "/work/result" && route.Path != "/work/decision" && route.Path != "/pi/permit") {
 		return errors.New("unknown coordination operation")
 	}
 	query, err := url.ParseQuery(route.RawQuery)
@@ -161,7 +161,7 @@ func Request(ctx context.Context, access Access, method, path string, body io.Re
 			return errors.New("invalid coordination cursor")
 		}
 	}
-	if ((route.Path == "/view" || route.Path == "/work") && method != "GET") || ((route.Path == "/act" || route.Path == "/report" || route.Path == "/availability" || route.Path == "/assignments/report" || route.Path == "/work/request" || route.Path == "/work/result" || route.Path == "/work/decision") && method != "POST") {
+	if ((route.Path == "/view" || route.Path == "/work") && method != "GET") || ((route.Path == "/act" || route.Path == "/report" || route.Path == "/availability" || route.Path == "/assignments/report" || route.Path == "/work/request" || route.Path == "/work/result" || route.Path == "/work/decision" || route.Path == "/pi/permit") && method != "POST") {
 		return errors.New("invalid coordination method")
 	}
 	timeout := 5 * time.Second

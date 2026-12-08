@@ -1,8 +1,8 @@
 # Official Pi integration
 
 WebMux uses the installed official Pi coding agent. It does not patch, rebuild
-or fork Pi. The initial qualified version is 0.84.2 on macOS; Linux native
-qualification and Windows runtime support remain outstanding.
+or fork Pi. The qualified version is 0.84.2 on macOS ARM64 and Linux ARM64; Linux AMD64
+and Windows runtime qualification remain outstanding.
 
 In baseline terminal mode Pi runs normally, without an observer extension or
 model-provider requirement. With a provisioned scoped coordination locator,
@@ -32,17 +32,24 @@ The observer records the journal path and native session ID for manual recovery.
 Automatic Pi recovery remains unavailable with an explicit explanation until
 the resume adapter has been qualified, including original invocation settings.
 
-The extension contains a typed native custom-message operation and Go control bridge for the next
-coordinator integration step. **No WebMux coordinator or public API dispatches
-Pi advice yet.** The Go bridge requires a current permit callback, checks it again immediately
-before writing, verifies response identity/content digest, and separates known
-pre-write refusal from uncertain delivery. The native operation refuses idle, stale session/run and conflicting
-requests; identical retries return readback without replay. One uncertain
-queued request blocks another. Custom reviewer messages retain provenance and
-are distinct from user prompts. Queued and journaled are separate outcomes;
-neither claims the model completed the requested work. Production dispatch must
-add current coordinator mode, grant, durable-intent and timeout/readback checks
-before this capability is exposed to the evaluator.
+The coordinator discovers live Pi conversations through signed provider snapshots
+and exposes owner-scoped status at `GET /api/coordinator/pi/sessions`. The
+reviewer uses the same durable admission ledger as other native adapters. It
+binds each instruction to the original provider, invocation, native session,
+extension generation and active run before a private typed RPC can send it.
+The wrapper checks its scoped session capability against the retained claim
+both before admission to the native socket and immediately before writing.
+Administrator login tokens cannot substitute for that capability.
+
+The extension refuses idle, stale session/run and conflicting requests;
+identical retries return readback without replay. One uncertain queued request
+blocks another. Lost or malformed replies retain uncertainty; readback can
+resolve the original intent without sending it again. Custom reviewer messages
+retain provenance and remain distinct from user prompts. Queued and journaled
+are separate outcomes; neither claims that the model completed the work.
+Switching to terminal mode removes coordinator authority while preserving the
+native terminal. Existing processes without the extension require a normal
+future invocation; WebMux does not inject an extension into them.
 
 The native qualifier requires the next actual model request to contain advice.
 This caught an installed documentation/implementation discrepancy:

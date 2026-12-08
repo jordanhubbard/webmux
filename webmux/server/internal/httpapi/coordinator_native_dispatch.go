@@ -24,7 +24,7 @@ func (s *Server) recordNativeTaskReceipt(owner string, source coordinatorNativeS
 // Reconciliation reads at most four native pages per pass, retaining private
 // pagination across passes/restarts. It never resends a steering instruction.
 func (s *Server) reconcileNativeTask(ctx context.Context, owner string, source coordinatorNativeSource, task plane.CoordinatorTask) (bool, error) {
-	if task.Pending == nil || task.Pending.State != "uncertain" || (task.Spec.Transport != "native-codex" && task.Spec.Transport != "native-claude-advice") {
+	if task.Pending == nil || task.Pending.State != "uncertain" || (task.Spec.Transport != "native-codex" && task.Spec.Transport != "native-claude-advice" && task.Spec.Transport != "native-pi-advice") {
 		return false, nil
 	}
 	dispatch := *task.Pending
@@ -371,6 +371,9 @@ func (s *Server) nativeSourceForRuntime(ctx context.Context, owner, runtime, id 
 	}
 	if runtime == "claude" {
 		return s.claudeCoordinatorSource(ctx, owner, id)
+	}
+	if runtime == "pi" {
+		return s.piCoordinatorSource(ctx, owner, id)
 	}
 	return coordinatorNativeSource{}, errors.New("native runtime unavailable")
 }

@@ -1,7 +1,7 @@
 # Official Pi native steering qualification
 
 References #1090, part of #1004 and #1030. These are prerequisite native API
-controls, **not completed WebMux Pi support**. No production session, provider
+controls and the subsequent coordinator integration, **not full cross-platform Pi support**. No production session, provider
 credential, agent binary or global agent configuration was changed.
 
 The installed official `@earendil-works/pi-coding-agent` 0.84.2 was launched in
@@ -46,21 +46,30 @@ message with reviewer provenance, never a forged user message. It does not
 create or replace a goal. Pi exits through the extension's native `shutdown()`
 after settling. Both successful runs exited with code zero.
 
-## Remaining integration
+## Coordinator integration and remaining qualification
 
-The Go wrapper now embeds the tested module, installs it through the official
-`--extension` interface when a scoped coordination locator is available, and
-reads native identity with Unix listener PID verification. Current per-request
-Pi state is included in authenticated work-source snapshots. The coordinator
-does not yet dispatch Pi advice. Remaining production work must bind writes to
-the live process incarnation and native session/run, verify coordinator mode
-and current session grants on each write,
-honor extension opt-outs, persist dispatch intent and correlate native receipt
-with delivery before claiming success. It must handle timeout/reconnect,
-session switching, revocation and restart without replaying advice or activating
-idle work. Existing Pi processes without the extension have no qualified hot
-injection path. Pi goal control, exclusive stop fencing and host migration have
-not been established by these tests.
+The Go wrapper embeds the tested module and attaches it through the official
+`--extension` interface when a scoped coordination locator is available.
+Coordinator discovery now verifies signed provider snapshots and native socket
+identity, then durably admits conversation advice before private typed RPC.
+The wrapper validates a session capability against the original retained claim
+at the last write boundary. Receipt maintenance uses the same retained request;
+it does not replay input. API discovery documents the owner-scoped inventory.
+
+`TestOfficialPiCoordinatorEndToEnd` passed on macOS with the official binary
+under the race detector (7.087s for normal and lost-reply cases). It uses a real PTY, actual WebMux wrapper,
+provider RPC, capability callback, admission ledger, reviewer and receipt
+maintenance. A private fake provider receives the next actual native request
+containing one reviewer finding. The original advice-only custody stays intact;
+repeating its ID makes no additional native model request. Missing capability,
+administrator JWT, another provider, wrong invocation/run/content and another
+account are refused. Terminal mode removes coordination while retaining the UI.
+The same normal/lost-reply controller passed on Linux ARM64 (2.52s), using an
+isolated official npm installation and no paid provider calls. See
+[the controller receipt](controller.json). The fixture uses a trusted test
+launcher, so it does not establish production launcher qualification. Linux
+AMD64 and Windows qualification remain outstanding. Automatic Pi recovery, goal control, exclusive
+stop fencing and host migration remain unqualified.
 
 The module removes write availability at `agent_end` and creates a new run ID
 at the next `agent_start`, excluding retry/compaction gaps. Full native retry
@@ -94,5 +103,5 @@ journal data after cache eviction. The positive control therefore has three
 provider calls (initial, steering continuation, subsequent fixture prompt); the
 append-only negative control has two (initial, subsequent fixture prompt).
 Both retain exactly one custom message. This is not a replay of the advice.
-Coordinator mode/grant API checks and durable admission remain unintegrated;
-these permit callback tests do not claim those server-level checks are complete.
+The later server-level test above covers coordinator mode, owner/capability checks
+and durable admission separately from these low-level permit controls.

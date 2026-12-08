@@ -100,6 +100,8 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		sort.Slice(values, func(i, j int) bool { return values[i].ID < values[j].ID })
 		terminalLimit, claudeReserve := 16, 0
+		piReserve := min(4, len(s.piProviders(owner)))
+		terminalLimit -= piReserve
 		if profile, _, e := s.claudeProfile(owner); e == nil {
 			claudeReserve = min(4, len(profile.SessionIDs))
 			if _, _, e = s.codexRuntimeProfile(owner); e == nil {
@@ -183,7 +185,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 						candidates = append(candidates, page...)
 					}
 					sort.Slice(candidates, func(i, j int) bool { return candidates[i].ID < candidates[j].ID })
-					for checked := 0; checked < min(12, len(candidates)) && nativeCtx.Err() == nil && len(observations) < 20-claudeReserve; checked++ {
+					for checked := 0; checked < min(12, len(candidates)) && nativeCtx.Err() == nil && len(observations) < 20-claudeReserve-piReserve; checked++ {
 						candidate := candidates[observationIndex(position, "codex", len(candidates))]
 
 						base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(candidate.ID)
@@ -236,7 +238,8 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				}
 			}
 		}
-		observations = append(observations, s.claudeEvaluatorObservations(ctx, owner, 20-len(observations), position)...)
+		observations = append(observations, s.claudeEvaluatorObservations(ctx, owner, 20-len(observations)-piReserve, position)...)
+		observations = append(observations, s.piEvaluatorObservations(ctx, owner, 20-len(observations))...)
 		observations = append(observations, s.workPlacementObservations(ctx, owner, position)...)
 		// Hardware is context for existing work, never a reason to spend model
 		// tokens on an idle server. There are at most 28 total observations including placement.
@@ -331,6 +334,9 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		if strings.HasPrefix(o.ID, "claude:") {
 			return s.steerNativeCoordinatorSubject(ctx, owner, "claude", strings.TrimPrefix(o.ID, "claude:"), message, requestID, configurationCurrent)
+		}
+		if strings.HasPrefix(o.ID, "pi:") {
+			return s.steerNativeCoordinatorSubject(ctx, owner, "pi", strings.TrimPrefix(o.ID, "pi:"), message, requestID, configurationCurrent)
 		}
 		if nativeID, ok := nativeTaskReference(o.ID); ok {
 			return s.steerNativeCoordinatorTask(ctx, owner, nativeID, message, requestID, configurationCurrent)

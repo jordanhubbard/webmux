@@ -1,0 +1,45 @@
+{
+  "official_pi_version": "0.84.2",
+  "source_sha256": {
+    "webmux/server/internal/httpapi/coordinator_pi_native_unix_test.go": "ddaa8e2d95c301c861dc4b135831b980a3c7d7e1fe564126f45a1e1827c4c9fa",
+    "webmux/server/internal/recovery/pi_action.go": "4f0233c56f4d15e2a2fc3365c7a102cbcd546c20d8ef89f5530ec581bb77659b",
+    "webmux/server/internal/session/pi_advice.go": "d5001154614f45f24eb35082c285b5d27578c6b9d49ccf804914381699e5f874",
+    "webmux/server/internal/coordination/pi_advice.go": "7c553cabae2d8222db0f856038c955135b66634efe30ad03fdfcd451848901ac",
+    "webmux/server/internal/httpapi/coordinator_pi.go": "ba0b18cab7582fa8dc8e7f0f8e1d872c894a48b18341848c6c68eb9aa55236f4",
+    "webmux/server/internal/httpapi/coordinator_pi_source.go": "05f91f0bbeeb6f7520e107ccce643130adda131528ccd9eda4aaef41fc0cc3dc"
+  },
+  "macos_arm64": {
+    "race": true,
+    "normal_and_lost_reply_passed": true,
+    "elapsed_seconds": 7.087
+  },
+  "linux_arm64": {
+    "native_pi_version": "0.84.2",
+    "returncode": 0,
+    "stdout": "=== RUN   TestOfficialPiCoordinatorEndToEnd\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=false\n    coordinator_pi_native_unix_test.go:293: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=true\n    coordinator_pi_native_unix_test.go:293: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n--- PASS: TestOfficialPiCoordinatorEndToEnd (2.52s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=false (1.23s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=true (1.29s)\nPASS\n",
+    "stderr": "",
+    "binary_sha256": {
+      "controller.test": "70a73b13b70a3c20ea700ece3dc3ff5f9b112722567fec15a9c56579f8a5c54c",
+      "webmux-helper": "d708bbc9a05adc531db85041688cac6a26935721095fd56312994f5d73060a1d"
+    },
+    "platform": "Linux-aarch64",
+    "paid_calls": 0
+  },
+  "scope": "real PTY and native worker; trusted test provider launcher; fake loopback providers; no production inputs",
+  "qualified": [
+    "durable_admission",
+    "next_actual_native_request",
+    "receipt_maintenance",
+    "lost_reply_no_replay",
+    "owner_and_capability_refusal",
+    "terminal_mode_preserves_native_ui"
+  ],
+  "not_qualified": [
+    "production_default_launcher",
+    "automatic_native_recovery",
+    "Windows",
+    "goal_control",
+    "stop_or_handoff",
+    "Linux_amd64"
+  ]
+}
