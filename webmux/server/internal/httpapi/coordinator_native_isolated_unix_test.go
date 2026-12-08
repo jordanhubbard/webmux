@@ -84,7 +84,7 @@ func TestCoordinatorGoalResumeIsolatedExecutable(t *testing.T) {
 		t.Run(fmt.Sprint("lost-", lost), func(t *testing.T) { runCoordinatorNativeIsolated(t, lost, true) })
 	}
 }
-func fixtureNativePausedGoal(t *testing.T, ctx context.Context, socket, thread string) {
+func fixtureNativePausedGoal(t *testing.T, ctx context.Context, socket, thread string, objectives ...string) {
 	t.Helper()
 	real, err := filepath.EvalSymlinks(socket)
 	if err != nil {
@@ -128,7 +128,11 @@ func fixtureNativePausedGoal(t *testing.T, ctx context.Context, socket, thread s
 	}
 	rpc(1, "initialize", map[string]any{"clientInfo": map[string]string{"name": "webmux_resume_fixture", "version": "1"}, "capabilities": map[string]bool{"experimentalApi": true}})
 	conn.WriteJSON(map[string]any{"method": "initialized"})
-	rpc(2, "thread/goal/set", map[string]any{"threadId": thread, "objective": "Retain the exact paused controller goal and all required validation.", "tokenBudget": 10000, "status": "paused", "origin": "user"})
+	objective := "Retain the exact paused controller goal and all required validation."
+	if len(objectives) > 0 {
+		objective = objectives[0]
+	}
+	rpc(2, "thread/goal/set", map[string]any{"threadId": thread, "objective": objective, "tokenBudget": 10000, "status": "paused", "origin": "user"})
 }
 func runCoordinatorNativeIsolated(t *testing.T, lost bool, resumeMode ...bool) {
 	resume := len(resumeMode) > 0 && resumeMode[0]

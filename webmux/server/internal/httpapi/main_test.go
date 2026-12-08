@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
+	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +15,12 @@ import (
 // Real terminal restoration executes the same child-mode entry point as the
 // standalone server, before Go's test flag parser handles the parent process.
 func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == workersupervisor.Helper {
+		if workersupervisor.Run(context.Background(), os.Args[2:]) != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	// Native coding-CLI opt-in fixtures use the normal terminal launcher. Delegate its
 	// child entry points to the separately built real server, since a Go test
 	// executable does not implement the server's command-line modes.
