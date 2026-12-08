@@ -56,13 +56,13 @@ func validServerGrantPurpose(g serverGrant) bool {
 	}
 	// A local administrator may deliberately choose a non-expiring scoped
 	// session client. Omitted expiry never changes its purpose or audiences.
-	if kind == sessionClientGrantKind && (g.Scopes == "" || g.Runtimes == "" || g.CredentialSharing || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.CoordinationWork || g.SourceNode != "" || g.SourceOwner != "" || g.SavedConnections) {
+	if kind == sessionClientGrantKind && (g.Scopes == "" || g.Runtimes == "" || g.CredentialSharing || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.CoordinationWork || g.CoordinationHandoff || g.SourceNode != "" || g.SourceOwner != "" || g.SavedConnections) {
 		return false
 	}
 	if kind != nativeBridgeGrantKind && g.NativeBridge {
 		return false
 	}
-	if kind == nativeBridgeGrantKind && (g.ExpiresAt == "" || g.CredentialSharing || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.CoordinationWork || g.SourceNode != "" || g.SourceOwner != "") {
+	if kind == nativeBridgeGrantKind && (g.ExpiresAt == "" || g.CredentialSharing || g.Coordination || g.CoordinationMessages || g.CoordinationReservations || g.CoordinationWork || g.CoordinationHandoff || g.SourceNode != "" || g.SourceOwner != "") {
 		return false
 	}
 	if g.ExpiresAt != "" {

@@ -322,3 +322,28 @@ after a peer server restart. It retains a JSON report, screenshots and logs unde
 and leaves the installed services running. The peer needs Python 3 and tmux;
 the controller needs the normal build/browser dependencies. This verifies the
 secured-tunnel path; it does not qualify a deployment's HTTPS certificates.
+
+## Existing-task migration permission (draft)
+
+`coordination_handoff` is a separate, default-off flag on an outgoing server and
+its incoming grant. Manage servers exposes it as **Allow existing-task migration**.
+It requires the mapped account, a verified HTTPS node/account/TLS pin, and an
+incoming coordination grant bound to the sending node/account. Granting ordinary
+assignment coordination does not grant checkpoint access. Turning off incoming
+coordination clears migration permission too. Native bridge and session-client
+credentials cannot use it.
+
+The draft source endpoint, `POST /api/federation/coordination/handoff-source`,
+accepts `operation` (`status` or `capsule`), `task_id`, `handoff_id`, `fence` and
+`checkpoint_sha256`. It serves only an already-retained handoff for its selected
+receiving node/account. Status returns the source-authority task and bounded
+checkpoint receipt; capsule returns its sealed tar with exact content length and
+`X-WebMux-Checkpoint-SHA256`. It accepts no file paths, stop proofs or execution
+commands. The receiving server must reserve the original conversation before
+import and verify all capsule hashes; download success is not a start permit.
+
+This permission exposes the selected private workspace to a trusted peer, including
+ignored/untracked files. Native account credentials are not checkpointed. The
+production migration controller remains disabled while its custody/start/result
+integration and multi-host acceptance are unfinished. See
+[the source transport qualification](validation/handoff-peer-source-2026-12-08/README.md).

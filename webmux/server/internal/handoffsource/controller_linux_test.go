@@ -343,6 +343,23 @@ enabled = false
 			t.Fatal("native preparation once permit", err)
 		}
 	}
+	if withJournal {
+		exported, file, e := OpenExport(ctx, ledger, node, "owner", held.Task.ID, func() error { return nil })
+		if e != nil || exported.Checkpoint != result.Capsule.Receipt || !exported.Valid(node, "owner", destinationNode, "owner") {
+			t.Fatal("read-only retained source export", e)
+		}
+		hash := sha256.New()
+		_, e = io.Copy(hash, file)
+		file.Close()
+		if e != nil || hex.EncodeToString(hash.Sum(nil)) != result.Capsule.Receipt.SHA256 {
+			t.Fatal("export changed sealed source bytes", e)
+		}
+		if _, file, e := OpenExport(ctx, ledger, node, "owner", held.Task.ID, func() error { return plane.ErrUnauthorized }); e == nil {
+			file.Close()
+			t.Fatal("revoked source export exposed archive")
+		}
+		t.Log("read-only source export selected the exact sealed capsule and verified original source-stop ledger; source bytes matched; revoked export refused before disclosure")
+	}
 	archive, err := os.Open(result.Capsule.Path)
 	if err != nil {
 		t.Fatal(err)
@@ -545,6 +562,13 @@ enabled = false
 			if e != nil || alias.ID != original.ID || alias.Authority != node || !reflect.DeepEqual(alias.Spec, original.Spec) {
 				t.Fatal("actual continuation lost original task authority", e)
 			}
+		}
+		if withJournal {
+			exported, file, e := OpenExport(ctx, ledger, node, "owner", held.Task.ID, func() error { return nil })
+			if e != nil || exported.Task.Handoff.State != "destination-running" {
+				t.Fatal("source export failed after custody transfer", e)
+			}
+			file.Close()
 		}
 		sourceSupervisor, e := workersupervisor.Open(ticket)
 		if e != nil {

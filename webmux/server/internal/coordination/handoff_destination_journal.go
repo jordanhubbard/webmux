@@ -16,17 +16,18 @@ const destinationBucket = "handoff_destinations_v1"
 // DestinationLaunch is allocated by the receiver and retained BEFORE native
 // launch/import. These are private local paths, never a peer's suggested paths.
 type DestinationLaunch struct {
-	Binary              string `json:"binary"`
-	BinarySHA256        string `json:"binary_sha256"`
-	AccountHome         string `json:"account_home"`
-	NativeHome          string `json:"native_home"`
-	RuntimeBase         string `json:"runtime_base"`
-	SupervisorDirectory string `json:"supervisor_directory"`
-	ImportStore         string `json:"import_store"`
+	SourceRoute         HandoffSourceRoute `json:"source_route,omitzero"`
+	Binary              string             `json:"binary"`
+	BinarySHA256        string             `json:"binary_sha256"`
+	AccountHome         string             `json:"account_home"`
+	NativeHome          string             `json:"native_home"`
+	RuntimeBase         string             `json:"runtime_base"`
+	SupervisorDirectory string             `json:"supervisor_directory"`
+	ImportStore         string             `json:"import_store"`
 }
 
 func (l DestinationLaunch) valid() bool {
-	if !validHex(l.BinarySHA256, 32) {
+	if (l.SourceRoute != (HandoffSourceRoute{}) && !l.SourceRoute.Valid()) || !validHex(l.BinarySHA256, 32) {
 		return false
 	}
 	for _, p := range []string{l.Binary, l.AccountHome, l.NativeHome, l.RuntimeBase, l.SupervisorDirectory, l.ImportStore} {
@@ -77,6 +78,9 @@ func validDestinationContinuation(r DestinationHandoff, m ManagedExecution, c Ha
 
 func (r DestinationHandoff) valid() bool {
 	h := r.Source.Handoff
+	if route := r.Launch.SourceRoute; route != (HandoffSourceRoute{}) && (route.Node != r.Source.Authority || route.Owner != r.Source.Owner) {
+		return false
+	}
 	if !validDestinationSource(r.Source, r.Node, r.Owner, r.Checkpoint) || !validHex(r.Node, 16) || !validText(r.Owner, 256) || r.Thread != r.Source.Spec.NativeSession || r.Revision == 0 || !r.Launch.valid() || r.Created.IsZero() || r.Updated.Before(r.Created) {
 		return false
 	}
