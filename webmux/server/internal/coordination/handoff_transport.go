@@ -61,7 +61,7 @@ type HandoffReceiverSnapshot struct {
 func (s HandoffReceiverSnapshot) Valid(task CoordinatorTask) bool {
 	h := task.Handoff
 	c := s.Continuation
-	if h == nil || s.Contract != HandoffReceiverContract || s.Task != task.ID || s.Handoff != h.ID || s.Fence != task.Fence || s.Fence != h.Fence || s.Node != h.Destination.Node || s.Owner != h.Destination.Owner || s.Checkpoint != h.Checkpoint || s.Accounting != h.GoalAccounting || !validRef(c.Ref) || c.Ref.Node != s.Node || c.Ref.Owner != s.Owner || c.Ref.Session != "codex:"+task.Spec.NativeSession || !c.Goal.valid() || c.Goal.ThreadID != task.Spec.NativeSession || c.Ref.Incarnation != c.Goal.NativeInstance[:32] || c.Goal.NativeInstance == task.Spec.NativeIncarnation || !validHandoffDomain(c.Domain) || c.Domain == h.Domain || c.Generation != 1 || !c.validAccounting() || !validHex(c.Accounting, 32) || digest(marshalTaskScope(c.Goal.ThreadID, task.Spec.NativeTask, c.Goal.ObjectiveSHA256)) != task.Spec.NativeRevision || digest(marshalTaskScope(c.Goal.ThreadID, c.Goal.GoalID, c.Goal.ObjectiveSHA256)) != c.Goal.Revision {
+	if !task.ValidHandoffFence() || s.Contract != HandoffReceiverContract || s.Task != task.ID || s.Handoff != h.ID || s.Fence != h.Fence || s.Node != h.Destination.Node || s.Owner != h.Destination.Owner || s.Checkpoint != h.Checkpoint || s.Accounting != h.GoalAccounting || !validRef(c.Ref) || c.Ref.Node != s.Node || c.Ref.Owner != s.Owner || c.Ref.Session != "codex:"+task.Spec.NativeSession || !c.Goal.valid() || c.Goal.ThreadID != task.Spec.NativeSession || c.Ref.Incarnation != c.Goal.NativeInstance[:32] || c.Goal.NativeInstance == task.Spec.NativeIncarnation || !validHandoffDomain(c.Domain) || c.Domain == h.Domain || c.Generation != 1 || !c.validAccounting() || !validHex(c.Accounting, 32) || digest(marshalTaskScope(c.Goal.ThreadID, task.Spec.NativeTask, c.Goal.ObjectiveSHA256)) != task.Spec.NativeRevision || digest(marshalTaskScope(c.Goal.ThreadID, c.Goal.GoalID, c.Goal.ObjectiveSHA256)) != c.Goal.Revision {
 		return false
 	}
 	return (s.State == "prepared" && !s.Started) || s.State == "start-pending" || (s.State == "active" && s.Started)
@@ -85,7 +85,7 @@ type HandoffFinalSnapshot struct {
 func (s HandoffFinalSnapshot) Valid(task CoordinatorTask) bool {
 	h := task.Handoff
 	b := s.Capsule.Binding
-	if h == nil || h.Continuation == nil || s.Contract != HandoffFinalContract || s.Task != task.ID || s.Handoff != h.ID || s.Fence != task.Fence || s.Fence != h.Fence || s.Node != h.Destination.Node || s.Owner != task.Owner || s.Owner != h.Destination.Owner || s.SourceCheckpoint != h.Checkpoint || s.Continuation != h.Continuation.Digest() || !s.Result.ValidFor(task) {
+	if !task.ValidHandoffFence() || h.Continuation == nil || s.Contract != HandoffFinalContract || s.Task != task.ID || s.Handoff != h.ID || s.Fence != h.Fence || s.Node != h.Destination.Node || s.Owner != task.Owner || s.Owner != h.Destination.Owner || s.SourceCheckpoint != h.Checkpoint || s.Continuation != h.Continuation.Digest() || !s.Result.ValidFor(task) {
 		return false
 	}
 	if h.Result != nil && h.Result.Digest() != s.Result.Digest() {

@@ -42,7 +42,7 @@ func (s *Server) fetchHandoffResult(ctx context.Context, owner string, task plan
 		return out, err
 	}
 	h := task.Handoff
-	response, close, err := s.requestHandoffPeer(ctx, owner, h.DestinationRoute, coordinationHandoffReceiverPath, handoffSourceRequest{Operation: "result", Task: task.ID, Handoff: h.ID, Fence: task.Fence, Checkpoint: h.Checkpoint})
+	response, close, err := s.requestHandoffPeer(ctx, owner, h.DestinationRoute, coordinationHandoffReceiverPath, handoffSourceRequest{Operation: "result", Task: task.ID, Handoff: h.ID, Fence: task.Handoff.Fence, Checkpoint: h.Checkpoint})
 	if err != nil {
 		return out, err
 	}
@@ -77,7 +77,7 @@ func (s *Server) importHandoffResult(ctx context.Context, owner string, task pla
 		return empty, err
 	}
 	h := task.Handoff
-	response, close, err := s.requestHandoffPeer(ctx, owner, h.DestinationRoute, coordinationHandoffReceiverPath, handoffSourceRequest{Operation: "result-capsule", Task: task.ID, Handoff: h.ID, Fence: task.Fence, Checkpoint: h.Checkpoint})
+	response, close, err := s.requestHandoffPeer(ctx, owner, h.DestinationRoute, coordinationHandoffReceiverPath, handoffSourceRequest{Operation: "result-capsule", Task: task.ID, Handoff: h.ID, Fence: task.Handoff.Fence, Checkpoint: h.Checkpoint})
 	if err != nil {
 		return empty, err
 	}

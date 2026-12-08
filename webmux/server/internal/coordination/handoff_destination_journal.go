@@ -69,7 +69,7 @@ func validDestinationSource(s CoordinatorTask, node, owner string, cp checkpoint
 	if h == nil || s.Contract != TaskContract || !validHex(s.ID, 32) || !validHex(s.Authority, 16) || s.Authority == node || s.Owner != owner || !ValidProjectSelector(s.Project) || !validTaskSpec(s.Spec) || s.Spec.Runtime != "codex" || s.Spec.ScopeKind != "" || s.Revision == 0 || s.Fence == 0 || s.Created.IsZero() || s.Updated.Before(s.Created) {
 		return false
 	}
-	if !validText(h.ID, 128) || h.Fence != s.Fence || h.Source != s.Spec.Original || h.Source.Node != s.Authority || h.Source.Owner != owner || h.Source.Session != "codex:"+s.Spec.NativeSession || h.Source.Incarnation != s.Spec.NativeIncarnation[:32] || s.Spec.Transport != "native-codex" || !validRef(h.Source) || !validRef(h.Destination) || h.Destination.Node != node || h.Destination.Owner != owner || !validHandoffDomain(h.Domain) || !validHex(h.Checkpoint, 32) || !validHex(h.GoalAccounting, 32) || !validHex(h.AcceptancePolicy, 32) || h.Stop == nil || !h.Stop.Frozen || h.Stop.Source != h.Domain || h.Stop.VerifiedAt.IsZero() || (h.Stop.Verification != "pinned-cgroup-empty-after-manager-stop" && h.Stop.Verification != "pinned-cgroup-removed-after-manager-stop") {
+	if !validText(h.ID, 128) || !s.ValidHandoffFence() || h.Source != s.Spec.Original || h.Source.Node != s.Authority || h.Source.Owner != owner || h.Source.Session != "codex:"+s.Spec.NativeSession || h.Source.Incarnation != s.Spec.NativeIncarnation[:32] || s.Spec.Transport != "native-codex" || !validRef(h.Source) || !validRef(h.Destination) || h.Destination.Node != node || h.Destination.Owner != owner || !validHandoffDomain(h.Domain) || !validHex(h.Checkpoint, 32) || !validHex(h.GoalAccounting, 32) || !validHex(h.AcceptancePolicy, 32) || h.Stop == nil || !h.Stop.Frozen || h.Stop.Source != h.Domain || h.Stop.VerifiedAt.IsZero() || (h.Stop.Verification != "pinned-cgroup-empty-after-manager-stop" && h.Stop.Verification != "pinned-cgroup-removed-after-manager-stop") {
 		return false
 	}
 	b := cp.Binding
@@ -158,7 +158,7 @@ func writeDestination(tx *bolt.Tx, r DestinationHandoff) error {
 	return put(b, destinationKey(r.Thread), r)
 }
 func sameDestinationSource(old, next CoordinatorTask) bool {
-	if old.Handoff == nil || next.Handoff == nil || old.ID != next.ID || old.Owner != next.Owner || old.Project != next.Project || old.Authority != next.Authority || old.Contract != next.Contract || !old.Created.Equal(next.Created) || !reflect.DeepEqual(old.Spec, next.Spec) || old.Fence != next.Fence || next.Revision < old.Revision {
+	if old.Handoff == nil || next.Handoff == nil || old.ID != next.ID || old.Owner != next.Owner || old.Project != next.Project || old.Authority != next.Authority || old.Contract != next.Contract || !old.Created.Equal(next.Created) || !reflect.DeepEqual(old.Spec, next.Spec) || next.Fence < old.Fence || next.Revision < old.Revision {
 		return false
 	}
 	a, b := old.Handoff, next.Handoff

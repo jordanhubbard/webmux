@@ -47,10 +47,10 @@ func goalIntent(t native.TaskSnapshot) plane.GoalResumeIntent {
 }
 func activeTask(task plane.CoordinatorTask) bool {
 	h := task.Handoff
-	return h != nil && h.Continuation != nil && h.Stop != nil && (h.State == "destination-running" || h.State == "destination-start-pending") && task.Custodian == h.Continuation.Ref && task.Fence == h.Fence
+	return h != nil && h.Continuation != nil && h.Stop != nil && (h.State == "destination-running" || h.State == "destination-start-pending") && task.Custodian == h.Continuation.Ref && task.ValidHandoffFence()
 }
 func binding(task plane.CoordinatorTask) workersupervisor.Binding {
-	return workersupervisor.Binding{Handoff: task.Handoff.ID, Task: task.ID, Scope: task.Spec.NativeRevision, NativeInstance: task.Handoff.Continuation.Goal.NativeInstance, Fence: task.Fence}
+	return workersupervisor.Binding{Handoff: task.Handoff.ID, Task: task.ID, Scope: task.Spec.NativeRevision, NativeInstance: task.Handoff.Continuation.Goal.NativeInstance, Fence: task.Handoff.Fence}
 }
 
 // Capture requires fresh owner/mode/input-fence authority and native completion.
@@ -128,7 +128,7 @@ func (f Finalizer) Capture(ctx context.Context) (Finalized, error) {
 		return empty, err
 	}
 	r := plane.HandoffResult{Goal: intent, GoalStatus: snapshot.Goal.Status, NativeStatus: snapshot.NativeStatus, TurnStatus: snapshot.Turn.Status, NativeObservedAt: snapshot.ObservedAt, Tokens: snapshot.Goal.TokensUsed, Seconds: snapshot.Goal.TimeUsedSeconds, TotalTokens: accounting.PriorTokens + snapshot.Goal.TokensUsed, TotalSeconds: accounting.PriorSeconds + snapshot.Goal.TimeUsedSeconds, Checkpoint: cp.Receipt.SHA256, Accounting: cp.Receipt.AccountingSHA256}
-	saved := record{Contract: contract, Task: f.Task.ID, Handoff: f.Task.Handoff.ID, Fence: f.Task.Fence, Continuation: c.Digest(), Capsule: cp.Receipt, Result: r}
+	saved := record{Contract: contract, Task: f.Task.ID, Handoff: f.Task.Handoff.ID, Fence: f.Task.Handoff.Fence, Continuation: c.Digest(), Capsule: cp.Receipt, Result: r}
 	if err = writeRecord(f.Worker.Supervision().Directory, saved); err != nil {
 		return empty, err
 	}
@@ -146,7 +146,7 @@ func Observe(ctx context.Context, ticket workersupervisor.Ticket, task plane.Coo
 }
 func readFinal(ctx context.Context, ticket workersupervisor.Ticket, task plane.CoordinatorTask, assert func() error, advance bool) (Finalized, error) {
 	var empty Finalized
-	if task.Handoff == nil || task.Handoff.Continuation == nil || (!activeTask(task) && task.Handoff.State != "result-ready" && task.Handoff.State != "complete") || assert == nil || assert() != nil {
+	if !task.ValidHandoffFence() || task.Handoff.Continuation == nil || (!activeTask(task) && task.Handoff.State != "result-ready" && task.Handoff.State != "complete") || assert == nil || assert() != nil {
 		return empty, plane.ErrTaskConflict
 	}
 	client, err := workersupervisor.Open(ticket)
@@ -155,7 +155,7 @@ func readFinal(ctx context.Context, ticket workersupervisor.Ticket, task plane.C
 	}
 	defer client.Close()
 	saved, err := readRecord(ticket.Directory)
-	if err != nil || saved.Contract != contract || saved.Task != task.ID || saved.Handoff != task.Handoff.ID || saved.Fence != task.Fence || saved.Continuation != task.Handoff.Continuation.Digest() || saved.Capsule.Binding.Purpose != checkpoint.ResultPurpose || saved.Capsule.Binding.Task != task.ID || saved.Capsule.Binding.ScopeSHA256 != task.Spec.NativeRevision || saved.Capsule.Binding.NativeIncarnation != task.Handoff.Continuation.Goal.NativeInstance || saved.Capsule.SHA256 != saved.Result.Checkpoint || saved.Capsule.AccountingSHA256 != saved.Result.Accounting {
+	if err != nil || saved.Contract != contract || saved.Task != task.ID || saved.Handoff != task.Handoff.ID || saved.Fence != task.Handoff.Fence || saved.Continuation != task.Handoff.Continuation.Digest() || saved.Capsule.Binding.Purpose != checkpoint.ResultPurpose || saved.Capsule.Binding.Task != task.ID || saved.Capsule.Binding.ScopeSHA256 != task.Spec.NativeRevision || saved.Capsule.Binding.NativeIncarnation != task.Handoff.Continuation.Goal.NativeInstance || saved.Capsule.SHA256 != saved.Result.Checkpoint || saved.Capsule.AccountingSHA256 != saved.Result.Accounting {
 		return empty, workersupervisor.ErrRetained
 	}
 	state, err := client.State(ctx)

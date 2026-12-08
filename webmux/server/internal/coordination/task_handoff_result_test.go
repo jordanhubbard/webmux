@@ -2,6 +2,7 @@ package coordination
 
 import (
 	"errors"
+	bolt "go.etcd.io/bbolt"
 	"math"
 	"reflect"
 	"strings"
@@ -134,5 +135,71 @@ func TestHandoffAcceptanceRequiresOriginalPolicyAndExactResult(t *testing.T) {
 				t.Fatal(retained, err)
 			}
 		})
+	}
+}
+
+// The counter change models a later reviewer lease. This is a ledger receipt
+// invariant test, not qualification of remote steering transport.
+func TestHandoffResultRetainsExecutionFenceAfterReviewerGeneration(t *testing.T) {
+	h, original, in := handoffResultFixture(t)
+	task, err := h.s.NativeHandoffTask(testNode, "owner", original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := h.s.RecordHandoffDestinationStarted(testNode, "owner", HandoffDestinationStarted{HandoffDestinationCommand: HandoffDestinationCommand{Request: "running-before-reviewer", Task: task.ID, ID: task.Handoff.ID, Revision: task.Revision, Fence: task.Handoff.Fence, Continuation: task.Handoff.Continuation.Digest()}, Outcome: "postcondition_observed", Intent: task.Handoff.Continuation.Goal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task = started.Task
+	executionFence := task.Handoff.Fence
+	final := finalProjection(task)
+	db, err := h.s.database()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Fence += 2
+	task.Revision++
+	if err = db.Update(func(tx *bolt.Tx) error { return put(bucket(tx, "tasks"), task.ID, task) }); err != nil {
+		t.Fatal(err)
+	}
+	if !task.ValidHandoffFence() || !final.Valid(task) {
+		t.Fatal("reviewer fence invalidated execution evidence")
+	}
+	bad := final
+	bad.Fence = task.Fence
+	if bad.Valid(task) {
+		t.Fatal("reviewer fence accepted as execution receipt")
+	}
+	if err = h.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.s = New(h.home)
+	task, err = h.s.NativeHandoffTask(testNode, "owner", task.ID)
+	if err != nil || task.Handoff.Fence != executionFence {
+		t.Fatal("restart changed execution fence", err)
+	}
+	in.Revision = task.Revision
+	in.Fence = task.Fence
+	if _, err = h.s.RecordHandoffResult(testNode, "owner", in); err == nil {
+		t.Fatal("control fence authorized execution transition")
+	}
+	in.Fence = executionFence
+	ready, err := h.s.RecordHandoffResult(testNode, "owner", in)
+	if err != nil {
+		t.Fatal("result failed after reviewer generation", err)
+	}
+	accepted, err := h.s.AcceptHandoffResult(testNode, "owner", HandoffResultAcceptance{HandoffDestinationCommand: HandoffDestinationCommand{Request: "accept-after-reviewer", Task: task.ID, ID: task.Handoff.ID, Revision: ready.Task.Revision, Fence: executionFence, Continuation: in.Continuation}, Result: in.Result.Digest(), Policy: task.Handoff.AcceptancePolicy, Validation: strings.Repeat("6", 64)})
+	if err != nil || accepted.Task.Handoff.State != "complete" || accepted.Task.Fence != task.Fence || accepted.Task.Handoff.Fence != executionFence {
+		t.Fatal("acceptance conflated fences", err)
+	}
+	// A counter alone never releases source/start uncertainty.
+	for _, state := range []string{"checkpoint-pending", "stop-pending", "source-stopped", "destination-ready", "destination-start-pending"} {
+		next := task
+		handoff := *task.Handoff
+		next.Handoff = &handoff
+		next.Handoff.State = state
+		if next.ValidHandoffFence() {
+			t.Fatal("premature reviewer generation", state)
+		}
 	}
 }

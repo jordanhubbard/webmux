@@ -78,7 +78,7 @@ func (c Controller) Finalize(ctx context.Context, id string) (plane.DestinationH
 	default:
 		return r, workersupervisor.ErrRetained
 	}
-	snapshot := plane.HandoffFinalSnapshot{Contract: plane.HandoffFinalContract, Task: r.Source.ID, Handoff: r.Source.Handoff.ID, Fence: r.Source.Fence, Node: r.Node, Owner: r.Owner, SourceCheckpoint: r.Checkpoint.SHA256, Continuation: r.Continuation.Digest(), Result: final.Result, Capsule: final.Capsule.Receipt}
+	snapshot := plane.HandoffFinalSnapshot{Contract: plane.HandoffFinalContract, Task: r.Source.ID, Handoff: r.Source.Handoff.ID, Fence: r.Source.Handoff.Fence, Node: r.Node, Owner: r.Owner, SourceCheckpoint: r.Checkpoint.SHA256, Continuation: r.Continuation.Digest(), Result: final.Result, Capsule: final.Capsule.Receipt}
 	if !snapshot.Valid(r.Source) {
 		return r, plane.ErrTaskConflict
 	}

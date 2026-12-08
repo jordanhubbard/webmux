@@ -90,6 +90,19 @@ func TestDestinationJournalQuarantineAndRestartedOncePermits(t *testing.T) {
 	if err != nil || !r.Published() {
 		t.Fatal("publish", err)
 	}
+	// Retain a newer reviewer generation without rebinding execution receipts.
+	priorControl := running.Task
+	running.Task.Fence++
+	running.Task.Revision++
+	r, err = d.ObserveDestinationAuthority(node, "owner", r.ID, r.Revision, running.Task)
+	if err != nil || !r.Published() || r.Source.Handoff.Fence != source.Handoff.Fence {
+		t.Fatal("reviewer update changed execution generation", err)
+	}
+	rollback := priorControl
+	rollback.Revision = running.Task.Revision + 1
+	if _, err = d.ObserveDestinationAuthority(node, "owner", r.ID, r.Revision, rollback); err == nil {
+		t.Fatal("higher revision rolled back control fence")
+	}
 	aliasSpec := source.Spec
 	aliasSpec.Original = ready.Continuation.Ref
 	aliasSpec.NativeIncarnation = ready.Continuation.Goal.NativeInstance

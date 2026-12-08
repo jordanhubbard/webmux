@@ -35,6 +35,21 @@ type TaskHandoff struct {
 	Updated          time.Time                    `json:"updated_at"`
 }
 
+// ValidHandoffFence separates the immutable execution receipt generation from
+// the monotonically increasing reviewer-control fence. Only an admitted
+// continuation may have subsequent reviewer generations; source capture/start
+// cannot acquire that authority by changing a counter.
+func (task CoordinatorTask) ValidHandoffFence() bool {
+	h := task.Handoff
+	if h == nil || h.Fence == 0 || task.Fence < h.Fence {
+		return false
+	}
+	if task.Fence == h.Fence {
+		return true
+	}
+	return h.Continuation != nil && h.Stop != nil && task.Custodian == h.Continuation.Ref && (h.State == "destination-running" || h.State == "result-ready" || h.State == "complete")
+}
+
 // HandoffBegin is internal adapter input. Command is the existing exact native
 // task's revision and live steering lease; it cannot authorize a different job.
 // Owner migration policy must be checked by the controller before calling this.
@@ -223,7 +238,7 @@ func (s *Service) handoffTransition(node, owner, id, request, handoff string, re
 			result = TaskResult{Status: "handoff-retained", Task: task}
 			return nil
 		}
-		if task.Revision != revision || task.Handoff == nil || task.Handoff.ID != handoff || task.Handoff.Fence != fence || task.Fence != fence || task.Handoff.State != expected {
+		if task.Revision != revision || task.Handoff == nil || task.Handoff.ID != handoff || task.Handoff.Fence != fence || !task.ValidHandoffFence() || task.Handoff.State != expected {
 			return ErrTaskConflict
 		}
 		if task.Revision == math.MaxUint64 {

@@ -42,7 +42,7 @@ func validStoppedResult(r HandoffResult) bool {
 // trusted local finalizers and authenticated peer exporters may supply it.
 func (r HandoffResult) ValidFor(task CoordinatorTask) bool {
 	h := task.Handoff
-	if h == nil || h.Continuation == nil || !validStoppedResult(r) || !h.Continuation.validAccounting() || r.Stop.Source != h.Continuation.Domain {
+	if !task.ValidHandoffFence() || h.Continuation == nil || !validStoppedResult(r) || !h.Continuation.validAccounting() || r.Stop.Source != h.Continuation.Domain {
 		return false
 	}
 	c := h.Continuation

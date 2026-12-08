@@ -95,7 +95,7 @@ func (s *Server) observeHandoffReceiver(ctx context.Context, owner string, r pla
 		return out, plane.ErrTaskConflict
 	}
 	c := r.Continuation
-	out = plane.HandoffReceiverSnapshot{Contract: plane.HandoffReceiverContract, Task: r.Source.ID, Handoff: r.Source.Handoff.ID, Fence: r.Source.Fence, Node: r.Node, Owner: r.Owner, State: r.State, Checkpoint: r.Checkpoint.SHA256, Accounting: r.Checkpoint.AccountingSHA256, Continuation: *c}
+	out = plane.HandoffReceiverSnapshot{Contract: plane.HandoffReceiverContract, Task: r.Source.ID, Handoff: r.Source.Handoff.ID, Fence: r.Source.Handoff.Fence, Node: r.Node, Owner: r.Owner, State: r.State, Checkpoint: r.Checkpoint.SHA256, Accounting: r.Checkpoint.AccountingSHA256, Continuation: *c}
 	if r.State == "prepared" {
 		if !handle.Snapshot.CanResumeGoal() || plane.GoalResumeIntent(handle.Snapshot.GoalResumeIntent()).Digest() != c.Goal.Digest() {
 			return plane.HandoffReceiverSnapshot{}, plane.ErrTaskConflict

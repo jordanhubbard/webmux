@@ -153,7 +153,7 @@ func (s *Service) NativeHandoffTask(node, owner, id string) (CoordinatorTask, er
 		if !exists || task.Owner != owner || task.Authority != node {
 			return ErrUnauthorized
 		}
-		if task.Handoff == nil || task.Handoff.Fence != task.Fence {
+		if !task.ValidHandoffFence() {
 			return ErrTaskConflict
 		}
 		return nil

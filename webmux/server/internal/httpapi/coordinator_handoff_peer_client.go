@@ -179,7 +179,7 @@ func (s *Server) importHandoffCapsule(ctx context.Context, owner, id string, ass
 	} else if !os.IsNotExist(err) {
 		return empty, err
 	}
-	q := handoffSourceRequest{Operation: "capsule", Task: reservation.Source.ID, Handoff: reservation.Source.Handoff.ID, Fence: reservation.Source.Fence, Checkpoint: reservation.Checkpoint.SHA256}
+	q := handoffSourceRequest{Operation: "capsule", Task: reservation.Source.ID, Handoff: reservation.Source.Handoff.ID, Fence: reservation.Source.Handoff.Fence, Checkpoint: reservation.Checkpoint.SHA256}
 	response, close, err := s.requestHandoffSource(ctx, owner, route, q)
 	if err != nil {
 		return empty, err

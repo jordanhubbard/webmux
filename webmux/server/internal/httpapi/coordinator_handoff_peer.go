@@ -30,7 +30,7 @@ func (q handoffSourceRequest) matches(s plane.HandoffSnapshot) bool {
 	if q.Operation == "intake-status" {
 		return s.Task.Handoff != nil && s.Task.ID == q.Task && s.Task.Handoff.ID == q.Handoff
 	}
-	return s.Task.Handoff != nil && s.Task.ID == q.Task && s.Task.Handoff.ID == q.Handoff && s.Task.Fence == q.Fence && s.Checkpoint.SHA256 == q.Checkpoint
+	return s.Task.Handoff != nil && s.Task.ID == q.Task && s.Task.Handoff.ID == q.Handoff && s.Task.ValidHandoffFence() && s.Task.Handoff.Fence == q.Fence && s.Checkpoint.SHA256 == q.Checkpoint
 }
 
 type checkedHandoffReader struct {

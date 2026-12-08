@@ -77,7 +77,7 @@ func (a Acceptor) Accept(ctx context.Context, id string) (plane.CoordinatorTask,
 			return task, plane.ErrTaskConflict
 		}
 		if h.State != "result-ready" {
-			recorded, err := a.Ledger.RecordHandoffResult(a.Node, a.Owner, plane.HandoffResultRecord{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "final-result-" + sum(h.ID), Task: task.ID, ID: h.ID, Revision: task.Revision, Fence: task.Fence, Continuation: h.Continuation.Digest()}, Result: final.Result})
+			recorded, err := a.Ledger.RecordHandoffResult(a.Node, a.Owner, plane.HandoffResultRecord{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "final-result-" + sum(h.ID), Task: task.ID, ID: h.ID, Revision: task.Revision, Fence: task.Handoff.Fence, Continuation: h.Continuation.Digest()}, Result: final.Result})
 			if err != nil {
 				return task, err
 			}
@@ -96,6 +96,6 @@ func (a Acceptor) Accept(ctx context.Context, id string) (plane.CoordinatorTask,
 	if guard() != nil {
 		return task, plane.ErrUnauthorized
 	}
-	accepted, err := a.Ledger.AcceptHandoffResult(a.Node, a.Owner, plane.HandoffResultAcceptance{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "final-accept-" + sum(h.ID), Task: task.ID, ID: h.ID, Revision: task.Revision, Fence: task.Fence, Continuation: h.Continuation.Digest()}, Result: h.Result.Digest(), Policy: a.Policy.Digest(), Validation: validation.Digest()})
+	accepted, err := a.Ledger.AcceptHandoffResult(a.Node, a.Owner, plane.HandoffResultAcceptance{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "final-accept-" + sum(h.ID), Task: task.ID, ID: h.ID, Revision: task.Revision, Fence: task.Handoff.Fence, Continuation: h.Continuation.Digest()}, Result: h.Result.Digest(), Policy: a.Policy.Digest(), Validation: validation.Digest()})
 	return accepted.Task, err
 }
