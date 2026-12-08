@@ -68,12 +68,12 @@ test('CLI failure retains only a fixed phase, never raw paths, environment or ch
   }
 });
 
-test('Windows inventory runs after unchanged original targets, on either target outcome, and retains its separate receipt', async () => {
+test('Windows inventory runs after its platform targets, on either target outcome, and retains its separate receipt', async () => {
   const yaml = createRequire(new URL('../webmux/package.json', import.meta.url))('js-yaml') as { load(source: string): unknown };
   type Step = { name?: string; id?: string; run?: string; if?: string; uses?: string; with?: { path?: string } };
   type Workflow = { jobs: Record<string, { steps: Step[] }> };
   for (const [file, targetName, original] of [
-    ['ci.yml', 'Run unit tests', /^npm test$/],
+    ['ci.yml', 'Run unit tests', /^npm run test:ui$/],
     ['windows-arm-native.yml', 'Test native ARM64 server', /go test -json \.\/\.\.\. -timeout=8m \| Tee-Object/],
   ] as const) {
     const workflow = yaml.load(await readFile(path.join(root, '.github/workflows', file), 'utf8')) as Workflow;
