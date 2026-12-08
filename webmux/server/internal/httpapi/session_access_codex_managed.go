@@ -35,14 +35,18 @@ type codexManagedBinding struct {
 	profile string
 }
 type codexManagedRegistry struct {
-	mu       sync.RWMutex
-	bindings map[string]*codexManagedBinding
-	closed   bool
+	mu          sync.RWMutex
+	bindings    map[string]*codexManagedBinding
+	closed      bool
+	restoreGate chan struct{}
+	retry       map[string]managedCodexRetry
 }
 type managedCodexCatalog struct {
-	base    completeCodexCatalog
-	server  *Server
-	profile string
+	base       completeCodexCatalog
+	server     *Server
+	profile    string
+	fallback   bool      // Shared account daemon unavailable; managed claims remain authoritative.
+	probeAfter time.Time // Protected by commonCodex.mu.
 }
 
 func managedCodexKey(owner, thread string) string { return owner + "\x00" + thread }
@@ -61,6 +65,9 @@ func (r *managedCodexCatalog) binding(claim plane.ManagedExecution) (*codexManag
 	return b, nil
 }
 func (r *managedCodexCatalog) Current() error {
+	if r.fallback {
+		return nil
+	}
 	if err := r.base.Current(); err == nil {
 		return nil
 	}

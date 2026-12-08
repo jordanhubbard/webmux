@@ -43,10 +43,49 @@ type ManagedPeer struct {
 
 type ManagedWorker struct {
 	domain     *executiondomain.Domain
+	observer   *executiondomain.Observation
 	client     *Client
 	socket     string
 	peer       ManagedPeer
 	executable os.FileInfo
+}
+
+// ManagedAttachment is persisted local routing provenance, not a stop receipt.
+// Reattachment never launches, resumes, pauses or loads a conversation.
+type ManagedAttachment struct {
+	Peer               ManagedPeer
+	Socket, NativeHome string
+}
+
+func ReattachManagedWorker(ctx context.Context, in ManagedAttachment) (*ManagedWorker, error) {
+	if !filepath.IsAbs(in.Socket) || !filepath.IsAbs(in.NativeHome) || !protectedPath(in.NativeHome) || in.Peer.PID <= 1 || len(in.Peer.BinarySHA256) != 64 {
+		return nil, ErrNotAuthorized
+	}
+	observer, err := executiondomain.Observe(ctx, in.Peer.Domain)
+	if err != nil {
+		return nil, err
+	}
+	w := &ManagedWorker{observer: observer, socket: in.Socket, peer: in.Peer}
+	fail := func(err error) (*ManagedWorker, error) { w.Close(); return nil, err }
+	w.client, err = DialForOwnerReviews(ctx, in.Socket)
+	if err != nil {
+		return fail(err)
+	}
+	actualHome, err := os.Stat(w.client.nativeHome)
+	expectedHome, homeErr := os.Stat(in.NativeHome)
+	if err != nil || homeErr != nil || !os.SameFile(actualHome, expectedHome) {
+		return fail(ErrNotAuthorized)
+	}
+	actualSum, executable, err := managedExecutable(fmt.Sprintf("/proc/%d/exe", in.Peer.PID))
+	if err != nil || actualSum != in.Peer.BinarySHA256 {
+		return fail(ErrNotAuthorized)
+	}
+	w.executable = executable
+	if err = w.Check(); err != nil {
+		return fail(err)
+	}
+	w.client.managedCheck = w.Check
+	return w, nil
 }
 
 // StartManagedWorker launches no conversation, model turn, goal or task. Its
@@ -199,7 +238,15 @@ func managedProcessStart(pid int) (string, error) {
 // A same-account socket alone is insufficient: the actual peer PID/birth,
 // executable image, connection inode and dedicated cgroup must all match.
 func (w *ManagedWorker) Check() error {
-	if w == nil || w.domain == nil || w.client == nil || w.executable == nil || w.client.current() != nil {
+	if w == nil || w.client == nil || w.executable == nil || w.client.current() != nil {
+		return ErrUnavailable
+	}
+	var domain executiondomain.Identity
+	if w.domain != nil {
+		domain = w.domain.Identity()
+	} else if w.observer != nil && w.observer.Check() == nil {
+		domain = w.observer.Identity()
+	} else {
 		return ErrUnavailable
 	}
 	pid, err := managedSocketPeer(w.client)
@@ -211,7 +258,7 @@ func (w *ManagedWorker) Check() error {
 		return ErrNotAuthorized
 	}
 	group, err := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
-	if err != nil || strings.TrimSpace(string(group)) != "0::"+w.peer.Domain.Group || w.domain.Identity() != w.peer.Domain {
+	if err != nil || strings.TrimSpace(string(group)) != "0::"+w.peer.Domain.Group || domain != w.peer.Domain {
 		return ErrNotAuthorized
 	}
 	image, err := os.Stat(fmt.Sprintf("/proc/%d/exe", pid))
@@ -228,6 +275,7 @@ func (w *ManagedWorker) Check() error {
 func (w *ManagedWorker) Peer() ManagedPeer                        { return w.peer }
 func (w *ManagedWorker) ExecutionDomain() *executiondomain.Domain { return w.domain }
 func (w *ManagedWorker) NativeClient() *Client                    { return w.client }
+func (w *ManagedWorker) NativeHome() string                       { return w.client.nativeHome }
 func (w *ManagedWorker) RemoteArguments() []string                { return []string{"--remote", "unix://" + w.socket} }
 
 // CatalogForThread binds a fresh owner enrollment to the exact conversation
@@ -266,6 +314,9 @@ func (w *ManagedWorker) Close() error {
 	}
 	if w.domain != nil {
 		err = errors.Join(err, w.domain.Close())
+	}
+	if w.observer != nil {
+		err = errors.Join(err, w.observer.Close())
 	}
 	return err
 }

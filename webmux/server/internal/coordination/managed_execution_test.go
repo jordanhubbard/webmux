@@ -10,7 +10,7 @@ import (
 )
 
 func managedFixture() ManagedExecution {
-	return ManagedExecution{Owner: "owner", Thread: "thread-one", ThreadCreated: 100, NativeInstance: strings.Repeat("a", 64), Socket: "/private/worker/native.sock", Directory: "/workspace", PID: 123, StartTicks: "456", BinarySHA256: strings.Repeat("b", 64), Domain: executiondomain.Identity{Unit: "webmux-work-" + strings.Repeat("c", 32) + ".service", Invocation: strings.Repeat("d", 32), Boot: "boot-one", Group: "/private/domain", Device: 30, Inode: 900}}
+	return ManagedExecution{Owner: "owner", Thread: "thread-one", ThreadCreated: 100, NativeInstance: strings.Repeat("a", 64), Socket: "/private/worker/native.sock", Directory: "/workspace", NativeHome: "/private/native-home", PID: 123, StartTicks: "456", BinarySHA256: strings.Repeat("b", 64), Domain: executiondomain.Identity{Unit: "webmux-work-" + strings.Repeat("c", 32) + ".service", Invocation: strings.Repeat("d", 32), Boot: "boot-one", Group: "/private/domain", Device: 30, Inode: 900}}
 }
 
 func TestManagedExecutionClaimRetainedAcrossRestartAndModeChanges(t *testing.T) {

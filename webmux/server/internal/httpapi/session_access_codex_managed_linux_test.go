@@ -5,9 +5,11 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,14 @@ import (
 // owns only its explicit conversation; stopping the first cannot stop or resume
 // the second. No real account credentials or model requests are used.
 func TestManagedCodexSharedHomeOfficialRouting(t *testing.T) {
+	runManagedCodexSharedHome(t, false)
+}
+
+func TestManagedCodexOfficialObservationRestart(t *testing.T) {
+	runManagedCodexSharedHome(t, true)
+}
+
+func runManagedCodexSharedHome(t *testing.T, withRestart bool) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("requires explicitly pinned isolated official native execution")
 	}
@@ -164,6 +174,106 @@ enabled = false
 		t.Fatal("old view retained authority after endpoint re-enrollment")
 	}
 	router = fresh
+	if withRestart {
+		claims, err := s.sessionCoord.service.ManagedExecutions("owner")
+		if err != nil || len(claims) != 2 {
+			t.Fatal(claims, err)
+		}
+		for _, kind := range []string{"pid", "birth", "binary", "native-home", "invocation"} {
+			claim := claims[0]
+			attachment := native.ManagedAttachment{Peer: native.ManagedPeer{PID: claim.PID, StartTicks: claim.StartTicks, BinarySHA256: claim.BinarySHA256, Domain: claim.Domain}, Socket: claim.Socket, NativeHome: claim.NativeHome}
+			switch kind {
+			case "pid":
+				attachment.Peer.PID++
+			case "birth":
+				attachment.Peer.StartTicks = "0"
+			case "binary":
+				attachment.Peer.BinarySHA256 = strings.Repeat("0", 64)
+			case "native-home":
+				attachment.NativeHome = filepath.Join(root, "one")
+			case "invocation":
+				attachment.Peer.Domain.Invocation = strings.Repeat("f", 32)
+			}
+			if unexpected, err := native.ReattachManagedWorker(ctx, attachment); err == nil {
+				unexpected.Close()
+				t.Fatal("reattachment accepted changed native/kernel provenance", kind)
+			}
+		}
+		before := map[string]native.TaskSnapshot{}
+		for _, thread := range threads {
+			raw, err := router.Task(ctx, "owner", projectCodexThread(thread), allow)
+			var task native.TaskSnapshot
+			if err != nil || json.Unmarshal(raw, &task) != nil {
+				t.Fatal("pre-restart native task", err)
+			}
+			before[thread.ID] = task
+		}
+		federationAccounts(t, s)
+		apiKey := commonTerminalGrant(t, s)
+		directory, _ := s.serverDirectory()
+		directory.Grants[0].Runtimes = fixtureSessionSet(t, "webmux", "codex")
+		federationConfig(t, s, directory)
+		if err = s.Close(); err != nil {
+			t.Fatal("close original server observations", err)
+		}
+		// Closing observation loses the original stop witness. It must not be
+		// reconstructed as successful stop while the native process is alive.
+		if _, err = workers[0].ExecutionDomain().Stop(ctx); err == nil {
+			t.Fatal("server restart manufactured a source-stop receipt")
+		}
+		next, err := New(s.store, Options{Name: "fixture", Logger: s.logger})
+		if err != nil {
+			t.Fatal("new server on original persistent store", err)
+		}
+		t.Cleanup(func() { next.Close() })
+		handler := next.Handler()
+		// The shared daemon is intentionally absent. Preserve the protocol's
+		// refusal for clients that cannot represent partial catalog coverage.
+		requireStatus(t, request(handler, "GET", "/session-access/v1/runtimes/codex/sessions", "", apiKey), 503)
+		query := httptest.NewRequest("GET", "/session-access/v1/runtimes/codex/sessions", nil)
+		query.Header.Set("Authorization", "Bearer "+apiKey)
+		query.Header.Set(catalogCoverageHeader, "v1")
+		page := httptest.NewRecorder()
+		handler.ServeHTTP(page, query)
+		requireStatus(t, page, 200)
+		var inventory struct {
+			Sessions []commonSession `json:"sessions"`
+			Coverage catalogCoverage `json:"coverage"`
+		}
+		if json.Unmarshal(page.Body.Bytes(), &inventory) != nil || len(inventory.Sessions) != 2 || inventory.Coverage.State != "partial" {
+			t.Fatal("owned sessions not recovered with shared daemon absent", page.Body.String())
+		}
+		for _, thread := range threads {
+			response := request(handler, "GET", "/session-access/v1/runtimes/codex/sessions/"+thread.ID+"/task", "", apiKey)
+			requireStatus(t, response, 200)
+			var result struct {
+				Task native.TaskSnapshot `json:"task"`
+			}
+			if json.Unmarshal(response.Body.Bytes(), &result) != nil {
+				t.Fatal("bad recovered task")
+			}
+			old, current := before[thread.ID], result.Task
+			if current.TaskID != old.TaskID || current.Revision != old.Revision || current.NativeInstance != old.NativeInstance || current.Goal == nil || current.Goal.Status != "paused" || current.Goal.TokensUsed != old.Goal.TokensUsed || !reflect.DeepEqual(current.Goal.TokenBudget, old.Goal.TokenBudget) {
+				t.Fatal("restart replaced/reset the original native goal", old, current)
+			}
+		}
+		retained, err := next.sessionCoord.service.ManagedExecutions("owner")
+		if err != nil || !reflect.DeepEqual(claims, retained) {
+			t.Fatal("restart changed persistent ownership", retained, err)
+		}
+		// Reattachment itself has no execution-domain control capability.
+		claim := retained[0]
+		observation, err := native.ReattachManagedWorker(ctx, native.ManagedAttachment{Peer: native.ManagedPeer{PID: claim.PID, StartTicks: claim.StartTicks, BinarySHA256: claim.BinarySHA256, Domain: claim.Domain}, Socket: claim.Socket, NativeHome: claim.NativeHome})
+		if err != nil {
+			t.Fatal("read-only native observation", err)
+		}
+		if observation.ExecutionDomain() != nil {
+			t.Fatal("reattachment acquired source-stop capability")
+		}
+		observation.Close()
+		t.Log("new WebMux server recovered both original paused goals from persistent claims through authenticated HTTP, with the shared daemon absent; PID/birth/domain/native incarnation/accounting unchanged; no source-stop authority reconstructed")
+		return
+	}
 	if err = workers[0].ExecutionDomain().Freeze(ctx); err != nil {
 		t.Fatal(err)
 	}

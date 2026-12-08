@@ -169,6 +169,18 @@ func (s *Server) codexCatalogFor(ctx context.Context, p codexRuntimeProfile, key
 	if state.closed {
 		return nil, "", errCodexUnavailable
 	}
+	var recovered codexCatalog
+	if current, ok := state.catalog.(*managedCodexCatalog); ok && current.fallback && state.key == key && time.Now().After(current.probeAfter) {
+		current.probeAfter = time.Now().Add(30 * time.Second)
+		probe, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		candidate, err := openCodexCatalog(probe, p)
+		cancel()
+		if err == nil {
+			current.Close()
+			state.catalog = nil
+			recovered = candidate
+		}
+	}
 	if state.catalog != nil && (state.key != key || state.catalog.Current() != nil) {
 		state.catalog.Close()
 		state.catalog = nil
@@ -176,17 +188,38 @@ func (s *Server) codexCatalogFor(ctx context.Context, p codexRuntimeProfile, key
 		state.generation = ""
 	}
 	if state.catalog == nil {
-		catalog, err := openCodexCatalog(ctx, p)
-		if err != nil {
-			return nil, "", errCodexUnavailable
+		catalog := recovered
+		fallback := false
+		if catalog == nil {
+			claims, readErr := s.sessionCoord.service.ManagedExecutions(p.WebMuxOwner)
+			if readErr != nil {
+				return nil, "", errCodexUnavailable
+			}
+			dialContext := ctx
+			cancel := func() {}
+			if len(claims) > 0 {
+				// A hung shared daemon must not consume the request budget needed
+				// to recover independent managed workers.
+				dialContext, cancel = context.WithTimeout(ctx, 500*time.Millisecond)
+			}
+			var err error
+			catalog, err = openCodexCatalog(dialContext, p)
+			cancel()
+			if err != nil {
+				if len(claims) == 0 {
+					return nil, "", errCodexUnavailable
+				}
+				catalog = unavailableCodexCatalog{}
+				fallback = true
+			}
 		}
 		nonce := make([]byte, 16)
-		if _, err = rand.Read(nonce); err != nil {
+		if _, err := rand.Read(nonce); err != nil {
 			catalog.Close()
 			return nil, "", errCodexUnavailable
 		}
 		if complete, ok := catalog.(completeCodexCatalog); ok {
-			catalog = &managedCodexCatalog{base: complete, server: s, profile: key}
+			catalog = &managedCodexCatalog{base: complete, server: s, profile: key, fallback: fallback, probeAfter: time.Now().Add(30 * time.Second)}
 		}
 		state.catalog = catalog
 		state.owner = p.WebMuxOwner
@@ -234,6 +267,9 @@ func (s *Server) commonCodexRuntime(r *http.Request, owner string, g serverGrant
 		return commonCodexView{}, err
 	}
 	v := commonCodexView{catalog: catalog, key: key, generation: generation}
+	if managed, ok := catalog.(*managedCodexCatalog); ok {
+		managed.restore(r.Context(), owner, s.codexAssertion(r, owner, g, v), s.restoreManagedCodex, r.PathValue("id"))
+	}
 	revision, err := catalog.Check(owner, s.codexAssertion(r, owner, g, v))
 	if err != nil {
 		return commonCodexView{}, errCodexUnavailable

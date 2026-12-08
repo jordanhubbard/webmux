@@ -109,7 +109,7 @@ func managedRoutingFixture(t *testing.T) (*managedCodexCatalog, *managedRoutingC
 	t.Helper()
 	s := &Server{sessionCoord: sessionCoordination{service: plane.New(t.TempDir())}}
 	t.Cleanup(func() { s.closeManagedCodex(); s.sessionCoord.service.Close() })
-	claim := plane.ManagedExecution{Owner: "owner", Thread: "managed-thread", ThreadCreated: 100, NativeInstance: strings.Repeat("a", 64), Socket: "/private/worker/native.sock", Directory: "/workspace", PID: 123, StartTicks: "456", BinarySHA256: strings.Repeat("b", 64), Domain: executiondomain.Identity{Unit: "webmux-work-" + strings.Repeat("c", 32) + ".service", Invocation: strings.Repeat("d", 32), Boot: "boot-one", Group: "/private/domain", Device: 30, Inode: 900}}
+	claim := plane.ManagedExecution{Owner: "owner", Thread: "managed-thread", ThreadCreated: 100, NativeInstance: strings.Repeat("a", 64), Socket: "/private/worker/native.sock", Directory: "/workspace", NativeHome: "/private/native-home", PID: 123, StartTicks: "456", BinarySHA256: strings.Repeat("b", 64), Domain: executiondomain.Identity{Unit: "webmux-work-" + strings.Repeat("c", 32) + ".service", Invocation: strings.Repeat("d", 32), Boot: "boot-one", Group: "/private/domain", Device: 30, Inode: 900}}
 	if err := s.sessionCoord.service.RegisterManagedExecution(claim); err != nil {
 		t.Fatal(err)
 	}

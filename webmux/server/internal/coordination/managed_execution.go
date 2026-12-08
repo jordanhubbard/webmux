@@ -25,6 +25,7 @@ type ManagedExecution struct {
 	NativeInstance string                   `json:"native_instance"`
 	Socket         string                   `json:"socket"`
 	Directory      string                   `json:"directory"`
+	NativeHome     string                   `json:"native_home"`
 	PID            int                      `json:"pid"`
 	StartTicks     string                   `json:"start_ticks"`
 	BinarySHA256   string                   `json:"binary_sha256"`
@@ -43,7 +44,7 @@ func (m ManagedExecution) valid() bool {
 	if !strings.HasPrefix(m.Domain.Unit, "webmux-work-") || !strings.HasSuffix(m.Domain.Unit, ".service") || len(m.Domain.Unit) != len("webmux-work-")+32+len(".service") || !managedHex(strings.TrimSuffix(strings.TrimPrefix(m.Domain.Unit, "webmux-work-"), ".service"), 16) {
 		return false
 	}
-	for _, value := range []string{m.Socket, m.Directory, m.Domain.Group} {
+	for _, value := range []string{m.Socket, m.Directory, m.NativeHome, m.Domain.Group} {
 		if !path.IsAbs(value) || path.Clean(value) != value || value == "/" || len(value) > 4096 || strings.ContainsAny(value, "\x00\r\n") {
 			return false
 		}

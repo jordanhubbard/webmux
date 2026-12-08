@@ -40,7 +40,7 @@ func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker 
 	if len(remote) != 2 || !strings.HasPrefix(remote[1], "unix://") || guard() != nil {
 		return empty, errCodexUnavailable
 	}
-	claim := plane.ManagedExecution{Owner: owner, Thread: thread.ID, ThreadCreated: thread.CreatedAt, NativeInstance: snapshot.NativeInstance, Socket: strings.TrimPrefix(remote[1], "unix://"), Directory: snapshot.Thread.Cwd, PID: peer.PID, StartTicks: peer.StartTicks, BinarySHA256: peer.BinarySHA256, Domain: peer.Domain}
+	claim := plane.ManagedExecution{Owner: owner, Thread: thread.ID, ThreadCreated: thread.CreatedAt, NativeInstance: snapshot.NativeInstance, Socket: strings.TrimPrefix(remote[1], "unix://"), Directory: snapshot.Thread.Cwd, NativeHome: worker.NativeHome(), PID: peer.PID, StartTicks: peer.StartTicks, BinarySHA256: peer.BinarySHA256, Domain: peer.Domain}
 	if err = s.sessionCoord.service.RegisterManagedExecution(claim); err != nil {
 		return empty, err
 	}
@@ -73,4 +73,35 @@ func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker 
 	}
 	registry.bindings[id] = &codexManagedBinding{claim: claim, catalog: &codexCatalogAdapter{worker.NativeClient(), catalog}, current: worker.Check, release: worker.Close, profile: key}
 	return claim, nil
+}
+
+func (s *Server) restoreManagedCodex(ctx context.Context, claim plane.ManagedExecution, key string, assert func() error) (*codexManagedBinding, error) {
+	profile, current, err := s.codexRuntimeProfile(claim.Owner)
+	if err != nil || current != key || assert == nil || assert() != nil {
+		return nil, errCodexUnavailable
+	}
+	worker, err := native.ReattachManagedWorker(ctx, native.ManagedAttachment{Peer: native.ManagedPeer{PID: claim.PID, StartTicks: claim.StartTicks, BinarySHA256: claim.BinarySHA256, Domain: claim.Domain}, Socket: claim.Socket, NativeHome: claim.NativeHome})
+	if err != nil {
+		return nil, err
+	}
+	fail := func(err error) (*codexManagedBinding, error) { worker.Close(); return nil, err }
+	sources := make([]native.ReservationSource, 0, len(profile.Reservations))
+	for _, source := range profile.Reservations {
+		sources = append(sources, native.ReservationSource{Path: source.Path, ApplicationID: source.ApplicationID, Contract: source.Contract})
+	}
+	guard := func() error {
+		_, current, err := s.codexRuntimeProfile(claim.Owner)
+		if err != nil || current != key || assert() != nil || worker.Check() != nil {
+			return errCodexUnavailable
+		}
+		return nil
+	}
+	catalog, snapshot, err := worker.CatalogForThread(ctx, native.Enrollment{WebMuxOwner: claim.Owner, NativeUID: *profile.NativeUID, Reservations: sources}, native.Thread{ID: claim.Thread, Cwd: claim.Directory, CreatedAt: claim.ThreadCreated}, guard)
+	if err != nil || snapshot.NativeInstance != claim.NativeInstance || guard() != nil {
+		return fail(errCodexUnavailable)
+	}
+	// No RegisterManagedExecution call: this also works in terminal mode and
+	// cannot change the retained claim. The reattached worker has no Domain stop
+	// capability; its Observation must never substitute for the original witness.
+	return &codexManagedBinding{claim: claim, catalog: &codexCatalogAdapter{worker.NativeClient(), catalog}, current: worker.Check, release: worker.Close, profile: key}, nil
 }
