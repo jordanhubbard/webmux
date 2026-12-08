@@ -15,6 +15,9 @@ Track the exact original job or completion event. A process search must not matc
 ## Use the right execution host
 Keep work and caches on the required platform. Batch necessary remote operations and transfer final deltas once per phase. Avoid per-command SSH proxying when the work can run locally. Hardware measurements inform placement; move existing work only through an authorized checkpoint/stop and admission path.
 
+## Propose independent work locally
+When a supported active worker has substantial independent work remaining, use `propose_work` only if its observation permits local proposals. Ask it to describe one bounded unit, exact transferable inputs, expected output and resource needs through its existing WebMux local work interface. The worker needs its own task context, not fleet topology. WebMux selects among offered capacity and admits any destination work separately. Preserve the parent goal and running work; never ask for a duplicate execution, invent an unrelated task or use this to move an already-running job. Prefer no proposal when its setup and review cost would exceed the likely wall-time benefit. If the interface is unavailable, record that limitation once and continue useful local work.
+
 ## Consolidate reviews and validation
 Finish a stable candidate and obtain one consolidated required review. Diagnose the retained failure before another full run. Reuse valid evidence and rerun only what a relevant change invalidates. Preserve all required security, product, platform and physical acceptance gates.
 
