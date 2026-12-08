@@ -11,6 +11,7 @@ import (
 	"fmt"
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 	"github.com/jordanhubbard/webmux/server/internal/handoffresult"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
@@ -30,7 +31,9 @@ import (
 
 // Two actual servers/HTTPS routes and official native execution peers on ONE
 // Linux host. The provider is deterministic; this is not multi-host acceptance.
-func TestOfficialMigrationIntakeDriver(t *testing.T) {
+func TestOfficialMigrationIntakeDriver(t *testing.T) { runOfficialMigrationIntakeDriver(t, false) }
+func TestOfficialMigrationEvaluator(t *testing.T)    { runOfficialMigrationIntakeDriver(t, true) }
+func runOfficialMigrationIntakeDriver(t *testing.T, automatic bool) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native fixture")
 	}
@@ -305,7 +308,7 @@ enabled = false
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = handoffpolicy.Update(p.a.store, "owner", settings.Revision, handoffpolicy.Policy{Source: true, Peers: []string{"remote"}, Validation: []handoffresult.Policy{validation}}); err != nil {
+	if _, err = handoffpolicy.Update(p.a.store, "owner", settings.Revision, handoffpolicy.Policy{Source: true, Automatic: automatic, Peers: []string{"remote"}, Validation: []handoffresult.Policy{validation}}); err != nil {
 		t.Fatal(err)
 	}
 	settings, err = handoffpolicy.Load(p.b.store, "owner")
@@ -315,13 +318,59 @@ enabled = false
 	if _, err = handoffpolicy.Update(p.b.store, "owner", settings.Revision, handoffpolicy.Policy{Receive: true, Peers: []string{"source"}, Worker: &handoffpolicy.Worker{Binary: binary, BinarySHA256: sum, AccountHome: home, TemplateHome: template, WorkRoot: workRoot, RuntimeRoot: runtimeRoot}}); err != nil {
 		t.Fatal(err)
 	}
-	proposalResponse := request(p.ah, "POST", "/api/coordinator/migrations", directoryJSON(map[string]any{"request_id": "official-intake-driver", "session_id": "codex:" + thread.ID, "peer_id": "remote"}), token(t, p.a, "owner"))
-	requireStatus(t, proposalResponse, 202)
-	var view migrationView
-	if err = json.Unmarshal(proposalResponse.Body.Bytes(), &view); err != nil || !view.Plan.Proposal.Valid() {
-		t.Fatal("proposal response", proposalResponse.Body.String(), err)
+	var plan plane.MigrationPlan
+	if automatic {
+		p.a.hardware = migrationHardwareFixture{busy: true}
+		p.b.hardware = migrationHardwareFixture{}
+		if e := p.a.refreshCoordinationPeers(ctx, nil); e != nil {
+			t.Fatal("receiver discovery", e)
+		}
+		observations := p.a.migrationPlacementObservations(ctx, "owner", map[string]uint64{}, []evaluator.Observation{{ID: "codex:" + thread.ID, Kind: "codex", CanSteer: true}})
+		if len(observations) != 1 {
+			t.Fatal("eligible original job/idle receiver not offered", len(observations))
+		}
+		observation := observations[0]
+		engine, e := evaluator.New(filepath.Join(root, "reviewer"), "owner", evaluator.Callbacks{
+			Observe: func(context.Context) ([]evaluator.Observation, error) { return observations, nil },
+			Complete: func(_ context.Context, mission, data string, _ evaluator.Settings) (string, error) {
+				if !strings.Contains(mission, "migrate_work") || !strings.Contains(data, observation.ID) {
+					t.Error("migration unavailable to actual evaluator decision")
+				}
+				raw, _ := json.Marshal(evaluator.Decision{Summary: "Use configured idle receiver", Actions: []evaluator.Action{{Target: observation.ID, Intervention: "migrate_work", Reason: "The fixture source is saturated and the approved equal-capacity receiver is idle; preserve this original goal"}}})
+				return string(raw), nil
+			},
+			Steer: func(ctx context.Context, o evaluator.Observation, message, id string) (string, error) {
+				if message != evaluator.Interventions["migrate_work"] {
+					return "", fmt.Errorf("unexpected model-authored migration instruction")
+				}
+				return p.a.migrateObservedWork(ctx, "owner", o, id, func() error { return nil })
+			},
+		})
+		if e != nil {
+			t.Fatal(e)
+		}
+		engine.Tick(ctx)
+		entries := engine.View().Entries
+		last := entries[len(entries)-1]
+		if last.Kind != "steering_receipt" || last.Input != observation.ActionInput || !strings.Contains(last.Receipt, "preflight is pending") {
+			t.Fatal("actual evaluator proposal/audit failed", last)
+		}
+
+		plans, e := p.a.sessionCoord.service.MigrationPlans("owner")
+		if e != nil || len(plans) != 1 || !plans[0].Proposal.Automatic {
+			t.Fatal("automatic original plan not retained", e)
+		}
+		plan = plans[0]
+		t.Log("actual original native job and configured empty receiver selected through migration observations/action; hardware load is a protocol fixture, not measured production benefit")
+	} else {
+		proposalResponse := request(p.ah, "POST", "/api/coordinator/migrations", directoryJSON(map[string]any{"request_id": "official-intake-driver", "session_id": "codex:" + thread.ID, "peer_id": "remote"}), token(t, p.a, "owner"))
+		requireStatus(t, proposalResponse, 202)
+		var view migrationView
+		if err = json.Unmarshal(proposalResponse.Body.Bytes(), &view); err != nil || !view.Plan.Proposal.Valid() {
+			t.Fatal("proposal response", proposalResponse.Body.String(), err)
+		}
+		plan = view.Plan
 	}
-	plan := view.Plan
 	original, err := p.a.sessionCoord.service.MigrationTask(sourceNode, "owner", plan.Proposal.ID)
 	if err != nil {
 		t.Fatal(err)

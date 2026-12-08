@@ -435,6 +435,7 @@ func TestPlacementInterventionCannotCrossSessionChannel(t *testing.T) {
 		{"work-placement", "resume_goal"},
 		{"terminal", "place_work"},
 		{"codex", "place_work"},
+		{"codex", "migrate_work"}, {"terminal", "migrate_work"}, {"work-placement", "migrate_work"}, {"migration-placement", "place_work"}, {"migration-placement", "event_wait"}, {"migration-placement", "resume_goal"},
 	} {
 		t.Run(tc.kind+"/"+tc.intervention, func(t *testing.T) {
 			sends := 0
@@ -730,5 +731,42 @@ func TestConfiguredReviewerLimitPreservesRollingHistoryCooldownAndRestart(t *tes
 	}
 	if calls != 4 || e.View().Calls != 4 {
 		t.Fatal("invalid configuration spent/reset budget")
+	}
+}
+
+func TestMigrationAuditBindsExactProposalBeforeDispatch(t *testing.T) {
+	exact := `{"action":"migrate_original","scope":"unchanged-original"}`
+	var engine *Engine
+	sends := 0
+	cb := Callbacks{Observe: func(context.Context) ([]Observation, error) {
+		return []Observation{{ID: "migration-placement:original", Kind: "migration-placement", Evidence: "Measured source pressure, approved peer and exact goal", CanSteer: true, ActionInput: exact}}, nil
+	}, Complete: func(context.Context, string, string, Settings) (string, error) {
+		return `{"summary":"Move existing work once","actions":[{"target":"migration-placement:original","intervention":"migrate_work","reason":"Source CPU is saturated while the approved equal-capacity destination is idle"}]}`, nil
+	}, Steer: func(_ context.Context, o Observation, message, id string) (string, error) {
+		sends++
+		if message != Interventions["migrate_work"] || o.Intervention != "migrate_work" || !strings.HasPrefix(id, "evaluator-") {
+			t.Fatal("model controlled migration input")
+		}
+		entries := engine.View().Entries
+		last := entries[len(entries)-1]
+		if last.Kind != "steering_intent" || last.Input != exact {
+			t.Fatal("migration input not audited before proposal", last)
+		}
+		return "Original task proposal retained; preflight pending", nil
+	}}
+	var err error
+	engine, err = New(t.TempDir(), "owner", cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine.Tick(context.Background())
+	engine.Tick(context.Background())
+	if sends != 1 {
+		t.Fatal("proposal repeated", sends)
+	}
+	entries := engine.View().Entries
+	last := entries[len(entries)-1]
+	if last.Kind != "steering_receipt" || last.Input != exact {
+		t.Fatal(last)
 	}
 }

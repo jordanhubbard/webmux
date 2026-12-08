@@ -11,7 +11,7 @@ func (*Server) advanceIncomingMigration(context.Context, string, migrationPeerRe
 	return migrationPeerView{}, errCodexUnavailable
 }
 
-func (*Server) proposeManagedMigration(context.Context, string, string, string, string, bool) (plane.MigrationPlan, error) {
+func (*Server) proposeManagedMigration(context.Context, string, string, string, string, bool, ...migrationProposalGuard) (plane.MigrationPlan, error) {
 	return plane.MigrationPlan{}, errCodexUnavailable
 }
 func (*Server) advanceSourceMigration(context.Context, string, string) (plane.CoordinatorTask, error) {

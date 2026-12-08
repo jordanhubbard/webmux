@@ -16,7 +16,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
 
-func (s *Server) proposeManagedMigration(ctx context.Context, owner, session, peerID, request string, automatic bool) (plane.MigrationPlan, error) {
+func (s *Server) proposeManagedMigration(ctx context.Context, owner, session, peerID, request string, automatic bool, checks ...migrationProposalGuard) (plane.MigrationPlan, error) {
 	var empty plane.MigrationPlan
 	if !s.migrationOwnerAuthorized(owner) || !s.coordinatorEnabled() {
 		return empty, plane.ErrUnauthorized
@@ -46,6 +46,11 @@ func (s *Server) proposeManagedMigration(ctx context.Context, owner, session, pe
 	if _, _, ok := s.handoffSourceConnection(owner, route); !ok {
 		return empty, errPeerHandoffScope
 	}
+	for _, check := range checks {
+		if check == nil || check(source, settings) != nil {
+			return empty, plane.ErrUnauthorized
+		}
+	}
 	original := source.assert
 	source.assert = func() error {
 		if original() != nil || ctx.Err() != nil {
@@ -54,6 +59,11 @@ func (s *Server) proposeManagedMigration(ctx context.Context, owner, session, pe
 		fresh, err := handoffpolicy.Load(s.store, owner)
 		if err != nil || fresh.Revision != settings.Revision {
 			return handoffpolicy.ErrDenied
+		}
+		for _, check := range checks {
+			if check(source, settings) != nil {
+				return plane.ErrUnauthorized
+			}
 		}
 		return nil
 	}

@@ -2,14 +2,14 @@
 
 Migration permissions belong to each authenticated WebMux owner on each server. Configure them in **Settings → Move existing work between hosts**. They are independent of the reviewer model connection, provider keys, operating mode and peer credentials. Only supported managed Codex execution on Linux is eligible. An ordinary terminal, missing process or disconnected session does not prove that work can move.
 
-Sending, receiving and automatic steering are separate permissions, initially off. List approved peer IDs from Manage servers. Each peer also needs the separately authenticated migration grant and pinned node/account/TLS identity. Sending requires a validation policy matching the original task's exact scope. Automatic steering requires sending permission. Saving settings does not launch or migrate a job; Terminal mode keeps migration inactive.
+Sending, receiving and automatic steering are separate permissions, initially off. List approved peer IDs from Manage servers. Each peer also needs the separately authenticated migration grant and pinned node/account/TLS identity. Sending requires a validation policy matching the original task's exact scope. Automatic steering requires sending permission. Enabling automatic migration permits the reviewer to enqueue eligible moves during later reviews; the separate driver preflights and advances them. Terminal mode keeps migration inactive.
 
 ## API
 
 Administrator bearer authentication is required. These endpoints configure the authenticated account only; no owner override is accepted.
 
-- `GET /api/coordinator/migration-policy` returns `allow_source`, `allow_receive`, `automatic`, `peers`, `validation_policies`, `revision`, `managed_linux_supported` and `path`.
-- `PUT /api/coordinator/migration-policy` accepts the first six fields, including the revision from GET. A stale revision returns 409; reload before saving. Read-only metadata fields are omitted from PUT.
+- `GET /api/coordinator/migration-policy` returns `allow_source`, `allow_receive`, `automatic`, `peers`, optional `worker`, `validation_policies`, `revision`, `managed_linux_supported` and `path`.
+- `PUT /api/coordinator/migration-policy` accepts the editable policy fields and the revision from GET. A stale revision returns 409; reload before saving. Read-only metadata fields are omitted from PUT.
 
 A disabled policy can be saved as:
 
@@ -44,4 +44,14 @@ Authenticated administrator API:
 
 A separate bounded maintenance loop advances proposals in Coordinator mode, independently of model calls and coordination-message IO. Sending remains subject to current administrator/owner, native enrollment, migration policy, peer/account/TLS route and scope-bound validation. Revocation invalidates in-flight guards. New source pauses first require successful receiver preflight. Custody changes, native activation and final result handling retain their own independently verified once journals.
 
-This draft's automatic-permission flag is not yet wired to evaluator placement. Controlled already-running TWO-HOST native acceptance and the remaining integration are still required before production migration activation. Existing unmanaged coding CLIs cannot be adopted by supplying a PID or claiming a missing process has stopped. Shared/global native-daemon ownership, remote/service-manager escapes and repeated migrations remain unqualified. Local cgroup control covers local descendants; a peer lease is not evidence that external work stopped.
+## Evaluator placement
+
+With source and automatic permissions enabled, the reviewer can select `migrate_work` only for a server-authored `migration-placement` observation. This action retains a proposal for the existing original task; it cannot send advice as a substitute for migration, create independent replacement work, choose new commands or supply native lifecycle proof. The audit records the exact bound proposal input and the model's rationale before dispatch, followed by its receipt. Model questions remain explanatory and do not change these permissions.
+
+Candidates require a currently visible, supervisor-owned native Codex goal, a matching saved scope validation policy, a current approved pinned peer, an unchanged peer authorization generation, and fresh known comparable Linux/architecture hardware. The opportunity filter currently selects CPU pressure (source at least 80%, destination at most 50%, destination with at least as many logical CPUs) or memory pressure (source under 20% available, destination over 40% and more than twice the source's available bytes). The model must still consider checkpoint cost and original platform constraints. These observations do not reserve CPU/memory, prove provider health, establish GPU suitability, or measure the receiver's configured work filesystem. All bindings and current hardware/policy are checked again before proposal; the driver performs receiver preflight before source pause.
+
+Selection rotates over at most two eligible claims within the current visible native review window, under a shared three-second probe budget. It does not independently scan a large claim list in a rotation that might take days to intersect the visible window. Sampling timestamps do not create new proposal identities. Already-retained plans are omitted from new migration suggestions; deterministic maintenance advances them without additional model calls.
+
+An otherwise empty receiver can advertise `migration_receiver_configured` and read-only hardware through its project summary only with Coordinator mode, Linux managed-profile version 3, local receiver worker settings, reciprocal scoped handoff permission, owner peer approval, and an explicit project authority pin selecting that source. An unrelated project or terminal-only grant receives no such idle-host hardware. The flag describes configured intake, not native readiness or capacity admission.
+
+Actual already-running TWO-HOST migration, server-instance restarts and a lost successful receiver reply are qualified; the complete failure matrix, abrupt process/OS restart and remaining production integration are still required before activation. Existing unmanaged coding CLIs cannot be adopted by supplying a PID or claiming a missing process has stopped. Shared/global native-daemon ownership, remote/service-manager escapes and repeated migrations remain unqualified. Local cgroup control covers local descendants; a peer lease is not evidence that external work stopped.

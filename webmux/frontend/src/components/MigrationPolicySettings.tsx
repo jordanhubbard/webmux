@@ -62,7 +62,7 @@ export function MigrationPolicySettings() {
    <label><input type="checkbox" checked={automatic} disabled={busy || !source} onChange={e => { setAutomatic(e.target.checked); setNotice(''); }} /> Let the steering agent initiate eligible migrations</label>
    <label htmlFor="migration-peers">Approved peer IDs, separated by commas</label>
    <input id="migration-peers" value={peers} disabled={busy} onChange={e => { setPeers(e.target.value); setNotice(''); }} />
-   <p>Peers also require their own authenticated migration permission in Manage servers. Saving this policy starts no jobs and changes no provider credentials.</p>
+   <p>Peers also require their own authenticated migration permission in Manage servers. Automatic migration lets the reviewer enqueue eligible moves. The migration driver checks receiver setup before pausing the source and preserves the original task and required validation. Provider credentials remain local to each host.</p>
    <details>
     <summary>Required result validation</summary>
     <label htmlFor="migration-validation">Validation policies (JSON)</label>
