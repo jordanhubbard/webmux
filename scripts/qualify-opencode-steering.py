@@ -168,10 +168,14 @@ def qualify(binary, evidence):
                     active_id = active['id']
                     post(f'/api/session/{active_id}/prompt', {'text': 'Initial fixture task. Respond briefly.'})
                     require(first_request.wait(timeout=10), 'Initial native model request missing')
+                    status, running = request('/api/session/active')
+                    require(status == 200 and running['data'].get(active_id) == {'type': 'running'},
+                            'Native execution not visible as running')
                     marker = 'WEBMUX_NATIVE_STEER_' + secrets.token_hex(8)
                     require(marker not in json.dumps(requests[0]), 'Advice appeared before admission')
                     admitted = post(f'/api/session/{active_id}/synthetic', {
                         'text': marker, 'description': 'WebMux independent evaluator', 'delivery': 'steer',
+                        'metadata': {'source': 'webmux-1094'},
                     })
                     release_first.set()
                     for _ in range(100):
@@ -180,12 +184,57 @@ def qualify(binary, evidence):
                         time.sleep(0.1)
                     else:
                         raise RuntimeError('Native steering absent from subsequent model request')
+                    # Admission and durable message projection are separate
+                    # receipts. After native consumption, read the exact ID
+                    # rather than relying on its absence from the inbox.
+                    for _ in range(100):
+                        status, journal = request(
+                            f"/api/session/{active_id}/message/{admitted['id']}")
+                        if status == 200:
+                            break
+                        require(status == 404, 'Unexpected native receipt readback status')
+                        time.sleep(0.1)
+                    else:
+                        raise RuntimeError('Consumed native message was not readable')
+                    message = journal['data']
+                    require(message['id'] == admitted['id'] and message['type'] == 'synthetic'
+                            and message['text'] == marker,
+                            'Consumed native message differs from admitted advice')
+                    for _ in range(100):
+                        status, idle = request('/api/session/active')
+                        require(status == 200, 'Native idle observation failed')
+                        if active_id not in idle['data']:
+                            break
+                        time.sleep(0.1)
+                    else:
+                        raise RuntimeError('Native fixture did not become idle')
+                    repeated = post(f'/api/session/{active_id}/synthetic', {
+                        'id': admitted['id'], 'text': marker,
+                        'description': 'WebMux independent evaluator', 'delivery': 'steer',
+                        'metadata': {'source': 'webmux-1094'},
+                    })
+                    # V2 reconstructs a consumed receipt with the projected
+                    # message timestamp, which can differ from enqueue time.
+                    # Identity/content must remain stable, without restarting
+                    # an idle session or enqueuing another native item.
+                    for key in ['id', 'sessionID', 'type', 'payload', 'delivery']:
+                        require(repeated[key] == admitted[key], 'Consumed receipt identity/content changed')
+                    time.sleep(0.3)
+                    status, idle = request('/api/session/active')
+                    require(status == 200 and active_id not in idle['data'], 'Retry restarted idle session')
+                    status, pending = request(f'/api/session/{active_id}/inbox')
+                    require(status == 200 and pending['data'] == [], 'Retry enqueued duplicate advice')
+                    require(len(requests) == 2, 'Retry caused an extra native model request')
                     result = {
                         'official_version': version,
                         'binary_sha256': hashlib.sha256(Path(binary).read_bytes()).hexdigest(),
                         'unauthenticated_refused': True, 'duplicate_same_receipt': True,
                         'cross_session_refused': cross_status, 'cross_kind_refused': kind_status,
-                        'inbox_readback_verified': True, 'non_resuming_admission_model_calls': 0,
+                        'inbox_readback_verified': True, 'consumed_message_readback_verified': True,
+                        'consumed_duplicate_identity_and_content_preserved': True,
+                        'consumed_duplicate_restarted_idle_session': False,
+                        'consumed_duplicate_timestamp_stable': repeated['time'] == admitted['time'],
+                        'non_resuming_admission_model_calls': 0,
                         'active_session_preserved': admitted['sessionID'] == active_id,
                         'original_request_has_advice': False, 'subsequent_request_has_advice': True,
                         'model_requests_observed': len(requests), 'webmux_adapter_qualified': False,

@@ -25,6 +25,11 @@ The macOS arm64 control passed against official OpenCode 2.4.1:
   model call. Reading the inbox returns that exact item.
 - Repeating the same native ID returns the original receipt. Reusing that ID
   in another session or for another message kind returns HTTP 409.
+- After consumption, reading the exact native message ID returns the synthetic
+  advice text. Retrying that ID after the session becomes idle preserves its
+  identity and content, leaves the inbox empty, and does not start another model
+  request. The reconstructed receipt timestamp differs from its enqueue time;
+  consumers must compare identity/content rather than whole receipt bytes.
 - While the initial native model request is held, a steering message can be
   admitted to the original session. Releasing the response produces a second
   native model request containing the steering text. The initial request does
