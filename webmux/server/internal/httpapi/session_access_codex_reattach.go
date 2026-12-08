@@ -104,6 +104,7 @@ func (r *managedCodexCatalog) restore(ctx context.Context, owner string, assert 
 		}
 		previous := registry.bindings[id]
 		registry.bindings[id] = binding
+		registry.notifyHintsLocked()
 		delete(registry.retry, key)
 		registry.mu.Unlock()
 		if previous != nil && previous.release != nil {

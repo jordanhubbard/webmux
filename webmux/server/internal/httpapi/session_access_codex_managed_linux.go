@@ -96,6 +96,7 @@ func (s *Server) registerManagedCodexWithCommit(ctx context.Context, owner strin
 		// retained profile guard will reject the new binding at dispatch.
 	}
 	registry.bindings[id] = &codexManagedBinding{claim: claim, catalog: &codexCatalogAdapter{worker.NativeClient(), catalog}, current: worker.Check, release: worker.Close, profile: key}
+	registry.notifyHintsLocked()
 	return claim, nil
 }
 

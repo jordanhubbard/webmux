@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
@@ -15,6 +16,7 @@ import (
 // The fake catalog represents two distinct native endpoints with shared disk
 // history. Counters prove which endpoint actually receives each operation.
 type managedRoutingCatalog struct {
+	hints chan struct{}
 	completeCodexCatalog
 	rows        []codexNativeThread
 	reads       int
@@ -23,6 +25,7 @@ type managedRoutingCatalog struct {
 	unavailable bool
 }
 
+func (c *managedRoutingCatalog) ActivityHints() <-chan struct{} { return c.hints }
 func (c *managedRoutingCatalog) Current() error {
 	if c.unavailable {
 		return errCodexUnavailable
@@ -322,5 +325,113 @@ func TestManagedCodexInventoryKeepsBoundedPages(t *testing.T) {
 	}
 	if len(seen) != 35 {
 		t.Fatal("lost session in managed pages", len(seen))
+	}
+}
+
+func TestManagedActivitySubscriptionWakesForOwnedWorkersAndEnds(t *testing.T) {
+	r, base, worker, claim := managedRoutingFixture(t)
+	base.hints = make(chan struct{}, 1)
+	worker.hints = make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	hints := r.SubscribeActivityHints(ctx, "owner")
+	worker.hints <- struct{}{}
+	select {
+	case _, open := <-hints:
+		if !open {
+			t.Fatal("subscription closed")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("owned worker hint was lost")
+	}
+	base.hints <- struct{}{}
+	select {
+	case <-hints:
+	case <-time.After(time.Second):
+		t.Fatal("base hint was lost")
+	}
+	// A newly registered peer must wake the existing subscription and become
+	// observable without waiting for the periodic two-second resync.
+	next := &managedRoutingCatalog{hints: make(chan struct{}, 1)}
+	registry := &r.server.managedCodex
+	registry.mu.Lock()
+	another := claim
+	another.Thread = "new-owned-thread"
+	registry.bindings[managedCodexKey("owner", another.Thread)] = &codexManagedBinding{claim: another, catalog: next, profile: r.profile}
+	registry.notifyHintsLocked()
+	registry.mu.Unlock()
+	select {
+	case <-hints:
+	case <-time.After(time.Second):
+		t.Fatal("registry change was lost")
+	}
+	next.hints <- struct{}{}
+	select {
+	case <-hints:
+	case <-time.After(time.Second):
+		t.Fatal("new worker hint was lost")
+	}
+	cancel()
+	for {
+		select {
+		case _, open := <-hints:
+			if !open {
+				return
+			}
+		case <-time.After(time.Second):
+			t.Fatal("subscription leaked after cancellation")
+		}
+	}
+}
+
+func TestManagedActivitySubscriptionScopesHintsAndHandlesClosedPeers(t *testing.T) {
+	r, base, worker, claim := managedRoutingFixture(t)
+	base.hints = make(chan struct{})
+	close(base.hints) // A closed provider must not create a busy resampling loop.
+	worker.hints = make(chan struct{}, 1)
+	foreign := &managedRoutingCatalog{hints: make(chan struct{}, 1)}
+	stale := &managedRoutingCatalog{hints: make(chan struct{}, 1)}
+	registry := &r.server.managedCodex
+	registry.mu.Lock()
+	other := claim
+	other.Owner = "other-owner"
+	registry.bindings[managedCodexKey(other.Owner, other.Thread)] = &codexManagedBinding{claim: other, catalog: foreign, profile: r.profile}
+	old := claim
+	old.Thread = "old-profile"
+	registry.bindings[managedCodexKey(old.Owner, old.Thread)] = &codexManagedBinding{claim: old, catalog: stale, profile: "superseded-profile"}
+	registry.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hints := r.SubscribeActivityHints(ctx, "owner")
+	foreign.hints <- struct{}{}
+	stale.hints <- struct{}{}
+	worker.hints <- struct{}{}
+	select {
+	case _, open := <-hints:
+		if !open {
+			t.Fatal("subscription closed")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("live peer blocked by closed provider")
+	}
+	select {
+	case <-hints:
+		t.Fatal("foreign, stale or closed provider generated invalidation")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if len(foreign.hints) != 1 || len(stale.hints) != 1 {
+		t.Fatal("subscription consumed unauthorized hint")
+	}
+	if err := r.server.closeManagedCodex(); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case _, open := <-hints:
+			if !open {
+				return
+			}
+		case <-time.After(time.Second):
+			t.Fatal("subscription leaked after registry shutdown")
+		}
 	}
 }

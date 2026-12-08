@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"sort"
 	"sync"
 	"time"
@@ -35,11 +36,12 @@ type codexManagedBinding struct {
 	profile string
 }
 type codexManagedRegistry struct {
-	mu          sync.RWMutex
-	bindings    map[string]*codexManagedBinding
-	closed      bool
-	restoreGate chan struct{}
-	retry       map[string]managedCodexRetry
+	hintsChanged chan struct{}
+	mu           sync.RWMutex
+	bindings     map[string]*codexManagedBinding
+	closed       bool
+	restoreGate  chan struct{}
+	retry        map[string]managedCodexRetry
 }
 type managedCodexCatalog struct {
 	base       completeCodexCatalog
@@ -219,10 +221,76 @@ func (r *managedCodexCatalog) Read(ctx context.Context, owner, id string, assert
 	return row, revision, nil
 }
 func (r *managedCodexCatalog) ActivityHints() <-chan struct{} { return r.base.ActivityHints() }
+
+// notifyHintsLocked invalidates subscriptions when a retained worker is attached
+// or registry shutdown begins. Callers hold registry.mu exclusively.
+func (r *codexManagedRegistry) notifyHintsLocked() {
+	if r.hintsChanged != nil {
+		close(r.hintsChanged)
+	}
+	r.hintsChanged = make(chan struct{})
+}
+
+// SubscribeActivityHints joins the owned private peers with the account daemon.
+// Hints contain no identity or content and never authorize a read. The caller
+// still samples under current enrollment/custody guards. One bounded HTTP
+// subscription owns this goroutine; cancellation and registry close release it.
+func (r *managedCodexCatalog) SubscribeActivityHints(ctx context.Context, owner string) <-chan struct{} {
+	out := make(chan struct{}, 1)
+	go func() {
+		defer close(out)
+		disabled := map[<-chan struct{}]bool{}
+		for {
+			registry := &r.server.managedCodex
+			registry.mu.Lock()
+			if registry.closed {
+				registry.mu.Unlock()
+				return
+			}
+			if registry.hintsChanged == nil {
+				registry.hintsChanged = make(chan struct{})
+			}
+			changed := registry.hintsChanged
+			channels := []<-chan struct{}{r.base.ActivityHints()}
+			for _, b := range registry.bindings {
+				if b.claim.Owner == owner && b.profile == r.profile {
+					channels = append(channels, b.catalog.ActivityHints())
+				}
+			}
+			registry.mu.Unlock()
+			cases := []reflect.SelectCase{{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ctx.Done())}, {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(changed)}}
+			selected := []<-chan struct{}{ctx.Done(), changed}
+			seen := map[<-chan struct{}]bool{}
+			for _, ch := range channels {
+				if ch == nil || disabled[ch] || seen[ch] {
+					continue
+				}
+				seen[ch] = true
+				cases = append(cases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ch)})
+				selected = append(selected, ch)
+			}
+			index, _, open := reflect.Select(cases)
+			if index == 0 {
+				return
+			}
+			if index > 1 && !open {
+				disabled[selected[index]] = true
+				continue
+			}
+			select {
+			case out <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	return out
+}
+
 func (s *Server) closeManagedCodex() error {
 	registry := &s.managedCodex
 	registry.mu.Lock()
 	registry.closed = true
+	registry.notifyHintsLocked()
 	bindings := registry.bindings
 	registry.bindings = nil
 	registry.mu.Unlock()

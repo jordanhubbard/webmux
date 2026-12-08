@@ -78,3 +78,7 @@ An identical request ID returns the retained outcome; changing its input returns
 ## Early workspace eligibility
 
 Before offering or proposing a move, and again before a source pause, metadata preflight rejects unsupported workspace entries and current file/total-byte/entry limits. This includes ignored/untracked files, links, special files, conflicting case-folded paths, privilege bits, linked Git metadata and external object stores. Preflight reads metadata only, is context-bounded and creates no checkpoint or lease. The final frozen capture repeats checks and hashes contents. A live job can change its files after preflight; rollout/accounting and capsule framing also consume space, so early workspace acceptance cannot guarantee a later capture succeeds.
+
+## Live managed-worker activity
+
+Bounded native activity subscriptions listen to both the account daemon and independently owned managed peers. Registration and read-only reattachment refresh the subscribed channels; registry shutdown and request cancellation release the subscription. Hints contain no session identifiers or text, and only matching owner/profile worker channels are consumed. Closed channels are disabled rather than repeatedly triggering samples. Every wake still reads a fresh authorized activity snapshot; hints never grant input or execution authority. The existing two-second resync remains a fallback for lost or omitted notifications.
