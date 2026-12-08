@@ -1,0 +1,31 @@
+{
+  "managed-source": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "a7855d65c779740fcc6dbaa49b4ba7d1db77e1d2d923973154cbddecb5eb5995",
+    "log_sha256": "1ec312f6fba4e247b1272cd26d8484e28d818c3b9edc51ab9b5a0c3342a00cae"
+  },
+  "prepared-receiver": {
+    "passed": true,
+    "binary_sha256": "f12f31d0f974c0baaa2a28edc2cc9a18521e2d06517254fca7a49bb3f4ac38e6",
+    "source_host": "jkh@meateater.local",
+    "receiver_host": "jkh@madmax.local",
+    "original_task": "37ab12409b3fc11e87d2a66a6efa5993f2ffe0385db92a23d54a6d8644cffecc",
+    "source_boot": "ca31436a-4e3a-4b8b-9b6f-6657c5dae166",
+    "receiver_boot": "f8ce4e6e-8b5a-4eb5-9f74-0b3c1afbb945",
+    "fault": "kill-receiver-and-lost-prepared",
+    "receiver_state": "closed",
+    "continuation_steering": {
+      "authority": "fb0e74f245c2e787a19638394eeb6989",
+      "task": "37ab12409b3fc11e87d2a66a6efa5993f2ffe0385db92a23d54a6d8644cffecc"
+    },
+    "exit_codes": {
+      "source": 0,
+      "receiver": 0
+    },
+    "log_sha256": {
+      "source": "d0ba88859481cbbcceb70deddd0f6fc62c7fdad493451334f4f444ce63964d71",
+      "receiver": "b8d3cccaf89c33028a96dbd0d81e88aba0d64d1c4516a8e68fd7fa35d0e480f2"
+    }
+  }
+}

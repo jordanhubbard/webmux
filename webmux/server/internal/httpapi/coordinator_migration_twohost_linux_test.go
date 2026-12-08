@@ -180,6 +180,11 @@ func twoHostPolicy(t *testing.T, s *Server, p handoffpolicy.Policy) {
 	}
 }
 
+func twoHostRestartFault() bool {
+	fault := os.Getenv("WEBMUX_TWOHOST_FAULT")
+	return fault == "restart-and-lost-prepared" || fault == "kill-receiver-and-lost-prepared"
+}
+
 func twoHostRestart(t *testing.T, old *Server) *Server {
 	t.Helper()
 	if e := old.Close(); e != nil {
@@ -216,6 +221,9 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 	var setup twoHostSetup
 	twoHostRead(t, ctx, "source-setup.json", &setup)
 	twoHostConfigure(t, s, h, self, setup.Peer)
+	if os.Getenv("WEBMUX_TWOHOST_FAULT") == "kill-receiver-and-lost-prepared" {
+		twoHostWrite(t, "source-configured.json", map[string]bool{"ready": true})
+	}
 	socket := strings.TrimPrefix(worker.RemoteArguments()[1], "unix://")
 	twoHostProfile(t, s, socket, filepath.Join(root, "reservations.json"))
 	if _, e = s.sessionCoord.service.PinTaskAuthority(self.Node, "owner", project.ID, self.Node); e != nil {
@@ -289,7 +297,7 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 		}
 		if e != nil {
 			permitted := latest.Handoff != nil && latest.Handoff.State == "destination-start-pending"
-			if os.Getenv("WEBMUX_TWOHOST_FAULT") == "restart-and-lost-prepared" && !lostPrepared && latest.Handoff != nil && latest.Handoff.State == "source-stopped" {
+			if twoHostRestartFault() && (!lostPrepared || os.Getenv("WEBMUX_TWOHOST_FAULT") == "kill-receiver-and-lost-prepared") && latest.Handoff != nil && latest.Handoff.State == "source-stopped" {
 				permitted = true
 				lostPrepared = true
 			}
@@ -298,7 +306,7 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 			}
 			t.Log("retained start pending; observe/finalize next step", e)
 		}
-		if !restarted && os.Getenv("WEBMUX_TWOHOST_FAULT") == "restart-and-lost-prepared" && latest.Handoff != nil && latest.Handoff.State == "source-stopped" {
+		if !restarted && twoHostRestartFault() && latest.Handoff != nil && latest.Handoff.State == "source-stopped" {
 			s = twoHostRestart(t, s)
 			current.Store(s)
 			h = s.Handler()
@@ -339,7 +347,7 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 	if task.Handoff == nil || task.Handoff.State != "complete" || task.ID != original.ID || !reflect.DeepEqual(task.Spec, original.Spec) || task.Handoff.Acceptance == nil || !history.Load() || task.Handoff.Result.TotalTokens <= active.Goal.TokensUsed {
 		t.Fatal("two-host original acceptance failed")
 	}
-	if os.Getenv("WEBMUX_TWOHOST_FAULT") == "restart-and-lost-prepared" && (!restarted || !lostPrepared) {
+	if twoHostRestartFault() && (!restarted || !lostPrepared) {
 		t.Fatal("requested failure/restart not exercised")
 	}
 	if task.Handoff.Result.Stop.Source.Boot == peer.Domain.Boot {
@@ -438,7 +446,18 @@ func TestOfficialMigrationTwoHostReceiver(t *testing.T) {
 			}
 		}
 	})
+	var crashWait func()
+	if os.Getenv("WEBMUX_TWOHOST_FAULT") == "kill-receiver-and-lost-prepared" {
+		var configured map[string]bool
+		twoHostRead(t, ctx, "source-configured.json", &configured)
+		crashWait = twoHostCrashReceiver(t, ctx, s, srv, setup.Peer, func(fresh *Server) { current.Store(fresh) })
+	}
 	twoHostWrite(t, "receiver-ready.json", map[string]bool{"ready": true})
+	if crashWait != nil {
+		crashWait()
+		injected.Store(true)
+	}
+
 	if os.Getenv("WEBMUX_TWOHOST_STEERING") != "" {
 		var ready map[string]string
 		twoHostRead(t, ctx, "steering-ready.json", &ready)
@@ -453,7 +472,7 @@ func TestOfficialMigrationTwoHostReceiver(t *testing.T) {
 	if e != nil || len(records) != 1 || records[0].State != "closed" || records[0].Source.ID != accepted.ID || records[0].Final == nil {
 		t.Fatal("receiver closure mirror", e)
 	}
-	if os.Getenv("WEBMUX_TWOHOST_FAULT") == "restart-and-lost-prepared" && !injected.Load() {
+	if twoHostRestartFault() && !injected.Load() {
 		t.Fatal("prepared reply was not discarded")
 	}
 	twoHostWrite(t, "receiver-result.json", records[0])

@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
+	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
 	"github.com/jordanhubbard/webmux/server/internal/handoffadmission"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
@@ -29,6 +30,14 @@ import (
 )
 
 func TestOfficialManagedSourceCreationAndRestart(t *testing.T) {
+	runOfficialManagedSourceCreationAndRestart(t, false)
+}
+
+func TestOfficialManagedSourceCreationCrashRecovery(t *testing.T) {
+	runOfficialManagedSourceCreationAndRestart(t, true)
+}
+
+func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash bool) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native fixture")
 	}
@@ -159,6 +168,19 @@ enabled = false
 			}
 		}
 	})
+	var crashedClaim plane.ManagedExecution
+	if crash {
+		if e = s.Close(); e != nil {
+			t.Fatal(e)
+		}
+		crashedClaim = fixtureCrashManagedCreation(t, ctx, s.store.Home, root, body)
+		s, e = New(s.store, Options{Name: "fixture"})
+		if e != nil {
+			t.Fatal(e)
+		}
+		h, current = s.Handler(), s
+		t.Cleanup(func() { s.Close() })
+	}
 	response := request(h, "POST", "/api/coordinator/managed-sessions", body, token(t, s, "owner"))
 	requireStatus(t, response, 202)
 	var created managedSourceView
@@ -170,6 +192,9 @@ enabled = false
 		t.Fatal("source claim missing", e)
 	}
 	claim := claims[0]
+	if crash && claim != crashedClaim {
+		t.Fatal("abrupt controller death recreated the native execution")
+	}
 	copied, e := os.ReadFile(filepath.Join(created.Directory, "committed.txt"))
 	if e != nil || string(copied) != "committed original\n" {
 		t.Fatal("new checkout did not select committed input", e)
