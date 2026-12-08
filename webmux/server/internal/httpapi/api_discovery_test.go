@@ -18,6 +18,7 @@ import (
 // and are deliberately excluded from the account-bearer client catalog.
 const undocumentedRoutes = `
 POST /api/federation/coordination/handoff-receiver
+POST /api/federation/coordination/handoff-steering
 POST /api/federation/coordination/handoff-source
 POST /api/federation/coordination/migration
 DELETE /api/auth/users/{username}

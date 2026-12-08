@@ -336,7 +336,7 @@ func (s *Service) MigrationTask(node, owner, id string) (CoordinatorTask, error)
 		if err != nil || !ok || !plan.Proposal.Matches(task) {
 			return ErrTaskConflict
 		}
-		if h := task.Handoff; h != nil && (h.ID != id || h.Source != plan.Proposal.Source || h.Fence != task.Fence || h.Destination != plan.Proposal.Destination || h.DestinationRoute != plan.Proposal.Route || h.AcceptancePolicy != plan.Proposal.Policy) {
+		if h := task.Handoff; h != nil && (h.ID != id || h.Source != plan.Proposal.Source || !task.ValidHandoffFence() || h.Destination != plan.Proposal.Destination || h.DestinationRoute != plan.Proposal.Route || h.AcceptancePolicy != plan.Proposal.Policy) {
 			return ErrTaskConflict
 		}
 		out = task

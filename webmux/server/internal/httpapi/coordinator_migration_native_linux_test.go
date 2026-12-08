@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
@@ -32,9 +33,17 @@ import (
 
 // Two actual servers/HTTPS routes and official native execution peers on ONE
 // Linux host. The provider is deterministic; this is not multi-host acceptance.
-func TestOfficialMigrationIntakeDriver(t *testing.T) { runOfficialMigrationIntakeDriver(t, false) }
-func TestOfficialMigrationEvaluator(t *testing.T)    { runOfficialMigrationIntakeDriver(t, true) }
-func runOfficialMigrationIntakeDriver(t *testing.T, automatic bool) {
+func TestOfficialMigrationIntakeDriver(t *testing.T) {
+	runOfficialMigrationIntakeDriver(t, false, "")
+}
+func TestOfficialMigrationEvaluator(t *testing.T) { runOfficialMigrationIntakeDriver(t, true, "") }
+func TestOfficialMigrationContinuationSteering(t *testing.T) {
+	runOfficialMigrationIntakeDriver(t, false, "normal")
+}
+func TestOfficialMigrationContinuationReceiptLoss(t *testing.T) {
+	runOfficialMigrationIntakeDriver(t, false, "lost-receipt")
+}
+func runOfficialMigrationIntakeDriver(t *testing.T, automatic bool, steering string) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native fixture")
 	}
@@ -64,6 +73,8 @@ func runOfficialMigrationIntakeDriver(t *testing.T, automatic bool) {
 	var checkDestination func()
 	var completionStep atomic.Int64
 	completeAllowed := make(chan struct{})
+	steeringDone := make(chan struct{})
+	steered := false
 	withCompletion, withDestination := true, true
 	provider := intakeProviderServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if destinationPhase.Load() {
@@ -112,7 +123,31 @@ func runOfficialMigrationIntakeDriver(t *testing.T, automatic bool) {
 			case <-shutdown:
 				return
 			}
-			intakeServeCompletionResponse(t, w, body, completionStep.Add(1))
+			if steering != "" {
+				select {
+				case <-steeringDone:
+				case <-r.Context().Done():
+					return
+				case <-shutdown:
+					return
+				}
+			}
+			if r.Context().Err() != nil {
+				return
+			}
+			step := completionStep.Add(1)
+			if steering != "" {
+				// Steering can cancel an in-flight provider request. Drive the fixture
+				// from actual returned tool evidence, not a count of requested responses.
+				step = 1
+				if output, ok := intakeFixtureToolOutput(body, "fixture-call-1"); ok && strings.Contains(output, "required original validation passed") {
+					step = 2
+				}
+				if _, ok := intakeFixtureToolOutput(body, "fixture-call-2"); ok {
+					step = 3
+				}
+			}
+			intakeServeCompletionResponse(t, w, body, step)
 			return
 		}
 		select {
@@ -216,9 +251,28 @@ enabled = false
 		t.Fatal("source usage was not accrued before checkpoint", active.Goal)
 	}
 
+	var droppedReceipt atomic.Bool
 	traceHTTP := func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+		loseReply := false
+		if steering == "lost-receipt" && r.URL.Path == coordinationHandoffSteeringPath {
+			raw, e := io.ReadAll(r.Body)
+			if e != nil {
+				t.Error(e)
+				w.WriteHeader(500)
+				return
+			}
+			r.Body = io.NopCloser(strings.NewReader(string(raw)))
+			var q handoffSteeringRequest
+			if json.Unmarshal(raw, &q) == nil && q.Operation == "reconcile" && !droppedReceipt.Swap(true) {
+				loseReply = true
+			}
+		}
 		rec := httptest.NewRecorder()
 		next.ServeHTTP(rec, r)
+		if loseReply && rec.Code == 200 {
+			w.WriteHeader(503)
+			return
+		}
 		if rec.Code >= 400 {
 			t.Logf("native driver peer %s status=%d error=%s", r.URL.Path, rec.Code, rec.Body.String())
 		}
@@ -272,7 +326,7 @@ enabled = false
 	requireStatus(t, request(p.bh, "POST", "/api/servers/source/verify-identity", "{}", token(t, p.b, "owner")), 204)
 	requireStatus(t, request(p.bh, "PUT", "/api/servers/source", directoryJSON(map[string]any{"name": "Source", "url": sourceTLS.URL, "coordination_owner": "owner", "coordination_handoff": true}), token(t, p.b, "owner")), 204)
 	uid := uint32(os.Geteuid())
-	profile := codexRuntimeProfile{Version: 3, ManagedExecutions: true, WebMuxOwner: "owner", NativeUID: &uid, SocketPath: strings.TrimPrefix(worker.RemoteArguments()[1], "unix://"), Reservations: []codexReservationProfile{{Path: reservations, ApplicationID: "source-controller-fixture"}}}
+	profile := codexRuntimeProfile{Version: 3, AllowMessages: steering != "", ManagedExecutions: true, WebMuxOwner: "owner", NativeUID: &uid, SocketPath: strings.TrimPrefix(worker.RemoteArguments()[1], "unix://"), Reservations: []codexReservationProfile{{Path: reservations, ApplicationID: "source-controller-fixture"}}}
 	for _, s := range []*Server{p.a, p.b} {
 		if err = s.store.WriteConfig("codex-runtime.yaml", profile); err != nil {
 			t.Fatal(err)
@@ -404,7 +458,21 @@ enabled = false
 	var task plane.CoordinatorTask
 	for i := 0; i < 30; i++ {
 		task, err = p.a.advanceSourceMigration(ctx, "owner", plan.Proposal.ID)
-
+		if errors.Is(err, plane.ErrTaskBusy) {
+			// Built-in maintenance can own this same plan gate. It is already doing
+			// the bounded step; retain the original plan instead of racing another job.
+			retained, e := p.a.sessionCoord.service.MigrationTask(sourceNode, "owner", plan.Proposal.ID)
+			if e != nil || retained.ID != original.ID {
+				t.Fatal("busy driver lost original plan", e)
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(100 * time.Millisecond):
+			}
+			i--
+			continue
+		}
 		if err != nil {
 			// The deliberately fast native goal can complete before the running
 			// observation returns. Readback proves active only; the next retained
@@ -434,6 +502,34 @@ enabled = false
 		if task.Handoff != nil && task.Handoff.State == "source-stopped" && !destinationPhase.Swap(true) {
 			close(completeAllowed)
 		}
+		if steering != "" && !steered && task.Handoff != nil && task.Handoff.State == "destination-running" {
+			local, e := p.b.nativeTaskSource(ctx, "owner", thread.ID, false)
+			if e != nil {
+				t.Fatal("continuation steering source", e)
+			}
+			advice, allowed, reason := p.b.nativeCoordinatorAdvice(ctx, "owner", codexNativeThread{ID: thread.ID, Cwd: thread.Cwd, CreatedAt: thread.CreatedAt}, local.task, local.assert)
+			if !allowed || advice["authority_node_id"] != sourceNode {
+				t.Fatal("continuation reviewer lost original authority", advice, reason)
+			}
+			p.b.operation.effects.RLock()
+			detail, e := p.b.steerNativeCoordinatorTask(ctx, "owner", thread.ID, "Continue the original goal, preserve unfinished.txt and required validation.", "native-continuation-steering")
+			p.b.operation.effects.RUnlock()
+			if (steering == "normal" && e != nil) || (steering == "lost-receipt" && (e == nil || !droppedReceipt.Load())) || !strings.Contains(detail, "original_authority="+sourceNode) {
+				t.Fatal("remote original-authority steering", detail, e)
+			}
+			p.b.operation.effects.RLock()
+			repeat, e := p.b.steerNativeCoordinatorTask(ctx, "owner", thread.ID, "Continue the original goal, preserve unfinished.txt and required validation.", "native-continuation-steering")
+			p.b.operation.effects.RUnlock()
+			if e != nil || !strings.Contains(repeat, "no resend") {
+				t.Fatal("continuation steering replay", repeat, e)
+			}
+			retained, e := p.a.sessionCoord.service.NativeHandoffTask(sourceNode, "owner", task.ID)
+			if e != nil || retained.Pending != nil || retained.Fence <= retained.Handoff.Fence || !reflect.DeepEqual(retained.Spec, original.Spec) {
+				t.Fatal("steering lost task/control binding", e)
+			}
+			steered = true
+			close(steeringDone)
+		}
 		if task.Handoff != nil && task.Handoff.State == "complete" {
 			break
 		}
@@ -442,6 +538,9 @@ enabled = false
 			t.Fatal(ctx.Err())
 		case <-time.After(25 * time.Millisecond):
 		}
+	}
+	if steering != "" && !steered {
+		t.Fatal("no actual continuation steering occurred")
 	}
 	if task.Handoff == nil || task.Handoff.State != "complete" || task.ID != original.ID || !reflect.DeepEqual(task.Spec, original.Spec) || task.Handoff.Acceptance == nil || !destinationHistorySeen.Load() {
 		t.Fatal("original work not accepted", task)
@@ -524,4 +623,20 @@ func intakeServeCompletionResponse(t *testing.T, w http.ResponseWriter, body []b
 		raw, _ := json.Marshal(event)
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event["type"], raw)
 	}
+}
+
+func intakeFixtureToolOutput(body []byte, call string) (string, bool) {
+	var request struct {
+		Input []map[string]any `json:"input"`
+	}
+	if json.Unmarshal(body, &request) != nil {
+		return "", false
+	}
+	for _, item := range request.Input {
+		if item["type"] == "function_call_output" && item["call_id"] == call {
+			raw, _ := json.Marshal(item["output"])
+			return string(raw), true
+		}
+	}
+	return "", false
 }

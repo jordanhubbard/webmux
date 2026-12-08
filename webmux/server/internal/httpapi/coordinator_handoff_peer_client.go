@@ -70,7 +70,7 @@ func (s *Server) requestHandoffPeer(ctx context.Context, owner string, route pla
 // Internal callers select only fixed migration endpoints. The same pinned node
 // proof precedes credentials for control, archive and intake requests alike.
 func (s *Server) requestMigrationPeerBody(ctx context.Context, owner string, route plane.HandoffSourceRoute, endpoint string, raw []byte, limit time.Duration) (*http.Response, func(), error) {
-	if (endpoint != coordinationHandoffPath && endpoint != coordinationHandoffReceiverPath && endpoint != coordinationMigrationPath) || len(raw) > 16<<10 || limit <= 0 || limit > 2*time.Minute {
+	if (endpoint != coordinationHandoffPath && endpoint != coordinationHandoffReceiverPath && endpoint != coordinationMigrationPath && endpoint != coordinationHandoffSteeringPath) || len(raw) > 16<<10 || limit <= 0 || limit > 2*time.Minute {
 		return nil, nil, errPeerHandoffScope
 	}
 	peer, credential, ok := s.handoffSourceConnection(owner, route)

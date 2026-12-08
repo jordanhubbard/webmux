@@ -188,6 +188,9 @@ func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thre
 		}
 		return advice, false, "Retained task custody is conflicting or unavailable; observation only."
 	}
+	if retained.ID != "" && retained.Authority != node {
+		return s.continuationSteeringAdvice(owner, retained, assert)
+	}
 	advice["authority_node_id"] = node
 	advice["state"] = "local authority; original job retained"
 	if retained.ID != "" {

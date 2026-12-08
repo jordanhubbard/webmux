@@ -137,6 +137,9 @@ func (s *Server) dispatchObservedNativeSubject(ctx context.Context, owner string
 			return "", evaluatorRefused("Paused-goal resume authorization is disabled.")
 		}
 	}
+	if detail, handled, e := s.dispatchRemoteHandoffSteering(ctx, owner, source, instruction, requestID, action, expectedIntent); handled || e != nil {
+		return detail, e
+	}
 	result, err := s.registerNativeCoordinatorTask(owner, requestID+"-adopt", "", source)
 	if err != nil {
 		return "", evaluatorRefused("Explicit task authority or retained native task custody prevents steering.")
@@ -344,6 +347,9 @@ func (s *Server) maintainNativeTaskReceipts(parent context.Context) {
 		index := (start + i) % len(pending)
 		s.sessionCoord.receiptCursor = (index + 1) % len(pending)
 		task := pending[index]
+		if task.Handoff != nil {
+			continue
+		} // The pinned execution host supplies continuation receipts.
 		key := task.Owner + "\n" + task.Spec.Runtime + "\n" + task.Spec.NativeSession
 		if seen[key] {
 			continue

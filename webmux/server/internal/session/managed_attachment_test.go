@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 
@@ -20,8 +21,9 @@ func TestManagedAttachmentReusesPaneAndRequiresFreshRecovery(t *testing.T) {
 		}
 		return nil
 	}
-	argv := []string{"/usr/bin/env", "HOME=/owner", "CODEX_HOME=/private/native", "/official/codex", "resume", "--remote", "unix:///private/input.sock", "thread-one"}
-	first, err := b.EnsureManagedAttachment("owner", "thread-one", "claim-digest", argv, "/workspace", guard)
+	directory := t.TempDir()
+	argv := []string{filepath.Join(directory, "fixture-env"), "HOME=/owner", "CODEX_HOME=/private/native", "/official/codex", "resume", "--remote", "unix:///private/input.sock", "thread-one"}
+	first, err := b.EnsureManagedAttachment("owner", "thread-one", "claim-digest", argv, directory, guard)
 	if err != nil || first.ManagedThread != "thread-one" || first.Persistent {
 		t.Fatal("managed pane not created", first, err)
 	}
@@ -30,7 +32,7 @@ func TestManagedAttachmentReusesPaneAndRequiresFreshRecovery(t *testing.T) {
 	if _, err = b.Patch("owner", first.ID, Patch{Minimized: &minimized}); err != nil {
 		t.Fatal(err)
 	}
-	again, err := b.EnsureManagedAttachment("owner", "thread-one", "claim-digest", argv, "/workspace", guard)
+	again, err := b.EnsureManagedAttachment("owner", "thread-one", "claim-digest", argv, directory, guard)
 	if err != nil || again.ID != first.ID || again.Minimized {
 		t.Fatal("duplicate pane", again, err)
 	}
@@ -63,11 +65,11 @@ func TestManagedAttachmentReusesPaneAndRequiresFreshRecovery(t *testing.T) {
 		t.Fatal("managed metadata lost or made persistent", rows)
 	}
 	allowed.Store(false)
-	if _, err = fresh.EnsureManagedAttachment("owner", "thread-one", "claim-digest", argv, "/workspace", guard); !errors.Is(err, ErrManagedAttachment) {
+	if _, err = fresh.EnsureManagedAttachment("owner", "thread-one", "claim-digest", argv, directory, guard); !errors.Is(err, ErrManagedAttachment) {
 		t.Fatal("revoked ownership attached", err)
 	}
 	allowed.Store(true)
-	recovered, err := fresh.EnsureManagedAttachment("owner", "thread-one", "claim-digest", argv, "/workspace", guard)
+	recovered, err := fresh.EnsureManagedAttachment("owner", "thread-one", "claim-digest", argv, directory, guard)
 	if err != nil || recovered.ID != first.ID {
 		t.Fatal("fresh owned recovery lost pane identity", recovered, err)
 	}
@@ -97,9 +99,9 @@ func TestManagedAttachmentRechecksGuardAtNativeLaunch(t *testing.T) {
 		}
 		return nil
 	}
-	_, err := b.EnsureManagedAttachment("owner", "thread-one", "binding", []string{"/official/codex", "resume"}, "/workspace", guard)
-	if err == nil {
-		t.Fatal("late ownership revocation ignored")
+	_, err := b.EnsureManagedAttachment("owner", "thread-one", "binding", []string{filepath.Join(t.TempDir(), "fixture-codex"), "resume"}, t.TempDir(), guard)
+	if err == nil || calls.Load() <= 2 {
+		t.Fatal("late ownership revocation ignored or never reached", calls.Load())
 	}
 	select {
 	case <-launched:

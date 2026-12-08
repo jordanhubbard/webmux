@@ -283,7 +283,7 @@ func liveTaskLease(t CoordinatorTask, c TaskCommand, epoch string, now time.Time
 // and native task identities from an authorized adapter before registering them.
 // No command here can spawn work, replace execution custody or assert completion.
 func (s *Service) ExecuteTask(node, owner string, inputs []MemberInput, c TaskCommand) (TaskResult, error) {
-	return s.executeTask(node, owner, inputs, nil, c)
+	return s.executeTask(node, owner, inputs, nil, c, nil)
 }
 
 // NativeTaskInput is a fresh trusted adapter observation, never an agent body.
@@ -304,10 +304,10 @@ func (s *Service) ExecuteNativeTask(node, owner string, subject NativeTaskInput,
 	if !validRef(subject.Ref) || subject.Ref.Node != node || subject.Ref.Owner != owner || !subject.Active || !nativeTransport(subject.Transport) || !validText(subject.ExecutionHost, 1024) || !validBinding(subject.Project) || subject.Project == nil || subject.Project.Source != "verified-git" || subject.Project.ID != c.Project {
 		return TaskResult{}, ErrUnauthorized
 	}
-	return s.executeTask(node, owner, nil, &subject, c)
+	return s.executeTask(node, owner, nil, &subject, c, nil)
 }
 
-func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *NativeTaskInput, c TaskCommand) (TaskResult, error) {
+func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *NativeTaskInput, c TaskCommand, continuation *HandoffNativeObservation) (TaskResult, error) {
 	var out TaskResult
 	var admitted error
 	if !validText(owner, 256) || !validTaskCommand(c) {
@@ -316,6 +316,24 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
 		if err := checkTaskAuthority(tx, node, owner, c.Project); err != nil {
 			return err
+		}
+		subjectNode := node
+		subjectSpec := func(task CoordinatorTask) TaskSpec { return task.Spec }
+		if continuation != nil {
+			task, ok, err := get[CoordinatorTask](bucket(tx, "tasks"), c.Task)
+			if err != nil {
+				return err
+			}
+			if !ok || task.Owner != owner || task.Authority != node || task.Project != c.Project {
+				return ErrUnauthorized
+			}
+			input, err := continuationSteeringInput(task, *continuation, c, now)
+			if err != nil {
+				return err
+			}
+			native = &input
+			subjectNode = task.Custodian.Node
+			subjectSpec = func(task CoordinatorTask) TaskSpec { spec, _ := task.continuationSteeringSpec(); return spec }
 		}
 		if native == nil {
 			if err := syncMembers(tx, node, inputs, now); err != nil {
@@ -356,9 +374,9 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 					if !ok {
 						return ErrUnauthorized
 					}
-					spec = task.Spec
+					spec = subjectSpec(task)
 				}
-				if !nativeTaskSubject(*native, spec, owner, node, c.Project) {
+				if !nativeTaskSubject(*native, spec, owner, subjectNode, c.Project) {
 					return ErrUnauthorized
 				}
 			}
@@ -390,7 +408,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if native == nil && nativeTransport(spec.Transport) {
 					return ErrUnauthorized
 				}
-				if native != nil && !nativeTaskSubject(*native, spec, owner, node, c.Project) {
+				if native != nil && !nativeTaskSubject(*native, spec, owner, subjectNode, c.Project) {
 					return ErrUnauthorized
 				}
 				id := taskID(owner, c.Project, spec.Key)
@@ -436,13 +454,13 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if native == nil && nativeTransport(task.Spec.Transport) {
 					return ErrUnauthorized
 				}
-				if native != nil && !nativeTaskSubject(*native, task.Spec, owner, node, c.Project) {
+				if native != nil && !nativeTaskSubject(*native, subjectSpec(task), owner, subjectNode, c.Project) {
 					return ErrUnauthorized
 				}
 				if task.Revision != c.Revision {
 					return ErrTaskConflict
 				}
-				if task.Handoff != nil {
+				if task.Handoff != nil && continuation == nil {
 					return ErrTaskBusy
 				}
 				custodian, present, e := taskSubject(tx, native, task.Custodian)
@@ -485,13 +503,14 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 					task.Lease.Expires = now.Add(time.Duration(c.Seconds) * time.Second)
 					out.Status = "renewed"
 				case "prepare":
+					spec := subjectSpec(task)
 					if !liveTaskLease(task, c, epoch, now) {
 						return ErrTaskFence
 					}
 					if task.Pending != nil {
 						return ErrTaskBusy
 					}
-					if c.Dispatch.Action == "resume_goal" && (task.Spec.Transport != "native-codex" || task.Spec.Runtime != "codex" || c.Dispatch.GoalResume == nil || c.Dispatch.GoalResume.ThreadID != task.Spec.NativeSession || c.Dispatch.GoalResume.GoalID != task.Spec.NativeTask || c.Dispatch.GoalResume.Revision != task.Spec.NativeRevision || c.Dispatch.GoalResume.NativeInstance != task.Spec.NativeIncarnation) {
+					if c.Dispatch.Action == "resume_goal" && (task.Spec.Transport != "native-codex" || task.Spec.Runtime != "codex" || c.Dispatch.GoalResume == nil || c.Dispatch.GoalResume.ThreadID != spec.NativeSession || c.Dispatch.GoalResume.GoalID != spec.NativeTask || c.Dispatch.GoalResume.Revision != spec.NativeRevision || c.Dispatch.GoalResume.NativeInstance != spec.NativeIncarnation) {
 						return ErrInvalid
 					}
 					if task.Spec.Transport == "native-codex" && (c.Dispatch.Action == "steer" && !validText(c.Dispatch.NativeTurn, 192) || c.Dispatch.NativeSenderPID != 0 || c.Dispatch.AdviceText != "" || c.Dispatch.NativeSenderStart != "") {
@@ -606,7 +625,7 @@ func (s *Service) CheckTaskDispatch(node, owner, taskID string, c TaskCommand) (
 		if err = checkTaskAuthority(tx, node, owner, task.Project); err != nil {
 			return err
 		}
-		if task.Handoff != nil {
+		if task.Handoff != nil && (!task.ValidHandoffFence() || task.Handoff.State != "destination-running" || task.Handoff.Continuation == nil || task.Pending == nil || task.Pending.Target != task.Handoff.Continuation.Ref) {
 			return ErrTaskBusy
 		}
 		if !liveTaskLease(task, c, string(bucket(tx, "meta").Get([]byte("history_epoch"))), now) {
@@ -681,7 +700,15 @@ func (s *Service) RecordTaskNativeReceipt(node, owner, id string, evidence TaskN
 		if err != nil {
 			return err
 		}
-		if !ok || dispatch.NativeTurn != evidence.NativeTurn || dispatch.Target != evidence.Target || dispatch.InputDigest != evidence.InputDigest || evidence.NativeSession != task.Spec.NativeSession || evidence.NativeTask != task.Spec.NativeTask || evidence.NativeRevision != task.Spec.NativeRevision {
+		spec := task.Spec
+		if task.Handoff != nil {
+			var valid bool
+			spec, valid = task.continuationSteeringSpec()
+			if !valid || dispatch.Target != task.Custodian {
+				return ErrTaskConflict
+			}
+		}
+		if !ok || dispatch.NativeTurn != evidence.NativeTurn || dispatch.Target != evidence.Target || dispatch.InputDigest != evidence.InputDigest || evidence.NativeSession != spec.NativeSession || evidence.NativeTask != spec.NativeTask || evidence.NativeRevision != spec.NativeRevision {
 			return ErrTaskConflict
 		}
 		if dispatch.State == evidence.State && dispatch.Receipt == evidence.Operation {
