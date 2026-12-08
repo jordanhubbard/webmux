@@ -130,6 +130,7 @@ func StartManagedWorker(ctx context.Context, in ManagedLaunch) (*ManagedWorker, 
 	if err = w.Check(); err != nil {
 		return w, err
 	}
+	w.client.managedCheck = w.Check
 	return w, nil
 }
 
