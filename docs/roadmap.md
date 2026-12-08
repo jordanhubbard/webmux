@@ -1,5 +1,10 @@
 # WebMux active roadmap
 
+Feature backlog is not a blanket release checklist. Current publication admission
+and the disposition of historical gates are in [release-gates.md](release-gates.md).
+Official coding CLI binaries are the integration targets; a Codex fork is not
+a release prerequisite.
+
 Reviewed 2026-11-19 against the implementation, qualification receipts and GitHub
 issue states. GitHub issues track implementation and remaining acceptance work.
 The #318 and #630 tracker dispositions below were reconciled on 2026-11-23;

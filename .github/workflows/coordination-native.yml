@@ -1,14 +1,8 @@
 name: Native Windows coordination repetition
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/coordination-native.yml'
-      - 'webmux/server/internal/coordination/**'
-      - 'webmux/server/internal/coordinationclient/**'
-      - 'webmux/server/internal/httpapi/**'
-      - 'webmux/server/internal/session/**'
 
 permissions:
   contents: read

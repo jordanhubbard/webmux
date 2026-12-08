@@ -1,12 +1,13 @@
-PR validation belongs to the current head commit. An older success does not
-qualify a changed revision.
+PR validation belongs to the current candidate. An older success does not
+qualify changed source. CI, Packaging and native Windows ARM64 qualification are
+the publication workflows; see the complete [release gate inventory](../../docs/release-gates.md).
 
-CI, Packaging and the two native Windows PR workflows supersede ordinary updates
-within the same workflow and PR. Explicit reruns use independent run/attempt
-groups, so investigating an older commit cannot cancel current validation.
-Main pushes, releases and manual dispatches also retain independent groups.
+Investigation workflows are explicitly dispatched tools, not automatic PR/push
+checks or universal publication requirements. Keep ordinary regression coverage
+in the existing platform suites. Do not add repeated full test passes when the
+same behavior and environment are already covered.
 
-This changes scheduling, while retaining every job, test, limit and cleanup
-step. GitHub concurrency handles run arrivals rather than commit ancestry;
-required checks must still belong to the head being merged. See
-[GitHub's concurrency documentation](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency).
+CI, Packaging and native Windows ARM64 PR updates supersede obsolete ordinary
+runs within the same PR/workflow. Explicit reruns, main pushes and manual
+dispatches retain independent groups. Never interpret a cancelled old run as a
+passing current candidate.

@@ -19,24 +19,28 @@ is the complete criterion source, including its invariants, commands and named
 deliverables. Every row is open until those criteria pass or a reviewed,
 explicit supersession names the retained native requirements.
 
-## Ordered gates
+## Release policy supersedes the historical checklist
 
-1. [ ] Freeze an acceptance matrix.
-2. [ ] Preserve and reconcile every branch/worktree.
-3. [ ] Finish current PR integration.
-4. [ ] Reconcile provider removal and active requirements.
-5. [ ] Finish retained recovery acceptance first.
-6. [ ] Clear the complete native-fork failure inventory below.
-7. [ ] Implement MAC authority in strict dependency order.
-8. [ ] Complete discovery and automatic coordination.
-9. [ ] Complete credential hub and native bridge acceptance.
-10. [ ] Complete interaction/browser/source work.
-11. [ ] Finish runtime reliability and external distribution prerequisites.
-12. [ ] Run integrated source and user-workflow acceptance.
-13. [ ] Close the implementation and tracker audit.
-14. [ ] Prepare a reviewed release from clean synchronized main.
-15. [ ] Admit and publish the exact release SHA.
-16. [ ] Finish stable distribution and release handoff.
+The release-gate audit in [#1098](https://github.com/jordanhubbard/webmux/issues/1098)
+removes the former sixteen-item ordered checklist as release admission policy.
+It combined feature backlog, branch housekeeping, review, repeated acceptance,
+and publication into a global barrier with no gate-specific bug-yield record.
+The current [release gate inventory](release-gates.md) defines admission.
+
+In particular, **WebMux uses official coding CLI binaries only**. Building,
+patching, qualifying or clearing failures in a Codex fork is not a WebMux release
+prerequisite. Historical fork observations below are retained as history, not
+active requirements. Unfinished WebMux features and defects remain tracked by
+their issues; removing the blanket checklist does not claim their completion.
+
+All references below to “all 16 gates”, complete native-fork clearance, or every
+backlog item blocking publication describe the former policy and are superseded
+by this section. Validation for a change must cover its behavior and supported
+platforms. A release-blocking defect must name the affected shipped behavior and
+reason it blocks that release, rather than inheriting that status from inclusion
+in this index. Branch/worktree preservation remains required before removing a
+worktree; it is not a global requirement to reconcile every worktree before a
+release.
 
 ## Current source and custody observations
 

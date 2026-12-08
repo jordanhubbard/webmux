@@ -1,14 +1,8 @@
 name: Native Mosh cleanup diagnostics
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
-  push:
-    branches: ['diagnostics/mosh-cleanup-468']
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/mosh-browser-diagnostics.yml'
-      - 'tests/e2e/mosh-browser.spec.ts'
-      - 'webmux/scripts/private-test-tmux.mts'
 
 permissions:
   contents: read

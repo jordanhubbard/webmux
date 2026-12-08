@@ -385,3 +385,31 @@ setInterval(() => {}, 1000);
     }
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('test-unit invokes each Go module once and keeps frontend tests behind Go failures', { skip: process.platform === 'win32' }, () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-unit-dispatch-'));
+  const root = path.resolve(import.meta.dirname, '..');
+  const log = path.join(directory, 'commands');
+  const command = path.join(directory, 'record');
+  try {
+    fs.writeFileSync(command, '#!/bin/sh\nprintf "%s|%s\\n" "$PWD" "$*" >> "$WEBMUX_COMMAND_LOG"\nif [ "$1" = test ] && [ -n "$WEBMUX_GO_FAIL" ]; then exit 7; fi\n', { mode: 0o700 });
+    const run = (fail: boolean) => spawnSync('make', ['--no-print-directory', '-o', 'build', 'test-unit', `GO=${command}`, `NPM=${command}`], {
+      cwd: root, encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, WEBMUX_COMMAND_LOG: log, WEBMUX_GO_FAIL: fail ? '1' : '' },
+    });
+    const passed = run(false);
+    assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+    const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
+    assert.deepEqual(calls, [
+      `${root}/webmux/server|test -race ./...`,
+      `${root}/webmux/server/internal/thirdparty/vt|test -race ./...`,
+      `${root}/webmux/server/internal/thirdparty/ultraviolet|test -race ./...`,
+      `${root}/webmux|run typecheck --silent`,
+      `${root}/webmux|run test:ui`,
+    ]);
+    fs.writeFileSync(log, '');
+    const failed = run(true);
+    assert.notEqual(failed.status, 0);
+    assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [`${root}/webmux/server|test -race ./...`]);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});

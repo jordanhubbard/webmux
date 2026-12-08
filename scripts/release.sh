@@ -3,7 +3,7 @@
 #
 # Usage:
 #   ./scripts/release.sh prepare [major|minor|patch]
-#       Bumps versions, updates the changelog, runs tests, and opens a
+#       Bumps versions, updates the changelog, and opens a
 #       release pull request. Does not touch main directly.
 #
 #   ./scripts/release.sh publish
@@ -222,17 +222,9 @@ cmd_prepare() {
     bump_package_versions "$next_version"
     validate_version_consistency > /dev/null
 
-    info "Running tests..."
-    local test_output; test_output=$(mktemp)
-    if ! make test > "$test_output" 2>&1; then
-        cat "$test_output"
-        rm -f "$test_output"
-        error "Tests failed. Release edits remain on $release_branch for inspection and repair. No release branch was pushed and no PR was opened."
-    fi
-    local test_status
-    test_status=$(grep -E "Tests:|passed|failed" "$test_output" | tail -1 || echo "All tests passed")
-    rm -f "$test_output"
-    success "Tests passed"
+    # The release PR runs the same CI as every change. Do not run the whole
+    # suite here and again in CI; publication still checks exact-main results.
+    info "Release PR CI will validate these changes."
 
     info "Committing release changes..."
     git add CHANGELOG.md webmux/frontend/package.json webmux/package.json webmux/package-lock.json
@@ -256,7 +248,7 @@ cmd_prepare() {
 
 ### Statistics
 - **Commits since v$current_version**: $commit_count
-- **Test status**: $test_status
+- **Validation**: Pending release PR CI; publication requires successful exact-main checks.
 
 ### Changes
 

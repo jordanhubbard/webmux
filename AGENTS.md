@@ -37,6 +37,12 @@ gh pr checks                          # Verify CI
 
 ## GitHub Workflow
 
+- Use [the release gate inventory](docs/release-gates.md) for current admission.
+  Diagnostic workflows are opt-in; their presence in a PR check list does not
+  make them publication requirements. Do not reinstate the historical sixteen
+  gates or require a coding CLI fork. Run relevant checks once per candidate;
+  repeat when changes or new failure evidence justify it.
+
 Production coding agents use official releases of Codex, Cursor, Claude,
 OpenCode and Pi. Integrate through their CLI, API and configuration interfaces;
 do not build or deploy forks or patch agent binaries to work around WebMux gaps.

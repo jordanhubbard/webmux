@@ -3,7 +3,7 @@
   "tracker": "https://github.com/jordanhubbard/webmux/issues/816",
   "baseline_main": "77ee72b7e7f34029396598256292b96fb70d442f",
   "source_plan_sha256": "42e6455e3058fd50909d2ec32200ad9df6e51159b066e9077606da92e55e1447",
-  "completion_rule": "Original GitHub issues and active roadmap remain authoritative. This derived inventory is not an editable task authority or a qualification receipt. All rows remain incomplete until their original acceptance is evidenced.",
+  "completion_rule": "Historical issue/evidence index only. Current release admission is defined in docs/release-gates.md. Unfinished requirements remain tracked; the former blanket sixteen-gate and Codex-fork prerequisites are superseded by the owner-directed audit #1098.",
   "issues": [
     {
       "number": 664,
@@ -2536,5 +2536,10 @@
     "body_sha256": "3b69431707e68d787252cd86387fdfbe146083a176e76d5d00dee074c4cd33f4",
     "archive_ref": "archive/pre-coordinator-removal-20261130",
     "scope": "Only the owner-directed integration retirement supersedes former integration-specific clauses. No retained native or release acceptance is inferred."
+  },
+  "release_policy_amendment": {
+    "issue": 1098,
+    "official_cli_only": true,
+    "supersedes": "Global sixteen-gate checklist and Codex-fork clearance as publication prerequisites; historical evidence and source-body hashes remain intact."
   }
 }
