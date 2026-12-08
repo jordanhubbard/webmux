@@ -95,7 +95,7 @@ func peerWorkSourceParent(tx *bolt.Tx, node, owner string, a WorkAssignment, nat
 	if err != nil {
 		return err
 	}
-	if !found || !nativeTaskSubject(native, parent.Spec, owner, node, a.Project) || parent.Custodian != parent.Spec.Original || a.ParentScope != parent.Spec.Scope || a.ParentRuntime != native.Runtime || a.ParentNativeSession != native.NativeSession || a.ParentNativeRevision != native.NativeRevision || !freshWorkContext(context, now) || !context.Local || context.ExecutionHost != node || context.Ref != native.Ref || context.Project != a.Project || context.Worktree != a.SourceWorktree || native.Project.Worktree != a.SourceWorktree || context.ContextDigest != a.Spec.ContextDigest {
+	if !found || parent.Handoff != nil || !nativeTaskSubject(native, parent.Spec, owner, node, a.Project) || parent.Custodian != parent.Spec.Original || a.ParentScope != parent.Spec.Scope || a.ParentRuntime != native.Runtime || a.ParentNativeSession != native.NativeSession || a.ParentNativeRevision != native.NativeRevision || !freshWorkContext(context, now) || !context.Local || context.ExecutionHost != node || context.Ref != native.Ref || context.Project != a.Project || context.Worktree != a.SourceWorktree || native.Project.Worktree != a.SourceWorktree || context.ContextDigest != a.Spec.ContextDigest {
 		return ErrAssignmentConflict
 	}
 	return checkTaskAuthority(tx, node, owner, a.Project)

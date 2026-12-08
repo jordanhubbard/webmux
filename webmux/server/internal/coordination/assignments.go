@@ -274,7 +274,7 @@ func (s *Service) proposeWork(node, owner string, spec WorkSpec, native *NativeT
 		if !ok || parent.Owner != owner {
 			return ErrUnauthorized
 		}
-		if parent.Spec.ScopeKind == "conversation_advice" {
+		if parent.Spec.ScopeKind == "conversation_advice" || parent.Handoff != nil {
 			return ErrAssignmentConflict
 		}
 		if native != nil && (!nativeTaskSubject(*native, parent.Spec, owner, node, parent.Project) || context == nil || !freshWorkContext(*context, now) || !context.Local || context.Ref != native.Ref || context.Project != parent.Project || context.ContextDigest != spec.ContextDigest || context.ExecutionHost != node || native.ExecutionHost != node || native.Project == nil || context.Worktree != native.Project.Worktree) {
@@ -471,7 +471,7 @@ func reserveWorkAssignment(tx *bolt.Tx, node string, a WorkAssignment, worker Re
 		if err != nil {
 			return WorkAssignment{}, err
 		}
-		if !present || parent.Owner != a.Owner || parent.Spec.NativeRevision != a.ParentNativeRevision || parent.Spec.Runtime == offer.Native.Runtime && parent.Spec.NativeSession == offer.Native.Session {
+		if !present || parent.Owner != a.Owner || parent.Handoff != nil || parent.Spec.NativeRevision != a.ParentNativeRevision || parent.Spec.Runtime == offer.Native.Runtime && parent.Spec.NativeSession == offer.Native.Session {
 			return WorkAssignment{}, ErrAssignmentConflict
 		}
 	}

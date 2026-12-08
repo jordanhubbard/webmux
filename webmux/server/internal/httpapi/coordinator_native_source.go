@@ -195,6 +195,11 @@ func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thre
 		advice["custodian"] = retained.Custodian
 		advice["execution_state"] = retained.ExecutionState
 		advice["fence"] = retained.Fence
+		if retained.Handoff != nil {
+			advice["state"] = "handoff frozen"
+			advice["handoff"] = map[string]any{"id": retained.Handoff.ID, "state": retained.Handoff.State, "destination": retained.Handoff.Destination, "source_stop_verified": retained.Handoff.Stop != nil}
+			return advice, false, "The original task is in a handoff. Ordinary steering and goal resume are frozen; inspect its retained handoff status."
+		}
 		if retained.Pending != nil {
 			advice["pending_dispatch"] = retained.Pending
 			return advice, false, "An earlier native dispatch is pending; deterministic readback must resolve it before another action."

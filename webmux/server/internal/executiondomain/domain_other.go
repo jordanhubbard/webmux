@@ -1,0 +1,12 @@
+//go:build !linux
+
+package executiondomain
+
+import "context"
+
+type Domain struct{}
+
+func Launch(context.Context, Spec) (*Domain, error)       { return nil, ErrUnsupported }
+func (*Domain) Identity() Identity                        { return Identity{} }
+func (*Domain) Stop(context.Context) (StopReceipt, error) { return StopReceipt{}, ErrUnsupported }
+func (*Domain) Close() error                              { return nil }

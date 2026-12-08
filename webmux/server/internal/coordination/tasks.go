@@ -109,6 +109,7 @@ type CoordinatorTask struct {
 	Fence          uint64         `json:"fence"`
 	Lease          *SteeringLease `json:"steering_lease,omitempty"`
 	Pending        *TaskDispatch  `json:"pending_dispatch,omitempty"`
+	Handoff        *TaskHandoff   `json:"handoff,omitempty"`
 	Created        time.Time      `json:"created_at"`
 	Updated        time.Time      `json:"updated_at"`
 }
@@ -153,12 +154,12 @@ func taskID(owner, project, key string) string {
 func taskTables(tx *bolt.Tx) error {
 	meta := bucket(tx, "meta")
 	version := string(meta.Get([]byte("task_schema")))
-	if version != "" && version != "1" {
+	if version != "" && version != "1" && version != "2" {
 		return errors.New("unsupported task ledger schema")
 	}
 	for _, name := range taskBuckets {
 		present := bucket(tx, name) != nil
-		if version == "1" && !present {
+		if version != "" && !present {
 			return errors.New("missing retained task ledger bucket")
 		}
 		if version == "" && present {
@@ -441,6 +442,9 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if task.Revision != c.Revision {
 					return ErrTaskConflict
 				}
+				if task.Handoff != nil {
+					return ErrTaskBusy
+				}
 				custodian, present, e := taskSubject(tx, native, task.Custodian)
 				if e != nil {
 					return e
@@ -601,6 +605,9 @@ func (s *Service) CheckTaskDispatch(node, owner, taskID string, c TaskCommand) (
 		}
 		if err = checkTaskAuthority(tx, node, owner, task.Project); err != nil {
 			return err
+		}
+		if task.Handoff != nil {
+			return ErrTaskBusy
 		}
 		if !liveTaskLease(task, c, string(bucket(tx, "meta").Get([]byte("history_epoch"))), now) {
 			return ErrTaskFence
@@ -908,7 +915,7 @@ func (s *Service) nativeTaskRecord(node, owner, project string, spec TaskSpec, r
 			previous.NativeIncarnation = expected.NativeIncarnation
 			previous.Original.Incarnation = expected.Original.Incarnation
 			prior, _ := json.Marshal(previous)
-			if observed == nil || string(a) != string(prior) || saved.Spec.NativeIncarnation == expected.NativeIncarnation || saved.Custodian != saved.Spec.Original || saved.Pending != nil {
+			if observed == nil || string(a) != string(prior) || saved.Spec.NativeIncarnation == expected.NativeIncarnation || saved.Custodian != saved.Spec.Original || saved.Pending != nil || saved.Handoff != nil {
 				return ErrTaskConflict
 			}
 			if saved.Revision == math.MaxUint64 || saved.Fence == math.MaxUint64 {

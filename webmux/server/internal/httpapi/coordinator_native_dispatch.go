@@ -147,6 +147,9 @@ func (s *Server) dispatchObservedNativeSubject(ctx context.Context, owner string
 		return "", evaluatorRefused("Retained native task evidence changed.")
 	}
 	task = current
+	if task.Handoff != nil {
+		return "", evaluatorRefused("The original task is in a handoff; ordinary steering and goal resume are frozen.")
+	}
 	text := "WebMux independent evaluator: " + instruction
 	inputDigest := evaluatorDigest(text)
 	draft := plane.TaskDispatch{ID: requestID, Action: "steer", Target: task.Custodian, InputDigest: inputDigest, NativeTurn: source.task.Turn}
