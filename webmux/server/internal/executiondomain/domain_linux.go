@@ -23,13 +23,16 @@ import (
 // constructor from Identity: a path/name/PID found after restart is not proof
 // of ownership of the original kernel object.
 type Domain struct {
-	mu        sync.Mutex
-	identity  Identity
-	events    *os.File
-	run       func(context.Context, ...string) (string, error)
-	boot      func() (string, error)
-	attempted bool
-	receipt   *StopReceipt
+	mu              sync.Mutex
+	identity        Identity
+	events          *os.File
+	group           *os.Root
+	run             func(context.Context, ...string) (string, error)
+	boot            func() (string, error)
+	attempted       bool
+	receipt         *StopReceipt
+	freezeRequested bool
+	frozen          bool
 }
 
 func bootID() (string, error) {
@@ -131,7 +134,11 @@ func Launch(ctx context.Context, spec Spec) (*Domain, error) {
 		return d, ErrIdentity
 	}
 	d.identity.Invocation, d.identity.Group = p["InvocationID"], group
-	fd, err := os.Open("/sys/fs/cgroup" + group + "/cgroup.events")
+	d.group, err = os.OpenRoot("/sys/fs/cgroup" + group)
+	if err != nil {
+		return d, ErrUncertain
+	}
+	fd, err := d.group.Open("cgroup.events")
 	if err != nil {
 		return d, ErrUncertain
 	}
@@ -176,6 +183,88 @@ func readEvents(file *os.File) (map[string]string, error) {
 	return result, nil
 }
 
+// Freeze establishes the source-file checkpoint boundary. Native goal pause and
+// turn interruption must precede it so the CLI can retain its conversation. All
+// local domain members, including detached children, then stop executing until
+// the snapshot is sealed. Stop kills the frozen group without SIGCONT, rather
+// than allowing a graceful stop to change files after the checkpoint.
+// Failed/uncertain freezes are not automatically undone or converted to ordinary
+// stops; the durable handoff remains frozen until explicitly reconciled.
+func (d *Domain) Freeze(ctx context.Context) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.attempted || d.events == nil || d.group == nil {
+		return ErrUncertain
+	}
+	boot, err := d.boot()
+	if err != nil || boot != d.identity.Boot {
+		return ErrIdentity
+	}
+	p, err := properties(ctx, d.run, d.identity.Unit)
+	if err != nil {
+		return ErrUncertain
+	}
+	if p["InvocationID"] != d.identity.Invocation || p["ControlGroup"] != d.identity.Group || p["ActiveState"] != "active" || p["Restart"] != "no" || p["KillMode"] != "control-group" {
+		return ErrIdentity
+	}
+	before, err := readEvents(d.events)
+	if err != nil || before["populated"] != "1" {
+		return ErrUncertain
+	}
+	// Discover unsupported/denied hard-stop capability before freezing useful
+	// work. Opening this control file does not signal or alter the group.
+	probe, err := d.group.OpenFile("cgroup.kill", os.O_WRONLY, 0)
+	if err != nil {
+		return ErrUnsupported
+	}
+	if err = probe.Close(); err != nil {
+		return ErrUncertain
+	}
+	d.freezeRequested = true
+	if before["frozen"] != "1" {
+		if err = writeControl(d.group, "cgroup.freeze"); err != nil {
+			return ErrUncertain
+		}
+	}
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		events, err := readEvents(d.events)
+		if err != nil || events["populated"] != "1" {
+			return ErrUncertain
+		}
+		if events["frozen"] == "1" {
+			d.frozen = true
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ErrUncertain
+		case <-deadline.C:
+			return ErrUncertain
+		case <-tick.C:
+		}
+	}
+}
+
+func writeControl(root *os.Root, name string) error {
+	file, err := root.OpenFile(name, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	n, writeErr := file.WriteString("1")
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if n != 1 {
+		return io.ErrShortWrite
+	}
+	return closeErr
+}
+
 // Stop requires the caller's durable handoff freeze before this operation. It
 // never retries a possibly sent stop. A lost response requires reconciliation,
 // and cannot be promoted to success from a missing unit, expired lease or PID.
@@ -186,6 +275,9 @@ func (d *Domain) Stop(ctx context.Context) (StopReceipt, error) {
 		return *d.receipt, nil
 	}
 	if d.attempted || d.events == nil {
+		return StopReceipt{}, ErrUncertain
+	}
+	if d.freezeRequested && !d.frozen {
 		return StopReceipt{}, ErrUncertain
 	}
 	boot, err := d.boot()
@@ -205,7 +297,17 @@ func (d *Domain) Stop(ctx context.Context) (StopReceipt, error) {
 	if err != nil || before["populated"] != "1" {
 		return StopReceipt{}, ErrUncertain
 	}
+	if d.frozen && (d.group == nil || before["frozen"] != "1") {
+		return StopReceipt{}, ErrUncertain
+	}
 	d.attempted = true
+	if d.frozen {
+		// cgroup.kill is kernel-wide over this pinned subtree, including forks
+		// and setsid children, and does not thaw processes before termination.
+		if err = writeControl(d.group, "cgroup.kill"); err != nil {
+			return StopReceipt{}, ErrUncertain
+		}
+	}
 	if _, err = d.run(ctx, "stop", d.identity.Unit); err != nil {
 		return StopReceipt{}, ErrUncertain
 	}
@@ -222,7 +324,7 @@ func (d *Domain) Stop(ctx context.Context) (StopReceipt, error) {
 	} else if err != nil || value["populated"] != "0" {
 		return StopReceipt{}, ErrUncertain
 	}
-	receipt := StopReceipt{Source: d.identity, VerifiedAt: time.Now().UTC(), Verification: verification}
+	receipt := StopReceipt{Source: d.identity, VerifiedAt: time.Now().UTC(), Verification: verification, Frozen: d.frozen}
 	d.receipt = &receipt
 	return receipt, nil
 }
@@ -231,10 +333,14 @@ func (d *Domain) Stop(ctx context.Context) (StopReceipt, error) {
 func (d *Domain) Close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.events == nil {
-		return nil
+	var err error
+	if d.events != nil {
+		err = d.events.Close()
+		d.events = nil
 	}
-	err := d.events.Close()
-	d.events = nil
+	if d.group != nil {
+		err = errors.Join(err, d.group.Close())
+		d.group = nil
+	}
 	return err
 }

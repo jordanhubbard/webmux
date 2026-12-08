@@ -172,7 +172,7 @@ type HandoffStop struct {
 // stop response, terminal disconnection, missing process or expired lease cannot
 // produce the required supervisor receipt.
 func (s *Service) RecordHandoffStop(node, owner string, in HandoffStop) (TaskResult, error) {
-	if !validHex(in.Checkpoint, 32) || in.Receipt.VerifiedAt.IsZero() || (in.Receipt.Verification != "pinned-cgroup-empty-after-manager-stop" && in.Receipt.Verification != "pinned-cgroup-removed-after-manager-stop") {
+	if !validHex(in.Checkpoint, 32) || !in.Receipt.Frozen || in.Receipt.VerifiedAt.IsZero() || (in.Receipt.Verification != "pinned-cgroup-empty-after-manager-stop" && in.Receipt.Verification != "pinned-cgroup-removed-after-manager-stop") {
 		return TaskResult{}, ErrInvalid
 	}
 	return s.handoffTransition(node, owner, in.Task, in.Request, in.ID, in.Revision, in.Fence, in, "stop-pending", func(task *CoordinatorTask) (string, error) {

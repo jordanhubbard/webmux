@@ -112,7 +112,7 @@ func TestHandoffCheckpointStopOrderingAndLostResponses(t *testing.T) {
 	}
 	frozen := begin.Task
 	cp := HandoffCheckpoint{Request: "seal-running-job-checkpoint", Task: frozen.ID, ID: frozen.Handoff.ID, Revision: frozen.Revision, Fence: frozen.Fence, Checkpoint: strings.Repeat("1", 64), GoalAccounting: strings.Repeat("2", 64)}
-	stop := HandoffStop{Request: "verify-source-domain-stop", Task: frozen.ID, ID: frozen.Handoff.ID, Revision: frozen.Revision, Fence: frozen.Fence, Checkpoint: cp.Checkpoint, Receipt: executiondomain.StopReceipt{Source: frozen.Handoff.Domain, VerifiedAt: h.now, Verification: "pinned-cgroup-removed-after-manager-stop"}}
+	stop := HandoffStop{Request: "verify-source-domain-stop", Task: frozen.ID, ID: frozen.Handoff.ID, Revision: frozen.Revision, Fence: frozen.Fence, Checkpoint: cp.Checkpoint, Receipt: executiondomain.StopReceipt{Source: frozen.Handoff.Domain, VerifiedAt: h.now, Verification: "pinned-cgroup-removed-after-manager-stop", Frozen: true}}
 	if _, err = h.s.RecordHandoffStop(testNode, "owner", stop); !errors.Is(err, ErrTaskConflict) {
 		t.Fatal("source stop admitted before checkpoint", err)
 	}
@@ -135,9 +135,11 @@ func TestHandoffCheckpointStopOrderingAndLostResponses(t *testing.T) {
 		t.Fatal("request identity reused for another checkpoint", err)
 	}
 	stop.Revision = checkpointed.Task.Revision
-	for _, kind := range []string{"domain", "checkpoint", "missing-proof", "future-proof", "foreign-owner", "wrong-fence"} {
+	for _, kind := range []string{"domain", "checkpoint", "missing-proof", "future-proof", "foreign-owner", "wrong-fence", "unfrozen"} {
 		bad := stop
 		switch kind {
+		case "unfrozen":
+			bad.Receipt.Frozen = false
 		case "domain":
 			bad.Receipt.Source.Invocation = strings.Repeat("d", 32)
 		case "checkpoint":

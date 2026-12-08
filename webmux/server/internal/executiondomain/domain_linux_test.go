@@ -16,7 +16,7 @@ import (
 )
 
 func TestStopRejectsReplacedIdentityAndDoesNotReplayUncertainty(t *testing.T) {
-	for _, kind := range []string{"invocation", "boot", "kill-mode", "restart", "closed-fd", "empty-before", "lost-response", "still-populated", "replaced-path", "boot-during-stop", "verified"} {
+	for _, kind := range []string{"invocation", "boot", "kill-mode", "restart", "closed-fd", "empty-before", "lost-response", "still-populated", "replaced-path", "boot-during-stop", "unverified-freeze", "thawed-checkpoint", "kernel-kill-error", "verified"} {
 		t.Run(kind, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "events")
 			if err := os.WriteFile(path, []byte("populated 1\n"), 0600); err != nil {
@@ -65,6 +65,22 @@ func TestStopRejectsReplacedIdentityAndDoesNotReplayUncertainty(t *testing.T) {
 				}
 				return "InvocationID=" + invocation + "\nControlGroup=" + id.Group + "\nActiveState=active\nTransient=yes\nKillMode=" + mode + "\nRestart=" + restart, nil
 			}
+			if kind == "unverified-freeze" {
+				d.freezeRequested = true
+			}
+			if kind == "thawed-checkpoint" || kind == "kernel-kill-error" {
+				d.freezeRequested, d.frozen = true, true
+				d.group, err = os.OpenRoot(filepath.Dir(path))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer d.group.Close()
+				if kind == "kernel-kill-error" {
+					if err = os.WriteFile(path, []byte("populated 1\nfrozen 1\n"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			if kind == "closed-fd" {
 				file.Close()
 			}
@@ -92,7 +108,7 @@ func TestStopRejectsReplacedIdentityAndDoesNotReplayUncertainty(t *testing.T) {
 			if err == nil || stops != previous {
 				t.Fatal("uncertain stop was sent again", stops, err)
 			}
-			if (kind == "invocation" || kind == "boot" || kind == "kill-mode" || kind == "restart" || kind == "closed-fd" || kind == "empty-before") && stops != 0 {
+			if (kind == "invocation" || kind == "boot" || kind == "kill-mode" || kind == "restart" || kind == "closed-fd" || kind == "empty-before" || kind == "unverified-freeze" || kind == "thawed-checkpoint" || kind == "kernel-kill-error") && stops != 0 {
 				t.Fatal("stop crossed a failed precondition", stops)
 			}
 		})
@@ -102,6 +118,14 @@ func TestStopRejectsReplacedIdentityAndDoesNotReplayUncertainty(t *testing.T) {
 // Opt-in real-kernel qualification. Two new private services run tiny counters;
 // no live worker, shared tmux server, credentials or model inference is touched.
 func TestManagedDomainKernelStop(t *testing.T) {
+	runDomainKernelProbe(t, false)
+}
+
+func TestManagedDomainFrozenCheckpoint(t *testing.T) {
+	runDomainKernelProbe(t, true)
+}
+
+func runDomainKernelProbe(t *testing.T, freeze bool) {
 	if os.Getenv("WEBMUX_QUALIFY_EXECUTION_DOMAIN") != "1" {
 		t.Skip("set WEBMUX_QUALIFY_EXECUTION_DOMAIN=1 on a Linux cgroup v2/user-systemd host")
 	}
@@ -176,10 +200,6 @@ while True:
 	if source.Identity().Group == unrelated.Identity().Group {
 		t.Fatal("unrelated jobs share a group")
 	}
-	receipt, err := source.Stop(ctx)
-	if err != nil {
-		t.Fatal("kernel source stop", err)
-	}
 	read := func(dir, kind string) string {
 		b, err := os.ReadFile(filepath.Join(dir, kind+".progress"))
 		if err != nil {
@@ -187,7 +207,35 @@ while True:
 		}
 		return string(b)
 	}
+	var checkpointMain, checkpointChild string
+	if freeze {
+		if err := source.Freeze(ctx); err != nil {
+			t.Fatal("kernel source freeze", err)
+		}
+		checkpointMain, checkpointChild = read(sourceDir, "main"), read(sourceDir, "child")
+		other := read(otherDir, "child")
+		time.Sleep(200 * time.Millisecond)
+		if read(sourceDir, "main") != checkpointMain || read(sourceDir, "child") != checkpointChild {
+			t.Fatal("source changed while checkpointing a frozen group")
+		}
+		if read(otherDir, "child") == other {
+			t.Fatal("source freeze interrupted unrelated work")
+		}
+		if err := source.Freeze(ctx); err != nil {
+			t.Fatal("frozen group readback", err)
+		}
+	}
+	receipt, err := source.Stop(ctx)
+	if err != nil {
+		t.Fatal("kernel source stop", err)
+	}
+	if receipt.Frozen != freeze {
+		t.Fatal("stop receipt lost its checkpoint boundary", receipt)
+	}
 	main, child, other := read(sourceDir, "main"), read(sourceDir, "child"), read(otherDir, "child")
+	if freeze && (main != checkpointMain || child != checkpointChild) {
+		t.Fatal("source ran beyond its sealed checkpoint before stop")
+	}
 	time.Sleep(200 * time.Millisecond)
 	if read(sourceDir, "main") != main || read(sourceDir, "child") != child {
 		t.Fatal("source or detached child kept working after stop proof")

@@ -44,4 +44,5 @@ type StopReceipt struct {
 	Source       Identity  `json:"source"`
 	VerifiedAt   time.Time `json:"verified_at"`
 	Verification string    `json:"verification"`
+	Frozen       bool      `json:"frozen_checkpoint_boundary"`
 }
