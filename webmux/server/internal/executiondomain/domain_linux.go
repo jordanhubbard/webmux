@@ -249,6 +249,27 @@ func (d *Domain) Freeze(ctx context.Context) error {
 	}
 }
 
+// CheckFrozen observes the retained kernel object without a service-manager RPC
+// or a control-file write. Checkpoint readers can call it between files. It is
+// valid only after Freeze succeeded in this process; it cannot reconstruct a
+// freeze or stop proof after an observer restart.
+func (d *Domain) CheckFrozen() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.freezeRequested || !d.frozen || d.attempted || d.events == nil || d.group == nil {
+		return ErrUncertain
+	}
+	boot, err := d.boot()
+	if err != nil || boot != d.identity.Boot {
+		return ErrIdentity
+	}
+	events, err := readEvents(d.events)
+	if err != nil || events["populated"] != "1" || events["frozen"] != "1" {
+		return ErrUncertain
+	}
+	return nil
+}
+
 func writeControl(root *os.Root, name string) error {
 	file, err := root.OpenFile(name, os.O_WRONLY, 0)
 	if err != nil {

@@ -209,10 +209,16 @@ while True:
 	}
 	var checkpointMain, checkpointChild string
 	if freeze {
+		if source.CheckFrozen() == nil {
+			t.Fatal("unestablished checkpoint freeze accepted")
+		}
 		if err := source.Freeze(ctx); err != nil {
 			t.Fatal("kernel source freeze", err)
 		}
 		checkpointMain, checkpointChild = read(sourceDir, "main"), read(sourceDir, "child")
+		if err := source.CheckFrozen(); err != nil {
+			t.Fatal("retained kernel freeze readback", err)
+		}
 		other := read(otherDir, "child")
 		time.Sleep(200 * time.Millisecond)
 		if read(sourceDir, "main") != checkpointMain || read(sourceDir, "child") != checkpointChild {
@@ -231,6 +237,9 @@ while True:
 	}
 	if receipt.Frozen != freeze {
 		t.Fatal("stop receipt lost its checkpoint boundary", receipt)
+	}
+	if source.CheckFrozen() == nil {
+		t.Fatal("stopped source accepted as a live frozen checkpoint")
 	}
 	main, child, other := read(sourceDir, "main"), read(sourceDir, "child"), read(otherDir, "child")
 	if freeze && (main != checkpointMain || child != checkpointChild) {
