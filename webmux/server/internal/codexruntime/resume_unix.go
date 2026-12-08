@@ -68,3 +68,14 @@ func (c *Client) resumeMessageTarget(ctx context.Context, expected Thread, asser
 func sameMessageTarget(a, b Thread) bool {
 	return a.ID == b.ID && a.Cwd == b.Cwd && a.CreatedAt == b.CreatedAt
 }
+
+// Only this shape is used by ordinary message attachment. Checkpoint path/CWD
+// imports require a private typed request on a qualified managed worker.
+func validMessageResumeParams(params any) bool {
+	p, ok := params.(map[string]any)
+	if !ok || len(p) != 2 || p["excludeTurns"] != true {
+		return false
+	}
+	id, ok := p["threadId"].(string)
+	return ok && safeText(id, 200)
+}

@@ -181,6 +181,18 @@ func (c *Client) callOwner(ctx context.Context, id uint64, method string, params
 	// operations. A global owner socket retains its existing narrow allowlist.
 	managed := false
 	switch p := params.(type) {
+	case managedCheckpointResume:
+		if method != "thread/resume" || !validCheckpointResume(p) {
+			return ErrProtocol
+		}
+		managed = true
+		params = map[string]any{"threadId": p.Thread, "path": p.Path, "cwd": p.Cwd, "excludeTurns": true}
+	case managedCheckpointGoal:
+		if method != "thread/goal/set" || !validCheckpointGoal(p) {
+			return ErrProtocol
+		}
+		managed = true
+		params = map[string]any{"threadId": p.Thread, "objective": p.Objective, "tokenBudget": p.Budget, "status": "paused", "origin": "automatic"}
 	case managedPauseParams:
 		if method != "thread/goal/set" || !safeText(p.Thread, 192) {
 			return ErrProtocol
@@ -195,6 +207,9 @@ func (c *Client) callOwner(ctx context.Context, id uint64, method string, params
 		params = map[string]any{"threadId": p.Thread, "turnId": p.Turn}
 	}
 	if managed && (c.managedCheck == nil || c.managedCheck() != nil || len(assertions) != 1 || assertions[0] == nil) {
+		return ErrProtocol
+	}
+	if method == "thread/resume" && !managed && !validMessageResumeParams(params) {
 		return ErrProtocol
 	}
 	if method == "turn/interrupt" && !managed {

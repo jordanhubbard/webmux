@@ -17,6 +17,7 @@ import (
 // These primitives are not an externally supplied stop/completion API: callers
 // must be trusted migration adapters with independently verified evidence.
 type TaskHandoff struct {
+	Continuation   *HandoffContinuation         `json:"continuation,omitempty"`
 	ID             string                       `json:"id"`
 	State          string                       `json:"state"`
 	Fence          uint64                       `json:"fence"`

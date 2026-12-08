@@ -4,6 +4,8 @@ package handoffsource
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"github.com/gorilla/websocket"
@@ -12,6 +14,7 @@ import (
 	checkpoint "github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +23,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -40,7 +44,10 @@ func TestOfficialActiveSourceCheckpointStopAndLedgerRestart(t *testing.T) {
 func TestOfficialActiveSourceReconcilesAfterCaptureControllerRestart(t *testing.T) {
 	runOfficialActiveSource(t, true)
 }
-func runOfficialActiveSource(t *testing.T, restartBeforeSeal bool) {
+func TestOfficialSourceCheckpointPreparesPausedDestination(t *testing.T) {
+	runOfficialActiveSource(t, false, true)
+}
+func runOfficialActiveSource(t *testing.T, restartBeforeSeal bool, destination ...bool) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native qualification")
 	}
@@ -66,10 +73,41 @@ func runOfficialActiveSource(t *testing.T, restartBeforeSeal bool) {
 		}
 	}
 	requested, shutdown := make(chan struct{}, 1), make(chan struct{})
+	var destinationPhase, destinationAuthorized, warmupDone, destinationHistorySeen atomic.Bool
+	withDestination := len(destination) > 0 && destination[0]
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if destinationPhase.Load() && !destinationAuthorized.Load() {
+			t.Error("destination inference arrived before custody/start authorization")
+		}
 		if r.Method != "POST" || r.URL.Path != "/v1/responses" || r.Header.Get("Authorization") != "" {
 			t.Error("unexpected fixture inference request")
 			http.Error(w, "fixture", 400)
+			return
+		}
+		body, e := io.ReadAll(io.LimitReader(r.Body, (8<<20)+1))
+		if e != nil || len(body) > 8<<20 {
+			t.Error("oversize fixture model request")
+			http.Error(w, "fixture", 400)
+			return
+		}
+		if destinationPhase.Load() {
+			if !strings.Contains(string(body), "Source partial progress W1049") {
+				t.Error("destination request lost source assistant history")
+			} else {
+				destinationHistorySeen.Store(true)
+			}
+		}
+		if withDestination && !warmupDone.Swap(true) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			events := []map[string]any{
+				{"type": "response.created", "response": map[string]any{"id": "source-partial-progress"}},
+				{"type": "response.output_item.done", "item": map[string]any{"type": "message", "id": "source-partial-message", "role": "assistant", "content": []map[string]string{{"type": "output_text", "text": "Source partial progress W1049; original required validation remains unfinished."}}}},
+				{"type": "response.completed", "response": map[string]any{"id": "source-partial-progress", "usage": map[string]int{"input_tokens": 17, "output_tokens": 5, "total_tokens": 22}}},
+			}
+			for _, event := range events {
+				raw, _ := json.Marshal(event)
+				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event["type"], raw)
+			}
 			return
 		}
 		select {
@@ -168,6 +206,9 @@ enabled = false
 	if err != nil || active.Goal.Status != "active" || active.Turn == nil || active.Turn.Status != "inProgress" {
 		t.Fatal("native task not actively running", active, err)
 	}
+	if withDestination && active.Goal.TokensUsed <= 0 {
+		t.Fatal("source usage was not accrued before checkpoint", active.Goal)
+	}
 	node := strings.Repeat("a", 32)
 	project, err := plane.InspectRepository(ctx, work)
 	if err != nil {
@@ -261,7 +302,166 @@ enabled = false
 	if err = ledger.ManagedExecutionWritable(claim); err == nil {
 		t.Fatal("source input unfenced after stop")
 	}
-	t.Log("official active goal/turn paused and interrupted; exact original ledger fenced; dirty Git workspace, selected rollout and original goal/accounting captured; independent supervisor sealed/stopped; new ledger instance recovered identical task/capsule/custody; import preserved unfinished progress; no destination native continuation or production credentials")
+	if len(destination) > 0 && destination[0] {
+		destinationPhase.Store(true)
+		destHome, destRun, destSupervisor := filepath.Join(root, "destination-home"), filepath.Join(root, "destination-run"), filepath.Join(root, "destination-supervisor")
+		for _, dir := range []string{destHome, destRun, destSupervisor} {
+			if e := os.Mkdir(dir, 0700); e != nil {
+				t.Fatal(e)
+			}
+		}
+		if e := os.WriteFile(filepath.Join(destHome, "config.toml"), []byte(config), 0600); e != nil {
+			t.Fatal(e)
+		}
+		dest, destTicket, e := native.StartSupervisedManagedWorker(ctx, native.ManagedLaunch{Binary: binary, BinarySHA256: sum, AccountHome: destHome, NativeHome: destHome, Directory: imported.Workspace, RuntimeBase: destRun}, destSupervisor)
+		if dest != nil {
+			defer dest.Close()
+		}
+		t.Cleanup(func() {
+			cleanup, done := context.WithTimeout(context.Background(), 8*time.Second)
+			defer done()
+			if dest != nil {
+				exec.CommandContext(cleanup, "systemctl", "--user", "stop", dest.Peer().Domain.Unit).Run()
+			}
+			if destTicket.ID != "" {
+				exec.CommandContext(cleanup, "systemctl", "--user", "stop", "webmux-supervisor-"+destTicket.ID+".service").Run()
+			}
+		})
+		if e != nil {
+			t.Fatal("destination native launch", e)
+		}
+		enroll := native.Enrollment{WebMuxOwner: "owner", NativeUID: uint32(os.Geteuid()), Reservations: []native.ReservationSource{{Path: reservations, ApplicationID: "source-controller-fixture"}}}
+		target, e := native.NewAuthorizedCatalog(dest.NativeClient(), enroll)
+		if e != nil {
+			t.Fatal(e)
+		}
+		stopProof := func() error {
+			task, _, err := ledger.ManagedHandoffSource(node, "owner", held.Task.ID)
+			if err != nil || task.Handoff.State != "source-stopped" || task.Handoff.Stop == nil || task.Handoff.Checkpoint != result.Capsule.Receipt.SHA256 {
+				return plane.ErrTaskConflict
+			}
+			return dest.Check()
+		}
+		prepared, e := target.PrepareCheckpointContinuation(ctx, "owner", store, result.Capsule.Receipt, stopProof)
+		if e != nil || prepared.Outcome != "prepared" || !prepared.Snapshot.CanResumeGoal() || prepared.Snapshot.ThreadID != thread.ID || prepared.Snapshot.NativeInstance == active.NativeInstance || prepared.Snapshot.Thread.Cwd != imported.Workspace || prepared.Accounting.Generation != 1 || prepared.Accounting.Original.Objective != active.Goal.Objective || prepared.Accounting.PriorTokens < active.Goal.TokensUsed || prepared.Accounting.PreviousCheckpoint != result.Capsule.Receipt.SHA256 {
+			t.Fatal("destination continuation not prepared", prepared, e)
+		}
+		select {
+		case <-requested:
+			t.Fatal("destination started inference before custody/start permission")
+		default:
+		}
+		if _, e = target.PrepareCheckpointContinuation(ctx, "owner", store, result.Capsule.Receipt, stopProof); e == nil {
+			t.Fatal("continuation preparation replayed")
+		}
+		retainedPeer, retainedSocket := dest.Peer(), strings.TrimPrefix(dest.RemoteArguments()[1], "unix://")
+		dest.Close()
+		dest, e = native.ReattachManagedWorker(ctx, native.ManagedAttachment{Peer: retainedPeer, Socket: retainedSocket, NativeHome: destHome, Supervisor: destTicket})
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer dest.Close()
+		target, e = native.NewAuthorizedCatalog(dest.NativeClient(), enroll)
+		if e != nil {
+			t.Fatal(e)
+		}
+		observed, e := target.CheckpointContinuationReadback(ctx, "owner", store, result.Capsule.Receipt, stopProof)
+		if e != nil || observed.Outcome != "postcondition_observed" || observed.Snapshot.NativeInstance != prepared.Snapshot.NativeInstance || !reflect.DeepEqual(observed.Accounting, prepared.Accounting) {
+			t.Fatal("destination observer restart changed continuation", observed, e)
+		}
+		select {
+		case <-requested:
+			t.Fatal("readback started inference")
+		default:
+		}
+		original, e := ledger.NativeHandoffTask(node, "owner", held.Task.ID)
+		if e != nil {
+			t.Fatal(e)
+		}
+		intent := observed.Snapshot.GoalResumeIntent()
+		nativeGoal := plane.GoalResumeIntent{PausedTurnID: intent.PausedTurnID, ThreadID: intent.ThreadID, GoalID: intent.GoalID, Revision: intent.Revision, NativeInstance: intent.NativeInstance, ObjectiveSHA256: intent.ObjectiveSHA256, TokenBudget: intent.TokenBudget}
+		accountingRaw, _ := json.Marshal(observed.Accounting)
+		accountingSHA := sha256.Sum256(accountingRaw)
+		continuation := plane.HandoffContinuation{PriorTokens: observed.Accounting.PriorTokens, PriorSeconds: observed.Accounting.PriorSeconds, OriginalBudget: observed.Accounting.Original.Budget, Ref: plane.Ref{Node: original.Handoff.Destination.Node, Owner: "owner", Session: "codex:" + thread.ID, Incarnation: observed.Snapshot.NativeInstance[:32]}, Domain: dest.Peer().Domain, Goal: nativeGoal, Generation: observed.Accounting.Generation, Accounting: hex.EncodeToString(accountingSHA[:])}
+		ready, e := ledger.RecordHandoffDestinationReady(node, "owner", plane.HandoffDestinationReady{Request: "actual-native-destination-ready", Task: original.ID, ID: original.Handoff.ID, Revision: original.Revision, Fence: original.Fence, Destination: original.Handoff.Destination, Checkpoint: original.Handoff.Checkpoint, SourceAccounting: original.Handoff.GoalAccounting, Continuation: continuation})
+		if e != nil || ready.Task.Custodian != original.Custodian {
+			t.Fatal("readiness changed custody", ready, e)
+		}
+		startCommand := plane.HandoffDestinationCommand{Request: "actual-native-destination-start", Task: original.ID, ID: original.Handoff.ID, Revision: ready.Task.Revision, Fence: ready.Task.Fence, Continuation: continuation.Digest()}
+		permit, e := ledger.AuthorizeHandoffDestinationStart(node, "owner", startCommand)
+		if e != nil || permit.Status != "start-once" || permit.Task.Custodian != continuation.Ref {
+			t.Fatal("destination start permit", permit, e)
+		}
+		destinationAuthorized.Store(true)
+		startGuard := func() error {
+			state, e := ledger.NativeHandoffTask(node, "owner", original.ID)
+			if e != nil || state.Handoff.State != "destination-start-pending" || state.Handoff.Continuation == nil || state.Handoff.Continuation.Digest() != continuation.Digest() || state.Custodian != continuation.Ref || state.Handoff.Stop == nil {
+				return plane.ErrTaskConflict
+			}
+			return dest.Check()
+		}
+		activated, e := target.ResumeGoal(ctx, "owner", observed.Snapshot, startGuard)
+		if e != nil || activated.Outcome != "acknowledged" {
+			t.Fatal("authorized destination activation", activated, e)
+		}
+		select {
+		case <-requested:
+		case <-ctx.Done():
+			t.Fatal("destination did not continue original goal")
+		}
+		if !destinationHistorySeen.Load() {
+			t.Fatal("destination did not consume original partial history")
+		}
+		if continuation.PriorTokens <= 0 || continuation.Goal.TokenBudget == nil || *continuation.Goal.TokenBudget >= *continuation.OriginalBudget {
+			t.Fatal("source usage did not reduce original budget", continuation)
+		}
+		// Discard the native acknowledgement before recording it, then replace
+		// both controller ledger and destination observer. Only read back this one
+		// admitted start; neither native preparation nor activation is replayed.
+		if e = ledger.Close(); e != nil {
+			t.Fatal(e)
+		}
+		ledger = plane.New(ledgerHome)
+		retainedStart, e := ledger.AuthorizeHandoffDestinationStart(node, "owner", startCommand)
+		if e != nil || retainedStart.Status != "handoff-retained" || retainedStart.Task.Handoff.State != "destination-start-pending" {
+			t.Fatal("start replay minted permission", retainedStart, e)
+		}
+		dest.Close()
+		dest, e = native.ReattachManagedWorker(ctx, native.ManagedAttachment{Peer: retainedPeer, Socket: retainedSocket, NativeHome: destHome, Supervisor: destTicket})
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer dest.Close()
+		target, e = native.NewAuthorizedCatalog(dest.NativeClient(), enroll)
+		if e != nil {
+			t.Fatal(e)
+		}
+		confirmed, e := target.GoalResumeReadback(ctx, "owner", observed.Snapshot.Thread, intent, startGuard)
+		if e != nil || confirmed.Outcome != "postcondition_observed" {
+			t.Fatal("lost native start acknowledgement did not reconcile", confirmed, e)
+		}
+		select {
+		case <-requested:
+			t.Fatal("start reconciliation repeated inference")
+		default:
+		}
+		running, e := ledger.RecordHandoffDestinationStarted(node, "owner", plane.HandoffDestinationStarted{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "actual-native-destination-started", Task: original.ID, ID: original.Handoff.ID, Revision: permit.Task.Revision, Fence: permit.Task.Fence, Continuation: continuation.Digest()}, Outcome: confirmed.Outcome, Intent: nativeGoal})
+		if e != nil || running.Task.ID != held.Task.ID || !reflect.DeepEqual(running.Task.Spec, held.Task.Spec) || running.Task.Handoff.State != "destination-running" {
+			t.Fatal("continuation replaced original task", running, e)
+		}
+		sourceSupervisor, e := workersupervisor.Open(ticket)
+		if e != nil {
+			t.Fatal(e)
+		}
+		sourceState, e := sourceSupervisor.State(ctx)
+		sourceSupervisor.Close()
+		if e != nil || sourceState.Phase != "stopped" || sourceState.Receipt == nil {
+			t.Fatal("source not independently stopped during destination execution", sourceState, e)
+		}
+		t.Log("actual native destination inference started only after durable original-task custody transfer; original Spec/ID unchanged, distinct destination incarnation, cumulative accounting linked, independently verified source remained stopped; discarded start acknowledgement recovered after ledger/observer restart without another inference; one-host lifecycle fixture, not multi-host transport or accepted completion")
+		t.Log("same native thread/history installed in separate destination home; exact original objective and remaining budget restored PAUSED with explicit cumulative generation; no provider/approval overrides, no inference before custody, observer restart reconciled without mutation; then activated only by the separate custody/start transaction")
+	}
+	t.Log("official active goal/turn paused and interrupted; exact original ledger fenced; dirty Git workspace, selected rollout and original goal/accounting captured; independent supervisor sealed/stopped; new ledger instance recovered identical task/capsule/custody; import preserved unfinished progress; source lifecycle complete, optional destination checks reported separately; no production credentials or existing user session")
 }
 
 func fixtureNativePausedGoal(t *testing.T, ctx context.Context, socket, thread string) {
