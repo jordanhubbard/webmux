@@ -1,0 +1,48 @@
+[
+  {
+    "passed": true,
+    "binary_sha256": "6fce7b76b6f18504783dff5106abfafd5f45e61f5cfbbe47852358fe7addeefc",
+    "source_host": "jkh@meateater.local",
+    "receiver_host": "jkh@madmax.local",
+    "fault": "reject-receiver-preflight",
+    "source": {
+      "state": "running-unfenced",
+      "task": "c582cf52386cf8d320993144e7377807492bcc4415f6c4f04253065e44205295"
+    },
+    "receiver": {
+      "state": "running-unfenced",
+      "task": "c582cf52386cf8d320993144e7377807492bcc4415f6c4f04253065e44205295"
+    },
+    "exit_codes": {
+      "source": 0,
+      "receiver": 0
+    },
+    "log_sha256": {
+      "source": "eadfc5c44649fdb445969ca6a262226ff4beb4d9ba9673c3d6fb6b36bcf2465d",
+      "receiver": "b3026c2991d97cdd74cbf1ada6579d6fbceafe8b628d2fdeeb0306ecb22d1133"
+    }
+  },
+  {
+    "passed": true,
+    "binary_sha256": "e13c2a3b13986a1b69091975178fd2d53696ca82184588d6f776ce57715cc69e",
+    "source_host": "jkh@meateater.local",
+    "receiver_host": "jkh@madmax.local",
+    "fault": "fail-capsule-transfer",
+    "source": {
+      "state": "stopped-retained",
+      "task": "f6176e3159a88206c904577b8aaeb3454ecc8d7fdcf6bcbb45a64ae9f1f1ed43"
+    },
+    "receiver": {
+      "state": "stopped-retained",
+      "task": "f6176e3159a88206c904577b8aaeb3454ecc8d7fdcf6bcbb45a64ae9f1f1ed43"
+    },
+    "exit_codes": {
+      "source": 0,
+      "receiver": 0
+    },
+    "log_sha256": {
+      "source": "14d902a668d821ff6a9fd10f1244599822eac8fed02c40e6ca44acfbeb90a39a",
+      "receiver": "e8386f5fa9aeeb6a4b913ee40dcc128c7892a0519ae4420af4564805eed1be8a"
+    }
+  }
+]

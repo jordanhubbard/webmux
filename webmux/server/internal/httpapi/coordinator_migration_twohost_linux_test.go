@@ -29,6 +29,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -203,7 +204,41 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 	initial := s
 	var current atomic.Pointer[Server]
 	current.Store(s)
-	srv := twoHostTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { current.Load().Handler().ServeHTTP(w, r) }))
+	var transferFailed atomic.Bool
+	srv := twoHostTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if os.Getenv("WEBMUX_TWOHOST_FAULT") != "fail-capsule-transfer" || r.URL.Path != coordinationHandoffPath {
+			current.Load().Handler().ServeHTTP(w, r)
+			return
+		}
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+			w.WriteHeader(500)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		var q handoffSourceRequest
+		if json.Unmarshal(raw, &q) != nil || q.Operation != "capsule" {
+			current.Load().Handler().ServeHTTP(w, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		current.Load().Handler().ServeHTTP(rec, r)
+		for k, vs := range rec.Header() {
+			for _, v := range vs {
+				w.Header().Add(k, v)
+			}
+		}
+		if rec.Code == 200 && rec.Body.Len() > 1 {
+			transferFailed.Store(true)
+			w.Header().Set("Content-Length", strconv.Itoa(rec.Body.Len()))
+			w.WriteHeader(200)
+			w.Write(rec.Body.Bytes()[:rec.Body.Len()/2])
+			return
+		}
+		w.WriteHeader(rec.Code)
+		io.Copy(w, rec.Body)
+	}))
 	t.Cleanup(func() {
 		if latest := current.Load(); latest != initial {
 			latest.Close()
@@ -259,6 +294,62 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 	original, e := s.sessionCoord.service.MigrationTask(self.Node, "owner", id)
 	if e != nil {
 		t.Fatal(e)
+	}
+	if os.Getenv("WEBMUX_TWOHOST_FAULT") == "reject-receiver-preflight" {
+		_, denied := s.advanceSourceMigration(ctx, "owner", id)
+		retained, readErr := s.sessionCoord.service.MigrationTask(self.Node, "owner", id)
+		if denied == nil || readErr != nil || !reflect.DeepEqual(retained, original) || retained.Handoff != nil {
+			t.Fatal("receiver refusal changed original task/custody", denied, readErr)
+		}
+		fresh, readErr := s.nativeTaskSource(ctx, "owner", thread.ID, false)
+		if readErr != nil || fresh.task.ID != active.TaskID || fresh.task.Instance != active.NativeInstance || fresh.task.Revision != active.Revision || fresh.task.CanResumeGoal {
+			t.Fatal("receiver refusal paused or replaced original goal", readErr)
+		}
+		client, readErr := workersupervisor.Open(ticket)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		defer client.Close()
+		state, readErr := client.State(ctx)
+		if readErr != nil || state.Phase != "running" || state.InputFenced || state.Receipt != nil || worker.Check() != nil {
+			t.Fatal("receiver refusal fenced/stopped original execution", readErr)
+		}
+		twoHostWrite(t, "source-refused.json", map[string]string{"task": original.ID, "state": "running-unfenced"})
+		t.Log("TWO-HOST receiver preflight refused; original task, goal and live unfenced execution unchanged")
+		return
+	}
+	if os.Getenv("WEBMUX_TWOHOST_FAULT") == "fail-capsule-transfer" {
+		var retained plane.CoordinatorTask
+		for i := 0; i < 80; i++ {
+			_, stepErr := s.advanceSourceMigration(ctx, "owner", id)
+			retained, e = s.sessionCoord.service.MigrationTask(self.Node, "owner", id)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if transferFailed.Load() && stepErr != nil && !errors.Is(stepErr, plane.ErrTaskBusy) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+		if !transferFailed.Load() || retained.Handoff == nil || retained.Handoff.State != "source-stopped" || !reflect.DeepEqual(retained.Spec, original.Spec) || retained.Handoff.Continuation != nil {
+			t.Fatal("truncated capsule admitted destination or lost original custody")
+		}
+		client, err := workersupervisor.Open(ticket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		state, err := client.State(ctx)
+		if err != nil || state.Phase != "stopped" || state.Receipt == nil || !state.InputFenced || worker.Check() == nil {
+			t.Fatal("truncated capsule resumed or lost positive original stop", err)
+		}
+		twoHostWrite(t, "source-refused.json", map[string]string{"task": original.ID, "state": "stopped-retained"})
+		t.Log("TWO-HOST capsule transfer truncated after positive source stop; original custody retained with no continuation")
+		return
 	}
 	check := func() {
 		observer := current.Load()
@@ -436,7 +527,7 @@ func TestOfficialMigrationTwoHostReceiver(t *testing.T) {
 	if _, e := s.sessionCoord.service.PinTaskAuthority(self.Node, "owner", setup.Peer.Project, setup.Peer.Node); e != nil {
 		t.Fatal(e)
 	}
-	twoHostPolicy(t, s, handoffpolicy.Policy{Receive: true, Peers: []string{"peer"}, Worker: &handoffpolicy.Worker{Binary: os.Getenv("WEBMUX_CODEX_BINARY"), BinarySHA256: os.Getenv("WEBMUX_MANAGED_BINARY_SHA256"), AccountHome: home, TemplateHome: template, WorkRoot: root, RuntimeRoot: runtime}})
+	twoHostPolicy(t, s, handoffpolicy.Policy{Receive: os.Getenv("WEBMUX_TWOHOST_FAULT") != "reject-receiver-preflight", Peers: []string{"peer"}, Worker: &handoffpolicy.Worker{Binary: os.Getenv("WEBMUX_CODEX_BINARY"), BinarySHA256: os.Getenv("WEBMUX_MANAGED_BINARY_SHA256"), AccountHome: home, TemplateHome: template, WorkRoot: root, RuntimeRoot: runtime}})
 	t.Cleanup(func() {
 		records, _ := current.Load().sessionCoord.service.DestinationHandoffs("owner")
 		for _, r := range records {
@@ -458,6 +549,24 @@ func TestOfficialMigrationTwoHostReceiver(t *testing.T) {
 		injected.Store(true)
 	}
 
+	if os.Getenv("WEBMUX_TWOHOST_FAULT") == "reject-receiver-preflight" || os.Getenv("WEBMUX_TWOHOST_FAULT") == "fail-capsule-transfer" {
+		var refused map[string]string
+		twoHostRead(t, ctx, "source-refused.json", &refused)
+		rows, err := current.Load().sessionCoord.service.DestinationHandoffs("owner")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if os.Getenv("WEBMUX_TWOHOST_FAULT") == "fail-capsule-transfer" {
+			if len(rows) != 1 || rows[0].Claim != nil || rows[0].Continuation != nil || rows[0].Final != nil || refused["state"] != "stopped-retained" {
+				t.Fatal("truncated capsule admitted execution or completion")
+			}
+		} else if len(rows) != 0 || refused["state"] != "running-unfenced" {
+			t.Fatal("refused receiver admitted a continuation")
+		}
+		twoHostWrite(t, "receiver-refused.json", refused)
+		t.Log("TWO-HOST rejected preflight left no destination continuation or execution")
+		return
+	}
 	if os.Getenv("WEBMUX_TWOHOST_STEERING") != "" {
 		var ready map[string]string
 		twoHostRead(t, ctx, "steering-ready.json", &ready)
