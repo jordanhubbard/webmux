@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-08
+
+### Added
+- Move supported already-running managed Codex jobs between Linux hosts while retaining the original goal, history, scope and cumulative accounting. Native input drain, sealed checkpoints, independently verified source stop and destination readiness precede continuation; the original authority validates and accepts the result once (#1049).
+- Configure separate sending, receiving and automatic migration permissions, approved peers, local managed workers and scope-bound validation from Settings or the administrator API. Migration defaults off and requires pinned HTTPS peer grants.
+- Start an explicit new managed job through Settings/API and open the official Codex TUI in the session grid. Reconnect and controller-crash recovery retain the original owned worker rather than launching a replacement.
+- Review and steer an admitted continuation under its original task authority, including paused-goal resumption and retained acknowledgements after lost replies.
+
+### Fixed
+- Allow enrolled native workflow steering outside Git using a local native-session namespace. This grants no repository, file-claim, work-placement or migration authority; repository-bound tasks cannot escape their original authority by losing Git metadata (#1105).
+- Separate immutable execution custody from later reviewer lease generations, reconcile uncertain native outcomes without repeating input, and avoid receipt-audit deadlock while an operating-mode change waits.
+
+Supported migration requires Linux managed execution and self-contained workspace metadata. Existing unmanaged/remote work and linked Git worktrees are refused; controller SIGKILL qualification does not imply host-reboot recovery.
+
 ## [1.8.1] - 2026-12-08
 
 ### Fixed
