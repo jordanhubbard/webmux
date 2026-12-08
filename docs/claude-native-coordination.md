@@ -46,14 +46,34 @@ The transport alone supplies no durable idempotence or execution admission.
 A socket write returns `uncertain`; it does not mean
 Claude accepted the input and must not authorize a retry.
 
-`Receipt` reads at most a 256 KiB native transcript tail from a bounded project
-inventory. It confirms only the matching native user-message record, including
-exact dispatch-tagged content, native message/prompt IDs, conversation and
-version, and the authenticated sender PID/birth identity. Queue-enqueue records,
-assistant/tool echoes, altered input, other senders and duplicate matches do not
-establish delivery. A missing or truncated record remains unknown, never proof
-that resending is safe. Readback does not require the original sender to remain
-alive, but the receiving native conversation incarnation must still match.
+`ReceiptPage` scans the owned native journal in bounded, resumable pages rather
+than relying on a recent display-log tail. The coordinator retains its private
+cursor across maintenance passes and service restarts; it never resends input.
+A scan pins its file identity and append boundary, checks boundary fingerprints,
+rejects replaced/truncated files, and finishes duplicate detection before ACK.
+Each page targets 256 KiB and can finish a native record up to 8 MiB. Partial,
+oversized, unreadable or unavailable evidence remains unknown. The convenience
+`Receipt` method reads at most four pages; persistent callers retain pagination.
+Display history remains a separate bounded 256 KiB tail.
+
+Print-mode delivery uses the qualified native user-message record, including
+exact dispatch-tagged body, native message/prompt IDs, conversation/version and
+authenticated sender PID/birth identity. Interactive Claude 2.1.337 instead
+consumes peer input as an `attachment` / `queued_command` with its own native
+record ID, source/delivery IDs, `isMeta`, authenticated origin and exact prompt.
+That attachment must be paired with a later native `api-request-blob` containing
+its exact rendered context. A queue-operation record or attachment alone is not
+a receipt. Conversation-scoped advice can follow the conversation into a
+worktree; its receipt does not grant task or execution-transfer authority.
+
+Assistant/tool echoes, altered input/context, other senders/conversations and
+duplicate matches do not establish delivery. Candidate and context records are
+re-read from the pinned native file before a receipt is returned. A missing or
+incomplete scan never proves that resending is safe. Readback does not require
+the original sender to remain alive, but the receiving native conversation
+incarnation must still match. The compatibility field
+`native_user_message_id` holds the consumed native record ID; the new optional
+`native_record_kind` distinguishes user records from interactive attachments.
 
 On the qualified versions the native record can omit `verifiedLocal` when a peer supplies no
 reply address. Exact kernel-derived sender PID/birth evidence remains required;
@@ -71,7 +91,7 @@ A private child umask keeps the fixture's authority files and journals private.
 Only owned fixture processes/directories are terminated or removed.
 
 The `accept`, `hold` and `refuse` cases exercise actual native policy. The
-qualification requires a delivered native user record plus provider input for
+print-mode qualification requires a delivered native user record plus provider input for
 acceptance; policy-control observations must come from the expected kernel PID
 and UID on this dispatch's unique return socket. Claude 2.1.337's control frames
 omit the `orig_msg_id` field described in older unofficial protocol references;
@@ -129,3 +149,12 @@ server, owner isolation, log availability and Terminal-mode refusal. Restoration
 here recreates the server in the same test process; a new OS-process restart and
 production fleet dispatch remain separate acceptance work. The conversation
 retains original custody and no broker session is created.
+
+The interactive-format regression was found through owner-authorized readback
+of a real retained Meateater dispatch (#1092). The original exact input and
+kernel-derived sender PID/birth were present in a native attachment and its
+rendered context was present in the following API request, but the old matcher
+accepted only print-mode user rows. Those records had also moved beyond its
+256 KiB tail. The revised reader proved that original delivery across 19 pages
+without invoking the send method, changing a native journal or replaying input.
+See [the validation record](validation/claude-receipt-pages-2026-12-08/README.md).

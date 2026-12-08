@@ -247,8 +247,8 @@ func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testi
 					} else if evidence.Outcome == "delivered" {
 						t.Fatal("unbound delivery accepted", kind, evidence)
 					}
-					if kind == "bounded-tail" && !evidence.Truncated {
-						t.Fatal("tail truncation hidden")
+					if kind == "bounded-tail" && evidence.Truncated {
+						t.Fatal("completed paged receipt scan remained truncated")
 					}
 				})
 			}
