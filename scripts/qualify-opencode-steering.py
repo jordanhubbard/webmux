@@ -225,12 +225,40 @@ def qualify(binary, evidence):
                     status, pending = request(f'/api/session/{active_id}/inbox')
                     require(status == 200 and pending['data'] == [], 'Retry enqueued duplicate advice')
                     require(len(requests) == 2, 'Retry caused an extra native model request')
+                    # A new official server process must read the consumed
+                    # message from native storage, with no continuation replay.
+                    process.terminate()
+                    process.wait(timeout=10)
+                    process = subprocess.Popen(
+                        [binary, 'serve', '--hostname', '127.0.0.1', '--port', str(port)],
+                        env=env, cwd=home, stdin=subprocess.DEVNULL,
+                        stdout=log, stderr=log, start_new_session=True,
+                    )
+                    for _ in range(150):
+                        require(process.poll() is None, 'Official server exited after restart')
+                        try:
+                            if request('/api/info')[0] == 200:
+                                break
+                        except (OSError, ValueError):
+                            pass
+                        time.sleep(0.1)
+                    else:
+                        raise RuntimeError('Restarted server readiness deadline')
+                    status, restored = request(f"/api/session/{active_id}/message/{admitted['id']}")
+                    require(status == 200 and restored['data'] == message,
+                            'Consumed advice was not preserved across server restart')
+                    status, idle = request('/api/session/active')
+                    require(status == 200 and active_id not in idle['data'],
+                            'Restart unexpectedly activated completed fixture')
+                    require(len(requests) == 2, 'Server restart replayed native execution')
                     result = {
                         'official_version': version,
                         'binary_sha256': hashlib.sha256(Path(binary).read_bytes()).hexdigest(),
                         'unauthenticated_refused': True, 'duplicate_same_receipt': True,
                         'cross_session_refused': cross_status, 'cross_kind_refused': kind_status,
                         'inbox_readback_verified': True, 'consumed_message_readback_verified': True,
+                        'consumed_message_preserved_after_server_restart': True,
+                        'completed_session_idle_after_server_restart': True,
                         'consumed_duplicate_identity_and_content_preserved': True,
                         'consumed_duplicate_restarted_idle_session': False,
                         'consumed_duplicate_timestamp_stable': repeated['time'] == admitted['time'],

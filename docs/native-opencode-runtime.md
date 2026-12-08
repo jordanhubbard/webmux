@@ -30,6 +30,8 @@ The macOS arm64 control passed against official OpenCode 2.4.1:
   identity and content, leaves the inbox empty, and does not start another model
   request. The reconstructed receipt timestamp differs from its enqueue time;
   consumers must compare identity/content rather than whole receipt bytes.
+- Restarting the disposable official server preserves the consumed native
+  message and leaves the completed session idle, with no extra model request.
 - While the initial native model request is held, a steering message can be
   admitted to the original session. Releasing the response produces a second
   native model request containing the steering text. The initial request does
