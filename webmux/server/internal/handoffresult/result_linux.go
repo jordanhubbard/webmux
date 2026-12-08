@@ -6,9 +6,6 @@ package handoffresult
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"path/filepath"
 	"reflect"
 
@@ -44,11 +41,6 @@ type record struct {
 	Result       plane.HandoffResult `json:"result"`
 }
 
-func sum(v any) string {
-	raw, _ := json.Marshal(v)
-	s := sha256.Sum256(raw)
-	return hex.EncodeToString(s[:])
-}
 func goalIntent(t native.TaskSnapshot) plane.GoalResumeIntent {
 	i := t.GoalResumeIntent()
 	return plane.GoalResumeIntent{PausedTurnID: i.PausedTurnID, ThreadID: i.ThreadID, GoalID: i.GoalID, Revision: i.Revision, NativeInstance: i.NativeInstance, ObjectiveSHA256: i.ObjectiveSHA256, TokenBudget: i.TokenBudget}

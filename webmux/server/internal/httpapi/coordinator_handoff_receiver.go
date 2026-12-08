@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 	"io"
 	"net/http"
 	"strconv"
@@ -144,6 +145,21 @@ func (s *Server) advancePeerHandoff(ctx context.Context, owner string, snapshot 
 	}
 	if current() != nil {
 		return snapshot, plane.ErrUnauthorized
+	}
+	policy, err := handoffpolicy.Load(s.store, owner)
+	if err != nil || !policy.Allows(h.DestinationRoute.Peer, false) {
+		return snapshot, handoffpolicy.ErrDenied
+	}
+	priorCurrent := current
+	current = func() error {
+		if err := priorCurrent(); err != nil {
+			return err
+		}
+		fresh, err := handoffpolicy.Load(s.store, owner)
+		if err != nil || fresh.Revision != policy.Revision || !fresh.Allows(h.DestinationRoute.Peer, false) {
+			return handoffpolicy.ErrDenied
+		}
+		return nil
 	}
 	satisfied := false
 	switch q.Operation {

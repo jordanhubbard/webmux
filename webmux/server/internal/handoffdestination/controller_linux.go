@@ -35,6 +35,8 @@ type Controller struct {
 	Source      Authority
 	// Assert retains owner policy, native profile/privacy and coordinator epoch.
 	Assert func() error
+	// Authorize restricts an admitted record to the current owner peer policy.
+	Authorize func(plane.DestinationHandoff) error
 }
 type Handle struct {
 	Record     plane.DestinationHandoff
@@ -57,6 +59,11 @@ func (c Controller) record(ctx context.Context, id string) (plane.DestinationHan
 	r, err := c.Ledger.DestinationHandoff(c.Owner, id)
 	if err != nil {
 		return r, err
+	}
+	if c.Authorize != nil {
+		if err := c.Authorize(r); err != nil {
+			return plane.DestinationHandoff{}, err
+		}
 	}
 	if r.Node != c.Node {
 		return plane.DestinationHandoff{}, plane.ErrUnauthorized

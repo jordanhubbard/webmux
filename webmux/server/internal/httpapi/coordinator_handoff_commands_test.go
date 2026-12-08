@@ -8,6 +8,8 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
 	checkpoint "github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint"
+	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
+	"github.com/jordanhubbard/webmux/server/internal/handoffresult"
 	"net/http"
 	"reflect"
 	"strings"
@@ -107,6 +109,14 @@ func TestPeerHandoffCommandsPullReceiverEvidenceAndRetainCustodyAcrossLostReplie
 	}
 	proof.Store(receiver)
 	q := handoffSourceRequest{Operation: "ready", Task: task.ID, Handoff: task.Handoff.ID, Fence: task.Fence, Checkpoint: receipt.SHA256}
+	settings, e := handoffpolicy.Load(p.a.store, "owner")
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = handoffpolicy.Update(p.a.store, "owner", settings.Revision, handoffpolicy.Policy{Source: true, Peers: []string{peer.ID}, Validation: []handoffresult.Policy{{Contract: handoffresult.PolicyContract, Scope: task.Spec.NativeRevision, Seconds: 5, Checks: []handoffresult.Check{{Command: []string{"/usr/bin/true"}, BinarySHA256: strings.Repeat("a", 64)}}}}})
+	if e != nil {
+		t.Fatal(e)
+	}
 	ctx := context.Background()
 	allow := func() error { return nil }
 	for _, m := range []string{"forbidden", "malformed", "wrong-task", "wrong-owner", "wrong-goal", "early-start"} {

@@ -1,0 +1,24 @@
+{
+  "linux": {
+    "host": "madmax",
+    "exit_code": 0,
+    "bundle_sha256": "4334c1bf20c798a49825dddd632ce020fc346ba1e78d6cd6f7e03f2083285acb",
+    "http_binary_sha256": "9aaa86afe8bd945a009e0454e08d9d7eaec960daee0ad6c9261c758f26902a71",
+    "log_sha256": "28d3350a862c21fdda0724ae08b5d48b006d6f6abf9674331223bcbdbdf948eb"
+  },
+  "mac_race_log_sha256": "ed4e71bdc16de4acc63149fab4dfe773ca48d7678f379e515539a5d7e8786ebb",
+  "mac_policy_race_seconds": 1.086,
+  "mac_http_race_seconds": 3.603,
+  "frontend_focused_tests": 12,
+  "frontend_test_files": 2,
+  "frontend_seconds": 1.27,
+  "strict_all_maintained_typescript": true,
+  "frontend_lint": true,
+  "linux_vet": true,
+  "windows_amd64_http_compile": true,
+  "production_deployed": false,
+  "production_migration_enabled": false,
+  "actual_two_host_native_acceptance": false,
+  "large_policy_decoder_followup_mac_race_seconds": 1.925,
+  "linux_qualification_predates_portable_decoder_followup": true
+}

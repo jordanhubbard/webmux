@@ -1,3 +1,4 @@
+import { MigrationPolicySettings } from './MigrationPolicySettings';
 import { OperatingModeSettings } from './OperatingModeSettings';
 import { EvaluatorSettings } from './EvaluatorSettings';
 import { SteeringGuidanceSettings } from './SteeringGuidanceSettings';
@@ -284,6 +285,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
             <OperatingModeSettings />
             <EvaluatorSettings />
             <SteeringGuidanceSettings />
+            <MigrationPolicySettings />
             <ClaudeCoordinatorSettings />
             <Section title="General">
               <Field label="Application name">

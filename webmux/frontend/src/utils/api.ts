@@ -50,6 +50,23 @@ export interface EvaluatorView {
   omitted: number; calls_this_hour: number; model_calls_per_hour?: number; model_wait_reason?: 'call_limit' | 'cooldown';
 }
 
+export interface HandoffValidationPolicy {
+ contract: 'webmux-handoff-validation-policy/v1';
+ scope_sha256: string;
+ timeout_seconds: number;
+ checks: Array<{ command: string[]; binary_sha256: string }>;
+}
+export interface MigrationPolicy {
+ allow_source: boolean;
+ allow_receive: boolean;
+ automatic: boolean;
+ peers: string[];
+ validation_policies: HandoffValidationPolicy[];
+ revision: string;
+ managed_linux_supported: boolean;
+ path: string;
+}
+export type MigrationPolicyUpdate = Omit<MigrationPolicy, 'managed_linux_supported' | 'path'>;
 export interface EvaluatorGuidance { content: string; revision: string; path: string; default_content: string }
 
 export interface EvaluatorConnection {
@@ -187,6 +204,8 @@ async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<Sessi
 }
 
 export const api = {
+ getMigrationPolicy: () => request<MigrationPolicy>('/coordinator/migration-policy', { cache: 'no-store' }),
+ updateMigrationPolicy: (policy: MigrationPolicyUpdate) => request<MigrationPolicy>('/coordinator/migration-policy', { method: 'PUT', body: JSON.stringify(policy) }),
  getClaudeCoordinatorConfig:()=>request<ClaudeCoordinatorConfiguration>('/coordinator/claude/config',{cache:'no-store'}),
  updateClaudeCoordinatorConfig:(profile:ClaudeCoordinatorProfile)=>request<ClaudeCoordinatorProfile>('/coordinator/claude/config',{method:'PUT',body:JSON.stringify(profile)}),
  getClaudeCoordinatorSessions:()=>request<{sessions:{id:string;native_status:string}[];partial:boolean;scope:'conversation_advice';allow_advice:boolean}>('/coordinator/claude/sessions',{cache:'no-store'}),
