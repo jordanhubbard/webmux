@@ -14,8 +14,8 @@ provider calls occurred. Python 3 supplies the PTY; Pi's RPC mode is not used.
 Run from the repository root with Node and the installed official Pi on PATH:
 
 ```sh
-node scripts/qualify-pi-steering.mjs --tui
-node scripts/qualify-pi-steering.mjs --tui --append-only
+node scripts/qualify-pi-steering.mjs --tui --later-run
+node scripts/qualify-pi-steering.mjs --tui --append-only --later-run
 ```
 
 Omit `--tui` for print-mode qualification. `WEBMUX_PI_BINARY` selects an official
@@ -79,3 +79,20 @@ journals remain unavailable rather than being fabricated or inferred.
 The final socket control also splits a Unicode code point across separate
 writes and verifies exact advice in both the native journal and the next model
 request. Socket connect and read phases each have a 750ms deadline.
+
+The final native Go control test exercises a successful custom message as well
+as observation: missing permits, a permit revoked at the last pre-write check,
+and stale generations refuse input. It verifies the next actual model request
+contains the original advice, distinguishes queued/journaled, binds readback to
+its content digest, and repeats the same request without another model input.
+The opt-in native race run passed in 2.127s. Full recovery/browser race tests
+passed in 30.876s / 1.456s, followed by vet and server build.
+
+The interactive later-run control then submits one additional fixture user
+prompt, confirms a new native run ID, and retrieves the old receipt from native
+journal data after cache eviction. The positive control therefore has three
+provider calls (initial, steering continuation, subsequent fixture prompt); the
+append-only negative control has two (initial, subsequent fixture prompt).
+Both retain exactly one custom message. This is not a replay of the advice.
+Coordinator mode/grant API checks and durable admission remain unintegrated;
+these permit callback tests do not claim those server-level checks are complete.

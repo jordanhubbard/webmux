@@ -4,7 +4,7 @@
   "passed": true,
   "mode": "official-interactive-pty-with-extension",
   "delivery": "append-only-negative-control",
-  "requests": 1,
+  "requests": 2,
   "customJournalEntries": 1,
   "controls": [
     "bad-credential-refused",
@@ -15,14 +15,15 @@
     "journal-does-not-prove-model-delivery",
     "native-journal",
     "original-session-preserved",
-    "idle-refused"
+    "idle-refused",
+    "prior-run-native-journal-readback"
   ],
   "limitations": [
     "not production integration",
     "no mode or grant revocation qualification",
     "no goal or stop authority"
   ],
-  "qualifier_sha256": "e60f75eae65431cc7ed4f7ce260ac6ee8b2d485e3843bb5cc71bc53ea38f52f3",
-  "extension_sha256": "a046d75ab02bf0a376db84e14d3bf484ccfe96bfe6fad2f5c688f8f215df7cc0",
+  "qualifier_sha256": "8005e252e6084fd10a5f85fee53dfcbe6fe1c44c43f1fde707672eea3115ef8b",
+  "extension_sha256": "14883773d8e12375ce939ea7bacf6340384df0397c1eda768ce36a0e044eee73",
   "pi_entrypoint_sha256": "840d1e8e689ed9e4937bcb00b9a810e02a8567d9afb10a47097f11ca93ea1521"
 }

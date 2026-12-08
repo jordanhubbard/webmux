@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 const binary = process.env.WEBMUX_PI_BINARY || 'pi';
 const appendOnly = process.argv.includes('--append-only');
 const tui = process.argv.includes('--tui');
+const laterRun = process.argv.includes('--later-run');
+assert.ok(!laterRun || tui, '--later-run requires the interactive TUI');
 const version = execFileSync(binary, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim();
 assert.equal(version, '0.84.2', 'Qualify another official version explicitly before changing this guard');
 const root = await mkdtemp('/tmp/wmpi-');
@@ -38,7 +40,7 @@ const provider = createServer(async (req, res) => {
     const body = JSON.parse(raw);
     messages.push(body.messages);
     if (messages.length === 1) await firstGate;
-    assert.ok(messages.length <= 2, 'Unexpected automatic continuation');
+    assert.ok(messages.length <= (laterRun ? 3 : 2), 'Unexpected automatic continuation');
     const content = messages.length === 1 ? 'Initial response.' : 'Steering received.';
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const delta of [{ role: 'assistant', content }, {}]) {
@@ -173,12 +175,21 @@ sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))
       const s = await control('/status'); return !s.body.active && s.body.idle && s.body;
     });
     assert.equal((await control('/steer', { ...advice, id: randomUUID() })).status, 409, 'Idle Pi must refuse steering');
-    const receipt = await control('/receipt', {id: advice.id});
+    if (laterRun) {
+      child.stdin.write('Additional qualification turn.\r');
+      await until(async () => messages.length === (appendOnly ? 2 : 3));
+      const later = await until(async () => {
+        const s = await control('/status'); return !s.body.active && s.body.idle && s.body.run !== state.run && s.body;
+      });
+      assert.equal(later.generation, state.generation);
+      assert.notEqual(later.run, state.run);
+    }
+    const receipt = await control('/receipt', {id: advice.id, session, generation: state.generation, run: state.run});
     assert.equal(receipt.body.receipt.outcome, 'journaled');
   }
   const result = await Promise.race([exited, new Promise((_, reject) => { const t = setTimeout(() => reject(new Error('Pi shutdown deadline')), 20000); t.unref(); })]);
   assert.equal(result[0], 0, stderr);
-  assert.equal(messages.length, appendOnly ? 1 : 2);
+  assert.equal(messages.length, (appendOnly ? 1 : 2) + (laterRun ? 1 : 0));
   if (!appendOnly) assert.ok(JSON.stringify(messages[1]).includes(marker), 'Advice absent from actual next model request');
   const journal = (await readFile(state.file, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
   const receipts = journal.filter(e => e.type === 'custom_message' && e.customType === 'webmux-evaluator' && e.details?.id === advice.id);
@@ -195,6 +206,7 @@ sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))
     controls: ['bad-credential-refused', 'stale-run-refused', 'other-session-refused', 'duplicate-readback-without-replay', 'active-request-remains-pending', appendOnly ? 'journal-does-not-prove-model-delivery' : 'next-model-request', 'native-journal', 'original-session-preserved'],
     limitations: ['not production integration', ...(tui ? [] : ['interactive TUI not exercised']), 'no mode or grant revocation qualification', 'no goal or stop authority'] };
   if (tui) receipt.controls.push('idle-refused');
+  if (laterRun) receipt.controls.push('prior-run-native-journal-readback');
   const destination = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) || join(root, 'receipt.json'));
   await writeFile(destination, JSON.stringify(receipt, null, 2) + '\n');
   console.log(JSON.stringify({ root, receipt: destination, ...receipt }));

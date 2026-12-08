@@ -32,9 +32,11 @@ The observer records the journal path and native session ID for manual recovery.
 Automatic Pi recovery remains unavailable with an explicit explanation until
 the resume adapter has been qualified, including original invocation settings.
 
-The extension contains a typed native custom-message operation for the next
+The extension contains a typed native custom-message operation and Go control bridge for the next
 coordinator integration step. **No WebMux coordinator or public API dispatches
-Pi advice yet.** The operation refuses idle, stale session/run and conflicting
+Pi advice yet.** The Go bridge requires a current permit callback, checks it again immediately
+before writing, verifies response identity/content digest, and separates known
+pre-write refusal from uncertain delivery. The native operation refuses idle, stale session/run and conflicting
 requests; identical retries return readback without replay. One uncertain
 queued request blocks another. Custom reviewer messages retain provenance and
 are distinct from user prompts. Queued and journaled are separate outcomes;
@@ -50,3 +52,7 @@ no second provider request. See the [qualification evidence](validation/pi-steer
 
 The independent evaluator's provider connection remains separate from Pi's
 model/provider selection. This integration adds no paid calls of its own.
+
+Readback uses the native intent journal after a later agent run evicts an in-memory
+entry. A new run cannot make an old request ID eligible for replay. A readback
+can inspect the prior run without activating it or changing the current one.

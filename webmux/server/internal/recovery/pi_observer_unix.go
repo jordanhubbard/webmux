@@ -49,16 +49,16 @@ func newPiObserver(version string, args []string) *piObserver {
 			cleanup()
 		}
 	}
-	observer.read = func(pid int) (PiStatus, error) {
+	observer.control = func(pid int, q piControlRequest, permit func() error) (piControlResponse, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		refused := errors.New("fresh native Pi observation unavailable")
 		if closed || pid <= 1 {
-			return PiStatus{}, refused
+			return piControlResponse{}, refused
 		}
 		connection, err := net.DialTimeout("unix", endpoint, 750*time.Millisecond)
 		if err != nil {
-			return PiStatus{}, refused
+			return piControlResponse{}, refused
 		}
 		conn := connection.(*net.UnixConn)
 		defer conn.Close()
@@ -66,30 +66,55 @@ func newPiObserver(version string, args []string) *piObserver {
 		// Authenticate the native listener before disclosing the scoped token.
 		peer, err := claudeHookPeerPID(conn)
 		if err != nil || peer != pid {
-			return PiStatus{}, refused
+			return piControlResponse{}, refused
 		}
 		nonce, err := NewInstance()
 		if err != nil {
-			return PiStatus{}, err
+			return piControlResponse{}, err
 		}
-		q := map[string]string{"operation": "status", "nonce": nonce, "token": token}
-		if json.NewEncoder(conn).Encode(q) != nil {
-			return PiStatus{}, refused
+		q.Token, q.Nonce = token, nonce
+		if permit != nil && permit() != nil {
+			return piControlResponse{}, ErrPiNotDispatched
 		}
-		var response struct {
-			Nonce  string   `json:"nonce"`
-			Status PiStatus `json:"status"`
+		raw, _ := json.Marshal(q)
+		n, writeErr := conn.Write(append(raw, '\n'))
+		if writeErr != nil || n != len(raw)+1 {
+			if n == 0 {
+				return piControlResponse{}, ErrPiNotDispatched
+			}
+			return piControlResponse{}, ErrPiDeliveryUnknown
 		}
+		var response piControlResponse
 		decoder := json.NewDecoder(io.LimitReader(conn, 16<<10))
 		decoder.DisallowUnknownFields()
-		if decoder.Decode(&response) != nil || response.Nonce != nonce || !response.Status.valid() {
-			return PiStatus{}, refused
+		if decoder.Decode(&response) != nil || response.Nonce != nonce {
+			return piControlResponse{}, ErrPiDeliveryUnknown
 		}
 		var extra any
 		if decoder.Decode(&extra) != io.EOF {
-			return PiStatus{}, refused
+			return piControlResponse{}, ErrPiDeliveryUnknown
 		}
-		return response.Status, nil
+		fields := 0
+		for _, present := range []bool{response.Status != nil, response.Receipt != nil, response.Refused, response.Uncertain} {
+			if present {
+				fields++
+			}
+		}
+		if fields > 1 {
+			return piControlResponse{}, ErrPiDeliveryUnknown
+		}
+		return response, nil
 	}
+	observer.read = func(pid int) (PiStatus, error) {
+		response, err := observer.control(pid, piControlRequest{Operation: "status"}, nil)
+		if err != nil {
+			return PiStatus{}, err
+		}
+		if response.Status == nil || !response.Status.valid() || response.Receipt != nil || response.Refused || response.Uncertain {
+			return PiStatus{}, errors.New("fresh native Pi observation unavailable")
+		}
+		return *response.Status, nil
+	}
+
 	return observer
 }

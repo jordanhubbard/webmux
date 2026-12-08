@@ -2,7 +2,7 @@
 // invocation's private socket and credential; no user-wide Pi settings change.
 import { createServer } from 'node:net';
 import { chmodSync } from 'node:fs';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 
 export function attachPiObserver(pi, config) {
   if (!config || typeof config.socket !== 'string' || !config.socket.startsWith('/') ||
@@ -15,19 +15,35 @@ export function attachPiObserver(pi, config) {
     session: context.sessionManager.getSessionId(), file: context.sessionManager.getSessionFile() || '',
     directory: context.cwd, generation, run, phase: context.isIdle() ? 'idle' : phase,
   });
+  const findIntent = id => {
+    if (intents.has(id)) return intents.get(id);
+    let found;
+    for (const entry of context.sessionManager.getEntries()) {
+      if (entry.type !== 'custom' || entry.customType !== 'webmux-evaluator-intent' ||
+          entry.data?.id !== id || entry.data?.generation !== generation) continue;
+      if (typeof entry.data.text !== 'string' || Buffer.byteLength(entry.data.text) > 4096 ||
+          typeof entry.data.run !== 'string' || !/^[a-f0-9-]{36}$/.test(entry.data.run)) return { ambiguous: true };
+      if (found) return { ambiguous: true };
+      found = entry.data;
+    }
+    return found;
+  };
   const receipt = id => {
-    const intent = intents.get(id);
-    if (!intent) return undefined;
+    const intent = findIntent(id);
+    if (!intent || intent.ambiguous) return undefined;
     // message_end runs before SessionManager persists the native custom entry.
     // Read the actual journal tree on demand, never ACK from that event alone.
     const entry = context.sessionManager.getEntries().find(e => e.type === 'custom_message' &&
       e.customType === 'webmux-evaluator' && e.details?.id === id && e.details?.generation === generation &&
       e.details?.run === intent.run && e.content === intent.text);
-    return { id, outcome: entry ? 'journaled' : 'queued', entry: entry?.id || '', run: intent.run };
+    return { id, outcome: entry ? 'journaled' : 'queued', entry: entry?.id || '', run: intent.run,
+      generation, digest: createHash('sha256').update(intent.text).digest('hex') };
   };
   pi.on('agent_start', (_event, ctx) => {
     context = ctx;
-    for (const [id, intent] of intents) if (receipt(id)?.outcome === 'journaled') intents.delete(id);
+    // Native journal readback remains available after cache eviction. An old
+    // request ID cannot become a fresh input merely because another run began.
+    for (const id of intents.keys()) if (receipt(id)?.outcome === 'journaled') intents.delete(id);
     run = randomUUID(); phase = 'active';
   });
   // Exclude retry/compaction gaps from write authority. A later native run
@@ -55,17 +71,21 @@ export function attachPiObserver(pi, config) {
         }
         const reply = value => connection.end(JSON.stringify({ nonce: q.nonce, ...value }) + '\n');
         if (q.operation === 'status') { reply({ status: snapshot() }); return; }
-        if (q.operation === 'receipt') { reply({ receipt: receipt(q.id) || null }); return; }
+        if (q.operation === 'receipt') {
+          const found = receipt(q.id);
+          reply({ receipt: q.session === context.sessionManager.getSessionId() && q.generation === generation &&
+            found?.run === q.run ? found : null }); return;
+        }
         if (q.operation !== 'steer' || q.session !== context.sessionManager.getSessionId() ||
             q.generation !== generation || q.run !== run || phase !== 'active' || context.isIdle() ||
-            typeof q.id !== 'string' || !/^[a-f0-9-]{36}$/.test(q.id) || typeof q.text !== 'string' ||
+            typeof q.id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(q.id) || typeof q.text !== 'string' ||
             !q.text.trim() || Buffer.byteLength(q.text) > 4096 || /[\x00-\x08\x0b-\x1f\x7f]/.test(q.text)) {
           reply({ refused: true }); return;
         }
         // One uncertain dispatch blocks further writes for this invocation.
         // Repeating an ID returns readback; it never resubmits native input.
-        if (intents.has(q.id)) {
-          const old = intents.get(q.id);
+        const old = findIntent(q.id);
+        if (old) {
           reply(old.text === q.text && old.run === q.run ? { receipt: receipt(q.id) } : { refused: true }); return;
         }
         if ([...intents.keys()].some(id => receipt(id)?.outcome === 'queued') || intents.size >= 128) {
