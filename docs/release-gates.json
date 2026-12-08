@@ -9010,5 +9010,16 @@
         }
       ]
     }
+  ],
+  "post_inventory_findings": [
+    {
+      "run_id": 48001383941,
+      "job_id": 147257077220,
+      "test": "TestCoordinationPeerAuthorizationProjectIsolationAndTLS",
+      "observed": "state=unavailable members=0 claims=0 canceled=true",
+      "decision": "remove fixture-only three-second availability requirement; share existing five-second production poll bound; retain all projection and TLS assertions",
+      "production_timing_changed": false,
+      "historical_issue_922_cause": "unknown"
+    }
   ]
 }
