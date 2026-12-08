@@ -46,6 +46,7 @@ type Advice struct {
 }
 
 type Evidence struct {
+	RecordKind   string `json:"native_record_kind,omitempty"`
 	Outcome      string `json:"outcome"`
 	NativeUserID string `json:"native_user_message_id,omitempty"`
 	PromptID     string `json:"native_prompt_id,omitempty"`

@@ -59,10 +59,10 @@ func (s *Server) claudeCoordinatorSource(ctx context.Context, owner, id string) 
 		}
 		return nativeSteeringReceipt{Outcome: receipt.Outcome, ClientID: request, Digest: receipt.InputDigest}, e
 	}
-	task.Readback = func(ctx context.Context, dispatch plane.TaskDispatch, _ string) (nativeSteeringReadback, error) {
+	task.Readback = func(ctx context.Context, dispatch plane.TaskDispatch, cursor string) (nativeSteeringReadback, error) {
 		intent := native.Advice{ID: dispatch.ID, InputDigest: dispatch.InputDigest, SenderPID: dispatch.NativeSenderPID, SenderStart: dispatch.NativeSenderStart}
-		receipt, e := catalog.Receipt(ctx, owner, snapshot, intent, dispatch.AdviceText, assert)
-		out := nativeSteeringReadback{Receipt: nativeSteeringReceipt{Outcome: "unknown", ClientID: dispatch.ID, Digest: dispatch.InputDigest}}
+		receipt, next, e := catalog.ReceiptPage(ctx, owner, snapshot, intent, dispatch.AdviceText, cursor, assert)
+		out := nativeSteeringReadback{Next: next, Receipt: nativeSteeringReceipt{Outcome: "unknown", ClientID: dispatch.ID, Digest: dispatch.InputDigest}}
 		if e == nil && receipt.Outcome == "delivered" {
 			out.Receipt.Outcome = "acknowledged"
 			out.MessageID = receipt.NativeUserID
