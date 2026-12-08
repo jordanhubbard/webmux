@@ -237,11 +237,21 @@ func (r *codexManagedRegistry) notifyHintsLocked() {
 // subscription owns this goroutine; cancellation and registry close release it.
 func (r *managedCodexCatalog) SubscribeActivityHints(ctx context.Context, owner string) <-chan struct{} {
 	out := make(chan struct{}, 1)
+	registry := &r.server.managedCodex
+	// Retain the change generation before returning. Registration immediately
+	// after Subscribe must not disappear before its goroutine's first snapshot.
+	registry.mu.Lock()
+	if registry.hintsChanged == nil {
+		registry.hintsChanged = make(chan struct{})
+	}
+	initialChange := registry.hintsChanged
+	registry.mu.Unlock()
 	go func() {
 		defer close(out)
 		disabled := map[<-chan struct{}]bool{}
+		seenChange := initialChange
+		wake := false
 		for {
-			registry := &r.server.managedCodex
 			registry.mu.Lock()
 			if registry.closed {
 				registry.mu.Unlock()
@@ -258,6 +268,10 @@ func (r *managedCodexCatalog) SubscribeActivityHints(ctx context.Context, owner 
 				}
 			}
 			registry.mu.Unlock()
+			if changed != seenChange {
+				wake = true
+				seenChange = changed
+			}
 			cases := []reflect.SelectCase{{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ctx.Done())}, {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(changed)}}
 			selected := []<-chan struct{}{ctx.Done(), changed}
 			seen := map[<-chan struct{}]bool{}
@@ -269,6 +283,16 @@ func (r *managedCodexCatalog) SubscribeActivityHints(ctx context.Context, owner 
 				cases = append(cases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ch)})
 				selected = append(selected, ch)
 			}
+			// Refresh the watched generation before waking the reader. Otherwise
+			// it could consume the wake, register a peer, and have that peer's
+			// change absorbed silently by our next snapshot.
+			if wake {
+				select {
+				case out <- struct{}{}:
+				default:
+				}
+				wake = false
+			}
 			index, _, open := reflect.Select(cases)
 			if index == 0 {
 				return
@@ -277,10 +301,7 @@ func (r *managedCodexCatalog) SubscribeActivityHints(ctx context.Context, owner 
 				disabled[selected[index]] = true
 				continue
 			}
-			select {
-			case out <- struct{}{}:
-			default:
-			}
+			wake = true
 		}
 	}()
 	return out
