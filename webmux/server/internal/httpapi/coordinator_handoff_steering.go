@@ -367,7 +367,7 @@ func (s *Server) reconcileHandoffSteering(ctx context.Context, owner string, tas
 				return empty, err
 			}
 			if state == "acknowledged" {
-				if engine, e := s.evaluatorFor(owner); e == nil {
+				if engine, e := s.evaluatorForUnderEffectGate(owner); e == nil {
 					if d.Action == "resume_goal" {
 						_ = engine.RecordGoalResumePostcondition("codex:"+c.ThreadID, task.ID, d.ID, c.GoalID, d.Fence)
 					} else {

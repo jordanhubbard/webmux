@@ -13,3 +13,5 @@ The first native run found a remaining migration-plan equality check conflating 
 Earlier hosted macOS CI reached Go's implicit 10-minute package timeout while the current test was only two seconds old. The existing CI server-suite aggregate budget is now explicitly 15 minutes inside its existing 30-minute job; individual native/RPC deadlines and checks are unchanged. The Windows/ARM64 pane failure was a Unix path assumption in the portable fixture, corrected above. No test or release gate was removed or duplicated. New hosted CI remains authoritative for the updated branch.
 
 Production migration remains disabled and this branch undeployed. Physical multi-host failure qualification, execution eligibility/export, review/merge/release and all-five rollout/efficacy monitoring remain.
+
+Physical multi-host steering and actual owner-paused goal resume subsequently passed; see `../handoff-twohost-steering-2026-12-08` for the separate receipts, retry regression fix and precise restart scope.

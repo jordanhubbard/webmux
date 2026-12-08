@@ -60,7 +60,9 @@ func (s *Server) dispatchRemoteHandoffSteering(ctx context.Context, owner string
 	if err != nil {
 		return "", true, err
 	}
-	if !source.canMessage || action == "steer" && !source.task.CanSteer || action == "resume_goal" && (!source.task.CanResumeGoal || source.task.ResumeBinding != expectedIntent) {
+	// Retained acknowledgements remain readable after the turn/goal state has
+	// advanced. The original authority checks readiness before any NEW permit.
+	if !source.canMessage {
 		return "", true, evaluatorRefused("The admitted continuation is not ready for this exact native operation.")
 	}
 	q := steeringRequest(row.Source, "admit")
@@ -106,6 +108,9 @@ func (s *Server) dispatchRemoteHandoffSteering(ctx context.Context, owner string
 	}
 	if fresh.task.Instance != row.Continuation.Goal.NativeInstance || fresh.task.ID != row.Continuation.Goal.GoalID || fresh.task.Revision != row.Continuation.Goal.Revision || !fresh.canMessage {
 		return "", true, plane.ErrTaskConflict
+	}
+	if action == "resume_goal" && (!fresh.task.CanResumeGoal || fresh.task.ResumeBinding != expectedIntent) {
+		return "", true, errors.New("The admitted paused goal changed before local input; original-authority readback is required")
 	}
 	if current() != nil {
 		return "", true, plane.ErrUnauthorized
@@ -227,6 +232,8 @@ func (s *Server) maintainHandoffSteeringReceipts(parent context.Context) {
 		if current() != nil {
 			continue
 		}
+		s.operation.effects.RLock()
 		_, _ = s.reconcileHandoffSteering(ctx, task.Owner, task, task.Pending.ID, current)
+		s.operation.effects.RUnlock()
 	}
 }

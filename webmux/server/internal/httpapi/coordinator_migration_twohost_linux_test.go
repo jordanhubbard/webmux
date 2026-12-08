@@ -14,6 +14,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
@@ -164,7 +165,7 @@ func twoHostConfigure(t *testing.T, s *Server, h http.Handler, self, peer twoHos
 func twoHostProfile(t *testing.T, s *Server, socket, reservation string) {
 	t.Helper()
 	uid := uint32(os.Geteuid())
-	if e := s.store.WriteConfig("codex-runtime.yaml", codexRuntimeProfile{Version: 3, ManagedExecutions: true, WebMuxOwner: "owner", NativeUID: &uid, SocketPath: socket, Reservations: []codexReservationProfile{{Path: reservation, ApplicationID: "source-controller-fixture"}}}); e != nil {
+	if e := s.store.WriteConfig("codex-runtime.yaml", codexRuntimeProfile{Version: 3, AllowMessages: os.Getenv("WEBMUX_TWOHOST_STEERING") != "", ManagedExecutions: true, WebMuxOwner: "owner", NativeUID: &uid, SocketPath: socket, Reservations: []codexReservationProfile{{Path: reservation, ApplicationID: "source-controller-fixture"}}}); e != nil {
 		t.Fatal(e)
 	}
 }
@@ -191,7 +192,7 @@ func twoHostRestart(t *testing.T, old *Server) *Server {
 	return fresh
 }
 
-func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, work, config, provider string, worker *native.ManagedWorker, ticket workersupervisor.Ticket, thread native.Thread, active native.TaskSnapshot, allow func(func()), history *atomic.Bool) {
+func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, work, config, provider string, worker *native.ManagedWorker, ticket workersupervisor.Ticket, thread native.Thread, active native.TaskSnapshot, allow func(func()), history *atomic.Bool, steering string, steeringDone chan struct{}) {
 	s, h := fixture(t, "local")
 	federationAccounts(t, s)
 	initial := s
@@ -232,6 +233,9 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 	hash := sha256.Sum256(py)
 	validation := handoffresult.Policy{Contract: handoffresult.PolicyContract, Scope: active.Revision, Seconds: 10, Checks: []handoffresult.Check{{Command: []string{"/usr/bin/python3", "-c", "from pathlib import Path; assert Path('result.txt').read_text() == 'original scope W1049 satisfied\\n'; assert Path('unfinished.txt').read_text() == 'original progress and required validation remain unfinished\\n'"}, BinarySHA256: hex.EncodeToString(hash[:])}}}
 	twoHostPolicy(t, s, handoffpolicy.Policy{Source: true, Peers: []string{"peer"}, Validation: []handoffresult.Policy{validation}})
+	if steering == "resume" {
+		fixtureEnableGoalResume(t, s)
+	}
 	var ready map[string]bool
 	twoHostRead(t, ctx, "receiver-ready.json", &ready)
 	if !ready["ready"] {
@@ -266,12 +270,22 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 		}
 	}
 	allowed, restarted, lostPrepared := false, false, false
+	steeringReleased := false
 	var task plane.CoordinatorTask
 	for i := 0; i < 80; i++ {
 		task, e = s.advanceSourceMigration(ctx, "owner", id)
 		latest, readErr := s.sessionCoord.service.MigrationTask(self.Node, "owner", id)
 		if readErr != nil {
 			t.Fatal(readErr)
+		}
+		if errors.Is(e, plane.ErrTaskBusy) {
+			select {
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(100 * time.Millisecond):
+			}
+			i--
+			continue
 		}
 		if e != nil {
 			permitted := latest.Handoff != nil && latest.Handoff.State == "destination-start-pending"
@@ -299,6 +313,17 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 			allow(check)
 			allowed = true
 		}
+		if steering != "" && !steeringReleased && latest.Handoff != nil && latest.Handoff.State == "destination-running" {
+			twoHostWrite(t, "steering-ready.json", map[string]string{"task": latest.ID, "thread": thread.ID})
+			var result map[string]string
+			twoHostRead(t, ctx, "steering-result.json", &result)
+			retained, err := s.sessionCoord.service.MigrationTask(self.Node, "owner", id)
+			if err != nil || result["task"] != original.ID || result["authority"] != self.Node || retained.Pending != nil || retained.Fence <= retained.Handoff.Fence || !reflect.DeepEqual(retained.Spec, original.Spec) {
+				t.Fatal("two-host steering lost original authority/receipt", err)
+			}
+			close(steeringDone)
+			steeringReleased = true
+		}
 		if e == nil && task.Handoff != nil && task.Handoff.State == "complete" {
 			break
 		}
@@ -307,6 +332,9 @@ func runTwoHostMigrationSource(t *testing.T, ctx context.Context, root, home, wo
 			t.Fatal("two-host migration timeout", ctx.Err())
 		case <-time.After(50 * time.Millisecond):
 		}
+	}
+	if steering != "" && !steeringReleased {
+		t.Fatal("physical two-host steering was not exercised")
 	}
 	if task.Handoff == nil || task.Handoff.State != "complete" || task.ID != original.ID || !reflect.DeepEqual(task.Spec, original.Spec) || task.Handoff.Acceptance == nil || !history.Load() || task.Handoff.Result.TotalTokens <= active.Goal.TokensUsed {
 		t.Fatal("two-host original acceptance failed")
@@ -411,6 +439,14 @@ func TestOfficialMigrationTwoHostReceiver(t *testing.T) {
 		}
 	})
 	twoHostWrite(t, "receiver-ready.json", map[string]bool{"ready": true})
+	if os.Getenv("WEBMUX_TWOHOST_STEERING") != "" {
+		var ready map[string]string
+		twoHostRead(t, ctx, "steering-ready.json", &ready)
+		server := current.Load()
+		fixtureExerciseContinuationInput(t, ctx, server, ready["thread"], setup.Peer.Node, os.Getenv("WEBMUX_TWOHOST_STEERING"))
+		twoHostWrite(t, "steering-result.json", map[string]string{"task": ready["task"], "authority": setup.Peer.Node})
+		t.Log("TWO-HOST native continuation steered under original authority; repeat retained without resend")
+	}
 	var accepted plane.CoordinatorTask
 	twoHostRead(t, ctx, "source-result.json", &accepted)
 	records, e := current.Load().sessionCoord.service.DestinationHandoffs("owner")

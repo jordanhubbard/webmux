@@ -285,7 +285,7 @@ enabled = false
 		w.Write(rec.Body.Bytes())
 	}
 	if os.Getenv("WEBMUX_TWOHOST_DIR") != "" {
-		runTwoHostMigrationSource(t, ctx, root, home, work, config, provider.URL, worker, ticket, thread, active, func(check func()) { checkDestination = check; destinationPhase.Store(true); close(completeAllowed) }, &destinationHistorySeen)
+		runTwoHostMigrationSource(t, ctx, root, home, work, config, provider.URL, worker, ticket, thread, active, func(check func()) { checkDestination = check; destinationPhase.Store(true); close(completeAllowed) }, &destinationHistorySeen, steering, steeringDone)
 		return
 	}
 	p := peerPairHook(t, "owner", traceHTTP)
@@ -503,25 +503,12 @@ enabled = false
 			close(completeAllowed)
 		}
 		if steering != "" && !steered && task.Handoff != nil && task.Handoff.State == "destination-running" {
-			local, e := p.b.nativeTaskSource(ctx, "owner", thread.ID, false)
-			if e != nil {
-				t.Fatal("continuation steering source", e)
+			if steering == "resume" {
+				fixtureEnableGoalResume(t, p.a)
 			}
-			advice, allowed, reason := p.b.nativeCoordinatorAdvice(ctx, "owner", codexNativeThread{ID: thread.ID, Cwd: thread.Cwd, CreatedAt: thread.CreatedAt}, local.task, local.assert)
-			if !allowed || advice["authority_node_id"] != sourceNode {
-				t.Fatal("continuation reviewer lost original authority", advice, reason)
-			}
-			p.b.operation.effects.RLock()
-			detail, e := p.b.steerNativeCoordinatorTask(ctx, "owner", thread.ID, "Continue the original goal, preserve unfinished.txt and required validation.", "native-continuation-steering")
-			p.b.operation.effects.RUnlock()
-			if (steering == "normal" && e != nil) || (steering == "lost-receipt" && (e == nil || !droppedReceipt.Load())) || !strings.Contains(detail, "original_authority="+sourceNode) {
-				t.Fatal("remote original-authority steering", detail, e)
-			}
-			p.b.operation.effects.RLock()
-			repeat, e := p.b.steerNativeCoordinatorTask(ctx, "owner", thread.ID, "Continue the original goal, preserve unfinished.txt and required validation.", "native-continuation-steering")
-			p.b.operation.effects.RUnlock()
-			if e != nil || !strings.Contains(repeat, "no resend") {
-				t.Fatal("continuation steering replay", repeat, e)
+			fixtureExerciseContinuationInput(t, ctx, p.b, thread.ID, sourceNode, steering)
+			if steering == "lost-receipt" && !droppedReceipt.Load() {
+				t.Fatal("authority receipt was not dropped")
 			}
 			retained, e := p.a.sessionCoord.service.NativeHandoffTask(sourceNode, "owner", task.ID)
 			if e != nil || retained.Pending != nil || retained.Fence <= retained.Handoff.Fence || !reflect.DeepEqual(retained.Spec, original.Spec) {

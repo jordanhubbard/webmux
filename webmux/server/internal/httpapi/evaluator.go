@@ -29,6 +29,12 @@ import (
 func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	s.operation.effects.RLock()
 	defer s.operation.effects.RUnlock()
+	return s.evaluatorForUnderEffectGate(owner)
+}
+
+// Caller holds the coordinator effect read gate. Reacquiring that RWMutex
+// while a mode-change writer is waiting would deadlock the existing reader.
+func (s *Server) evaluatorForUnderEffectGate(owner string) (*evaluator.Engine, error) {
 	if !s.coordinatorEnabled() {
 		return nil, errors.New("coordinator_disabled")
 	}
