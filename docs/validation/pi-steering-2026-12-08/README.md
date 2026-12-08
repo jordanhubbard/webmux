@@ -70,8 +70,12 @@ refuses idle calls synchronously before invoking Pi. This must remain true in
 the production implementation.
 
 The Go native observer test passed with the official Pi binary under the race
-detector (2.351s). The full recovery and browser integration packages passed
+detector (2.127s). The full recovery and browser integration packages passed
 under the race detector (32.090s / 1.421s); work-source freshness and tamper
 controls passed (1.105s). Go vet and the server build passed. Pi can buffer its
 first journal entries until the first assistant response, so missing first-turn
 journals remain unavailable rather than being fabricated or inferred.
+
+The final socket control also splits a Unicode code point across separate
+writes and verifies exact advice in both the native journal and the next model
+request. Socket connect and read phases each have a 750ms deadline.

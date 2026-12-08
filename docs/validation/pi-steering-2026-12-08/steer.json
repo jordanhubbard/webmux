@@ -22,7 +22,7 @@
     "no mode or grant revocation qualification",
     "no goal or stop authority"
   ],
-  "qualifier_sha256": "12fa604dd1dd37295d86d8eec5c8e106d0fe4a9bdf1819e30e39489265ea5d02",
-  "extension_sha256": "50fdb564f2630a8d42e7270973117562ee8f29b6887c86b3ba9f31a47eb1b3e1",
+  "qualifier_sha256": "e60f75eae65431cc7ed4f7ce260ac6ee8b2d485e3843bb5cc71bc53ea38f52f3",
+  "extension_sha256": "a046d75ab02bf0a376db84e14d3bf484ccfe96bfe6fad2f5c688f8f215df7cc0",
   "pi_entrypoint_sha256": "840d1e8e689ed9e4937bcb00b9a810e02a8567d9afb10a47097f11ca93ea1521"
 }

@@ -21,7 +21,7 @@ await chmod(root, 0o700);
 const socket = join(root, 's');
 const token = randomBytes(32).toString('hex');
 const session = randomUUID();
-const marker = `WebMux independent evaluator: qualification-${randomUUID()}`;
+const marker = `WebMux independent evaluator: qualification-${randomUUID()} café 🧭`;
 const messages = [];
 let releaseFirst;
 const firstGate = new Promise(r => { releaseFirst = r; });
@@ -77,10 +77,18 @@ async function control(path, body, credential = token) {
     let raw = '';
     connection.setTimeout(1500, () => connection.destroy(new Error('control deadline')));
     connection.on('error', reject);
-    connection.on('connect', () => connection.write(JSON.stringify({
-      token: credential, nonce: randomBytes(16).toString('hex'),
-      operation: path.slice(1), ...body,
-    }) + '\n'));
+    connection.on('connect', () => {
+      const raw = Buffer.from(JSON.stringify({ token: credential, nonce: randomBytes(16).toString('hex'),
+        operation: path.slice(1), ...body }) + '\n');
+      const split = raw.indexOf(Buffer.from('🧭'));
+      if (split < 0) connection.write(raw);
+      else {
+        // Split a Unicode code point across writes; the native socket decoder
+        // must preserve the exact advice rather than corrupting its identity.
+        connection.write(raw.subarray(0, split + 1));
+        setTimeout(() => { if (!connection.destroyed) connection.write(raw.subarray(split + 1)); }, 10);
+      }
+    });
     connection.on('data', chunk => { raw += chunk; });
     connection.on('end', () => {
       if (!raw) { resolve({status: 403, body: {}}); return; }

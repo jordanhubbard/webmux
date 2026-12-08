@@ -37,12 +37,13 @@ export function attachPiObserver(pi, config) {
   pi.on('session_start', async (_event, ctx) => {
     context = ctx; closed = false; generation = randomUUID(); run = ''; phase = 'idle'; intents.clear();
     server = createServer(connection => {
+      connection.setEncoding('utf8');
       connection.setTimeout(1500, () => connection.destroy());
       let raw = '', handled = false;
       connection.on('error', () => {});
       connection.on('data', chunk => {
         if (handled) return;
-        raw += chunk.toString('utf8');
+        raw += chunk;
         if (Buffer.byteLength(raw) > 16384) { handled = true; connection.destroy(); return; }
         const newline = raw.indexOf('\n');
         if (newline < 0) return;

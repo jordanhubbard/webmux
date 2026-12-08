@@ -56,10 +56,11 @@ func newPiObserver(version string, args []string) *piObserver {
 		if closed || pid <= 1 {
 			return PiStatus{}, refused
 		}
-		conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: endpoint, Net: "unix"})
+		connection, err := net.DialTimeout("unix", endpoint, 750*time.Millisecond)
 		if err != nil {
 			return PiStatus{}, refused
 		}
+		conn := connection.(*net.UnixConn)
 		defer conn.Close()
 		_ = conn.SetDeadline(time.Now().Add(750 * time.Millisecond))
 		// Authenticate the native listener before disclosing the scoped token.
