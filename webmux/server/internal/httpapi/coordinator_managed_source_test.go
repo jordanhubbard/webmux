@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -29,7 +30,7 @@ func TestManagedSourceRejectsLifecycleAndPathProofFields(t *testing.T) {
 	}
 }
 func TestManagedSourceContextBindsOwnerOriginalAndImmutableDirectory(t *testing.T) {
-	q := managedSourceRequest{Request: "fixture-request", Directory: "/private/repo", Goal: "Explicit original goal"}
+	q := managedSourceRequest{Request: "fixture-request", Directory: filepath.Join(t.TempDir(), "repo"), Goal: "Explicit original goal"}
 	scope := strings.Repeat("a", 64)
 	c := managedSourceContext{Contract: "webmux-managed-source/v1", Owner: "owner", ID: evaluatorDigest(scope + "\n" + q.Request), Request: q, Commit: strings.Repeat("b", 40)}
 	raw, _ := json.Marshal(c)
@@ -37,7 +38,9 @@ func TestManagedSourceContextBindsOwnerOriginalAndImmutableDirectory(t *testing.
 	if _, e := decodeManagedSource("owner", scope, r); e != nil {
 		t.Fatal(e)
 	}
-	for _, mutate := range []func(*managedSourceContext){func(c *managedSourceContext) { c.Owner = "foreign" }, func(c *managedSourceContext) { c.Request.Directory = "/private/other" }, func(c *managedSourceContext) { c.ID = strings.Repeat("c", 64) }} {
+	for _, mutate := range []func(*managedSourceContext){func(c *managedSourceContext) { c.Owner = "foreign" }, func(c *managedSourceContext) {
+		c.Request.Directory = filepath.Join(filepath.Dir(c.Request.Directory), "other")
+	}, func(c *managedSourceContext) { c.ID = strings.Repeat("c", 64) }} {
 		copy := c
 		mutate(&copy)
 		raw, _ := json.Marshal(copy)
