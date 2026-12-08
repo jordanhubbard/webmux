@@ -95,7 +95,7 @@ func (s *Server) getClaudeCoordinatorConfig(w http.ResponseWriter, r *http.Reque
 	// Administrator configuration is visible in Terminal mode, but never activates
 	// a native capability or worker there. Peer keys are not configuration fields.
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"profile": p, "supported": runtime.GOOS == "linux", "mode_active": s.coordinatorEnabled(), "scope": "conversation_advice", "native_version": "2.1.337"})
+	writeJSON(w, 200, map[string]any{"profile": p, "supported": runtime.GOOS == "linux", "mode_active": s.coordinatorEnabled(), "scope": "conversation_advice", "native_version": "2.1.339"})
 }
 func (s *Server) putClaudeCoordinatorConfig(w http.ResponseWriter, r *http.Request, owner string) {
 	var p claudeRuntimeProfile

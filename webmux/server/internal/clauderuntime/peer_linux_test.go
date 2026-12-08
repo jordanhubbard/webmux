@@ -104,7 +104,7 @@ func (f *peerFixture) snapshot(t *testing.T) Snapshot {
 	return s
 }
 func TestPeerAdviceIsOneSessionBoundAttemptNotAcknowledgement(t *testing.T) {
-	for _, version := range []string{"2.1.278", "2.1.337"} {
+	for _, version := range []string{"2.1.278", "2.1.337", "2.1.339"} {
 		t.Run(version, func(t *testing.T) {
 			f := peerTestFixture(t)
 			f.row.Version = version
@@ -139,9 +139,9 @@ func TestPeerAdviceIsOneSessionBoundAttemptNotAcknowledgement(t *testing.T) {
 	}
 }
 func TestPeerAdviceRefusesChangedIdentityRevocationAndPolicy(t *testing.T) {
-	for _, version := range []string{"2.1.278", "2.1.337"} {
+	for _, version := range []string{"2.1.278", "2.1.337", "2.1.339"} {
 		t.Run(version, func(t *testing.T) {
-			for _, kind := range []string{"disabled", "wrong-owner", "revoked", "changed-process", "changed-session", "idle", "version"} {
+			for _, kind := range []string{"disabled", "wrong-owner", "revoked", "changed-process", "changed-session", "idle", "shell", "version"} {
 				t.Run(kind, func(t *testing.T) {
 					f := peerTestFixture(t)
 					f.row.Version = version
@@ -162,8 +162,8 @@ func TestPeerAdviceRefusesChangedIdentityRevocationAndPolicy(t *testing.T) {
 					case "changed-session":
 						f.row.ID = "22222222-2222-4333-a444-555555555555"
 						f.write(t)
-					case "idle":
-						f.row.Status = "idle"
+					case "idle", "shell":
+						f.row.Status = kind
 						f.write(t)
 					case "version":
 						f.row.Version = "future"
@@ -201,7 +201,7 @@ func TestPeerRegistryNeverGrantsDiscoveryOrFollowsMetadataSymlink(t *testing.T) 
 	}
 }
 func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testing.T) {
-	for _, version := range []string{"2.1.278", "2.1.337"} {
+	for _, version := range []string{"2.1.278", "2.1.337", "2.1.339"} {
 		t.Run(version, func(t *testing.T) {
 			for _, kind := range []string{"delivered", "queue-only", "echo", "wrong-origin", "wrong-input", "duplicate", "bounded-tail", "no-reply-address", "contradictory-local"} {
 				t.Run(kind, func(t *testing.T) {
@@ -333,7 +333,7 @@ func TestNativeHistoryFollowsConversationAcrossDirectoryChanges(t *testing.T) {
 }
 
 func TestPeerRegistryRequiresQualifiedVersionAndProtocol(t *testing.T) {
-	for _, version := range []string{"2.1.277", "2.1.279", "2.1.336", "2.1.338", "2.1.278-preview", ""} {
+	for _, version := range []string{"2.1.277", "2.1.279", "2.1.336", "2.1.338", "2.1.340", "2.1.339-preview", "2.1.278-preview", ""} {
 		t.Run(version, func(t *testing.T) {
 			f := peerTestFixture(t)
 			f.row.Version = version
@@ -343,7 +343,7 @@ func TestPeerRegistryRequiresQualifiedVersionAndProtocol(t *testing.T) {
 			}
 		})
 	}
-	for _, version := range []string{"2.1.278", "2.1.337"} {
+	for _, version := range []string{"2.1.278", "2.1.337", "2.1.339"} {
 		t.Run(version+"/wrong-protocol", func(t *testing.T) {
 			f := peerTestFixture(t)
 			f.row.Version, f.row.Protocol = version, 2

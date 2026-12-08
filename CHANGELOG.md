@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-08
+
+### Fixed
+- Allow native workflow advice for the independently qualified official Claude Code 2.1.339 on Linux, preserving existing workers, native permission controls and strict delivery receipts (#1102).
+- Extend the isolated native qualification tool to exercise the actual interactive CLI as well as print mode.
+
 ## [1.8.0] - 2026-12-08
 
 ### Added
