@@ -221,20 +221,32 @@ func (c *Client) FenceInput(ctx context.Context, binding Binding) (State, error)
 // InputSocket returns only a live unfenced supervisor-owned viewer endpoint.
 // It never falls back to exposing the real controller socket.
 func (c *Client) InputSocket(ctx context.Context) (string, error) {
+	v, err := c.ViewerLaunch(ctx)
+	return v.Socket, err
+}
+
+func (c *Client) ViewerLaunch(ctx context.Context) (ViewerLaunch, error) {
+	var empty ViewerLaunch
 	state, err := c.State(ctx)
 	if err != nil || state.Phase != "running" || !state.InputProxy || state.InputFenced {
-		return "", ErrRetained
+		return empty, ErrRetained
 	}
 	root, err := os.OpenRoot(c.ticket.Directory)
 	if err != nil {
-		return "", err
+		return empty, err
 	}
 	defer root.Close()
 	var config launch
-	if readPrivate(root, "launch.json", &config) != nil || config.ID != c.ticket.ID || !validInputSocket(config.InputSocket) || nativeTarget(config.Spec) == "" {
-		return "", ErrRetained
+	if readPrivate(root, "launch.json", &config) != nil || config.ID != c.ticket.ID || !validInputSocket(config.InputSocket) || nativeTarget(config.Spec) == "" || len(config.Spec.Environment) != 2 {
+		return empty, ErrRetained
 	}
-	return config.InputSocket, nil
+	home, nativeHome := config.Spec.Environment["HOME"], config.Spec.Environment["CODEX_HOME"]
+	for _, p := range []string{home, nativeHome, config.Spec.Dir} {
+		if !filepath.IsAbs(p) || filepath.Clean(p) != p {
+			return empty, ErrRetained
+		}
+	}
+	return ViewerLaunch{Binary: config.Spec.Command[0], BinarySHA256: config.SHA256, AccountHome: home, NativeHome: nativeHome, Directory: config.Spec.Dir, Socket: config.InputSocket, Domain: state.Domain}, nil
 }
 
 func (c *Client) Freeze(ctx context.Context, binding Binding) (State, error) {

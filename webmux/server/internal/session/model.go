@@ -23,6 +23,8 @@ func (s Session) CoordinationRemote() bool {
 }
 
 type Session struct {
+	ManagedThread  string `json:"managed_thread,omitempty" yaml:"managed_thread,omitempty"`
+	ManagedBinding string `json:"-" yaml:"managed_binding,omitempty"`
 	// Unrecognized persisted metadata is retained privately, never interpreted as launch authority.
 	SavedFields          map[string]any             `json:"-" yaml:",inline"`
 	ExternalTmux         *ExternalTmuxBinding       `json:"-" yaml:"external_tmux,omitempty"`

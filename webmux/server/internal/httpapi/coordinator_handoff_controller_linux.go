@@ -123,7 +123,15 @@ func (s *Server) finalizeManagedHandoffDestination(ctx context.Context, owner, i
 	if err != nil {
 		return plane.DestinationHandoff{}, err
 	}
-	return c.Finalize(ctx, id)
+	r, err := c.Finalize(ctx, id)
+	if r.Thread != "" && (r.State == "finalize-pending" || r.State == "finalize-capture-pending" || r.State == "result-sealed" || r.State == "closed") {
+		// Retiring a viewer does not establish execution stop; Finalize retains
+		// that responsibility in the independently supervised worker.
+		if retireErr := s.sessions.RetireManagedAttachments(owner, r.Thread); err == nil {
+			err = retireErr
+		}
+	}
+	return r, err
 }
 
 // Sealed-result reads retain their existing scoped peer grant even when new

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useOperatingMode } from '../contexts/OperatingModeContext';
 import { api, type HandoffValidationPolicy, type MigrationPolicy, type MigrationWorker } from '../utils/api';
 
-export function MigrationPolicySettings() {
+export function MigrationPolicySettings({ onSessionOpened }: { onSessionOpened?: () => void } = {}) {
  const mode = useOperatingMode();
  const [saved, setSaved] = useState<MigrationPolicy | null>(null);
  const [source, setSource] = useState(false);
@@ -77,7 +77,7 @@ export function MigrationPolicySettings() {
     <textarea id="migration-worker" className="steering-guidance-editor" rows={8} value={worker} spellCheck={false} disabled={busy} onChange={e => { setWorker(e.target.value); setNotice(''); }} />
     <p>New managed source jobs and receiving require an official Codex binary and its SHA-256 digest, an account home, a private local native configuration template, a work root and a runtime root. Provider credentials come from this host’s template. A fresh private home receives configuration and authentication files; conversation history comes from the verified task checkpoint.</p>
    </details>
-   <ManagedJobSettings enabled={mode.coordinator && saved.managed_linux_supported && !!saved.worker} />
+   <ManagedJobSettings enabled={mode.coordinator && saved.managed_linux_supported && !!saved.worker} onSessionOpened={onSessionOpened} />
    <div className="evaluator-settings-actions">
     <button type="button" disabled={busy} onClick={() => { void save(); }}>Save migration policy</button>
     <button type="button" disabled={busy} onClick={() => { void reload(); }}>Reload migration policy</button>

@@ -14,6 +14,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 	"github.com/jordanhubbard/webmux/server/internal/handoffresult"
+	"github.com/jordanhubbard/webmux/server/internal/session"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 	"io"
@@ -318,6 +319,13 @@ enabled = false
 	if _, err = handoffpolicy.Update(p.b.store, "owner", settings.Revision, handoffpolicy.Policy{Receive: true, Peers: []string{"source"}, Worker: &handoffpolicy.Worker{Binary: binary, BinarySHA256: sum, AccountHome: home, TemplateHome: template, WorkRoot: workRoot, RuntimeRoot: runtimeRoot}}); err != nil {
 		t.Fatal(err)
 	}
+	sourcePaneReply := request(p.ah, "POST", "/api/coordinator/managed-threads/"+thread.ID+"/attach", "{}", token(t, p.a, "owner"))
+	requireStatus(t, sourcePaneReply, 200)
+	var sourcePane session.Session
+	if json.Unmarshal(sourcePaneReply.Body.Bytes(), &sourcePane) != nil || sourcePane.ManagedThread != thread.ID {
+		t.Fatal("managed source pane not attached", sourcePaneReply.Body.String())
+	}
+	awaitManagedGridTUI(t, p.a, sourcePane.ID)
 	var plan plane.MigrationPlan
 	if automatic {
 		p.a.hardware = migrationHardwareFixture{busy: true}
@@ -437,6 +445,13 @@ enabled = false
 	}
 	if task.Handoff == nil || task.Handoff.State != "complete" || task.ID != original.ID || !reflect.DeepEqual(task.Spec, original.Spec) || task.Handoff.Acceptance == nil || !destinationHistorySeen.Load() {
 		t.Fatal("original work not accepted", task)
+	}
+	retired, err := p.a.sessions.Get("owner", sourcePane.ID)
+	if err != nil || retired.State != "disconnected" || p.a.sessions.InputIfConnected("owner", sourcePane.ID, "must not reach old host") == nil {
+		t.Fatal("source pane retained input after migration", retired, err)
+	}
+	if reconnect := request(p.ah, "POST", "/api/sessions/"+sourcePane.ID+"/reconnect", "{}", token(t, p.a, "owner")); reconnect.Code < 400 {
+		t.Fatal("completed migration reopened original source pane")
 	}
 	if task.Handoff.Result.TotalTokens <= active.Goal.TokensUsed {
 		t.Fatal("cumulative usage lost")

@@ -77,17 +77,26 @@ func ReconnectSupervisedManagedWorker(ctx context.Context, in ManagedLaunch, dir
 // InteractiveArguments exposes the supervisor's fenced viewer socket, never
 // the real native controller socket. Old unproxied workers remain unattached.
 func (w *ManagedWorker) InteractiveArguments(ctx context.Context) ([]string, error) {
+	v, err := w.InteractiveLaunch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return []string{"--remote", "unix://" + v.Socket}, nil
+}
+
+func (w *ManagedWorker) InteractiveLaunch(ctx context.Context) (workersupervisor.ViewerLaunch, error) {
+	var empty workersupervisor.ViewerLaunch
 	if w.Check() != nil || w.supervision.ID == "" {
-		return nil, ErrUnavailable
+		return empty, ErrUnavailable
 	}
 	client, err := workersupervisor.Open(w.supervision)
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	defer client.Close()
-	socket, err := client.InputSocket(ctx)
-	if err != nil {
-		return nil, err
+	v, err := client.ViewerLaunch(ctx)
+	if err != nil || v.Domain != w.peer.Domain || v.BinarySHA256 != w.peer.BinarySHA256 || v.NativeHome != w.NativeHome() {
+		return empty, ErrUnavailable
 	}
-	return []string{"--remote", "unix://" + socket}, nil
+	return v, nil
 }

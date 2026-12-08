@@ -25,7 +25,7 @@ const states: Record<string,string> = {
  'migration-fenced': 'Input fenced for migration',
  'unsupported-platform': 'Unavailable on this platform',
 };
-export function ManagedJobSettings({ enabled }: { enabled: boolean }) {
+export function ManagedJobSettings({ enabled, onSessionOpened }: { enabled: boolean; onSessionOpened?: () => void }) {
  const [requestId,setRequestId] = useState(() => retainedRequest() || newRequest());
  const [attempted,setAttempted] = useState(() => !!retainedRequest());
  const [directory,setDirectory] = useState('');
@@ -42,6 +42,17 @@ export function ManagedJobSettings({ enabled }: { enabled: boolean }) {
   remember(requestId); setAttempted(true); setBusy(true); setError('');
   try { setStatus(await api.createManagedJob({ request_id:requestId,source_directory:directory,goal,...(tokens === undefined ? {} : {token_budget:tokens}) })); }
   catch (e) { setError(`${e instanceof Error ? e.message : 'Creation response unavailable'}. Check the saved request before starting another job.`); }
+  finally { setBusy(false); }
+ }
+ async function attach() {
+  if (!enabled || !status?.session_id || !status.binary || !status.arguments?.length) return;
+  setBusy(true); setError('');
+  try {
+   const pane = await api.attachManagedThread(status.session_id.replace(/^codex:/, ''));
+   try { sessionStorage.setItem('webmux-focused-session', pane.id); } catch { /* The live event still reveals an already-mounted grid. */ }
+   window.dispatchEvent(new CustomEvent('webmux-sessions-changed', { detail: { sessionId: pane.id } }));
+   onSessionOpened?.();
+  } catch (e) { setError(e instanceof Error ? e.message : 'Cannot attach this managed job'); }
   finally { setBusy(false); }
  }
  async function inspect() {
@@ -70,10 +81,11 @@ export function ManagedJobSettings({ enabled }: { enabled: boolean }) {
   {attempted && <button type="button" disabled={busy} onClick={() => { remember(''); setRequestId(newRequest()); setAttempted(false); setStatus(null); setDirectory(''); setGoal(''); setBudget(''); setError(''); }}>Use a different request</button>}
   {status && <div role="status">
    <p>{states[status.state] ?? status.state} · {status.disposition}</p>
+   {enabled && status.binary && !!status.arguments?.length && <button type="button" disabled={busy} onClick={() => { void attach(); }}>Open session in grid</button>}
    {status.session_id && <p>Native session: <code>{status.session_id}</code></p>}
    {status.working_directory && <p>Private checkout: <code>{status.working_directory}</code></p>}
   </div>}
   {error && <p role="alert">{error}</p>}
-  {attempted && <p>Checking status does not start or resume work. Using a different request clears this form and leaves existing jobs running; keep their saved IDs. Interactive grid attachment is not available here yet.</p>}
+  {attempted && <p>Checking status does not start or resume work. Using a different request clears this form and leaves existing jobs running; keep their saved IDs. Opening its grid pane reconnects the official client to the existing worker; it does not restart the job.</p>}
  </details>;
 }

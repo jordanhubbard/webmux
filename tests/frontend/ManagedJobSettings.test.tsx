@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ManagedJobSettings } from '@frontend/components/ManagedJobSettings';
-const mock = vi.hoisted(() => ({ createManagedJob: vi.fn(), getManagedJob: vi.fn() }));
+const mock = vi.hoisted(() => ({ createManagedJob: vi.fn(), getManagedJob: vi.fn(), attachManagedThread: vi.fn() }));
 vi.mock('@frontend/utils/api', () => ({ api:mock }));
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); });
 it('starts only an explicit goal and checks the same saved request after response loss', async () => {
@@ -55,4 +55,31 @@ it('checks goal byte size before recording a creation attempt', async () => {
  await screen.findByText('Goal must fit within 4,000 UTF-8 bytes.');
  expect(mock.createManagedJob).not.toHaveBeenCalled();
  expect(sessionStorage.length).toBe(0);
+});
+
+it('opens the owned native job in the grid without creating or resuming work', async () => {
+ sessionStorage.setItem('webmux.managed-job-request','saved-request');
+ mock.getManagedJob.mockResolvedValue({request_id:'saved-request',disposition:'admitted',state:'registered',session_id:'codex:native-one',binary:'/official/codex',arguments:['resume','--remote','unix:///private/input.sock','native-one']});
+ mock.attachManagedThread.mockResolvedValue({id:'grid-pane'});
+ const opened = vi.fn();
+ const listener = vi.fn();window.addEventListener('webmux-sessions-changed',listener);
+ try {
+  render(<ManagedJobSettings enabled onSessionOpened={opened} />);
+  fireEvent.click(screen.getByRole('button',{name:'Check saved request'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Open session in grid'}));
+  await screen.findByText('Native session:',{exact:false});
+  await vi.waitFor(() => expect(opened).toHaveBeenCalledOnce());
+  expect(mock.attachManagedThread).toHaveBeenCalledExactlyOnceWith('native-one');
+  expect(mock.createManagedJob).not.toHaveBeenCalled();
+  expect(listener.mock.calls[0][0].detail).toEqual({sessionId:'grid-pane'});
+ } finally { window.removeEventListener('webmux-sessions-changed',listener); }
+});
+it('does not offer attachment for a migration-fenced worker', async () => {
+ sessionStorage.setItem('webmux.managed-job-request','saved-request');
+ mock.getManagedJob.mockResolvedValue({request_id:'saved-request',disposition:'admitted',state:'migration-fenced',session_id:'codex:native-one'});
+ render(<ManagedJobSettings enabled />);
+ fireEvent.click(screen.getByRole('button',{name:'Check saved request'}));
+ await screen.findByText(/Input fenced for migration/);
+ expect(screen.queryByRole('button',{name:'Open session in grid'})).toBeNull();
+ expect(mock.attachManagedThread).not.toHaveBeenCalled();
 });

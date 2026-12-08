@@ -24,6 +24,7 @@ vi.mock('@frontend/hooks/useAuth', () => ({
 
 vi.mock('@frontend/utils/api', () => ({
   api: {
+    getMigrationPolicy: vi.fn().mockResolvedValue({allow_source:false,allow_receive:false,automatic:false,peers:[],validation_policies:[],revision:'fixture-policy',managed_linux_supported:false,path:'config/handoff.yaml'}),
     getOperatingMode: vi.fn().mockResolvedValue({contract:'webmux-operation-mode/v1',mode:'coordinator',revision:'fixture',terminal_services:true,model_required:true,model_connection:'not_configured'}),
     getEvaluator: vi.fn().mockResolvedValue({mission:'fixed mission',status:'blocked',blocker_code:'not_configured',blocker:'Configure model connection in Settings',provider:'',model:'',entries:[],omitted:0,calls_this_hour:0}),
     getEvaluatorGuidance: vi.fn().mockResolvedValue({content:'# Fixture steering skills',revision:'fixture-guidance',path:'config/AGENTS.md',default_content:'# Fixture steering skills'}),
@@ -95,6 +96,8 @@ const defaultConfig = {
 };
 
 const mockSession = {
+  kind: 'terminal' as const,
+  minimized: false,
   id: 's1',
   owner: 'u1',
   transport: 'ssh' as const,
@@ -200,6 +203,20 @@ describe('App', () => {
       expect(screen.queryByRole('region', { name: 'Independent evaluator' })).toBeNull();
       expect(api.updateConfig).not.toHaveBeenCalled();
     } finally { mounted.unmount(); vi.useRealTimers(); }
+  });
+
+  it('reveals the local terminal grid for an explicitly opened managed session', async () => {
+    mockAuth.isLoading = false;
+    mockAuth.isAuthenticated = true;
+    mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
+    vi.mocked(api.getSessions).mockResolvedValue([mockSession]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Desktops' }));
+    expect(screen.getByText('GraphicsWorkspace Mock')).toBeVisible();
+    fireEvent(window, new CustomEvent('webmux-sessions-changed', { detail: { sessionId: 's1' } }));
+    await waitFor(() => expect(screen.getByText('GraphicsWorkspace Mock')).not.toBeVisible());
+    expect(screen.getByText('Terminal Mock')).toBeVisible();
+    expect(sessionStorage.getItem('webmux-server-view')).toBe('local');
   });
 
   it('opens coordination on demand and preserves the terminal grid between tabs', async () => {

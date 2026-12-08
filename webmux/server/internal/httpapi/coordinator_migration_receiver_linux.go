@@ -128,7 +128,7 @@ func (s *Server) advanceIncomingMigration(ctx context.Context, owner string, q m
 		complete := h.Snapshot.CompletedManagedWork()
 		h.Close()
 		if complete {
-			record, err = c.Finalize(ctx, record.ID)
+			record, err = s.finalizeManagedHandoffDestination(ctx, owner, record.ID, assert)
 		} else {
 			record, err = s.startManagedHandoffDestination(ctx, owner, record.ID, assert)
 		}

@@ -200,7 +200,13 @@ func (s *Server) advanceSourceMigration(ctx context.Context, owner, id string) (
 		}
 		command := plane.TaskCommand{ID: "migration-begin-" + p.ID, Action: "handoff", Project: p.Project, Task: p.Task, Revision: acquired.Task.Revision, Holder: holder, Lease: acquired.Task.Lease.ID, Fence: acquired.Task.Fence}
 		result, err := (handoffsource.Source{DestinationRoute: p.Route, AcceptancePolicy: p.Policy, Ledger: s.sessionCoord.service, Node: p.Source.Node, Owner: owner, Worker: worker, Catalog: catalog, Thread: snapshot.Thread, Assert: current}).CaptureAndStop(ctx, command, p.ID, p.Destination)
+		if result.Task.Task.Handoff != nil {
+			_ = s.sessions.RetireManagedAttachments(owner, p.Spec.NativeSession)
+		}
 		return result.Task.Task, err
+	}
+	if err := s.sessions.RetireManagedAttachments(owner, p.Spec.NativeSession); err != nil {
+		return task, err
 	}
 	switch task.Handoff.State {
 	case "checkpoint-pending", "stop-pending":

@@ -94,7 +94,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		values := []session.Session{}
 		for _, value := range s.sessions.List(owner) {
-			if value.State == "connected" {
+			if value.State == "connected" && value.ManagedThread == "" { // Managed views share their native task; never steer the TUI as a second agent.
 				values = append(values, value)
 			}
 		}

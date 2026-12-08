@@ -3,13 +3,17 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/creack/pty"
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
 	"github.com/jordanhubbard/webmux/server/internal/handoffadmission"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
+	"github.com/jordanhubbard/webmux/server/internal/session"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 	"log/slog"
@@ -138,6 +142,9 @@ enabled = false
 	configWorker := handoffpolicy.Worker{Binary: binary, BinarySHA256: sum, AccountHome: account, TemplateHome: template, WorkRoot: workers, RuntimeRoot: runtime}
 	layout := handoffadmission.SourcePaths(configWorker, evaluatorDigest(scope+"\n"+requestID))
 	t.Cleanup(func() {
+		if current != s {
+			_ = current.Close()
+		}
 		ticket, e := workersupervisor.Lookup(layout.SupervisorDirectory, executiondomain.Spec{Command: []string{binary, "app-server", "--listen", "unix://" + filepath.Join(layout.SupervisorDirectory, "native.sock")}, Dir: layout.Scratch, Environment: map[string]string{"HOME": account, "CODEX_HOME": layout.NativeHome}}, sum)
 		if e == nil {
 			if client, e := workersupervisor.Open(ticket); e == nil {
@@ -150,9 +157,6 @@ enabled = false
 				exec.CommandContext(cleanup, "systemctl", "--user", "stop", "webmux-supervisor-"+ticket.ID+".service").Run()
 				done()
 			}
-		}
-		if current != s {
-			current.Close()
 		}
 	})
 	response := request(h, "POST", "/api/coordinator/managed-sessions", body, token(t, s, "owner"))
@@ -192,7 +196,7 @@ enabled = false
 	}
 	defer worker.Close()
 	thread := native.Thread{ID: claim.Thread, CreatedAt: claim.ThreadCreated, Cwd: claim.Directory}
-	_, snapshot, e := worker.CatalogForThread(ctx, native.Enrollment{WebMuxOwner: "owner", NativeUID: uid, Reservations: []native.ReservationSource{{Path: reservations, ApplicationID: "managed-source-api"}}}, thread, worker.Check)
+	ownedCatalog, snapshot, e := worker.CatalogForThread(ctx, native.Enrollment{WebMuxOwner: "owner", NativeUID: uid, Reservations: []native.ReservationSource{{Path: reservations, ApplicationID: "managed-source-api"}}}, thread, worker.Check)
 	if e != nil || snapshot.Goal == nil || snapshot.Goal.Objective != "Retain the exact explicit user goal for this new supervised source" || snapshot.Goal.Status != "active" {
 		diagnostic, ce := native.NewAuthorizedCatalog(worker.NativeClient(), native.Enrollment{WebMuxOwner: "owner", NativeUID: uid, Reservations: []native.ReservationSource{{Path: reservations, ApplicationID: "managed-source-api"}}})
 		if ce == nil {
@@ -228,6 +232,20 @@ enabled = false
 	if e != nil || viewed.ID != thread.ID || viewed.Cwd != thread.Cwd || viewed.CreatedAt != thread.CreatedAt {
 		t.Fatal("proxy lost actual native thread", viewed, e)
 	}
+	attached := request(h, "POST", "/api/coordinator/managed-threads/"+claim.Thread+"/attach", "{}", token(t, s, "owner"))
+	requireStatus(t, attached, 200)
+	var pane session.Session
+	if json.Unmarshal(attached.Body.Bytes(), &pane) != nil || pane.ManagedThread != claim.Thread || pane.Persistent || pane.ID == "" {
+		t.Fatal("owned grid pane missing", attached.Body.String())
+	}
+	awaitManagedGridTUI(t, s, pane.ID)
+	repeated := request(h, "POST", "/api/coordinator/managed-threads/"+claim.Thread+"/attach", "{}", token(t, s, "owner"))
+	requireStatus(t, repeated, 200)
+	var samePane session.Session
+	json.Unmarshal(repeated.Body.Bytes(), &samePane)
+	if samePane.ID != pane.ID || len(s.sessions.List("owner")) != 1 {
+		t.Fatal("attachment created duplicate panes")
+	}
 	if e = s.Close(); e != nil {
 		t.Fatal(e)
 	}
@@ -250,6 +268,19 @@ enabled = false
 	if e != nil || viewed.ID != thread.ID {
 		t.Fatal("HTTP restart interrupted supervisor-owned input connection", e)
 	}
+	recoveredPane := request(fresh.Handler(), "POST", "/api/sessions/"+pane.ID+"/reconnect", "{}", token(t, fresh, "owner"))
+	requireStatus(t, recoveredPane, 200)
+	json.Unmarshal(recoveredPane.Body.Bytes(), &samePane)
+	if samePane.ID != pane.ID {
+		t.Fatal("managed recovery changed pane identity")
+	}
+	awaitManagedGridTUI(t, fresh, pane.ID)
+	qualifyManagedRemoteTUI(t, created.Binary, created.Arguments, account, claim.NativeHome, claim.Directory)
+	afterTUI, e := ownedCatalog.Task(ctx, "owner", thread, worker.Check)
+	if e != nil || afterTUI.TaskID != snapshot.TaskID || afterTUI.Revision != snapshot.Revision || afterTUI.NativeInstance != snapshot.NativeInstance || afterTUI.Goal == nil || afterTUI.Goal.Objective != snapshot.Goal.Objective || afterTUI.Goal.Status != "active" || afterTUI.Goal.TokensUsed < snapshot.Goal.TokensUsed || afterTUI.Goal.TimeUsedSeconds < snapshot.Goal.TimeUsedSeconds {
+		t.Fatal("remote TUI replaced goal, accounting or execution", e)
+	}
+
 	supervisorClient, e := workersupervisor.Open(worker.Supervision())
 	if e != nil {
 		t.Fatal(e)
@@ -258,6 +289,16 @@ enabled = false
 	fenced, e := supervisorClient.FenceInput(ctx, workersupervisor.Binding{Handoff: "source-input-fixture", Task: strings.Repeat("a", 64), Scope: strings.Repeat("b", 64), NativeInstance: claim.NativeInstance, Fence: 1})
 	if e != nil || !fenced.InputFenced || !fenced.InputDrained || fenced.Phase != "running" || worker.Check() != nil {
 		t.Fatal("input fence stopped worker or lacked drain", fenced, e)
+	}
+	if e = fresh.sessions.RetireManagedAttachments("owner", claim.Thread); e != nil {
+		t.Fatal(e)
+	}
+	if fresh.sessions.InputIfConnected("owner", pane.ID, "must not reach fenced job") == nil {
+		t.Fatal("retired grid pane retained writable client")
+	}
+	refused := request(fresh.Handler(), "POST", "/api/sessions/"+pane.ID+"/reconnect", "{}", token(t, fresh, "owner"))
+	if refused.Code < 400 {
+		t.Fatal("fenced pane reattached", refused.Body.String())
 	}
 	if _, e = worker.InteractiveArguments(ctx); e == nil {
 		t.Fatal("fenced worker exposed interactive arguments")
@@ -270,4 +311,132 @@ enabled = false
 		t.Fatal("old viewer connection survived fence")
 	}
 	t.Log("official managed-source API created one private supervised worker/conversation from captured committed input; preserved original dirty checkout; exact explicit user goal started once after owned registration; replay and server-instance restart retained exact thread/PID/kernel witness; fresh native task discovery works without shared daemon")
+}
+
+// This uses the actual official interactive client, not --help or a fake RPC
+// client. A PTY supplies terminal-query replies; no task input is injected.
+func qualifyManagedRemoteTUI(t *testing.T, binary string, args []string, home, nativeHome, directory string) {
+	t.Helper()
+	cmd := exec.Command(binary, args...)
+	cmd.Dir = directory
+	for _, v := range os.Environ() {
+		if !strings.HasPrefix(v, "HOME=") && !strings.HasPrefix(v, "CODEX_HOME=") && !strings.HasPrefix(v, "TERM=") {
+			cmd.Env = append(cmd.Env, v)
+		}
+	}
+	cmd.Env = append(cmd.Env, "HOME="+home, "CODEX_HOME="+nativeHome, "TERM=xterm-256color")
+	terminal, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 160, Rows: 48})
+	if err != nil {
+		t.Fatal("official remote TUI launch", err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	output := make(chan string, 1)
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		var captured bytes.Buffer
+		buf := make([]byte, 8192)
+		for {
+			n, e := terminal.Read(buf)
+			if n > 0 {
+				chunk := buf[:n]
+				if bytes.Contains(chunk, []byte("\x1b[6n")) {
+					_, _ = terminal.Write([]byte("\x1b[1;1R"))
+				}
+				if bytes.Contains(chunk, []byte("\x1b[c")) {
+					_, _ = terminal.Write([]byte("\x1b[?1;2c"))
+				}
+				if captured.Len() < 1<<20 {
+					_, _ = captured.Write(chunk)
+				}
+				text := ansi.Strip(captured.String())
+				select {
+				case output <- text:
+				default:
+				}
+			}
+			if e != nil {
+				return
+			}
+		}
+	}()
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = terminal.Close()
+		select {
+		case <-readerDone:
+		case <-time.After(time.Second):
+		}
+		select {
+		case <-exited:
+		case <-time.After(time.Second):
+		}
+	}()
+	timeout := time.NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	last := ""
+	for {
+		select {
+		case text := <-output:
+			last = text
+			if strings.Contains(text, "Pursuing goal") && strings.Contains(text, "Ask Codex") && strings.Contains(text, "OpenAI Codex") {
+				t.Log("official interactive remote TUI reached the input prompt and pursuing-goal state through supervisor input socket; original goal identity is checked separately")
+				return
+			}
+		case e := <-exited:
+			if len(last) > 3000 {
+				last = last[len(last)-3000:]
+			}
+			t.Fatalf("official remote TUI exited before reaching the managed goal UI: %v output=%q", e, last)
+		case <-timeout.C:
+			if len(last) > 3000 {
+				last = last[len(last)-3000:]
+			}
+			t.Fatalf("official remote TUI did not reach the managed goal UI: %q", last)
+		}
+	}
+}
+
+func awaitManagedGridTUI(t *testing.T, s *Server, id string) {
+	t.Helper()
+	viewer, err := s.sessions.Join("owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.sessions.Leave("owner", id, viewer.ID)
+	timeout := time.NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	var captured strings.Builder
+	for {
+		select {
+		case <-viewer.Ready():
+			event := viewer.Take()
+			data, _ := event["data"].(string)
+			if data == "" {
+				continue
+			}
+			if strings.Contains(data, "\x1b[6n") {
+				_ = s.sessions.Input("owner", id, "\x1b[1;1R")
+			}
+			if strings.Contains(data, "\x1b[c") {
+				_ = s.sessions.Input("owner", id, "\x1b[?1;2c")
+			}
+			if captured.Len() < 1<<20 {
+				captured.WriteString(data)
+			}
+			text := ansi.Strip(captured.String())
+			if strings.Contains(text, "Pursuing goal") && strings.Contains(text, "Ask Codex") {
+				return
+			}
+		case <-viewer.Done():
+			t.Fatal("grid viewer closed before managed TUI became ready")
+		case <-timeout.C:
+			text := ansi.Strip(captured.String())
+			if len(text) > 2000 {
+				text = text[len(text)-2000:]
+			}
+			t.Fatalf("managed grid TUI did not become ready: %q", text)
+		}
+	}
 }

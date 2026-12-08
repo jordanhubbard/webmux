@@ -59,6 +59,13 @@ type State struct {
 	Receipt      *executiondomain.StopReceipt `json:"stop_receipt,omitempty"`
 }
 
+// ViewerLaunch is private local metadata for a server-authorized interactive
+// attachment. It excludes the real native controller socket and credentials.
+type ViewerLaunch struct {
+	Binary, BinarySHA256, AccountHome, NativeHome, Directory, Socket string
+	Domain                                                           executiondomain.Identity
+}
+
 type request struct {
 	Binding    Binding `json:"binding"`
 	Checkpoint string  `json:"checkpoint_sha256,omitempty"`

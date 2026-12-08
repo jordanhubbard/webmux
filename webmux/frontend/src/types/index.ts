@@ -24,6 +24,7 @@ export interface ProgramStatus {
 }
 
 export interface Session {
+  managed_thread?: string;
   program_status?: ProgramStatus;
 	local_lifecycle?: {
 	  contract: 'webmux-local-provider-lifecycle/v1';

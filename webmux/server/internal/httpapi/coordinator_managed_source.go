@@ -50,6 +50,7 @@ func (s *Server) managedSourceScope(owner string) (string, error) {
 	return evaluatorDigest("webmux-managed-source/v1\n" + node + "\n" + owner), nil
 }
 func (s *Server) registerManagedSources(mux *router) {
+	s.registerManagedAttachments(mux)
 	mux.Handle("POST /api/coordinator/managed-sessions", s.protected(true, s.coordinatorHandler(s.createManagedSource)))
 	mux.Handle("GET /api/coordinator/managed-sessions/{request}", s.protected(true, s.getManagedSource))
 }
