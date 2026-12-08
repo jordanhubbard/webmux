@@ -61,7 +61,7 @@ func TestOfficialMigrationIntakeDriver(t *testing.T) {
 	var completionStep atomic.Int64
 	completeAllowed := make(chan struct{})
 	withCompletion, withDestination := true, true
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := intakeProviderServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if destinationPhase.Load() {
 			checkDestination()
 		}
@@ -225,6 +225,10 @@ enabled = false
 		}
 		w.WriteHeader(rec.Code)
 		w.Write(rec.Body.Bytes())
+	}
+	if os.Getenv("WEBMUX_TWOHOST_DIR") != "" {
+		runTwoHostMigrationSource(t, ctx, root, home, work, config, provider.URL, worker, ticket, thread, active, func(check func()) { checkDestination = check; destinationPhase.Store(true); close(completeAllowed) }, &destinationHistorySeen)
+		return
 	}
 	p := peerPairHook(t, "owner", traceHTTP)
 	t.Cleanup(func() {
