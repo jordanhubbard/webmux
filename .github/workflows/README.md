@@ -1,6 +1,7 @@
 PR validation belongs to the current candidate. An older success does not
 qualify changed source. CI, Packaging and native Windows ARM64 qualification are
-the publication workflows; see the complete [release gate inventory](../../docs/release-gates.md).
+the publication workflows. A release promotes the admitted main Packaging
+artifacts without rebuilding the platform matrix; see the complete [release gate inventory](../../docs/release-gates.md).
 
 Investigation workflows are explicitly dispatched tools, not automatic PR/push
 checks or universal publication requirements. Keep ordinary regression coverage

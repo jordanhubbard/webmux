@@ -24,6 +24,7 @@ concurrency:
 
 jobs:
   native-preview:
+    if: github.event_name != 'release'
     timeout-minutes: 30
     name: Native bundle (${{ matrix.os }})
     strategy:
@@ -333,6 +334,7 @@ jobs:
           done
 
   package:
+    if: github.event_name != 'release'
     timeout-minutes: 30
     name: Package (${{ matrix.os }})
     strategy:
@@ -470,19 +472,33 @@ jobs:
   publish:
     name: Attach release bundles
     if: github.event_name == 'release'
-    needs: [native-preview, package]
+    timeout-minutes: 10
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
+      - name: Admit exact-main artifacts for this release
+        id: admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/packaging-checks.mts release-version
+          node scripts/release-readiness.mts "$GITHUB_SHA" --github-output
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: native-preview-*
           path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.admission.outputs.packaging_run_id }}
       - name: Verify complete native release set
         run: node scripts/verify-native-artifacts.mts --release dist
       - name: Verify downloaded Linux ARM64 archive binaries

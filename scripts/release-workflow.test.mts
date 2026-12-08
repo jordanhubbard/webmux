@@ -118,6 +118,8 @@ process.exit(98);
   const initial = git('rev-parse', 'main');
   return {
     repo, initial, git, versions,
+    readiness: (extra: NodeJS.ProcessEnv = {}) => run(process.execPath, ['scripts/release-readiness.mts', git('rev-parse', 'HEAD'), '--github-output'], { ...extra, GITHUB_OUTPUT: path.join(directory, 'admission-output') }),
+    admissionOutput: () => fs.existsSync(path.join(directory, 'admission-output')) ? fs.readFileSync(path.join(directory, 'admission-output'), 'utf8') : null,
     release: (target: string, extra: NodeJS.ProcessEnv = {}) => run(make, ['--no-print-directory', target, `NODE=${process.execPath}`], extra),
     calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line) as string[]) : [],
     tested: () => fs.existsSync(tested),
@@ -213,4 +215,21 @@ test('publication refuses a main change after readiness instead of tagging an un
     assert.equal(f.git('ls-remote', 'origin', 'refs/tags/v1.2.4'), '');
     assert(!f.calls().some(call => call[0] === 'release'));
   } finally { f.cleanup(); }
+});
+
+
+test('artifact promotion exports the exact admitted Packaging run only after all main checks pass', unix, () => {
+  for (const fails of [false, true]) {
+    const f = fixture();
+    try {
+      const result = f.readiness(fails ? { WEBMUX_FIXTURE_RUN_MODE: 'windows-arm-native.yml:failure' } : {});
+      if (fails) {
+        assert.notEqual(result.status, 0);
+        assert.equal(f.admissionOutput(), null);
+      } else {
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.equal(f.admissionOutput(), 'packaging_run_id=100\n');
+      }
+    } finally { f.cleanup(); }
+  }
 });

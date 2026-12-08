@@ -17,6 +17,9 @@ checklist. This policy supersedes the release-blocking checklist in #816.
 A release uses a reviewed, clean, synchronized `main`, consistent release
 versions and a new tag. The publication script reads successful **CI, Packaging
 and Windows ARM64 native qualification** results for that exact main SHA.
+The release event promotes native artifacts from that admitted Packaging run;
+it does not rebuild or repeat platform qualification. Missing/expired artifacts
+fail publication rather than trigger an implicit replacement build.
 Those are the complete automatic publication gates. A PR needs relevant checks
 for its changed behavior; a manually requested diagnostic is not automatically
 an additional universal prerequisite. A known release blocker must identify the
@@ -42,7 +45,7 @@ pretend arbitrary PR success is main success.
 | Former gate | Historical evidence | Disposition / retained coverage |
 |---|---|---|
 | Standalone CI Build job | 1,764 check records; 20 failures. Some historical compiler failures were real, so its historic yield is not zero. | Remove the separate job. Current platform builds and native packaging compile the application and UI. |
-| Download-and-recheck native artifacts job | 1,485 records: 1,153 successes, 182 cancelled, 150 skipped, **zero failures**. | Remove the job entirely. Each platform validates its upload; publication already downloads and checks the same complete set and ARM64 archive before upload. Publication depends directly on native builds and source-formula checks. |
+| Download-and-recheck native artifacts job | 1,485 records: 1,153 successes, 182 cancelled, 150 skipped, **zero failures**. | Remove the job entirely. Each platform validates its upload; publication already downloads and checks the same complete set and ARM64 archive before upload. Publication requires the successful exact-main Packaging run containing native builds and source-formula checks. |
 | Runtime build/extract/smoke inside each source-formula packaging job | Same platform, `make package`, same `smoke-native-package.mts`, already exercised in Native bundle. | Remove the second build, extraction, smoke and redundant upload. Keep the distinct tap bootstrap, source-formula install/test and service-definition checks. |
 | `make test-unit` then `npm test` | Second command reran application Go tests after the race-enabled pass. | Run each of the three Go modules once with race detection; run frontend/helpers separately with `test:ui`. `npm test` still runs Go plus UI for direct callers. |
 | Windows `npm test` and Go lint after Windows Go Server | Same application/module tests and vet already run in the native platform job. | Windows UI job runs `test:ui` and frontend lint. |
@@ -51,6 +54,7 @@ pretend arbitrary PR success is main success.
 | Windows SSH `-count=3` | Three failed step observations; original logs show cleanup/EOF fixtures failing in repeated invocations. Not three new product bugs. | Remove the repeated gate; ordinary Go suite still runs the real SSH lifecycle/host-key tests. |
 | Windows VT `-count=10` in ordinary CI | Five failed-step observations, including runtime faults/deadlines after #450 already reported the original failure. | Remove the repeat/context-upload gate. Keep ordinary VT race tests and explicitly dispatched VT diagnostics. |
 | Windows reconnect `--repeat-each=10` | Three failed-step observations; original logs show request setup/cleanup timeouts. | Remove extra repetition. The ordinary browser suite still includes the restart/reconnect case. |
+| Full packaging matrix on the release event | Repeats the already successful exact-main native/source package qualification. | Release events run only admission, download of the admitted run, final integrity/architecture verification and upload. |
 | Full local `make test` before opening a release PR | Repeats the same suites subsequently run by release PR CI. No separate release-preparation discovery record. | Remove as an automatic prerequisite. Release PR says CI is pending; publication still refuses missing/failing exact-main results. |
 | Global sixteen-item checklist | No gate-specific bug-discovery ledger; mixes feature backlog, evidence bookkeeping and publication. Contains obsolete Codex-fork clearance. | Remove the blanket checklist as admission policy. Keep historical evidence and unfinished feature issues. Official CLI binaries only. |
 
@@ -169,7 +173,7 @@ claiming that every historical failure has been causally resolved.
 | version calculation and package/lock agreement | Keep artifact/version correctness; not a full acceptance rerun. |
 | release branch commit, push, PR creation | Keep actual release preparation operations. CI status is explicitly pending. |
 | `release.sh publish`: new tag, version progression | Keep protection against publishing an existing/ambiguous version. |
-| `release-readiness.mts` | Keep the three exact-main workflow admissions listed above. No extra diagnostic admission. |
+| `release-readiness.mts` | Keep the three exact-main workflow admissions; promotion exports the admitted Packaging run ID only after all three succeed. The release promotion run cannot qualify itself. No extra diagnostic admission. |
 | final main/version read before annotated tag | Keep concurrent-main-change refusal; tested in isolated real Git fixtures. |
 | platform architecture, signatures, checksums, upload set | Keep artifact correctness at build/upload boundaries. The duplicate aggregate download job is removed. macOS fleet deployment still uses the signed app. |
 | manual hardware/reboot and credential prerequisites | Apply to the behavior/deployment being claimed; do not invent a universal fleet reboot or paid-model task for every unrelated release. |

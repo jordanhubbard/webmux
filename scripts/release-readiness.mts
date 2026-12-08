@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Admission for publication; this does not replace roadmap or release review.
 import assert from 'node:assert/strict';
+import { appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,30 +12,36 @@ export const releaseWorkflows = [
   { file: 'windows-arm-native.yml', name: 'Windows ARM64 native qualification' },
 ] as const;
 
-export function requireWorkflowSuccess(data: unknown, head: string, workflow: string): void {
+export function requireWorkflowSuccess(data: unknown, head: string, workflow: string): number {
   assert(Array.isArray(data) && data.length > 0 && data.length <= 100, `${workflow}: missing or invalid exact-main workflow runs`);
   const ids = new Set<number>();
   const runs = data.map((value: unknown) => {
     assert(value && typeof value === 'object' && !Array.isArray(value), `${workflow}: invalid workflow run`);
     const run = value as Record<string, unknown>;
     assert(run.workflowName === workflow && run.headSha === head && run.headBranch === 'main'
-      && (run.event === 'push' || run.event === 'workflow_dispatch'), `${workflow}: run does not qualify this exact main revision`);
+      && (run.event === 'push' || run.event === 'workflow_dispatch' || run.event === 'release'), `${workflow}: run does not qualify this exact main revision`);
     assert(typeof run.databaseId === 'number' && Number.isSafeInteger(run.databaseId) && run.databaseId > 0
       && !ids.has(run.databaseId), `${workflow}: invalid or duplicated workflow run identity`);
     ids.add(run.databaseId);
     assert(typeof run.createdAt === 'string' && Number.isFinite(Date.parse(run.createdAt)), `${workflow}: missing workflow ordering evidence`);
     assert(typeof run.status === 'string' && (run.conclusion === null || typeof run.conclusion === 'string'), `${workflow}: invalid workflow state`);
-    return { id: run.databaseId, created: Date.parse(run.createdAt), status: run.status, conclusion: run.conclusion };
-  });
+    return { event: run.event, id: run.databaseId, created: Date.parse(run.createdAt), status: run.status, conclusion: run.conclusion };
+  }).filter(run => run.event !== 'release');
+  // Artifact promotion must not wait on, or admit itself as, validation.
+  assert(runs.length > 0, `${workflow}: no exact-main validation runs`);
   runs.sort((a, b) => b.created - a.created || b.id - a.id);
   const latest = runs[0];
   assert(latest.status === 'completed' && latest.conclusion === 'success',
     `${workflow}: latest exact-main run ${latest.id} is ${latest.status}/${latest.conclusion ?? 'no conclusion'}; successful completion is required`);
+  return latest.id;
 }
 
 function main(): void {
-  const [head, ...extra] = process.argv.slice(2);
-  assert(head && /^[0-9a-f]{40}$/.test(head) && !extra.length, 'Usage: release-readiness.mts <exact main SHA>');
+  const [head, outputFlag, ...extra] = process.argv.slice(2);
+  assert(head && /^[0-9a-f]{40}$/.test(head) && !extra.length && (!outputFlag || outputFlag === '--github-output'), 'Usage: release-readiness.mts <exact main SHA> [--github-output]');
+  const output = outputFlag ? process.env.GITHUB_OUTPUT : undefined;
+  assert(!outputFlag || output, '--github-output requires GITHUB_OUTPUT');
+  let packagingRun = 0;
   for (const workflow of releaseWorkflows) {
     const result = spawnSync('gh', ['run', 'list', '--workflow', workflow.file, '--branch', 'main', '--commit', head,
       '--limit', '100', '--json', 'databaseId,workflowName,headSha,headBranch,event,createdAt,status,conclusion'], {
@@ -42,9 +49,11 @@ function main(): void {
     });
     if (result.error) throw new Error(`${workflow.name}: cannot inspect release readiness: ${result.error.message}`);
     assert(result.status === 0, `${workflow.name}: workflow query failed: ${result.stderr.trim().slice(0, 1000)}`);
-    requireWorkflowSuccess(JSON.parse(result.stdout), head, workflow.name);
+    const run = requireWorkflowSuccess(JSON.parse(result.stdout), head, workflow.name);
+    if (workflow.file === 'packaging.yml') packagingRun = run;
     console.log(`${workflow.name}: latest exact-main run succeeded at ${head}`);
   }
+  if (output) appendFileSync(output, `packaging_run_id=${packagingRun}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main();
