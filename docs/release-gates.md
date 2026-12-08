@@ -162,6 +162,15 @@ retained distinct coverage is not justified by raw failure volume alone. The
 zero-failure aggregate artifact gate and duplicate passes can be removed without
 claiming that every historical failure has been causally resolved.
 
+The subsequent exact-main Windows run [48001383941/job147257077220](https://github.com/jordanhubbard/webmux/actions/runs/48001383941/job/147257077220)
+reported an unavailable unrelated-project snapshot with zero members/claims and
+an expired three-second fixture context. This establishes an availability failure
+for that run, not disclosure. Remove that fixture-only three-second admission
+requirement: use the production peer poll's existing five-second bound and keep
+all empty-project, hardware, TLS and credential assertions. Separate unavailable
+responses from disclosure diagnostics. Production timing is unchanged; the less
+specific original #922 failure remains unclassified.
+
 ## Local and publication checks
 
 | Entry point / check | Result |

@@ -21,6 +21,7 @@ import (
 
 const coordinationSnapshotPath = "/api/federation/coordination/snapshot"
 const coordinationPeerAge = 30 * time.Second
+const coordinationPeerRequestTimeout = 5 * time.Second
 const coordinationWorkHeader = "X-WebMux-Work-Offers"
 const coordinationNativeContextHeader = "X-WebMux-Native-Project-Context"
 
@@ -382,7 +383,7 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 				// Anchor remote lease duration before network I/O. Cache authorization
 				// uses scope identity independently of this clock observation.
 				started := time.Now().UTC()
-				requestCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+				requestCtx, stop := context.WithTimeout(ctx, coordinationPeerRequestTimeout)
 				snapshot, state := s.fetchCoordinationSnapshot(requestCtx, job)
 				stop()
 				now := time.Now().UTC()
