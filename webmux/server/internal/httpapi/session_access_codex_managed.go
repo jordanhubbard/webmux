@@ -53,6 +53,24 @@ func managedCodexKey(owner, thread string) string { return owner + "\x00" + thre
 func (r *managedCodexCatalog) claims(owner string) ([]plane.ManagedExecution, error) {
 	return r.server.sessionCoord.service.ManagedExecutions(owner)
 }
+func (r *managedCodexCatalog) destinations(owner string) ([]plane.DestinationRoutingFence, error) {
+	return r.server.sessionCoord.service.DestinationRoutingFences(owner)
+}
+func destinationHidden(rows []plane.DestinationRoutingFence, thread string) bool {
+	for _, r := range rows {
+		if r.Thread == thread {
+			return !r.Published()
+		}
+	}
+	return false
+}
+func reservedThreads(claims []plane.ManagedExecution, rows []plane.DestinationRoutingFence) map[string]bool {
+	out := claimedThreads(claims)
+	for _, r := range rows {
+		out[r.Thread] = true
+	}
+	return out
+}
 func (r *managedCodexCatalog) binding(claim plane.ManagedExecution) (*codexManagedBinding, error) {
 	registry := &r.server.managedCodex
 	registry.mu.RLock()
@@ -97,6 +115,10 @@ func (r *managedCodexCatalog) Check(owner string, assert func() error) (string, 
 	if err != nil {
 		return "", err
 	}
+	destinations, err := r.destinations(owner)
+	if err != nil {
+		return "", err
+	}
 	revision, baseErr := r.base.Check(owner, assert)
 	if baseErr != nil {
 		// The account daemon is not a dependency of an independently owned worker.
@@ -117,10 +139,10 @@ func (r *managedCodexCatalog) Check(owner string, assert func() error) (string, 
 			return "", baseErr
 		}
 	}
-	if len(claims) == 0 {
+	if len(claims) == 0 && len(destinations) == 0 {
 		return revision, nil
 	}
-	raw, _ := json.Marshal([]any{revision, claims})
+	raw, _ := json.Marshal([]any{revision, claims, destinations})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
 }
@@ -135,6 +157,10 @@ func (r *managedCodexCatalog) route(owner, thread string, write bool, assert fun
 	claims, err := r.claims(owner)
 	if err != nil {
 		return nil, nil, err
+	}
+	destinations, err := r.destinations(owner)
+	if err != nil || destinationHidden(destinations, thread) {
+		return nil, nil, errCodexUnavailable
 	}
 	var selected *codexManagedBinding
 	target := r.base
@@ -331,6 +357,10 @@ func (r *managedCodexCatalog) Inventory(ctx context.Context, owner string, asser
 	if err != nil {
 		return codexNativeInventory{}, err
 	}
+	destinations, err := r.destinations(owner)
+	if err != nil {
+		return codexNativeInventory{}, err
+	}
 	guard := func() error {
 		fresh, e := r.Check(owner, assert)
 		if e != nil || fresh != revision {
@@ -340,15 +370,15 @@ func (r *managedCodexCatalog) Inventory(ctx context.Context, owner string, asser
 	}
 	page, err := r.base.Inventory(ctx, owner, guard)
 	if err != nil {
-		if len(claims) == 0 {
+		if len(claims) == 0 && len(destinations) == 0 {
 			return page, err
 		}
 		page = codexNativeInventory{Pages: [][]codexNativeThread{}, Partial: true, ObservedAtMS: time.Now().UnixMilli()}
 	}
-	if len(claims) == 0 {
+	if len(claims) == 0 && len(destinations) == 0 {
 		return page, nil
 	}
-	claimed := claimedThreads(claims)
+	claimed := reservedThreads(claims, destinations)
 	rows := []codexNativeThread{}
 	for _, batch := range page.Pages {
 		for _, row := range batch {
@@ -370,7 +400,7 @@ func (r *managedCodexCatalog) Inventory(ctx context.Context, owner string, asser
 	if len(page.Pages) == 0 {
 		page.Pages = [][]codexNativeThread{{}}
 	}
-	page.Partial = page.Partial || partial
+	page.Partial = page.Partial || partial || hasUnpublishedDestination(destinations)
 	page.ReservationRevision = revision
 	ids := []string{}
 	for _, row := range rows {
@@ -400,11 +430,15 @@ func (r *managedCodexCatalog) List(ctx context.Context, owner, cursor string, as
 	if err != nil {
 		return codexNativePage{}, err
 	}
+	destinations, err := r.destinations(owner)
+	if err != nil {
+		return codexNativePage{}, err
+	}
 	page, err := r.base.List(ctx, owner, cursor, guard)
 	if err != nil {
 		return page, err
 	}
-	claimed := claimedThreads(claims)
+	claimed := reservedThreads(claims, destinations)
 	rows := []codexNativeThread{}
 	for _, row := range page.Threads {
 		if !claimed[row.ID] {
@@ -444,10 +478,14 @@ func (r *managedCodexCatalog) Loaded(ctx context.Context, owner string, assert f
 	if err != nil {
 		return codexNativeInventory{}, err
 	}
-	if baseErr != nil && len(claims) == 0 {
+	destinations, err := r.destinations(owner)
+	if err != nil {
+		return codexNativeInventory{}, err
+	}
+	if baseErr != nil && len(claims) == 0 && len(destinations) == 0 {
 		return page, baseErr
 	}
-	claimed := claimedThreads(claims)
+	claimed := reservedThreads(claims, destinations)
 	rows := []codexNativeThread{}
 	for _, batch := range page.Pages {
 		for _, row := range batch {
@@ -463,7 +501,7 @@ func (r *managedCodexCatalog) Loaded(ctx context.Context, owner string, assert f
 		}
 	}
 	page.Pages = [][]codexNativeThread{rows}
-	page.Partial = page.Partial || partial
+	page.Partial = page.Partial || partial || hasUnpublishedDestination(destinations)
 	page.ReservationRevision, err = r.Check(owner, assert)
 	if err == nil {
 		err = assert()
@@ -492,10 +530,14 @@ func (r *managedCodexCatalog) Activity(ctx context.Context, owner string, assert
 	if err != nil {
 		return codexActivitySnapshot{}, err
 	}
-	if baseErr != nil && len(claims) == 0 {
+	destinations, err := r.destinations(owner)
+	if err != nil {
+		return codexActivitySnapshot{}, err
+	}
+	if baseErr != nil && len(claims) == 0 && len(destinations) == 0 {
 		return page, baseErr
 	}
-	claimed := claimedThreads(claims)
+	claimed := reservedThreads(claims, destinations)
 	rows := []codexActivityThread{}
 	for _, row := range page.Rows {
 		if !claimed[row.Thread.ID] {
@@ -503,6 +545,10 @@ func (r *managedCodexCatalog) Activity(ctx context.Context, owner string, assert
 		}
 	}
 	for _, claim := range claims {
+		if destinationHidden(destinations, claim.Thread) {
+			page.Partial = true
+			continue
+		}
 		binding, e := r.binding(claim)
 		if e != nil {
 			page.Partial = true
@@ -522,6 +568,7 @@ func (r *managedCodexCatalog) Activity(ctx context.Context, owner string, assert
 		}
 		page.Partial = page.Partial || activity.Partial || !found
 	}
+	page.Partial = page.Partial || hasUnpublishedDestination(destinations)
 	page.Rows = rows
 	page.ObservedAtMS = time.Now().UnixMilli()
 	page.ReservationRevision, err = r.Check(owner, assert)
@@ -529,4 +576,13 @@ func (r *managedCodexCatalog) Activity(ctx context.Context, owner string, assert
 		err = assert()
 	}
 	return page, err
+}
+
+func hasUnpublishedDestination(rows []plane.DestinationRoutingFence) bool {
+	for _, r := range rows {
+		if !r.Published() {
+			return true
+		}
+	}
+	return false
 }

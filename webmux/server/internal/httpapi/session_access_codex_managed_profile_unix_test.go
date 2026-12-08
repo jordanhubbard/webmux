@@ -14,7 +14,7 @@ func TestManagedCodexProfileRequiresRollbackBarrier(t *testing.T) {
 	for _, tc := range []struct {
 		version          int
 		managed, allowed bool
-	}{{1, false, true}, {1, true, false}, {2, false, false}, {2, true, true}, {3, true, false}} {
+	}{{1, false, true}, {1, true, false}, {2, false, false}, {2, true, true}, {3, true, true}, {4, true, false}} {
 		p.Version, p.ManagedExecutions = tc.version, tc.managed
 		if err := f.s.store.WriteConfig("codex-runtime.yaml", p); err != nil {
 			t.Fatal(err)
@@ -68,5 +68,22 @@ func TestManagedCodexProfileRequiresRollbackBarrier(t *testing.T) {
 	}
 	if _, _, err = f.s.codexRuntimeProfile("owner"); err != nil {
 		t.Fatal("explicit managed profile unavailable", err)
+	}
+}
+
+func TestManagedCodexDestinationRequiresVersionThreeBeforeAdmission(t *testing.T) {
+	f := newNativeCodexHTTPFixture(t)
+	reserveRoutingDestination(t, f.s.sessionCoord.service, "reserved-thread")
+	p := f.profile
+	for _, version := range []int{1, 2, 3} {
+		p.Version = version
+		p.ManagedExecutions = version >= 2
+		if err := f.s.store.WriteConfig("codex-runtime.yaml", p); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err := f.s.codexRuntimeProfile("owner")
+		if (err == nil) != (version == 3) {
+			t.Fatal("destination downgrade barrier", version, err)
+		}
 	}
 }

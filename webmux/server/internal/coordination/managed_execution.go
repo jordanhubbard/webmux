@@ -100,35 +100,12 @@ func (s *Service) RegisterManagedExecution(m ManagedExecution) error {
 		return err
 	}
 	return db.Update(func(tx *bolt.Tx) error {
-		b, err := managedExecutions(tx, true)
-		if err != nil {
-			return err
-		}
-		key := managedKey(m.Owner, m.Thread)
-		old, exists, err := get[ManagedExecution](b, key)
-		if err != nil {
-			return err
-		}
-		if exists {
-			if !old.valid() || old != m {
-				return ErrManagedExecutionConflict
-			}
-			return nil
-		}
-		if b.Stats().KeyN >= 4096 {
+		if _, reserved, e := destinationByThread(tx, m.Thread); e != nil {
+			return e
+		} else if reserved {
 			return ErrManagedExecutionConflict
 		}
-		// One service is one conversation, including across WebMux owners.
-		if err := b.ForEach(func(_, raw []byte) error {
-			var other ManagedExecution
-			if json.Unmarshal(raw, &other) != nil || !other.valid() || other.Thread == m.Thread || other.Domain == m.Domain || other.Socket == m.Socket {
-				return ErrManagedExecutionConflict
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-		return put(b, key, m)
+		return registerManagedExecution(tx, m)
 	})
 }
 
@@ -177,6 +154,13 @@ func (s *Service) ManagedExecutionWritable(m ManagedExecution) error {
 		if err != nil || !exists || current != m || !m.valid() {
 			return ErrManagedExecutionConflict
 		}
+		reservation, reserved, e := destinationByThread(tx, m.Thread)
+		if e != nil {
+			return e
+		}
+		if reserved && (reservation.Owner != m.Owner || reservation.Claim == nil || *reservation.Claim != m || !reservation.Published()) {
+			return ErrManagedExecutionConflict
+		}
 		tasks := tx.Bucket([]byte("tasks"))
 		if tasks == nil {
 			return nil
@@ -192,4 +176,36 @@ func (s *Service) ManagedExecutionWritable(m ManagedExecution) error {
 			return nil
 		})
 	})
+}
+
+func registerManagedExecution(tx *bolt.Tx, m ManagedExecution) error {
+	b, err := managedExecutions(tx, true)
+	if err != nil {
+		return err
+	}
+	key := managedKey(m.Owner, m.Thread)
+	old, exists, err := get[ManagedExecution](b, key)
+	if err != nil {
+		return err
+	}
+	if exists {
+		if !old.valid() || old != m {
+			return ErrManagedExecutionConflict
+		}
+		return nil
+	}
+	if b.Stats().KeyN >= 4096 {
+		return ErrManagedExecutionConflict
+	}
+	// One service is one conversation, including across WebMux owners.
+	if err := b.ForEach(func(_, raw []byte) error {
+		var other ManagedExecution
+		if json.Unmarshal(raw, &other) != nil || !other.valid() || other.Thread == m.Thread || other.Domain == m.Domain || other.Socket == m.Socket {
+			return ErrManagedExecutionConflict
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return put(b, key, m)
 }

@@ -1,0 +1,8 @@
+{
+  "host": "meateater",
+  "transport": "strict-host-key SSH, BatchMode, no agent forwarding",
+  "binary_sha256": "457a03cfcdd53141a4564556c09e191abdc0b7356d2b496e77a1e14e8cb6e8fd",
+  "log_sha256": "fbea277bcd5e659ba4ae35258b526287ccd9e6dd209e83d2671d5c92fee991cb",
+  "exit_code": 0,
+  "scope": "focused native Linux HTTP catalog/profile unit tests; fake native endpoints; no model inference, migration or deployment"
+}

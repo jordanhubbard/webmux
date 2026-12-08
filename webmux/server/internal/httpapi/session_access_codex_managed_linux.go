@@ -17,9 +17,23 @@ import (
 // ownership proof. The persistent claim is installed before publishing routing.
 // On a lost registration reply, the claim still prevents shared-daemon fallback.
 func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, assert func() error) (plane.ManagedExecution, error) {
+	return s.registerManagedCodexWithCommit(ctx, owner, worker, thread, assert, nil)
+}
+
+// registerManagedCodexDestination is a controller-only enrollment. Native goal
+// evidence is read from the qualified private peer, never decoded from HTTP.
+// The journal and original-task alias are committed before routing is retained.
+func (s *Server) registerManagedCodexDestination(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, assert func() error, reservation plane.DestinationHandoff, continuation plane.HandoffContinuation) (plane.ManagedExecution, error) {
+	reservation.Continuation = &continuation // Proposed readiness; only the atomic ledger commit retains it.
+	return s.registerManagedCodexWithCommit(ctx, owner, worker, thread, assert, &reservation)
+}
+func (s *Server) registerManagedCodexWithCommit(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, assert func() error, destination *plane.DestinationHandoff) (plane.ManagedExecution, error) {
 	var empty plane.ManagedExecution
 	profile, key, err := s.codexRuntimeProfile(owner)
-	if err != nil || profile.Version != 2 || !profile.ManagedExecutions || worker == nil || profile.NativeUID == nil || *profile.NativeUID != uint32(os.Geteuid()) || assert == nil {
+	if err != nil || profile.Version < 2 || !profile.ManagedExecutions || worker == nil || profile.NativeUID == nil || *profile.NativeUID != uint32(os.Geteuid()) || assert == nil {
+		return empty, errCodexUnavailable
+	}
+	if destination != nil && (profile.Version != 3 || destination.Owner != owner || destination.Thread != thread.ID || destination.Continuation == nil) {
 		return empty, errCodexUnavailable
 	}
 	guard := func() error {
@@ -43,7 +57,15 @@ func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker 
 	}
 	claim := plane.ManagedExecution{Owner: owner, Thread: thread.ID, ThreadCreated: thread.CreatedAt, NativeInstance: snapshot.NativeInstance, Socket: strings.TrimPrefix(remote[1], "unix://"), Directory: snapshot.Thread.Cwd, NativeHome: worker.NativeHome(), PID: peer.PID, StartTicks: peer.StartTicks, BinarySHA256: peer.BinarySHA256, Domain: peer.Domain}
 	claim.SupervisorID, claim.SupervisorDirectory = worker.Supervision().ID, worker.Supervision().Directory
-	if err = s.sessionCoord.service.RegisterManagedExecution(claim); err != nil {
+	if destination == nil {
+		err = s.sessionCoord.service.RegisterManagedExecution(claim)
+	} else {
+		if !snapshot.CanResumeGoal() || plane.GoalResumeIntent(snapshot.GoalResumeIntent()).Digest() != destination.Continuation.Goal.Digest() {
+			return empty, errCodexUnavailable
+		}
+		_, err = s.sessionCoord.service.RecordDestinationPrepared(destination.Node, owner, destination.ID, destination.Revision, claim, *destination.Continuation)
+	}
+	if err != nil {
 		return empty, err
 	}
 	if guard() != nil {

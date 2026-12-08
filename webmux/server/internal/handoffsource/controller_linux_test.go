@@ -51,6 +51,9 @@ func TestOfficialSourceCheckpointPreparesPausedDestination(t *testing.T) {
 func TestOfficialContinuationResultClosesOriginalTask(t *testing.T) {
 	runOfficialActiveSource(t, false, true, true)
 }
+func TestOfficialContinuationUsesDurableDestinationJournal(t *testing.T) {
+	runOfficialActiveSource(t, false, true, true, true)
+}
 func runOfficialActiveSource(t *testing.T, restartBeforeSeal bool, destination ...bool) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native qualification")
@@ -81,6 +84,7 @@ func runOfficialActiveSource(t *testing.T, restartBeforeSeal bool, destination .
 	var completionStep atomic.Int64
 	completeAllowed := make(chan struct{})
 	withCompletion := len(destination) > 1 && destination[1]
+	withJournal := len(destination) > 2 && destination[2]
 	withDestination := len(destination) > 0 && destination[0]
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if destinationPhase.Load() && !destinationAuthorized.Load() {
@@ -317,6 +321,28 @@ enabled = false
 	if err = os.Mkdir(store, 0700); err != nil {
 		t.Fatal(err)
 	}
+	var destinationLedger *plane.Service
+	var destinationRecord plane.DestinationHandoff
+	var destinationClaim plane.ManagedExecution
+	destinationLedgerHome := filepath.Join(root, "destination-ledger")
+	destinationNode := strings.Repeat("b", 32)
+	destHome, destRun, destSupervisor := filepath.Join(root, "destination-home"), filepath.Join(root, "destination-run"), filepath.Join(root, "destination-supervisor")
+	if withJournal {
+		destinationLedger = plane.New(destinationLedgerHome)
+		t.Cleanup(func() { _ = destinationLedger.Close() })
+		if _, err = destinationLedger.PinTaskAuthority(destinationNode, "owner", project.ID, node); err != nil {
+			t.Fatal(err)
+		}
+		destinationRecord, err = destinationLedger.ReserveHandoffDestination(destinationNode, "owner", result.Task.Task, result.Capsule.Receipt, plane.DestinationLaunch{Binary: binary, BinarySHA256: sum, AccountHome: destHome, NativeHome: destHome, RuntimeBase: destRun, SupervisorDirectory: destSupervisor, ImportStore: store})
+		if err != nil {
+			t.Fatal("reserve before history import", err)
+		}
+		var once bool
+		destinationRecord, once, err = destinationLedger.BeginDestinationPreparation(destinationNode, "owner", destinationRecord.ID, destinationRecord.Revision)
+		if err != nil || !once {
+			t.Fatal("native preparation once permit", err)
+		}
+	}
 	archive, err := os.Open(result.Capsule.Path)
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +361,6 @@ enabled = false
 	}
 	if len(destination) > 0 && destination[0] {
 		destinationPhase.Store(true)
-		destHome, destRun, destSupervisor := filepath.Join(root, "destination-home"), filepath.Join(root, "destination-run"), filepath.Join(root, "destination-supervisor")
 		for _, dir := range []string{destHome, destRun, destSupervisor} {
 			if e := os.Mkdir(dir, 0700); e != nil {
 				t.Fatal(e)
@@ -414,6 +439,14 @@ enabled = false
 		accountingRaw, _ := json.Marshal(observed.Accounting)
 		accountingSHA := sha256.Sum256(accountingRaw)
 		continuation := plane.HandoffContinuation{PriorTokens: observed.Accounting.PriorTokens, PriorSeconds: observed.Accounting.PriorSeconds, OriginalBudget: observed.Accounting.Original.Budget, Ref: plane.Ref{Node: original.Handoff.Destination.Node, Owner: "owner", Session: "codex:" + thread.ID, Incarnation: observed.Snapshot.NativeInstance[:32]}, Domain: dest.Peer().Domain, Goal: nativeGoal, Generation: observed.Accounting.Generation, Accounting: hex.EncodeToString(accountingSHA[:])}
+		if withJournal {
+			peer := dest.Peer()
+			destinationClaim = plane.ManagedExecution{Owner: "owner", Thread: thread.ID, ThreadCreated: observed.Snapshot.Thread.CreatedAt, NativeInstance: observed.Snapshot.NativeInstance, Socket: retainedSocket, Directory: observed.Snapshot.Thread.Cwd, NativeHome: destHome, SupervisorID: destTicket.ID, SupervisorDirectory: destTicket.Directory, PID: peer.PID, StartTicks: peer.StartTicks, BinarySHA256: peer.BinarySHA256, Domain: peer.Domain}
+			destinationRecord, e = destinationLedger.RecordDestinationPrepared(destinationNode, "owner", destinationRecord.ID, destinationRecord.Revision, destinationClaim, continuation)
+			if e != nil || destinationRecord.Published() || destinationLedger.ManagedExecutionWritable(destinationClaim) == nil {
+				t.Fatal("prepared destination exposed ordinary input", e)
+			}
+		}
 		ready, e := ledger.RecordHandoffDestinationReady(node, "owner", plane.HandoffDestinationReady{Request: "actual-native-destination-ready", Task: original.ID, ID: original.Handoff.ID, Revision: original.Revision, Fence: original.Fence, Destination: original.Handoff.Destination, Checkpoint: original.Handoff.Checkpoint, SourceAccounting: original.Handoff.GoalAccounting, Continuation: continuation})
 		if e != nil || ready.Task.Custodian != original.Custodian {
 			t.Fatal("readiness changed custody", ready, e)
@@ -422,6 +455,13 @@ enabled = false
 		permit, e := ledger.AuthorizeHandoffDestinationStart(node, "owner", startCommand)
 		if e != nil || permit.Status != "start-once" || permit.Task.Custodian != continuation.Ref {
 			t.Fatal("destination start permit", permit, e)
+		}
+		if withJournal {
+			var once bool
+			destinationRecord, once, e = destinationLedger.RetainDestinationStart(destinationNode, "owner", destinationRecord.ID, destinationRecord.Revision, permit.Task)
+			if e != nil || !once {
+				t.Fatal("retain native start before send", e)
+			}
 		}
 		destinationAuthorized.Store(true)
 		startGuard := func() error {
@@ -457,6 +497,17 @@ enabled = false
 		if e != nil || retainedStart.Status != "handoff-retained" || retainedStart.Task.Handoff.State != "destination-start-pending" {
 			t.Fatal("start replay minted permission", retainedStart, e)
 		}
+		if withJournal {
+			if e = destinationLedger.Close(); e != nil {
+				t.Fatal(e)
+			}
+			destinationLedger = plane.New(destinationLedgerHome)
+			var once bool
+			destinationRecord, once, e = destinationLedger.RetainDestinationStart(destinationNode, "owner", destinationRecord.ID, destinationRecord.Revision, permit.Task)
+			if e != nil || once || destinationLedger.ManagedExecutionWritable(destinationClaim) == nil {
+				t.Fatal("destination restart replayed permit or removed fence", e)
+			}
+		}
 		dest.Close()
 		dest, e = native.ReattachManagedWorker(ctx, native.ManagedAttachment{Peer: retainedPeer, Socket: retainedSocket, NativeHome: destHome, Supervisor: destTicket})
 		if e != nil {
@@ -479,6 +530,21 @@ enabled = false
 		running, e := ledger.RecordHandoffDestinationStarted(node, "owner", plane.HandoffDestinationStarted{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "actual-native-destination-started", Task: original.ID, ID: original.Handoff.ID, Revision: permit.Task.Revision, Fence: permit.Task.Fence, Continuation: continuation.Digest()}, Outcome: confirmed.Outcome, Intent: nativeGoal})
 		if e != nil || running.Task.ID != held.Task.ID || !reflect.DeepEqual(running.Task.Spec, held.Task.Spec) || running.Task.Handoff.State != "destination-running" {
 			t.Fatal("continuation replaced original task", running, e)
+		}
+		if withJournal {
+			destinationRecord, e = destinationLedger.ObserveDestinationAuthority(destinationNode, "owner", destinationRecord.ID, destinationRecord.Revision, running.Task)
+			if e != nil || !destinationRecord.Published() || destinationLedger.ManagedExecutionWritable(destinationClaim) != nil {
+				t.Fatal("authoritative running state did not publish owned native input", e)
+			}
+			spec := original.Spec
+			spec.Original = continuation.Ref
+			spec.NativeIncarnation = continuation.Goal.NativeInstance
+			spec.NativeTask = continuation.Goal.GoalID
+			spec.NativeRevision = continuation.Goal.Revision
+			alias, _, e := destinationLedger.NativeTaskRecord(destinationNode, "owner", project.ID, spec, "")
+			if e != nil || alias.ID != original.ID || alias.Authority != node || !reflect.DeepEqual(alias.Spec, original.Spec) {
+				t.Fatal("actual continuation lost original task authority", e)
+			}
 		}
 		sourceSupervisor, e := workersupervisor.Open(ticket)
 		if e != nil {
@@ -523,6 +589,12 @@ enabled = false
 			if e != nil || resultReady.Task.Handoff.Acceptance != nil {
 				t.Fatal("native declaration bypassed acceptance", resultReady, e)
 			}
+			if withJournal {
+				destinationRecord, e = destinationLedger.ObserveDestinationAuthority(destinationNode, "owner", destinationRecord.ID, destinationRecord.Revision, resultReady.Task)
+				if e != nil || destinationRecord.Published() || destinationLedger.ManagedExecutionWritable(destinationClaim) == nil {
+					t.Fatal("completed destination input not retired", e)
+				}
+			}
 			if e = ledger.Close(); e != nil {
 				t.Fatal(e)
 			}
@@ -561,6 +633,13 @@ enabled = false
 			accepted, e := ledger.AcceptHandoffResult(node, "owner", plane.HandoffResultAcceptance{HandoffDestinationCommand: plane.HandoffDestinationCommand{Request: "accept-native-original-task", Task: original.ID, ID: original.Handoff.ID, Revision: resultReady.Task.Revision, Fence: resultReady.Task.Fence, Continuation: continuation.Digest()}, Result: finalized.Result.Digest(), Policy: validationPolicy.Digest(), Validation: validation.Digest()})
 			if e != nil || accepted.Status != "original-task-complete" || accepted.Task.ID != held.Task.ID || !reflect.DeepEqual(accepted.Task.Spec, held.Task.Spec) || accepted.Task.Handoff.Result.TotalTokens <= continuation.PriorTokens {
 				t.Fatal("accepted original completion", accepted, e)
+			}
+			if withJournal {
+				destinationRecord, e = destinationLedger.ObserveDestinationAuthority(destinationNode, "owner", destinationRecord.ID, destinationRecord.Revision, accepted.Task)
+				if e != nil || destinationRecord.Source.Handoff.State != "complete" || destinationRecord.State != "closed" {
+					t.Fatal("accepted original result not mirrored", e)
+				}
+				t.Log("separate durable receiver ledger reserved conversation BEFORE import; actual native paused claim/alias stayed quarantined; source custody permit retained BEFORE send; destination restart refused a second permit; source running confirmation published input; result retired it and accepted original completion mirrored; one physical host, no authenticated peer transport")
 			}
 			inventory, e := ledger.TaskInventory(node, "owner", project.ID, "", 100)
 			if e != nil || len(inventory.Tasks) != 1 || inventory.Tasks[0].ID != original.ID {

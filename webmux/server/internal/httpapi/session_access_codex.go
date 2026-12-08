@@ -126,7 +126,7 @@ func (s *Server) codexRuntimeProfile(owner string) (codexRuntimeProfile, string,
 	if errors.Is(err, os.ErrNotExist) {
 		return p, "", errCodexNotEnrolled
 	}
-	if err != nil || (p.Version != 1 && p.Version != 2) || (p.Version == 2) != p.ManagedExecutions || p.NativeUID == nil || !safeCodexOwner(p.WebMuxOwner) ||
+	if err != nil || (p.Version < 1 || p.Version > 3) || (p.Version >= 2) != p.ManagedExecutions || p.NativeUID == nil || !safeCodexOwner(p.WebMuxOwner) ||
 		!filepath.IsAbs(p.SocketPath) || filepath.Clean(p.SocketPath) != p.SocketPath || len(p.Reservations) < 1 || len(p.Reservations) > 8 {
 		return p, "", errCodexUnavailable
 	}
@@ -136,6 +136,12 @@ func (s *Server) codexRuntimeProfile(owner string) (codexRuntimeProfile, string,
 			return p, "", errCodexUnavailable
 		}
 		if !filepath.IsAbs(p.WorkInbox) || filepath.Clean(p.WorkInbox) != p.WorkInbox || p.WorkInbox == home || strings.HasPrefix(p.WorkInbox, home+string(os.PathSeparator)) {
+			return p, "", errCodexUnavailable
+		}
+	}
+	if p.Version < 3 && s.sessionCoord.service != nil {
+		rows, e := s.sessionCoord.service.DestinationRoutingFences(p.WebMuxOwner)
+		if e != nil || len(rows) != 0 {
 			return p, "", errCodexUnavailable
 		}
 	}

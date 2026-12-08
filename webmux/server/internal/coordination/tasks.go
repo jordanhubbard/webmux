@@ -865,7 +865,8 @@ func (s *Service) AdvanceTaskReadback(node, owner, id, dispatch, expected, next 
 	})
 }
 
-// NativeTaskRecord resolves the native-origin index without guessing aliases.
+// NativeTaskRecord resolves native origins and exact admitted continuation
+// aliases. A continuation retains its original task and remote authority.
 // Callers may reuse its retained explicit key only when the rest of the spec is
 // unchanged. It also returns this request's dispatch, if one was already held.
 func (s *Service) NativeTaskRecord(node, owner, project string, spec TaskSpec, request string) (CoordinatorTask, *TaskDispatch, error) {
@@ -888,6 +889,13 @@ func (s *Service) nativeTaskRecord(node, owner, project string, spec TaskSpec, r
 	var task CoordinatorTask
 	var dispatch *TaskDispatch
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		if retained, exists, e := destinationNativeTask(tx, node, owner, project, spec); e != nil {
+			return e
+		} else if exists {
+			task = retained
+			return nil
+		}
+
 		if e := checkTaskAuthority(tx, node, owner, project); e != nil {
 			return e
 		}
