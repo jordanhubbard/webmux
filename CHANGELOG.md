@@ -16,6 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - Allow enrolled native workflow steering outside Git using a local native-session namespace. This grants no repository, file-claim, work-placement or migration authority; repository-bound tasks cannot escape their original authority by losing Git metadata (#1105).
 - Separate immutable execution custody from later reviewer lease generations, reconcile uncertain native outcomes without repeating input, and avoid receipt-audit deadlock while an operating-mode change waits.
+- Retain managed worker activity notifications across subscription startup and refresh races, preserving prompt discovery of newly registered work (#1107).
 
 Supported migration requires Linux managed execution and self-contained workspace metadata. Existing unmanaged/remote work and linked Git worktrees are refused; controller SIGKILL qualification does not imply host-reboot recovery.
 
