@@ -7,22 +7,26 @@
     "webmux/server/internal/coordination/pi_advice.go": "7c553cabae2d8222db0f856038c955135b66634efe30ad03fdfcd451848901ac",
     "webmux/server/internal/httpapi/coordinator_pi.go": "ba0b18cab7582fa8dc8e7f0f8e1d872c894a48b18341848c6c68eb9aa55236f4",
     "webmux/server/internal/httpapi/coordinator_pi_source.go": "05f91f0bbeeb6f7520e107ccce643130adda131528ccd9eda4aaef41fc0cc3dc",
-    "webmux/server/internal/httpapi/main_test.go": "34be1ffb9acdb3389516fc72e6e0d377fa8916c27769bf4396e619b9f3a4d739"
+    "webmux/server/internal/httpapi/main_test.go": "34be1ffb9acdb3389516fc72e6e0d377fa8916c27769bf4396e619b9f3a4d739",
+    "webmux/server/internal/recovery/pi_extension.mts": "5eac46b591f8034212594f37fd3b3b00c51ed9a1c83ddd9bae9d35b49851513a",
+    "webmux/server/internal/recovery/pi_observer.go": "6963ded4170185ea2f5adf4465e74d992e071a5b137f64bafad42a31a6b7e922",
+    "webmux/server/internal/recovery/pi_observer_unix.go": "a1fa7909b040d1e97ea94d3e72c6e6f40b717cc40f60509f61e6e354e17f137d",
+    "scripts/qualify-pi-steering.mts": "1450174053762dc74e98f97c7f2613d86dc20fadcf159f502aff20d15ea3fd0c"
   },
   "macos_arm64": {
     "race": true,
     "normal_lost_reply_and_default_launcher_passed": true,
-    "elapsed_seconds": 8.278,
-    "helper_sha256": "fdf14bef24a60f253b8ccaed9203b19b969a80a2e9924a05efef26413dea7f69"
+    "elapsed_seconds": 9.093,
+    "helper_sha256": "c43620b94d9575bfec1295ed3e4e986edb0a338a63a227ecb5f95f6c97ea9f8a"
   },
   "linux_arm64": {
     "native_pi_version": "0.84.2",
     "returncode": 0,
-    "stdout": "=== RUN   TestOfficialPiCoordinatorEndToEnd\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=false\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=true\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/platform_launcher\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n--- PASS: TestOfficialPiCoordinatorEndToEnd (3.89s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=false (1.24s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=true (1.27s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/platform_launcher (1.38s)\nPASS\n",
+    "stdout": "=== RUN   TestOfficialPiCoordinatorEndToEnd\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=false\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=true\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/platform_launcher\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n--- PASS: TestOfficialPiCoordinatorEndToEnd (4.15s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=false (1.35s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=true (1.29s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/platform_launcher (1.52s)\nPASS\n",
     "stderr": "",
     "binary_sha256": {
-      "controller.test": "68f05ae929f41b48e1c9b9096da7ff8f021586742411163be8fe9ca2c2a0d794",
-      "webmux-helper": "d708bbc9a05adc531db85041688cac6a26935721095fd56312994f5d73060a1d"
+      "controller.test": "6083b2e50722f0f795b197e13de5998b466743aff5e03c726f8eccfa0c26c214",
+      "webmux-helper": "429e7073ab34baaa940a8b91b87338a43ed427a732c61a9ab9f59f0aa8283bb8"
     },
     "platform": "Linux-aarch64",
     "paid_calls": 0
@@ -47,11 +51,11 @@
   "linux_amd64": {
     "native_pi_version": "0.84.2",
     "returncode": 0,
-    "stdout": "=== RUN   TestOfficialPiCoordinatorEndToEnd\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=false\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=true\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/platform_launcher\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n--- PASS: TestOfficialPiCoordinatorEndToEnd (4.89s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=false (1.42s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=true (1.46s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/platform_launcher (2.01s)\nPASS\n",
+    "stdout": "=== RUN   TestOfficialPiCoordinatorEndToEnd\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=false\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/lost_reply=true\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n=== RUN   TestOfficialPiCoordinatorEndToEnd/platform_launcher\n    coordinator_pi_native_unix_test.go:372: official Pi controller: one review, one retained advice, native next-request and receipt proof, no replay, original custody/UI retained\n--- PASS: TestOfficialPiCoordinatorEndToEnd (4.51s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=false (1.37s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/lost_reply=true (1.38s)\n    --- PASS: TestOfficialPiCoordinatorEndToEnd/platform_launcher (1.77s)\nPASS\n",
     "stderr": "",
     "binary_sha256": {
-      "controller.test": "644cd5ea87dbd516981272f398ee483aad847868f6ef72e6aaa9d9ab322647d5",
-      "webmux-helper": "5a86250037a1dfae76b53572a12b2af5ec57ca049d37937f896dd4a5f85fadf7"
+      "controller.test": "a33c20aec51e3b033b67ee296a89b132b627c39635fe15ab458ddf72b771e89e",
+      "webmux-helper": "11eb7435639b86ceab997e60c426185be1ca2de9b980f66ee3f12dbabd5a8b59"
     },
     "platform": "Linux-x86_64",
     "paid_calls": 0
@@ -63,6 +67,7 @@
     "coordinationclient_race_seconds": 4.36,
     "recovery_race_seconds": 73.423,
     "session_race_seconds": 65.161,
-    "vet_and_build": "passed"
+    "vet_and_build": "passed",
+    "strict_typescript": "all maintained sources pass strict coverage and type checking"
   }
 }

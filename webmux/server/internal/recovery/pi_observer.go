@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed pi_extension.mjs
+//go:embed pi_extension.mts
 var piExtension string
 
 // PiStatus describes a native observation, not a task, goal or stop permit.

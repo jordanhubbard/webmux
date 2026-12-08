@@ -32,7 +32,7 @@ func newPiObserver(version string, args []string) *piObserver {
 	endpoint := filepath.Join(directory, "s")
 	token := left + right
 	config, _ := json.Marshal(map[string]string{"socket": endpoint, "token": token})
-	path := filepath.Join(directory, "observer.mjs")
+	path := filepath.Join(directory, "observer.mts")
 	source := strings.Replace(piExtension, "/* WEBMUX_PI_CONFIGURATION */ null", string(config), 1)
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		cleanup()

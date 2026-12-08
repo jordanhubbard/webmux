@@ -14,8 +14,8 @@ provider calls occurred. Python 3 supplies the PTY; Pi's RPC mode is not used.
 Run from the repository root with Node and the installed official Pi on PATH:
 
 ```sh
-node scripts/qualify-pi-steering.mjs --tui --later-run
-node scripts/qualify-pi-steering.mjs --tui --append-only --later-run
+node scripts/qualify-pi-steering.mts --tui --later-run
+node scripts/qualify-pi-steering.mts --tui --append-only --later-run
 ```
 
 Omit `--tui` for print-mode qualification. `WEBMUX_PI_BINARY` selects an official
@@ -57,14 +57,14 @@ at the last write boundary. Receipt maintenance uses the same retained request;
 it does not replay input. API discovery documents the owner-scoped inventory.
 
 `TestOfficialPiCoordinatorEndToEnd` passed on macOS with the official binary
-under the race detector (8.278s for normal, lost-reply and default-launcher cases). It uses a real PTY, actual WebMux wrapper,
+under the race detector (9.093s for normal, lost-reply and default-launcher cases). It uses a real PTY, actual WebMux wrapper,
 provider RPC, capability callback, admission ledger, reviewer and receipt
 maintenance. A private fake provider receives the next actual native request
 containing one reviewer finding. The original advice-only custody stays intact;
 repeating its ID makes no additional native model request. Missing capability,
 administrator JWT, another provider, wrong invocation/run/content and another
 account are refused. Terminal mode removes coordination while retaining the UI.
-The same controller passed on Linux ARM64 (3.89s) and Linux AMD64 (4.89s),
+The same controller passed on Linux ARM64 (4.15s) and Linux AMD64 (4.51s),
 including each platform's default tmux launcher. Both use isolated official npm
 installations and no paid provider calls. The Go test executable delegates
 server child entry points to the separately built actual WebMux binary; it does
@@ -113,3 +113,13 @@ append-only negative control has two (initial, subsequent fixture prompt).
 Both retain exactly one custom message. This is not a replay of the advice.
 The later server-level test above covers coordinator mode, owner/capability checks
 and durable admission separately from these low-level permit controls.
+
+The maintained extension and qualifier are strict TypeScript (`.mts`), covered
+by the repository tooling project. The official Pi loader consumes its private
+TypeScript extension without a generated JavaScript sidecar or agent changes.
+After conversion, all native controller cases passed again on macOS and both
+Linux architectures. Positive/append-only controls also refuse null, array and
+primitive local protocol payloads while preserving the live agent. The strict
+repository type-check and focused recovery race checks passed. Full HTTP API
+race evidence above predates this source-format change; native controller
+reruns cover the changed embedding and loading path.

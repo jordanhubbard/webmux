@@ -7,6 +7,7 @@
   "requests": 2,
   "customJournalEntries": 1,
   "controls": [
+    "malformed-protocol-refused",
     "bad-credential-refused",
     "stale-run-refused",
     "other-session-refused",
@@ -23,7 +24,7 @@
     "no mode or grant revocation qualification",
     "no goal or stop authority"
   ],
-  "qualifier_sha256": "8005e252e6084fd10a5f85fee53dfcbe6fe1c44c43f1fde707672eea3115ef8b",
-  "extension_sha256": "14883773d8e12375ce939ea7bacf6340384df0397c1eda768ce36a0e044eee73",
+  "qualifier_sha256": "1450174053762dc74e98f97c7f2613d86dc20fadcf159f502aff20d15ea3fd0c",
+  "extension_sha256": "5eac46b591f8034212594f37fd3b3b00c51ed9a1c83ddd9bae9d35b49851513a",
   "pi_entrypoint_sha256": "840d1e8e689ed9e4937bcb00b9a810e02a8567d9afb10a47097f11ca93ea1521"
 }
