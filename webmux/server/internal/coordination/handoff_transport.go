@@ -66,3 +66,30 @@ func (s HandoffReceiverSnapshot) Valid(task CoordinatorTask) bool {
 	}
 	return (s.State == "prepared" && !s.Started) || s.State == "start-pending" || (s.State == "active" && s.Started)
 }
+
+const HandoffFinalContract = "webmux-handoff-final/v1"
+
+type HandoffFinalSnapshot struct {
+	Contract         string             `json:"contract"`
+	Task             string             `json:"original_task_id"`
+	Handoff          string             `json:"handoff_id"`
+	Fence            uint64             `json:"fence"`
+	Node             string             `json:"node"`
+	Owner            string             `json:"owner"`
+	SourceCheckpoint string             `json:"source_checkpoint_sha256"`
+	Continuation     string             `json:"continuation_sha256"`
+	Result           HandoffResult      `json:"result"`
+	Capsule          checkpoint.Receipt `json:"capsule"`
+}
+
+func (s HandoffFinalSnapshot) Valid(task CoordinatorTask) bool {
+	h := task.Handoff
+	b := s.Capsule.Binding
+	if h == nil || h.Continuation == nil || s.Contract != HandoffFinalContract || s.Task != task.ID || s.Handoff != h.ID || s.Fence != task.Fence || s.Fence != h.Fence || s.Node != h.Destination.Node || s.Owner != task.Owner || s.Owner != h.Destination.Owner || s.SourceCheckpoint != h.Checkpoint || s.Continuation != h.Continuation.Digest() || !s.Result.ValidFor(task) {
+		return false
+	}
+	if h.Result != nil && h.Result.Digest() != s.Result.Digest() {
+		return false
+	}
+	return s.Capsule.Contract == checkpoint.Contract && s.Capsule.SHA256 == s.Result.Checkpoint && s.Capsule.AccountingSHA256 == s.Result.Accounting && validHex(s.Capsule.ManifestSHA256, 32) && s.Capsule.Bytes > 0 && s.Capsule.Bytes <= 2<<30 && s.Capsule.Entries >= 2 && s.Capsule.Entries <= 65536 && b.Purpose == checkpoint.ResultPurpose && b.Task == task.ID && b.Owner == task.Owner && b.SourceNode == s.Node && b.Thread == task.Spec.NativeSession && b.OriginalGoal == task.Spec.NativeTask && b.CurrentGoal == s.Result.Goal.GoalID && b.NativeRevision == s.Result.Goal.Revision && b.NativeIncarnation == s.Result.Goal.NativeInstance && b.ScopeSHA256 == task.Spec.NativeRevision
+}

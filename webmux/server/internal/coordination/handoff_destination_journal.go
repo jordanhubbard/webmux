@@ -42,19 +42,20 @@ func (l DestinationLaunch) valid() bool {
 // appear in any account catalog. No missing connection/expired lease removes it.
 // Source is a trusted authenticated authority snapshot, not a worker assertion.
 type DestinationHandoff struct {
-	ID           string               `json:"id"`
-	Node         string               `json:"node"`
-	Owner        string               `json:"owner"`
-	Thread       string               `json:"thread"`
-	State        string               `json:"state"`
-	Revision     uint64               `json:"revision"`
-	Source       CoordinatorTask      `json:"source"`
-	Checkpoint   checkpoint.Receipt   `json:"checkpoint"`
-	Launch       DestinationLaunch    `json:"launch"`
-	Claim        *ManagedExecution    `json:"claim,omitempty"`
-	Continuation *HandoffContinuation `json:"continuation,omitempty"`
-	Created      time.Time            `json:"created_at"`
-	Updated      time.Time            `json:"updated_at"`
+	Final        *HandoffFinalSnapshot `json:"final,omitempty"`
+	ID           string                `json:"id"`
+	Node         string                `json:"node"`
+	Owner        string                `json:"owner"`
+	Thread       string                `json:"thread"`
+	State        string                `json:"state"`
+	Revision     uint64                `json:"revision"`
+	Source       CoordinatorTask       `json:"source"`
+	Checkpoint   checkpoint.Receipt    `json:"checkpoint"`
+	Launch       DestinationLaunch     `json:"launch"`
+	Claim        *ManagedExecution     `json:"claim,omitempty"`
+	Continuation *HandoffContinuation  `json:"continuation,omitempty"`
+	Created      time.Time             `json:"created_at"`
+	Updated      time.Time             `json:"updated_at"`
 }
 
 // validDestinationSource validates retained peer evidence again on every read.
@@ -84,17 +85,20 @@ func (r DestinationHandoff) valid() bool {
 	if route := r.Launch.SourceRoute; route != (HandoffSourceRoute{}) && (route.Node != r.Source.Authority || route.Owner != r.Source.Owner) {
 		return false
 	}
-	if !validDestinationSource(r.Source, r.Node, r.Owner, r.Checkpoint) || !validHex(r.Node, 16) || !validText(r.Owner, 256) || r.Thread != r.Source.Spec.NativeSession || r.Revision == 0 || !r.Launch.valid() || r.Created.IsZero() || r.Updated.Before(r.Created) {
+	if !validDestinationSource(r.Source, r.Node, r.Owner, r.Checkpoint) || !validHex(r.Node, 16) || !validText(r.Owner, 256) || r.Thread != r.Source.Spec.NativeSession || r.Revision == 0 || !r.Launch.valid() || r.Created.IsZero() || r.Updated.Before(r.Created) || (r.Final != nil && !r.Final.Valid(r.Source)) {
 		return false
 	}
 	if r.ID != digest([]byte(r.Source.Authority+"\n"+r.Source.ID+"\n"+h.ID+"\n"+r.Node)) {
 		return false
 	}
 
+	if r.Final != nil && r.State != "result-sealed" && r.State != "closed" {
+		return false
+	}
 	switch r.State {
 	case "reserved", "prepare-pending":
 		return r.Claim == nil && r.Continuation == nil && h.State == "source-stopped" && r.Source.Custodian == h.Source
-	case "prepared", "start-pending", "active", "closed":
+	case "prepared", "start-pending", "active", "finalize-pending", "finalize-capture-pending", "result-sealed", "closed":
 		if r.Claim == nil || r.Continuation == nil || !validDestinationContinuation(r, *r.Claim, *r.Continuation) {
 			return false
 		}
@@ -105,6 +109,8 @@ func (r DestinationHandoff) valid() bool {
 			return h.State == "destination-start-pending" && h.Continuation != nil && h.Continuation.Digest() == r.Continuation.Digest() && r.Source.Custodian == r.Continuation.Ref
 		case "active":
 			return h.State == "destination-running" && h.Continuation != nil && h.Continuation.Digest() == r.Continuation.Digest() && r.Source.Custodian == r.Continuation.Ref
+		case "finalize-pending", "finalize-capture-pending", "result-sealed":
+			return (h.State == "destination-start-pending" || h.State == "destination-running") && h.Continuation != nil && h.Continuation.Digest() == r.Continuation.Digest() && r.Source.Custodian == r.Continuation.Ref && ((r.State == "result-sealed") == (r.Final != nil))
 		case "closed":
 			return (h.State == "result-ready" || h.State == "complete") && h.Continuation != nil && h.Continuation.Digest() == r.Continuation.Digest() && r.Source.Custodian == r.Continuation.Ref
 		}
@@ -409,10 +415,10 @@ func (s *Service) ObserveDestinationAuthority(node, owner, id string, revision u
 		default:
 			return false, ErrTaskConflict
 		}
-		if r.State != "start-pending" && r.State != "active" && r.State != "closed" {
+		if r.State != "start-pending" && r.State != "active" && r.State != "result-sealed" && r.State != "closed" {
 			return false, ErrTaskConflict
 		}
-		if r.State == "closed" && state != "closed" {
+		if (r.State == "closed" || r.State == "result-sealed") && state != "closed" {
 			return false, ErrTaskConflict
 		}
 		if r.Source.Revision == source.Revision {
@@ -451,4 +457,49 @@ func destinationNativeTask(tx *bolt.Tx, node, owner, project string, spec TaskSp
 		return CoordinatorTask{}, true, ErrTaskConflict
 	}
 	return saved, true, nil
+}
+
+// BeginDestinationFinalization fences ordinary input without claiming that a
+// capture has run. An in-flight turn may finish before the capture permit.
+func (s *Service) BeginDestinationFinalization(node, owner, id string, revision uint64) (DestinationHandoff, error) {
+	out, _, err := s.destinationTransition(node, owner, id, revision, func(_ *bolt.Tx, r *DestinationHandoff) (bool, error) {
+		if r.State == "start-pending" || r.State == "active" {
+			r.State = "finalize-pending"
+			return true, nil
+		}
+		if r.State == "finalize-pending" || r.State == "finalize-capture-pending" || r.State == "result-sealed" || r.State == "closed" {
+			return false, nil
+		}
+		return false, ErrTaskConflict
+	})
+	return out, err
+}
+func (s *Service) ClaimDestinationFinalCapture(node, owner, id string, revision uint64) (DestinationHandoff, bool, error) {
+	return s.destinationTransition(node, owner, id, revision, func(_ *bolt.Tx, r *DestinationHandoff) (bool, error) {
+		if r.State == "finalize-pending" {
+			r.State = "finalize-capture-pending"
+			return true, nil
+		}
+		if r.State == "finalize-capture-pending" || r.State == "result-sealed" || r.State == "closed" {
+			return false, nil
+		}
+		return false, ErrTaskConflict
+	})
+}
+func (s *Service) RecordDestinationFinal(node, owner, id string, revision uint64, final HandoffFinalSnapshot) (DestinationHandoff, error) {
+	out, _, err := s.destinationTransition(node, owner, id, revision, func(_ *bolt.Tx, r *DestinationHandoff) (bool, error) {
+		if r.Final != nil {
+			if reflect.DeepEqual(*r.Final, final) {
+				return false, nil
+			}
+			return false, ErrTaskConflict
+		}
+		if r.State != "finalize-capture-pending" || !final.Valid(r.Source) {
+			return false, ErrTaskConflict
+		}
+		r.Final = &final
+		r.State = "result-sealed"
+		return true, nil
+	})
+	return out, err
 }

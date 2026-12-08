@@ -133,6 +133,15 @@ func (f Finalizer) Capture(ctx context.Context) (Finalized, error) {
 }
 
 func Reconcile(ctx context.Context, ticket workersupervisor.Ticket, task plane.CoordinatorTask, assert func() error) (Finalized, error) {
+	return readFinal(ctx, ticket, task, assert, true)
+}
+
+// Observe reads a previously stopped final result. It never seals or stops a
+// domain, so an authenticated read request cannot initiate finalization.
+func Observe(ctx context.Context, ticket workersupervisor.Ticket, task plane.CoordinatorTask, assert func() error) (Finalized, error) {
+	return readFinal(ctx, ticket, task, assert, false)
+}
+func readFinal(ctx context.Context, ticket workersupervisor.Ticket, task plane.CoordinatorTask, assert func() error, advance bool) (Finalized, error) {
 	var empty Finalized
 	if task.Handoff == nil || task.Handoff.Continuation == nil || (!activeTask(task) && task.Handoff.State != "result-ready" && task.Handoff.State != "complete") || assert == nil || assert() != nil {
 		return empty, plane.ErrTaskConflict
@@ -157,7 +166,7 @@ func Reconcile(ctx context.Context, ticket workersupervisor.Ticket, task plane.C
 	if assert() != nil {
 		return empty, plane.ErrTaskConflict
 	}
-	if task.Handoff.Result != nil && state.Phase != "stopped" {
+	if (!advance || task.Handoff.Result != nil) && state.Phase != "stopped" {
 		return empty, plane.ErrTaskConflict
 	}
 	if state.Phase == "frozen" {
@@ -182,6 +191,9 @@ func Reconcile(ctx context.Context, ticket workersupervisor.Ticket, task plane.C
 		return empty, workersupervisor.ErrRetained
 	}
 	saved.Result.Stop = *state.Receipt
+	if !saved.Result.ValidFor(task) {
+		return empty, plane.ErrTaskConflict
+	}
 	if task.Handoff.Result != nil && !reflect.DeepEqual(*task.Handoff.Result, saved.Result) {
 		return empty, plane.ErrTaskConflict
 	}

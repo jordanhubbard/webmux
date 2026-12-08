@@ -9,6 +9,7 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -32,8 +33,8 @@ func (s *Server) exportHandoffReceiver(w http.ResponseWriter, r *http.Request, o
 	var q handoffSourceRequest
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
-	if r.URL.RawQuery != "" || d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !q.valid() || q.Operation != "status" {
-		writeError(w, 400, "Expected a receiver status request")
+	if r.URL.RawQuery != "" || d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !q.valid() || (q.Operation != "status" && q.Operation != "result" && q.Operation != "result-capsule") {
+		writeError(w, 400, "Expected a receiver status or sealed result request")
 		return
 	}
 	ctx, stop, err := s.coordinatorContext(r.Context())
@@ -42,7 +43,11 @@ func (s *Server) exportHandoffReceiver(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	defer stop()
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	limit := 8 * time.Second
+	if q.Operation == "result-capsule" {
+		limit = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	current := func() error {
 		g, ok := s.federationGrant(r)
@@ -62,6 +67,34 @@ func (s *Server) exportHandoffReceiver(w http.ResponseWriter, r *http.Request, o
 		}
 		if row.Source.Authority != grant.SourceNode || row.Source.Owner != grant.SourceOwner {
 			writeError(w, 403, "The reservation is owned by a different source authority")
+			return
+		}
+
+		if q.Operation != "status" {
+			reply, file, err := s.localHandoffResultExport(ctx, owner, row, current)
+			if err != nil {
+				s.peerWorkError(w, err)
+				return
+			}
+			defer file.Close()
+			if current() != nil {
+				writeError(w, 401, "Receiver result grant changed")
+				return
+			}
+			if q.Operation == "result" {
+				writeJSON(w, 200, reply)
+				return
+			}
+			w.Header().Set("Content-Type", "application/x-tar")
+			w.Header().Set("Content-Length", strconv.FormatInt(reply.Capsule.Bytes, 10))
+			w.Header().Set("X-WebMux-Checkpoint-SHA256", reply.Capsule.SHA256)
+			controller := http.NewResponseController(w)
+			_ = controller.SetWriteDeadline(time.Now().Add(2 * time.Minute))
+			stopWrite := context.AfterFunc(ctx, func() { _ = controller.SetWriteDeadline(time.Now()) })
+			defer stopWrite()
+			if _, err = io.Copy(w, checkedHandoffReader{io.LimitReader(file, reply.Capsule.Bytes), current}); err != nil {
+				panic(http.ErrAbortHandler)
+			}
 			return
 		}
 		reply, err := s.observeHandoffReceiver(ctx, owner, row, current)

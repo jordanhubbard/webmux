@@ -48,7 +48,7 @@ func (s *Server) requestHandoffPeer(ctx context.Context, owner string, route pla
 		return nil, nil, errPeerHandoffScope
 	}
 
-	if !q.valid() {
+	if !q.valid() || (endpoint == coordinationHandoffPath && (q.Operation == "result" || q.Operation == "result-capsule")) || (endpoint == coordinationHandoffReceiverPath && q.Operation != "status" && q.Operation != "result" && q.Operation != "result-capsule") {
 		return nil, nil, errPeerHandoffScope
 	}
 	peer, credential, ok := s.handoffSourceConnection(owner, route)
@@ -65,7 +65,7 @@ func (s *Server) requestHandoffPeer(ctx context.Context, owner string, route pla
 		return nil, nil, errPeerHandoffScope
 	}
 	limit := 8 * time.Second
-	if q.Operation == "capsule" {
+	if q.Operation == "capsule" || q.Operation == "result-capsule" {
 		limit = 2 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)

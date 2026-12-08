@@ -166,18 +166,10 @@ func Validate(ctx context.Context, task plane.CoordinatorTask, final Finalized, 
 		return out, e
 	}
 	defer root.Close()
-	// Completed positive validation can be reconciled without running tests again.
-	if f, e := root.OpenFile("validation.json", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0); e == nil {
-		info, se := f.Stat()
-		raw, re := io.ReadAll(io.LimitReader(f, (32<<10)+1))
-		synced := f.Sync()
-		f.Close()
-		if se == nil && synced == nil && syncRun(root) == nil && info.Mode().IsRegular() && info.Mode().Perm()&0077 == 0 && re == nil && len(raw) <= 32<<10 && json.Unmarshal(raw, &out) == nil && out.matches(task, p) && assert() == nil {
-			return out, nil
-		}
-		return Validation{}, ErrValidationRetained
-	} else if !os.IsNotExist(e) {
-		return out, e
+	// Completed positive validation can be reconciled without importing or
+	// verifying a workspace which the validation itself may have changed.
+	if v, ok, err := ReadValidation(task, p, run, assert); err != nil || ok {
+		return v, err
 	}
 	// Exact pre-execution readiness is checked only before this attempt starts.
 	verified, e := checkpoint.VerifyImported(ctx, filepath.Dir(imported.Directory), imported.Receipt, checkpoint.Limits{}, assert)
@@ -278,4 +270,40 @@ func syncRun(root *os.Root) error {
 	}
 	defer f.Close()
 	return f.Sync()
+}
+
+// ReadValidation reconciles only a completed positive receipt. Absence permits
+// the normal import/Validate path; an invalid receipt never permits replay.
+func ReadValidation(task plane.CoordinatorTask, p Policy, run string, assert func() error) (Validation, bool, error) {
+	var out Validation
+	h := task.Handoff
+	if h == nil || h.State != "result-ready" || h.Result == nil || !p.valid() || p.Scope != task.Spec.NativeRevision || p.Digest() != h.AcceptancePolicy || !privateRun(run) || assert == nil || assert() != nil {
+		return out, false, ErrValidation
+	}
+	root, err := os.OpenRoot(run)
+	if err != nil {
+		return out, false, err
+	}
+	defer root.Close()
+	f, err := root.OpenFile("validation.json", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if os.IsNotExist(err) {
+		return out, false, nil
+	}
+	if err != nil {
+		return out, false, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return out, false, err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || stat.Nlink != 1 || stat.Uid != uint32(os.Geteuid()) || info.Size() > 32<<10 {
+		return out, false, ErrValidationRetained
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, (32<<10)+1))
+	if err != nil || len(raw) > 32<<10 || json.Unmarshal(raw, &out) != nil || !out.matches(task, p) || f.Sync() != nil || syncRun(root) != nil || assert() != nil {
+		return Validation{}, false, ErrValidationRetained
+	}
+	return out, true, nil
 }

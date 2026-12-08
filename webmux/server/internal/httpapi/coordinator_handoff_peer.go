@@ -21,7 +21,7 @@ type handoffSourceRequest struct {
 }
 
 func (q handoffSourceRequest) valid() bool {
-	return (q.Operation == "status" || q.Operation == "capsule" || q.Operation == "ready" || q.Operation == "authorize" || q.Operation == "running") && validNodeHex(q.Task, 32) && q.Handoff != "" && len(q.Handoff) <= 128 && q.Fence > 0 && validNodeHex(q.Checkpoint, 32)
+	return (q.Operation == "status" || q.Operation == "capsule" || q.Operation == "ready" || q.Operation == "authorize" || q.Operation == "running" || q.Operation == "result" || q.Operation == "result-capsule") && validNodeHex(q.Task, 32) && q.Handoff != "" && len(q.Handoff) <= 128 && q.Fence > 0 && validNodeHex(q.Checkpoint, 32)
 }
 func (q handoffSourceRequest) matches(s plane.HandoffSnapshot) bool {
 	return s.Task.Handoff != nil && s.Task.ID == q.Task && s.Task.Handoff.ID == q.Handoff && s.Task.Fence == q.Fence && s.Checkpoint.SHA256 == q.Checkpoint
@@ -61,7 +61,7 @@ func (s *Server) exportHandoffSource(w http.ResponseWriter, r *http.Request, own
 	var q handoffSourceRequest
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
-	if d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !q.valid() {
+	if d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !q.valid() || q.Operation == "result" || q.Operation == "result-capsule" {
 		writeError(w, 400, "Expected a bounded source status or checkpoint request")
 		return
 	}

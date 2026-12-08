@@ -275,7 +275,8 @@ enabled = false
 	fixtureNativePausedGoal(t, ctx, strings.TrimPrefix(worker.RemoteArguments()[1], "unix://"), thread.ID, objective)
 	paused, err := catalog.Task(ctx, "owner", thread, worker.Check)
 	if err != nil {
-		t.Fatal(err)
+		current, revision, readErr := catalog.ReadThread(ctx, "owner", thread.ID, worker.Check)
+		t.Fatalf("initial task: %v; original=%+v; current=%+v revision=%s read=%v worker=%v", err, thread, current, revision, readErr, worker.Check())
 	}
 	resumed, err := catalog.ResumeGoal(ctx, "owner", paused, worker.Check)
 	if err != nil || resumed.Outcome != "acknowledged" {
@@ -732,6 +733,93 @@ enabled = false
 				observed.Accounting = recovered.Accounting
 				recovered.Close()
 				t.Log("receiver controller performed fresh preparation; recovered paused admission without replay; retained start before native activation; discarded running report across ledger restart; readback resumed no new inference; recovered pinned accounting after actual workspace mutation")
+			}
+
+			if withController {
+				sealed, e := controller().Finalize(ctx, destinationRecord.ID)
+				if e != nil || sealed.State != "result-sealed" || sealed.Final == nil || sealed.Published() || destinationLedger.ManagedExecutionWritable(destinationClaim) == nil {
+					t.Fatal("controller finalization did not seal/fence", e)
+				}
+				destinationRecord = sealed
+				if e = destinationLedger.Close(); e != nil {
+					t.Fatal(e)
+				}
+				destinationLedger = plane.New(destinationLedgerHome)
+				again, e := controller().Finalize(ctx, sealed.ID)
+				if e != nil || !reflect.DeepEqual(again, sealed) {
+					t.Fatal("finalization replay", e)
+				}
+				exported, file, e := handoffresult.OpenExport(ctx, again, permission)
+				if e != nil {
+					t.Fatal("read-only final result export", e)
+				}
+				file.Close()
+				resultStore, validationRun := filepath.Join(root, "controller-result-import"), filepath.Join(root, "controller-validation")
+				for _, dir := range []string{resultStore, validationRun} {
+					if e = os.Mkdir(dir, 0700); e != nil {
+						t.Fatal(e)
+					}
+				}
+				stopBeforeAcceptance := true
+				fetches, imports := 0, 0
+				acceptor := func() handoffresult.Acceptor {
+					return handoffresult.Acceptor{Ledger: ledger, Node: node, Owner: "owner", Policy: validationPolicy, Run: validationRun, Assert: func() error {
+						if e := permission(); e != nil {
+							return e
+						}
+						if _, e := os.Stat(filepath.Join(validationRun, "validation.json")); e == nil && stopBeforeAcceptance {
+							return plane.ErrUnauthorized
+						}
+						return nil
+					}, Fetch: func(context.Context, plane.CoordinatorTask) (plane.HandoffFinalSnapshot, error) {
+						fetches++
+						return exported, nil
+					},
+						Import: func(ctx context.Context, task plane.CoordinatorTask, final plane.HandoffFinalSnapshot) (checkpoint.Imported, error) {
+							imports++
+							_, file, e := handoffresult.OpenExport(ctx, again, permission)
+							if e != nil {
+								return checkpoint.Imported{}, e
+							}
+							defer file.Close()
+							return checkpoint.Import(ctx, resultStore, final.Capsule, file, checkpoint.Limits{}, permission)
+						}}
+				}
+				if _, e = acceptor().Accept(ctx, original.ID); e == nil {
+					t.Fatal("simulated lost acceptance did not interrupt")
+				}
+				pending, e := ledger.NativeHandoffTask(node, "owner", original.ID)
+				if e != nil || pending.Handoff.State != "result-ready" || fetches != 1 || imports != 1 {
+					t.Fatal("result controller bypassed required validation or lost result", e)
+				}
+				if e = ledger.Close(); e != nil {
+					t.Fatal(e)
+				}
+				ledger = plane.New(ledgerHome)
+				stopBeforeAcceptance = false
+				accepted, e := acceptor().Accept(ctx, original.ID)
+				if e != nil || accepted.Handoff.State != "complete" || accepted.ID != original.ID || !reflect.DeepEqual(accepted.Spec, original.Spec) || accepted.Handoff.Result.TotalTokens <= continuation.PriorTokens || fetches != 1 || imports != 1 {
+					t.Fatal("cached positive validation did not close unchanged original without peer/replay", e)
+				}
+				replay, e := acceptor().Accept(ctx, original.ID)
+				if e != nil || !reflect.DeepEqual(replay, accepted) || fetches != 1 || imports != 1 {
+					t.Fatal("completed result replay", e)
+				}
+				destinationRecord, e = destinationLedger.ObserveDestinationAuthority(destinationNode, "owner", again.ID, again.Revision, accepted)
+				if e != nil || destinationRecord.State != "closed" || destinationRecord.Final == nil {
+					t.Fatal("final result closure mirror", e)
+				}
+				_, file, e = handoffresult.OpenExport(ctx, destinationRecord, permission)
+				if e != nil {
+					t.Fatal("closed retained export", e)
+				}
+				file.Close()
+				originalData, e := os.ReadFile(filepath.Join(work, "unfinished.txt"))
+				if e != nil || string(originalData) != "original progress and required validation remain unfinished\n" {
+					t.Fatal("source progress changed", e)
+				}
+				t.Log("receiver controller fenced input, captured completed native work once, sealed/verified final stop; receiver ledger restart reconciled without native replay; read-only result export imported on original authority; owner-pinned independent validation passed; simulated lost acceptance and source restart reused positive receipt without fetch/import/test replay; exactly one original task completed with unchanged scope and cumulative accounting; ONE physical host, peer transport/multi-host still unqualified")
+				return
 			}
 			finalized, e := (handoffresult.Finalizer{Task: running.Task, Worker: dest, Catalog: target, Thread: observed.Snapshot.Thread, Accounting: observed.Accounting, Assert: permission}).Capture(ctx)
 			if e != nil {

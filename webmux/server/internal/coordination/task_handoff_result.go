@@ -38,6 +38,19 @@ func validStoppedResult(r HandoffResult) bool {
 	return r.Goal.valid() && r.GoalStatus == "complete" && r.NativeStatus == "idle" && (r.TurnStatus == "completed" || r.TurnStatus == "interrupted" || r.TurnStatus == "failed") && validText(r.Goal.PausedTurnID, 192) && !r.NativeObservedAt.IsZero() && r.Tokens >= 0 && r.Seconds >= 0 && validHex(r.Checkpoint, 32) && validHex(r.Accounting, 32) && r.Stop.Frozen && !r.Stop.VerifiedAt.IsZero() && !r.Stop.VerifiedAt.Before(r.NativeObservedAt) && (r.Stop.Verification == "pinned-cgroup-empty-after-manager-stop" || r.Stop.Verification == "pinned-cgroup-removed-after-manager-stop")
 }
 
+// ValidFor binds final evidence to the admitted native continuation. Only
+// trusted local finalizers and authenticated peer exporters may supply it.
+func (r HandoffResult) ValidFor(task CoordinatorTask) bool {
+	h := task.Handoff
+	if h == nil || h.Continuation == nil || !validStoppedResult(r) || !h.Continuation.validAccounting() || r.Stop.Source != h.Continuation.Domain {
+		return false
+	}
+	c := h.Continuation
+	expected := c.Goal
+	expected.PausedTurnID = r.Goal.PausedTurnID
+	return reflect.DeepEqual(expected, r.Goal) && r.Tokens <= math.MaxInt64-c.PriorTokens && r.Seconds <= math.MaxInt64-c.PriorSeconds && r.TotalTokens == c.PriorTokens+r.Tokens && r.TotalSeconds == c.PriorSeconds+r.Seconds
+}
+
 // RecordHandoffResult retains the frozen result without declaring task success.
 // A fast job may finish before a lost start acknowledgement is reconciled: its
 // exact admitted incarnation and verified final stop still select the same job.
@@ -54,9 +67,7 @@ func (s *Service) RecordHandoffResult(node, owner string, in HandoffResultRecord
 		if (h.State != "destination-running" && h.State != "destination-start-pending") || h.Continuation == nil || h.Continuation.Digest() != in.Continuation || h.Stop == nil || h.Result != nil || task.Custodian != h.Continuation.Ref || r.Stop.Source != h.Continuation.Domain {
 			return "", ErrTaskConflict
 		}
-		expected := h.Continuation.Goal
-		expected.PausedTurnID = r.Goal.PausedTurnID
-		if !reflect.DeepEqual(expected, r.Goal) || r.Tokens > math.MaxInt64-h.Continuation.PriorTokens || r.Seconds > math.MaxInt64-h.Continuation.PriorSeconds || r.TotalTokens != h.Continuation.PriorTokens+r.Tokens || r.TotalSeconds != h.Continuation.PriorSeconds+r.Seconds {
+		if !r.ValidFor(*task) {
 			return "", ErrTaskConflict
 		}
 		h.Result = &r

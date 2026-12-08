@@ -8,6 +8,7 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	checkpoint "github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint"
 	"github.com/jordanhubbard/webmux/server/internal/handoffdestination"
+	"github.com/jordanhubbard/webmux/server/internal/handoffresult"
 	"os"
 )
 
@@ -101,4 +102,48 @@ func (s *Server) observeHandoffReceiver(ctx context.Context, owner string, r pla
 		return plane.HandoffReceiverSnapshot{}, plane.ErrTaskConflict
 	}
 	return out, nil
+}
+
+func (s *Server) finalizeManagedHandoffDestination(ctx context.Context, owner, id string, assert func() error) (plane.DestinationHandoff, error) {
+	c, err := s.destinationController(ctx, owner, assert)
+	if err != nil {
+		return plane.DestinationHandoff{}, err
+	}
+	return c.Finalize(ctx, id)
+}
+func (s *Server) localHandoffResultExport(ctx context.Context, owner string, r plane.DestinationHandoff, assert func() error) (plane.HandoffFinalSnapshot, *os.File, error) {
+	c, err := s.destinationController(ctx, owner, assert)
+	if err != nil {
+		return plane.HandoffFinalSnapshot{}, nil, err
+	}
+	return handoffresult.OpenExport(ctx, r, func() error {
+		if c.Assert() != nil {
+			return plane.ErrUnauthorized
+		}
+		fresh, err := c.Ledger.DestinationHandoff(owner, r.ID)
+		if err != nil {
+			return err
+		}
+		if fresh.Revision != r.Revision {
+			return plane.ErrTaskConflict
+		}
+		return nil
+	})
+}
+
+// acceptManagedHandoffResult is called with retained owner-selected validation
+// configuration. An HTTP request/model response cannot supply its command policy.
+func (s *Server) acceptManagedHandoffResult(ctx context.Context, owner, id, store, run string, policy handoffresult.Policy, assert func() error) (plane.CoordinatorTask, error) {
+	node, err := s.coordinationNode()
+	if err != nil {
+		return plane.CoordinatorTask{}, err
+	}
+	return (handoffresult.Acceptor{Ledger: s.sessionCoord.service, Node: node, Owner: owner, Policy: policy, Run: run, Assert: assert,
+		Fetch: func(ctx context.Context, task plane.CoordinatorTask) (plane.HandoffFinalSnapshot, error) {
+			return s.fetchHandoffResult(ctx, owner, task, assert)
+		},
+		Import: func(ctx context.Context, task plane.CoordinatorTask, final plane.HandoffFinalSnapshot) (checkpoint.Imported, error) {
+			return s.importHandoffResult(ctx, owner, task, final, store, assert)
+		},
+	}).Accept(ctx, id)
 }
