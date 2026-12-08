@@ -32,26 +32,28 @@ type WorkSourceInfo struct {
 	Instance string `json:"instance"`
 }
 type WorkSourceSnapshot struct {
-	MCPServer      string    `json:"mcp_server,omitempty"`
-	MCPPublicKey   string    `json:"mcp_public_key,omitempty"`
-	Pi             *PiStatus `json:"pi,omitempty"`
-	Instance       string    `json:"instance"`
-	Nonce          string    `json:"nonce"`
-	CLI            string    `json:"cli"`
-	Version        string    `json:"version"`
-	NativeSession  string    `json:"native_session_id,omitempty"`
-	NativeEvidence string    `json:"native_evidence"`
-	Directory      string    `json:"directory"`
-	Platform       string    `json:"platform"`
-	ObservedAt     time.Time `json:"observed_at"`
-	MAC            string    `json:"mac"`
+	OpenCode       *OpenCodeStatus `json:"opencode,omitempty"`
+	MCPServer      string          `json:"mcp_server,omitempty"`
+	MCPPublicKey   string          `json:"mcp_public_key,omitempty"`
+	Pi             *PiStatus       `json:"pi,omitempty"`
+	Instance       string          `json:"instance"`
+	Nonce          string          `json:"nonce"`
+	CLI            string          `json:"cli"`
+	Version        string          `json:"version"`
+	NativeSession  string          `json:"native_session_id,omitempty"`
+	NativeEvidence string          `json:"native_evidence"`
+	Directory      string          `json:"directory"`
+	Platform       string          `json:"platform"`
+	ObservedAt     time.Time       `json:"observed_at"`
+	MAC            string          `json:"mac"`
 }
 type workSourceChallenge struct {
-	Pi       *PiAdviceAction `json:"pi_action,omitempty"`
-	Session  string          `json:"session_id"`
-	Instance string          `json:"instance"`
-	Nonce    string          `json:"nonce"`
-	MAC      string          `json:"mac"`
+	OpenCode *OpenCodeAdviceAction `json:"opencode_action,omitempty"`
+	Pi       *PiAdviceAction       `json:"pi_action,omitempty"`
+	Session  string                `json:"session_id"`
+	Instance string                `json:"instance"`
+	Nonce    string                `json:"nonce"`
+	MAC      string                `json:"mac"`
 }
 
 func workSourceMAC(key string, value any) string {
@@ -83,7 +85,10 @@ func (s WorkSourceSnapshot) Valid() bool {
 	if s.Pi != nil && (s.CLI != "pi" || s.Version != "0.84.2" || !s.Pi.valid() || s.Pi.Session != s.NativeSession || s.NativeEvidence != "native-hook") {
 		return false
 	}
-	return s.NativeEvidence == "unavailable" || s.NativeEvidence == "launch-selector" || s.NativeEvidence == "process-state" || s.NativeEvidence == "native-hook" || s.NativeEvidence == "native-selection"
+	if s.OpenCode != nil && (s.CLI != "opencode" || s.Version != "opencode v2.4.1" || !s.OpenCode.valid() || s.OpenCode.Session != s.NativeSession || !sameDirectory(s.OpenCode.Directory, s.Directory) || s.NativeEvidence != "native-api") {
+		return false
+	}
+	return s.NativeEvidence == "unavailable" || s.NativeEvidence == "launch-selector" || s.NativeEvidence == "process-state" || s.NativeEvidence == "native-hook" || s.NativeEvidence == "native-selection" || s.NativeEvidence == "native-api"
 }
 
 // VerifyWorkSourceSnapshot validates the provider's authenticated projection.
@@ -96,6 +101,7 @@ func VerifyWorkSourceSnapshot(snapshot WorkSourceSnapshot, key string) bool {
 }
 
 type cliWorkSource struct {
+	openCodeNative *openCodeObserver
 	bindingServer  string
 	bindingFile    string
 	bindingPublic  string
@@ -111,6 +117,17 @@ type cliWorkSource struct {
 	pi             func() (PiStatus, error)
 	piNative       *piObserver
 	piPID          int
+}
+
+func (s *cliWorkSource) setOpenCodeObserver(observer *openCodeObserver) {
+	if s == nil || observer == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed && s.event.CLI == "opencode" {
+		s.openCodeNative = observer
+	}
 }
 
 func (s *cliWorkSource) setPiObserver(observer *piObserver, pid int) {
@@ -239,13 +256,13 @@ func (s *cliWorkSource) close() {
 }
 func (s *cliWorkSource) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method != "POST" || (r.URL.Path != "/work-source" && r.URL.Path != "/pi-action-v1") || r.URL.RawQuery != "" {
+	if r.Method != "POST" || (r.URL.Path != "/work-source" && r.URL.Path != "/pi-action-v1" && r.URL.Path != "/opencode-action-v1") || r.URL.RawQuery != "" {
 		w.WriteHeader(404)
 		return
 	}
 	var q workSourceChallenge
 	limit := int64(2048)
-	if r.URL.Path == "/pi-action-v1" {
+	if r.URL.Path == "/pi-action-v1" || r.URL.Path == "/opencode-action-v1" {
 		limit = 32 << 10
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
@@ -271,6 +288,21 @@ func (s *cliWorkSource) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 		return
 	}
+	if r.URL.Path == "/opencode-action-v1" {
+		if q.Pi != nil {
+			w.WriteHeader(400)
+			return
+		}
+		result := s.openCodeAction(r.Context(), q.OpenCode)
+		result.MAC = workSourceMAC(s.key, result)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
+		return
+	}
+	if q.OpenCode != nil {
+		w.WriteHeader(400)
+		return
+	}
 	if r.URL.Path == "/pi-action-v1" {
 		result := s.piAction(r.Context(), q.Pi)
 		result.MAC = workSourceMAC(s.key, result)
@@ -283,6 +315,13 @@ func (s *cliWorkSource) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snapshot := WorkSourceSnapshot{MCPServer: s.bindingServer, MCPPublicKey: s.bindingPublic, Instance: s.info.Instance, Nonce: q.Nonce, CLI: s.event.CLI, Version: s.event.Version, NativeSession: s.event.SessionID, NativeEvidence: s.event.NativeEvidence, Directory: s.event.Cwd, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
+	if s.openCodeNative != nil {
+		snapshot.NativeEvidence = "unavailable"
+		if current, err := s.openCodeNative.read(r.Context()); err == nil {
+			snapshot.OpenCode = &current
+			snapshot.NativeSession, snapshot.NativeEvidence = current.Session, "native-api"
+		}
+	}
 	if s.pi != nil {
 		// Never project a cached active run as fresh execution authority.
 		snapshot.NativeEvidence = "unavailable"

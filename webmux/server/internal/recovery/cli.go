@@ -129,7 +129,7 @@ func runCLI(name string, args []string, binary string) error {
 			launchArgs = append([]string{"--resume", id}, launchArgs...)
 		}
 	}
-	if id == "" && cli == "opencode" && !hasSessionSelection(cli, args) {
+	if id == "" && cli == "opencode" && !strings.HasPrefix(version, "opencode v2.") && !hasSessionSelection(cli, args) {
 		if created, err := createOpenCodeSession(binary, cwd); err == nil {
 			id = created
 			launchArgs = append([]string{"--session", id}, launchArgs...)
@@ -222,11 +222,26 @@ func runCLI(name string, args []string, binary string) error {
 			launchArgs = append([]string{"--extension", pi.extension}, launchArgs...)
 		}
 	}
+	var openCode *openCodeObserver
+	if cli == "opencode" && workSource != nil && openCodeCoordinatorReady() {
+		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance))
+		if err != nil {
+			return err
+		}
+		if openCode != nil {
+			defer openCode.close()
+			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
+			event.Configuration.ManualReason = "OpenCode V2 native advice is available; automatic recovery awaits qualified execution reconciliation. Restore this conversation manually."
+		}
+	}
 	cmd := exec.Command(binary, launchArgs...)
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground
 	// recovery identity. A new provider's distinct instance remains independent.
 	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), instance)
+	if openCode != nil {
+		cmd.Env = openCodePrivateEnvironment(cmd.Env, openCode.password)
+	}
 	var codexSelection *codexSelectionObserver
 	var codexSelections <-chan codexSelectionObservation
 	if cli == "codex" {
@@ -242,6 +257,7 @@ func runCLI(name string, args []string, binary string) error {
 		return err
 	}
 	workSource.setPiObserver(pi, cmd.Process.Pid)
+	workSource.setOpenCodeObserver(openCode)
 	workSource.activate()
 	if observer != nil {
 		observer.start(cmd.Process.Pid)
@@ -323,6 +339,18 @@ func runCLI(name string, args []string, binary string) error {
 			claudeHookTranscript = observation.Transcript
 			emit()
 		case <-ticker.C:
+			if openCode != nil {
+				// The initial native conversation is only a routing hint here. Review
+				// authority always requires WorkSource's fresh authenticated API read;
+				// do not poll the private server twice on every shell metadata tick.
+				event.NativeEvidence = "native-api"
+				select {
+				case <-openCode.done:
+					event.NativeEvidence = "unavailable"
+				default:
+				}
+			}
+
 			if pi != nil {
 				status, err := pi.read(cmd.Process.Pid)
 				if err == nil && sameDirectory(status.Directory, cwd) {

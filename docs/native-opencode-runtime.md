@@ -1,47 +1,85 @@
 # Official OpenCode native steering
 
-OpenCode 2.4.1 exposes an authenticated V2 session API with native synthetic
-messages and `steer` inbox delivery. WebMux's production OpenCode steering
-adapter is not implemented or qualified yet; this document records the native
-capability control for issue #1094. V1 routes must not be substituted for V2.
+WebMux adapts the unmodified official OpenCode 2.4.1 root TUI in Coordinator
+mode on macOS and Linux. Terminal mode does not require an LLM connection or
+start an advisory backend. Other OpenCode versions, subcommands, external
+servers, positional project arguments and ambiguous session selectors pass
+through without steering authority.
 
-Run the control with an unmodified official binary:
+## Operation and security
+
+For an eligible invocation, the CLI wrapper authenticates to the live WebMux
+coordinator before starting a private official `opencode serve` on loopback with
+an OS-assigned port and a random per-invocation password. The normal native TUI
+attaches to the exact selected conversation. Existing native provider settings
+and credentials remain under OpenCode's control; WebMux does not replace the
+coding CLI or change its global configuration. The private password stays in
+process memory and the two native children's environments. It is absent from
+public session inventories, command arguments and persisted task dispatches.
+Local processes with permission to inspect the account's environment remain
+inside this trust boundary.
+
+The reviewer sees authenticated source snapshots and can submit bounded,
+conversation-scoped advice. Each write requires the original owner, provider
+run, invocation, private-server generation, native session, retained dispatch,
+input digest, unexpired lease and current task fence to match. The worker checks
+a live scoped capability at the final effect boundary; an administrator's
+browser JWT cannot substitute for that capability. Observation and permit
+callbacks avoid provider RPC under broker locks.
+
+Advice uses the native V2 synthetic-message inbox with `delivery: steer` and
+`resume: false`. An idle conversation is never started by this adapter. The
+initial receipt means queued; only exact native message readback establishes
+that the advice entered the conversation journal. Neither receipt proves useful
+progress, completion, an exact executing turn, stopped work or permission to
+transfer custody. A lost response stays uncertain and is reconciled by readback
+without sending the advice again.
+
+`GET /api/coordinator/opencode/sessions` returns the authenticated owner's native
+sources while Coordinator mode is enabled. Switching to Terminal mode revokes
+new coordinator actions without stopping the native TUI. Normal native exit
+closes its private backend. Viewer disconnection is not terminal teardown.
+Forced wrapper termination can leave its backend running; automatic orphan
+reconciliation is not qualified.
+
+Automatic OpenCode V2 recovery after a host crash remains manual pending
+execution reconciliation qualification. V1 recovery routes are not V2 authority.
+This adapter grants no goal-resume, completion, stop or handoff authority.
+
+## Qualification
+
+The controller test uses a newly built WebMux helper, actual official OpenCode,
+real PTYs, the normal tmux launcher, scoped callbacks, the durable dispatch ledger
+and loopback-only fake model/reviewer endpoints:
+
+```sh
+cd webmux/server
+go build -o /private/path/webmux-helper ./cmd/webmux
+WEBMUX_TEST_NATIVE_OPENCODE=1 \
+  WEBMUX_OPENCODE_HELPER_BINARY=/private/path/webmux-helper \
+  go test -race ./internal/httpapi \
+    -run '^TestOfficialOpenCodeCoordinatorEndToEnd$' -count=1 -v
+```
+
+It checks native next-request consumption, visible TUI advice, exact receipt
+readback, lost-response reconciliation without replay, cross-owner isolation,
+revoked/stale/wrong-input permission refusal, preserved custody and Terminal-mode
+revocation. A project-local fixture model configuration, unset inherited inline overrides
+and a short explicit native binary search path prevent host login profiles or
+public default providers from taking over the test. Failed fixtures retain isolated diagnostics for inspection.
+
+The lower-level native API control remains available:
 
 ```sh
 python3 scripts/qualify-opencode-steering.py --binary /path/to/opencode \
   --evidence /private/path/to/new-receipt.json
 ```
 
-The control creates an isolated home, configuration, server password, and
-loopback-only model endpoint. It supplies no inherited provider credentials,
-uses a synthetic model response, and terminates its fixture server afterward.
-It does not connect to a user's OpenCode service or session. The receipt file
-must not already exist.
-
-The macOS arm64 control passed against official OpenCode 2.4.1:
-
-- Missing HTTP authentication is refused.
-- A non-resuming synthetic message enters the named native inbox without a
-  model call. Reading the inbox returns that exact item.
-- Repeating the same native ID returns the original receipt. Reusing that ID
-  in another session or for another message kind returns HTTP 409.
-- After consumption, reading the exact native message ID returns the synthetic
-  advice text. Retrying that ID after the session becomes idle preserves its
-  identity and content, leaves the inbox empty, and does not start another model
-  request. The reconstructed receipt timestamp differs from its enqueue time;
-  consumers must compare identity/content rather than whole receipt bytes.
-- Restarting the disposable official server preserves the consumed native
-  message and leaves the completed session idle, with no extra model request.
-- While the initial native model request is held, a steering message can be
-  admitted to the original session. Releasing the response produces a second
-  native model request containing the steering text. The initial request does
-  not contain that text.
-
-This proves native inbox and model-consumption behavior. It does not prove
-WebMux authorization/fencing, receipt recovery after restart, TUI rendering,
-default launcher integration, evaluator integration, or production enrollment.
-Those remain acceptance work in #1094. A queued item by itself must never be
-reported as model-consumed advice or useful task progress.
+That control separately checks missing-auth refusal, duplicate native IDs,
+cross-session collision refusal and native journal persistence across a private
+server restart. It does not prove automatic WebMux recovery or production
+productivity. Published release archives must be checked against their official
+SHA-256 digests before qualifying Linux binaries.
 
 References: [V2 API](https://opencode.ai/docs/build/api),
 [model configuration](https://opencode.ai/docs/models/), and
