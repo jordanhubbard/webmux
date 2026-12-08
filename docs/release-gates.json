@@ -7744,8 +7744,8 @@
           },
           "with": null,
           "role": "command/check",
-          "current_command": "npm run test:e2e -- screen-replay.spec.ts --workers=2 --fully-parallel",
-          "decision": "retain",
+          "current_command": "npm run test:e2e -- screen-replay.spec.ts --grep \"Go screen snapshot matches xterm conpty-\" --workers=2 --fully-parallel\n",
+          "decision": "remove duplicate portable browser cases; retain all 28 actual native ARM64 ConPTY comparisons and unchanged native suites",
           "failed_step_observations": {
             "count": 2,
             "examples": [
@@ -7760,6 +7760,13 @@
                 "url": "https://github.com/jordanhubbard/webmux/actions/runs/46363174938/job/141662748531"
               }
             ]
+          },
+          "architecture_evidence": {
+            "run_id": 47847905227,
+            "artifact_id": 16077380415,
+            "browser_machine": "amd64",
+            "rendererNativeARM64": false,
+            "node_go_capture_machine": "arm64"
           }
         },
         {
