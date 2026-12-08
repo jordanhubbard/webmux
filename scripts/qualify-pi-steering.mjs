@@ -3,11 +3,13 @@
 // installed, unmodified Pi binary and a loopback fake provider; no paid calls.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { mkdtemp, mkdir, writeFile, readFile, chmod } from 'node:fs/promises';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
 
 const binary = process.env.WEBMUX_PI_BINARY || 'pi';
 const appendOnly = process.argv.includes('--append-only');
@@ -49,56 +51,47 @@ const provider = createServer(async (req, res) => {
   }
 });
 
-// This extension is intentionally fixture-local. A production implementation
-// still needs WebMux mode/grant validation, peer identity and durable dispatch.
+// Exercise the production WebMux extension, with a fixture-only graceful exit
+// hook. The negative control changes only our extension's send options; Pi's
+// installed code is never changed.
+const productionPath = fileURLToPath(new URL('../webmux/server/internal/recovery/pi_extension.mjs', import.meta.url));
+let production = await readFile(productionPath, 'utf8');
+if (appendOnly) {
+  const needle = "{ deliverAs: 'steer' }";
+  assert.equal(production.split(needle).length, 2);
+  production = production.replace(needle, "{ deliverAs: 'steer', triggerTurn: false }");
+}
+const productionCopy = join(root, 'pi_extension.mjs');
+await writeFile(productionCopy, production, { mode: 0o600 });
 const extension = `
-import { createServer } from 'node:http';
-import { chmodSync } from 'node:fs';
+import { attachPiObserver } from ${JSON.stringify(productionCopy)};
 export default function(pi) {
-  let context, run = '', active = false, server;
-  const seen = new Set();
-  pi.on('agent_start', (_event, ctx) => { context = ctx; active = true; run = crypto.randomUUID(); });
-  pi.on('agent_settled', (_event, ctx) => { context = ctx; active = false; });
-  pi.on('session_start', async (_event, ctx) => {
-    context = ctx;
-    server = createServer(async (req, res) => {
-      res.setHeader('content-type', 'application/json');
-      const reply = (code, value) => { res.writeHead(code); res.end(JSON.stringify(value)); };
-      if (req.headers.authorization !== 'Bearer ' + ${JSON.stringify(token)}) return reply(403, {});
-      if (req.method === 'GET' && req.url === '/status') return reply(200, {
-        session: context.sessionManager.getSessionId(), file: context.sessionManager.getSessionFile(),
-        run, active, idle: context.isIdle(),
-        entries: context.sessionManager.getEntries().filter(e => e.type === 'custom_message').map(e => ({id: e.id, customType: e.customType, details: e.details}))
-      });
-      if (req.method === 'POST' && req.url === '/exit') { reply(200, {}); setTimeout(() => context.shutdown(), 0); return; }
-      if (req.method !== 'POST' || req.url !== '/steer') return reply(404, {});
-      let raw = '';
-      for await (const chunk of req) { raw += chunk; if (raw.length > 8192) return reply(413, {}); }
-      let q; try { q = JSON.parse(raw); } catch { return reply(400, {}); }
-      if (!active || context.isIdle() || q.run !== run || q.session !== context.sessionManager.getSessionId()) return reply(409, {});
-      if (seen.has(q.id)) return reply(409, {});
-      seen.add(q.id);
-      pi.appendEntry('webmux-fixture-intent', { id: q.id, run });
-      pi.sendMessage({ customType: 'webmux-evaluator', content: q.text, display: true, details: { id: q.id, run } }, ${appendOnly ? "{ deliverAs: 'steer', triggerTurn: false }" : "{ deliverAs: 'steer' }"});
-      reply(202, { queued: true });
-    });
-    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(${JSON.stringify(socket)}, resolve); });
-    chmodSync(${JSON.stringify(socket)}, 0o600);
-  });
-  pi.on('session_shutdown', async () => { active = false; if (server) await new Promise(resolve => server.close(resolve)); });
+  attachPiObserver(pi, ${JSON.stringify({socket, token})});
+  ${tui ? "pi.on('agent_settled', (_event, ctx) => { setTimeout(() => ctx.shutdown(), 2000); });" : ''}
 }
 `;
 
 async function control(path, body, credential = token) {
   return await new Promise((resolve, reject) => {
-    const req = request({ socketPath: socket, path, method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${credential}` }, timeout: 1500 }, res => {
-      let raw = '';
-      res.on('data', chunk => { raw += chunk; });
-      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(raw) }));
+    const connection = connect(socket);
+    let raw = '';
+    connection.setTimeout(1500, () => connection.destroy(new Error('control deadline')));
+    connection.on('error', reject);
+    connection.on('connect', () => connection.write(JSON.stringify({
+      token: credential, nonce: randomBytes(16).toString('hex'),
+      operation: path.slice(1), ...body,
+    }) + '\n'));
+    connection.on('data', chunk => { raw += chunk; });
+    connection.on('end', () => {
+      if (!raw) { resolve({status: 403, body: {}}); return; }
+      try {
+        const value = JSON.parse(raw);
+        if (value.status) {
+          const state = value.status;
+          resolve({ status: 200, body: { ...state, active: state.phase === 'active', idle: state.phase === 'idle' } });
+        } else resolve({status: value.refused ? 409 : value.receipt ? 202 : 500, body: value});
+      } catch (error) { reject(error); }
     });
-    req.on('error', reject);
-    req.on('timeout', () => req.destroy(new Error('control deadline')));
-    req.end(body ? JSON.stringify(body) : undefined);
   });
 }
 async function until(check) {
@@ -157,12 +150,14 @@ sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))
     try { const s = await control('/status'); return s.body.active && !s.body.idle && s.body; } catch { return false; }
   });
   assert.equal(state.session, session);
-  const advice = { session, run: state.run, id: randomUUID(), text: marker };
+  const advice = { session, generation: state.generation, run: state.run, id: randomUUID(), text: marker };
   assert.equal((await control('/steer', advice, 'wrong')).status, 403);
   assert.equal((await control('/steer', { ...advice, run: randomUUID() })).status, 409);
   assert.equal((await control('/steer', { ...advice, session: randomUUID() })).status, 409);
-  assert.equal((await control('/steer', advice)).status, 202);
-  assert.equal((await control('/steer', advice)).status, 409);
+  const queued = await control('/steer', advice);
+  assert.equal(queued.status, 202);
+  assert.equal(queued.body.receipt.outcome, appendOnly ? 'journaled' : 'queued');
+  assert.deepEqual((await control('/steer', advice)).body.receipt, queued.body.receipt, 'Retry must return readback without replay');
   assert.equal(messages.length, 1, 'Queuing must not release the active provider request');
   releaseFirst();
   if (tui) {
@@ -170,7 +165,8 @@ sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))
       const s = await control('/status'); return !s.body.active && s.body.idle && s.body;
     });
     assert.equal((await control('/steer', { ...advice, id: randomUUID() })).status, 409, 'Idle Pi must refuse steering');
-    await control('/exit', {});
+    const receipt = await control('/receipt', {id: advice.id});
+    assert.equal(receipt.body.receipt.outcome, 'journaled');
   }
   const result = await Promise.race([exited, new Promise((_, reject) => { const t = setTimeout(() => reject(new Error('Pi shutdown deadline')), 20000); t.unref(); })]);
   assert.equal(result[0], 0, stderr);
@@ -188,7 +184,7 @@ sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))
     'Native steering must be journaled after the current assistant turn');
   const receipt = { schema: 'webmux-pi-steering-qualification-v1', version, passed: true,
     mode: tui ? 'official-interactive-pty-with-extension' : 'official-print-with-extension', delivery: appendOnly ? 'append-only-negative-control' : 'native-steer', requests: messages.length, customJournalEntries: receipts.length,
-    controls: ['bad-credential-refused', 'stale-run-refused', 'other-session-refused', 'duplicate-refused', 'active-request-remains-pending', appendOnly ? 'journal-does-not-prove-model-delivery' : 'next-model-request', 'native-journal', 'original-session-preserved'],
+    controls: ['bad-credential-refused', 'stale-run-refused', 'other-session-refused', 'duplicate-readback-without-replay', 'active-request-remains-pending', appendOnly ? 'journal-does-not-prove-model-delivery' : 'next-model-request', 'native-journal', 'original-session-preserved'],
     limitations: ['not production integration', ...(tui ? [] : ['interactive TUI not exercised']), 'no mode or grant revocation qualification', 'no goal or stop authority'] };
   if (tui) receipt.controls.push('idle-refused');
   const destination = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) || join(root, 'receipt.json'));

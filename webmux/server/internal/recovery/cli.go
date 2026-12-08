@@ -212,6 +212,16 @@ func runCLI(name string, args []string, binary string) error {
 		workSource.disableBinding()
 		_ = os.Unsetenv(workerbinding.FileEnv)
 	}
+	var pi *piObserver
+	// Baseline terminals need no provider or extension. Attach the native Pi
+	// observer only while this invocation has coordinator credentials.
+	if cli == "pi" && workSource != nil {
+		pi = newPiObserver(version, args)
+		if pi != nil {
+			defer pi.close()
+			launchArgs = append([]string{"--extension", pi.extension}, launchArgs...)
+		}
+	}
 	cmd := exec.Command(binary, launchArgs...)
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground
@@ -231,6 +241,7 @@ func runCLI(name string, args []string, binary string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	workSource.setPiObserver(pi, cmd.Process.Pid)
 	workSource.activate()
 	if observer != nil {
 		observer.start(cmd.Process.Pid)
@@ -312,6 +323,15 @@ func runCLI(name string, args []string, binary string) error {
 			claudeHookTranscript = observation.Transcript
 			emit()
 		case <-ticker.C:
+			if pi != nil {
+				status, err := pi.read(cmd.Process.Pid)
+				if err == nil && sameDirectory(status.Directory, cwd) {
+					event.SessionID, event.NativeEvidence = status.Session, "native-hook"
+					event.StateFile = piObservedStateFile(status, cwd)
+				} else {
+					event.NativeEvidence, event.StateFile = "unavailable", ""
+				}
+			}
 			if cli == "claude" && event.SessionID != "" {
 				if event.NativeEvidence == "native-hook" {
 					event.StateFile = claudeObservedStateFile(event.SessionID, cwd, claudeHookTranscript)

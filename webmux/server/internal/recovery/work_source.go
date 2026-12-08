@@ -33,6 +33,7 @@ type WorkSourceInfo struct {
 type WorkSourceSnapshot struct {
 	MCPServer      string    `json:"mcp_server,omitempty"`
 	MCPPublicKey   string    `json:"mcp_public_key,omitempty"`
+	Pi             *PiStatus `json:"pi,omitempty"`
 	Instance       string    `json:"instance"`
 	Nonce          string    `json:"nonce"`
 	CLI            string    `json:"cli"`
@@ -77,6 +78,9 @@ func (s WorkSourceSnapshot) Valid() bool {
 	if s.NativeSession != "" && !ValidNativeID(s.CLI, s.NativeSession) {
 		return false
 	}
+	if s.Pi != nil && (s.CLI != "pi" || s.Version != "0.84.2" || !s.Pi.valid() || s.Pi.Session != s.NativeSession || s.NativeEvidence != "native-hook") {
+		return false
+	}
 	return s.NativeEvidence == "unavailable" || s.NativeEvidence == "launch-selector" || s.NativeEvidence == "process-state" || s.NativeEvidence == "native-hook" || s.NativeEvidence == "native-selection"
 }
 
@@ -102,6 +106,18 @@ type cliWorkSource struct {
 	session, key   string
 	info           WorkSourceInfo
 	server         *http.Server
+	pi             func() (PiStatus, error)
+}
+
+func (s *cliWorkSource) setPiObserver(observer *piObserver, pid int) {
+	if s == nil || observer == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed && s.event.CLI == "pi" {
+		s.pi = func() (PiStatus, error) { return observer.read(pid) }
+	}
 }
 
 func (s *cliWorkSource) setBindingServer(server string) {
@@ -247,6 +263,14 @@ func (s *cliWorkSource) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snapshot := WorkSourceSnapshot{MCPServer: s.bindingServer, MCPPublicKey: s.bindingPublic, Instance: s.info.Instance, Nonce: q.Nonce, CLI: s.event.CLI, Version: s.event.Version, NativeSession: s.event.SessionID, NativeEvidence: s.event.NativeEvidence, Directory: s.event.Cwd, Platform: runtime.GOOS, ObservedAt: time.Now().UTC()}
+	if s.pi != nil {
+		// Never project a cached active run as fresh execution authority.
+		snapshot.NativeEvidence = "unavailable"
+		if current, err := s.pi(); err == nil && piObservedStateFile(current, s.event.Cwd) != "" {
+			snapshot.Pi = &current
+			snapshot.NativeSession, snapshot.NativeEvidence = current.Session, "native-hook"
+		}
+	}
 	if !snapshot.Valid() {
 		w.WriteHeader(409)
 		return

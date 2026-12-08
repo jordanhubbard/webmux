@@ -10,7 +10,7 @@
     "bad-credential-refused",
     "stale-run-refused",
     "other-session-refused",
-    "duplicate-refused",
+    "duplicate-readback-without-replay",
     "active-request-remains-pending",
     "next-model-request",
     "native-journal",
@@ -22,6 +22,7 @@
     "no mode or grant revocation qualification",
     "no goal or stop authority"
   ],
-  "qualifier_sha256": "2b07844917a74584aa2830a5535ac9b92bd3ea52b907cec0762f280dcb226044",
+  "qualifier_sha256": "12fa604dd1dd37295d86d8eec5c8e106d0fe4a9bdf1819e30e39489265ea5d02",
+  "extension_sha256": "50fdb564f2630a8d42e7270973117562ee8f29b6887c86b3ba9f31a47eb1b3e1",
   "pi_entrypoint_sha256": "840d1e8e689ed9e4937bcb00b9a810e02a8567d9afb10a47097f11ca93ea1521"
 }
