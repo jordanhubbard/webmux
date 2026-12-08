@@ -177,10 +177,54 @@ func (c *Client) callOwner(ctx context.Context, id uint64, method string, params
 	if method == "mcpServer/tool/call" && !validWorkerBindingParams(params) {
 		return ErrProtocol
 	}
-	if method == "thread/goal/set" && !validGoalResumeParams(params) {
+	// Only private typed checkpoint requests can use the extra managed-worker
+	// operations. A global owner socket retains its existing narrow allowlist.
+	managed := false
+	switch p := params.(type) {
+	case managedSourceGoal:
+		if method != "thread/goal/set" || !validSourceGoal(p) {
+			return ErrProtocol
+		}
+		managed = true
+		params = map[string]any{"threadId": p.Thread, "objective": p.Objective, "tokenBudget": p.Budget, "status": "paused", "origin": "user"}
+	case managedCheckpointResume:
+		if method != "thread/resume" || !validCheckpointResume(p) {
+			return ErrProtocol
+		}
+		managed = true
+		params = map[string]any{"threadId": p.Thread, "path": p.Path, "cwd": p.Cwd, "excludeTurns": true}
+	case managedCheckpointGoal:
+		if method != "thread/goal/set" || !validCheckpointGoal(p) {
+			return ErrProtocol
+		}
+		managed = true
+		params = map[string]any{"threadId": p.Thread, "objective": p.Objective, "tokenBudget": p.Budget, "status": "paused", "origin": "automatic"}
+	case managedPauseParams:
+		if method != "thread/goal/set" || !safeText(p.Thread, 192) {
+			return ErrProtocol
+		}
+		managed = true
+		params = map[string]any{"threadId": p.Thread, "status": "paused", "origin": "automatic"}
+	case managedInterruptParams:
+		if method != "turn/interrupt" || !safeText(p.Thread, 192) || !safeText(p.Turn, 192) {
+			return ErrProtocol
+		}
+		managed = true
+		params = map[string]any{"threadId": p.Thread, "turnId": p.Turn}
+	}
+	if managed && (c.managedCheck == nil || c.managedCheck() != nil || len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
-	if method != "mcpServer/tool/call" && method != "thread/start" && method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/backgroundTerminals/list" && method != "thread/goal/set" && method != "thread/turns/list" && method != "turn/steer" && method != "thread/resume" && method != "thread/queue/add" && method != "thread/queue/list" && method != "thread/queue/start" {
+	if method == "thread/resume" && !managed && !validMessageResumeParams(params) {
+		return ErrProtocol
+	}
+	if method == "turn/interrupt" && !managed {
+		return ErrProtocol
+	}
+	if method == "thread/goal/set" && !managed && !validGoalResumeParams(params) {
+		return ErrProtocol
+	}
+	if method != "mcpServer/tool/call" && method != "thread/start" && method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/backgroundTerminals/list" && method != "thread/goal/set" && method != "thread/turns/list" && method != "turn/steer" && !(method == "turn/interrupt" && managed) && method != "thread/resume" && method != "thread/queue/add" && method != "thread/queue/list" && method != "thread/queue/start" {
 		return ErrProtocol
 	}
 	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "mcpServer/tool/call" || method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/backgroundTerminals/list" || method == "thread/goal/set" || method == "thread/turns/list" || method == "turn/steer" || method == "thread/items/list" || method == "thread/start" || method == "thread/resume" || method == "thread/queue/add" || method == "thread/queue/list" || method == "thread/queue/start") && (len(assertions) != 1 || assertions[0] == nil) {
@@ -260,7 +304,7 @@ func (c *Client) callOwner(ctx context.Context, id uint64, method string, params
 	c.writeMu.Lock()
 	c.conn.SetWriteDeadline(deadline)
 	writeErr := error(nil)
-	if ctx.Err() != nil || len(assertions) == 1 && assertions[0]() != nil {
+	if ctx.Err() != nil || managed && c.managedCheck() != nil || len(assertions) == 1 && assertions[0]() != nil {
 		writeErr = ErrUnavailable
 	} else {
 		writeErr = c.conn.WriteJSON(map[string]any{"id": id, "method": method, "params": params})

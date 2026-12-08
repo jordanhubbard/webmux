@@ -9,6 +9,7 @@ import (
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 )
 
 const coordinationWorkPath = "/api/federation/coordination/work"
@@ -149,6 +150,8 @@ func (s *Server) exchangePeerWork(w http.ResponseWriter, r *http.Request, owner 
 
 func (s *Server) peerWorkError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, handoffpolicy.ErrDenied):
+		writeError(w, 403, "The owner migration policy does not permit this operation")
 	case errors.Is(err, plane.ErrTaskAuthority):
 		writeError(w, 409, "The destination project must be explicitly pinned to the authenticated source authority; no pin was changed")
 	case errors.Is(err, plane.ErrUnauthorized):

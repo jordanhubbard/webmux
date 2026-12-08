@@ -39,9 +39,11 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 	if original.Directory() != filepath.Join(root, "work") {
 		t.Fatal("fixture selected another workspace")
 	}
-	coordinationGit(t, original.Directory(), "init")
-	coordinationGit(t, original.Directory(), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "root")
-	coordinationGit(t, original.Directory(), "remote", "add", "origin", "https://example.test/team/claude-controller.git")
+	if os.Getenv("WEBMUX_NATIVE_NO_REPOSITORY") != "1" {
+		coordinationGit(t, original.Directory(), "init")
+		coordinationGit(t, original.Directory(), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "root")
+		coordinationGit(t, original.Directory(), "remote", "add", "origin", "https://example.test/team/claude-controller.git")
+	}
 	s, h := fixture(t, "local")
 	federationAccounts(t, s)
 	admin := token(t, s, "owner")
@@ -50,10 +52,18 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 	requireStatus(t, request(h, "GET", "/api/coordinator/claude/config", "", token(t, s, "other")), 403)
 	raw, _ := json.Marshal(profile)
 	requireStatus(t, request(h, "PUT", "/api/coordinator/claude/config", string(raw), admin), 200)
+	if os.Getenv("WEBMUX_NATIVE_NO_REPOSITORY") == "1" {
+		source, err := s.claudeCoordinatorSource(ctx, "owner", id)
+		if err != nil || source.input.Project.Source != "native-session" {
+			t.Fatal("nonrepository fixture did not select native-only authority", err)
+		}
+	}
 	requireStatus(t, request(h, "GET", "/api/coordinator/claude/sessions", "", admin), 200)
 	requireStatus(t, request(h, "GET", "/api/coordinator/claude/sessions", "", token(t, s, "other")), 503)
-	pin, _ := json.Marshal(map[string]any{"session_id": "claude:" + id, "authority_server_id": "local"})
-	requireStatus(t, request(h, "POST", "/api/coordinator/task-authorities", string(pin), admin), 200)
+	if os.Getenv("WEBMUX_NATIVE_NO_REPOSITORY") != "1" {
+		pin, _ := json.Marshal(map[string]any{"session_id": "claude:" + id, "authority_server_id": "local"})
+		requireStatus(t, request(h, "POST", "/api/coordinator/task-authorities", string(pin), admin), 200)
+	}
 	const skills = "Use the original job identity; preserve this native conversation."
 	guide, _ := json.Marshal(map[string]string{"content": skills})
 	requireStatus(t, request(h, "PUT", "/api/evaluator/guidance", string(guide), admin), 200)

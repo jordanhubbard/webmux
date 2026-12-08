@@ -1,0 +1,9 @@
+# Managed activity subscription registry-change race
+
+Issue #1107. Release PR #1106's Windows race job failed `TestManagedActivitySubscriptionWakesForOwnedWorkersAndEnds`: the registry-change wake was lost after a base hint. The [original job](https://github.com/jordanhubbard/webmux/actions/runs/48152877388/job/147784383038) log is retained privately.
+
+The fan-in emitted a wake before taking its next watched-channel snapshot. A consumer could receive that wake, register a worker and close the old registry-change channel before the next snapshot. Capturing only the new channel discarded the change edge. Initial asynchronous subscription setup had the same window. The fallback timer eventually covered the state, but the subscription itself did not reliably notify its reader.
+
+Subscription now captures the registry generation before returning. Subsequent wakes are published after refreshing the watched snapshot, and generation changes observed during that refresh also wake the reader. Closed providers remain disabled; owner/profile filtering, content-free hints, cancellation and registry shutdown are preserved. The HTTP cursor path subscribes before its first sample, closing the corresponding read-before-subscribe window without adding another sample or changing the existing fallback/timeout.
+
+The immediate-registration regression fails against the exact old source using Go's source overlay and GOMAXPROCS=1 (1.053s). It passes with the fix. The three subscription tests passed 100 race-enabled repetitions in 12.861s; this repeat was a targeted diagnosis, not a new CI/release repetition gate. The authorized native activity/subscription selection passed with race detection in 6.805s. Windows HTTP cross-compilation and Linux HTTP vet passed. No timeout was increased and no test was skipped. The summary receipt binds the old source and fixed source/test digests; exact fresh-head hosted CI remains required.

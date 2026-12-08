@@ -1,3 +1,4 @@
+import { MigrationPolicySettings } from './MigrationPolicySettings';
 import { OperatingModeSettings } from './OperatingModeSettings';
 import { EvaluatorSettings } from './EvaluatorSettings';
 import { SteeringGuidanceSettings } from './SteeringGuidanceSettings';
@@ -284,6 +285,10 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
             <OperatingModeSettings />
             <EvaluatorSettings />
             <SteeringGuidanceSettings />
+            <MigrationPolicySettings onSessionOpened={() => {
+              if (JSON.stringify(form) === JSON.stringify(originalForm)) onClose();
+              else setNotice('Managed session is open in the grid. Save or close Settings when ready; your unsaved edits are still here.');
+            }} />
             <ClaudeCoordinatorSettings />
             <Section title="General">
               <Field label="Application name">

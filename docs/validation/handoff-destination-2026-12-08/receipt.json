@@ -1,0 +1,18 @@
+{
+  "issue": 1049,
+  "native_lifecycle": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "22863f2f233ec5cca0ba996a2e1f77f167cbd85ef23917b2b6f6df1388564c21",
+    "log_sha256": "28c7ebd4fe2c0121c4116871a1404fd16ba3bc479ca398461895f0177f2ac27d"
+  },
+  "arm64_checkpoint": {
+    "host": "sparky",
+    "exit_code": 0,
+    "binary_sha256": "7d7ac2c511611681aced33b579594974e015fa6e139af703fc2465fcbc67b4a7",
+    "log_sha256": "6ffd6751a9f320053780abad44e8500aa8fb6bc13808d87b75b473a691bd969f"
+  },
+  "qualification_scope": "Two isolated official runtimes on ONE physical Linux AMD64 host; actual source nonzero native usage/history and destination inference; not multi-host transport or accepted completion.",
+  "production_deployed": false,
+  "complete_migration": false
+}

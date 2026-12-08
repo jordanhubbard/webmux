@@ -187,6 +187,8 @@ def qualify(binary, mode, client_binary=None, interactive=False):
                 client_env.update(WEBMUX_CLAUDE_FIXTURE='owner-fixture', WEBMUX_CLAUDE_FIXTURE_ROOT=str(root),
                                   WEBMUX_CLAUDE_CONFIG_DIR=str(config), WEBMUX_CLAUDE_SESSION_ID=session_id,
                                   WEBMUX_CLAUDE_MARKER=marker)
+                if os.environ.get('WEBMUX_NATIVE_NO_REPOSITORY') == '1':
+                    client_env['WEBMUX_NATIVE_NO_REPOSITORY'] = '1'
                 client_process = subprocess.Popen([client_binary, '-test.run', '^TestNativePeerIsolatedExecutable$',
                                                    '-test.v', '-test.timeout', '20s'], env=client_env,
                                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

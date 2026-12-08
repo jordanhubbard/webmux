@@ -29,6 +29,12 @@ import (
 func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	s.operation.effects.RLock()
 	defer s.operation.effects.RUnlock()
+	return s.evaluatorForUnderEffectGate(owner)
+}
+
+// Caller holds the coordinator effect read gate. Reacquiring that RWMutex
+// while a mode-change writer is waiting would deadlock the existing reader.
+func (s *Server) evaluatorForUnderEffectGate(owner string) (*evaluator.Engine, error) {
 	if !s.coordinatorEnabled() {
 		return nil, errors.New("coordinator_disabled")
 	}
@@ -94,7 +100,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		values := []session.Session{}
 		for _, value := range s.sessions.List(owner) {
-			if value.State == "connected" {
+			if value.State == "connected" && value.ManagedThread == "" { // Managed views share their native task; never steer the TUI as a second agent.
 				values = append(values, value)
 			}
 		}
@@ -247,8 +253,9 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		observations = append(observations, s.piEvaluatorObservations(ctx, owner, 20-len(observations)-openCodeReserve, position)...)
 		observations = append(observations, s.openCodeEvaluatorObservations(ctx, owner, 20-len(observations), position)...)
 		observations = append(observations, s.workPlacementObservations(ctx, owner, position)...)
+		observations = append(observations, s.migrationPlacementObservations(ctx, owner, position, observations)...)
 		// Hardware is context for existing work, never a reason to spend model
-		// tokens on an idle server. There are at most 28 total observations including placement.
+		// tokens on an idle server. There are at most 30 total observations including placement.
 		if len(observations) > 0 {
 			if sample := s.hardwareObservation(); sample != nil && sample.Fresh(time.Now()) {
 				raw, _ := json.Marshal(sample)
@@ -256,7 +263,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 			}
 			s.attachCoordinationPeers(&view, owner)
 			for _, peer := range view.Peers {
-				if len(observations) >= 28 {
+				if len(observations) >= 30 {
 					break
 				}
 				if peer.State != "current" || peer.Snapshot == nil {
@@ -324,6 +331,12 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		if configurationCurrent() != nil {
 			return "", evaluatorRefused("Model configuration changed; the older review will not steer a session.")
+		}
+		if o.Kind == "migration-placement" || strings.HasPrefix(o.ID, "migration-placement:") {
+			if message != evaluator.Interventions["migrate_work"] {
+				return "", evaluatorRefused("Only bound migration placement is permitted for this observation.")
+			}
+			return s.migrateObservedWork(ctx, owner, o, requestID, configurationCurrent)
 		}
 		if o.Kind == "work-placement" || strings.HasPrefix(o.ID, "work-placement:") {
 			if message != evaluator.Interventions["place_work"] {

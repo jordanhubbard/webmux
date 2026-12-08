@@ -1,0 +1,36 @@
+{
+  "contract": "webmux-handoff-domain-qualification/v1",
+  "production_migration_approved": true,
+  "production_migration_enabled": false,
+  "overall_handoff_accepted": false,
+  "hosts": [
+    {
+      "host": "sparky",
+      "os": "linux",
+      "arch": "arm64",
+      "passed": true,
+      "source_and_detached_child_stopped": true,
+      "unrelated_worker_continued": true,
+      "verification": "pinned-cgroup-removed-after-manager-stop",
+      "private_log_sha256": "061413324f993629786e6eea71c11d1368395bec04af1ecbff1b4780013fff0b",
+      "qualifier_binary_sha256": "d5365767ddb5078624ddb1ba38eff5ad58128c4391842fa95057da2e9ef0bbea"
+    },
+    {
+      "host": "madmax",
+      "os": "linux",
+      "arch": "amd64",
+      "passed": true,
+      "source_and_detached_child_stopped": true,
+      "unrelated_worker_continued": true,
+      "verification": "pinned-cgroup-removed-after-manager-stop",
+      "private_log_sha256": "1c90d7195f42161a403fc5accda08d3c211de70c3c115297b33274233f509122",
+      "qualifier_binary_sha256": "f56a4a7b657d5a02e6406201dfa1ad01659709725c0fb65575ba13006b4082f3"
+    }
+  ],
+  "source_sha256": {
+    "webmux/server/internal/executiondomain/domain.go": "5ff929675ba1d175da73f598734ee148e24e5f8028b39732c5301668705bd0ab",
+    "webmux/server/internal/executiondomain/domain_linux.go": "a1efaeab3b813d829be40375b0c87037d4798cb3019618379cd54257f1736a59",
+    "webmux/server/internal/executiondomain/domain_linux_test.go": "31d278abb88ad3afc3b656c8094c1ab123be91bc1751e5691c756681230a2f43",
+    "webmux/server/internal/executiondomain/domain_other.go": "f4c768e777c013ce8131502b1c07eb086859804ee06ba76dbee504c33d0dff25"
+  }
+}

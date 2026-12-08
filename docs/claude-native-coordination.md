@@ -166,3 +166,9 @@ accepted only print-mode user rows. Those records had also moved beyond its
 256 KiB tail. The revised reader proved that original delivery across 19 pages
 without invoking the send method, changing a native journal or replaying input.
 See [the validation record](validation/claude-receipt-pages-2026-12-08/README.md).
+
+## Steering outside a repository
+
+An enrolled conversation does not need Git metadata to receive workflow advice. When native advice is enabled and no repository identity is available, WebMux selects a local namespace derived from the node, WebMux account, runtime and native conversation ID. The audit labels this `native-session`. It grants native message coordination only: ordinary member/file-claim admission, delegated execution, source stop, checkpoint migration and task completion cannot use it as repository proof.
+
+A selected native namespace survives later Git initialization. Conversely, removing Git metadata from an already registered repository task cannot select a new namespace or escape its original authority/pending input. Existing verified repository authority remains in use where it was selected. Current native identity, owner/message permission, once dispatch, receipt readback and Terminal-mode isolation still apply. Unknown/idle native states are not promoted to active work merely to make a session steerable.

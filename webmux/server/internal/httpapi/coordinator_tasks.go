@@ -13,6 +13,8 @@ import (
 
 func (s *Server) registerCoordinatorTasks(mux *router) {
 	s.registerCoordinatorWork(mux)
+	s.registerHandoffPolicy(mux)
+	s.registerMigrations(mux)
 	mux.Handle("GET /api/coordinator/tasks", s.protected(false, s.coordinatorHandler(s.getCoordinatorTasks)))
 	mux.Handle("POST /api/coordinator/task-authorities", s.protected(false, s.coordinatorHandler(s.pinCoordinatorTaskAuthority)))
 	mux.Handle("POST /api/coordinator/tasks/adopt", s.protected(false, s.coordinatorHandler(s.adoptCoordinatorTask)))

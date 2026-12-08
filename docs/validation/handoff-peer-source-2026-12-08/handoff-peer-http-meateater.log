@@ -1,0 +1,9 @@
+=== RUN   TestPeerHandoffImportsOnlyReservedVerifiedCapsule
+--- PASS: TestPeerHandoffImportsOnlyReservedVerifiedCapsule (0.17s)
+=== RUN   TestPeerHandoffPinsSourceIdentityAndRefusesChangedSnapshots
+--- PASS: TestPeerHandoffPinsSourceIdentityAndRefusesChangedSnapshots (0.17s)
+=== RUN   TestPeerHandoffPermissionIsSeparateAndScoped
+--- PASS: TestPeerHandoffPermissionIsSeparateAndScoped (0.11s)
+=== RUN   TestPeerWorkClientPinsChannelBoundsPayloadAndRefusesRedirect
+--- PASS: TestPeerWorkClientPinsChannelBoundsPayloadAndRefusesRedirect (0.18s)
+PASS

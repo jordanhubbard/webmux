@@ -37,6 +37,7 @@ import (
 )
 
 type Server struct {
+	migrations          migrationRuntime
 	hardware            hardwareSampler
 	operation           operationRuntime
 	evaluatorMu         sync.Mutex
@@ -88,6 +89,7 @@ type Server struct {
 	closeOnce           sync.Once
 	closeErr            error
 	commonCodex         commonCodexState
+	managedCodex        codexManagedRegistry
 	nativeBridgeSecret  [32]byte
 	nativeBridgeStreams map[string]int
 }
@@ -176,6 +178,7 @@ func (s *Server) Close() error {
 		s.sessionCoord.cancel()
 		<-s.sessionCoord.done
 	}
+	managedErr := s.closeManagedCodex()
 	coordinationErr := s.sessionCoord.service.Close()
 	if s.nodePeersCancel != nil {
 		s.nodePeersCancel()
@@ -185,7 +188,7 @@ func (s *Server) Close() error {
 		_ = s.nodes.Close()
 	}
 	s.stopMacBridge()
-	return errors.Join(coordinationErr, s.closeSocketsAndSessions())
+	return errors.Join(managedErr, coordinationErr, s.closeSocketsAndSessions())
 }
 
 // router wraps ServeMux and records every registered pattern so tests can

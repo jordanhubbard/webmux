@@ -1,0 +1,7 @@
+{
+  "host": "madmax",
+  "exit_code": 0,
+  "source_bundle_sha256": "26a8d68a4add1cfb6a91a3eabba0aec4a8a04ddf2a9b3012723ff88b0506275e",
+  "log_sha256": "aeffa66451bd3fc1a3da865dd1e4232d6618e3dace2fa363e72397d33f1fb610",
+  "scope": "codexruntime native Linux race suite; original harness setup dependency omission repaired; other four packages previously passed, not repeated"
+}

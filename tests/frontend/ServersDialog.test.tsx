@@ -59,7 +59,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Server URL'), { target: { value: 'https://new' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'a'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { saved_connections: false, name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_work: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { saved_connections: false, name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_work: false, coordination_handoff: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(screen.queryByDisplayValue('a'.repeat(40))).not.toBeInTheDocument();
   });
@@ -87,7 +87,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'controller' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'c'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
-    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { kind: 'server', native_bridge: false, saved_connections: false, owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_work: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { kind: 'server', native_bridge: false, saved_connections: false, owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_work: false, coordination_handoff: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
   });
 });
 

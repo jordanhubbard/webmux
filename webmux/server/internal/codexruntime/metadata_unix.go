@@ -115,7 +115,8 @@ type Client struct {
 	writeMu        sync.Mutex
 	reviews        nativeReviews
 	ownerReviews   bool
-	ownerTransport bool // Immutable socket role; separate from fresh queue auto-start.
+	ownerTransport bool         // Immutable socket role; separate from fresh queue auto-start.
+	managedCheck   func() error // Set only after kernel peer/domain verification, before publication.
 	pending        *metadataRead
 	readErr        error
 	readerDone     chan struct{}

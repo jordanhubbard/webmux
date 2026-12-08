@@ -36,6 +36,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 	"github.com/jordanhubbard/webmux/server/internal/usbforward"
+	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
 
 func main() {
@@ -70,6 +71,11 @@ func run() (resultErr error) {
 	// startup observation. This mode opens no home, listener or user session.
 	if len(os.Args) == 2 && os.Args[1] == "--manual-control-prepare" {
 		return nil
+	}
+	if len(os.Args) >= 2 && os.Args[1] == workersupervisor.Helper {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return workersupervisor.Run(ctx, os.Args[2:])
 	}
 	if len(os.Args) == 3 && os.Args[1] == "coordinate" && os.Args[2] == "mcp" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

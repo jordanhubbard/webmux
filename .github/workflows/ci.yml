@@ -169,7 +169,10 @@ jobs:
         run: node webmux/scripts/audit-native-typescript.mts
       - name: Test native server with race detector
         working-directory: webmux/server
-        run: go test -race ./...
+        # The HTTP package contains the complete guarded native-adapter suite.
+        # Its aggregate run can exceed Go's implicit ten-minute package limit
+        # on hosted macOS; individual native/RPC deadlines remain unchanged.
+        run: go test -race ./... -timeout=15m
       - name: Verify terminal engine provenance
         run: python3 scripts/verify-vt-provenance.py
       - name: Verify retained cell model provenance

@@ -184,6 +184,15 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	if value.ManagedThread != "" {
+		if input.Password != "" || input.ExternalSelection != "" {
+			writeError(w, 400, "Managed attachments do not accept SSH credentials or external selections")
+			return
+		}
+		s.attachManagedThreadResponse(w, r, owner, value.ManagedThread)
+		return
+	}
+
 	if value.HasSavedFields() && !session.ExternalTmuxAttach(value.ExecArgv) {
 		writeError(w, http.StatusConflict, "This saved attachment is not supported. Its current process and protocol have not been verified. Review its destination before attaching manually. Nothing was launched or stopped.")
 		return

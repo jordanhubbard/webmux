@@ -82,10 +82,6 @@ func (s *Server) openCodeSource(ctx context.Context, owner string, observed sess
 	if !binding.Valid() {
 		return coordinatorNativeSource{}, errors.New("native OpenCode run unavailable")
 	}
-	project, err := plane.InspectRepository(ctx, observed.Native.Directory)
-	if err != nil || project == nil || project.Source != "verified-git" {
-		return coordinatorNativeSource{}, errors.New("verified OpenCode repository unavailable")
-	}
 	assert := func() error {
 		current, e := s.sessions.Get(owner, provider.Session)
 		if ctx.Err() != nil || e != nil || !s.coordinatorEnabled() || !s.federationOwnerAllowed(owner) || current.State != "connected" || coordinationRef(node, current) != provider {
@@ -93,11 +89,16 @@ func (s *Server) openCodeSource(ctx context.Context, owner string, observed sess
 		}
 		return nil
 	}
+	project, err := s.nativeSteeringProject(ctx, owner, node, "opencode", status.Session, observed.Native.Directory, true, assert)
+	if err != nil {
+		return coordinatorNativeSource{}, err
+	}
+
 	scope := "Conversation-scoped workflow advice for the existing OpenCode conversation " + status.Session + ". Preserve the user's original task, approval policy and required validation. No goal replacement, completion, stop or handoff authority is granted."
 	taskID := "conversation:" + status.Session + ":" + observed.Instance
 	spec := plane.TaskSpec{ScopeKind: "conversation_advice", Key: binding.SourceKey(), Scope: scope, Original: plane.Ref{Node: node, Owner: owner, Session: "opencode:" + status.Session, Incarnation: observed.Instance[:32]}, ExecutionHost: node, Transport: "native-opencode-advice", Runtime: "opencode", NativeSession: status.Session, NativeTask: taskID, NativeRevision: evaluatorDigest(scope + "\n" + observed.Instance), NativeIncarnation: observed.Instance, Requirements: []string{"runtime:opencode", "scope:conversation_advice"}}
-	input := plane.NativeTaskInput{ScopeKind: spec.ScopeKind, Runtime: spec.Runtime, NativeSession: spec.NativeSession, NativeTask: taskID, NativeRevision: spec.NativeRevision, NativeIncarnation: spec.NativeIncarnation, MemberInput: plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: "verified-git", Interface: "native-opencode-advice"}}
-	metadata, _ := json.Marshal(map[string]any{"scope_kind": "conversation_advice", "phase": status.Phase, "instance": observed.Instance})
+	input := plane.NativeTaskInput{ScopeKind: spec.ScopeKind, Runtime: spec.Runtime, NativeSession: spec.NativeSession, NativeTask: taskID, NativeRevision: spec.NativeRevision, NativeIncarnation: spec.NativeIncarnation, MemberInput: plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: project.Source, Interface: "native-opencode-advice"}}
+	metadata, _ := json.Marshal(map[string]any{"scope_kind": "conversation_advice", "identity_scope": project.Source, "phase": status.Phase, "instance": observed.Instance})
 	task := nativeCoordinatorTask{ID: taskID, Revision: spec.NativeRevision, Instance: observed.Instance, Scope: scope, Metadata: metadata, CanSteer: status.Phase == "active"}
 	task.Prepare = func(request, text string) (plane.TaskDispatch, error) {
 		b := binding

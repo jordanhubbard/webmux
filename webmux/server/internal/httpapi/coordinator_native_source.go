@@ -99,19 +99,16 @@ func (s *Server) nativeTaskSource(ctx context.Context, owner, id string, readbac
 	if len(task.Instance) != 64 || task.Readback == nil || !readbackOnly && (task.ID == "" || task.Revision == "" || task.Steer == nil) {
 		return out, errors.New("native task identity unavailable")
 	}
-	project, err := plane.InspectRepository(ctx, thread.Cwd)
-	if err == nil && (project == nil || project.Source != "verified-git") {
-		err = errors.New("verified native repository unavailable")
-	}
-	if err != nil {
-		return out, err
-	}
 	node, err := s.coordinationNode()
 	if err != nil {
 		return out, err
 	}
+	project, err := s.nativeSteeringProject(ctx, owner, node, "codex", id, thread.Cwd, containsCapability(view.runtime.Capabilities, "session.message"), assert)
+	if err != nil {
+		return out, err
+	}
 	spec := nativeCoordinatorSpec(node, owner, id, task)
-	subject := plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: "verified-git", Interface: "native-task"}
+	subject := plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: project.Source, Interface: "native-task"}
 	proof := plane.NativeTaskInput{MemberInput: subject, Runtime: "codex", NativeSession: id, NativeTask: task.ID, NativeRevision: task.Revision, NativeIncarnation: task.Instance}
 	if assert() != nil || !s.coordinatorEnabled() {
 		return out, errors.New("native task authority changed")
@@ -163,20 +160,22 @@ func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thre
 	}
 	probe, stop := context.WithTimeout(ctx, 2*time.Second)
 	defer stop()
-	project, err := plane.InspectRepository(probe, thread.Cwd)
-	if err != nil || project == nil || project.Source != "verified-git" {
-		return advice, false, "Execution-host repository identity is unavailable; observation only."
-	}
 	node, err := s.coordinationNode()
 	if err != nil {
 		return advice, false, "Coordinator node identity is unavailable."
 	}
+	profile, _, profileErr := s.codexRuntimeProfile(owner)
+	project, err := s.nativeSteeringProject(probe, owner, node, "codex", thread.ID, thread.Cwd, profileErr == nil && profile.AllowMessages, assert)
+	if err != nil {
+		return advice, false, "Native steering identity is unavailable; observation only."
+	}
+	advice["identity_scope"] = project.Source
 	advice["project_id"] = project.ID
 	spec := nativeCoordinatorSpec(node, owner, thread.ID, proof)
 	if assert == nil || assert() != nil || ctx.Err() != nil {
 		return advice, false, "Native authority changed; observation only."
 	}
-	subject := plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: "verified-git", Interface: "native-task"}
+	subject := plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: project.Source, Interface: "native-task"}
 	observed := plane.NativeTaskInput{MemberInput: subject, Runtime: "codex", NativeSession: thread.ID, NativeTask: proof.ID, NativeRevision: proof.Revision, NativeIncarnation: proof.Instance}
 	retained, err := s.sessionCoord.service.RefreshNativeTaskRecord(node, owner, observed, spec)
 	if assert() != nil || ctx.Err() != nil {
@@ -188,6 +187,9 @@ func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thre
 		}
 		return advice, false, "Retained task custody is conflicting or unavailable; observation only."
 	}
+	if retained.ID != "" && retained.Authority != node {
+		return s.continuationSteeringAdvice(owner, retained, assert)
+	}
 	advice["authority_node_id"] = node
 	advice["state"] = "local authority; original job retained"
 	if retained.ID != "" {
@@ -195,6 +197,11 @@ func (s *Server) nativeCoordinatorAdvice(ctx context.Context, owner string, thre
 		advice["custodian"] = retained.Custodian
 		advice["execution_state"] = retained.ExecutionState
 		advice["fence"] = retained.Fence
+		if retained.Handoff != nil {
+			advice["state"] = "handoff frozen"
+			advice["handoff"] = map[string]any{"id": retained.Handoff.ID, "state": retained.Handoff.State, "destination": retained.Handoff.Destination, "source_stop_verified": retained.Handoff.Stop != nil}
+			return advice, false, "The original task is in a handoff. Ordinary steering and goal resume are frozen; inspect its retained handoff status."
+		}
 		if retained.Pending != nil {
 			advice["pending_dispatch"] = retained.Pending
 			return advice, false, "An earlier native dispatch is pending; deterministic readback must resolve it before another action."

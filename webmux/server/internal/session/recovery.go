@@ -68,6 +68,11 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	b.mu.Unlock()
 	view := RecoveryView{SessionID: id, Hostname: s.Hostname, Transport: s.Transport, LifecycleOwner: "webmux", State: s.Recovery, ShellReady: ready, Message: "No recorded activity is available. Reconnect or recover this session manually."}
 	view.Live, view.ProjectLabel = live, s.ProjectLabel
+	if s.ManagedThread != "" {
+		view.LifecycleOwner = "managed-native"
+		view.Message = "This pane views an independently supervised coding job. Reconnect checks its current worker; closing the pane does not stop or restart the job."
+	}
+
 	if restartController != nil && !restarting && (control == nil || control.Mode == "active" || control.Mode == "waiting") {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		preview := restartController.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "restart-preview"})
@@ -126,6 +131,9 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 		view.History = strings.ToValidUTF8(view.History[len(view.History)-recovery.MaxHistoryBytes:], "")
 	}
 	view.HistoryAvailable = view.History != ""
+	if s.ManagedThread != "" {
+		return view, nil
+	}
 	if s.Recovery.Activity != nil {
 		view.Message = "Review the recorded activity and available history before continuing."
 	} else if view.HistoryAvailable {

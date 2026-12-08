@@ -213,10 +213,11 @@ export function Workspace({
         setSessions(loaded);
         setCollapsedSessions(new Set(loaded.filter(s => s.minimized).map(s => s.id)));
         const remembered = sessionStorage.getItem('webmux-focused-session');
-        if (!requestedSessionId && remembered && loaded.some(s => s.id === remembered)) setFocusedSessionId(remembered);
-        if (requestedSessionId && loaded.some(s => s.id === requestedSessionId)) {
-          setFocusedSessionId(requestedSessionId);
-          setSessionToReveal({ id: requestedSessionId, request });
+        const targetId = requestedSessionId || remembered;
+        const target = loaded.find(session => session.id === targetId);
+        if (target) {
+          setFocusedSessionId(target.id);
+          if (!target.minimized) setSessionToReveal({ id: target.id, request });
         }
       })
       .catch(err => { if (request === sessionRequestRef.current) setOperationError(`Could not load sessions: ${String(err)}`); })

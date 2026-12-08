@@ -218,7 +218,12 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	if view.Enabled && r.Header.Get(coordinationNativeContextHeader) == "v1" {
 		snapshot.Native = s.nativeProjectContext(ctx, owner, selector.Project)
 	}
-	if view.Enabled && (len(snapshot.Members) > 0 || snapshot.Native != nil && len(snapshot.Native.Tasks) > 0) {
+	if view.Enabled && s.migrationReceiverConfigured(node, owner, selector.Project, grant) {
+		snapshot.MigrationReceiver = true
+		snapshot.SourceNode = grant.SourceNode
+		snapshot.SourceOwner = grant.SourceOwner
+	}
+	if view.Enabled && (snapshot.MigrationReceiver || len(snapshot.Members) > 0 || snapshot.Native != nil && len(snapshot.Native.Tasks) > 0) {
 		snapshot.Hardware = s.hardwareObservation()
 	}
 	if view.Enabled && grant.CoordinationMessages {
@@ -283,10 +288,10 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 		return snapshot, "unavailable"
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
-	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &snapshot) != nil || !snapshot.Valid(job.peer.Identity.NodeID, job.peer.Identity.Owner, job.project) || snapshot.Work != nil && !job.peer.CoordinationWork {
+	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &snapshot) != nil || !snapshot.Valid(job.peer.Identity.NodeID, job.peer.Identity.Owner, job.project) || snapshot.Work != nil && !job.peer.CoordinationWork || snapshot.MigrationReceiver && !job.peer.CoordinationHandoff {
 		return plane.ProjectSnapshot{}, "invalid"
 	}
-	if snapshot.Work != nil {
+	if snapshot.Work != nil || snapshot.MigrationReceiver {
 		node, e := s.coordinationNode()
 		if e != nil || snapshot.SourceNode != node || snapshot.SourceOwner != job.peer.CoordinationOwner {
 			return plane.ProjectSnapshot{}, "invalid"

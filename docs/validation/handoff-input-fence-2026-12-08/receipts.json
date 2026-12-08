@@ -1,0 +1,19 @@
+{
+  "linux_race": {
+    "host": "madmax",
+    "exit_code": 0,
+    "source_archive_sha256": "fb46eec6e9b29cbcbac949dcbc0cf0ed5232aa3bf11d18b522e80afe7ee31e70",
+    "log_sha256": "a4a18658c432a0fc4f036d7334f2a269ba121d77d21683ead69a025a460b6c5e"
+  },
+  "official_native": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "6625b5ad8ad1374de4a028fb42803259bb665052aa8125e5e8d98f6cc4e0c73c",
+    "log_sha256": "ff9fb335cfc57b59ffa32381b44aef3232f0c9115915068ef6f75f154f48d874"
+  },
+  "native_tests": {
+    "source_creation_and_restart_seconds": 8.14,
+    "original_migration_intake_driver_seconds": 7.43
+  },
+  "qualification_scope": "ONE physical host for native integration; actual official app-server protocol, not TUI or grid pane; deterministic provider; not production"
+}

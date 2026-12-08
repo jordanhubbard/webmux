@@ -170,6 +170,17 @@ function AuthenticatedApp({
     [activePane, mountedAgentPanes],
   );
 
+  useEffect(() => {
+    const revealLocalSession = (event: Event) => {
+      if (typeof (event as CustomEvent<{ sessionId?: string }>).detail?.sessionId !== 'string') return;
+      setServerView('local');
+      try { sessionStorage.setItem('webmux-server-view', 'local'); } catch { /* Live navigation does not require storage. */ }
+      setActivePane('terminals');
+    };
+    window.addEventListener('webmux-sessions-changed', revealLocalSession);
+    return () => window.removeEventListener('webmux-sessions-changed', revealLocalSession);
+  }, [setActivePane]);
+
   const handleAgentAccessDenied = useCallback(() => {
     setActivePane('terminals');
   }, [setActivePane]);
