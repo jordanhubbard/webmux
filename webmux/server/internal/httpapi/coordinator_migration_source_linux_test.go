@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"reflect"
@@ -19,9 +20,14 @@ import (
 
 func TestMigrationDriverReceiverRefusalLeavesOriginalSourceUntouched(t *testing.T) {
 	var calls atomic.Int64
+	var diagnostic atomic.Bool
 	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == coordinationMigrationPath {
 			calls.Add(1)
+			if diagnostic.Load() {
+				writeMigrationPrerequisite(w, migrationPrerequisiteError{"private_worker_paths_required"})
+				return
+			}
 			w.WriteHeader(403)
 			return
 		}
@@ -74,10 +80,24 @@ func TestMigrationDriverReceiverRefusalLeavesOriginalSourceUntouched(t *testing.
 	if err != nil || !reflect.DeepEqual(fresh, original.Task) || fresh.Handoff != nil || fresh.Lease != nil {
 		t.Fatal("known receiver refusal changed original work/custody", err)
 	}
+	diagnostic.Store(true)
+	_, err = p.a.advanceSourceMigration(context.Background(), "owner", plan.Proposal.ID)
+	var prerequisite migrationPrerequisiteError
+	if !errors.As(err, &prerequisite) || prerequisite.code != "private_worker_paths_required" {
+		t.Fatal("receiver prerequisite lost", err)
+	}
+	fresh, err = p.a.sessionCoord.service.MigrationTask(node, "owner", plan.Proposal.ID)
+	if err != nil || !reflect.DeepEqual(fresh, original.Task) || fresh.Handoff != nil || fresh.Lease != nil {
+		t.Fatal("diagnostic altered source custody", err)
+	}
+	view, err := p.a.migrationView("owner", plan)
+	if err != nil || view.Prerequisite != "private_worker_paths_required" || !strings.Contains(view.Message, "parent permissions") {
+		t.Fatal("owner status omitted repair hint", err)
+	}
 	// A lost proposal reply reuses its retained request without a native probe.
 	body := `{"request_id":"receiver-refusal-intake","session_id":"codex:original-job","peer_id":"remote"}`
 	requireStatus(t, request(p.ah, "POST", "/api/coordinator/migrations", body, token(t, p.a, "owner")), 200)
-	if calls.Load() != 1 {
+	if calls.Load() != 2 {
 		t.Fatal("proposal replay retriggered preflight")
 	}
 }

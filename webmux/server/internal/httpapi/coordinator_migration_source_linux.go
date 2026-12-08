@@ -137,12 +137,13 @@ func (s *Server) ownedMigrationSource(ctx context.Context, owner string, p plane
 	} // Unfenced supervisor input control is required before a new handoff.
 	return worker, catalog, snapshot, nil
 }
-func (s *Server) advanceSourceMigration(ctx context.Context, owner, id string) (plane.CoordinatorTask, error) {
+func (s *Server) advanceSourceMigration(ctx context.Context, owner, id string) (result plane.CoordinatorTask, resultErr error) {
 	var empty plane.CoordinatorTask
 	plan, err := s.sessionCoord.service.MigrationPlan(owner, id)
 	if err != nil {
 		return empty, err
 	}
+	defer func() { s.rememberMigrationDiagnostic(owner, id, resultErr) }()
 	gate := s.migrationPlanGate(owner, id)
 	if !gate.TryLock() {
 		return empty, plane.ErrTaskBusy

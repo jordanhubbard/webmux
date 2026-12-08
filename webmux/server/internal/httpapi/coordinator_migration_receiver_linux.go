@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -21,10 +22,14 @@ func (s *Server) prepareMigrationAdmission(ctx context.Context, owner string, p 
 	}
 	profile, key, err := s.codexRuntimeProfile(owner)
 	if err != nil || profile.Version != 3 || !profile.ManagedExecutions || profile.NativeUID == nil || *profile.NativeUID != uint32(os.Geteuid()) || assert == nil || assert() != nil || !s.coordinatorEnabled() {
-		return empty, errCodexUnavailable
+		// Do not expose local setup details to a revoked caller.
+		if assert == nil || assert() != nil {
+			return empty, plane.ErrUnauthorized
+		}
+		return empty, migrationPrerequisiteError{"native_worker_unavailable"}
 	}
 	if err := executiondomain.Preflight(ctx); err != nil {
-		return empty, err
+		return empty, migrationPrerequisiteError{"execution_manager_unavailable"}
 	}
 	w := *policy.Worker
 	configuration := migrationConfiguration(key, w)
@@ -35,6 +40,12 @@ func (s *Server) prepareMigrationAdmission(ctx context.Context, owner string, p 
 	}
 	admission, err := s.sessionCoord.service.ReserveMigrationAdmission(node, owner, p, route, launch, configuration)
 	if err != nil {
+		if errors.Is(err, plane.ErrTaskAuthority) {
+			return empty, migrationPrerequisiteError{"project_authority_required"}
+		}
+		if errors.Is(err, plane.ErrTaskConflict) {
+			return empty, migrationPrerequisiteError{"retained_identity_conflict"}
+		}
 		return empty, err
 	}
 	// A profile or peer change during local file preparation invalidates it.
@@ -54,6 +65,15 @@ func (s *Server) prepareMigrationAdmission(ctx context.Context, owner string, p 
 	}
 	prepared, err := handoffadmission.Prepare(ctx, admission, w, current)
 	if err != nil {
+		if current() != nil {
+			return empty, plane.ErrUnauthorized
+		}
+		if errors.Is(err, handoffadmission.ErrPrivatePaths) {
+			return empty, migrationPrerequisiteError{"private_worker_paths_required"}
+		}
+		if errors.Is(err, plane.ErrTaskConflict) {
+			return empty, migrationPrerequisiteError{"retained_identity_conflict"}
+		}
 		return empty, err
 	}
 	if current() != nil {
@@ -69,6 +89,9 @@ func (s *Server) advanceIncomingMigration(ctx context.Context, owner string, q m
 	admission, err := s.sessionCoord.service.MigrationAdmission(owner, p.ID)
 	if q.Operation == "preflight" {
 		admission, err = s.prepareMigrationAdmission(ctx, owner, p, route, assert)
+		if err != nil {
+			return out, err
+		}
 	}
 	if err != nil || admission.Proposal.ID != p.ID || migrationConfiguration(admission.Proposal) != migrationConfiguration(p) || admission.SourceRoute != route || admission.Context == "" {
 		return out, plane.ErrTaskConflict

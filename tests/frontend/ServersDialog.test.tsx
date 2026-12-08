@@ -301,3 +301,23 @@ it('preserves a saved discovery expectation when editing only its name', async (
   fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
   await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('remote', expect.objectContaining({ name: 'Renamed', expected_node_id: expected })));
 });
+
+it('keeps native session rotation explicit while changing a fleet credential', async () => {
+ mocks.directory.mockResolvedValue({ servers: [{ ...peer, session_owner: 'owner', session_credential_ready: true }], grants: [] });
+ render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+ fireEvent.click(await screen.findByRole('button', {name:'Edit Builder'}));
+ expect(screen.getByText(/Native session access keeps its own credential/)).toBeVisible();
+ const native=screen.getByLabelText('Replacement native session credential');
+ expect(native).toHaveAttribute('type','password');
+ expect(native).toHaveValue('');
+ fireEvent.change(screen.getByLabelText('Replacement credential',{exact:true}),{target:{value:'fleet'.repeat(8)}});
+ fireEvent.click(screen.getByRole('button',{name:'Save server'}));
+ await waitFor(()=>expect(mocks.save).toHaveBeenCalledWith('remote',expect.objectContaining({credential:'fleet'.repeat(8)})));
+ expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('session_credential');
+ await screen.findByRole('button',{name:'Edit Builder'});
+ fireEvent.click(screen.getByRole('button',{name:'Edit Builder'}));
+ fireEvent.change(screen.getByLabelText('Replacement native session credential'),{target:{value:'native'.repeat(8)}});
+ fireEvent.click(screen.getByRole('button',{name:'Save server'}));
+ await waitFor(()=>expect(mocks.save).toHaveBeenLastCalledWith('remote',expect.objectContaining({session_credential:'native'.repeat(8),credential:''})));
+ await waitFor(()=>expect(screen.queryByDisplayValue('native'.repeat(8))).not.toBeInTheDocument());
+});

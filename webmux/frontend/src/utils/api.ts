@@ -177,7 +177,7 @@ export interface MacSetup {
 
 export interface ConnectedServer { id: string; name: string }
 
-export interface ManagedServer extends ConnectedServer { expected_node_id?: string; saved_connections?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
+export interface ManagedServer extends ConnectedServer { session_owner?: string; session_credential_ready?: boolean; expected_node_id?: string; saved_connections?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
 export interface ServerGrant { credential_sharing?: boolean; kind?: 'server' | 'native-bridge'; native_bridge?: boolean; expires_at?: string; saved_connections?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string; coordination?: boolean; id: string; owner: string; token_env: string; credential_ready: boolean }
 export interface DiscoveredNode { instance: string; claimed_id: string; host: string; address: string; port: number; tls: boolean; last_seen: string; expires: string }
 export interface NodeDiscovery { contract: string; started: boolean; error: string; policy: { version: number; id: string; browse: boolean; advertise: boolean; interfaces: string[] | null }; candidates: DiscoveredNode[] }
@@ -214,6 +214,7 @@ export const api = {
  attachManagedThread: (thread: string) => request<Session>(`/coordinator/managed-threads/${encodeURIComponent(thread)}/attach`, { method: 'POST', body: '{}' }),
  createManagedJob: (input: ManagedJobRequest) => request<ManagedJobStatus>('/coordinator/managed-sessions', { method: 'POST', body: JSON.stringify(input) }),
  getManagedJob: (id: string) => request<ManagedJobStatus>(`/coordinator/managed-sessions/${encodeURIComponent(id)}`, { cache: 'no-store' }),
+ getMigrations: () => request<{ migrations: Array<{ plan: { proposal: { id: string } }; state: string; prerequisite?: string; message?: string }> }>('/coordinator/migrations', { cache: 'no-store' }),
  getMigrationPolicy: () => request<MigrationPolicy>('/coordinator/migration-policy', { cache: 'no-store' }),
  updateMigrationPolicy: (policy: MigrationPolicyUpdate) => request<MigrationPolicy>('/coordinator/migration-policy', { method: 'PUT', body: JSON.stringify(policy) }),
  getClaudeCoordinatorConfig:()=>request<ClaudeCoordinatorConfiguration>('/coordinator/claude/config',{cache:'no-store'}),
@@ -259,7 +260,7 @@ export const api = {
   selectCredentialHub: (value: { peer: string; secret_id: string; consumer: CredentialConsumer }) => request<void>('/credentials/selection', { method: 'PUT', body: JSON.stringify(value) }),
   clearCredentialHub: () => request<void>('/credentials/selection', { method: 'DELETE' }),
   getServerDirectory: () => request<ServerDirectory>('/server-directory'),
-  saveServer: (id: string, input: ServerCredentialInput & { expected_node_id?: string; saved_connections?: boolean; name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServer: (id: string, input: ServerCredentialInput & { session_credential?: string; expected_node_id?: string; saved_connections?: boolean; name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServer: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   saveServerGrant: (id: string, input: ServerCredentialInput & { kind?: 'server' | 'native-bridge'; native_bridge?: boolean; expires_at?: string; saved_connections?: boolean; credential_sharing?: boolean; owner: string; coordination?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServerGrant: (id: string) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),

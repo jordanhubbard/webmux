@@ -368,7 +368,7 @@ func (s *Server) commonPeerActivity(w http.ResponseWriter, r *http.Request, owne
 		return
 	}
 	if err != nil {
-		writeError(w, 502, "peer_api_unavailable")
+		writePeerDescriptionError(w, 0, err)
 		return
 	}
 	if !containsCapability(runtime.Capabilities, "session.activity") {

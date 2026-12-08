@@ -114,6 +114,10 @@ func (s *Server) receiveMigration(w http.ResponseWriter, r *http.Request, owner 
 	}
 	reply, err := s.advanceIncomingMigration(ctx, owner, q, route, current)
 	if err != nil {
+		if current() != nil {
+			s.peerWorkError(w, plane.ErrUnauthorized)
+			return
+		}
 		s.peerWorkError(w, err)
 		return
 	}

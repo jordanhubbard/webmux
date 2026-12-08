@@ -17,13 +17,16 @@ import (
 )
 
 type migrationRuntime struct {
-	mu     sync.Mutex
-	gates  map[string]*sync.Mutex
-	cursor int
+	mu          sync.Mutex
+	gates       map[string]*sync.Mutex
+	diagnostics map[string]string
+	cursor      int
 }
 type migrationView struct {
-	Plan  plane.MigrationPlan `json:"plan"`
-	State string              `json:"state"`
+	Plan         plane.MigrationPlan `json:"plan"`
+	State        string              `json:"state"`
+	Prerequisite string              `json:"prerequisite,omitempty"`
+	Message      string              `json:"message,omitempty"`
 }
 
 func (s *Server) registerMigrations(mux *router) {
@@ -48,6 +51,12 @@ func (s *Server) migrationView(owner string, plan plane.MigrationPlan) (migratio
 	}
 	if task.Handoff != nil {
 		out.State = task.Handoff.State
+	}
+	s.migrations.mu.Lock()
+	out.Prerequisite = s.migrations.diagnostics[owner+"\x00"+plan.Proposal.ID]
+	s.migrations.mu.Unlock()
+	if out.Prerequisite != "" {
+		out.Message = (migrationPrerequisiteError{out.Prerequisite}).Error()
 	}
 	return out, nil
 }
@@ -163,6 +172,9 @@ func (s *Server) advanceMigration(w http.ResponseWriter, r *http.Request, owner 
 	writeJSON(w, 200, view)
 }
 func (s *Server) migrationError(w http.ResponseWriter, err error) {
+	if writeMigrationPrerequisite(w, err) {
+		return
+	}
 	if errors.Is(err, checkpoint.ErrLimit) {
 		writeError(w, 409, "Workspace exceeds checkpoint size or entry limits. Inspect retained migration state before recovery.")
 		return

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,6 +133,8 @@ func TestPrivateNativeHomeRejectsRevocationLinksHistoryAndWrongPin(t *testing.T)
 			}
 			if _, err := Prepare(context.Background(), r, w, allow); err == nil {
 				t.Fatal("unsafe native home prepared", kind)
+			} else if kind == "unsafe-template" && !errors.Is(err, ErrPrivatePaths) {
+				t.Fatal("private path prerequisite not classified", err)
 			}
 		})
 	}

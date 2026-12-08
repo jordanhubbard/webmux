@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,6 +20,8 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 )
+
+var ErrPrivatePaths = fmt.Errorf("private worker paths required: %w", plane.ErrUnauthorized)
 
 type entry struct {
 	Name  string `json:"name"`
@@ -171,8 +174,11 @@ func Prepare(ctx context.Context, r plane.MigrationAdmission, w handoffpolicy.Wo
 	return prepareHome(ctx, w, r.Proposal.ID, r.Configuration, LocalHome{NativeHome: r.Launch.NativeHome, SupervisorDirectory: r.Launch.SupervisorDirectory, Scratch: r.Launch.ImportStore}, assert)
 }
 func prepareHome(ctx context.Context, w handoffpolicy.Worker, id, configuration string, layout LocalHome, assert func() error) (string, error) {
-	if assert == nil || ctx.Err() != nil || assert() != nil || !private(w.WorkRoot) || !private(w.RuntimeRoot) || !private(w.TemplateHome) {
+	if assert == nil || ctx.Err() != nil || assert() != nil {
 		return "", plane.ErrUnauthorized
+	}
+	if !private(w.WorkRoot) || !private(w.RuntimeRoot) || !private(w.TemplateHome) {
+		return "", ErrPrivatePaths
 	}
 
 	for _, dir := range []string{filepath.Dir(layout.NativeHome), layout.NativeHome, layout.SupervisorDirectory, layout.Scratch} {
@@ -180,11 +186,11 @@ func prepareHome(ctx context.Context, w handoffpolicy.Worker, id, configuration 
 			return "", err
 		}
 		if !private(dir) {
-			return "", plane.ErrUnauthorized
+			return "", ErrPrivatePaths
 		}
 		info, err := os.Stat(dir)
 		if err != nil || info.Mode().Perm() != 0700 {
-			return "", plane.ErrUnauthorized
+			return "", ErrPrivatePaths
 		}
 	}
 	if err := native.QualifyManagedLaunch(native.ManagedLaunch{Binary: w.Binary, BinarySHA256: w.BinarySHA256, AccountHome: w.AccountHome, NativeHome: layout.NativeHome, Directory: layout.Scratch, RuntimeBase: w.RuntimeRoot}); err != nil {
