@@ -149,6 +149,9 @@ func (s *Server) exchangePeerWork(w http.ResponseWriter, r *http.Request, owner 
 }
 
 func (s *Server) peerWorkError(w http.ResponseWriter, err error) {
+	if writeMigrationPrerequisite(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, handoffpolicy.ErrDenied):
 		writeError(w, 403, "The owner migration policy does not permit this operation")

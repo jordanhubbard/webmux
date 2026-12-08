@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-08
+
+### Fixed
+- Preserve native-session credentials independently when fleet coordination enrollment changes a peer credential. Explicit native credential rotation is checked against the receiving account and enrolled runtime audiences before saving; failed checks leave both grants unchanged (#1108).
+- Distinguish peer authorization, missing enrollment, unavailable runtimes and transport failures without exposing private receiver responses (#1108).
+- Explain migration preflight failures for missing project authority pins, private worker paths, unavailable execution managers and retained identity conflicts. Authenticated API errors and Settings status provide bounded repair hints before source execution is paused (#1109).
+
+### Changed
+- Groom the complete open backlog: retire obsolete Codex-fork qualification and the superseded blanket release campaign; close scoped fixes already shipped while retaining current defects and unfinished feature work. The full disposition inventory is in `docs/backlog-2026-12-08.md` (#1110).
+
 ## [1.9.0] - 2026-12-08
 
 ### Added

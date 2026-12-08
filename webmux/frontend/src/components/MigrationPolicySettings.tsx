@@ -15,6 +15,13 @@ export function MigrationPolicySettings({ onSessionOpened }: { onSessionOpened?:
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
  const [notice, setNotice] = useState('');
+ const [prerequisites, setPrerequisites] = useState<Array<{ id: string; message: string }>>([]);
+ async function readPrerequisites() {
+  const value = await api.getMigrations();
+  const failures = value.migrations.filter(m => m.prerequisite && m.message).map(m => ({ id: m.plan.proposal.id, message: m.message! }));
+  setPrerequisites(failures);
+  setNotice(failures.length ? 'Last recorded migration prerequisites; viewing status does not retry work.' : 'No migration prerequisite failures have been recorded by this running server.');
+ }
  function apply(value: MigrationPolicy) {
   setSaved(value); setSource(value.allow_source); setReceive(value.allow_receive);
   setAutomatic(value.automatic); setPeers(value.peers.join(', '));
@@ -57,6 +64,7 @@ export function MigrationPolicySettings({ onSessionOpened }: { onSessionOpened?:
   {saved && !saved.managed_linux_supported && <p>This host does not support managed job migration. Its saved policy remains inactive here.</p>}
   {error && <p role="alert">{error}</p>}
   {notice && <p role="status">{notice}</p>}
+  {prerequisites.map(p => <p role="status" key={p.id}>Last migration attempt {p.id.slice(0, 12)}: {p.message}</p>)}
   {saved && <>
    <label><input type="checkbox" checked={source} disabled={busy} onChange={e => { setSource(e.target.checked); if (!e.target.checked) setAutomatic(false); setNotice(''); }} /> Allow moving this account’s managed jobs to approved peers</label>
    <label><input type="checkbox" checked={receive} disabled={busy} onChange={e => { setReceive(e.target.checked); setNotice(''); }} /> Allow receiving managed jobs from approved peers</label>
@@ -81,6 +89,7 @@ export function MigrationPolicySettings({ onSessionOpened }: { onSessionOpened?:
    <div className="evaluator-settings-actions">
     <button type="button" disabled={busy} onClick={() => { void save(); }}>Save migration policy</button>
     <button type="button" disabled={busy} onClick={() => { void reload(); }}>Reload migration policy</button>
+    <button type="button" disabled={busy} onClick={() => { setBusy(true); setError(''); void readPrerequisites().catch((e: unknown) => setError(e instanceof Error ? e.message : 'Migration status unavailable')).finally(() => setBusy(false)); }}>Show migration status</button>
    </div>
   </>}
  </section>;

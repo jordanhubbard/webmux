@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MigrationPolicySettings } from '@frontend/components/MigrationPolicySettings';
 import { CoordinatorModeFixture } from './operatingModeFixture';
-const mock = vi.hoisted(() => ({ getMigrationPolicy: vi.fn(), updateMigrationPolicy: vi.fn() }));
+const mock = vi.hoisted(() => ({ getMigrations: vi.fn(), getMigrationPolicy: vi.fn(), updateMigrationPolicy: vi.fn() }));
 vi.mock('@frontend/utils/api', () => ({ api: mock }));
 const original = { allow_source: false, allow_receive: false, automatic: false, peers: [], validation_policies: [], revision: 'p1', managed_linux_supported: true, path: 'config/handoff.yaml' };
 beforeEach(() => { vi.resetAllMocks(); mock.getMigrationPolicy.mockResolvedValue(original); });
@@ -36,5 +36,13 @@ it('clears automatic initiation when source permission is revoked', async () => 
  const automatic = screen.getByLabelText('Let the steering agent initiate eligible migrations');
  expect(automatic).toBeChecked(); fireEvent.click(source);
  expect(automatic).not.toBeChecked(); expect(automatic).toBeDisabled();
+ expect(mock.updateMigrationPolicy).not.toHaveBeenCalled();
+});
+
+it('shows owner prerequisite hints without advancing or changing a migration', async () => {
+ mock.getMigrations.mockResolvedValue({ migrations: [{ plan: { proposal: { id: 'a'.repeat(64) } }, state: 'proposed', prerequisite: 'private_worker_paths_required', message: 'Check private worker paths and parent permissions' }] });
+ render(<MigrationPolicySettings />, { wrapper: CoordinatorModeFixture });
+ fireEvent.click(await screen.findByRole('button', { name: 'Show migration status' }));
+ expect(await screen.findByText(/Check private worker paths and parent permissions/)).toBeVisible();
  expect(mock.updateMigrationPolicy).not.toHaveBeenCalled();
 });

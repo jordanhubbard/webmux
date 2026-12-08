@@ -102,8 +102,20 @@ func (s *Server) requestMigrationPeerBody(ctx context.Context, owner string, rou
 		return nil, nil, err
 	}
 	if response.StatusCode != 200 {
+		// Only authenticated migration preflight errors carry a bounded public
+		// reason. Ignore arbitrary peer text and preserve every lifecycle refusal.
+		prerequisite := ""
+		if endpoint == coordinationMigrationPath && response.StatusCode == http.StatusConflict {
+			prerequisite = readMigrationPrerequisite(response.Body)
+		}
 		response.Body.Close()
 		close()
+		if current, secret, ok := s.handoffSourceConnection(owner, route); !ok || current != peer || secret != credential {
+			return nil, nil, errPeerHandoffScope
+		}
+		if prerequisite != "" {
+			return nil, nil, migrationPrerequisiteError{prerequisite}
+		}
 		return nil, nil, migrationPeerStatusError{status: response.StatusCode}
 	}
 	if current, secret, ok := s.handoffSourceConnection(owner, route); !ok || current != peer || secret != credential {

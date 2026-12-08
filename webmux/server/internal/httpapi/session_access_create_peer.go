@@ -50,7 +50,7 @@ func (s *Server) commonPeerCreate(w http.ResponseWriter, r *http.Request, owner 
 	}
 	runtime, err := s.commonPeerRuntime(r, peer)
 	if err != nil {
-		writeError(w, 502, "peer_api_unavailable")
+		writePeerDescriptionError(w, 0, err)
 		return
 	}
 	if !containsCapability(runtime.Capabilities, "session.create") {
@@ -134,7 +134,7 @@ func (s *Server) commonPeerCreateReceipt(w http.ResponseWriter, r *http.Request,
 	}
 	runtime, err := s.commonPeerRuntime(r, peer)
 	if err != nil {
-		writeError(w, 502, "peer_api_unavailable")
+		writePeerDescriptionError(w, 0, err)
 		return
 	}
 	nativeID, err := s.commonPeerOperationID(peer, runtime, r.PathValue("request"))

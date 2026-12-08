@@ -25,6 +25,10 @@ import (
 // Federation configuration is administrator-managed. Read APIs never return
 // credentials. Each inbound credential selects exactly one local session owner.
 type serverPeer struct {
+	// Native session access may use a narrower grant than fleet coordination.
+	// Empty fields retain compatibility with a single shared credential.
+	SessionTokenEnv          string             `yaml:"session_token_env,omitempty" json:"-"`
+	SessionCredential        string             `yaml:"session_credential,omitempty" json:"-"`
 	SessionOwner             string             `yaml:"session_owner,omitempty" json:"session_owner,omitempty"`
 	SessionPrincipal         protocol.Principal `yaml:"session_principal,omitempty" json:"session_principal,omitempty"`
 	SessionRuntimes          sessionGrantSet    `yaml:"session_runtimes,omitempty" json:"session_runtimes,omitempty"`

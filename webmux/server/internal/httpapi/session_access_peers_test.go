@@ -295,3 +295,120 @@ func TestCommonPeerConcurrentReadsRetainEachHostsNativeSessionIdentity(t *testin
 		t.Fatal("distinct native hosts lost authority identity")
 	}
 }
+
+// A fleet credential is not evidence that the same grant permits native
+// sessions. Enrollment must preserve the previously authorized native grant.
+func TestFleetCredentialReplacementPreservesNativeSessionAccess(t *testing.T) {
+	f := newCommonPeerFixture(t)
+	receiver := httptest.NewServer(f.target.handler)
+	defer receiver.Close()
+	d, _ := f.source.serverDirectory()
+	d.Servers[0].URL = receiver.URL
+	federationConfig(t, f.source, d)
+	nativeBefore := peerSelection(t, f.handler, f.key, "remote")
+	coordKey := strings.Repeat("coordination-only-fixture-", 3)
+	target, _ := f.target.s.serverDirectory()
+	target.Grants = append(target.Grants, serverGrant{ID: "coordination", Owner: "owner", Credential: coordKey, Coordination: true})
+	federationConfig(t, f.target.s, target)
+	admin := token(t, f.source, "owner")
+	body := map[string]any{"name": "Remote", "url": receiver.URL, "allow_http": true, "credential": coordKey}
+	requireStatus(t, request(f.handler, "PUT", "/api/servers/remote", directoryJSON(body), admin), 204)
+	// Old selections are invalid after a directory edit; fresh ones still use the
+	// native credential. The ordinary federation path uses the replacement grant.
+	requireStatus(t, commonPeerReadRequest(f.handler, f.key, "/session-access/v1/peers/remote", nativeBefore), 409)
+	revision := peerSelection(t, f.handler, f.key, "remote")
+	requireStatus(t, commonPeerReadRequest(f.handler, f.key, "/session-access/v1/peers/remote", revision), 200)
+	requireStatus(t, commonPeerReadRequest(f.handler, f.key, "/session-access/v1/peers/remote/runtimes/mac/sessions", revision), 200)
+	_, selected, err := f.source.peer("remote")
+	if err != nil || selected != coordKey {
+		t.Fatal("coordination credential was reverted", err)
+	}
+	requireStatus(t, request(f.handler, "GET", "/api/servers/remote/sessions", "", admin), 200)
+	d, _ = f.source.serverDirectory()
+	if d.Servers[0].SessionCredential != f.peerKey || d.Servers[0].SessionPrincipal != targetPrincipal(t, f) {
+		t.Fatal("native authority changed")
+	}
+	for _, route := range []string{"/api/servers", "/api/server-directory", "/session-access/v1/peers"} {
+		key := admin
+		if route == "/session-access/v1/peers" {
+			key = f.key
+		}
+		response := request(f.handler, "GET", route, "", key)
+		requireStatus(t, response, 200)
+		if strings.Contains(response.Body.String(), coordKey) || strings.Contains(response.Body.String(), f.peerKey) {
+			t.Fatal("peer credentials leaked")
+		}
+	}
+	// A coordination-only replacement for the native grant is refused without
+	// changing either selected credential or replaying any native write.
+	body["session_credential"] = coordKey
+	requireStatus(t, request(f.handler, "PUT", "/api/servers/remote", directoryJSON(body), admin), 403)
+	unchanged, _ := f.source.serverDirectory()
+	if unchanged.Servers[0] != d.Servers[0] {
+		t.Fatal("failed native preflight changed enrollment")
+	}
+	nativeKey := strings.Repeat("rotated-native-fixture-", 3)
+	target.Grants[0].Credential = nativeKey
+	federationConfig(t, f.target.s, target)
+	body["session_credential"] = nativeKey
+	requireStatus(t, request(f.handler, "PUT", "/api/servers/remote", directoryJSON(body), admin), 204)
+	delete(body, "session_credential")
+	_, selected, err = f.source.peer("remote")
+	if err != nil || selected != coordKey {
+		t.Fatal("native rotation replaced coordination grant", err)
+	}
+	// Cosmetic edits preserve both grants and never upgrade a coordination-only
+	// peer to native enrollment.
+	body["credential"] = ""
+	body["name"] = "Renamed"
+	requireStatus(t, request(f.handler, "PUT", "/api/servers/remote", directoryJSON(body), admin), 204)
+	revision = peerSelection(t, f.handler, f.key, "remote")
+	requireStatus(t, commonPeerReadRequest(f.handler, f.key, "/session-access/v1/peers/remote", revision), 200)
+	requireStatus(t, commonPeerReadRequest(f.handler, f.key, "/session-access/v1/peers/legacy", peerSelection(t, f.handler, f.key, "legacy")), 503)
+}
+func targetPrincipal(t *testing.T, f *commonPeerFixture) protocol.Principal {
+	t.Helper()
+	d, err := f.target.s.serverDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.target.s.commonTerminalRuntime("owner", d.Grants[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Owner
+}
+
+func TestPeerDescriptionErrorsDistinguishAuthorizationAndTransport(t *testing.T) {
+	for _, code := range []int{401, 403, 404, 501, 503, 500} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			f := newCommonPeerFixture(t)
+			receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(code)
+				_, _ = w.Write([]byte("private upstream information"))
+			}))
+			defer receiver.Close()
+			d, _ := f.source.serverDirectory()
+			d.Servers[0].URL = receiver.URL
+			federationConfig(t, f.source, d)
+			response := commonPeerReadRequest(f.handler, f.key, "/session-access/v1/peers/remote", peerSelection(t, f.handler, f.key, "remote"))
+			want := 502
+			if code == 401 || code == 403 {
+				want = 403
+			}
+			if code == 404 || code == 501 {
+				want = 501
+			}
+			if code == 503 {
+				want = 503
+			}
+			requireStatus(t, response, want)
+			if strings.Contains(response.Body.String(), "private upstream information") {
+				t.Fatal("upstream body leaked")
+			}
+			if want == 403 && !strings.Contains(response.Body.String(), "peer_authorization_refused") {
+				t.Fatal("missing actionable authorization reason")
+			}
+		})
+	}
+}
