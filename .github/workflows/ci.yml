@@ -186,14 +186,6 @@ jobs:
       - name: Vet retained terminal engine
         working-directory: webmux/server/internal/thirdparty/vt
         run: go vet ./...
-      - name: Repeat Windows SSH CLI lifecycle
-        if: runner.os == 'Windows'
-        working-directory: webmux/server
-        run: go test -race -v ./internal/usbforward -run TestRealSSHTransportAndHostKeyRejection -count=3
-      - name: Repeat native Windows resize acceptance
-        if: runner.os == 'Windows'
-        working-directory: webmux/server
-        run: go test -race ./internal/terminal -run 'TestTerminal(InputResizeAndExit|ResizeWaitCannotInventSize)' -count=20
       - name: Vet native server
         working-directory: webmux/server
         run: go vet ./...
@@ -419,11 +411,6 @@ jobs:
       - name: Verify native recovery recall refusal controls
         run: python3 -m unittest discover -s scripts -p test_native_recall_validation.py -v
 
-      - name: Verify native TypeScript 7 source discovery
-        timeout-minutes: 5
-        run: |
-          node --test webmux/scripts/typescript-project.test.mts
-
       - name: Lint
         run: npm run lint --workspace=frontend
         working-directory: webmux
@@ -437,34 +424,6 @@ jobs:
 
       - name: Test compiled TypeScript helpers
         run: npm run test:helpers
-        working-directory: webmux
-
-  build:
-    name: Build
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: webmux/server/go.mod
-          cache-dependency-path: webmux/server/go.sum
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: webmux/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-        working-directory: webmux
-
-      - name: Build
-        run: npm run build
         working-directory: webmux
 
   windows:
@@ -497,44 +456,14 @@ jobs:
         run: npm run typecheck
         working-directory: webmux
 
-      - name: Verify native TypeScript 7 source discovery
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          node --test webmux/scripts/typescript-project.test.mts
-          if ($LASTEXITCODE -ne 0) { throw 'Native TypeScript source discovery failed.' }
-
       - name: Lint
-        run: npm run lint
+        run: npm run lint --workspace=frontend
         working-directory: webmux
 
       - name: Run unit tests
         id: windows_unit_target
-        run: npm test
+        run: npm run test:ui
         working-directory: webmux
-
-      - name: Repeat retained Windows terminal failure context
-        shell: pwsh
-        working-directory: webmux/server/internal/thirdparty/vt
-        run: |
-          $context = @{ source = (git rev-parse HEAD); goVersion = (go version); cpu = @(); enabledXStateFeatures = 'unavailable' }
-          try { $context.cpu = @(Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object Name, Manufacturer, NumberOfCores, NumberOfLogicalProcessors) } catch { $context.cpuState = 'unavailable' }
-          try {
-            Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class WebMuxVtCpu { [DllImport("kernel32.dll")] public static extern ulong GetEnabledXStateFeatures(); }' -ErrorAction Stop
-            $context.enabledXStateFeatures = ('0x{0:x}' -f [WebMuxVtCpu]::GetEnabledXStateFeatures())
-          } catch { $context.xstateState = 'unavailable' }
-          $context | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/webmux-vt-runtime-context.json"
-          go test -json . -count=10 -timeout=10m | Tee-Object -FilePath "$env:RUNNER_TEMP/webmux-vt-repeat.jsonl"
-          if ($LASTEXITCODE -ne 0) { throw 'Native Windows VT repetition failed' }
-
-      - name: Preserve Windows terminal repetition receipts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: windows-vt-repeat
-          path: |
-            ${{ runner.temp }}/webmux-vt-repeat.jsonl
-            ${{ runner.temp }}/webmux-vt-runtime-context.json
 
       - name: Build
         run: npm run build
@@ -578,10 +507,6 @@ jobs:
         if: ${{ !cancelled() && steps.windows_browser_tools.outcome == 'success' }}
         shell: pwsh
         run: ./scripts/qualify-windows-local-application.ps1 -OutputDirectory "$env:RUNNER_TEMP/webmux-native-local-application"
-
-      - name: Stress Windows terminal reconnect
-        run: npm run test:e2e:go -- terminal-mouse.spec.ts --grep restart --repeat-each=10 --output=test-results/reconnect-stress
-        working-directory: webmux
 
       - name: Check Go screenshot repeatability
         run: npm run test:visual

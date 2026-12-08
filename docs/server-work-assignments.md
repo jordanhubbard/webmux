@@ -555,3 +555,13 @@ offer through HTTPS. These are controlled protocol/native fixtures. Actual
 multi-host execution/acceptance with fresh Codex 0.174 terminals is qualified
 as described above. Loaded-terminal refresh, broader CLI/provider/artifact
 qualification and production rollout remain gates; this draft is not deployed.
+
+The reviewer can request a local work proposal with the `propose_work`
+intervention when an active native task has one unambiguous managed-terminal
+binding. This is advice to the existing worker to describe an independent unit;
+it does not itself create an assignment, choose a host or transfer its parent.
+The worker uses the existing local guide/work-request interface, so it needs no
+fleet view and no new MCP registration. Proposal intake still verifies the live
+caller, native task and transferable inputs. Normal placement admission remains
+a separate action. The reviewer does not offer this request for conversation-only
+adapters or sessions without a qualified local binding.

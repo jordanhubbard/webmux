@@ -1,13 +1,8 @@
 name: Windows owned journal diagnosis
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/windows-owned-journal.yml'
-      - 'webmux/server/internal/recovery/codex_process_windows*.go'
-      - 'webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go'
-      - 'webmux/server/internal/recovery/codex_process_foreign_driver_native_windows_test.go'
 
 permissions:
   contents: read

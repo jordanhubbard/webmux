@@ -1,15 +1,8 @@
 name: Windows VT runtime diagnostics
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
-  push:
-    branches: ['diagnostics/vt-runtime-450', 'diagnostics/vt-exit-status-450']
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'scripts/vt-native-exit.py'
-      - 'tests/test_vt_native_exit.py'
-      - '.github/workflows/windows-vt-diagnostics.yml'
-      - 'docs/validation/vt-runtime-unwind-2026-11-18/**'
 
 permissions:
   contents: read

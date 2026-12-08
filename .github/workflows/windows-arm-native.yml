@@ -19,8 +19,8 @@ jobs:
   native-arm64:
     name: Windows ARM64 server and ConPTY
     runs-on: windows-11-arm
-    # Keep every renderer case and assertion deadline. The renderer step uses
-    # two isolated workers so setup plus the full suite fits this same budget.
+    # Ordinary Windows CI owns portable renderer cases. Here compare every
+    # actual ARM64 ConPTY capture; retain native Go tests and assertion deadlines.
     timeout-minutes: 60
     steps:
       - name: Verify native OS and worker headroom
@@ -124,7 +124,7 @@ jobs:
         working-directory: webmux
         env:
           WEBMUX_SCREEN_REPLAY_ONLY: '1'
-        run: npm run test:e2e -- screen-replay.spec.ts --workers=2 --fully-parallel
+        run: npm run test:e2e -- screen-replay.spec.ts --grep "Go screen snapshot matches xterm conpty-" --workers=2 --fully-parallel
       - name: Verify headroom before the application build
         shell: pwsh
         run: |

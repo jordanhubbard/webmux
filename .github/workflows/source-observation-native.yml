@@ -1,5 +1,6 @@
 name: Native Windows source observation diagnostics
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
     inputs:
@@ -8,12 +9,6 @@ on:
         type: choice
         options: ['1', '2']
         default: '1'
-  pull_request:
-    paths:
-      - '.github/workflows/source-observation-native.yml'
-      - 'webmux/server/internal/gitobserve/**'
-      - 'webmux/server/internal/coordination/repository*'
-      - 'webmux/server/internal/maccoord/source*'
 
 permissions:
   contents: read
