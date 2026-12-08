@@ -1,3 +1,4 @@
+import { ManagedJobSettings } from './ManagedJobSettings';
 import { useEffect, useState } from 'react';
 import { useOperatingMode } from '../contexts/OperatingModeContext';
 import { api, type HandoffValidationPolicy, type MigrationPolicy, type MigrationWorker } from '../utils/api';
@@ -39,7 +40,7 @@ export function MigrationPolicySettings() {
    const parsed: unknown = JSON.parse(validation);
    if (!Array.isArray(parsed)) throw new Error('Validation policies must be a JSON array.');
    const parsedWorker: unknown = JSON.parse(worker);
-   if (parsedWorker !== null && (typeof parsedWorker !== 'object' || Array.isArray(parsedWorker))) throw new Error('Receiver worker configuration must be a JSON object or null.');
+   if (parsedWorker !== null && (typeof parsedWorker !== 'object' || Array.isArray(parsedWorker))) throw new Error('Local worker configuration must be a JSON object or null.');
    const value = await api.updateMigrationPolicy({
     allow_source: source, allow_receive: receive, automatic, worker: parsedWorker as MigrationWorker | null,
     peers: peers.split(',').map(peer => peer.trim()).filter(Boolean),
@@ -76,6 +77,7 @@ export function MigrationPolicySettings() {
     <textarea id="migration-worker" className="steering-guidance-editor" rows={8} value={worker} spellCheck={false} disabled={busy} onChange={e => { setWorker(e.target.value); setNotice(''); }} />
     <p>New managed source jobs and receiving require an official Codex binary and its SHA-256 digest, an account home, a private local native configuration template, a work root and a runtime root. Provider credentials come from this host’s template. A fresh private home receives configuration and authentication files; conversation history comes from the verified task checkpoint.</p>
    </details>
+   <ManagedJobSettings enabled={mode.coordinator && saved.managed_linux_supported && !!saved.worker} />
    <div className="evaluator-settings-actions">
     <button type="button" disabled={busy} onClick={() => { void save(); }}>Save migration policy</button>
     <button type="button" disabled={busy} onClick={() => { void reload(); }}>Reload migration policy</button>

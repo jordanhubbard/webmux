@@ -56,6 +56,8 @@ export interface HandoffValidationPolicy {
  timeout_seconds: number;
  checks: Array<{ command: string[]; binary_sha256: string }>;
 }
+export interface ManagedJobRequest { request_id: string; source_directory: string; goal: string; token_budget?: number }
+export interface ManagedJobStatus { request_id: string; disposition: string; state: string; session_id?: string; working_directory?: string; binary?: string; arguments?: string[] }
 export interface MigrationWorker {
  binary: string; binary_sha256: string; account_home: string;
  template_home: string; work_root: string; runtime_root: string;
@@ -209,6 +211,8 @@ async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<Sessi
 }
 
 export const api = {
+ createManagedJob: (input: ManagedJobRequest) => request<ManagedJobStatus>('/coordinator/managed-sessions', { method: 'POST', body: JSON.stringify(input) }),
+ getManagedJob: (id: string) => request<ManagedJobStatus>(`/coordinator/managed-sessions/${encodeURIComponent(id)}`, { cache: 'no-store' }),
  getMigrationPolicy: () => request<MigrationPolicy>('/coordinator/migration-policy', { cache: 'no-store' }),
  updateMigrationPolicy: (policy: MigrationPolicyUpdate) => request<MigrationPolicy>('/coordinator/migration-policy', { method: 'PUT', body: JSON.stringify(policy) }),
  getClaudeCoordinatorConfig:()=>request<ClaudeCoordinatorConfiguration>('/coordinator/claude/config',{cache:'no-store'}),
