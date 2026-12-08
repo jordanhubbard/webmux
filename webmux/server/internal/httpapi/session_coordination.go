@@ -601,6 +601,8 @@ func (s *Server) CoordinationAgentHandler() http.Handler {
 	mux.HandleFunc("POST /work/decision", s.coordinationAgent)
 	mux.HandleFunc("POST /assignments/report", s.coordinationAgent)
 	mux.HandleFunc("POST /pi/permit", s.coordinationAgent)
+	mux.HandleFunc("POST /opencode/permit", s.coordinationAgent)
+	mux.HandleFunc("GET /runtime/ready", s.coordinationAgent)
 	return newLimiter(1200, globalWindow).wrap(mux)
 }
 func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
@@ -642,6 +644,35 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	phase("resolve-end")
+	if r.URL.Path == "/runtime/ready" {
+		ready := false
+		// A native TUI may wait for this response before emitting its first byte.
+		// Require the published live broker run, not the output-driven connected
+		// display state. The callback performs no provider RPC while holding the lock.
+		err := s.sessions.WithCoordinationSnapshot(func(rows []session.Session) error {
+			for _, current := range rows {
+				if current.Owner == ref.Owner && current.ID == ref.Session {
+					if !coordinationLocal(current) || coordinationRef(node, current) != ref {
+						return plane.ErrUnauthorized
+					}
+					ready = current.CoordinationLive
+					return nil
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			s.coordinationError(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ready": ready})
+		return
+	}
+
+	if r.URL.Path == "/opencode/permit" {
+		s.coordinationOpenCodePermit(w, r, node, ref)
+		return
+	}
 	if r.URL.Path == "/pi/permit" {
 		s.coordinationPiPermit(w, r, node, ref)
 		return

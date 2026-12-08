@@ -13,13 +13,16 @@ import (
 // Real terminal restoration executes the same child-mode entry point as the
 // standalone server, before Go's test flag parser handles the parent process.
 func TestMain(m *testing.M) {
-	// Native Pi opt-in fixtures use the normal terminal launcher. Delegate its
+	// Native coding-CLI opt-in fixtures use the normal terminal launcher. Delegate its
 	// child entry points to the separately built real server, since a Go test
 	// executable does not implement the server's command-line modes.
-	if os.Getenv("WEBMUX_TEST_NATIVE_PI") == "1" && os.Getenv("WEBMUX_PI_PLATFORM_LAUNCHER") == "1" && len(os.Args) > 1 {
+	if (os.Getenv("WEBMUX_TEST_NATIVE_PI") == "1" && os.Getenv("WEBMUX_PI_PLATFORM_LAUNCHER") == "1" || os.Getenv("WEBMUX_TEST_NATIVE_OPENCODE") == "1" && os.Getenv("WEBMUX_OPENCODE_PLATFORM_LAUNCHER") == "1") && len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "--session-shell", "--session-attach", "--browser-shell", "--recovery-rpc":
 			helper := os.Getenv("WEBMUX_PI_HELPER_BINARY")
+			if os.Getenv("WEBMUX_TEST_NATIVE_OPENCODE") == "1" {
+				helper = os.Getenv("WEBMUX_OPENCODE_HELPER_BINARY")
+			}
 			if !filepath.IsAbs(helper) {
 				os.Exit(2)
 			}
