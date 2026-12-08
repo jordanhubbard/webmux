@@ -39,3 +39,30 @@ type HandoffSourceRoute struct {
 func (r HandoffSourceRoute) Valid() bool {
 	return validText(r.Peer, 64) && validHex(r.Node, 16) && validText(r.Owner, 256) && validHex(r.TLSKey, 32)
 }
+
+const HandoffReceiverContract = "webmux-handoff-receiver/v1"
+
+// HandoffReceiverSnapshot exposes only the exact admitted native continuation.
+// Its exporter obtains native readiness/start evidence, not an HTTP proof body.
+type HandoffReceiverSnapshot struct {
+	Contract     string              `json:"contract"`
+	Task         string              `json:"original_task_id"`
+	Handoff      string              `json:"handoff_id"`
+	Fence        uint64              `json:"fence"`
+	Node         string              `json:"node"`
+	Owner        string              `json:"owner"`
+	State        string              `json:"state"`
+	Checkpoint   string              `json:"checkpoint_sha256"`
+	Accounting   string              `json:"source_accounting_sha256"`
+	Continuation HandoffContinuation `json:"continuation"`
+	Started      bool                `json:"native_start_observed"`
+}
+
+func (s HandoffReceiverSnapshot) Valid(task CoordinatorTask) bool {
+	h := task.Handoff
+	c := s.Continuation
+	if h == nil || s.Contract != HandoffReceiverContract || s.Task != task.ID || s.Handoff != h.ID || s.Fence != task.Fence || s.Fence != h.Fence || s.Node != h.Destination.Node || s.Owner != h.Destination.Owner || s.Checkpoint != h.Checkpoint || s.Accounting != h.GoalAccounting || !validRef(c.Ref) || c.Ref.Node != s.Node || c.Ref.Owner != s.Owner || c.Ref.Session != "codex:"+task.Spec.NativeSession || !c.Goal.valid() || c.Goal.ThreadID != task.Spec.NativeSession || c.Ref.Incarnation != c.Goal.NativeInstance[:32] || c.Goal.NativeInstance == task.Spec.NativeIncarnation || !validHandoffDomain(c.Domain) || c.Domain == h.Domain || c.Generation != 1 || !c.validAccounting() || !validHex(c.Accounting, 32) || digest(marshalTaskScope(c.Goal.ThreadID, task.Spec.NativeTask, c.Goal.ObjectiveSHA256)) != task.Spec.NativeRevision || digest(marshalTaskScope(c.Goal.ThreadID, c.Goal.GoalID, c.Goal.ObjectiveSHA256)) != c.Goal.Revision {
+		return false
+	}
+	return (s.State == "prepared" && !s.Started) || s.State == "start-pending" || (s.State == "active" && s.Started)
+}

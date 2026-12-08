@@ -334,16 +334,23 @@ coordination clears migration permission too. Native bridge and session-client
 credentials cannot use it.
 
 The draft source endpoint, `POST /api/federation/coordination/handoff-source`,
-accepts `operation` (`status` or `capsule`), `task_id`, `handoff_id`, `fence` and
+accepts `operation` (`status`, `capsule`, `ready`, `authorize` or `running`),
+`task_id`, `handoff_id`, `fence` and
 `checkpoint_sha256`. It serves only an already-retained handoff for its selected
 receiving node/account. Status returns the source-authority task and bounded
 checkpoint receipt; capsule returns its sealed tar with exact content length and
-`X-WebMux-Checkpoint-SHA256`. It accepts no file paths, stop proofs or execution
-commands. The receiving server must reserve the original conversation before
+`X-WebMux-Checkpoint-SHA256`. It accepts no file paths, stop proofs or native
+commands. The `ready`, `authorize` and `running` operations pull fresh receiver
+evidence over the source's previously pinned destination route before advancing
+the original ledger. Their requests cannot upload readiness or start proofs.
+`POST /api/federation/coordination/handoff-receiver` serves that projection only
+to the original source node/account, with fresh private native observations. The receiving server must reserve the original conversation before
 import and verify all capsule hashes; download success is not a start permit.
 
 This permission exposes the selected private workspace to a trusted peer, including
 ignored/untracked files. Native account credentials are not checkpointed. The
-production migration controller remains disabled while its custody/start/result
-integration and multi-host acceptance are unfinished. See
+receiver controller now performs preparation, retained custody/start permission
+and read-only restart reconciliation. Production activation remains disabled
+while result transport, policy-driven orchestration and multi-host acceptance
+are unfinished. See
 [the source transport qualification](validation/handoff-peer-source-2026-12-08/README.md).

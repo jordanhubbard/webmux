@@ -17,6 +17,7 @@ import (
 // These primitives are not an externally supplied stop/completion API: callers
 // must be trusted migration adapters with independently verified evidence.
 type TaskHandoff struct {
+	DestinationRoute HandoffSourceRoute           `json:"destination_route,omitzero"`
 	AcceptancePolicy string                       `json:"acceptance_policy_sha256,omitempty"`
 	Result           *HandoffResult               `json:"result,omitempty"`
 	Acceptance       *HandoffAcceptance           `json:"acceptance,omitempty"`
@@ -39,7 +40,8 @@ type TaskHandoff struct {
 // Owner migration policy must be checked by the controller before calling this.
 // No HTTP/model handler may directly decode this type as verification evidence.
 type HandoffBegin struct {
-	AcceptancePolicy string `json:"acceptance_policy_sha256,omitempty"`
+	DestinationRoute HandoffSourceRoute `json:"destination_route,omitzero"`
+	AcceptancePolicy string             `json:"acceptance_policy_sha256,omitempty"`
 	Command          TaskCommand
 	ID               string
 	Destination      Ref
@@ -58,7 +60,7 @@ func validHandoffDomain(id executiondomain.Identity) bool {
 func (s *Service) BeginNativeHandoff(node, owner string, observed NativeTaskInput, in HandoffBegin) (TaskResult, error) {
 	var result TaskResult
 	c := in.Command
-	if (in.AcceptancePolicy != "" && !validHex(in.AcceptancePolicy, 32)) || !validText(owner, 256) || c.Action != "handoff" || c.Record != "" || c.Spec != nil || c.Dispatch != nil || c.Seconds != 0 || !validText(c.ID, 128) || len(c.ID) < 8 || !validHex(c.Task, 32) || !ValidProjectSelector(c.Project) || !validHolder(c.Holder) || !validHex(c.Lease, 32) || c.Fence == 0 || !validText(in.ID, 128) || !validRef(in.Destination) || in.Destination.Owner != owner || in.Destination.Node == node || !validHandoffDomain(in.Domain) {
+	if (in.DestinationRoute != (HandoffSourceRoute{}) && (!in.DestinationRoute.Valid() || in.DestinationRoute.Node != in.Destination.Node || in.DestinationRoute.Owner != in.Destination.Owner)) || (in.AcceptancePolicy != "" && !validHex(in.AcceptancePolicy, 32)) || !validText(owner, 256) || c.Action != "handoff" || c.Record != "" || c.Spec != nil || c.Dispatch != nil || c.Seconds != 0 || !validText(c.ID, 128) || len(c.ID) < 8 || !validHex(c.Task, 32) || !ValidProjectSelector(c.Project) || !validHolder(c.Holder) || !validHex(c.Lease, 32) || c.Fence == 0 || !validText(in.ID, 128) || !validRef(in.Destination) || in.Destination.Owner != owner || in.Destination.Node == node || !validHandoffDomain(in.Domain) {
 		return result, ErrInvalid
 	}
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
@@ -105,7 +107,7 @@ func (s *Service) BeginNativeHandoff(node, owner string, observed NativeTaskInpu
 		task.Lease = nil
 		task.Updated = now
 		task.ExecutionState = "handoff pending; source custody retained and ordinary steering frozen"
-		task.Handoff = &TaskHandoff{AcceptancePolicy: in.AcceptancePolicy, ID: in.ID, State: "checkpoint-pending", Fence: task.Fence, Source: task.Custodian, Destination: in.Destination, Domain: in.Domain, Created: now, Updated: now}
+		task.Handoff = &TaskHandoff{DestinationRoute: in.DestinationRoute, AcceptancePolicy: in.AcceptancePolicy, ID: in.ID, State: "checkpoint-pending", Fence: task.Fence, Source: task.Custodian, Destination: in.Destination, Domain: in.Domain, Created: now, Updated: now}
 		result = TaskResult{Status: "checkpoint-once", Task: task}
 		return saveHandoff(tx, owner, key, digest(raw), c.ID, "handoff-checkpoint-pending", result, now)
 	})

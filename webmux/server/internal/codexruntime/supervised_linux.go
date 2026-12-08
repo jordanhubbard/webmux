@@ -45,3 +45,31 @@ func StartSupervisedManagedWorker(ctx context.Context, in ManagedLaunch, directo
 	worker, err := connectManagedWorker(ctx, &ManagedWorker{observer: observer, socket: socket, supervision: ticket}, in, state.Domain)
 	return worker, ticket, err
 }
+
+// ReconnectSupervisedManagedWorker observes only a live, already retained exact
+// launch. It cannot create launch metadata, spawn a helper or recreate Domain
+// stop authority. An unfinished launch remains uncertain rather than replayed.
+func ReconnectSupervisedManagedWorker(ctx context.Context, in ManagedLaunch, directory string) (*ManagedWorker, error) {
+	if err := validateManagedLaunch(in); err != nil {
+		return nil, err
+	}
+	socket := filepath.Join(directory, "native.sock")
+	ticket, err := workersupervisor.Lookup(directory, executiondomain.Spec{Command: []string{in.Binary, "app-server", "--listen", "unix://" + socket}, Dir: in.Directory, Environment: map[string]string{"HOME": in.AccountHome, "CODEX_HOME": in.NativeHome}}, in.BinarySHA256)
+	if err != nil {
+		return nil, err
+	}
+	client, err := workersupervisor.Open(ticket)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	state, err := client.State(ctx)
+	if err != nil || state.Phase != "running" {
+		return nil, workersupervisor.ErrRetained
+	}
+	observer, err := executiondomain.Observe(ctx, state.Domain)
+	if err != nil {
+		return nil, err
+	}
+	return connectManagedWorker(ctx, &ManagedWorker{observer: observer, socket: socket, supervision: ticket}, in, state.Domain)
+}

@@ -278,3 +278,21 @@ func validEnvironmentKey(s string) bool {
 	}
 	return true
 }
+
+// Lookup verifies a previously retained launch without creating a ticket or
+// launching/adopting execution. Recovery cannot substitute a fresh directory.
+func Lookup(directory string, spec executiondomain.Spec, executable string) (Ticket, error) {
+	if privateDirectory(directory) != nil || !hexadecimal(executable, 32) {
+		return Ticket{}, ErrInvalid
+	}
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return Ticket{}, err
+	}
+	defer root.Close()
+	var retained launch
+	if readPrivate(root, "launch.json", &retained) != nil || retained.Contract != Contract || !hexadecimal(retained.ID, 16) || !hexadecimal(retained.Token, 32) || retained.SHA256 != executable || !reflect.DeepEqual(retained.Spec, spec) {
+		return Ticket{}, ErrRetained
+	}
+	return Ticket{ID: retained.ID, Directory: directory}, nil
+}

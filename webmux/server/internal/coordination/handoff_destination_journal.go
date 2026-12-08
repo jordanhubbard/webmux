@@ -62,6 +62,9 @@ type DestinationHandoff struct {
 // permission to import history or launch a worker.
 func validDestinationSource(s CoordinatorTask, node, owner string, cp checkpoint.Receipt) bool {
 	h := s.Handoff
+	if h != nil && h.DestinationRoute != (HandoffSourceRoute{}) && (!h.DestinationRoute.Valid() || h.DestinationRoute.Node != node || h.DestinationRoute.Owner != owner) {
+		return false
+	}
 	if h == nil || s.Contract != TaskContract || !validHex(s.ID, 32) || !validHex(s.Authority, 16) || s.Authority == node || s.Owner != owner || !ValidProjectSelector(s.Project) || !validTaskSpec(s.Spec) || s.Spec.Runtime != "codex" || s.Spec.ScopeKind != "" || s.Revision == 0 || s.Fence == 0 || s.Created.IsZero() || s.Updated.Before(s.Created) {
 		return false
 	}
@@ -153,7 +156,7 @@ func sameDestinationSource(old, next CoordinatorTask) bool {
 		return false
 	}
 	a, b := old.Handoff, next.Handoff
-	return a.ID == b.ID && a.Fence == b.Fence && a.Source == b.Source && a.Destination == b.Destination && a.Domain == b.Domain && a.Checkpoint == b.Checkpoint && a.GoalAccounting == b.GoalAccounting && a.AcceptancePolicy == b.AcceptancePolicy && reflect.DeepEqual(a.Stop, b.Stop)
+	return a.DestinationRoute == b.DestinationRoute && a.ID == b.ID && a.Fence == b.Fence && a.Source == b.Source && a.Destination == b.Destination && a.Domain == b.Domain && a.Checkpoint == b.Checkpoint && a.GoalAccounting == b.GoalAccounting && a.AcceptancePolicy == b.AcceptancePolicy && reflect.DeepEqual(a.Stop, b.Stop)
 }
 
 // ReserveHandoffDestination is called only after the peer adapter authenticates

@@ -21,7 +21,7 @@ type handoffSourceRequest struct {
 }
 
 func (q handoffSourceRequest) valid() bool {
-	return (q.Operation == "status" || q.Operation == "capsule") && validNodeHex(q.Task, 32) && q.Handoff != "" && len(q.Handoff) <= 128 && q.Fence > 0 && validNodeHex(q.Checkpoint, 32)
+	return (q.Operation == "status" || q.Operation == "capsule" || q.Operation == "ready" || q.Operation == "authorize" || q.Operation == "running") && validNodeHex(q.Task, 32) && q.Handoff != "" && len(q.Handoff) <= 128 && q.Fence > 0 && validNodeHex(q.Checkpoint, 32)
 }
 func (q handoffSourceRequest) matches(s plane.HandoffSnapshot) bool {
 	return s.Task.Handoff != nil && s.Task.ID == q.Task && s.Task.Handoff.ID == q.Handoff && s.Task.Fence == q.Fence && s.Checkpoint.SHA256 == q.Checkpoint
@@ -97,6 +97,15 @@ func (s *Server) exportHandoffSource(w http.ResponseWriter, r *http.Request, own
 	}
 	if current() != nil {
 		writeError(w, 401, "Migration grant is no longer authorized")
+		return
+	}
+	if q.Operation != "status" && q.Operation != "capsule" {
+		snapshot, err = s.advancePeerHandoff(ctx, owner, snapshot, q, current)
+		if err != nil {
+			s.peerWorkError(w, err)
+			return
+		}
+		writeJSON(w, 200, snapshot)
 		return
 	}
 	if q.Operation == "status" {

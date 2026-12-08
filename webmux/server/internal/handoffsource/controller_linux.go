@@ -23,6 +23,7 @@ import (
 // throughout this operation. The caller also holds the coordinator mode gate.
 // Losing permission or any uncertain effect retains the original task freeze.
 type Source struct {
+	DestinationRoute plane.HandoffSourceRoute
 	AcceptancePolicy string
 	Ledger           *plane.Service
 	Node, Owner      string
@@ -79,7 +80,7 @@ func (s Source) CaptureAndStop(ctx context.Context, command plane.TaskCommand, h
 	if s.Assert() != nil || s.Worker.Check() != nil {
 		return out, plane.ErrUnauthorized
 	}
-	begun, err := s.Ledger.BeginNativeHandoff(s.Node, s.Owner, subject, plane.HandoffBegin{AcceptancePolicy: s.AcceptancePolicy, Command: command, ID: handoff, Destination: destination, Domain: peer.Domain})
+	begun, err := s.Ledger.BeginNativeHandoff(s.Node, s.Owner, subject, plane.HandoffBegin{DestinationRoute: s.DestinationRoute, AcceptancePolicy: s.AcceptancePolicy, Command: command, ID: handoff, Destination: destination, Domain: peer.Domain})
 	out.Task = begun
 	if err != nil {
 		return out, err

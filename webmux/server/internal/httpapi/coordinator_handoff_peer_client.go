@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"time"
 )
 
 var errPeerHandoffScope = errors.New("pinned existing-task migration authority unavailable")
@@ -40,6 +41,13 @@ func (s *Server) handoffSourceConnection(owner string, route plane.HandoffSource
 // Every request proves the node/account/TLS pin before sending the bearer on
 // that connection. Retained routes never follow discovery or HTTP redirects.
 func (s *Server) requestHandoffSource(ctx context.Context, owner string, route plane.HandoffSourceRoute, q handoffSourceRequest) (*http.Response, func(), error) {
+	return s.requestHandoffPeer(ctx, owner, route, coordinationHandoffPath, q)
+}
+func (s *Server) requestHandoffPeer(ctx context.Context, owner string, route plane.HandoffSourceRoute, endpoint string, q handoffSourceRequest) (*http.Response, func(), error) {
+	if endpoint != coordinationHandoffPath && endpoint != coordinationHandoffReceiverPath {
+		return nil, nil, errPeerHandoffScope
+	}
+
 	if !q.valid() {
 		return nil, nil, errPeerHandoffScope
 	}
@@ -51,13 +59,19 @@ func (s *Server) requestHandoffSource(ctx context.Context, owner string, route p
 	if err != nil {
 		return nil, nil, err
 	}
-	target.Path, target.RawPath, target.RawQuery, target.Fragment = coordinationHandoffPath, "", "", ""
+	target.Path, target.RawPath, target.RawQuery, target.Fragment = endpoint, "", "", ""
 	raw, err := json.Marshal(q)
 	if err != nil || len(raw) > 2048 {
 		return nil, nil, errPeerHandoffScope
 	}
+	limit := 8 * time.Second
+	if q.Operation == "capsule" {
+		limit = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	req, err := http.NewRequestWithContext(ctx, "POST", target.String(), bytes.NewReader(raw))
 	if err != nil {
+		cancel()
 		return nil, nil, err
 	}
 	req.Header = nodeScopeHeaders(peer, credential)
@@ -66,7 +80,7 @@ func (s *Server) requestHandoffSource(ctx context.Context, owner string, route p
 	transport.Proxy = nil
 	transport.ForceAttemptHTTP2 = false
 	transport.DialTLSContext = s.nodePeerDialer(peer, credential)
-	close := func() { transport.CloseIdleConnections() }
+	close := func() { cancel(); transport.CloseIdleConnections() }
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return errPeerHandoffScope }}
 	response, err := client.Do(req)
 	if err != nil {
