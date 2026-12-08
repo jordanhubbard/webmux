@@ -28,7 +28,7 @@ var adviceID = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 // Each exact version requires isolated native accept/hold/refuse and Go sender
 // receipt qualification. A protocol number alone does not establish compatibility.
 func qualifiedPeerVersion(version string) bool {
-	return version == "2.1.278" || version == "2.1.337"
+	return version == "2.1.278" || version == "2.1.337" || version == "2.1.339"
 }
 
 type Catalog struct {

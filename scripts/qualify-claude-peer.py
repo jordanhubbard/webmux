@@ -17,7 +17,7 @@ import time
 import uuid
 
 
-def qualify(binary, mode, client_binary=None):
+def qualify(binary, mode, client_binary=None, interactive=False):
     with tempfile.TemporaryDirectory(prefix='wm-claude-peer-') as directory:
         root = pathlib.Path(directory)
         home, config, work, runtime = [root / name for name in ('home', 'config', 'work', 'run')]
@@ -87,21 +87,72 @@ def qualify(binary, mode, client_binary=None):
                    ANTHROPIC_BASE_URL='http://127.0.0.1:' + str(provider.server_port),
                    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1', DISABLE_AUTOUPDATER='1',
                    CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY='1', CLAUDE_CODE_DISABLE_TERMINAL_TITLE='1')
-        args = [binary, '--print', '--verbose', '--input-format', 'stream-json', '--output-format',
-                'stream-json', '--model', 'fixture-model', '--tools', '', '--strict-mcp-config',
-                '--mcp-config', '{"mcpServers":{}}', '--setting-sources', '', '--session-id', session_id,
-                '--settings', json.dumps({'crossSessionInbound': mode})]
-        process = subprocess.Popen(args, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, text=True, umask=0o077)
-        reader = threading.Thread(target=lambda: output.extend(process.stdout), daemon=True)
+        args = [binary]
+        if not interactive:
+            args += ['--print', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json']
+        args += ['--model', 'fixture-model', '--tools', '', '--strict-mcp-config',
+                 '--mcp-config', '{"mcpServers":{}}', '--setting-sources', '', '--session-id', session_id,
+                 '--settings', json.dumps({'crossSessionInbound': mode})]
+        master = None
+        if interactive:
+            import errno
+            import fcntl
+            import pty
+            import termios
+            # Only this disposable workspace is trusted. No live Claude home,
+            # permission bypass, model credential or tool access is inherited.
+            setup = {'hasCompletedOnboarding': True, 'theme': 'dark',
+                     'projects': {str(work): {'hasTrustDialogAccepted': True}}}
+            for parent in (home, config):
+                (parent / '.claude.json').write_text(json.dumps(setup))
+            env['TERM'] = 'xterm-256color'
+            args.append('Disposable protocol fixture. Reply with FIXTURE_DONE.')
+            master, slave = pty.openpty()
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 140, 0, 0))
+            try:
+                process = subprocess.Popen(args, cwd=work, env=env, stdin=slave, stdout=slave,
+                                           stderr=slave, umask=0o077, start_new_session=True)
+            except BaseException:
+                os.close(master)
+                raise
+            finally:
+                os.close(slave)
+
+            def drain():
+                while True:
+                    try:
+                        chunk = os.read(master, 65536)
+                    except OSError as error:
+                        if error.errno == errno.EIO:
+                            return  # Linux PTYs signal EOF after the child exits.
+                        raise
+                    if not chunk:
+                        return
+                    output.append(chunk.decode(errors='replace'))
+        else:
+            process = subprocess.Popen(args, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, text=True, umask=0o077)
+
+            def drain():
+                output.extend(process.stdout)
+
+        reader = threading.Thread(target=drain, daemon=True)
         reader.start()
         inbox = None
         client_process = None
         try:
-            process.stdin.write(json.dumps({'type': 'user', 'message': {'role': 'user',
-                                'content': 'Disposable protocol fixture. Reply with FIXTURE_DONE.'}}) + '\n')
-            process.stdin.flush()
-            if not reached.wait(15):
+            if not interactive:
+                process.stdin.write(json.dumps({'type': 'user', 'message': {'role': 'user',
+                                    'content': 'Disposable protocol fixture. Reply with FIXTURE_DONE.'}}) + '\n')
+                process.stdin.flush()
+            approved_fixture_key = False
+            deadline = time.monotonic() + 20
+            while not reached.wait(0.1) and time.monotonic() < deadline:
+                if interactive and not approved_fixture_key and 'ANTHROPIC_API_KEY' in ''.join(output):
+                    # Approve only the synthetic key in this isolated PTY.
+                    os.write(master, b'\x1b[A\r')
+                    approved_fixture_key = True
+            if not reached.is_set():
                 raise RuntimeError('isolated worker did not reach provider; exit=' + str(process.poll()) +
                                    '; output=' + ''.join(output)[-2500:])
             entry = config / 'sessions' / (str(process.pid) + '.json')
@@ -180,7 +231,8 @@ def qualify(binary, mode, client_binary=None):
                     break
                 if mode != 'accept' and any(r.get('action') == 'peer_message_status' for r in receipts):
                     break
-            result = {'mode': mode, 'version': metadata.get('version'), 'protocol': metadata.get('peerProtocol'),
+            result = {'mode': mode, 'interactive': interactive, 'kind': metadata.get('kind'),
+                      'entrypoint': metadata.get('entrypoint'), 'version': metadata.get('version'), 'protocol': metadata.get('peerProtocol'),
                       'provider_calls': len(bodies), 'native_provider_saw_input': seen,
                       'native_journal_matches': len(journal), 'journal_fields': [list(row) for row in journal],
                       'journal_records': journal, 'receipts': receipts, 'socket_write_only_is_ack': False}
@@ -208,6 +260,8 @@ def qualify(binary, mode, client_binary=None):
             provider.shutdown()
             provider.server_close()
             reader.join(timeout=2)
+            if master is not None:
+                os.close(master)
 
 
 def main():
@@ -215,6 +269,7 @@ def main():
     parser.add_argument('--binary', required=True)
     parser.add_argument('--owner-fixture', action='store_true', required=True)
     parser.add_argument('--client-binary', help='absolute opt-in Go test executable')
+    parser.add_argument('--interactive', action='store_true', help='qualify a real interactive PTY instead of print mode')
     parser.add_argument('--mode', choices=('accept', 'hold', 'refuse'), default='accept')
     args = parser.parse_args()
     if not sys.platform.startswith('linux'):
@@ -224,14 +279,15 @@ def main():
         parser.error('pin an absolute native executable')
     if args.client_binary and (args.mode != 'accept' or not pathlib.Path(args.client_binary).is_absolute()):
         parser.error('Go transport qualification requires accept and an absolute test executable')
-    result = qualify(str(binary), args.mode, args.client_binary)
-    user_records = [row for row in result['journal_records'] if row.get('type') == 'user']
+    result = qualify(str(binary), args.mode, args.client_binary, args.interactive)
+    consumed_records = [row for row in result['journal_records']
+                        if row.get('type') in (('user', 'attachment') if args.interactive else ('user',))]
     if args.mode == 'accept':
-        passed = result['native_provider_saw_input'] and len(user_records) == 1 and result.get('client_returncode', 0) == 0
+        passed = result['native_provider_saw_input'] and len(consumed_records) == 1 and result.get('client_returncode', 0) == 0
     else:
         statuses = {row.get('status') for row in result['receipts']}
         expected = {'held'} if args.mode == 'hold' else {'denied', 'expired'}
-        passed = not result['native_provider_saw_input'] and not user_records and bool(statuses & expected)
+        passed = not result['native_provider_saw_input'] and not consumed_records and bool(statuses & expected)
     result['passed'] = passed
     print(json.dumps(result))
     return 0 if passed else 1

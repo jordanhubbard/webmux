@@ -7,7 +7,7 @@ Tracking: [#1011](https://github.com/jordanhubbard/webmux/issues/1011), within
 ## Current boundary
 
 `internal/clauderuntime` is an internal Linux adapter qualified against Claude
-Code 2.1.278 and 2.1.337. The server connects it to administrator enrollment in Settings and
+Code 2.1.278, 2.1.337 and 2.1.339. The server connects it to administrator enrollment in Settings and
 the API, owner-scoped native inventory/logs, the independent reviewer, durable
 one-attempt admission and model-independent receipt maintenance. Terminal mode
 retains enrollment as inactive configuration and refuses native observations and
@@ -103,12 +103,20 @@ adapter, retains its sender identity, waits for independent native transcript
 readback and reads that receipt again without sending another input. The fixture
 returns nonzero when the required evidence is missing.
 
-Both exact versions run the same Linux unit tests for enrollment/revocation,
+All qualified exact versions run the same Linux unit tests for enrollment/revocation,
 process/session/version changes,
 one native write, metadata symlinks, private authority, no discovery-derived
 access, exact native receipts, queue/echo/wrong-sender refusals, duplicate records
 and bounded-tail uncertainty. These checks do not establish production fleet
 controller, resource placement or handoff acceptance.
+
+Add `--interactive` to run the actual interactive CLI in a disposable PTY.
+It uses the same synthetic provider, explicit inbound policy and Go sender;
+it does not enable permission bypass or inherit real credentials. The qualifier
+approves only its synthetic API key in the isolated startup dialog. The actual
+Go adapter must independently confirm the native receipt. Claude 2.1.339 produces
+an authenticated native user record in this interactive fixture; the separately
+qualified 2.1.337 attachment/context matcher remains unchanged.
 
 The primary native behavior is described in Anthropic's
 [cross-session messaging documentation](https://code.claude.com/docs/en/cross-session-messaging).
