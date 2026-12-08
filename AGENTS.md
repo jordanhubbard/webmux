@@ -37,6 +37,10 @@ gh pr checks                          # Verify CI
 
 ## GitHub Workflow
 
+Production coding agents use official releases of Codex, Cursor, Claude,
+OpenCode and Pi. Integrate through their CLI, API and configuration interfaces;
+do not build or deploy forks or patch agent binaries to work around WebMux gaps.
+
 - Track planned work and follow-ups in GitHub Issues. Create an issue before substantial code changes when one does not already exist.
 - Work on a branch and reference the issue in commits and the pull request body.
 - Use pull requests for code and documentation changes. Do not push feature work directly to `main`.

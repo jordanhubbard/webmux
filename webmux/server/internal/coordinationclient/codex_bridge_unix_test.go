@@ -38,7 +38,7 @@ func TestCodexBridgeTemplateLeavesLaunchInheritedAndGrantsPrivate(t *testing.T) 
 		}
 		config := envelope.Params.Config
 		prefix := "mcp_servers." + workerbinding.SharedServer
-		if len(config) != 4 || string(config[prefix+".enabled"]) != "true" || config[prefix] != nil || config[prefix+".command"] != nil || config[prefix+".args"] != nil || bytes.Contains(modified, []byte(b.registration.Helper)) {
+		if len(config) != 5 || string(config["features.mcp_tool_list_changed"]) != "true" || string(config[prefix+".enabled"]) != "true" || config[prefix] != nil || config[prefix+".command"] != nil || config[prefix+".args"] != nil || bytes.Contains(modified, []byte(b.registration.Helper)) {
 			t.Fatal("launch definition pinned instead of inherited", string(modified))
 		}
 		var env map[string]string
@@ -75,7 +75,7 @@ func TestCodexBridgeAddsOnlyScopedRegistrationToOwnerRequests(t *testing.T) {
 	}
 	var config map[string]json.RawMessage
 	_ = json.Unmarshal(r.Params["config"], &config)
-	if len(config) != 2 || string(config["model_reasoning_effort"]) != `"high"` || config["mcp_servers.webmux_012345abcdef"] == nil {
+	if len(config) != 3 || string(config["features.mcp_tool_list_changed"]) != "true" || string(config["model_reasoning_effort"]) != `"high"` || config["mcp_servers.webmux_012345abcdef"] == nil {
 		t.Fatal("owner config replaced", config)
 	}
 	var registration struct {
@@ -111,6 +111,40 @@ func TestCodexBridgeAddsOnlyScopedRegistrationToOwnerRequests(t *testing.T) {
 	got, id, _ := b.inject(raw)
 	if !bytes.Equal(raw, got) || id != "" {
 		t.Fatal("coordination failure disrupted terminal transport")
+	}
+}
+
+func TestCodexBridgePreservesExplicitToolRefreshPolicy(t *testing.T) {
+	b := &codexBridge{directory: "/original", registration: sharedCodexRegistration{Server: "webmux_012345abcdef"}, permit: func() error { return nil }}
+	for _, ownerConfig := range []string{
+		`{"features.mcp_tool_list_changed":false}`,
+		`{"features.mcp_tool_list_changed":true}`,
+		`{"features.owner_feature":true}`,
+		`{"features":{"mcp_tool_list_changed":false,"owner_feature":true}}`,
+		`{"features":{"owner_feature":true}}`,
+	} {
+		t.Run(ownerConfig, func(t *testing.T) {
+			raw := []byte(`{"id":1,"method":"thread/start","params":{"config":` + ownerConfig + `}}`)
+			modified, id, _ := b.inject(raw)
+			if id == "" {
+				t.Fatal("explicit feature policy disabled the independent scoped registration")
+			}
+			var envelope struct {
+				Params struct{ Config map[string]json.RawMessage } `json:"params"`
+			}
+			var expected map[string]json.RawMessage
+			if json.Unmarshal(modified, &envelope) != nil || json.Unmarshal([]byte(ownerConfig), &expected) != nil {
+				t.Fatal("invalid native config")
+			}
+			if len(envelope.Params.Config) != len(expected)+1 {
+				t.Fatal("added feature policy despite an explicit owner choice")
+			}
+			for key, want := range expected {
+				if !bytes.Equal(envelope.Params.Config[key], want) {
+					t.Fatal("owner feature policy changed", key)
+				}
+			}
+		})
 	}
 }
 

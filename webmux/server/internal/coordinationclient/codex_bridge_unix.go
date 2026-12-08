@@ -226,10 +226,20 @@ func (b *codexBridge) inject(raw []byte) ([]byte, string, string) {
 	if config == nil {
 		config = map[string]json.RawMessage{}
 	}
+	ownerFeatures := false
 	for k := range config {
 		if k == "mcp_servers" || strings.HasPrefix(k, "mcp_servers.") {
 			return raw, "", ""
 		}
+		ownerFeatures = ownerFeatures || k == "features" || strings.HasPrefix(k, "features.")
+	}
+	// Official Codex 0.174 leaves ordinary MCP list-change handling off by
+	// default. Opt in only this managed conversation, alongside its private
+	// registration. Never edit the daemon/user configuration or override a
+	// feature policy supplied in the owner's native request. Loaded resumes
+	// may retain their original config; this is not a hot-upgrade guarantee.
+	if !ownerFeatures {
+		config["features.mcp_tool_list_changed"] = json.RawMessage("true")
 	}
 	p := b.registration
 	spec := map[string]any{"command": p.Helper, "args": []string{"coordinate", "mcp"}, "env": map[string]string{"WEBMUX_COORDINATION_FILE": p.AccessFile, "WEBMUX_COORDINATION_EXPECTED_SESSION": p.Session, WorkerInstanceEnv: p.Invocation, workerbinding.FileEnv: p.CredentialFile}}
