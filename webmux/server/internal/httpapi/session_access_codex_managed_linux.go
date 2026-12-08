@@ -9,6 +9,7 @@ import (
 
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
 
 // registerManagedCodex is called by the local launcher/controller only. No API
@@ -41,6 +42,7 @@ func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker 
 		return empty, errCodexUnavailable
 	}
 	claim := plane.ManagedExecution{Owner: owner, Thread: thread.ID, ThreadCreated: thread.CreatedAt, NativeInstance: snapshot.NativeInstance, Socket: strings.TrimPrefix(remote[1], "unix://"), Directory: snapshot.Thread.Cwd, NativeHome: worker.NativeHome(), PID: peer.PID, StartTicks: peer.StartTicks, BinarySHA256: peer.BinarySHA256, Domain: peer.Domain}
+	claim.SupervisorID, claim.SupervisorDirectory = worker.Supervision().ID, worker.Supervision().Directory
 	if err = s.sessionCoord.service.RegisterManagedExecution(claim); err != nil {
 		return empty, err
 	}
@@ -80,7 +82,7 @@ func (s *Server) restoreManagedCodex(ctx context.Context, claim plane.ManagedExe
 	if err != nil || current != key || assert == nil || assert() != nil {
 		return nil, errCodexUnavailable
 	}
-	worker, err := native.ReattachManagedWorker(ctx, native.ManagedAttachment{Peer: native.ManagedPeer{PID: claim.PID, StartTicks: claim.StartTicks, BinarySHA256: claim.BinarySHA256, Domain: claim.Domain}, Socket: claim.Socket, NativeHome: claim.NativeHome})
+	worker, err := native.ReattachManagedWorker(ctx, native.ManagedAttachment{Peer: native.ManagedPeer{PID: claim.PID, StartTicks: claim.StartTicks, BinarySHA256: claim.BinarySHA256, Domain: claim.Domain}, Socket: claim.Socket, NativeHome: claim.NativeHome, Supervisor: workersupervisor.Ticket{ID: claim.SupervisorID, Directory: claim.SupervisorDirectory}})
 	if err != nil {
 		return nil, err
 	}

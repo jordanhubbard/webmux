@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
+	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 	"golang.org/x/sys/unix"
 )
 
@@ -42,12 +43,13 @@ type ManagedPeer struct {
 }
 
 type ManagedWorker struct {
-	domain     *executiondomain.Domain
-	observer   *executiondomain.Observation
-	client     *Client
-	socket     string
-	peer       ManagedPeer
-	executable os.FileInfo
+	domain      *executiondomain.Domain
+	observer    *executiondomain.Observation
+	supervision workersupervisor.Ticket
+	client      *Client
+	socket      string
+	peer        ManagedPeer
+	executable  os.FileInfo
 }
 
 // ManagedAttachment is persisted local routing provenance, not a stop receipt.
@@ -55,6 +57,7 @@ type ManagedWorker struct {
 type ManagedAttachment struct {
 	Peer               ManagedPeer
 	Socket, NativeHome string
+	Supervisor         workersupervisor.Ticket
 }
 
 func ReattachManagedWorker(ctx context.Context, in ManagedAttachment) (*ManagedWorker, error) {
@@ -65,7 +68,7 @@ func ReattachManagedWorker(ctx context.Context, in ManagedAttachment) (*ManagedW
 	if err != nil {
 		return nil, err
 	}
-	w := &ManagedWorker{observer: observer, socket: in.Socket, peer: in.Peer}
+	w := &ManagedWorker{observer: observer, socket: in.Socket, peer: in.Peer, supervision: in.Supervisor}
 	fail := func(err error) (*ManagedWorker, error) { w.Close(); return nil, err }
 	w.client, err = DialForOwnerReviews(ctx, in.Socket)
 	if err != nil {
@@ -94,25 +97,8 @@ func ReattachManagedWorker(ctx context.Context, in ManagedAttachment) (*ManagedW
 // on error can own a newly started app-server and must be retained for cleanup;
 // there is no fallback to a shared/unmanaged daemon.
 func StartManagedWorker(ctx context.Context, in ManagedLaunch) (*ManagedWorker, error) {
-	if !filepath.IsAbs(in.Binary) || len(in.BinarySHA256) != 64 || !filepath.IsAbs(in.Directory) {
-		return nil, ErrNotAuthorized
-	}
-	if _, err := hex.DecodeString(in.BinarySHA256); err != nil {
-		return nil, ErrNotAuthorized
-	}
-	for _, dir := range []string{in.AccountHome, in.NativeHome, in.Directory, in.RuntimeBase} {
-		info, err := os.Stat(dir)
-		if !filepath.IsAbs(dir) || err != nil || !info.IsDir() || !protectedPath(dir) {
-			return nil, ErrNotAuthorized
-		}
-	}
-	info, err := os.Stat(in.RuntimeBase)
-	if err != nil || info.Mode().Perm()&0077 != 0 {
-		return nil, ErrNotAuthorized
-	}
-	sum, _, err := managedExecutable(in.Binary)
-	if err != nil || sum != in.BinarySHA256 {
-		return nil, ErrNotAuthorized
+	if err := validateManagedLaunch(in); err != nil {
+		return nil, err
 	}
 	run, err := os.MkdirTemp(in.RuntimeBase, "worker-")
 	if err != nil {
@@ -124,6 +110,36 @@ func StartManagedWorker(ctx context.Context, in ManagedLaunch) (*ManagedWorker, 
 	if err != nil {
 		return w, err
 	}
+	return connectManagedWorker(ctx, w, in, w.domain.Identity())
+}
+
+func validateManagedLaunch(in ManagedLaunch) error {
+	if !filepath.IsAbs(in.Binary) || len(in.BinarySHA256) != 64 || !filepath.IsAbs(in.Directory) {
+		return ErrNotAuthorized
+	}
+	if _, err := hex.DecodeString(in.BinarySHA256); err != nil {
+		return ErrNotAuthorized
+	}
+	for _, dir := range []string{in.AccountHome, in.NativeHome, in.Directory, in.RuntimeBase} {
+		info, err := os.Stat(dir)
+		if !filepath.IsAbs(dir) || err != nil || !info.IsDir() || !protectedPath(dir) {
+			return ErrNotAuthorized
+		}
+	}
+	info, err := os.Stat(in.RuntimeBase)
+	if err != nil || info.Mode().Perm()&0077 != 0 {
+		return ErrNotAuthorized
+	}
+	sum, _, err := managedExecutable(in.Binary)
+	if err != nil || sum != in.BinarySHA256 {
+		return ErrNotAuthorized
+	}
+	return nil
+}
+
+func connectManagedWorker(ctx context.Context, w *ManagedWorker, in ManagedLaunch, identity executiondomain.Identity) (*ManagedWorker, error) {
+	socket := w.socket
+	var err error
 	deadline := time.NewTimer(5 * time.Second)
 	defer deadline.Stop()
 	tick := time.NewTicker(10 * time.Millisecond)
@@ -164,7 +180,7 @@ func StartManagedWorker(ctx context.Context, in ManagedLaunch) (*ManagedWorker, 
 	if err != nil || actualSum != in.BinarySHA256 {
 		return w, ErrNotAuthorized
 	}
-	w.peer = ManagedPeer{PID: pid, StartTicks: start, BinarySHA256: actualSum, Domain: w.domain.Identity()}
+	w.peer = ManagedPeer{PID: pid, StartTicks: start, BinarySHA256: actualSum, Domain: identity}
 	w.executable = executable
 	if err = w.Check(); err != nil {
 		return w, err
@@ -276,6 +292,7 @@ func (w *ManagedWorker) Peer() ManagedPeer                        { return w.pee
 func (w *ManagedWorker) ExecutionDomain() *executiondomain.Domain { return w.domain }
 func (w *ManagedWorker) NativeClient() *Client                    { return w.client }
 func (w *ManagedWorker) NativeHome() string                       { return w.client.nativeHome }
+func (w *ManagedWorker) Supervision() workersupervisor.Ticket     { return w.supervision }
 func (w *ManagedWorker) RemoteArguments() []string                { return []string{"--remote", "unix://" + w.socket} }
 
 // CatalogForThread binds a fresh owner enrollment to the exact conversation

@@ -19,17 +19,19 @@ var ErrManagedExecutionConflict = errors.New("managed execution ownership confli
 // registers it. Retaining it after connection/process loss prevents a conversation
 // from falling back to another native daemon that can read its shared history.
 type ManagedExecution struct {
-	Owner          string                   `json:"owner"`
-	Thread         string                   `json:"thread_id"`
-	ThreadCreated  int64                    `json:"thread_created_at"`
-	NativeInstance string                   `json:"native_instance"`
-	Socket         string                   `json:"socket"`
-	Directory      string                   `json:"directory"`
-	NativeHome     string                   `json:"native_home"`
-	PID            int                      `json:"pid"`
-	StartTicks     string                   `json:"start_ticks"`
-	BinarySHA256   string                   `json:"binary_sha256"`
-	Domain         executiondomain.Identity `json:"execution_domain"`
+	Owner               string                   `json:"owner"`
+	Thread              string                   `json:"thread_id"`
+	ThreadCreated       int64                    `json:"thread_created_at"`
+	NativeInstance      string                   `json:"native_instance"`
+	Socket              string                   `json:"socket"`
+	Directory           string                   `json:"directory"`
+	NativeHome          string                   `json:"native_home"`
+	SupervisorID        string                   `json:"supervisor_id,omitempty"`
+	SupervisorDirectory string                   `json:"supervisor_directory,omitempty"`
+	PID                 int                      `json:"pid"`
+	StartTicks          string                   `json:"start_ticks"`
+	BinarySHA256        string                   `json:"binary_sha256"`
+	Domain              executiondomain.Identity `json:"execution_domain"`
 }
 
 func managedHex(value string, size int) bool {
@@ -38,6 +40,12 @@ func managedHex(value string, size int) bool {
 }
 
 func (m ManagedExecution) valid() bool {
+	if (m.SupervisorID == "") != (m.SupervisorDirectory == "") {
+		return false
+	}
+	if m.SupervisorID != "" && (!managedHex(m.SupervisorID, 16) || !path.IsAbs(m.SupervisorDirectory) || path.Clean(m.SupervisorDirectory) != m.SupervisorDirectory || m.SupervisorDirectory == "/" || len(m.SupervisorDirectory) > 4096 || strings.ContainsAny(m.SupervisorDirectory, "\x00\r\n")) {
+		return false
+	}
 	if m.Owner == "" || len(m.Owner) > 256 || strings.ContainsAny(m.Owner, "\x00\r\n") || m.Thread == "" || len(m.Thread) > 192 || strings.ContainsAny(m.Thread, "\x00\r\n") || m.ThreadCreated <= 0 || m.PID <= 1 || !managedHex(m.NativeInstance, 32) || !managedHex(m.BinarySHA256, 32) || !managedHex(m.Domain.Invocation, 16) || m.Domain.Boot == "" || len(m.Domain.Boot) > 128 || m.Domain.Device == 0 || m.Domain.Inode == 0 {
 		return false
 	}

@@ -38,7 +38,18 @@ func Observe(ctx context.Context, id Identity) (*Observation, error) {
 	return observe(ctx, id, "/sys/fs/cgroup", manager, bootID)
 }
 
+// ObserveFrozen restores read-only checkpoint guards while an independent
+// supervisor retains the original lifetime witness. It neither establishes a
+// freeze nor provides stop authority. Every guard still checks the pinned object.
+func ObserveFrozen(ctx context.Context, id Identity) (*Observation, error) {
+	return observeAt(ctx, id, "/sys/fs/cgroup", manager, bootID, "1")
+}
+
 func observe(ctx context.Context, id Identity, base string, run func(context.Context, ...string) (string, error), boot func() (string, error)) (*Observation, error) {
+	return observeAt(ctx, id, base, run, boot, "0")
+}
+
+func observeAt(ctx context.Context, id Identity, base string, run func(context.Context, ...string) (string, error), boot func() (string, error), frozen string) (*Observation, error) {
 	if !observableIdentity(id) {
 		return nil, ErrIdentity
 	}
@@ -73,7 +84,7 @@ func observe(ctx context.Context, id Identity, base string, run func(context.Con
 		return nil, ErrIdentity
 	}
 	o := &Observation{identity: id, events: file, boot: boot}
-	if err = o.Check(); err != nil {
+	if err = o.check(frozen); err != nil {
 		o.Close()
 		return nil, err
 	}
@@ -85,6 +96,12 @@ func (o *Observation) Identity() Identity { return o.identity }
 // Check is effect-free, uses the pinned descriptor, and requires an unfrozen
 // populated group. Disappearance/empty/frozen status supplies no stop proof.
 func (o *Observation) Check() error {
+	return o.check("0")
+}
+
+func (o *Observation) CheckFrozen() error { return o.check("1") }
+
+func (o *Observation) check(frozen string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.events == nil {
@@ -95,7 +112,7 @@ func (o *Observation) Check() error {
 		return ErrIdentity
 	}
 	events, err := readEvents(o.events)
-	if err != nil || events["populated"] != "1" || events["frozen"] != "0" {
+	if err != nil || events["populated"] != "1" || events["frozen"] != frozen {
 		return ErrUncertain
 	}
 	return nil
