@@ -91,6 +91,17 @@ func (f Finalizer) Capture(ctx context.Context) (Finalized, error) {
 		return empty, err
 	}
 	defer client.Close()
+	input, err := client.FenceInput(ctx, binding(f.Task))
+	if err != nil || !input.InputFenced || !input.InputDrained {
+		return empty, workersupervisor.ErrRetained
+	}
+	// An in-flight interactive write may have changed completion/scope while
+	// the input boundary drained. Re-read after the fence before freezing bytes.
+	after, err := f.Catalog.Task(ctx, f.Task.Owner, f.Thread, guard)
+	if err != nil || !after.CompletedManagedWork() || after.Goal == nil || !reflect.DeepEqual(goalIntent(after), intent) || after.Goal.TokensUsed < snapshot.Goal.TokensUsed || after.Goal.TimeUsedSeconds < snapshot.Goal.TimeUsedSeconds {
+		return empty, native.ErrTaskUnavailable
+	}
+	snapshot = after
 	state, err := client.Freeze(ctx, binding(f.Task))
 	if err != nil || state.Domain != c.Domain || state.Phase != "frozen" {
 		return empty, workersupervisor.ErrRetained

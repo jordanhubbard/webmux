@@ -46,14 +46,17 @@ type Ticket struct {
 // State contains no command line, environment, native authentication or local
 // capability token. Receipt is exposed only after its durable write succeeds.
 type State struct {
-	Contract   string                       `json:"contract"`
-	ID         string                       `json:"id"`
-	Phase      string                       `json:"phase"`
-	Domain     executiondomain.Identity     `json:"domain"`
-	Binding    *Binding                     `json:"binding,omitempty"`
-	Checkpoint string                       `json:"checkpoint_sha256,omitempty"`
-	Accounting string                       `json:"accounting_sha256,omitempty"`
-	Receipt    *executiondomain.StopReceipt `json:"stop_receipt,omitempty"`
+	InputProxy   bool                         `json:"input_proxy,omitempty"`
+	InputFenced  bool                         `json:"input_fenced,omitempty"`
+	InputDrained bool                         `json:"input_drained,omitempty"`
+	Contract     string                       `json:"contract"`
+	ID           string                       `json:"id"`
+	Phase        string                       `json:"phase"`
+	Domain       executiondomain.Identity     `json:"domain"`
+	Binding      *Binding                     `json:"binding,omitempty"`
+	Checkpoint   string                       `json:"checkpoint_sha256,omitempty"`
+	Accounting   string                       `json:"accounting_sha256,omitempty"`
+	Receipt      *executiondomain.StopReceipt `json:"stop_receipt,omitempty"`
 }
 
 type request struct {
@@ -63,11 +66,12 @@ type request struct {
 }
 
 type launch struct {
-	Contract string               `json:"contract"`
-	ID       string               `json:"id"`
-	Token    string               `json:"token"`
-	SHA256   string               `json:"executable_sha256"`
-	Spec     executiondomain.Spec `json:"spec"`
+	InputSocket string               `json:"input_socket,omitempty"`
+	Contract    string               `json:"contract"`
+	ID          string               `json:"id"`
+	Token       string               `json:"token"`
+	SHA256      string               `json:"executable_sha256"`
+	Spec        executiondomain.Spec `json:"spec"`
 }
 
 func (s State) stopped(ticket Ticket) bool {

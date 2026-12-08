@@ -98,16 +98,20 @@ func (s Source) CaptureAndStop(ctx context.Context, command plane.TaskCommand, h
 		}
 		return nil
 	}
-	paused, err := s.Catalog.PauseForCheckpoint(ctx, s.Owner, before, guard)
-	if err != nil || paused.Outcome != "native_boundary_observed" {
-		return out, workersupervisor.ErrRetained
-	}
 	client, err := workersupervisor.Open(ticket)
 	if err != nil {
 		return out, err
 	}
 	defer client.Close()
 	binding := supervisorBinding(expected)
+	input, err := client.FenceInput(ctx, binding)
+	if err != nil || !input.InputFenced || !input.InputDrained || input.Binding == nil || *input.Binding != binding {
+		return out, workersupervisor.ErrRetained
+	}
+	paused, err := s.Catalog.PauseForCheckpoint(ctx, s.Owner, before, guard)
+	if err != nil || paused.Outcome != "native_boundary_observed" {
+		return out, workersupervisor.ErrRetained
+	}
 	if guard() != nil {
 		return out, plane.ErrTaskConflict
 	}

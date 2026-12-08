@@ -284,8 +284,13 @@ func (s *Server) observeManagedSource(ctx context.Context, owner string, record 
 			out.State = "attachment-unavailable"
 			return out, nil
 		}
+		interactive, err := worker.InteractiveArguments(ctx)
+		if err != nil {
+			out.State = "attachment-unavailable"
+			return out, nil
+		}
 		out.Binary = c.Worker.Binary
-		out.Arguments = append([]string{"resume"}, worker.RemoteArguments()...)
+		out.Arguments = append([]string{"resume"}, interactive...)
 		out.Arguments = append(out.Arguments, claim.Thread)
 		return out, nil
 	}

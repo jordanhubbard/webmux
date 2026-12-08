@@ -23,7 +23,7 @@ func StartSupervisedManagedWorker(ctx context.Context, in ManagedLaunch, directo
 		return nil, workersupervisor.Ticket{}, err
 	}
 	socket := filepath.Join(directory, "native.sock")
-	ticket, err := workersupervisor.Prepare(directory, executiondomain.Spec{Command: []string{in.Binary, "app-server", "--listen", "unix://" + socket}, Dir: in.Directory, Environment: map[string]string{"HOME": in.AccountHome, "CODEX_HOME": in.NativeHome}}, in.BinarySHA256)
+	ticket, err := workersupervisor.PrepareNative(directory, executiondomain.Spec{Command: []string{in.Binary, "app-server", "--listen", "unix://" + socket}, Dir: in.Directory, Environment: map[string]string{"HOME": in.AccountHome, "CODEX_HOME": in.NativeHome}}, in.BinarySHA256)
 	if err != nil {
 		return nil, ticket, err
 	}
@@ -72,4 +72,22 @@ func ReconnectSupervisedManagedWorker(ctx context.Context, in ManagedLaunch, dir
 		return nil, err
 	}
 	return connectManagedWorker(ctx, &ManagedWorker{observer: observer, socket: socket, supervision: ticket}, in, state.Domain)
+}
+
+// InteractiveArguments exposes the supervisor's fenced viewer socket, never
+// the real native controller socket. Old unproxied workers remain unattached.
+func (w *ManagedWorker) InteractiveArguments(ctx context.Context) ([]string, error) {
+	if w.Check() != nil || w.supervision.ID == "" {
+		return nil, ErrUnavailable
+	}
+	client, err := workersupervisor.Open(w.supervision)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	socket, err := client.InputSocket(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return []string{"--remote", "unix://" + socket}, nil
 }

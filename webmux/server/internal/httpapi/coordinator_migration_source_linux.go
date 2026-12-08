@@ -132,6 +132,9 @@ func (s *Server) ownedMigrationSource(ctx context.Context, owner string, p plane
 	if snapshot.NativeInstance != p.Spec.NativeIncarnation || snapshot.TaskID != p.Spec.NativeTask || snapshot.Revision != p.Spec.NativeRevision || snapshot.Goal == nil || snapshot.Goal.Status == "complete" {
 		return fail(plane.ErrTaskConflict)
 	}
+	if _, err := worker.InteractiveArguments(ctx); err != nil {
+		return fail(err)
+	} // Unfenced supervisor input control is required before a new handoff.
 	return worker, catalog, snapshot, nil
 }
 func (s *Server) advanceSourceMigration(ctx context.Context, owner, id string) (plane.CoordinatorTask, error) {

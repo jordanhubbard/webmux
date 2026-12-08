@@ -211,6 +211,23 @@ enabled = false
 	if e != nil || !ok || !observed.task.Goal {
 		t.Fatal("new private managed source not discoverable", e)
 	}
+	proxySocket := strings.TrimPrefix(created.Arguments[2], "unix://")
+	if proxySocket == claim.Socket || len(proxySocket) > 100 {
+		t.Fatal("viewer exposes controller socket or overlong path")
+	}
+	viewer, e := native.DialForOwnerReviews(ctx, proxySocket)
+	if e != nil {
+		t.Fatal("actual native input proxy connection", e)
+	}
+	defer viewer.Close()
+	viewerCatalog, e := native.NewAuthorizedCatalog(viewer, native.Enrollment{WebMuxOwner: "owner", NativeUID: uid, Reservations: []native.ReservationSource{{Path: reservations, ApplicationID: "managed-source-api"}}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	viewed, _, e := viewerCatalog.ReadThread(ctx, "owner", claim.Thread, func() error { return nil })
+	if e != nil || viewed.ID != thread.ID || viewed.Cwd != thread.Cwd || viewed.CreatedAt != thread.CreatedAt {
+		t.Fatal("proxy lost actual native thread", viewed, e)
+	}
 	if e = s.Close(); e != nil {
 		t.Fatal(e)
 	}
@@ -228,6 +245,29 @@ enabled = false
 	retained, e := fresh.sessionCoord.service.ManagedExecutions("owner")
 	if e != nil || len(retained) != 1 || retained[0] != before {
 		t.Fatal("restart recreated/adopted a worker", e)
+	}
+	viewed, _, e = viewerCatalog.ReadThread(ctx, "owner", claim.Thread, func() error { return nil })
+	if e != nil || viewed.ID != thread.ID {
+		t.Fatal("HTTP restart interrupted supervisor-owned input connection", e)
+	}
+	supervisorClient, e := workersupervisor.Open(worker.Supervision())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer supervisorClient.Close()
+	fenced, e := supervisorClient.FenceInput(ctx, workersupervisor.Binding{Handoff: "source-input-fixture", Task: strings.Repeat("a", 64), Scope: strings.Repeat("b", 64), NativeInstance: claim.NativeInstance, Fence: 1})
+	if e != nil || !fenced.InputFenced || !fenced.InputDrained || fenced.Phase != "running" || worker.Check() != nil {
+		t.Fatal("input fence stopped worker or lacked drain", fenced, e)
+	}
+	if _, e = worker.InteractiveArguments(ctx); e == nil {
+		t.Fatal("fenced worker exposed interactive arguments")
+	}
+	if reopened, err := native.DialForOwnerReviews(ctx, proxySocket); err == nil {
+		reopened.Close()
+		t.Fatal("fenced endpoint admitted a new viewer")
+	}
+	if _, _, e = viewerCatalog.ReadThread(ctx, "owner", claim.Thread, func() error { return nil }); e == nil {
+		t.Fatal("old viewer connection survived fence")
 	}
 	t.Log("official managed-source API created one private supervised worker/conversation from captured committed input; preserved original dirty checkout; exact explicit user goal started once after owned registration; replay and server-instance restart retained exact thread/PID/kernel witness; fresh native task discovery works without shared daemon")
 }

@@ -34,6 +34,19 @@ type Client struct {
 // specification. It launches nothing. A different specification cannot overwrite
 // an existing launch; callers retain the original ticket across lost responses.
 func Prepare(directory string, spec executiondomain.Spec, executable string) (Ticket, error) {
+	return prepare(directory, spec, executable, false)
+}
+
+// PrepareNative additionally provisions a distinct supervisor-owned input socket.
+// Only the fixed official app-server launch form qualifies. The private short
+// socket directory is retained in the launch record across request replay.
+func PrepareNative(directory string, spec executiondomain.Spec, executable string) (Ticket, error) {
+	if nativeTarget(spec) == "" {
+		return Ticket{}, ErrInvalid
+	}
+	return prepare(directory, spec, executable, true)
+}
+func prepare(directory string, spec executiondomain.Spec, executable string, nativeInput bool) (Ticket, error) {
 	if privateDirectory(directory) != nil || len(spec.Command) == 0 || len(spec.Command) > 128 || !filepath.IsAbs(spec.Command[0]) || !filepath.IsAbs(spec.Dir) || filepath.Clean(spec.Dir) != spec.Dir || !hexadecimal(executable, 32) {
 		return Ticket{}, ErrInvalid
 	}
@@ -58,7 +71,7 @@ func Prepare(directory string, spec executiondomain.Spec, executable string) (Ti
 	defer root.Close()
 	var previous launch
 	if err = readPrivate(root, "launch.json", &previous); err == nil {
-		if previous.Contract != Contract || !hexadecimal(previous.ID, 16) || !hexadecimal(previous.Token, 32) || previous.SHA256 != executable || !reflect.DeepEqual(previous.Spec, spec) {
+		if previous.Contract != Contract || !hexadecimal(previous.ID, 16) || !hexadecimal(previous.Token, 32) || previous.SHA256 != executable || (previous.InputSocket != "") != nativeInput || !reflect.DeepEqual(previous.Spec, spec) {
 			return Ticket{}, ErrRetained
 		}
 		return Ticket{ID: previous.ID, Directory: directory}, nil
@@ -79,13 +92,35 @@ func Prepare(directory string, spec executiondomain.Spec, executable string) (Ti
 	if _, err = rand.Read(token[:]); err != nil {
 		return Ticket{}, err
 	}
-	config := launch{Contract: Contract, ID: hex.EncodeToString(id[:]), Token: hex.EncodeToString(token[:]), SHA256: executable, Spec: spec}
+	inputSocket := ""
+	if nativeInput {
+		// Only a private local socket lives here, not native config, credentials,
+		// history or work. A short path is required by sockaddr_un and official CLI.
+		dir, err := os.MkdirTemp("", "webmux-input-")
+		if err != nil {
+			return Ticket{}, err
+		}
+		canonical, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			_ = os.Remove(dir)
+			return Ticket{}, err
+		}
+		inputSocket = filepath.Join(canonical, "native.sock")
+		if !validInputSocket(inputSocket) {
+			_ = os.Remove(dir)
+			return Ticket{}, ErrInvalid
+		}
+	}
+	config := launch{InputSocket: inputSocket, Contract: Contract, ID: hex.EncodeToString(id[:]), Token: hex.EncodeToString(token[:]), SHA256: executable, Spec: spec}
 	raw, err := json.Marshal(config)
 	if err != nil {
 		return Ticket{}, err
 	}
 	ticket := Ticket{ID: config.ID, Directory: directory}
 	if err = exclusive(directory, "launch.json", raw); err != nil {
+		if inputSocket != "" {
+			_ = os.Remove(filepath.Dir(inputSocket))
+		}
 		return ticket, ErrRetained
 	}
 	return ticket, nil
@@ -172,6 +207,34 @@ func (c *Client) State(ctx context.Context) (State, error) {
 		return State{}, ErrRetained
 	}
 	return state, nil
+}
+
+// FenceInput drains acknowledged external RPCs before a native pause. It never
+// changes the worker goal or treats client disappearance as a successful drain.
+func (c *Client) FenceInput(ctx context.Context, binding Binding) (State, error) {
+	if !binding.valid() {
+		return State{}, ErrInvalid
+	}
+	return c.call(ctx, "POST", "/v1/fence-input", request{Binding: binding})
+}
+
+// InputSocket returns only a live unfenced supervisor-owned viewer endpoint.
+// It never falls back to exposing the real controller socket.
+func (c *Client) InputSocket(ctx context.Context) (string, error) {
+	state, err := c.State(ctx)
+	if err != nil || state.Phase != "running" || !state.InputProxy || state.InputFenced {
+		return "", ErrRetained
+	}
+	root, err := os.OpenRoot(c.ticket.Directory)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	var config launch
+	if readPrivate(root, "launch.json", &config) != nil || config.ID != c.ticket.ID || !validInputSocket(config.InputSocket) || nativeTarget(config.Spec) == "" {
+		return "", ErrRetained
+	}
+	return config.InputSocket, nil
 }
 
 func (c *Client) Freeze(ctx context.Context, binding Binding) (State, error) {

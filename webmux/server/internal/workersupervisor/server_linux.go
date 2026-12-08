@@ -29,6 +29,7 @@ type lifetime interface {
 }
 
 type supervisor struct {
+	input      *nativeInputProxy
 	mu         sync.Mutex
 	ctx        context.Context
 	directory  string
@@ -112,7 +113,40 @@ func (s *supervisor) operation(action string, in request) (State, error) {
 	ctx, cancel := context.WithTimeout(s.ctx, 12*time.Second)
 	defer cancel()
 	switch action {
+	case "fence-input":
+		if in.Checkpoint != "" || in.Accounting != "" {
+			return State{}, ErrInvalid
+		}
+		if s.input == nil || !s.state.InputProxy {
+			return State{}, ErrRetained
+		}
+		if s.state.InputDrained {
+			return s.snapshot()
+		}
+		if s.state.Phase != "running" {
+			return State{}, ErrRetained
+		}
+		binding := in.Binding
+		s.state.Binding = &binding
+		s.state.InputFenced = true
+		// Persist intent before positively acknowledging the gate. A failed write
+		// still closes admission in memory and cannot grant a checkpoint boundary.
+		if err := s.persist(); err != nil {
+			_ = s.input.Fence(ctx)
+			return State{}, err
+		}
+		if err := s.input.Fence(ctx); err != nil {
+			return State{}, err
+		}
+		s.state.InputDrained = true
+		if err := s.persist(); err != nil {
+			return State{}, err
+		}
+		return s.snapshot()
 	case "freeze":
+		if s.state.InputProxy && (!s.state.InputFenced || !s.state.InputDrained) {
+			return State{}, ErrRetained
+		}
 		if in.Checkpoint != "" || in.Accounting != "" {
 			return State{}, ErrInvalid
 		}
@@ -227,6 +261,8 @@ func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch r.URL.Path {
+		case "/v1/fence-input":
+			state, err = s.operation("fence-input", in)
 		case "/v1/freeze":
 			state, err = s.operation("freeze", in)
 		case "/v1/seal":
@@ -274,6 +310,9 @@ func Run(ctx context.Context, args []string) error {
 	if readPrivate(root, "launch.json", &config) != nil || config.Contract != Contract || !hexadecimal(config.ID, 16) || !hexadecimal(config.Token, 32) || !hexadecimal(config.SHA256, 32) || len(config.Spec.Command) == 0 || !filepath.IsAbs(config.Spec.Command[0]) {
 		return ErrInvalid
 	}
+	if config.InputSocket != "" && (!validInputSocket(config.InputSocket) || nativeTarget(config.Spec) == "" || config.InputSocket == nativeTarget(config.Spec)) {
+		return ErrInvalid
+	}
 	if err = exclusive(directory, "started", []byte(config.ID)); err != nil {
 		return ErrRetained
 	}
@@ -295,6 +334,7 @@ func Run(ctx context.Context, args []string) error {
 		_ = writeState(directory, state)
 		return ErrRetained
 	}
+	state.InputProxy = config.InputSocket != ""
 	state.Phase = "running"
 	if err = writeState(directory, state); err != nil {
 		return err
@@ -305,6 +345,23 @@ func Run(ctx context.Context, args []string) error {
 	}
 	defer listener.Close()
 	s := &supervisor{ctx: ctx, directory: directory, root: root, token: config.Token, domain: domain, state: state, done: make(chan struct{}), save: func(state State) error { return writeState(directory, state) }}
+	if config.InputSocket != "" {
+		inputListener, err := net.Listen("unix", config.InputSocket)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = inputListener.Close(); _ = os.Remove(filepath.Dir(config.InputSocket)) }()
+		if err = os.Chmod(config.InputSocket, 0600); err != nil {
+			return err
+		}
+		s.input = newNativeInputProxy(nativeTarget(config.Spec), state.Domain.Group)
+		inputServer := &http.Server{Handler: s.input, ReadHeaderTimeout: time.Second, MaxHeaderBytes: 8192, ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
+			return context.WithValue(ctx, peerKey{}, sameUID(conn))
+		}}
+		defer inputServer.Close()
+		defer s.input.Close()
+		go inputServer.Serve(inputListener)
+	}
 	server := &http.Server{Handler: s, ReadHeaderTimeout: time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 20 * time.Second, MaxHeaderBytes: 8192, ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
 		return context.WithValue(ctx, peerKey{}, sameUID(conn))
 	}}
