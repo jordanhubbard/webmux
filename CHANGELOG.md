@@ -5,11 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-08
+
 ### Added
+- Independent server-side review with persistent provider URL/key/model configuration, editable steering guidance, visible decisions and native advice receipts. Terminal mode remains independent of model configuration; Coordinator mode enables fleet observations and steering.
+- Resource-aware independent work assignments with owner/task bindings, capacity reservations, local worker interfaces and reviewer-requested work proposals. Existing running work is not migrated without verified checkpoint/stop support.
+- Native steering integrations for official Codex, Claude, Pi and OpenCode, including durable delivery/readback and native paused-goal resumption where the runtime supports it. No coding CLI fork is required.
+- Optional session-log discovery/read APIs and timestamped host resource telemetry for authorized coordination.
 - Scoped native loaded-session and goal activity subscriptions, with owner-fenced snapshots, content-free invalidations and peer forwarding (#995).
 
 ### Changed
-- Source builds and strict source-inventory checks use native TypeScript 7, with the supported TypeScript 6 compatibility API retained for ESLint; the compiler is rebuilt from pinned upstream source with the fixed Go runtime and text dependency (#264, #948).
+- Reviewer visibility is controlled from the menu bar; the session menu selects and navigates directly to a grid window.
+- Login token lifetime is configurable independently of browser idle sign-out.
+- Native TypeScript 7 source builds and strict source-inventory checks, rebuilt from pinned upstream source with the fixed Go runtime/text dependency; ESLint retains its supported TypeScript 6 compatibility API (#264, #948).
+- Release admission has a complete historical gate inventory. Duplicate builds/test passes and the blanket sixteen-item backlog checklist are removed; investigation workflows are manual-only. Publication promotes verified exact-main artifacts instead of rebuilding them.
+
+### Fixed
+- Preserve native task bindings, advice receipts, model budgets and steering cooldowns across server restarts and large output pages.
+- Ignore background sampling and tmux clock repaints when assessing task progress, and retain capacity ownership while native background commands run.
+
 
 ## [1.7.1] - 2026-12-03
 

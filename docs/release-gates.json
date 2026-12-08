@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "baseline_sha": "4dde0039055900cd4cdf8837527dd136f87bfc7f",
-  "captured_at_utc": "2026-12-08T04:52:05.576750+00:00",
+  "captured_at_utc": "2026-12-08T05:10:33.389232+00:00",
   "scope": "All physical workflow/job/step templates at baseline; current release script, Make/npm and historical checklist in release-gates.md",
   "workflow_runs": 5546,
   "unique_check_runs": 29689,
@@ -79,6 +79,7 @@
       "if": null,
       "env": null,
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 227,
         "FAILURE": 21,
@@ -477,6 +478,7 @@
       "if": null,
       "env": null,
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 90,
         "CANCELLED": 2,
@@ -630,6 +632,7 @@
         "USB_TEST_KERNEL": "6.8.0-146-generic"
       },
       "decision": "retain",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 1351,
         "FAILURE": 46,
@@ -1020,6 +1023,7 @@
       "if": null,
       "env": null,
       "decision": "retain",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 1295,
         "CANCELLED": 35,
@@ -1244,6 +1248,7 @@
         "HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK": "1"
       },
       "decision": "retain",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 4508,
         "CANCELLED": 402,
@@ -2544,6 +2549,7 @@
       "if": null,
       "env": null,
       "decision": "retain",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 1449,
         "CANCELLED": 44,
@@ -2927,6 +2933,7 @@
       "if": null,
       "env": null,
       "decision": "remove redundant build job; native packaging and platform builds cover compilation",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 1696,
         "FAILURE": 20,
@@ -3083,6 +3090,7 @@
         "WEBMUX_SOURCE_TIMINGS": "1"
       },
       "decision": "retain",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 1261,
         "CANCELLED": 119,
@@ -3856,6 +3864,7 @@
         "WM_NATIVE_TRIPLE": "${{ matrix.triple }}"
       },
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 375,
         "CANCELLED": 1,
@@ -4128,6 +4137,7 @@
         "EXPECTED_HEAD": "${{ github.event.pull_request.head.sha || github.sha }}"
       },
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 277,
         "CANCELLED": 4,
@@ -4317,6 +4327,7 @@
       "if": null,
       "env": null,
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 112,
         "FAILURE": 4
@@ -4586,6 +4597,7 @@
       "if": null,
       "env": null,
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 104,
         "CANCELLED": 1,
@@ -4742,6 +4754,7 @@
         "GOWORK": "off"
       },
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "FAILURE": 3,
         "SUCCESS": 1
@@ -4989,6 +5002,7 @@
       "if": null,
       "env": null,
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 41,
         "CANCELLED": 2,
@@ -5350,6 +5364,7 @@
         "HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK": "1"
       },
       "decision": "retain",
+      "current_if": "github.event_name != 'release'",
       "observed_check_counts": {
         "SUCCESS": 5858,
         "CANCELLED": 420,
@@ -6249,6 +6264,7 @@
         "HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK": "1"
       },
       "decision": "retain",
+      "current_if": "github.event_name != 'release'",
       "observed_check_counts": {
         "SUCCESS": 3522,
         "FAILURE": 82,
@@ -6672,6 +6688,7 @@
       "if": null,
       "env": null,
       "decision": "remove duplicate zero-failure aggregate artifact check; publication retains complete-set verification",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 1153,
         "CANCELLED": 182,
@@ -6815,6 +6832,7 @@
       "if": "github.event_name == 'release'",
       "env": null,
       "decision": "retain",
+      "current_if": "github.event_name == 'release'",
       "observed_check_counts": {
         "SUCCESS": 31,
         "SKIPPED": 1362,
@@ -7004,6 +7022,7 @@
         "EXPECTED_ARCH": "${{ matrix.arch }}"
       },
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "FAILURE": 2,
         "SUCCESS": 108
@@ -7204,6 +7223,7 @@
         "EXPECTED_HEAD": "${{ github.event.pull_request.head.sha || github.sha }}"
       },
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 262,
         "FAILURE": 2
@@ -7396,6 +7416,7 @@
       "if": null,
       "env": null,
       "decision": "retain",
+      "current_if": null,
       "observed_check_counts": {
         "IN_PROGRESS": 2,
         "CANCELLED": 105,
@@ -7953,6 +7974,7 @@
         "EXPECTED_ARCH": "${{ matrix.arch }}"
       },
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 9,
         "FAILURE": 3
@@ -8193,6 +8215,7 @@
       "if": null,
       "env": null,
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 2,
         "FAILURE": 2
@@ -8463,6 +8486,7 @@
         "GOWORK": "off"
       },
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 39,
         "CANCELLED": 1,
@@ -8709,6 +8733,7 @@
         "VT_RESERVE_SOURCE": "${{ github.event.pull_request.head.sha || github.sha }}"
       },
       "decision": "manual diagnostic only; no automatic PR/push or release admission",
+      "current_if": null,
       "observed_check_counts": {
         "SUCCESS": 20,
         "FAILURE": 4
