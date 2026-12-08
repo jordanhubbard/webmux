@@ -25,19 +25,19 @@ func (s *Server) claudeCoordinatorSource(ctx context.Context, owner, id string) 
 	}
 	probe, stop := context.WithTimeout(ctx, 2*time.Second)
 	defer stop()
-	project, err := plane.InspectRepository(probe, snapshot.Directory())
-	if err != nil || project == nil || project.Source != "verified-git" {
-		return coordinatorNativeSource{}, errors.New("verified native repository unavailable")
-	}
 	node, err := s.coordinationNode()
+	if err != nil {
+		return coordinatorNativeSource{}, err
+	}
+	project, err := s.nativeSteeringProject(probe, owner, node, "claude", id, snapshot.Directory(), p.AllowMessages, assert)
 	if err != nil {
 		return coordinatorNativeSource{}, err
 	}
 	taskID := "conversation:" + id + ":" + snapshot.Instance
 	scope := "Conversation-scoped workflow advice for the existing Claude conversation " + id + ". Preserve the user's current goal, approval policy and required validation. No exact-turn execution, task completion, source stop or handoff authority is granted."
 	spec := plane.TaskSpec{ScopeKind: "conversation_advice", Key: "native:" + node + ":claude:" + taskID, Scope: scope, Original: plane.Ref{Node: node, Owner: owner, Session: "claude:" + id, Incarnation: snapshot.Instance[:32]}, ExecutionHost: node, Transport: "native-claude-advice", Runtime: "claude", NativeSession: id, NativeTask: taskID, NativeRevision: evaluatorDigest(scope + "\n" + snapshot.Instance), NativeIncarnation: snapshot.Instance, Requirements: []string{"runtime:claude", "scope:conversation_advice"}}
-	input := plane.NativeTaskInput{ScopeKind: spec.ScopeKind, Runtime: spec.Runtime, NativeSession: id, NativeTask: taskID, NativeRevision: spec.NativeRevision, NativeIncarnation: snapshot.Instance, MemberInput: plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: "verified-git", Interface: "native-peer-advice"}}
-	metadata, _ := json.Marshal(map[string]any{"session": snapshot, "scope_kind": "conversation_advice", "exact_turn_control": false})
+	input := plane.NativeTaskInput{ScopeKind: spec.ScopeKind, Runtime: spec.Runtime, NativeSession: id, NativeTask: taskID, NativeRevision: spec.NativeRevision, NativeIncarnation: snapshot.Instance, MemberInput: plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: project.Source, Interface: "native-peer-advice"}}
+	metadata, _ := json.Marshal(map[string]any{"session": snapshot, "scope_kind": "conversation_advice", "exact_turn_control": false, "identity_scope": project.Source})
 	task := nativeCoordinatorTask{ID: taskID, Revision: spec.NativeRevision, Instance: snapshot.Instance, Scope: scope, Metadata: metadata, CanSteer: snapshot.Status == "busy"}
 	task.Prepare = func(request, text string) (plane.TaskDispatch, error) {
 		intent, e := native.PrepareAdvice(request, text)
@@ -111,7 +111,7 @@ func (s *Server) claudeEvaluatorObservations(parent context.Context, owner strin
 					reason = "Native conversation is idle or advice is disabled; no input will be sent."
 				}
 			}
-			metadata := map[string]any{"scope_kind": "conversation_advice", "exact_turn_control": false, "instance": snapshot.Instance, "scope": source.spec.Scope}
+			metadata := map[string]any{"scope_kind": "conversation_advice", "exact_turn_control": false, "instance": snapshot.Instance, "scope": source.spec.Scope, "identity_scope": source.input.Project.Source}
 			if recordErr == nil && retained.ID != "" {
 				metadata["custody"] = retained
 				if retained.Pending != nil {

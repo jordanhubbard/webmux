@@ -44,12 +44,13 @@ func TestCoordinatorNativeIsolatedExecutable(t *testing.T) {
 // only the reviewer's connection. The original job's independent connection is
 // retained. Production recovery must reopen, read back, and never resend.
 type isolatedLostACKCatalog struct {
-	*codexCatalogAdapter
-	sends atomic.Int64
+	completeCodexCatalog
+	closeNative func()
+	sends       atomic.Int64
 }
 
 func (c *isolatedLostACKCatalog) CoordinatorTask(ctx context.Context, owner string, thread codexNativeThread, assert func() error) (nativeCoordinatorTask, error) {
-	task, err := c.codexCatalogAdapter.CoordinatorTask(ctx, owner, thread, assert)
+	task, err := c.completeCodexCatalog.CoordinatorTask(ctx, owner, thread, assert)
 	if err != nil {
 		return task, err
 	}
@@ -58,7 +59,7 @@ func (c *isolatedLostACKCatalog) CoordinatorTask(ctx context.Context, owner stri
 		c.sends.Add(1)
 		r, e := resume(ctx, id, permit)
 		if e == nil && r.Outcome == "acknowledged" {
-			c.client.Close()
+			c.closeNative()
 			r.Outcome = "unknown"
 			return r, fmt.Errorf("isolated accepted resume receipt loss")
 		}
@@ -69,7 +70,7 @@ func (c *isolatedLostACKCatalog) CoordinatorTask(ctx context.Context, owner stri
 		c.sends.Add(1)
 		receipt, e := send(ctx, id, text, permit)
 		if e == nil && receipt.Outcome == "acknowledged" {
-			c.client.Close()
+			c.closeNative()
 			return nativeSteeringReceipt{Outcome: "unknown", Turn: receipt.Turn, ClientID: id, Digest: receipt.Digest}, fmt.Errorf("isolated accepted receipt loss")
 		}
 		return receipt, e
@@ -154,9 +155,11 @@ func runCoordinatorNativeIsolated(t *testing.T, lost bool, resumeMode ...bool) {
 			t.Fatal(err)
 		}
 	}
-	coordinationGit(t, workspace, "init")
-	coordinationGit(t, workspace, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "root")
-	coordinationGit(t, workspace, "remote", "add", "origin", "https://example.test/team/native-controller.git")
+	if os.Getenv("WEBMUX_NATIVE_NO_REPOSITORY") != "1" {
+		coordinationGit(t, workspace, "init")
+		coordinationGit(t, workspace, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "root")
+		coordinationGit(t, workspace, "remote", "add", "origin", "https://example.test/team/native-controller.git")
+	}
 	var target atomic.Value
 	var reviews, workerCalls atomic.Int64
 	release, requested := make(chan struct{}), make(chan struct{}, 1)
@@ -293,7 +296,14 @@ func runCoordinatorNativeIsolated(t *testing.T, lost bool, resumeMode ...bool) {
 	}
 	admin := token(t, s, "owner")
 	body, _ := json.Marshal(map[string]any{"session_id": "codex:" + thread.ID, "authority_server_id": "local"})
-	requireStatus(t, request(h, "POST", "/api/coordinator/task-authorities", string(body), admin), 200)
+	if os.Getenv("WEBMUX_NATIVE_NO_REPOSITORY") != "1" {
+		requireStatus(t, request(h, "POST", "/api/coordinator/task-authorities", string(body), admin), 200)
+	} else {
+		source, err := s.nativeTaskSource(ctx, "owner", thread.ID, false)
+		if err != nil || source.input.Project.Source != "native-session" {
+			t.Fatal("nonrepository Codex fixture did not select native-only authority", err)
+		}
+	}
 	body, _ = json.Marshal(map[string]any{"provider": "openai-compatible", "base_url": provider.URL + "/v1", "model": "isolated-reviewer", "resume_paused_goals": resume})
 	requireStatus(t, request(h, "PUT", "/api/evaluator/config", string(body), admin), 200)
 	if resume {
@@ -329,10 +339,21 @@ func runCoordinatorNativeIsolated(t *testing.T, lost bool, resumeMode ...bool) {
 	}
 	var lossy *isolatedLostACKCatalog
 	if lost {
+		if _, err := s.nativeTaskSource(ctx, "owner", thread.ID, false); err != nil {
+			t.Fatal("fresh actual enrolled adapter unavailable", err)
+		}
 		s.commonCodex.mu.Lock()
-		adapter, ok := s.commonCodex.catalog.(*codexCatalogAdapter)
+		var adapter *codexCatalogAdapter
+		catalog, complete := s.commonCodex.catalog.(completeCodexCatalog)
+		switch current := s.commonCodex.catalog.(type) {
+		case *codexCatalogAdapter:
+			adapter = current
+		case *managedCodexCatalog:
+			adapter, _ = current.base.(*codexCatalogAdapter)
+		}
+		ok := complete && adapter != nil
 		if ok {
-			lossy = &isolatedLostACKCatalog{codexCatalogAdapter: adapter}
+			lossy = &isolatedLostACKCatalog{completeCodexCatalog: catalog, closeNative: func() { adapter.client.Close() }}
 			s.commonCodex.catalog = lossy
 		}
 		s.commonCodex.mu.Unlock()

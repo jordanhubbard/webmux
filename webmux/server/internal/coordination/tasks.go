@@ -301,7 +301,7 @@ type NativeTaskInput struct {
 // adapter. It never inserts that subject into (or withdraws) broker membership.
 // No external request/model may construct this proof from a CWD or task title.
 func (s *Service) ExecuteNativeTask(node, owner string, subject NativeTaskInput, c TaskCommand) (TaskResult, error) {
-	if !validRef(subject.Ref) || subject.Ref.Node != node || subject.Ref.Owner != owner || !subject.Active || !nativeTransport(subject.Transport) || !validText(subject.ExecutionHost, 1024) || !validBinding(subject.Project) || subject.Project == nil || subject.Project.Source != "verified-git" || subject.Project.ID != c.Project {
+	if !validRef(subject.Ref) || subject.Ref.Node != node || subject.Ref.Owner != owner || !subject.Active || !nativeTransport(subject.Transport) || !validText(subject.ExecutionHost, 1024) || !nativeSteeringProject(subject) || subject.Project.ID != c.Project {
 		return TaskResult{}, ErrUnauthorized
 	}
 	return s.executeTask(node, owner, nil, &subject, c, nil)
@@ -398,6 +398,11 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 			var task CoordinatorTask
 			if c.Action == "register" {
 				spec := *c.Spec
+				if native != nil {
+					if err := checkNativeSteeringRegistration(tx, node, owner, *native); err != nil {
+						return err
+					}
+				}
 				member, ok, err := taskSubject(tx, native, spec.Original)
 				if err != nil {
 					return err

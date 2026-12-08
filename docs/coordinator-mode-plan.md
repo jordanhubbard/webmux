@@ -194,3 +194,5 @@ The cause of one unenrolled Sparky Claude process exit during the prior rollout
 also remains unestablished. Retained pane/native identities do not prove the
 survival or completion of unrelated subprocesses. Keep #1004 open until all
 acceptance requirements above have current, scope-matched evidence.
+
+Native conversation steering outside Git uses an account/node/runtime/conversation-bound `native-session` namespace, selected only by the trusted enrolled adapter. It is rejected by ordinary repository/member and execution-placement paths. This lets the server steer workflow loops in a home-directory session without manufacturing repository authority. Existing repository-bound tasks retain their authority if metadata disappears; selected native namespaces remain stable if metadata appears. See `claude-native-coordination.md` and `validation/native-nonrepo-steering-2026-12-08`.
