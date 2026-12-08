@@ -239,7 +239,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 			}
 		}
 		observations = append(observations, s.claudeEvaluatorObservations(ctx, owner, 20-len(observations)-piReserve, position)...)
-		observations = append(observations, s.piEvaluatorObservations(ctx, owner, 20-len(observations))...)
+		observations = append(observations, s.piEvaluatorObservations(ctx, owner, 20-len(observations), position)...)
 		observations = append(observations, s.workPlacementObservations(ctx, owner, position)...)
 		// Hardware is context for existing work, never a reason to spend model
 		// tokens on an idle server. There are at most 28 total observations including placement.

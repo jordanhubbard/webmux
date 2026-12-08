@@ -57,14 +57,14 @@ at the last write boundary. Receipt maintenance uses the same retained request;
 it does not replay input. API discovery documents the owner-scoped inventory.
 
 `TestOfficialPiCoordinatorEndToEnd` passed on macOS with the official binary
-under the race detector (9.093s for normal, lost-reply and default-launcher cases). It uses a real PTY, actual WebMux wrapper,
+under the race detector (8.442s for normal, lost-reply and default-launcher cases). It uses a real PTY, actual WebMux wrapper,
 provider RPC, capability callback, admission ledger, reviewer and receipt
 maintenance. A private fake provider receives the next actual native request
 containing one reviewer finding. The original advice-only custody stays intact;
 repeating its ID makes no additional native model request. Missing capability,
 administrator JWT, another provider, wrong invocation/run/content and another
 account are refused. Terminal mode removes coordination while retaining the UI.
-The same controller passed on Linux ARM64 (4.15s) and Linux AMD64 (4.51s),
+The same controller passed on Linux ARM64 (4.00s) and Linux AMD64 (4.80s),
 including each platform's default tmux launcher. Both use isolated official npm
 installations and no paid provider calls. The Go test executable delegates
 server child entry points to the separately built actual WebMux binary; it does
@@ -123,3 +123,9 @@ primitive local protocol payloads while preserving the live agent. The strict
 repository type-check and focused recovery race checks passed. Full HTTP API
 race evidence above predates this source-format change; native controller
 reruns cover the changed embedding and loading path.
+
+Pi uses the same per-owner rotating observation cursor as the other native
+sources. Bounded review windows advance even past unavailable candidates, so
+more than four conversations cannot permanently hide later ones. The shared
+large-source fairness regression includes Pi and passes under race detection
+(1.032s); the three native controller cases pass again on all qualified platforms.

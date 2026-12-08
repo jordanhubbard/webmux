@@ -150,7 +150,7 @@ func (s *Server) piSource(ctx context.Context, owner string, observed session.Pi
 	}
 	return coordinatorNativeSource{node: node, input: input, spec: spec, task: task, assert: assert, canMessage: true}, nil
 }
-func (s *Server) piEvaluatorObservations(parent context.Context, owner string, limit int) []evaluator.Observation {
+func (s *Server) piEvaluatorObservations(parent context.Context, owner string, limit int, position map[string]uint64) []evaluator.Observation {
 	out := []evaluator.Observation{}
 	if limit <= 0 || !s.coordinatorEnabled() || len(s.piProviders(owner)) == 0 {
 		return out
@@ -162,10 +162,8 @@ func (s *Server) piEvaluatorObservations(parent context.Context, owner string, l
 	for _, v := range rows {
 		seen[v.Native.NativeSession]++
 	}
-	for _, v := range rows {
-		if len(out) >= min(limit, 4) || ctx.Err() != nil {
-			break
-		}
+	for checked := 0; checked < len(rows) && len(out) < min(limit, 4) && ctx.Err() == nil; checked++ {
+		v := rows[observationIndex(position, "pi", len(rows))]
 		source, e := s.piSource(ctx, owner, v)
 		if e != nil {
 			continue

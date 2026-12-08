@@ -5,7 +5,7 @@ import "testing"
 func TestObservationWindowsCoverLargeSourcesAndAdvanceUnavailableCandidates(t *testing.T) {
 	position := map[string]uint64{}
 	// More candidates than fit in any single review, with independent budgets.
-	for source, count := range map[string]int{"terminals": 34, "codex": 13, "claude": 9} {
+	for source, count := range map[string]int{"terminals": 34, "codex": 13, "claude": 9, "pi": 11} {
 		seen := map[int]bool{}
 		for query := 0; query < count; query++ {
 			for checked := 0; checked < 3; checked++ {
@@ -22,7 +22,7 @@ func TestObservationWindowsCoverLargeSourcesAndAdvanceUnavailableCandidates(t *t
 			t.Fatal("bounded source starved later candidates", source, len(seen), count)
 		}
 	}
-	if len(position) != 3 {
+	if len(position) != 4 {
 		t.Fatal("sources shared a cursor", position)
 	}
 }
