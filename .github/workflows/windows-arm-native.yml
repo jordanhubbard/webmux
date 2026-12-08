@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# Supersede ordinary PR updates, while keeping explicit reruns and non-PR
+# qualifications independent. A rerun of an old commit must not cancel a new one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+
 jobs:
   native-arm64:
     name: Windows ARM64 server and ConPTY
