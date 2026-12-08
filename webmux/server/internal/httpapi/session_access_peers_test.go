@@ -347,6 +347,21 @@ func TestFleetCredentialReplacementPreservesNativeSessionAccess(t *testing.T) {
 	if unchanged.Servers[0] != d.Servers[0] {
 		t.Fatal("failed native preflight changed enrollment")
 	}
+	readless := target.Grants[0]
+	readless.ID = "native-without-read"
+	readless.Credential = strings.Repeat("native-without-read-", 3)
+	readless.Scopes = fixtureSessionSet(t, "fleet.read")
+	target.Grants = append(target.Grants, readless)
+	federationConfig(t, f.target.s, target)
+	body["session_credential"] = readless.Credential
+	response := request(f.handler, "PUT", "/api/servers/remote", directoryJSON(body), admin)
+	if response.Code < 400 {
+		t.Fatal("native credential without session reads was accepted")
+	}
+	unchanged, _ = f.source.serverDirectory()
+	if unchanged.Servers[0] != d.Servers[0] {
+		t.Fatal("readless preflight changed enrollment")
+	}
 	nativeKey := strings.Repeat("rotated-native-fixture-", 3)
 	target.Grants[0].Credential = nativeKey
 	federationConfig(t, f.target.s, target)

@@ -227,12 +227,13 @@ func (s *Server) saveServerPeer(w http.ResponseWriter, r *http.Request, owner st
 		for _, id := range checked.SessionRuntimes.values() {
 			found := false
 			for _, runtime := range desc.Runtimes {
-				if runtime.RuntimeID == id && validCommonRuntime(runtime) {
+				if runtime.RuntimeID == id && validCommonRuntime(runtime) &&
+					containsCapability(runtime.Capabilities, "session.list") && containsCapability(runtime.Capabilities, "session.status") {
 					found = true
 				}
 			}
 			if !found {
-				writeError(w, 400, "Native session grant is missing an enrolled runtime audience")
+				writeError(w, 400, "Native session grant is missing an enrolled runtime audience or session-read permission")
 				return
 			}
 		}
