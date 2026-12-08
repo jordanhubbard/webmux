@@ -570,6 +570,10 @@ own official interfaces; this Codex-specific feature is not applied to them.
 Install the repository's Node development dependencies before running the
 qualifier. For a worktree sharing an existing dependency tree,
 `WEBMUX_QUALIFICATION_PACKAGE` may name that checkout's `webmux/package.json`.
+Use a Node build with TypeScript stripping, or transpile the qualifier with the
+repository's TypeScript compiler and run the resulting JavaScript. Use the
+complete official Codex package: a bare executable cannot start its packaged
+daemon.
 
 The opt-in qualifier below uses an isolated native daemon and a local synthetic
 provider, with no production credentials or paid inference. Run both cases:

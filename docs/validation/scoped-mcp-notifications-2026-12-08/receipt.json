@@ -53,7 +53,54 @@
       "paid_model_requests": 0
     }
   ],
-  "linux_amd64": "qualification pending complete official Codex package; bare official executable cannot start the packaged daemon",
+  "linux_amd64": [
+    {
+      "mode": "off",
+      "passed": true,
+      "native_version": "codex-cli 0.174.0",
+      "binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+      "model_tools_before": [
+        "mcp__fixture_shared.a_v1",
+        "mcp__fixture_shared.b_v1",
+        "mcp__fixture_unrelated.d_v1"
+      ],
+      "model_tools_after": [
+        "mcp__fixture_shared.a_v1",
+        "mcp__fixture_shared.b_v1",
+        "mcp__fixture_unrelated.d_v1"
+      ],
+      "private_grants_preserved": true,
+      "global_configuration_unchanged": true,
+      "pending_call_completed": true,
+      "goal_scope_and_identity_preserved": true,
+      "goal_budget": 10000,
+      "cleanup_verified": true,
+      "paid_model_requests": 0
+    },
+    {
+      "mode": "scoped",
+      "passed": true,
+      "native_version": "codex-cli 0.174.0",
+      "binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+      "model_tools_before": [
+        "mcp__fixture_shared.a_v1",
+        "mcp__fixture_shared.b_v1",
+        "mcp__fixture_unrelated.d_v1"
+      ],
+      "model_tools_after": [
+        "mcp__fixture_shared.a_v2",
+        "mcp__fixture_shared.b_v1",
+        "mcp__fixture_unrelated.d_v1"
+      ],
+      "private_grants_preserved": true,
+      "global_configuration_unchanged": true,
+      "pending_call_completed": true,
+      "goal_scope_and_identity_preserved": true,
+      "goal_budget": 10000,
+      "cleanup_verified": true,
+      "paid_model_requests": 0
+    }
+  ],
   "checks": {
     "coordinationclient_race": "passed; 4.196s",
     "managed_bridge_native_race": "passed; 5.086s; official CLI model/start/resume, private binding, no-grant control",
@@ -65,5 +112,13 @@
     "Does not retrofit a flag ignored by the official runtime on loaded resume",
     "No production coding jobs restarted or CLI binaries changed",
     "No existing-work migration is authorized by catalog notifications"
-  ]
+  ],
+  "official_linux_package": {
+    "official_asset_url": "https://github.com/openai/codex/releases/download/rust-v0.174.0/codex-package-x86_64-unknown-linux-musl.tar.gz",
+    "archive_sha256": "c354d08714521549f1b7f68de00c1eceab1672ef621f421e803ba056a7a51013",
+    "binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+    "production_cli_changed": false
+  },
+  "linux_qualifier_transpiled_sha256": "97620ce57100a0cc7f868a5be25d03fb0d9fa30fdf36f7f2570204d7774b7c0c",
+  "linux_qualifier_runtime": "Node 22 build without TypeScript stripping; qualifier transpiled with repository TypeScript; official agent package unmodified"
 }

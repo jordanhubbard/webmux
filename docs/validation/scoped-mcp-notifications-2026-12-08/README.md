@@ -11,7 +11,10 @@ refused, global configuration stays unchanged, and disposable helpers exit.
 
 The production bridge additionally passed its real official Codex TUI/native
 first-start and saved-resume qualification, including explicit model flags.
+The same controls passed on Linux AMD64 using a checksum-verified complete
+official Codex 0.174.0 package. A bare executable does not contain the resources
+required for packaged daemon startup. The Linux qualifier was transpiled to
+JavaScript because the host Node build lacks TypeScript stripping support.
 No paid model requests, forked agents, patched CLI binaries or production job
-restarts were used. Linux daemon qualification is pending a complete official
-package; a downloaded bare executable explicitly refuses packaged daemon startup.
+restarts were used.
 This does not close the loaded launch-specification limitation in #1048.
