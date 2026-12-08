@@ -312,12 +312,15 @@ func (w *ManagedWorker) CatalogForThread(ctx context.Context, enrollment Enrollm
 		}
 		return nil
 	}
-	if catalog.soleManagedThread(ctx, expected.ID, guard) != nil {
-		return nil, TaskSnapshot{}, ErrNotAuthorized
+	if err := catalog.soleManagedThread(ctx, expected.ID, guard); err != nil {
+		return nil, TaskSnapshot{}, fmt.Errorf("managed loaded-thread boundary: %w", err)
 	}
 	snapshot, err := catalog.Task(ctx, enrollment.WebMuxOwner, expected, guard)
-	if err != nil || guard() != nil {
-		return nil, TaskSnapshot{}, ErrNotAuthorized
+	if err != nil {
+		return nil, TaskSnapshot{}, fmt.Errorf("managed native task observation: %w", err)
+	}
+	if err := guard(); err != nil {
+		return nil, TaskSnapshot{}, fmt.Errorf("managed final ownership check: %w", err)
 	}
 	return catalog, snapshot, nil
 }

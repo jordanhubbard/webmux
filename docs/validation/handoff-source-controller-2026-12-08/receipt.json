@@ -1,0 +1,18 @@
+{
+  "issue": 1049,
+  "source_controller": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "fe17fdb2f99cdd03f7079488aaa6df471c6fbf0a31b289e83284d9c306f7acc3",
+    "log_sha256": "f6e10de0b0c5637881050e967ae423c759127c0fa4e071ab37805dfc27463b3c"
+  },
+  "managed_profile": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "911b5339771c1e0016c4af39ca503574b7693d295369d2fff0ec949387016859",
+    "log_sha256": "fd16b4b44b293a6ffdd449b33da417640fd8bd0ff66371958202a3200c1d64b8"
+  },
+  "initial_native_enrollment_failure_log_sha256": "6d9559cdb4603752499cf6f6eb627d5d73b7cca8e0b2ea9957ebb378e0f03803",
+  "complete_migration": false,
+  "deployed": false
+}

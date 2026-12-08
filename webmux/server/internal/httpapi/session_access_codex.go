@@ -34,14 +34,19 @@ type codexReservationProfile struct {
 	Contract      string `yaml:"contract,omitempty"`
 }
 type codexRuntimeProfile struct {
-	WorkInbox     string                    `yaml:"work_inbox,omitempty" json:"WorkInbox,omitempty"`
-	AllowCreate   bool                      `yaml:"allow_create" json:"AllowCreate,omitempty"`
-	AllowMessages bool                      `yaml:"allow_messages"`
-	Version       int                       `yaml:"version"`
-	WebMuxOwner   string                    `yaml:"webmux_owner"`
-	NativeUID     *uint32                   `yaml:"native_uid"`
-	SocketPath    string                    `yaml:"socket_path"`
-	Reservations  []codexReservationProfile `yaml:"reservations"`
+	// Version 2 prevents older servers from loading shared history while ignoring
+	// persistent per-execution ownership. Version 2 requires this explicit field;
+	// old strict readers also reject a version-only downgrade that retains it.
+	// Ordinary version-1 profiles omit it and keep their baseline behavior.
+	ManagedExecutions bool                      `yaml:"managed_executions,omitempty"`
+	WorkInbox         string                    `yaml:"work_inbox,omitempty" json:"WorkInbox,omitempty"`
+	AllowCreate       bool                      `yaml:"allow_create" json:"AllowCreate,omitempty"`
+	AllowMessages     bool                      `yaml:"allow_messages"`
+	Version           int                       `yaml:"version"`
+	WebMuxOwner       string                    `yaml:"webmux_owner"`
+	NativeUID         *uint32                   `yaml:"native_uid"`
+	SocketPath        string                    `yaml:"socket_path"`
+	Reservations      []codexReservationProfile `yaml:"reservations"`
 }
 type codexNativeThread struct {
 	ID             string
@@ -121,7 +126,7 @@ func (s *Server) codexRuntimeProfile(owner string) (codexRuntimeProfile, string,
 	if errors.Is(err, os.ErrNotExist) {
 		return p, "", errCodexNotEnrolled
 	}
-	if err != nil || p.Version != 1 || p.NativeUID == nil || !safeCodexOwner(p.WebMuxOwner) ||
+	if err != nil || (p.Version != 1 && p.Version != 2) || (p.Version == 2) != p.ManagedExecutions || p.NativeUID == nil || !safeCodexOwner(p.WebMuxOwner) ||
 		!filepath.IsAbs(p.SocketPath) || filepath.Clean(p.SocketPath) != p.SocketPath || len(p.Reservations) < 1 || len(p.Reservations) > 8 {
 		return p, "", errCodexUnavailable
 	}
@@ -131,6 +136,12 @@ func (s *Server) codexRuntimeProfile(owner string) (codexRuntimeProfile, string,
 			return p, "", errCodexUnavailable
 		}
 		if !filepath.IsAbs(p.WorkInbox) || filepath.Clean(p.WorkInbox) != p.WorkInbox || p.WorkInbox == home || strings.HasPrefix(p.WorkInbox, home+string(os.PathSeparator)) {
+			return p, "", errCodexUnavailable
+		}
+	}
+	if p.Version == 1 && s.sessionCoord.service != nil {
+		claims, e := s.sessionCoord.service.ManagedExecutions(p.WebMuxOwner)
+		if e != nil || len(claims) != 0 {
 			return p, "", errCodexUnavailable
 		}
 	}

@@ -19,7 +19,7 @@ import (
 func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, assert func() error) (plane.ManagedExecution, error) {
 	var empty plane.ManagedExecution
 	profile, key, err := s.codexRuntimeProfile(owner)
-	if err != nil || worker == nil || profile.NativeUID == nil || *profile.NativeUID != uint32(os.Geteuid()) || assert == nil {
+	if err != nil || profile.Version != 2 || !profile.ManagedExecutions || worker == nil || profile.NativeUID == nil || *profile.NativeUID != uint32(os.Geteuid()) || assert == nil {
 		return empty, errCodexUnavailable
 	}
 	guard := func() error {

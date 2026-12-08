@@ -84,7 +84,7 @@ enabled = false
 	}
 	s, _ := fixture(t, "local")
 	uid := uint32(os.Geteuid())
-	profile := codexRuntimeProfile{Version: 1, WebMuxOwner: "owner", NativeUID: &uid, SocketPath: filepath.Join(run, "unrelated-global.sock"), AllowMessages: true, Reservations: []codexReservationProfile{{Path: producer, ApplicationID: "managed-routing-fixture"}}}
+	profile := codexRuntimeProfile{Version: 2, ManagedExecutions: true, WebMuxOwner: "owner", NativeUID: &uid, SocketPath: filepath.Join(run, "unrelated-global.sock"), AllowMessages: true, Reservations: []codexReservationProfile{{Path: producer, ApplicationID: "managed-routing-fixture"}}}
 	if err = s.store.WriteConfig("codex-runtime.yaml", profile); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ enabled = false
 		}
 		fixtureNativePausedGoal(t, ctx, strings.TrimPrefix(worker.RemoteArguments()[1], "unix://"), thread.ID)
 		if _, e = s.registerManagedCodex(ctx, "owner", worker, thread, allow); e != nil {
-			t.Fatal("kernel-qualified routing registration", e)
+			t.Fatal("kernel-qualified routing registration", name, e)
 		}
 		workers = append(workers, worker)
 		threads = append(threads, thread)

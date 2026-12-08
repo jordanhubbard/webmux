@@ -148,6 +148,7 @@ func TestManagedCodexFallbackViewKeepsStableGenerationAndRecoversSharedDaemon(t 
 		t.Fatal(err)
 	}
 	p := f.profile
+	p.Version, p.ManagedExecutions = 2, true
 	p.SocketPath += ".absent"
 	if err := f.s.store.WriteConfig("codex-runtime.yaml", p); err != nil {
 		t.Fatal(err)
