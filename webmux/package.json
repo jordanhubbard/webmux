@@ -1,6 +1,6 @@
 {
   "name": "webmux",
-  "version": "1.9.2",
+  "version": "1.9.4",
   "private": true,
   "workspaces": [
     "frontend"
@@ -42,7 +42,7 @@
     "preinstall": "node ../scripts/node-build-runtime.mts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.0",
+    "@playwright/test": "^1.65.2",
     "@types/js-yaml": "^4.0.9",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^26.6.6",
@@ -53,6 +53,6 @@
     "jsonwebtoken": "^9.0.2",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "vitest": "^5.0.4",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   }
 }

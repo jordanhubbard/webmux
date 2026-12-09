@@ -202,6 +202,38 @@ func TestManagedSessionGrantPreservesScopesAndRejectsOwnerOrPurposeChanges(t *te
 	}
 }
 
+func TestCommonSessionMetadataRemainsAvailableAtTerminalCapacity(t *testing.T) {
+	for _, global := range []bool{false, true} {
+		t.Run(map[bool]string{false: "client", true: "global"}[global], func(t *testing.T) {
+			s, h := fixture(t, "local")
+			federationAccounts(t, s)
+			key := commonTerminalGrant(t, s)
+			count := 4
+			if global {
+				count = 32
+			}
+			for i := 0; i < count; i++ {
+				grant := "session-client"
+				if global {
+					grant = string(rune('a' + i/4))
+				}
+				release, ok := s.reserveNativeTerminalStream(grant)
+				if !ok {
+					t.Fatal("terminal capacity unavailable before its limit")
+				}
+				defer release()
+			}
+			for _, path := range []string{"/session-access/v1", "/session-access/v1/peers", "/session-access/v1/runtimes/webmux/sessions"} {
+				requireStatus(t, request(h, "GET", path, "", key), 200)
+			}
+			if release, ok := s.reserveNativeTerminalStream("session-client"); ok {
+				release()
+				t.Fatal("metadata access weakened the terminal limit")
+			}
+		})
+	}
+}
+
 func TestCommonSessionRequestCapacityIsBoundedBeforeNativeDispatch(t *testing.T) {
 	s, _ := fixture(t, "local")
 	federationAccounts(t, s)
@@ -229,6 +261,11 @@ func TestCommonSessionRequestCapacityIsBoundedBeforeNativeDispatch(t *testing.T)
 		}
 	}
 	requireStatus(t, request(router, "GET", "/status", "", key), 503)
+	streamRelease, ok := s.reserveNativeTerminalStream("session-client")
+	if !ok {
+		t.Fatal("short requests consumed long-lived terminal capacity")
+	}
+	streamRelease()
 	cleanup()
 	for i := 0; i < 4; i++ {
 		select {

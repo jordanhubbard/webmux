@@ -25,7 +25,12 @@ The adapter authenticates as a native peer using the target's private peer key.
 It never impersonates the session's own child, claims permission bypass or changes
 inbound policy. The connected socket's kernel PID and UID must match the freshly
 selected native process. Revocation, conversation switches, unknown versions,
-changed process/socket identity and idle state refuse advice before input.
+changed process/socket identity and unqualified phases refuse advice before input.
+Version 2.1.278 admits busy conversations; 2.1.337 and 2.1.339 also admit idle
+conversations and the native shell phase used for background Bash jobs.
+The phase must remain unchanged between observation and the final dispatch check.
+Idle advice may start a follow-up turn in the existing conversation. Shell advice
+uses the same native next-message queue and does not interrupt the background job.
 
 ## Advice is separate from task control
 
@@ -45,6 +50,18 @@ reviewer lease before calling. Broker permits cannot be reused for native advice
 The transport alone supplies no durable idempotence or execution admission.
 A socket write returns `uncertain`; it does not mean
 Claude accepted the input and must not authorize a retry.
+
+An unknown Claude advisory does not prevent different guidance for a new finding.
+The coordinator retains up to eight earlier unknown inputs in
+`unresolved_advice`, separately from the current `pending_dispatch`, with each
+message's original content, digest, sender identity and receipt cursor intact.
+The owner API exposes those unknown outcomes honestly. An authenticated late
+receipt resolves only its own input, including after a server restart. Reusing
+an uncertain request or sending identical uncertain/acknowledged advisory text
+under a new request ID is refused. If all nine input slots remain unknown,
+further advice is refused rather than growing an unbounded queue. This applies
+only to Claude conversation advice; task execution, goal resume and migration
+retain their existing exclusive fences.
 
 `ReceiptPage` scans the owned native journal in bounded, resumable pages rather
 than relying on a recent display-log tail. The coordinator retains its private
@@ -117,6 +134,30 @@ approves only its synthetic API key in the isolated startup dialog. The actual
 Go adapter must independently confirm the native receipt. Claude 2.1.339 produces
 an authenticated native user record in this interactive fixture; the separately
 qualified 2.1.337 attachment/context matcher remains unchanged.
+
+With the HTTP coordinator test executable, set
+`WEBMUX_NATIVE_PENDING_ADVICE=1` for the qualifier to model a controller crash
+after persisting an earlier dispatch claim but before native I/O. The later
+reviewer input must use the actual native transport and obtain its own receipt
+after server restoration, while the earlier input remains unknown and is never
+sent. This distinguishes recovery bookkeeping from actual native delivery.
+
+Use `--interactive --state idle` to qualify wake-up after the first synthetic
+response, or `--interactive --state shell` to establish a bounded background
+`sleep 4` Bash job before delivery. These cases can use `--client-binary` to prove
+both the actual Go sender and independent native receipt. All other tools remain
+disabled; shell qualification enables only the bounded fixture command. The
+qualifier fails if the requested native phase is not reached. Receiver policy
+can still hold or deny production advice; these tests grant no permission override.
+
+For unattended advice, the native owner must configure `crossSessionInbound` as
+`accept` in a supported Claude settings source. With no explicit setting, a
+receiver running in bypass-permissions mode holds messages from peers that do
+not assert the same permission class. WebMux deliberately asserts no permission
+class and never changes receiver settings from an advisory message. Enabling
+WebMux's `allow_advice` alone does not override Claude's native inbound policy.
+An owner configuration change can release an already-held message; do not resend
+an uncertain dispatch or erase its pending receipt to demonstrate activity.
 
 The primary native behavior is described in Anthropic's
 [cross-session messaging documentation](https://code.claude.com/docs/en/cross-session-messaging).

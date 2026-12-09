@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-08
+
+### Fixed
+- Allow reviewer guidance during an already-running Codex turn whose persistent goal remains blocked, without resuming that goal or changing its scope, usage or limits. Work placement, result notification and migration retain their active-goal requirement (#1126).
+- Admit native Claude conversation advice in qualified idle and background-shell states on official versions 2.1.337/2.1.339. Preserve receiver policy, same-session identity and phase checks, one-attempt dispatch and independent native delivery receipts (#1126).
+- Keep an uncertain Claude advisory as its own bounded, durable message record so it cannot permanently block different guidance for new findings. Preserve late receipt reconciliation across service restoration, refuse duplicate input and retain execution and migration fences (#1128).
+
+## [1.9.3] - 2026-12-08
+
+### Fixed
+- Isolate native activity long-polls from short status and control requests. Watching four local or remote hosts no longer exhausts the client’s request slots and prevents steering; activity subscriptions retain bounded admission and release their slots on cancellation (#1123).
+
 ## [1.9.2] - 2026-12-08
 
 ### Added
@@ -14,6 +26,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Put Resources and Steering behind explicit icon-and-label toolbar toggle buttons in modeless floating panels, preserving the session grid dimensions and reviewer draft while hidden. Move optional MAC/Hermes status under More (#1112).
 
 ### Fixed
+- Allow native CI jobs to finish integration checks and cache cleanup within a 45-minute job budget; retain all individual test deadlines (#1115).
 - Restore minimized sessions using the visibility state currently rendered by the session menu, avoiding a race with delayed effect refs (#1113).
 
 ## [1.9.1] - 2026-12-08

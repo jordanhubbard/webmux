@@ -222,6 +222,7 @@ func (c *codexCatalogAdapter) coordinatorTask(snapshot native.TaskSnapshot, owne
 	task.CompletedGoal = snapshot.CompletedManagedWork()
 	task.ObservedAt = snapshot.ObservedAt
 	if snapshot.Goal != nil {
+		task.GoalStatus = snapshot.Goal.Status
 		objective := strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) && r != '\n' && r != '\t' && r != '\r' {
 				return -1

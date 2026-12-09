@@ -121,7 +121,7 @@ func (s *Server) coordinationWorkAgent(w http.ResponseWriter, r *http.Request, n
 		s.workAssignmentError(w, nativeErr)
 		return
 	}
-	if nativeErr == nil && (r.URL.Path != "/availability" || nativeSource.canMessage && nativeSource.task.CanSteer) {
+	if nativeErr == nil && (r.URL.Path != "/availability" || nativeSource.canMessage && nativeSource.task.canSteerWork()) {
 		proof.Native = workNativeIdentity(nativeSource)
 	}
 	var response any
