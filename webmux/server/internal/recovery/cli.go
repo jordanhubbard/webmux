@@ -90,12 +90,18 @@ func RunCLI(name string, args []string) error {
 }
 
 func runCLI(name string, args []string, binary string) error {
+	return runNativeCLI(name, args, binary, false)
+}
+
+func runNativeCLI(name string, args []string, binary string, recovering bool) error {
 	cli := CLIName(name)
 	if cli == "" {
 		return errors.New("unknown coding CLI")
 	}
 	instance := os.Getenv("WEBMUX_RECOVERY_INSTANCE")
-	if instance == "" || os.Getenv("WEBMUX_RECOVERY_NATIVE_PARENT") == instance || commandOnly(cli, args) {
+	recoverOpenCode := recovering && cli == "opencode"
+	bypass := instance == "" || os.Getenv("WEBMUX_RECOVERY_NATIVE_PARENT") == instance
+	if (bypass && !recoverOpenCode) || commandOnly(cli, args) {
 		return executeCLI(cli, binary, args)
 	}
 	// Other products also install an executable named agent. Never inject
@@ -110,6 +116,10 @@ func runCLI(name string, args []string, binary string) error {
 	version, versionErr := cliOutput(binary, "--version")
 	if versionErr != nil {
 		version = "unknown"
+	}
+	restoreOpenCodeV2 := recoverOpenCode && version == openCodeV2Version
+	if bypass && !restoreOpenCodeV2 {
+		return executeCLI(cli, binary, args)
 	}
 	id := SelectedNativeID(cli, args)
 	launchArgs := append([]string(nil), args...)
@@ -223,7 +233,11 @@ func runCLI(name string, args []string, binary string) error {
 		}
 	}
 	var openCode *openCodeObserver
-	if cli == "opencode" && workSource != nil && openCodeCoordinatorReady() {
+	openCodeCoordination := cli == "opencode" && workSource != nil && openCodeCoordinatorReady()
+	if restoreOpenCodeV2 && (!openCodeObserverEligible(version, launchArgs) || id == "" || openCodeV2Store(event.Configuration) == "") {
+		return errors.New("the exact OpenCode recovery settings changed before launch")
+	}
+	if openCodeCoordination || restoreOpenCodeV2 {
 		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance))
 		if err != nil {
 			return err
@@ -231,8 +245,14 @@ func runCLI(name string, args []string, binary string) error {
 		if openCode != nil {
 			defer openCode.close()
 			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
-			event.Configuration.ManualReason = "OpenCode V2 native advice is available; automatic recovery awaits qualified execution reconciliation. Restore this conversation manually."
+			event.StateFile = openCodeV2Store(event.Configuration)
+			if event.StateFile == "" && event.Configuration.ManualReason == "" {
+				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
+			}
 		}
+	}
+	if restoreOpenCodeV2 && openCode == nil {
+		return errors.New("the private OpenCode backend is unavailable for exact recovery")
 	}
 	cmd := exec.Command(binary, launchArgs...)
 	cmd.Dir = cwd
@@ -257,7 +277,9 @@ func runCLI(name string, args []string, binary string) error {
 		return err
 	}
 	workSource.setPiObserver(pi, cmd.Process.Pid)
-	workSource.setOpenCodeObserver(openCode)
+	if openCodeCoordination {
+		workSource.setOpenCodeObserver(openCode)
+	}
 	workSource.activate()
 	if observer != nil {
 		observer.start(cmd.Process.Pid)
@@ -381,7 +403,7 @@ func runCLI(name string, args []string, binary string) error {
 				currentID, currentFile := observeCodex(cwd)
 				observeProcessState(&event, currentID, currentFile)
 			}
-			if event.StateFile != "" {
+			if event.StateFile != "" && openCode == nil {
 				ticker.Reset(5 * time.Second)
 			}
 			emit()

@@ -5,6 +5,7 @@ package recovery
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -30,6 +32,24 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)
+	case "--test-opencode-exact-restore":
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		var activity Activity
+		if err := json.Unmarshal(raw, &activity); err != nil {
+			panic(err)
+		}
+		args, err := prepareNativeResumeCurrent(NativeResume{Activity: activity})
+		if err == nil {
+			err = RunConfiguredCLI(args, "opencode", activity.Configuration)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
 	case "--test-opencode-owner":
 		binary, err := os.Executable()
 		if err != nil {
@@ -310,4 +330,114 @@ func TestOfficialOpenCodeBackendFollowsDurableTerminal(t *testing.T) {
 		_, err := probeOpenCodeBackend(address, password)
 		return err != nil
 	})
+}
+
+func TestOfficialOpenCodeV2ExactRestore(t *testing.T) {
+	owner, _ := officialOpenCodeOwner(t)
+	for _, entry := range owner.Env {
+		key, value, _ := strings.Cut(entry, "=")
+		t.Setenv(key, value)
+	}
+	if _, exists := os.LookupEnv("OPENCODE_DB"); exists {
+		t.Skip("the exact restore fixture requires the default private store")
+	}
+	for _, key := range []string{"WEBMUX_RECOVERY_INSTANCE", "WEBMUX_RECOVERY_NATIVE_PARENT", "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION"} {
+		t.Setenv(key, "")
+	}
+	official := owner.Args[2]
+	ctx, stop := context.WithTimeout(t.Context(), 30*time.Second)
+	defer stop()
+	source, _, err := newOpenCodeObserver(official, openCodeV2Version, owner.Dir, nil, os.Environ())
+	if err != nil || source == nil {
+		t.Fatalf("start official V2 fixture: %v", err)
+	}
+	defer source.close()
+	const title = "WebMux exact restore control"
+	var selected, unrelated openCodeSessionState
+	if _, err := source.request(ctx, "POST", "/api/session", map[string]any{"title": title}, &selected); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := source.request(ctx, "POST", "/api/session", map[string]any{"title": "Unrelated restore control"}, &unrelated); err != nil {
+		t.Fatal(err)
+	}
+	if selected.ID == source.session || selected.ID == unrelated.ID {
+		t.Fatal("fixture sessions were not independent")
+	}
+	source.close()
+
+	config := captureNativeInvocationConfiguration("opencode", []string{"opencode", "--standalone"})
+	bindNativeExecutable(config, official)
+	a := Activity{CLI: "opencode", CLIVersion: openCodeV2Version, NativeEvidence: "native-api", NativeSessionID: selected.ID,
+		NativeStateFile: openCodeV2Store(config), Cwd: owner.Dir, Configuration: config, Argv: []string{"opencode", "--standalone"}}
+	original, err := os.ReadFile(a.NativeStateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"opencode", "--session", selected.ID, "--standalone"}
+	args, err := prepareNativeResumeCurrent(NativeResume{Activity: a})
+	if err != nil || strings.Join(args, " ") != strings.Join(want, " ") {
+		t.Fatalf("exact native preflight: %v (%v)", args, err)
+	}
+	otherProject := a
+	otherProject.Cwd = t.TempDir()
+	missing := a
+	missing.NativeSessionID = "ses_webmux_missing_control"
+	switchStore := a
+	switchStore.NativeStateFile += "-unrelated"
+	selectorOnly := a
+	selectorOnly.NativeEvidence = "launch-selector"
+	for _, invalid := range []Activity{otherProject, missing, switchStore, selectorOnly} {
+		if _, err := prepareNativeResumeCurrent(NativeResume{Activity: invalid}); err == nil {
+			t.Fatal("an unverified OpenCode conversation was admitted")
+		}
+	}
+	after, err := os.ReadFile(a.NativeStateFile)
+	if err != nil || string(original) != string(after) {
+		t.Fatal("preflight changed the native database")
+	}
+
+	activityPath := filepath.Join(t.TempDir(), "activity.json")
+	raw, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(activityPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, owner.Path, "--test-opencode-exact-restore", activityPath)
+	cmd.Dir = owner.Dir
+	cmd.Env = append(owner.Env, "TERM=xterm-256color")
+	terminal, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 40, Cols: 120})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer terminal.Close()
+	defer cmd.Wait()
+	defer func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }()
+	result := make(chan error, 1)
+	go func() {
+		var screen strings.Builder
+		data := make([]byte, 4096)
+		for screen.Len() < 1<<20 {
+			n, err := terminal.Read(data)
+			screen.Write(data[:n])
+			if strings.Contains(screen.String(), title) {
+				result <- nil
+				return
+			}
+			if err != nil {
+				result <- err
+				return
+			}
+		}
+		result <- fmt.Errorf("terminal output limit reached")
+	}()
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("the restored TUI did not display the selected conversation: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the restored TUI did not display the selected conversation before the deadline")
+	}
 }
