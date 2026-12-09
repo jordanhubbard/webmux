@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"testing"
 )
 
@@ -143,6 +144,29 @@ func TestMetadataSignatureIsBoundToThePersistedTerminal(t *testing.T) {
 	}
 	if Verify(Event{Kind: "cli", CLI: "codex"}, "terminal-key") {
 		t.Fatal("unsigned output trusted")
+	}
+}
+
+func TestOpenFileProbeExcludesExitedInventoryProcess(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		t.Skip("tests the Unix lsof observer")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("WEBMUX_TEST_OBSERVED_PID", strconv.Itoa(os.Getpid()))
+	write := func(command, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, command), []byte("#!/bin/sh\n"+body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ps", `printf '%s %s\n' "$$" "$WEBMUX_TEST_OBSERVED_PID" 900001 "$WEBMUX_TEST_OBSERVED_PID"`)
+	write("lsof", `[ "$3" = "$WEBMUX_TEST_OBSERVED_PID,900001" ] || exit 1
+printf 'n/owned/rollout.jsonl\n'
+`)
+	files := processTreeOpenFiles(os.Getpid(), func(string) bool { return true })
+	if !reflect.DeepEqual(files, []string{"/owned/rollout.jsonl"}) {
+		t.Fatalf("observer failed to list the retained owner and real descendant: %v", files)
 	}
 }
 
