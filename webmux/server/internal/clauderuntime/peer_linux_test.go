@@ -203,7 +203,7 @@ func TestPeerRegistryNeverGrantsDiscoveryOrFollowsMetadataSymlink(t *testing.T) 
 func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testing.T) {
 	for _, version := range []string{"2.1.278", "2.1.337", "2.1.339"} {
 		t.Run(version, func(t *testing.T) {
-			for _, kind := range []string{"delivered", "queue-only", "echo", "wrong-origin", "wrong-input", "duplicate", "bounded-tail", "no-reply-address", "contradictory-local"} {
+			for _, kind := range []string{"delivered", "worktree-cwd", "relative-cwd", "missing-cwd", "foreign-session-worktree", "wrong-origin-worktree", "queue-only", "echo", "wrong-origin", "wrong-input", "duplicate", "bounded-tail", "no-reply-address", "contradictory-local"} {
 				t.Run(kind, func(t *testing.T) {
 					f := peerTestFixture(t)
 					f.row.Version = version
@@ -215,6 +215,18 @@ func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testi
 					advice := Advice{ID: "review-receipt", InputDigest: hex.EncodeToString(sum[:]), SenderPID: os.Getpid(), SenderStart: processStart(os.Getpid())}
 					row := map[string]any{"type": "user", "uuid": fixtureUser, "promptId": fixtureUser, "sessionId": fixtureSession, "cwd": f.root, "version": f.row.Version, "isSidechain": false, "isMeta": true, "promptSource": "system", "message": map[string]any{"role": "user", "content": "Native peer prefix\n" + body + "\nNative permission warning"}, "origin": map[string]any{"kind": "peer", "verifiedLocal": true, "verifiedPeerPid": advice.SenderPID, "verifiedPeerProcStart": advice.SenderStart}}
 					switch kind {
+					case "worktree-cwd", "foreign-session-worktree", "wrong-origin-worktree":
+						row["cwd"] = filepath.Join(f.root, ".worktrees", "current")
+						if kind == "foreign-session-worktree" {
+							row["sessionId"] = fixtureUser
+						}
+						if kind == "wrong-origin-worktree" {
+							row["origin"] = map[string]any{"kind": "peer", "verifiedPeerPid": advice.SenderPID + 1, "verifiedPeerProcStart": advice.SenderStart}
+						}
+					case "relative-cwd":
+						row["cwd"] = ".worktrees/current"
+					case "missing-cwd":
+						delete(row, "cwd")
 					case "queue-only":
 						row["type"] = "queue-operation"
 					case "echo":
@@ -240,7 +252,7 @@ func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testi
 						t.Fatal(err)
 					}
 					evidence, err := f.catalog.Receipt(context.Background(), "owner", snapshot, advice, text, func() error { return nil })
-					if kind == "delivered" || kind == "bounded-tail" || kind == "no-reply-address" {
+					if kind == "delivered" || kind == "worktree-cwd" || kind == "bounded-tail" || kind == "no-reply-address" {
 						if err != nil || evidence.Outcome != "delivered" || evidence.NativeUserID != fixtureUser || !evidence.Available {
 							t.Fatal(evidence, err)
 						}
