@@ -116,7 +116,7 @@ Manual peers remain the fallback on isolated networks. Discovery does not bypass
 HTTPS certificate verification, and choosing an HTTP candidate does not check the
 connection form's explicit HTTP permission on the operator's behalf.
 
-On macOS, the server registers node and legacy listener services directly with
+On macOS, a wildcard listener registers node and legacy listener services with
 the system Bonjour API. Bonjour owns the current hostname and its address
 records. Registration passes a null host, so this process does not claim the
 hostname or create an alias for it. Explicit interface policy becomes native
@@ -127,7 +127,8 @@ reports discovery unavailable. Cancellation releases only this server's
 registrations. The standalone build remains `CGO_ENABLED=0` using pinned
 PureGo bindings; no `dns-sd` helper process is launched. Node browsing uses the
 service-record transport described below; host-only listener lookup retains its
-existing platform resolver.
+existing platform resolver. A concrete listener also uses the service-record
+transport to publish replies from its bound address and interface.
 
 On Linux and Windows, WebMux publishes DNS-SD PTR, SRV, and TXT records only.
 It does not register the host name and does not answer or announce A or AAAA
