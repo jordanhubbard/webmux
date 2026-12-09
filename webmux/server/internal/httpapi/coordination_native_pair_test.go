@@ -211,8 +211,14 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	// The launcher drops inherited recovery overrides. Both the controller
 	// and its provider must derive the same private native cache location.
 	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", "")
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	// Keep the fixture's selected stock runtime even if /etc/profile changes
+	// PATH. The production shell still prepends its own invocation aliases.
+	if err := os.WriteFile(filepath.Join(home, ".bash_profile"), []byte("export PATH="+nativePairQuote(os.Getenv("PATH"))+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("WEBMUX_NATIVE_PAIR_JOB_EVIDENCE", filepath.Join(dir, "job.json"))
 	t.Cleanup(func() {
 		_ = s.sessions.Close()
@@ -295,7 +301,13 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		words[i] = nativePairQuote(arg)
 	}
 	nativePairWrite(t, filepath.Join(dir, "started.json"), map[string]any{"role": role, "session": coordinationRef(node, created), "cli": cli, "task": label, "job_driver_sha256": hex.EncodeToString(jobHash[:])})
-	if err = s.sessions.Input("owner", created.ID, strings.Join(words, " ")+"; exit\r"); err != nil {
+	stdout := nativePairQuote(filepath.Join(dir, "native-output.log"))
+	stderr := nativePairQuote(filepath.Join(dir, "native-stderr.log"))
+	statusFile := filepath.Join(dir, "native-exit.txt")
+	// Keep the native JSONL intact independently of tmux redraw and wrapping.
+	line := strings.Join(words, " ") + " > " + stdout + " 2> " + stderr +
+		`; status=$?; printf '%s\n' "$status" > ` + nativePairQuote(statusFile) + "; exit \"$status\"\r"
+	if err = s.sessions.Input("owner", created.ID, line); err != nil {
 		t.Fatal(err)
 	}
 	deadline = time.Now().Add(360 * time.Second)
@@ -313,9 +325,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		var complete bool
 		retainedOutput, complete = retainNativeOutput(retainedOutput, output)
 		if !complete {
-			t.Fatal("native output exceeded capture overlap; retain the selected native transcript before acceptance")
+			t.Fatal("terminal output exceeded capture overlap; retain the selected native transcript before acceptance")
 		}
-		if err = os.WriteFile(filepath.Join(dir, "native-output.log"), []byte(retainedOutput), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(dir, "terminal-output.log"), []byte(retainedOutput), 0600); err != nil {
 			t.Fatal(err)
 		}
 		var view plane.View
@@ -340,6 +352,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	}
 	if !exited {
 		t.Fatal("native task did not finish within bounded qualification")
+	}
+	if status, err := os.ReadFile(statusFile); err != nil || strings.TrimSpace(string(status)) != "0" {
+		t.Fatalf("native CLI did not exit successfully (status %q, read error %v)", status, err)
 	}
 	actual, err := os.ReadFile(jobPath)
 	if err != nil {
