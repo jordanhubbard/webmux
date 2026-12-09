@@ -127,7 +127,13 @@ func (s *Server) sessionAccessInbound(next authenticatedHandler, scope string, r
 			return
 		}
 		if !strings.HasSuffix(r.Pattern, "/terminal") {
-			release, ok := s.reserveNativeTerminalStream(grant.ID)
+			reserve := s.reserveNativeSessionRequest
+			if strings.HasSuffix(r.Pattern, "/activity") {
+				if cursor, valid := nativeSessionQuery(r); valid && cursor != "" {
+					reserve = s.reserveNativeActivityRequest
+				}
+			}
+			release, ok := reserve(grant.ID)
 			if !ok {
 				writeError(w, 503, "session_capacity")
 				return

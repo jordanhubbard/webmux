@@ -118,6 +118,7 @@ type entry struct {
 // not hold it. A run pointer is a generation token: old output and exit events
 // can never mutate a reconnected or deleted session.
 type Broker struct {
+	managedMu          sync.Mutex
 	externalProbe      func(context.Context, Session) (externalTmuxSnapshot, error)
 	externalWait       func(context.Context, Session, externalTmuxSnapshot, process) error
 	provisionMu        sync.Mutex
@@ -214,7 +215,7 @@ func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*B
 			return nil, errors.New("invalid or duplicate persisted session ID")
 		}
 		s = s.clone()
-		if s.OriginalAdmission != "" {
+		if s.OriginalAdmission != "" || s.ManagedThread != "" {
 			s.Persistent = false
 			if s.State == "connected" || s.State == "connecting" {
 				s.State = "disconnected"
@@ -265,7 +266,7 @@ func (b *Broker) Restore() error {
 		if e.run != nil {
 			continue
 		}
-		if e.value.Persistent && e.value.Hostname != "" && !e.value.Agent() && (!e.value.HasSavedFields() || ExternalTmuxAttach(e.value.ExecArgv)) {
+		if e.value.ManagedThread == "" && e.value.Persistent && e.value.Hostname != "" && !e.value.Agent() && (!e.value.HasSavedFields() || ExternalTmuxAttach(e.value.ExecArgv)) {
 			_ = b.startLocked(e, "", "")
 			if e.run != nil {
 				e.run.startupTaskRecovery = true
@@ -520,6 +521,12 @@ func (b *Broker) startLocked(e *entry, password, initial string) error {
 }
 
 func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, transcript *transcriptLog) error {
+	if e.value.ManagedThread != "" {
+		if e.authorizeFirstLaunch == nil {
+			return ErrManagedAttachment
+		}
+		initial = ""
+	}
 	if e.launchDone != nil {
 		return ErrRecoveryConflict
 	}
@@ -623,6 +630,9 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		if denied != nil {
 			e.value.State = "error"
 			e.value.UpdatedAt = now()
+			if e.value.ManagedThread != "" {
+				return ErrManagedAttachment
+			}
 			return invalid("saved SSH authority changed before launch")
 		}
 		if b.closed || b.entries[e.value.ID] != e || e.generation != generation {
@@ -664,7 +674,7 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 	}
 	// A scoped first launch stays nonpersistent through preparation and approval,
 	// so a checkpoint or crash cannot replay an unconfirmed connection attempt.
-	if authorizeFirstLaunch != nil && e.value.OriginalAdmission == "" {
+	if authorizeFirstLaunch != nil && e.value.OriginalAdmission == "" && e.value.ManagedThread == "" {
 		e.value.Persistent = true
 	}
 	b.installProcessLocked(e, p, request, initial, transcript)
@@ -763,6 +773,10 @@ func (b *Broker) Reconnect(owner, id, password string, externalSelection ...stri
 	if err != nil {
 		b.mu.Unlock()
 		return Session{}, err
+	}
+	if e.value.ManagedThread != "" {
+		b.mu.Unlock()
+		return Session{}, ErrManagedAttachment
 	}
 	if e.value.LocalStop != nil {
 		b.mu.Unlock()

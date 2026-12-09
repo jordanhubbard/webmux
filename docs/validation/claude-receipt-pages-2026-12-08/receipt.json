@@ -1,0 +1,17 @@
+{
+  "native_version": "2.1.337",
+  "evidence": {
+    "native_record_kind": "attachment",
+    "outcome": "delivered",
+    "truncated": false,
+    "available": true
+  },
+  "pages": 19,
+  "read_only": true,
+  "no_input_replayed": true,
+  "native_readback_test_returncode": 0,
+  "native_readback_test_binary_sha256": "5d453c0bf9bb3560af8738eeaf38c824bf077f94b3172919ba67d8ea2e50a279",
+  "linux_race_returncode": 0,
+  "linux_race_source_archive_sha256": "717baa5094a9cb535354bf59469e4d8f0f633ed8799a7ef797d61e80eacd329c",
+  "linux_race_result": "ok  \twebmux-claude-readback-qualification\t3.077s"
+}

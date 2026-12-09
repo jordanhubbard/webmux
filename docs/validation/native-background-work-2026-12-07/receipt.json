@@ -1,0 +1,43 @@
+{
+  "issue": 1085,
+  "qualified_targets": [
+    "darwin/arm64",
+    "linux/arm64"
+  ],
+  "native_versions": {
+    "background_command": "0.174.0",
+    "older_backend_steering_resume_completion": "0.172.0"
+  },
+  "source_sha256": {
+    "webmux/server/internal/codexruntime/background_unix.go": "a1daefd28652dc7cb48faf291facd81f76ca5125d61ccf9a7091a5a6de2eb898",
+    "webmux/server/internal/codexruntime/task_unix.go": "7e1af34da90a5639d7fa217bd8d9ff0e7ea6d4365b2a3192098a5efa50a55f96",
+    "webmux/server/internal/codexruntime/metadata_unix.go": "8277beff6fad7699805f39a4be7cd25a3a92f5fa0b1746af94bc8dc4157bd854",
+    "webmux/server/internal/codexruntime/owner_transport_unix.go": "9ccaad023d9fb7247ad85b5b4b0634f8bf835012b7dc755fecc7ad94302ee81b",
+    "webmux/server/internal/codexruntime/task_isolated_unix_test.go": "4a145307bd633e8775207a716bedf52d08ef0d89ab2a7cffc30acee0e5c4d098",
+    "webmux/server/internal/httpapi/session_access_codex_unix.go": "fcb3af58ffb64c7e952263ce027848848fd58069818f370aa25a714b3856f137",
+    "webmux/server/internal/httpapi/evaluator.go": "ac7a85cd5dc8b506ea1e5c690c84563717bf8fc8c9b07d877e8c61760741f6d7"
+  },
+  "linux_test_executable_sha256": "ed8cc4ca471e08d4b355eafc5f75ba18c3d761e6efe793428a81137fba06b21e",
+  "provider": "synthetic loopback only",
+  "paid_provider_calls": 0,
+  "production_services_or_conversations_modified": false,
+  "assertions": [
+    "actual native goal completed while its managed exec_command process remained active",
+    "managed background inventory remained nonempty until bounded command exit",
+    "completed goal and fresh empty managed inventory satisfy the stronger completion predicate",
+    "normal steering and original goal/budget continuity retained on 0.174.0 and 0.172.0"
+  ],
+  "limits": [
+    "managed registry only; no detached/remote execution fence",
+    "not existing-work migration acceptance",
+    "not deployed"
+  ],
+  "api_validation": {
+    "full_initial_suite_seconds": 254.145,
+    "initial_failures": "Three read-only operation allowlists did not yet include the new native inventory read; both binding variants failed the same assertion. All other full-suite cases passed.",
+    "correction": "Only those allowlists were updated to admit the authenticated read.",
+    "corrected_controls": "All three failed tests, including both binding variants, pass under the race detector in 12.704 seconds.",
+    "fresh_full_suite_after_correction": "CI pending; not claimed as a local full-suite pass"
+  },
+  "review_sampling_guard": "Nested managed-background observed_at remains in task API but is excluded from review evidence, preserving unchanged-work review coverage. Changed count/status stays visible; focused API race checks pass (4.273s)."
+}

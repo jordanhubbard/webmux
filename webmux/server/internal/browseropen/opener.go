@@ -21,6 +21,9 @@ func Open(args []string) error {
 	if len(args) != 1 || !ValidURL(args[0]) {
 		return errors.New("webmux-open expects one HTTP or HTTPS URL")
 	}
+	if os.Getenv("WEBMUX_BROWSER_UNBOUND") == "1" {
+		return errors.New("This shared coding backend has no verified WebMux pane for browser requests; open the printed sign-in link in your browser")
+	}
 	if os.Getenv("WEBMUX_BROWSER_CONTROL") == "1" {
 		if err := recovery.QueueBrowserRequest(os.Getenv("WEBMUX_RECOVERY_SESSION"), os.Getenv("WEBMUX_RECOVERY_KEY"), args[0]); err != nil {
 			return errors.New("Cannot queue the terminal-host browser request; use the printed sign-in link")
@@ -110,7 +113,14 @@ func Handle(name string, args []string) error {
 	if name == "webmux-open" || len(args) == 1 && ValidURL(args[0]) {
 		return Open(args)
 	}
-	for _, dir := range filepath.SplitList(os.Getenv("WEBMUX_BROWSER_ORIGINAL_PATH")) {
+	path := os.Getenv("WEBMUX_BROWSER_ORIGINAL_PATH")
+	if path == "" {
+		// Shared native backends deliberately lack the source pane's bootstrap
+		// variables. Their owner PATH still contains the ordinary file opener;
+		// skip our own shim instead of losing non-URL platform behavior.
+		path = os.Getenv("PATH")
+	}
+	for _, dir := range filepath.SplitList(path) {
 		candidate := filepath.Join(dir, name)
 		info, err := os.Stat(candidate)
 		if err != nil || info.IsDir() || info.Mode()&0111 == 0 {

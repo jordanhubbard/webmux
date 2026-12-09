@@ -1,22 +1,7 @@
 name: Native Codex observation controls
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
-  pull_request:
-    paths:
-      - 'webmux/server/internal/nativeobserve/**'
-      - 'webmux/server/cmd/webmux/main.go'
-      - 'webmux/server/go.*'
-      - 'scripts/test_codex_observer_process.py'
-      - 'scripts/native-process-diagnostics.py'
-      - '.github/workflows/codex-observation-native.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'webmux/server/internal/nativeobserve/**'
-      - 'webmux/server/cmd/webmux/main.go'
-      - 'scripts/test_codex_observer_process.py'
-      - 'scripts/native-process-diagnostics.py'
-      - '.github/workflows/codex-observation-native.yml'
   workflow_dispatch:
 
 permissions:
@@ -75,7 +60,7 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           architecture: ${{ matrix.nodearch }}

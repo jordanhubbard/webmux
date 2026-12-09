@@ -19,7 +19,6 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/auth"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
-	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
@@ -30,6 +29,12 @@ import (
 func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 	s.operation.effects.RLock()
 	defer s.operation.effects.RUnlock()
+	return s.evaluatorForUnderEffectGate(owner)
+}
+
+// Caller holds the coordinator effect read gate. Reacquiring that RWMutex
+// while a mode-change writer is waiting would deadlock the existing reader.
+func (s *Server) evaluatorForUnderEffectGate(owner string) (*evaluator.Engine, error) {
 	if !s.coordinatorEnabled() {
 		return nil, errors.New("coordinator_disabled")
 	}
@@ -95,12 +100,15 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		}
 		values := []session.Session{}
 		for _, value := range s.sessions.List(owner) {
-			if value.State == "connected" {
+			if value.State == "connected" && value.ManagedThread == "" { // Managed views share their native task; never steer the TUI as a second agent.
 				values = append(values, value)
 			}
 		}
 		sort.Slice(values, func(i, j int) bool { return values[i].ID < values[j].ID })
 		terminalLimit, claudeReserve := 16, 0
+		piReserve := min(4, len(s.piProviders(owner)))
+		openCodeReserve := min(4, len(s.openCodeProviders(owner)))
+		terminalLimit -= piReserve + openCodeReserve
 		if profile, _, e := s.claudeProfile(owner); e == nil {
 			claudeReserve = min(4, len(profile.SessionIDs))
 			if _, _, e = s.codexRuntimeProfile(owner); e == nil {
@@ -120,6 +128,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		// Bound all task probes together, independent of pane count. Missing or
 		// ambiguous proof leaves a target readable without granting write authority.
 		subjects := map[string][]string{}
+		proposalBindings := map[string]bool{}
 		taskProbe, stopTasks := context.WithTimeout(ctx, 3*time.Second)
 		defer stopTasks()
 		for scanned := 0; scanned < len(values) && len(observations) < terminalLimit; scanned++ {
@@ -128,16 +137,17 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 			if err != nil {
 				continue
 			}
-			text = cleanEvaluatorEvidence(recovery.PlainText(text), 8000)
+			text = cleanEvaluatorEvidence(terminalReviewText(text, false), 8000)
 			text += workerProgressEvidence(view, v)
 			logs, logErr := s.sessions.Logs(owner, v.ID, "", 100)
 			if logErr == nil && len(logs.Logs) > 0 {
 				latest := logs.Logs[len(logs.Logs)-1]
 				if f, err := s.sessions.OpenLog(owner, v.ID, latest.Name); err == nil {
-					_, _ = f.Seek(max(int64(0), latest.Size-16384), io.SeekStart)
-					raw, _ := io.ReadAll(io.LimitReader(f, 16384))
+					tail, readErr := evaluatorRecordedTail(f, latest.Size, 8000)
 					f.Close()
-					text += "\nRecorded transcript tail (not tool timing):\n" + cleanEvaluatorEvidence(recovery.PlainText(string(raw)), 8000)
+					if readErr == nil {
+						text += "\nRecorded transcript tail (not tool timing):\n" + tail
+					}
 				}
 			}
 			var native session.CoordinatorTaskEvidence
@@ -145,6 +155,9 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 				if current, e := s.sessions.ObserveCoordinatorTask(taskProbe, owner, v.ID); e == nil && current.State == "in-progress" {
 					native = current
 					subjects[current.Runtime+":"+current.NativeSession] = append(subjects[current.Runtime+":"+current.NativeSession], v.ID)
+					if coordinationLocal(v) {
+						proposalBindings[v.ID] = true
+					}
 				}
 			}
 			binding := ""
@@ -183,7 +196,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 						candidates = append(candidates, page...)
 					}
 					sort.Slice(candidates, func(i, j int) bool { return candidates[i].ID < candidates[j].ID })
-					for checked := 0; checked < min(12, len(candidates)) && nativeCtx.Err() == nil && len(observations) < 20-claudeReserve; checked++ {
+					for checked := 0; checked < min(12, len(candidates)) && nativeCtx.Err() == nil && len(observations) < 20-claudeReserve-piReserve-openCodeReserve; checked++ {
 						candidate := candidates[observationIndex(position, "codex", len(candidates))]
 
 						base := "/session-access/v1/runtimes/codex/sessions/" + url.PathEscape(candidate.ID)
@@ -201,38 +214,48 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 						// Native task identity and counters are independent of optional
 						// terminal logging. Do not hash observation timestamps as work.
 						nativeReady := false
+						resumeReady := false
+						resumeBinding := ""
 						admissionReason := ""
 						if adapter, ok := view.catalog.(codexTaskCoordinator); ok && containsCapability(status.Session.Capabilities, "session.task") {
 							if proof, e := adapter.CoordinatorTask(nativeCtx, owner, candidate, assert); e == nil {
-								metadata := map[string]any{}
-								_ = json.Unmarshal(proof.Metadata, &metadata)
-								delete(metadata, "observed_at")
+								metadata := evaluatorNativeTaskMetadata(proof.Metadata)
 								metadata["scope"] = proof.Scope
 								advice, allowed, reason := s.nativeCoordinatorAdvice(nativeCtx, owner, candidate, proof, assert)
 								metadata["coordination"] = advice
 								admissionReason = reason
 								nativeReady = proof.CanSteer && allowed
+								policy, policyErr := s.loadEvaluatorConfiguration()
+								resumeReady = policyErr == nil && policy.ResumePausedGoals && proof.CanResumeGoal && allowed
+								resumeBinding = proof.ResumeBinding
+								if allowed && proof.CanResumeGoal && !resumeReady {
+									admissionReason = "Paused-goal resume authorization is disabled in Settings."
+								}
 								taskJSON, _ := json.Marshal(metadata)
 								raw = append(append(raw, []byte("\nNative task metadata (usage counters are not CPU/tool timing):\n")...), taskJSON...)
 							}
 						}
 						binding, reason := nativeTaskSteeringBinding(subjects["codex:"+candidate.ID], containsCapability(status.Session.Capabilities, "session.message"))
 						permitted := containsCapability(status.Session.Capabilities, "session.message")
-						if nativeReady && permitted {
+						if (nativeReady || resumeReady) && permitted {
 							reason = ""
 						} else if permitted && admissionReason != "" {
 							reason = admissionReason
 						} else if permitted {
 							reason = "Native task is inactive or exact-turn evidence is unavailable; observation only."
 						}
-						observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted})
+						observations = append(observations, evaluator.Observation{BrokerSession: binding, SteeringUnavailable: reason, ID: "codex:" + candidate.ID, Kind: "codex", Host: view.runtime.DisplayName, State: status.Session.NativeStatus, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Evidence: cleanEvaluatorEvidence(string(raw), 12000), CanSteer: nativeReady && permitted, CanProposeWork: nativeReady && permitted && binding != "" && proposalBindings[binding], CanResumeGoal: resumeReady && permitted, ResumeGoalBinding: resumeBinding})
 					}
 				}
 			}
 		}
-		observations = append(observations, s.claudeEvaluatorObservations(ctx, owner, 20-len(observations), position)...)
+		observations = append(observations, s.claudeEvaluatorObservations(ctx, owner, 20-len(observations)-piReserve-openCodeReserve, position)...)
+		observations = append(observations, s.piEvaluatorObservations(ctx, owner, 20-len(observations)-openCodeReserve, position)...)
+		observations = append(observations, s.openCodeEvaluatorObservations(ctx, owner, 20-len(observations), position)...)
+		observations = append(observations, s.workPlacementObservations(ctx, owner, position)...)
+		observations = append(observations, s.migrationPlacementObservations(ctx, owner, position, observations)...)
 		// Hardware is context for existing work, never a reason to spend model
-		// tokens on an idle server. There are at most 24 total observations.
+		// tokens on an idle server. There are at most 30 total observations including placement.
 		if len(observations) > 0 {
 			if sample := s.hardwareObservation(); sample != nil && sample.Fresh(time.Now()) {
 				raw, _ := json.Marshal(sample)
@@ -240,7 +263,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 			}
 			s.attachCoordinationPeers(&view, owner)
 			for _, peer := range view.Peers {
-				if len(observations) >= 24 {
+				if len(observations) >= 30 {
 					break
 				}
 				if peer.State != "current" || peer.Snapshot == nil {
@@ -264,8 +287,7 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		return observations, nil
 	}
 	cb := evaluator.Callbacks{Configuration: func(ctx context.Context) (evaluator.Configuration, error) {
-		c, err := s.loadEvaluatorConfiguration()
-		return evaluator.Configuration{Revision: c.Revision, Provider: c.Provider, Model: c.Model, Configured: c.Configured(), ModelCallsPerHour: c.ModelCallsPerHour}, err
+		return s.loadReviewerConfiguration()
 	}, ObserveWindow: observe, Complete: func(ctx context.Context, mission, data string, settings evaluator.Settings) (string, error) {
 		if !authorized() {
 			return "", errors.New("owner authority revoked")
@@ -301,8 +323,8 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 			if o.ConfigurationRevision == "" {
 				return nil
 			}
-			connection, e := s.loadEvaluatorConnection()
-			if e != nil || connection.Revision != o.ConfigurationRevision {
+			configuration, e := s.loadReviewerConfiguration()
+			if e != nil || configuration.Revision != o.ConfigurationRevision {
 				return errors.New("model configuration changed during review")
 			}
 			return nil
@@ -310,8 +332,33 @@ func (s *Server) evaluatorFor(owner string) (*evaluator.Engine, error) {
 		if configurationCurrent() != nil {
 			return "", evaluatorRefused("Model configuration changed; the older review will not steer a session.")
 		}
+		if o.Kind == "migration-placement" || strings.HasPrefix(o.ID, "migration-placement:") {
+			if message != evaluator.Interventions["migrate_work"] {
+				return "", evaluatorRefused("Only bound migration placement is permitted for this observation.")
+			}
+			return s.migrateObservedWork(ctx, owner, o, requestID, configurationCurrent)
+		}
+		if o.Kind == "work-placement" || strings.HasPrefix(o.ID, "work-placement:") {
+			if message != evaluator.Interventions["place_work"] {
+				return "", evaluatorRefused("Only bounded placement is permitted for this observation.")
+			}
+			return s.placeObservedWork(ctx, owner, o, configurationCurrent)
+		}
+		if o.Intervention == "resume_goal" {
+			nativeID, ok := nativeTaskReference(o.ID)
+			if !ok || !o.CanResumeGoal {
+				return "", evaluatorRefused("Goal resume requires an eligible native Codex goal.")
+			}
+			return s.resumeNativeCoordinatorTask(ctx, owner, nativeID, message, requestID, o.ResumeGoalBinding, configurationCurrent)
+		}
 		if strings.HasPrefix(o.ID, "claude:") {
 			return s.steerNativeCoordinatorSubject(ctx, owner, "claude", strings.TrimPrefix(o.ID, "claude:"), message, requestID, configurationCurrent)
+		}
+		if strings.HasPrefix(o.ID, "opencode:") {
+			return s.steerNativeCoordinatorSubject(ctx, owner, "opencode", strings.TrimPrefix(o.ID, "opencode:"), message, requestID, configurationCurrent)
+		}
+		if strings.HasPrefix(o.ID, "pi:") {
+			return s.steerNativeCoordinatorSubject(ctx, owner, "pi", strings.TrimPrefix(o.ID, "pi:"), message, requestID, configurationCurrent)
 		}
 		if nativeID, ok := nativeTaskReference(o.ID); ok {
 			return s.steerNativeCoordinatorTask(ctx, owner, nativeID, message, requestID, configurationCurrent)
@@ -600,4 +647,17 @@ func decodeEvaluatorJSON(w http.ResponseWriter, r *http.Request, out any) bool {
 		return false
 	}
 	return true
+}
+
+// Observation timestamps remain in the authorized task API. The review's outer
+// observation carries freshness; nested sampling times are not progress and
+// must not invalidate successful review coverage on every metadata read.
+func evaluatorNativeTaskMetadata(raw json.RawMessage) map[string]any {
+	metadata := map[string]any{}
+	_ = json.Unmarshal(raw, &metadata)
+	delete(metadata, "observed_at")
+	if background, ok := metadata["managed_background_terminals"].(map[string]any); ok {
+		delete(background, "observed_at")
+	}
+	return metadata
 }

@@ -17,6 +17,7 @@
     "frontend/eslint.config.mts",
     "scripts/**/*.mts",
     "../scripts/**/*.mts",
-    "../tests/e2e/*.mts"
+    "../tests/e2e/*.mts",
+    "server/internal/recovery/pi_extension.mts"
   ]
 }

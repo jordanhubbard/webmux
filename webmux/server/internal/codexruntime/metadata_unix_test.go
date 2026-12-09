@@ -20,10 +20,11 @@ import (
 )
 
 type fixture struct {
-	path       string
-	mu         sync.Mutex
-	calls      []string
-	afterReply func(*websocket.Conn, string)
+	path             string
+	mu               sync.Mutex
+	calls            []string
+	afterReply       func(*websocket.Conn, string)
+	initializeResult json.RawMessage
 }
 
 func TestNativeStatusProjectionIsBoundedAndExcludedFromCatalogIdentity(t *testing.T) {
@@ -109,7 +110,14 @@ func daemon(t *testing.T, respond func(string, map[string]json.RawMessage) strin
 				continue
 			}
 			if method == "initialize" {
-				c.WriteMessage(websocket.TextMessage, []byte(`{"id":1,"result":{"userAgent":"fixture"}}`))
+				f.mu.Lock()
+				result := append(json.RawMessage(nil), f.initializeResult...)
+				f.mu.Unlock()
+				if len(result) == 0 {
+					result = json.RawMessage(`{"userAgent":"fixture"}`)
+				}
+				reply, _ := json.Marshal(map[string]any{"id": 1, "result": result})
+				c.WriteMessage(websocket.TextMessage, reply)
 				continue
 			}
 			raw := respond(method, request)

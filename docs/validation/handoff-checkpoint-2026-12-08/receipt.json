@@ -1,0 +1,38 @@
+{
+  "issue": 1049,
+  "complete_migration": false,
+  "production_activated": false,
+  "sources": {
+    "webmux/server/internal/handoffcheckpoint/source_unix.go": "e1f04210513c6b97c0e57a58ca0d44ef0a0e5506a0d5d65177b24fe8dc59ac6e",
+    "webmux/server/internal/handoffcheckpoint/checkpoint.go": "145920544f373e6916840fa1c9506a49a9c5f14e55767461460d244ba7b934eb",
+    "webmux/server/internal/handoffcheckpoint/files_unix_test.go": "5791f301c59258b4a24307e26769247d4e0da8d098c36145a2ce8009b3a3b5c2",
+    "webmux/server/internal/handoffcheckpoint/checkpoint_test.go": "40bf527b62f8d608b1a8e5dcc6f7e1460f2a2a0ae8fa0f5c430e0854977f8668",
+    "webmux/server/internal/handoffcheckpoint/source_other.go": "6993eecabedb5ad80485832711239035aa69c4632601b6b5771736c99ddd0f8d",
+    "webmux/server/internal/executiondomain/domain_linux.go": "38ec68592746ff216fd82001795d1d6daa35f9bc6c84155710eb8f0b2cb4e3bd",
+    "webmux/server/internal/executiondomain/domain_linux_test.go": "731c4d80815c5fa32c31810bc0d951c3e0e8e3adb1766137479224c3f78a5bfd",
+    "webmux/server/internal/executiondomain/domain_other.go": "cbf1258bf6c265523289d4660a6f25aa2835051283cf2ae1a0386b786407d239"
+  },
+  "tests": [
+    {
+      "host": "madmax",
+      "arch": "amd64",
+      "exit_code": 0,
+      "log_sha256": "134dc0578b16df3854971bd2a1d2cd3ff650139b3f643a14a5211f68546f8701",
+      "binary_sha256": "09e73b6068f23f539033265a95743d8de0c737858486b8898373b67ea68f31e5"
+    },
+    {
+      "host": "sparky",
+      "arch": "arm64",
+      "exit_code": 0,
+      "log_sha256": "e580dfc580d7810f173dfc331bbdf8e9b432e0fd5aecad5a3241b2d8e1198bc9",
+      "binary_sha256": "f1f4b3af7a02d01479cdd18e19d14905a4250308ec317ad20ddb0f40c37e98a2"
+    },
+    {
+      "host": "madmax",
+      "arch": "amd64",
+      "exit_code": 0,
+      "log_sha256": "7a573697dcf646b7636b393af24c3e867987108211c690b3a1cdf93eb944db9c",
+      "binary_sha256": "945f503ba815adb83a0e6c0da2fba179e2d08b57843fdc5f33b3d4ce5d3b22a0"
+    }
+  ]
+}

@@ -237,3 +237,15 @@ it('offers the native picker when a saved Codex conversation has no recorded ID'
   expect(recover.mock.calls[0][1].native_session_id).toBeUndefined();
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
+
+it('recovers a managed view through checked attachment instead of replay', async () => {
+ vi.spyOn(api,'getSessionRecovery').mockResolvedValue({...evidence(),lifecycle_owner:'managed-native',can_resume_cli:false,can_replay:false,waiting:false});
+ const attach=vi.spyOn(api,'reconnectSession').mockResolvedValue({id:'one'} as Awaited<ReturnType<typeof api.reconnectSession>>);
+ const replay=vi.spyOn(api,'recoverSession');const close=vi.fn();
+ render(<RecoveryDialog sessionId="one" onClose={close} />);
+ fireEvent.click(await screen.findByRole('button',{name:'Reconnect to managed job'}));
+ await waitFor(() => expect(close).toHaveBeenCalledOnce());
+ expect(attach).toHaveBeenCalledExactlyOnceWith('one');
+ expect(replay).not.toHaveBeenCalled();
+ expect(screen.queryByRole('button',{name:'Start a shell'})).toBeNull();
+});

@@ -5,11 +5,80 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-08
+
+### Fixed
+- Allow reviewer guidance during an already-running Codex turn whose persistent goal remains blocked, without resuming that goal or changing its scope, usage or limits. Work placement, result notification and migration retain their active-goal requirement (#1126).
+- Admit native Claude conversation advice in qualified idle and background-shell states on official versions 2.1.337/2.1.339. Preserve receiver policy, same-session identity and phase checks, one-attempt dispatch and independent native delivery receipts (#1126).
+- Keep an uncertain Claude advisory as its own bounded, durable message record so it cannot permanently block different guidance for new findings. Preserve late receipt reconciliation across service restoration, refuse duplicate input and retain execution and migration fences (#1128).
+
+## [1.9.3] - 2026-12-08
+
+### Fixed
+- Isolate native activity long-polls from short status and control requests. Watching four local or remote hosts no longer exhausts the client’s request slots and prevents steering; activity subscriptions retain bounded admission and release their slots on cancellation (#1123).
+
+## [1.9.2] - 2026-12-08
+
 ### Added
+- A floating cluster statistics page with host-wide CPU, memory, network receive/transmit and disk read/write graphs. Each server persists measurements in embedded Prometheus TSDB across restart, with day/week/month line charts and live stacked bars, without requiring a model connection; authenticated cluster reads preserve existing HTTPS node identity and fleet observation grants (#1112).
+
+### Changed
+- Put Resources and Steering behind explicit icon-and-label toolbar toggle buttons in modeless floating panels, preserving the session grid dimensions and reviewer draft while hidden. Move optional MAC/Hermes status under More (#1112).
+
+### Fixed
+- Allow native CI jobs to finish integration checks and cache cleanup within a 45-minute job budget; retain all individual test deadlines (#1115).
+- Restore minimized sessions using the visibility state currently rendered by the session menu, avoiding a race with delayed effect refs (#1113).
+
+## [1.9.1] - 2026-12-08
+
+### Fixed
+- Preserve native-session credentials independently when fleet coordination enrollment changes a peer credential. Explicit native credential rotation is checked against the receiving account and enrolled runtime audiences before saving; failed checks leave both grants unchanged (#1108).
+- Distinguish peer authorization, missing enrollment, unavailable runtimes and transport failures without exposing private receiver responses (#1108).
+- Explain migration preflight failures for missing project authority pins, private worker paths, unavailable execution managers and retained identity conflicts. Authenticated API errors and Settings status provide bounded repair hints before source execution is paused (#1109).
+
+### Changed
+- Groom the complete open backlog: retire obsolete Codex-fork qualification and the superseded blanket release campaign; close scoped fixes already shipped while retaining current defects and unfinished feature work. The full disposition inventory is in `docs/backlog-2026-12-08.md` (#1110).
+
+## [1.9.0] - 2026-12-08
+
+### Added
+- Move supported already-running managed Codex jobs between Linux hosts while retaining the original goal, history, scope and cumulative accounting. Native input drain, sealed checkpoints, independently verified source stop and destination readiness precede continuation; the original authority validates and accepts the result once (#1049).
+- Configure separate sending, receiving and automatic migration permissions, approved peers, local managed workers and scope-bound validation from Settings or the administrator API. Migration defaults off and requires pinned HTTPS peer grants.
+- Start an explicit new managed job through Settings/API and open the official Codex TUI in the session grid. Reconnect and controller-crash recovery retain the original owned worker rather than launching a replacement.
+- Review and steer an admitted continuation under its original task authority, including paused-goal resumption and retained acknowledgements after lost replies.
+
+### Fixed
+- Allow enrolled native workflow steering outside Git using a local native-session namespace. This grants no repository, file-claim, work-placement or migration authority; repository-bound tasks cannot escape their original authority by losing Git metadata (#1105).
+- Separate immutable execution custody from later reviewer lease generations, reconcile uncertain native outcomes without repeating input, and avoid receipt-audit deadlock while an operating-mode change waits.
+- Retain managed worker activity notifications across subscription startup and refresh races, preserving prompt discovery of newly registered work (#1107).
+
+Supported migration requires Linux managed execution and self-contained workspace metadata. Existing unmanaged/remote work and linked Git worktrees are refused; controller SIGKILL qualification does not imply host-reboot recovery.
+
+## [1.8.1] - 2026-12-08
+
+### Fixed
+- Allow native workflow advice for the independently qualified official Claude Code 2.1.339 on Linux, preserving existing workers, native permission controls and strict delivery receipts (#1102).
+- Extend the isolated native qualification tool to exercise the actual interactive CLI as well as print mode.
+
+## [1.8.0] - 2026-12-08
+
+### Added
+- Independent server-side review with persistent provider URL/key/model configuration, editable steering guidance, visible decisions and native advice receipts. Terminal mode remains independent of model configuration; Coordinator mode enables fleet observations and steering.
+- Resource-aware independent work assignments with owner/task bindings, capacity reservations, local worker interfaces and reviewer-requested work proposals. Existing running work is not migrated without verified checkpoint/stop support.
+- Native steering integrations for official Codex, Claude, Pi and OpenCode, including durable delivery/readback and native paused-goal resumption where the runtime supports it. No coding CLI fork is required.
+- Optional session-log discovery/read APIs and timestamped host resource telemetry for authorized coordination.
 - Scoped native loaded-session and goal activity subscriptions, with owner-fenced snapshots, content-free invalidations and peer forwarding (#995).
 
 ### Changed
-- Source builds and strict source-inventory checks use native TypeScript 7, with the supported TypeScript 6 compatibility API retained for ESLint; the compiler is rebuilt from pinned upstream source with the fixed Go runtime and text dependency (#264, #948).
+- Reviewer visibility is controlled from the menu bar; the session menu selects and navigates directly to a grid window.
+- Login token lifetime is configurable independently of browser idle sign-out.
+- Native TypeScript 7 source builds and strict source-inventory checks, rebuilt from pinned upstream source with the fixed Go runtime/text dependency; ESLint retains its supported TypeScript 6 compatibility API (#264, #948).
+- Release admission has a complete historical gate inventory. Duplicate builds/test passes and the blanket sixteen-item backlog checklist are removed; investigation workflows are manual-only. Publication promotes verified exact-main artifacts instead of rebuilding them.
+
+### Fixed
+- Preserve native task bindings, advice receipts, model budgets and steering cooldowns across server restarts and large output pages.
+- Ignore background sampling and tmux clock repaints when assessing task progress, and retain capacity ownership while native background commands run.
+
 
 ## [1.7.1] - 2026-12-03
 

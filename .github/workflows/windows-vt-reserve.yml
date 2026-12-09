@@ -1,15 +1,8 @@
 name: Windows VT stack-reserve comparison
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/windows-vt-reserve.yml
-      - scripts/prepare-vt-reserve-overlay.py
-      - scripts/verify-vt-reserve-result.py
-      - tests/test_vt_reserve_overlay.py
-      - tests/test_vt_reserve_inventory.py
-      - docs/validation/vt-stack-reserve-2026-11-18/**
 
 permissions:
   contents: read

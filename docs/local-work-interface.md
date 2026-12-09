@@ -70,6 +70,14 @@ running old adapter retains its original tool list and conversation guidance;
 new adapters get the local tools and updated instructions. No running CLI is
 restarted merely to replace its guidance.
 
+New shared native daemon starts remove the launcher's `WEBMUX_*` variables and
+`CODEX_THREAD_ID`/`CODEX_SESSION_ID`. Grant locators, recovery keys and private
+signing-file paths belong only to the explicit conversation registration. Normal
+owner configuration, including `CODEX_HOME` and an explicitly supplied provider
+environment, is preserved; no provider credentials are discovered. This controls
+future starts. An already-running daemon is neither restarted nor claimed to
+have a sanitized environment by this change.
+
 This interface does not yet supply autonomous resource admission, a delegated
 worker lifecycle, remote task authority routing or verified handoff. Those
 remain prerequisites for replacing the legacy reservation protocol entirely.

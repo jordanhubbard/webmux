@@ -1,0 +1,30 @@
+{
+  "schema": "webmux-pi-steering-qualification-v1",
+  "version": "0.84.2",
+  "passed": true,
+  "mode": "official-interactive-pty-with-extension",
+  "delivery": "native-steer",
+  "requests": 3,
+  "customJournalEntries": 1,
+  "controls": [
+    "malformed-protocol-refused",
+    "bad-credential-refused",
+    "stale-run-refused",
+    "other-session-refused",
+    "duplicate-readback-without-replay",
+    "active-request-remains-pending",
+    "next-model-request",
+    "native-journal",
+    "original-session-preserved",
+    "idle-refused",
+    "prior-run-native-journal-readback"
+  ],
+  "limitations": [
+    "not production integration",
+    "no mode or grant revocation qualification",
+    "no goal or stop authority"
+  ],
+  "qualifier_sha256": "1450174053762dc74e98f97c7f2613d86dc20fadcf159f502aff20d15ea3fd0c",
+  "extension_sha256": "5eac46b591f8034212594f37fd3b3b00c51ed9a1c83ddd9bae9d35b49851513a",
+  "pi_entrypoint_sha256": "840d1e8e689ed9e4937bcb00b9a810e02a8567d9afb10a47097f11ca93ea1521"
+}

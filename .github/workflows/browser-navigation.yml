@@ -1,22 +1,7 @@
 name: Browser startup diagnostics
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'webmux/server/internal/browser/**'
-      - 'webmux/server/go.mod'
-      - 'webmux/server/go.sum'
-      - 'webmux/package*.json'
-      - '.github/workflows/browser-navigation.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'webmux/server/internal/browser/**'
-      - 'webmux/server/go.mod'
-      - 'webmux/server/go.sum'
-      - 'webmux/package*.json'
-      - '.github/workflows/browser-navigation.yml'
   workflow_dispatch:
     inputs:
       cleanup_samples:
@@ -45,7 +30,7 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: npm

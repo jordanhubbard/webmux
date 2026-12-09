@@ -216,7 +216,7 @@ func (s *Server) commonPeerConnections(w http.ResponseWriter, r *http.Request, o
 	r = r.WithContext(ctx)
 	code, raw, err := s.commonPeerRequest(r.Context(), selected, "GET", "/session-access/v1", "", nil)
 	if err != nil || code != 200 {
-		writeError(w, 502, "peer_api_unavailable")
+		writePeerDescriptionError(w, code, err)
 		return
 	}
 	root, err := decodeCommonPeerDescription(raw, selected)

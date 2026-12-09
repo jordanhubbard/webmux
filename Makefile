@@ -14,7 +14,7 @@
 #   make install-all      Install both client and server
 #   make uninstall        Remove the client executable
 #   make uninstall-server Remove the server service
-#   make release          Test, bump patch version, open a release PR
+#   make release          Bump patch version and open a release PR
 #   make release-minor    Same as release but bumps the minor version
 #   make release-major    Same as release but bumps the major version
 #   make help             Show this help
@@ -137,9 +137,9 @@ help:
 	@printf "  $(C_CYN)make uninstall-server$(C_RST) Remove the server service\n"
 	@printf "  $(C_CYN)make uninstall-all$(C_RST)  Remove both installations\n"
 	@printf "  $(C_CYN)make configure$(C_RST)      Update runtime configuration\n"
-	@printf "  $(C_CYN)make release$(C_RST)        Bump patch version, test, open release PR\n"
-	@printf "  $(C_CYN)make release-minor$(C_RST)  Bump minor version, test, open release PR\n"
-	@printf "  $(C_CYN)make release-major$(C_RST)  Bump major version, test, open release PR\n"
+	@printf "  $(C_CYN)make release$(C_RST)        Bump patch version, open release PR\n"
+	@printf "  $(C_CYN)make release-minor$(C_RST)  Bump minor version, open release PR\n"
+	@printf "  $(C_CYN)make release-major$(C_RST)  Bump major version, open release PR\n"
 	@printf "  $(C_CYN)make release-publish$(C_RST) Tag and publish after the release PR is merged\n"
 	@printf "  $(C_CYN)make check-guacd$(C_RST)    Check guacd (RDP proxy) installation\n"
 	@printf "  $(C_CYN)make check-tmux$(C_RST)     Check tmux (local terminals) installation\n"
@@ -285,11 +285,13 @@ test: test-unit test-e2e
 
 test-unit: build
 	@cd "$(WEBMUX_DIR)/server" && $(GO) test -race ./...
+	@cd "$(WEBMUX_DIR)/server/internal/thirdparty/vt" && $(GO) test -race ./...
+	@cd "$(WEBMUX_DIR)/server/internal/thirdparty/ultraviolet" && $(GO) test -race ./...
 	@printf "$(C_BLU)▸$(C_RST) Type-checking…\n"
 	@cd "$(WEBMUX_DIR)" && $(NPM) run typecheck --silent
 	@printf "$(C_GRN)✓$(C_RST) Types OK.\n"
 	@printf "$(C_BLU)▸$(C_RST) Running unit tests…\n"
-	@cd "$(WEBMUX_DIR)" && $(NPM) test
+	@cd "$(WEBMUX_DIR)" && $(NPM) run test:ui
 	@printf "$(C_GRN)✓$(C_RST) Unit tests passed.\n"
 
 # E2E needs a Playwright Chromium. ensure-e2e-browser.sh provisions the managed

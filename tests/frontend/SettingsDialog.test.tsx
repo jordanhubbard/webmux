@@ -6,6 +6,10 @@ import { api } from '@frontend/utils/api';
 vi.mock('@frontend/utils/api', () => ({
   api: {
     getConfig: vi.fn(),
+    getMigrationPolicy: vi.fn().mockResolvedValue({allow_source:false,allow_receive:false,automatic:false,peers:[],validation_policies:[],revision:'m1',managed_linux_supported:false,path:'config/handoff.yaml'}),
+    updateMigrationPolicy: vi.fn(),
+    getEvaluatorGuidance: vi.fn().mockResolvedValue({content:'# Skills',revision:'g1',path:'config/AGENTS.md',default_content:'# Starter skills'}),
+    updateEvaluatorGuidance: vi.fn(),
     getClaudeCoordinatorConfig: vi.fn().mockResolvedValue({profile:{version:1,enabled:false,owner:'owner',native_uid:1000,config_directory:'',session_ids:[],allow_advice:false},supported:false,mode_active:false,scope:'conversation_advice',native_version:'2.1.337'}),
  getEvaluatorConfig: vi.fn().mockResolvedValue({version:1,revision:"unconfigured",provider:"",base_url:"",model:"",key_configured:false,configured:false}),
     updateConfig: vi.fn(),

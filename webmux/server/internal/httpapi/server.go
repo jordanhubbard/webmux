@@ -30,6 +30,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/macbridge"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
 	"github.com/jordanhubbard/webmux/server/internal/netguard"
+	"github.com/jordanhubbard/webmux/server/internal/resourcestats"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/upload"
@@ -37,7 +38,9 @@ import (
 )
 
 type Server struct {
-	hardware            hostmetrics.Sampler
+	migrations          migrationRuntime
+	statistics          *resourcestats.Collector
+	hardware            hardwareSampler
 	operation           operationRuntime
 	evaluatorMu         sync.Mutex
 	evaluators          map[string]*evaluator.Engine
@@ -88,8 +91,11 @@ type Server struct {
 	closeOnce           sync.Once
 	closeErr            error
 	commonCodex         commonCodexState
+	managedCodex        codexManagedRegistry
 	nativeBridgeSecret  [32]byte
 	nativeBridgeStreams map[string]int
+	nativeRequests      map[string]int
+	nativeActivity      map[string]int
 }
 
 type Options struct {
@@ -140,7 +146,8 @@ func New(store *storage.Store, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &Server{nativeBridgeSecret: nativeSecret, sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}
+	result := &Server{hardware: &hostmetrics.Sampler{}, nativeBridgeSecret: nativeSecret, sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}
+	result.statistics = resourcestats.New(store.Home, logger)
 	result.sessionCoord.service.Policy = result.coordinatorEnabled
 	result.resetCoordinatorEpoch(result.coordinatorEnabled())
 	return result, nil
@@ -163,6 +170,7 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	statisticsErr := s.statistics.Close()
 	s.stopOperatingModes()
 	s.evaluatorMu.Lock()
 	cancel, done := s.evaluatorCancel, s.evaluatorDone
@@ -176,6 +184,7 @@ func (s *Server) Close() error {
 		s.sessionCoord.cancel()
 		<-s.sessionCoord.done
 	}
+	managedErr := s.closeManagedCodex()
 	coordinationErr := s.sessionCoord.service.Close()
 	if s.nodePeersCancel != nil {
 		s.nodePeersCancel()
@@ -185,7 +194,7 @@ func (s *Server) Close() error {
 		_ = s.nodes.Close()
 	}
 	s.stopMacBridge()
-	return errors.Join(coordinationErr, s.closeSocketsAndSessions())
+	return errors.Join(managedErr, coordinationErr, statisticsErr, s.closeSocketsAndSessions())
 }
 
 // router wraps ServeMux and records every registered pattern so tests can
@@ -206,9 +215,12 @@ func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Re
 
 func (s *Server) routes() *router {
 	mux := &router{ServeMux: http.NewServeMux()}
+	s.registerStatistics(mux)
 	s.registerOperatingMode(mux)
 	s.registerCoordinatorTasks(mux)
 	s.registerClaudeCoordinator(mux)
+	s.registerPiCoordinator(mux)
+	s.registerOpenCodeCoordinator(mux)
 	mux.Handle("GET /api/coordinator/hardware", s.protected(false, s.coordinatorHandler(s.getHostMetrics)))
 	s.registerSessionLogs(mux)
 	s.registerEvaluator(mux)

@@ -56,12 +56,17 @@ func nativeRootNames(cli string) []string {
 		return []string{"HOME", "CURSOR_CONFIG_DIR", "XDG_CONFIG_HOME"}
 	case "opencode":
 		return []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR"}
+	case "pi":
+		return []string{"HOME", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"}
 	}
 	return nil
 }
 
 func captureNativeConfiguration(cli string) *NativeConfiguration {
 	c := &NativeConfiguration{Version: 1, Roots: map[string]string{}}
+	if cli == "pi" {
+		c.ManualReason = "Pi native observation is available; automatic recovery requires a qualified journal resume adapter. Recover manually."
+	}
 	for _, name := range c.rootNames(cli) {
 		if value, exists := os.LookupEnv(name); exists {
 			c.Roots[name] = value

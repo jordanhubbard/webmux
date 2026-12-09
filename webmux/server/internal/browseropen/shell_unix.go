@@ -24,7 +24,7 @@ func installOpeners(binary string) (string, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
-	for _, name := range []string{"webmux-open", "open", "xdg-open", "sensible-browser", "codex", "claude", "opencode", "agent", "cursor-agent"} {
+	for _, name := range []string{"webmux-open", "open", "xdg-open", "sensible-browser", "codex", "claude", "opencode", "pi", "agent", "cursor-agent"} {
 		path := filepath.Join(dir, name)
 		if err := os.Symlink(binary, path); err != nil {
 			if target, readErr := os.Readlink(path); readErr != nil || target != binary {

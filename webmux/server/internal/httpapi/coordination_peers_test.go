@@ -143,10 +143,16 @@ func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 	}
 	wrong := jobs[0]
 	wrong.project = "unrelated-project"
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	// This checks project isolation, not a shorter availability SLA than the
+	// real peer poll. Share its bound so platform scheduling cannot turn an
+	// unavailable response into an apparent project-data disclosure.
+	ctx, cancel := context.WithTimeout(context.Background(), coordinationPeerRequestTimeout)
 	defer cancel()
 	unrelated, state := p.a.fetchCoordinationSnapshot(ctx, wrong)
-	if state != "current" || len(unrelated.Members) != 0 || len(unrelated.Claims) != 0 || unrelated.Hardware != nil {
+	if state != "current" {
+		t.Fatalf("unrelated-project snapshot unavailable (state=%s canceled=%t)", state, ctx.Err() != nil)
+	}
+	if len(unrelated.Members) != 0 || len(unrelated.Claims) != 0 || unrelated.Hardware != nil {
 		t.Fatalf("unrelated project was inferred from matching folders (state=%s members=%d claims=%d canceled=%t)",
 			state, len(unrelated.Members), len(unrelated.Claims), ctx.Err() != nil)
 	}

@@ -13,7 +13,7 @@ it('loads masked server settings, preserves omitted keys and tests only the save
  fireEvent.change(screen.getByLabelText('Model identifier'), { target: { value: 'other-model' } });
  expect(screen.getByRole('button', { name: 'Test saved connection' })).toBeDisabled();
  fireEvent.click(screen.getByRole('button', { name: 'Save model connection' }));
- await waitFor(() => expect(mock.updateEvaluatorConfig).toHaveBeenCalledWith({ provider: 'openrouter', base_url: saved.base_url, model: 'other-model', revision: 'r1', model_calls_per_hour: 6 }));
+ await waitFor(() => expect(mock.updateEvaluatorConfig).toHaveBeenCalledWith({ provider: 'openrouter', base_url: saved.base_url, model: 'other-model', revision: 'r1', model_calls_per_hour: 6, resume_paused_goals: false }));
  await waitFor(() => expect(screen.getByRole('button', { name: 'Test saved connection' })).toBeEnabled());
  fireEvent.click(screen.getByRole('button', { name: 'Test saved connection' }));
  await screen.findByText('Connection verified');
@@ -37,7 +37,18 @@ it('shows the saved reviewer limit, validates it and saves policy without sendin
  expect(screen.getByRole('button', { name: 'Save model connection' })).toBeDisabled();
  fireEvent.change(limit, { target: { value: '24' } });
  fireEvent.click(screen.getByRole('button', { name: 'Save model connection' }));
- await waitFor(() => expect(mock.updateEvaluatorConfig).toHaveBeenCalledWith({ provider: saved.provider, base_url: saved.base_url, model: saved.model, revision: saved.revision, model_calls_per_hour: 24 }));
+ await waitFor(() => expect(mock.updateEvaluatorConfig).toHaveBeenCalledWith({ provider: saved.provider, base_url: saved.base_url, model: saved.model, revision: saved.revision, model_calls_per_hour: 24, resume_paused_goals: false }));
  await waitFor(() => expect(limit).toHaveValue(24));
  expect(mock.testEvaluatorConfig).not.toHaveBeenCalled();
+});
+
+it('persists explicit paused-goal authorization without sending the stored key', async () => {
+ mock.updateEvaluatorConfig.mockResolvedValue({...saved,resume_paused_goals:true});
+ render(<EvaluatorSettings />, {wrapper:CoordinatorModeFixture});
+ const toggle=await screen.findByLabelText('Automatically resume paused Codex goals');
+ expect(toggle).not.toBeChecked();fireEvent.click(toggle);
+ fireEvent.click(screen.getByRole('button',{name:'Save model connection'}));
+ await waitFor(()=>expect(mock.updateEvaluatorConfig).toHaveBeenCalledWith(expect.objectContaining({resume_paused_goals:true})));
+ expect(mock.updateEvaluatorConfig.mock.calls[0][0]).not.toHaveProperty('api_key');
+ await waitFor(()=>expect(toggle).toBeChecked());
 });

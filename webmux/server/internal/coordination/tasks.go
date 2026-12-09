@@ -57,21 +57,42 @@ type SteeringLease struct {
 	Holder  SteeringHolder `json:"holder"`
 	Expires time.Time      `json:"expires_at"`
 }
+
+// GoalResumeIntent is the exact status-only native operation, retained before
+// dispatch. Its digest includes the original budget and task incarnation.
+type GoalResumeIntent struct {
+	PausedTurnID    string `json:"paused_turn_id,omitempty"`
+	ThreadID        string `json:"thread_id"`
+	GoalID          string `json:"goal_id"`
+	Revision        string `json:"revision"`
+	NativeInstance  string `json:"native_instance"`
+	ObjectiveSHA256 string `json:"objective_sha256"`
+	TokenBudget     *int64 `json:"token_budget"`
+}
+
+func (i GoalResumeIntent) Digest() string { b, _ := json.Marshal(i); return digest(b) }
+func (i GoalResumeIntent) valid() bool {
+	return (i.PausedTurnID == "" || validText(i.PausedTurnID, 192)) && validText(i.ThreadID, 192) && strings.HasPrefix(i.GoalID, "goal:") && validText(i.GoalID, 192) && validHex(i.Revision, 32) && validHex(i.NativeInstance, 32) && validHex(i.ObjectiveSHA256, 32) && (i.TokenBudget == nil || *i.TokenBudget >= 0)
+}
+
 type TaskDispatch struct {
-	NativeSenderPID     int       `json:"native_sender_pid,omitempty"`
-	NativeSenderStart   string    `json:"native_sender_start,omitempty"`
-	AdviceText          string    `json:"advice_text,omitempty"`
-	NativeTurn          string    `json:"native_turn_id,omitempty"`
-	ID                  string    `json:"id"`
-	BeginRequest        string    `json:"begin_request,omitempty"`
-	Action              string    `json:"action"`
-	InputDigest         string    `json:"input_sha256"`
-	Target              Ref       `json:"target"`
-	Fence               uint64    `json:"fence"`
-	State               string    `json:"state"`
-	NativeReceiptDigest string    `json:"native_receipt_sha256,omitempty"`
-	Receipt             string    `json:"receipt,omitempty"`
-	Updated             time.Time `json:"updated_at"`
+	Pi                  *PiAdviceBinding       `json:"pi_advice,omitempty"`
+	OpenCode            *OpenCodeAdviceBinding `json:"opencode_advice,omitempty"`
+	GoalResume          *GoalResumeIntent      `json:"goal_resume,omitempty"`
+	NativeSenderPID     int                    `json:"native_sender_pid,omitempty"`
+	NativeSenderStart   string                 `json:"native_sender_start,omitempty"`
+	AdviceText          string                 `json:"advice_text,omitempty"`
+	NativeTurn          string                 `json:"native_turn_id,omitempty"`
+	ID                  string                 `json:"id"`
+	BeginRequest        string                 `json:"begin_request,omitempty"`
+	Action              string                 `json:"action"`
+	InputDigest         string                 `json:"input_sha256"`
+	Target              Ref                    `json:"target"`
+	Fence               uint64                 `json:"fence"`
+	State               string                 `json:"state"`
+	NativeReceiptDigest string                 `json:"native_receipt_sha256,omitempty"`
+	Receipt             string                 `json:"receipt,omitempty"`
+	Updated             time.Time              `json:"updated_at"`
 }
 type CoordinatorTask struct {
 	Contract  string   `json:"contract"`
@@ -88,8 +109,12 @@ type CoordinatorTask struct {
 	Fence          uint64         `json:"fence"`
 	Lease          *SteeringLease `json:"steering_lease,omitempty"`
 	Pending        *TaskDispatch  `json:"pending_dispatch,omitempty"`
-	Created        time.Time      `json:"created_at"`
-	Updated        time.Time      `json:"updated_at"`
+	// UnresolvedAdvice retains earlier Claude conversation inputs whose native
+	// delivery is unknown. They never authorize replay or execution transfer.
+	UnresolvedAdvice []TaskDispatch `json:"unresolved_advice,omitempty"`
+	Handoff          *TaskHandoff   `json:"handoff,omitempty"`
+	Created          time.Time      `json:"created_at"`
+	Updated          time.Time      `json:"updated_at"`
 }
 type TaskCommand struct {
 	ID       string         `json:"request_id"`
@@ -132,12 +157,12 @@ func taskID(owner, project, key string) string {
 func taskTables(tx *bolt.Tx) error {
 	meta := bucket(tx, "meta")
 	version := string(meta.Get([]byte("task_schema")))
-	if version != "" && version != "1" {
+	if version != "" && version != "1" && version != "2" {
 		return errors.New("unsupported task ledger schema")
 	}
 	for _, name := range taskBuckets {
 		present := bucket(tx, name) != nil
-		if version == "1" && !present {
+		if version != "" && !present {
 			return errors.New("missing retained task ledger bucket")
 		}
 		if version == "" && present {
@@ -216,10 +241,10 @@ func validTaskSpec(spec TaskSpec) bool {
 	if spec.ScopeKind != "" && spec.ScopeKind != "conversation_advice" {
 		return false
 	}
-	if spec.ScopeKind == "conversation_advice" && (spec.Transport != "native-claude-advice" || spec.Runtime != "claude" || spec.NativeTask != "conversation:"+spec.NativeSession+":"+spec.NativeIncarnation) {
+	if spec.ScopeKind == "conversation_advice" && (!(spec.Transport == "native-claude-advice" && spec.Runtime == "claude" || spec.Transport == "native-pi-advice" && spec.Runtime == "pi" || spec.Transport == "native-opencode-advice" && spec.Runtime == "opencode") || spec.NativeTask != "conversation:"+spec.NativeSession+":"+spec.NativeIncarnation) {
 		return false
 	}
-	if spec.Transport == "native-claude-advice" && spec.ScopeKind != "conversation_advice" {
+	if (spec.Transport == "native-claude-advice" || spec.Transport == "native-pi-advice" || spec.Transport == "native-opencode-advice") && spec.ScopeKind != "conversation_advice" {
 		return false
 	}
 	if !validText(spec.Key, 256) || (len(spec.Scope) == 0 || len(spec.Scope) > 4096 || !utf8.ValidString(spec.Scope) || strings.ContainsFunc(spec.Scope, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\t' && c != '\r' })) || !validRef(spec.Original) || !validText(spec.ExecutionHost, 1024) || !validText(spec.Transport, 64) || !validHex(spec.NativeIncarnation, 32) || !validText(spec.Runtime, 64) || !validText(spec.NativeSession, 256) || !validText(spec.NativeTask, 256) || !validText(spec.NativeRevision, 256) || len(spec.Requirements) > 32 {
@@ -247,7 +272,7 @@ func validTaskCommand(c TaskCommand) bool {
 	case "renew":
 		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && c.Seconds >= 15 && c.Seconds <= 120 && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil
 	case "prepare":
-		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && c.Dispatch.Action == "steer" && (c.Dispatch.NativeTurn == "" || validText(c.Dispatch.NativeTurn, 192)) && validAdviceDispatch(*c.Dispatch) && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == ""
+		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && (c.Dispatch.Action == "steer" && c.Dispatch.GoalResume == nil || c.Dispatch.Action == "resume_goal" && c.Dispatch.GoalResume != nil && c.Dispatch.GoalResume.valid() && c.Dispatch.NativeTurn == "" && c.Dispatch.InputDigest == c.Dispatch.GoalResume.Digest()) && (c.Dispatch.NativeTurn == "" || validText(c.Dispatch.NativeTurn, 192)) && validAdviceDispatch(*c.Dispatch) && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == ""
 	case "begin-dispatch":
 		return validText(c.Record, 128) && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil && c.Seconds == 0
 	}
@@ -261,7 +286,7 @@ func liveTaskLease(t CoordinatorTask, c TaskCommand, epoch string, now time.Time
 // and native task identities from an authorized adapter before registering them.
 // No command here can spawn work, replace execution custody or assert completion.
 func (s *Service) ExecuteTask(node, owner string, inputs []MemberInput, c TaskCommand) (TaskResult, error) {
-	return s.executeTask(node, owner, inputs, nil, c)
+	return s.executeTask(node, owner, inputs, nil, c, nil)
 }
 
 // NativeTaskInput is a fresh trusted adapter observation, never an agent body.
@@ -279,13 +304,13 @@ type NativeTaskInput struct {
 // adapter. It never inserts that subject into (or withdraws) broker membership.
 // No external request/model may construct this proof from a CWD or task title.
 func (s *Service) ExecuteNativeTask(node, owner string, subject NativeTaskInput, c TaskCommand) (TaskResult, error) {
-	if !validRef(subject.Ref) || subject.Ref.Node != node || subject.Ref.Owner != owner || !subject.Active || !nativeTransport(subject.Transport) || !validText(subject.ExecutionHost, 1024) || !validBinding(subject.Project) || subject.Project == nil || subject.Project.Source != "verified-git" || subject.Project.ID != c.Project {
+	if !validRef(subject.Ref) || subject.Ref.Node != node || subject.Ref.Owner != owner || !subject.Active || !nativeTransport(subject.Transport) || !validText(subject.ExecutionHost, 1024) || !nativeSteeringProject(subject) || subject.Project.ID != c.Project {
 		return TaskResult{}, ErrUnauthorized
 	}
-	return s.executeTask(node, owner, nil, &subject, c)
+	return s.executeTask(node, owner, nil, &subject, c, nil)
 }
 
-func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *NativeTaskInput, c TaskCommand) (TaskResult, error) {
+func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *NativeTaskInput, c TaskCommand, continuation *HandoffNativeObservation) (TaskResult, error) {
 	var out TaskResult
 	var admitted error
 	if !validText(owner, 256) || !validTaskCommand(c) {
@@ -294,6 +319,24 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
 		if err := checkTaskAuthority(tx, node, owner, c.Project); err != nil {
 			return err
+		}
+		subjectNode := node
+		subjectSpec := func(task CoordinatorTask) TaskSpec { return task.Spec }
+		if continuation != nil {
+			task, ok, err := get[CoordinatorTask](bucket(tx, "tasks"), c.Task)
+			if err != nil {
+				return err
+			}
+			if !ok || task.Owner != owner || task.Authority != node || task.Project != c.Project {
+				return ErrUnauthorized
+			}
+			input, err := continuationSteeringInput(task, *continuation, c, now)
+			if err != nil {
+				return err
+			}
+			native = &input
+			subjectNode = task.Custodian.Node
+			subjectSpec = func(task CoordinatorTask) TaskSpec { spec, _ := task.continuationSteeringSpec(); return spec }
 		}
 		if native == nil {
 			if err := syncMembers(tx, node, inputs, now); err != nil {
@@ -334,9 +377,9 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 					if !ok {
 						return ErrUnauthorized
 					}
-					spec = task.Spec
+					spec = subjectSpec(task)
 				}
-				if !nativeTaskSubject(*native, spec, owner, node, c.Project) {
+				if !nativeTaskSubject(*native, spec, owner, subjectNode, c.Project) {
 					return ErrUnauthorized
 				}
 			}
@@ -358,6 +401,11 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 			var task CoordinatorTask
 			if c.Action == "register" {
 				spec := *c.Spec
+				if native != nil {
+					if err := checkNativeSteeringRegistration(tx, node, owner, *native); err != nil {
+						return err
+					}
+				}
 				member, ok, err := taskSubject(tx, native, spec.Original)
 				if err != nil {
 					return err
@@ -368,7 +416,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if native == nil && nativeTransport(spec.Transport) {
 					return ErrUnauthorized
 				}
-				if native != nil && !nativeTaskSubject(*native, spec, owner, node, c.Project) {
+				if native != nil && !nativeTaskSubject(*native, spec, owner, subjectNode, c.Project) {
 					return ErrUnauthorized
 				}
 				id := taskID(owner, c.Project, spec.Key)
@@ -414,11 +462,14 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if native == nil && nativeTransport(task.Spec.Transport) {
 					return ErrUnauthorized
 				}
-				if native != nil && !nativeTaskSubject(*native, task.Spec, owner, node, c.Project) {
+				if native != nil && !nativeTaskSubject(*native, subjectSpec(task), owner, subjectNode, c.Project) {
 					return ErrUnauthorized
 				}
 				if task.Revision != c.Revision {
 					return ErrTaskConflict
+				}
+				if task.Handoff != nil && continuation == nil {
+					return ErrTaskBusy
 				}
 				custodian, present, e := taskSubject(tx, native, task.Custodian)
 				if e != nil {
@@ -430,7 +481,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				epoch := string(bucket(tx, "meta").Get([]byte("history_epoch")))
 				switch c.Action {
 				case "acquire":
-					if task.Pending != nil {
+					if task.Pending != nil && !task.independentAdvicePending() {
 						if task.Pending.State != "admitted" || task.Lease == nil || now.Before(task.Lease.Expires) {
 							return ErrTaskBusy
 						}
@@ -460,16 +511,54 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 					task.Lease.Expires = now.Add(time.Duration(c.Seconds) * time.Second)
 					out.Status = "renewed"
 				case "prepare":
+					spec := subjectSpec(task)
 					if !liveTaskLease(task, c, epoch, now) {
 						return ErrTaskFence
 					}
-					if task.Pending != nil {
+					if task.Pending != nil && !task.independentAdvicePending() {
 						return ErrTaskBusy
 					}
-					if task.Spec.Transport == "native-codex" && (!validText(c.Dispatch.NativeTurn, 192) || c.Dispatch.NativeSenderPID != 0 || c.Dispatch.AdviceText != "" || c.Dispatch.NativeSenderStart != "") {
+					if task.Spec.Transport == "native-claude-advice" {
+						if len(task.UnresolvedAdvice) >= maxUnresolvedAdvice && task.Pending != nil {
+							return ErrTaskLimit
+						}
+						// A new request ID must not replay the same advisory text.
+						// Claude's wire digest also contains that request ID, so compare
+						// retained content independently of the transport digest.
+						cursor := bucket(tx, "task_dispatches").Cursor()
+						prefix := task.ID + ":"
+						for k, raw := cursor.Seek([]byte(prefix)); k != nil && strings.HasPrefix(string(k), prefix); k, raw = cursor.Next() {
+							var previous TaskDispatch
+							if err := json.Unmarshal(raw, &previous); err != nil {
+								return err
+							}
+							if previous.AdviceText == c.Dispatch.AdviceText && (previous.State == "uncertain" || previous.State == "acknowledged") {
+								return ErrTaskConflict
+							}
+						}
+					}
+					if c.Dispatch.Action == "resume_goal" && (task.Spec.Transport != "native-codex" || task.Spec.Runtime != "codex" || c.Dispatch.GoalResume == nil || c.Dispatch.GoalResume.ThreadID != spec.NativeSession || c.Dispatch.GoalResume.GoalID != spec.NativeTask || c.Dispatch.GoalResume.Revision != spec.NativeRevision || c.Dispatch.GoalResume.NativeInstance != spec.NativeIncarnation) {
+						return ErrInvalid
+					}
+					if task.Spec.Transport == "native-codex" && (c.Dispatch.Action == "steer" && !validText(c.Dispatch.NativeTurn, 192) || c.Dispatch.NativeSenderPID != 0 || c.Dispatch.AdviceText != "" || c.Dispatch.NativeSenderStart != "") {
 						return ErrInvalid
 					}
 					if task.Spec.Transport == "native-claude-advice" && (c.Dispatch.NativeTurn != "" || c.Dispatch.NativeSenderPID <= 1 || c.Dispatch.NativeSenderStart == "" || c.Dispatch.AdviceText == "") {
+						return ErrInvalid
+					}
+					if task.Spec.Transport == "native-opencode-advice" && (c.Dispatch.OpenCode == nil || c.Dispatch.NativeTurn != "" || c.Dispatch.OpenCode.SourceKey() != task.Spec.Key || c.Dispatch.OpenCode.Session != task.Spec.NativeSession) {
+						return ErrTaskConflict
+					}
+					if task.Spec.Transport != "native-opencode-advice" && c.Dispatch.OpenCode != nil {
+						return ErrTaskConflict
+					}
+					if task.Spec.Transport == "native-pi-advice" && (c.Dispatch.Pi == nil || c.Dispatch.NativeTurn != "" || c.Dispatch.Pi.SourceKey() != task.Spec.Key || c.Dispatch.Pi.Session != task.Spec.NativeSession) {
+						return ErrInvalid
+					}
+					if task.Spec.Transport != "native-pi-advice" && c.Dispatch.Pi != nil {
+						return ErrInvalid
+					}
+					if c.Dispatch.Action == "resume_goal" && (c.Dispatch.NativeSenderPID != 0 || c.Dispatch.NativeSenderStart != "" || c.Dispatch.AdviceText != "") {
 						return ErrInvalid
 					}
 					if c.Dispatch.Target != task.Custodian {
@@ -484,6 +573,9 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 					dispatch.Fence = task.Fence
 					dispatch.State = "admitted"
 					dispatch.Updated = now
+					if task.independentAdvicePending() {
+						task.UnresolvedAdvice = append(task.UnresolvedAdvice, *task.Pending)
+					}
 					task.Pending = &dispatch
 					out.Status = "admitted"
 				case "begin-dispatch":
@@ -563,6 +655,9 @@ func (s *Service) CheckTaskDispatch(node, owner, taskID string, c TaskCommand) (
 		if err = checkTaskAuthority(tx, node, owner, task.Project); err != nil {
 			return err
 		}
+		if task.Handoff != nil && (!task.ValidHandoffFence() || task.Handoff.State != "destination-running" || task.Handoff.Continuation == nil || task.Pending == nil || task.Pending.Target != task.Handoff.Continuation.Ref) {
+			return ErrTaskBusy
+		}
 		if !liveTaskLease(task, c, string(bucket(tx, "meta").Get([]byte("history_epoch"))), now) {
 			return ErrTaskFence
 		}
@@ -635,13 +730,22 @@ func (s *Service) RecordTaskNativeReceipt(node, owner, id string, evidence TaskN
 		if err != nil {
 			return err
 		}
-		if !ok || dispatch.NativeTurn != evidence.NativeTurn || dispatch.Target != evidence.Target || dispatch.InputDigest != evidence.InputDigest || evidence.NativeSession != task.Spec.NativeSession || evidence.NativeTask != task.Spec.NativeTask || evidence.NativeRevision != task.Spec.NativeRevision {
+		spec := task.Spec
+		if task.Handoff != nil {
+			var valid bool
+			spec, valid = task.continuationSteeringSpec()
+			if !valid || dispatch.Target != task.Custodian {
+				return ErrTaskConflict
+			}
+		}
+		if !ok || dispatch.NativeTurn != evidence.NativeTurn || dispatch.Target != evidence.Target || dispatch.InputDigest != evidence.InputDigest || evidence.NativeSession != spec.NativeSession || evidence.NativeTask != spec.NativeTask || evidence.NativeRevision != spec.NativeRevision {
 			return ErrTaskConflict
 		}
 		if dispatch.State == evidence.State && dispatch.Receipt == evidence.Operation {
 			return nil
 		}
-		if dispatch.State != "uncertain" || dispatch.BeginRequest == "" || task.Pending == nil || task.Pending.ID != dispatch.ID || dispatch.Receipt != "" && dispatch.Receipt != evidence.Operation {
+		retained := task.uncertainDispatch(dispatch.ID)
+		if dispatch.State != "uncertain" || dispatch.BeginRequest == "" || retained == nil || dispatch.Receipt != "" && dispatch.Receipt != evidence.Operation {
 			return ErrTaskConflict
 		}
 		if task.Revision == math.MaxUint64 {
@@ -651,10 +755,23 @@ func (s *Service) RecordTaskNativeReceipt(node, owner, id string, evidence TaskN
 		dispatch.Receipt = evidence.Operation
 		dispatch.NativeReceiptDigest = evidence.EvidenceDigest
 		dispatch.Updated = now
-		if evidence.State == "uncertain" {
-			task.Pending = &dispatch
+		if task.Pending != nil && task.Pending.ID == dispatch.ID {
+			if evidence.State == "uncertain" {
+				task.Pending = &dispatch
+			} else {
+				task.Pending = nil
+			}
 		} else {
-			task.Pending = nil
+			for i := range task.UnresolvedAdvice {
+				if task.UnresolvedAdvice[i].ID == dispatch.ID {
+					if evidence.State == "uncertain" {
+						task.UnresolvedAdvice[i] = dispatch
+					} else {
+						task.UnresolvedAdvice = append(task.UnresolvedAdvice[:i], task.UnresolvedAdvice[i+1:]...)
+					}
+					break
+				}
+			}
 		}
 		// This is a steering delivery fact. It never marks the coding task complete
 		// or changes native execution custody, even when the reviewer lease expired.
@@ -744,16 +861,27 @@ func taskSubject(tx *bolt.Tx, native *NativeTaskInput, ref Ref) (Member, bool, e
 	return get[Member](bucket(tx, "members"), ref.Key())
 }
 func nativeTransport(transport string) bool {
-	return transport == "native-codex" || transport == "native-claude-advice"
+	return transport == "native-codex" || transport == "native-claude-advice" || transport == "native-pi-advice" || transport == "native-opencode-advice"
 }
 func validAdviceDispatch(d TaskDispatch) bool {
+	if d.OpenCode != nil {
+		return d.Pi == nil && d.OpenCode.Valid() && d.Action == "steer" && d.NativeTurn == "" && d.GoalResume == nil && d.NativeSenderPID == 0 && d.NativeSenderStart == "" && len(d.AdviceText) > 0 && len(d.AdviceText) <= 4096 && utf8.ValidString(d.AdviceText) && !strings.ContainsAny(d.AdviceText, "\x00\x1b") && d.InputDigest == digest([]byte(d.AdviceText))
+	}
+
+	if d.Pi != nil {
+		return d.Pi.Valid() && d.Action == "steer" && d.NativeTurn == "" && d.GoalResume == nil && d.NativeSenderPID == 0 && d.NativeSenderStart == "" && len(d.AdviceText) > 0 && len(d.AdviceText) <= 4096 && utf8.ValidString(d.AdviceText) && !strings.ContainsAny(d.AdviceText, "\x00\x1b") && d.InputDigest == digest([]byte(d.AdviceText))
+	}
 	if d.NativeSenderPID == 0 && d.NativeSenderStart == "" && d.AdviceText == "" {
 		return true
 	}
 	return d.NativeSenderPID > 1 && validText(d.NativeSenderStart, 128) && len(d.AdviceText) > 0 && len(d.AdviceText) <= 4096 && utf8.ValidString(d.AdviceText) && !strings.ContainsAny(d.AdviceText, "\x00\x1b")
 }
 func nativeTaskSubject(input NativeTaskInput, spec TaskSpec, owner, node, project string) bool {
-	kindOK := spec.Transport == "native-codex" && spec.Runtime == "codex" && spec.ScopeKind == "" || spec.Transport == "native-claude-advice" && spec.Runtime == "claude" && spec.ScopeKind == "conversation_advice"
+	kindOK := spec.Transport == "native-codex" && spec.Runtime == "codex" && spec.ScopeKind == "" ||
+		spec.Transport == "native-claude-advice" && spec.Runtime == "claude" && spec.ScopeKind == "conversation_advice" ||
+		spec.Transport == "native-pi-advice" && spec.Runtime == "pi" && spec.ScopeKind == "conversation_advice" ||
+		spec.Transport == "native-opencode-advice" && spec.Runtime == "opencode" && spec.ScopeKind == "conversation_advice"
+
 	return kindOK && input.ScopeKind == spec.ScopeKind && input.Runtime == spec.Runtime && input.NativeSession == spec.NativeSession && input.NativeTask == spec.NativeTask && input.NativeRevision == spec.NativeRevision && input.NativeIncarnation == spec.NativeIncarnation && len(spec.NativeIncarnation) == 64 && input.Ref == spec.Original && input.Ref.Owner == owner && input.Ref.Node == node && input.Ref.Session == spec.Runtime+":"+spec.NativeSession && input.Ref.Incarnation == spec.NativeIncarnation[:32] && input.Transport == spec.Transport && input.ExecutionHost == spec.ExecutionHost && input.Active && input.Project != nil && input.Project.ID == project
 }
 
@@ -773,7 +901,7 @@ func (s *Service) TaskReadbackCursor(node, owner, id, dispatch string) (string, 
 		if e = checkTaskAuthority(tx, node, owner, task.Project); e != nil {
 			return e
 		}
-		if task.Pending == nil || task.Pending.ID != dispatch || task.Pending.State != "uncertain" {
+		if task.uncertainDispatch(dispatch) == nil {
 			return ErrTaskConflict
 		}
 		cursor = string(bucket(tx, "task_dispatches").Get([]byte("cursor:" + id + ":" + dispatch)))
@@ -796,7 +924,7 @@ func (s *Service) AdvanceTaskReadback(node, owner, id, dispatch, expected, next 
 		if e = checkTaskAuthority(tx, node, owner, task.Project); e != nil {
 			return e
 		}
-		if task.Pending == nil || task.Pending.ID != dispatch || task.Pending.State != "uncertain" {
+		if task.uncertainDispatch(dispatch) == nil {
 			return ErrTaskConflict
 		}
 		b := bucket(tx, "task_dispatches")
@@ -808,7 +936,8 @@ func (s *Service) AdvanceTaskReadback(node, owner, id, dispatch, expected, next 
 	})
 }
 
-// NativeTaskRecord resolves the native-origin index without guessing aliases.
+// NativeTaskRecord resolves native origins and exact admitted continuation
+// aliases. A continuation retains its original task and remote authority.
 // Callers may reuse its retained explicit key only when the rest of the spec is
 // unchanged. It also returns this request's dispatch, if one was already held.
 func (s *Service) NativeTaskRecord(node, owner, project string, spec TaskSpec, request string) (CoordinatorTask, *TaskDispatch, error) {
@@ -831,6 +960,13 @@ func (s *Service) nativeTaskRecord(node, owner, project string, spec TaskSpec, r
 	var task CoordinatorTask
 	var dispatch *TaskDispatch
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		if retained, exists, e := destinationNativeTask(tx, node, owner, project, spec); e != nil {
+			return e
+		} else if exists {
+			task = retained
+			return nil
+		}
+
 		if e := checkTaskAuthority(tx, node, owner, project); e != nil {
 			return e
 		}
@@ -858,7 +994,7 @@ func (s *Service) nativeTaskRecord(node, owner, project string, spec TaskSpec, r
 			previous.NativeIncarnation = expected.NativeIncarnation
 			previous.Original.Incarnation = expected.Original.Incarnation
 			prior, _ := json.Marshal(previous)
-			if observed == nil || string(a) != string(prior) || saved.Spec.NativeIncarnation == expected.NativeIncarnation || saved.Custodian != saved.Spec.Original || saved.Pending != nil {
+			if observed == nil || string(a) != string(prior) || saved.Spec.NativeIncarnation == expected.NativeIncarnation || saved.Custodian != saved.Spec.Original || saved.Pending != nil || len(saved.UnresolvedAdvice) != 0 || saved.Handoff != nil {
 				return ErrTaskConflict
 			}
 			if saved.Revision == math.MaxUint64 || saved.Fence == math.MaxUint64 {
@@ -907,18 +1043,60 @@ func (s *Service) PendingNativeTasks(node, owner, session string) ([]Coordinator
 	out := []CoordinatorTask{}
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
 		return bucket(tx, "tasks").ForEach(func(_, raw []byte) error {
-			if len(out) >= 1024 {
+			if len(out) >= 1024*(maxUnresolvedAdvice+1) {
 				return nil
 			}
 			var task CoordinatorTask
 			if e := json.Unmarshal(raw, &task); e != nil {
 				return e
 			}
-			if (owner == "" || task.Owner == owner) && nativeTransport(task.Spec.Transport) && (session == "" || task.Spec.NativeSession == session) && task.Pending != nil && task.Pending.State == "uncertain" {
-				out = append(out, task)
+			if (owner == "" || task.Owner == owner) && nativeTransport(task.Spec.Transport) && (session == "" || task.Spec.NativeSession == session) {
+				if task.Pending != nil && task.Pending.State == "uncertain" {
+					out = append(out, task)
+				}
+				if task.Spec.Transport == "native-claude-advice" && task.Spec.ScopeKind == "conversation_advice" {
+					for i := range task.UnresolvedAdvice {
+						if len(out) >= 1024*(maxUnresolvedAdvice+1) {
+							break
+						}
+						if task.UnresolvedAdvice[i].State != "uncertain" {
+							continue
+						}
+						copy := task
+						copy.Pending = &task.UnresolvedAdvice[i]
+						out = append(out, copy)
+					}
+				}
 			}
 			return nil
 		})
 	})
 	return out, err
+}
+
+const maxUnresolvedAdvice = 8
+
+// CanQueueIndependentAdvice applies only to conversation guidance, never native
+// execution or goal resumption. Current owner/runtime policy is checked by the
+// adapter again before dispatch.
+func (t CoordinatorTask) CanQueueIndependentAdvice() bool {
+	return t.Spec.Transport == "native-claude-advice" && t.Spec.ScopeKind == "conversation_advice" && t.Handoff == nil && (t.Pending == nil || t.independentAdvicePending() && len(t.UnresolvedAdvice) < maxUnresolvedAdvice)
+}
+
+func (t CoordinatorTask) independentAdvicePending() bool {
+	return t.Spec.Transport == "native-claude-advice" && t.Spec.ScopeKind == "conversation_advice" && t.Handoff == nil && t.Pending != nil && t.Pending.Action == "steer" && t.Pending.State == "uncertain"
+}
+
+func (t *CoordinatorTask) uncertainDispatch(id string) *TaskDispatch {
+	if t.Pending != nil && t.Pending.ID == id && t.Pending.State == "uncertain" {
+		return t.Pending
+	}
+	if t.Spec.Transport == "native-claude-advice" && t.Spec.ScopeKind == "conversation_advice" && t.Handoff == nil {
+		for i := range t.UnresolvedAdvice {
+			if t.UnresolvedAdvice[i].ID == id && t.UnresolvedAdvice[i].State == "uncertain" {
+				return &t.UnresolvedAdvice[i]
+			}
+		}
+	}
+	return nil
 }

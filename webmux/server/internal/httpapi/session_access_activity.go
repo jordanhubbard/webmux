@@ -262,6 +262,16 @@ func (s *Server) commonNativeActivity(w http.ResponseWriter, r *http.Request, ow
 		}
 		return nil
 	}
+	// Subscribe before sampling a cursor request. A registry change between
+	// sampling and subscription would otherwise wait for the periodic fallback.
+	hints := sampler.ActivityHints()
+	if token != "" {
+		if managed, ok := sampler.(interface {
+			SubscribeActivityHints(context.Context, string) <-chan struct{}
+		}); ok {
+			hints = managed.SubscribeActivityHints(ctx, owner)
+		}
+	}
 	if err = sample(); err != nil {
 		writeError(w, 503, "native_activity_unavailable")
 		return
@@ -271,6 +281,7 @@ func (s *Server) commonNativeActivity(w http.ResponseWriter, r *http.Request, ow
 	// Always return an initial snapshot. Later calls are a bounded subscription:
 	// native hints/owner events wake it; periodic resync covers providers that omit hints.
 	waiting := token != "" && len(page.Events) == 0 && !page.Reset
+
 loop:
 	for waiting {
 		select {
@@ -287,7 +298,11 @@ loop:
 				}
 				break loop
 			}
-		case <-sampler.ActivityHints():
+		case _, open := <-hints:
+			if !open {
+				hints = nil
+				continue
+			}
 			if err = sample(); err != nil {
 				writeError(w, 503, "native_activity_unavailable")
 				return
@@ -353,7 +368,7 @@ func (s *Server) commonPeerActivity(w http.ResponseWriter, r *http.Request, owne
 		return
 	}
 	if err != nil {
-		writeError(w, 502, "peer_api_unavailable")
+		writePeerDescriptionError(w, 0, err)
 		return
 	}
 	if !containsCapability(runtime.Capabilities, "session.activity") {

@@ -37,6 +37,9 @@ func (s *Server) commonPeerRuntime(r *http.Request, selected commonPeerSelection
 		if errors.As(err, &limited) {
 			return commonRuntime{}, err
 		}
+		if err == nil {
+			return commonRuntime{}, peerDescriptionError{code}
+		}
 		return commonRuntime{}, errors.New("peer_api_unavailable")
 	}
 	description, err := decodeCommonPeerDescription(raw, selected)

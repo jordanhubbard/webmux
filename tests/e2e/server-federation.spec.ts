@@ -239,8 +239,9 @@ test('two servers share interactive terminal views, messages and failure state w
     await expect(dialog.getByRole('status')).toContainText('processing is not confirmed');
     await page.keyboard.press('Escape');
     await expect(await visibleRows(remote)).toContainText('FEDERATION_REPLY:[WebMux controller] agent-message-proof');
-    // Leave room for one terminal below the wrapped cluster toolbar.
-    await page.setViewportSize({ width: 900, height: 750 });
+    // Leave room for one terminal below the wrapped cluster toolbar,
+    // including its explicit Resources and Steering controls.
+    await page.setViewportSize({ width: 900, height: 1000 });
     observation.phase('hide-and-show');
     await remote.getByRole('button', { name: 'Hide', exact: true }).click();
     await expect(remote).toHaveCount(0);

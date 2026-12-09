@@ -10,23 +10,25 @@ import (
 // ProjectSnapshot is read-only context exported by a node/account authority.
 // It contains no capability, inbox, outbox, request receipt or process control.
 type ProjectSnapshot struct {
-	Native         *NativeProjectContext `json:"native,omitempty"`
-	Hardware       *hostmetrics.Snapshot `json:"hardware,omitempty"`
-	Reservations   bool                  `json:"reservations,omitempty"`
-	AuthorityTime  time.Time             `json:"authority_time,omitempty"`
-	OverlapNotices bool                  `json:"overlap_notices,omitempty"`
-	Messaging      bool                  `json:"messaging,omitempty"`
-	SourceNode     string                `json:"source_node_id,omitempty"`
-	SourceOwner    string                `json:"source_owner,omitempty"`
-	HistoryEpoch   string                `json:"history_epoch,omitempty"`
-	Contract       string                `json:"contract"`
-	Node           string                `json:"node_id"`
-	Owner          string                `json:"owner"`
-	Project        string                `json:"project_id"`
-	Enabled        bool                  `json:"enabled"`
-	Members        []Member              `json:"members"`
-	Claims         []Claim               `json:"claims"`
-	Resources      []ResourceView        `json:"resources"`
+	MigrationReceiver bool                  `json:"migration_receiver_configured,omitempty"`
+	Work              *PeerWorkSnapshot     `json:"work,omitempty"`
+	Native            *NativeProjectContext `json:"native,omitempty"`
+	Hardware          *hostmetrics.Snapshot `json:"hardware,omitempty"`
+	Reservations      bool                  `json:"reservations,omitempty"`
+	AuthorityTime     time.Time             `json:"authority_time,omitempty"`
+	OverlapNotices    bool                  `json:"overlap_notices,omitempty"`
+	Messaging         bool                  `json:"messaging,omitempty"`
+	SourceNode        string                `json:"source_node_id,omitempty"`
+	SourceOwner       string                `json:"source_owner,omitempty"`
+	HistoryEpoch      string                `json:"history_epoch,omitempty"`
+	Contract          string                `json:"contract"`
+	Node              string                `json:"node_id"`
+	Owner             string                `json:"owner"`
+	Project           string                `json:"project_id"`
+	Enabled           bool                  `json:"enabled"`
+	Members           []Member              `json:"members"`
+	Claims            []Claim               `json:"claims"`
+	Resources         []ResourceView        `json:"resources"`
 }
 
 type PeerView struct {
@@ -82,16 +84,36 @@ func (s ProjectSnapshot) Valid(node, owner, project string) bool {
 	if s.Contract != Contract || s.Node != node || s.Owner != owner || s.Project != project || !validHex(node, 16) || !validText(owner, 256) || !ValidProjectSelector(project) {
 		return false
 	}
-	if (s.Messaging || s.Reservations) && (!s.Enabled || !ValidSenderScope(s.SourceNode, s.SourceOwner) || !validHex(s.HistoryEpoch, 16)) {
+	if (s.Messaging || s.Reservations || s.Work != nil) && (!s.Enabled || !ValidSenderScope(s.SourceNode, s.SourceOwner) || !validHex(s.HistoryEpoch, 16)) {
 		return false
 	}
 	if s.HistoryEpoch != "" && !validHex(s.HistoryEpoch, 16) {
 		return false
 	}
+	if s.Work != nil && !s.Work.Valid(node, owner, project, s.AuthorityTime) {
+		return false
+	}
+	if s.Work != nil {
+		for _, offer := range s.Work.Offers {
+			found := false
+			for _, member := range s.Members {
+				if member.Ref == offer.Worker && member.Active {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+	}
 	if s.Native != nil && (!s.Enabled || !s.Native.Valid()) {
 		return false
 	}
-	if s.Hardware != nil && (!s.Enabled || len(s.Members) == 0 && (s.Native == nil || len(s.Native.Tasks) == 0) || !s.Hardware.Valid()) {
+	if s.MigrationReceiver && (!s.Enabled || !ValidSenderScope(s.SourceNode, s.SourceOwner) || s.SourceNode == s.Node) {
+		return false
+	}
+	if s.Hardware != nil && (!s.Enabled || !s.MigrationReceiver && len(s.Members) == 0 && (s.Native == nil || len(s.Native.Tasks) == 0) || !s.Hardware.Valid()) {
 		return false
 	}
 	if !s.Enabled && (len(s.Members) != 0 || len(s.Claims) != 0 || len(s.Resources) != 0) {
