@@ -115,6 +115,26 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		t.Fatalf("rooted replacement readback failed: %v", err)
 	}
 	t.Logf("existing rooted rename and file flush passed; effectiveTokenElevated=%t", windows.GetCurrentThreadToken().IsElevated())
+	for _, directory := range []struct {
+		name string
+		root *os.Root
+	}{
+		{"rooted-destination", nested},
+		{"rooted-parent", root},
+	} {
+		for _, path := range []string{".", "./"} {
+			file, err := directory.root.OpenFile(path, os.O_RDWR, 0)
+			if err != nil {
+				t.Logf("%s/%q os.Root.OpenFile(O_RDWR)=%v", directory.name, path, err)
+				continue
+			}
+			info, statErr := file.Stat()
+			syncErr := file.Sync()
+			closeErr := file.Close()
+			t.Logf("%s/%q os.Root.OpenFile(O_RDWR)=ok isDir=%t stat=%v sync=%v close=%v",
+				directory.name, path, info != nil && info.IsDir(), statErr, syncErr, closeErr)
+		}
+	}
 	flush := windows.NewLazySystemDLL("ntdll.dll").NewProc("NtFlushBuffersFileEx")
 	if err := flush.Find(); err != nil {
 		t.Fatalf("resolve NtFlushBuffersFileEx: %v", err)
