@@ -108,7 +108,7 @@ func VerifyOpenCodeAdviceReceipt(r OpenCodeAdviceReceipt, expected OpenCodeStatu
 // provider keys, loading user plugins once in the actual execution server.
 // Startup --prompt is not adapted: native TUI model selection can race it.
 func openCodeObserverEligible(version string, args []string) bool {
-	if version != "opencode v2.4.1" {
+	if version != openCodeV2Version {
 		return false
 	}
 	for i := 0; i < len(args); i++ {

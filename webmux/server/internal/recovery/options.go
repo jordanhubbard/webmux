@@ -49,7 +49,7 @@ func nativeResumeOptions(cli string, original []string) ([]string, error) {
 		case "opencode":
 			selector = key == "--session" || key == "-s"
 			omitted = key == "--auto" || key == "--continue" || key == "-c"
-			boolean = key == "--pure" || key == "--mini" || key == "--no-replay" || key == "--print-logs"
+			boolean = key == "--pure" || key == "--mini" || key == "--no-replay" || key == "--print-logs" || key == "--standalone"
 			valued = key == "--agent" || key == "--model" || key == "-m" || key == "--log-level" || key == "--replay-limit"
 			dropped = key == "--prompt"
 		}
