@@ -1,12 +1,13 @@
 import { defineConfig } from '@playwright/test';
 import path from 'path';
+import { selectBrowserTestHome } from './scripts/browser-test-home.mts';
 
 const TEST_PORT = Number(process.env.WEBMUX_E2E_PORT || 18080);
-const TEST_HOME = path.resolve(__dirname, '../tests/e2e/.test-home');
 const WEBMUX_DIR = path.resolve(__dirname);
 const CHROMIUM_EXECUTABLE = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 const SCREEN_REPLAY_ONLY = process.env.WEBMUX_SCREEN_REPLAY_ONLY === '1';
 const VISUAL_PARITY = process.env.WEBMUX_VISUAL_PARITY === '1';
+const TEST_HOME = SCREEN_REPLAY_ONLY ? undefined : selectBrowserTestHome(path.resolve(__dirname, '../tests/e2e'), process.platform === 'win32');
 
 export default defineConfig({
   testDir: '../tests/e2e',
@@ -39,7 +40,7 @@ export default defineConfig({
       },
     },
   ],
-  webServer: SCREEN_REPLAY_ONLY ? undefined : {
+  webServer: TEST_HOME === undefined ? undefined : {
     command: 'node ../tests/e2e/start-server.mts',
     port: TEST_PORT,
     cwd: WEBMUX_DIR,
@@ -48,6 +49,7 @@ export default defineConfig({
     env: {
       WEBMUX_ROOT: WEBMUX_DIR,
       WEBMUX_HOME: TEST_HOME,
+      WEBMUX_E2E_TEST_HOME: TEST_HOME,
       HTTP_PORT: String(TEST_PORT),
       NODE_ENV: 'test',
       NODE_OPTIONS: '--no-deprecation',

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createFederationDiagnostics } from './federation-diagnostics';
 import { installFederationReplayBarrier, releaseFederationReplayOffscreen } from './federation-replay-control';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 // xterm pauses offscreen painting. Its DOM is an output oracle only after
 // exposing the existing screen; this neither reconnects nor requests replay.
@@ -17,7 +18,7 @@ async function visibleRows(terminal: Locator) {
 
 test('two servers share interactive terminal views, messages and failure state without duplicating providers', async ({ page, request }, info) => {
   test.setTimeout(90000);
-  const controllerHome = path.resolve(__dirname, '.test-home');
+  const controllerHome = browserTestHome(__dirname);
   const directoryFile = path.join(controllerHome, 'config/servers.yaml');
   const original = fs.readFileSync(directoryFile);
   const peerHome = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-federation-e2e-'));
