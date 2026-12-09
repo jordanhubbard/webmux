@@ -13,7 +13,7 @@ func syncDirectoryFile(directory *os.File) error {
 	return errors.Join(directory.Sync(), directory.Close())
 }
 
-func syncHostPublication(root *os.Root) error {
+func syncHostPublication(root *os.Root, _, _ string) error {
 	// Open through the pinned root, not a second resolution of its pathname.
 	directory, err := root.Open(".")
 	if err != nil {

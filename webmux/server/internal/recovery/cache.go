@@ -57,30 +57,30 @@ func HostCacheRoot() (string, error) {
 	return os.UserCacheDir()
 }
 
-func hostStateDirectory(id string) (string, error) {
+func hostStateDirectory(id string) (path string, cache string, err error) {
 	if !nativeUUID.MatchString(id) {
-		return "", errors.New("invalid recovery session identity")
+		return "", "", errors.New("invalid recovery session identity")
 	}
-	cache, err := HostCacheRoot()
+	cache, err = HostCacheRoot()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	base := filepath.Join(cache, "webmux", "recovery")
 	if err := os.MkdirAll(base, 0700); err != nil {
-		return "", err
+		return "", "", err
 	}
-	path := filepath.Join(base, id)
+	path = filepath.Join(base, id)
 	if err := os.Mkdir(path, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-		return "", err
+		return "", "", err
 	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return "", errors.New("recovery state directory is not an owned directory")
+		return "", "", errors.New("recovery state directory is not an owned directory")
 	}
 	if err := os.Chmod(path, 0700); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return path, nil
+	return path, cache, nil
 }
 
 func updateHostState(id, key string, create bool, change func(*HostState) error) (HostState, error) {
@@ -90,7 +90,7 @@ func updateHostState(id, key string, create bool, change func(*HostState) error)
 	if _, err := hex.DecodeString(key); err != nil {
 		return HostState{}, errors.New("invalid recovery authentication key")
 	}
-	dir, err := hostStateDirectory(id)
+	dir, cache, err := hostStateDirectory(id)
 	if err != nil {
 		return HostState{}, err
 	}
@@ -177,7 +177,7 @@ func updateHostState(id, key string, create bool, change func(*HostState) error)
 	// Publication and its namespace must be stable before a checkpoint or a
 	// consumed intent can be acknowledged. Also repair a previous failed
 	// publication barrier before exposing an unchanged, already-visible state.
-	if err := syncHostPublication(root); err != nil {
+	if err := syncHostPublication(root, cache, id); err != nil {
 		return HostState{}, err
 	}
 	return state, nil
