@@ -10,6 +10,10 @@ test('independent evaluator explains steering and isolates intervention', async 
     await route.fulfill({ json: { ...view, entries: [...view.entries, { sequence: 2, at: '2026-12-06T12:01:00Z', kind: 'answer', text: 'A completion watcher avoids repeated unchanged reads.' }] } });
   });
   await page.goto('/');
+  const toggle = page.getByRole('button', { name: 'Steering', exact: true });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   const pane = page.getByRole('region', { name: 'Independent evaluator' });
   await expect(pane).toBeVisible();
   await expect(pane.getByText('Use one completion watcher.')).toBeVisible();

@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-08
+
+### Added
+- A floating cluster statistics page with host-wide CPU, memory, network receive/transmit and disk read/write graphs. Each server persists measurements in embedded Prometheus TSDB across restart, with day/week/month line charts and live stacked bars, without requiring a model connection; authenticated cluster reads preserve existing HTTPS node identity and fleet observation grants (#1112).
+
+### Changed
+- Put Resources and Steering behind explicit icon-and-label toolbar toggle buttons in modeless floating panels, preserving the session grid dimensions and reviewer draft while hidden. Move optional MAC/Hermes status under More (#1112).
+
+### Fixed
+- Restore minimized sessions using the visibility state currently rendered by the session menu, avoiding a race with delayed effect refs (#1113).
+
 ## [1.9.1] - 2026-12-08
 
 ### Fixed
