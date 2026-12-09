@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"runtime"
 	"time"
 
@@ -142,6 +143,23 @@ func HostRPC(ctx context.Context, request RPCRequest) RPCResponse {
 	return response
 }
 
+func rpcReconcilesHostTask(request RPCRequest, state *HostState) bool {
+	return (request.Operation == "snapshot" || request.Operation == "policy") &&
+		request.TaskEvidence && (state.CLI == nil || state.CLI.CLI != "opencode" || request.OpenCodeTaskEvidence)
+}
+
+func readRecoveryRPCState(request RPCRequest, change func(*HostState) error) (HostState, error) {
+	if runtime.GOOS != "windows" || !request.TaskEvidence || (request.Operation != "snapshot" && request.Operation != "policy") {
+		return updateHostState(request.SessionID, request.Key, false, change)
+	}
+	return withAuthenticatedHostState(request.SessionID, request.Key, false, func(root *os.Root, cache string, state *HostState, missing bool) error {
+		// A snapshot that observes native task evidence must reauthenticate the
+		// state and complete publication in commitHostTaskObservation before
+		// signing its reply. An unchanged first read needs no second barrier.
+		return publishHostState(root, cache, request.SessionID, state, missing, false, change, state.CLI != nil && rpcReconcilesHostTask(request, state))
+	})
+}
+
 func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	if request.Protocol != 1 {
 		return RPCResponse{}, errors.New("unsupported recovery control protocol")
@@ -196,7 +214,7 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	var state HostState
 	var err error
 	if request.Operation != "policy" {
-		state, err = updateHostState(request.SessionID, request.Key, false, nil)
+		state, err = readRecoveryRPCState(request, nil)
 		if err != nil {
 			return RPCResponse{}, err
 		}
@@ -305,7 +323,7 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		if request.Recording == nil {
 			return RPCResponse{}, errors.New("missing recovery recording policy")
 		}
-		state, err = updateHostState(request.SessionID, request.Key, false, func(state *HostState) error {
+		state, err = readRecoveryRPCState(request, func(state *HostState) error {
 			state.Recording = *request.Recording
 			if pending := state.BrowserRequest; pending != nil && (pending.ID == request.BrowserAck || pending.Expires <= time.Now().UnixMilli()) {
 				state.BrowserRequest = nil
@@ -332,7 +350,7 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		return RPCResponse{}, err
 	}
 	openCodeTask := state.CLI != nil && state.CLI.CLI == "opencode"
-	if request.TaskEvidence && (!openCodeTask || request.OpenCodeTaskEvidence) && (request.Operation == "snapshot" || request.Operation == "policy") {
+	if rpcReconcilesHostTask(request, &state) {
 		state, err = reconcileHostTask(ctx, request.SessionID, request.Key, state)
 		if err != nil {
 			return RPCResponse{}, err

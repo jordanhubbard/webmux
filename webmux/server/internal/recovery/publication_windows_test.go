@@ -97,6 +97,66 @@ func TestWindowsRecoveryPublicationRequiresFreshCacheAncestors(t *testing.T) {
 	}
 }
 
+func TestWindowsRecoveryTaskRPCRequiresFinalPublication(t *testing.T) {
+	hostFixture(t)
+	cache, err := HostCacheRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory, err := os.Open(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ntfs, identifyErr := recoveryDirectoryIsNTFS(directory)
+	if err := errors.Join(identifyErr, directory.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if !ntfs {
+		t.Skip("requires an NTFS test directory")
+	}
+	activity, _ := taskJournalFixture(t, taskBoundary("task_started", "publication"))
+	installTaskActivity(t, activity)
+	recording := true
+	request := RPCRequest{Protocol: 1, SessionID: testHostSession, Key: testHostKey,
+		Operation: "policy", Recording: &recording, TaskEvidence: true}
+	if task := taskFromRPC(t, request); task.Status != "in-progress" {
+		t.Fatal(task)
+	}
+
+	t.Run("denied final barrier", func(t *testing.T) {
+		denyTestDirectoryAppend(t, cache)
+		for _, operation := range []string{"snapshot", "policy"} {
+			request.Operation = operation
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			_, err := hostRPC(ctx, request)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("%s performed a redundant barrier before canceled task reconciliation: %v", operation, err)
+			}
+			reply := HostRPC(context.Background(), request)
+			if reply.Error == "" || reply.Revision != 0 || len(reply.Events) != 0 {
+				t.Fatalf("%s returned recovery evidence without completing publication: %+v", operation, reply)
+			}
+		}
+		legacy := request
+		legacy.Operation, legacy.TaskEvidence = "snapshot", false
+		if _, err := hostRPC(context.Background(), legacy); !errors.Is(err, windows.STATUS_ACCESS_DENIED) {
+			t.Fatalf("snapshot without task reconciliation deferred its publication: %v", err)
+		}
+		paused := false
+		request.Operation, request.Recording = "policy", &paused
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, err := hostRPC(ctx, request); !errors.Is(err, windows.STATUS_ACCESS_DENIED) {
+			t.Fatalf("changed recording policy deferred its publication: %v", err)
+		}
+	})
+	request.Operation = "snapshot"
+	if task := taskFromRPC(t, request); task.Reason != "recording-paused" {
+		t.Fatalf("restored publication did not retain the recording policy: %+v", task)
+	}
+}
+
 func denyTestDirectoryAppend(t *testing.T, path string) {
 	t.Helper()
 	descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)

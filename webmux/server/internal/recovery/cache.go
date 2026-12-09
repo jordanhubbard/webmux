@@ -91,7 +91,7 @@ func updateHostState(id, key string, create bool, change func(*HostState) error)
 
 func updateHostStateWithDurability(id, key string, create, automatic bool, change func(*HostState) error) (HostState, error) {
 	return withAuthenticatedHostState(id, key, create, func(root *os.Root, cache string, state *HostState, missing bool) error {
-		return publishHostState(root, cache, id, state, missing, automatic, change)
+		return publishHostState(root, cache, id, state, missing, automatic, change, false)
 	})
 }
 
@@ -160,7 +160,7 @@ func withAuthenticatedHostState(id, key string, create bool, use func(*os.Root, 
 	return state, nil
 }
 
-func publishHostState(root *os.Root, cache, id string, state *HostState, missing, automatic bool, change func(*HostState) error) error {
+func publishHostState(root *os.Root, cache, id string, state *HostState, missing, automatic bool, change func(*HostState) error, deferUnchangedBarrier bool) error {
 	if automatic {
 		if err := requireAutomaticHostPublication(root); err != nil {
 			return err
@@ -211,6 +211,8 @@ func publishHostState(root *os.Root, cache, id string, state *HostState, missing
 		if err := root.Rename(name, "state.json"); err != nil {
 			return err
 		}
+	} else if deferUnchangedBarrier {
+		return nil
 	}
 	// Publication and its namespace must be stable before a checkpoint or a
 	// consumed intent can be acknowledged. Also repair a previous failed
