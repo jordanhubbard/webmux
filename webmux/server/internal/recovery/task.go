@@ -76,9 +76,15 @@ func (t *TaskCheckpoint) Clone() *TaskCheckpoint {
 }
 
 func (t *TaskCheckpoint) AllowsAutomaticNative(a *Activity) bool {
+	return t.AllowsAutomaticNativeOnHost(a, nil)
+}
+
+func (t *TaskCheckpoint) AllowsAutomaticNativeOnHost(a *Activity, control *Event) bool {
 	// Legacy snapshots can still be reviewed and resumed manually, but cannot
 	// identify which runtime an unattended continuation would execute.
-	return t != nil && t.Provider == "codex" && a != nil && a.CanAutoResumeNative() &&
+	sharedRestart := a != nil && a.NativeEvidence == "native-selection" && control != nil &&
+		control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
+	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart) &&
 		a.Configuration != nil && a.Configuration.Version == 2 && a.Configuration.Validate(a.CLI) == nil &&
 		t.Status == "in-progress" && t.Validate() == nil && t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
 }
@@ -148,33 +154,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if !ValidNativeID(a.CLI, a.NativeSessionID) || !trustedIdentity && !continuity {
 		return unknownTask(a, "native-identity-unavailable")
 	}
-	home := os.Getenv("CODEX_HOME")
-	if a.Configuration != nil {
-		if a.Configuration.ManualReason != "" {
-			return unknownTask(a, "native-configuration-unavailable")
-		}
-		// A captured absence must not inherit another controller's override.
-		home = a.Configuration.Roots["CODEX_HOME"]
-		if home == "" {
-			userHome := a.Configuration.Roots["HOME"]
-			if runtime.GOOS == "windows" {
-				userHome = a.Configuration.Roots["USERPROFILE"]
-			}
-			if !filepath.IsAbs(userHome) {
-				return unknownTask(a, "native-configuration-unavailable")
-			}
-			home = filepath.Join(userHome, ".codex")
-		}
-	}
-	if home == "" {
-		userHome, err := os.UserHomeDir()
-		if err != nil {
-			return unknownTask(a, "native-journal-unavailable")
-		}
-		home = filepath.Join(userHome, ".codex")
-	}
-	if !filepath.IsAbs(home) {
-		return unknownTask(a, "native-configuration-unavailable")
+	home, reason := codexRecoveryHome(a.Configuration)
+	if reason != "" {
+		return unknownTask(a, reason)
 	}
 	root, err := filepath.EvalSymlinks(filepath.Join(home, "sessions"))
 	if err != nil || !filepath.IsAbs(a.NativeStateFile) {
@@ -393,6 +375,38 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		}
 	}
 	return checkpoint
+}
+
+func codexRecoveryHome(configuration *NativeConfiguration) (home, reason string) {
+	home = os.Getenv("CODEX_HOME")
+	if configuration != nil {
+		if configuration.ManualReason != "" {
+			return "", "native-configuration-unavailable"
+		}
+		// A captured absence must not inherit another controller's override.
+		home = configuration.Roots["CODEX_HOME"]
+		if home == "" {
+			userHome := configuration.Roots["HOME"]
+			if runtime.GOOS == "windows" {
+				userHome = configuration.Roots["USERPROFILE"]
+			}
+			if !filepath.IsAbs(userHome) {
+				return "", "native-configuration-unavailable"
+			}
+			home = filepath.Join(userHome, ".codex")
+		}
+	}
+	if home == "" {
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return "", "native-journal-unavailable"
+		}
+		home = filepath.Join(userHome, ".codex")
+	}
+	if !filepath.IsAbs(home) {
+		return "", "native-configuration-unavailable"
+	}
+	return home, ""
 }
 
 // A single record is bounded even when a provider's tool output is enormous.

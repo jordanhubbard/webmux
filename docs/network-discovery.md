@@ -116,7 +116,7 @@ Manual peers remain the fallback on isolated networks. Discovery does not bypass
 HTTPS certificate verification, and choosing an HTTP candidate does not check the
 connection form's explicit HTTP permission on the operator's behalf.
 
-On macOS, the server registers node and legacy listener services directly with
+On macOS, a wildcard listener registers node and legacy listener services with
 the system Bonjour API. Bonjour owns the current hostname and its address
 records. Registration passes a null host, so this process does not claim the
 hostname or create an alias for it. Explicit interface policy becomes native
@@ -127,7 +127,8 @@ reports discovery unavailable. Cancellation releases only this server's
 registrations. The standalone build remains `CGO_ENABLED=0` using pinned
 PureGo bindings; no `dns-sd` helper process is launched. Node browsing uses the
 service-record transport described below; host-only listener lookup retains its
-existing platform resolver.
+existing platform resolver. A concrete listener also uses the service-record
+transport to publish replies from its bound address and interface.
 
 On Linux and Windows, WebMux publishes DNS-SD PTR, SRV, and TXT records only.
 It does not register the host name and does not answer or announce A or AAAA
@@ -140,6 +141,25 @@ node listener is unavailable. Hostname-only traffic neither moves that node's
 endpoint nor refreshes a departed node. Publishing an address record for the hostname is what made Avahi
 treat the name as contested and rename the host, for example from
 `sparky.local` to `sparky-2.local`.
+
+## macOS Application Firewall
+
+If WebMux responds on loopback but a peer on the LAN times out, check the
+Application Firewall on the Mac running the server. An inbound connection can
+wait for an app-specific firewall decision even after the server has logged its
+listening address. This was observed with `com.webmux.server` in the
+[macOS LAN comparison][macos-lan].
+
+For a Mac intended to accept connections on a trusted network, review the
+entry for the installed `WebMux.app` under **System Settings → Network →
+Firewall → Options**. If your administrator permits inbound access, allow that
+app and retry the configured HTTPS URL from the peer. Follow the
+[Apple firewall settings guide][macos-firewall] on managed or older systems.
+Keep the existing certificate validation and peer enrollment steps. Confirm
+that the listener is reachable before troubleshooting DNS-SD browsing.
+
+[macos-lan]: https://github.com/jordanhubbard/webmux/issues/1165#issuecomment-7563388897
+[macos-firewall]: https://support.apple.com/guide/mac-help/mh34041/mac
 
 ## Windows Firewall
 
@@ -358,3 +378,37 @@ background reconciliation with actual discovery events. Automatic session
 participation and agent-aware delivery are separate unfinished requirements
 under [#664](https://github.com/jordanhubbard/webmux/issues/664), which retains the
 historical requirements from closed #630.
+
+### Discovered native agent pair
+
+Run the opt-in `TestCoordinationNativePairHost` fixture on separate authorized
+hosts with isolated WebMux homes. Build the native HTTP API test binary and
+production WebMux helper for each host. Put the same temporary grant in a file
+named `credential` in each private evidence directory. Use a concrete listener
+address, its multicast-capable interface, and an installed native Claude CLI
+with the credentials and permissions of the fixture account.
+
+```sh
+WEBMUX_NATIVE_PAIR_ROLE=reviewer \
+WEBMUX_NATIVE_PAIR_DIR=/absolute/private/evidence \
+WEBMUX_NATIVE_PAIR_BIND=LAN_ADDRESS \
+WEBMUX_NATIVE_PAIR_DISCOVERY_INTERFACE=LAN_INTERFACE \
+WEBMUX_NATIVE_PAIR_HELPER=/absolute/path/to/webmux-helper \
+  ./httpapi.test -test.run='^TestCoordinationNativePairHost$' -test.v -test.timeout=12m
+```
+
+Use `verifier` on the other host. Exchange each generated `manifest.json` as
+the other host's `peer.json`. The manifest supplies the fixture certificate
+and expected identity. The endpoint used for enrollment comes from the local
+discovery API. The fixture checks that the peer directory stays empty until
+explicit enrollment. Each host saves the discovered peer, proves the expected
+node and account over TLS, and writes `enrolled.json` before launching its
+coding session. Audit both sets of native events with
+`scripts/audit-coordination-native-pair.py`.
+
+Set `WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY=1` on both hosts to run just the
+enrollment control. It verifies authenticated session inventory access and
+waits at the fixture stop endpoint. After collecting both receipts, send
+`POST /_qualification/stop` to each TLS listener using its manifest certificate
+and temporary bearer grant. The native event audit covers the subsequent
+coordination and handoff.

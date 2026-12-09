@@ -1,7 +1,9 @@
 package recovery
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -158,6 +160,22 @@ func TestTaskContinuationNativeArgvPreservesGoalRuntimeAndManualResume(t *testin
 	turn, err := prepareNativeResumeContext(context.Background(), NativeResume{Activity: a, Task: task})
 	if err != nil || len(turn) != 4 || turn[2] != a.NativeSessionID || !strings.Contains(turn[3], "Continue the interrupted task") || !strings.Contains(turn[3], "Do not repeat side effects") {
 		t.Fatal(turn, err)
+	}
+	shared := a
+	shared.NativeEvidence = "native-selection"
+	shared.ExecutionBoot = executionBoot("fixture", "11111111-1111-4111-8111-111111111111")
+	waiting := executionBoot("fixture", "22222222-2222-4222-8222-222222222222")
+	var response bytes.Buffer
+	wire, err := json.Marshal(NativeResume{Activity: shared, Task: task, WaitingBoot: waiting})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ServeNativePreflight(bytes.NewReader(wire), &response); err != nil {
+		t.Fatal(err)
+	}
+	var preflight nativePreflightResult
+	if err := json.Unmarshal(response.Bytes(), &preflight); err != nil || preflight.Error != "" || len(preflight.Argv) != 4 {
+		t.Fatalf("shared reboot evidence did not reach native preflight: %+v, %v", preflight, err)
 	}
 	task.Scope = "goal"
 	goal, err := prepareNativeResumeContext(context.Background(), NativeResume{Activity: a, Task: task})

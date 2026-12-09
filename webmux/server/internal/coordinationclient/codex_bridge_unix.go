@@ -26,15 +26,16 @@ type codexBridge struct {
 	socket, upstream, directory string
 	registration                sharedCodexRegistration
 	permit                      func() error
-	native                      chan string
+	upstreamPin                 func() error
+	native                      chan CodexViewerSelection
 	server                      *http.Server
 	once                        sync.Once
 	mu                          sync.Mutex
-	closed, busy, observed      bool
+	closed, busy                bool
 	connections                 map[*websocket.Conn]bool
 }
 
-func newCodexBridge(upstream, directory string, p sharedCodexRegistration, permit func() error) (*codexBridge, error) {
+func newCodexBridge(upstream, directory string, p sharedCodexRegistration, permit, upstreamPin func() error) (*codexBridge, error) {
 	dir, err := os.MkdirTemp("/tmp", "wmb-")
 	if err != nil {
 		return nil, err
@@ -50,7 +51,7 @@ func newCodexBridge(upstream, directory string, p sharedCodexRegistration, permi
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	b := &codexBridge{socket: socket, upstream: upstream, directory: directory, registration: p, permit: permit, native: make(chan string, 1), connections: map[*websocket.Conn]bool{}}
+	b := &codexBridge{socket: socket, upstream: upstream, directory: directory, registration: p, permit: permit, upstreamPin: upstreamPin, native: make(chan CodexViewerSelection, 1), connections: map[*websocket.Conn]bool{}}
 	b.server = &http.Server{Handler: http.HandlerFunc(b.serve), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = b.server.Serve(listener) }()
 	return b, nil
@@ -88,6 +89,11 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
+		if b.upstreamPin != nil {
+			if err := b.upstreamPin(); err != nil {
+				return nil, err
+			}
+		}
 		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", b.upstream)
 		if err != nil {
 			return nil, err
@@ -120,8 +126,7 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 	b.connections[up], b.connections[down] = true, true
 	b.mu.Unlock()
 	defer func() { b.mu.Lock(); delete(b.connections, up); delete(b.connections, down); b.mu.Unlock() }()
-	var pendingMu sync.Mutex
-	pending := map[string]string{}
+	selection := codexViewerTracker{directory: b.directory, publish: b.publishSelection}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -133,14 +138,9 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if kind == websocket.TextMessage {
-				modified, id, target := b.inject(raw)
-				raw = modified
-				if id != "" {
-					pendingMu.Lock()
-					if len(pending) < 64 {
-						pending[id] = target
-					}
-					pendingMu.Unlock()
+				selection.request(raw)
+				if b.permit != nil {
+					raw, _, _ = b.inject(raw)
 				}
 			}
 			if up.WriteMessage(kind, raw) != nil {
@@ -154,28 +154,7 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if kind == websocket.TextMessage {
-			var envelope struct {
-				ID     json.RawMessage `json:"id"`
-				Result struct {
-					Thread struct{ ID, Cwd string } `json:"thread"`
-				} `json:"result"`
-			}
-			if json.Unmarshal(raw, &envelope) == nil && len(envelope.ID) > 0 {
-				id := string(envelope.ID)
-				pendingMu.Lock()
-				target, ok := pending[id]
-				delete(pending, id)
-				pendingMu.Unlock()
-				thread := envelope.Result.Thread
-				if ok && workerbinding.ValidThread(thread.ID) && thread.Cwd == b.directory && (target == "" || target == thread.ID) {
-					b.mu.Lock()
-					if !b.observed {
-						b.observed = true
-						b.native <- thread.ID
-					}
-					b.mu.Unlock()
-				}
-			}
+			selection.response(raw)
 		}
 		if down.WriteMessage(kind, raw) != nil {
 			break
@@ -184,6 +163,15 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 	_ = up.Close()
 	_ = down.Close()
 	<-done
+	selection.disconnect()
+}
+
+func (b *codexBridge) publishSelection(selection CodexViewerSelection) {
+	select {
+	case <-b.native:
+	default:
+	}
+	b.native <- selection
 }
 
 // inject leaves unrelated methods byte-for-byte intact and never overwrites an

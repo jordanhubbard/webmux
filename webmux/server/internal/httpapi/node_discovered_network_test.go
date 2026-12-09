@@ -32,7 +32,7 @@ func startNetworkDiscoveryAdvertiser(s *Server, port int) error {
 	if err != nil {
 		return err
 	}
-	s.StartNodeDiscovery(host, 0, port, "")
+	s.StartNodeDiscovery(host, 0, port, os.Getenv("WEBMUX_NODE_NETWORK_BIND"))
 	if s.nodes == nil || s.nodeDiscoveryError != "" {
 		return fmt.Errorf("owned native advertisement did not start: %s", s.nodeDiscoveryError)
 	}
