@@ -18,6 +18,7 @@ const MaxPacket = 32 << 10
 // Event is emitted by the shell/CLI helper on the execution host. It is
 // evidence for a recovery preview, never an instruction to execute a command.
 type Event struct {
+	ExecutionBoot  *ExecutionBoot       `json:"execution_boot,omitempty"`
 	Task           *TaskCheckpoint      `json:"task,omitempty"`
 	Coordination   string               `json:"coordination,omitempty"`
 	Configuration  *NativeConfiguration `json:"configuration,omitempty"`
@@ -43,6 +44,10 @@ type Event struct {
 }
 
 func (e Event) Validate() error {
+	if e.ExecutionBoot != nil && (!e.ExecutionBoot.valid() ||
+		!(e.Kind == "control" && e.Mode == "waiting" || e.Kind == "cli" && e.CLI == "codex" && e.NativeEvidence == "native-selection")) {
+		return errors.New("invalid recovery execution boot evidence")
+	}
 	switch e.Coordination {
 	case "", "mcp-configured", "mcp-shared-configured", "mcp-shared-launch-unavailable", "mcp-policy-preserved", "mcp-version-unqualified", "mcp-interface-unavailable", "ssh-stream-local-configured":
 	default:

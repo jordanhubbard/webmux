@@ -64,7 +64,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
-		TaskEvidence: true, OpenCodeTaskEvidence: true,
+		TaskEvidence: true, OpenCodeTaskEvidence: true, ExecutionBootEvidence: true,
 	})
 	cancel()
 	b.mu.Lock()
@@ -187,6 +187,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			a.CLI, a.CLIVersion, a.NativeSessionID, a.NativeStateFile = native.CLI, native.Version, native.SessionID, native.StateFile
 			a.Coordination = native.Coordination
 			a.NativeEvidence = native.NativeEvidence
+			a.ExecutionBoot = native.ExecutionBoot
 			a.Configuration = native.Configuration.Clone()
 			a.Cwd, a.ShellInstance, a.Platform = native.Cwd, native.Instance, native.Platform
 			a.Argv, a.Source = append([]string(nil), native.Argv...), "cli-native-state"

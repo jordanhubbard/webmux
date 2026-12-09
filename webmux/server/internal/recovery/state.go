@@ -3,6 +3,7 @@ package recovery
 // Activity describes one observed command, not a reconstructed process image.
 // NativeEvidence distinguishes the original selector from observed native state.
 type Activity struct {
+	ExecutionBoot   *ExecutionBoot       `json:"execution_boot,omitempty" yaml:"execution_boot,omitempty"`
 	Coordination    string               `json:"coordination,omitempty" yaml:"coordination,omitempty"`
 	Configuration   *NativeConfiguration `json:"configuration,omitempty" yaml:"configuration,omitempty"`
 	Platform        string               `json:"platform,omitempty" yaml:"platform,omitempty"`
@@ -69,6 +70,10 @@ func (s *State) Clone() *State {
 		a := *s.Activity
 		a.Argv = append([]string(nil), a.Argv...)
 		a.Configuration = a.Configuration.Clone()
+		if a.ExecutionBoot != nil {
+			boot := *a.ExecutionBoot
+			a.ExecutionBoot = &boot
+		}
 		copy.Activity = &a
 	}
 	return &copy

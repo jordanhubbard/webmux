@@ -41,7 +41,15 @@ func WaitForRecovery(ctx context.Context) error {
 		}
 	}()
 	control := Event{Kind: "control", Mode: "waiting", Endpoint: endpoint, Instance: instance, Helper: os.Getenv("WEBMUX_RECOVERY_HELPER"), Platform: runtime.GOOS}
-	_, err = updateHostState(id, key, false, func(state *HostState) error { state.Control = &control; return nil })
+	boot := currentExecutionBoot()
+	_, err = updateHostState(id, key, false, func(state *HostState) error {
+		snapshot := control
+		if state.CLI != nil && state.CLI.ExecutionBoot != nil {
+			snapshot.ExecutionBoot = boot
+		}
+		state.Control = &snapshot
+		return nil
+	})
 	if err != nil {
 		return err
 	}
