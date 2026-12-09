@@ -274,7 +274,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	}
 	var codexSelection *codexSelectionObserver
 	var codexSelections <-chan codexSelectionObservation
-	if cli == "codex" {
+	if cli == "codex" && codexNativeLaunches == nil {
 		codexSelection = newCodexSelectionObserver(binary, cwd, args)
 		if codexSelection != nil {
 			defer codexSelection.close()
@@ -321,6 +321,10 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	defer ticker.Stop()
 	codexBindingPolls := 8
 	var latestViewer coordinationclient.CodexViewerSelection
+	var viewerBoot *ExecutionBoot
+	if codexNativeLaunches != nil {
+		viewerBoot = currentExecutionBoot()
+	}
 	observeNativeLaunch := func(viewer coordinationclient.CodexViewerSelection) {
 		if latestViewer.ThreadID != viewer.ThreadID {
 			codexBindingPolls = 8
@@ -328,10 +332,12 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		}
 		latestViewer = viewer
 		event.NativeEvidence = "unavailable"
+		event.ExecutionBoot = nil
 		if ValidNativeID("codex", viewer.ThreadID) {
 			file := codexStateFile(viewer.ThreadID, cwd, viewer.Path)
 			if file != "" {
 				event.SessionID, event.StateFile, event.NativeEvidence = viewer.ThreadID, file, "native-selection"
+				event.ExecutionBoot = viewerBoot
 			}
 		}
 	}

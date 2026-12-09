@@ -24,6 +24,7 @@ type RPCRequest struct {
 	PiAction              *PiAdviceAction            `json:"pi_action,omitempty"`
 	WorkerInstance        string                     `json:"worker_instance,omitempty"`
 	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
+	ExecutionBootEvidence bool                       `json:"execution_boot_evidence,omitempty"`
 	OpenCodeTaskEvidence  bool                       `json:"opencode_task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
 	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
@@ -327,6 +328,12 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		}
 	}
 	wireState := state
+	if !request.ExecutionBootEvidence {
+		// Older clients verify the original signed event shape. Strip this
+		// optional field from the copy before signing their response.
+		wireState.CLI = withoutExecutionBoot(wireState.CLI)
+		wireState.Control = withoutExecutionBoot(wireState.Control)
+	}
 	if !request.TaskEvidence {
 		// Older readers cannot verify signatures on an unknown event schema.
 		// Negotiation adds observations, never execution authority.
@@ -342,6 +349,15 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		observedAt = time.Now().UnixMilli()
 	}
 	return RPCResponse{Revision: state.Revision, Recording: state.Recording, Events: events, BrowserRequest: state.BrowserRequest, BrowserObservedAt: observedAt}, err
+}
+
+func withoutExecutionBoot(event *Event) *Event {
+	if event == nil || event.ExecutionBoot == nil {
+		return event
+	}
+	legacy := *event
+	legacy.ExecutionBoot = nil
+	return &legacy
 }
 
 func callWaitingWorker(ctx context.Context, endpoint string, request RPCRequest) (RPCResponse, error) {
