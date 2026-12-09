@@ -175,7 +175,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if err := valid(&state); err != nil {
 		return preparedAction{}, err
 	}
-	if _, err := freshAutomaticTask(ctx, state, action, key); err != nil {
+	if _, err := freshAutomaticTask(ctx, state, action, key, false); err != nil {
 		return preparedAction{}, err
 	}
 	prepared, err := prepare(state, action)
@@ -193,7 +193,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if err := valid(&current); err != nil {
 		return preparedAction{}, err
 	}
-	fresh, err := freshAutomaticTask(ctx, current, action, key)
+	fresh, err := freshAutomaticTask(ctx, current, action, key, true)
 	if err != nil {
 		return preparedAction{}, err
 	}
@@ -272,7 +272,7 @@ fi
 
 // Read outside the cache lock. A final cache revision CAS below refuses policy,
 // worker or association changes during this observation and native preflight.
-func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAction, key string) (*TaskCheckpoint, error) {
+func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAction, key string, publish bool) (*TaskCheckpoint, error) {
 	if action.Task == nil {
 		return nil, nil
 	}
@@ -281,7 +281,7 @@ func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAct
 	if !state.Recording || proof.Validate() != nil || !authenticTaskCheckpoint(proof, key) || !proof.AllowsAutomaticNative(&activity) || !activity.CanAutoResumeNative() {
 		return nil, errors.New("unfinished task continuation evidence is unavailable")
 	}
-	fresh := observeNativeTask(ctx, activity, proof)
+	fresh := inspectNativeTask(ctx, activity, proof, publish)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

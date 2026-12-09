@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.6] - 2026-12-09
+
+### Other
+- Record OpenCode V2 task checkpoints and unresolved tool effects (#1149)
+- Keep observing Codex during native recovery startup (#1144)
+- Keep self-hosted Go module caches outside the checkout (#1150) (#1151)
+- Honor mDNS interface selection on Windows (#1141)
+- Restore exact OpenCode V2 conversations (#1148)
+- Fetch Guacamole verification metadata from Apache CDN #1145 (#1146)
+- Resolve macOS DNS-SD listener records without address records (#1142) (#1143)
+- Allow scoped IPv6 URLs in the server manager (#631) (#1140)
+
 ## [1.9.5] - 2026-12-09
 
 ### Other

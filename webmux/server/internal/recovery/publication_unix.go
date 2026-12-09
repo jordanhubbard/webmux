@@ -14,11 +14,18 @@ func syncDirectoryFile(directory *os.File) error {
 }
 
 func requireAutomaticHostPublication(*os.Root) error {
-	// syncHostPublication already propagates directory and device barrier errors.
+	// The Unix publication path already propagates directory and device errors.
 	return nil
 }
 
 func syncHostPublication(root *os.Root, _, _ string, _ bool) error {
+	if err := syncRecoveryDirectories(root); err != nil {
+		return err
+	}
+	return syncPublicationDevice(root)
+}
+
+func syncRecoveryDirectories(root *os.Root) error {
 	// Open through the pinned root, not a second resolution of its pathname.
 	directory, err := root.Open(".")
 	if err != nil {
@@ -42,5 +49,5 @@ func syncHostPublication(root *os.Root, _, _ string, _ bool) error {
 			break
 		}
 	}
-	return syncPublicationDevice(root)
+	return nil
 }

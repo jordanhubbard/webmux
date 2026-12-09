@@ -146,6 +146,7 @@ jobs:
               printf 'NPM_CONFIG_CACHE=%s/npm\n' "$cache_root"
               printf 'GOCACHE=%s/go-build\n' "$cache_root"
               printf 'GOPATH=%s/go\n' "$cache_root"
+              printf 'GOMODCACHE=%s/go/pkg/mod\n' "$cache_root"
             } >> "$GITHUB_ENV"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

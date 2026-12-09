@@ -252,7 +252,9 @@ func TestBoundServiceAcceptsUnicastQuestions(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = server.Close() })
 	packets := ipv4.NewPacketConn(server)
-	_ = packets.SetControlMessage(ipv4.FlagInterface|ipv4.FlagTTL, true)
+	if err := prepareServiceIPv4Control(packets); err != nil {
+		t.Fatal(err)
+	}
 	if err := packets.SetTTL(255); err != nil {
 		t.Fatal(err)
 	}

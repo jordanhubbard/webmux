@@ -24,20 +24,21 @@ import (
 // tool output. Byte positions order records within the exact native journal;
 // wall-clock times and terminal repaint cannot establish a new task.
 type TaskCheckpoint struct {
-	NativeGoal      *NativeGoalState `json:"native_goal,omitempty" yaml:"native_goal,omitempty"`
-	Signature       string           `json:"signature,omitempty" yaml:"signature,omitempty"`
-	Provider        string           `json:"provider" yaml:"provider"`
-	NativeSessionID string           `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
-	TaskID          string           `json:"task_id,omitempty" yaml:"task_id,omitempty"`
-	Scope           string           `json:"scope,omitempty" yaml:"scope,omitempty"`
-	Status          string           `json:"status" yaml:"status"`
-	Reason          string           `json:"reason,omitempty" yaml:"reason,omitempty"`
-	SourceFile      string           `json:"source_file,omitempty" yaml:"source_file,omitempty"`
-	SourceBytes     int64            `json:"source_bytes,omitempty" yaml:"source_bytes,omitempty"`
-	SourceModified  int64            `json:"source_modified,omitempty" yaml:"source_modified,omitempty"`
-	SourceDigest    string           `json:"source_digest,omitempty" yaml:"source_digest,omitempty"`
-	BoundaryOffset  int64            `json:"boundary_offset,omitempty" yaml:"boundary_offset,omitempty"`
-	Sequence        uint64           `json:"sequence,omitempty" yaml:"sequence,omitempty"`
+	NativeOpenCode  *OpenCodeTaskBoundary `json:"native_opencode,omitempty" yaml:"native_opencode,omitempty"`
+	NativeGoal      *NativeGoalState      `json:"native_goal,omitempty" yaml:"native_goal,omitempty"`
+	Signature       string                `json:"signature,omitempty" yaml:"signature,omitempty"`
+	Provider        string                `json:"provider" yaml:"provider"`
+	NativeSessionID string                `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
+	TaskID          string                `json:"task_id,omitempty" yaml:"task_id,omitempty"`
+	Scope           string                `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Status          string                `json:"status" yaml:"status"`
+	Reason          string                `json:"reason,omitempty" yaml:"reason,omitempty"`
+	SourceFile      string                `json:"source_file,omitempty" yaml:"source_file,omitempty"`
+	SourceBytes     int64                 `json:"source_bytes,omitempty" yaml:"source_bytes,omitempty"`
+	SourceModified  int64                 `json:"source_modified,omitempty" yaml:"source_modified,omitempty"`
+	SourceDigest    string                `json:"source_digest,omitempty" yaml:"source_digest,omitempty"`
+	BoundaryOffset  int64                 `json:"boundary_offset,omitempty" yaml:"boundary_offset,omitempty"`
+	Sequence        uint64                `json:"sequence,omitempty" yaml:"sequence,omitempty"`
 }
 
 func sealTaskCheckpoint(checkpoint *TaskCheckpoint, key string) *TaskCheckpoint {
@@ -63,6 +64,10 @@ func (t *TaskCheckpoint) Clone() *TaskCheckpoint {
 		return nil
 	}
 	copy := *t
+	if t.NativeOpenCode != nil {
+		native := *t.NativeOpenCode
+		copy.NativeOpenCode = &native
+	}
 	if t.NativeGoal != nil {
 		goal := *t.NativeGoal
 		copy.NativeGoal = &goal
@@ -73,7 +78,7 @@ func (t *TaskCheckpoint) Clone() *TaskCheckpoint {
 func (t *TaskCheckpoint) AllowsAutomaticNative(a *Activity) bool {
 	// Legacy snapshots can still be reviewed and resumed manually, but cannot
 	// identify which runtime an unattended continuation would execute.
-	return t != nil && a != nil && a.CanAutoResumeNative() &&
+	return t != nil && t.Provider == "codex" && a != nil && a.CanAutoResumeNative() &&
 		a.Configuration != nil && a.Configuration.Version == 2 && a.Configuration.Validate(a.CLI) == nil &&
 		t.Status == "in-progress" && t.Validate() == nil && t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
 }
@@ -98,6 +103,9 @@ func (t *TaskCheckpoint) Validate() error {
 	if t.NativeGoal != nil && (t.Provider != "codex" || !ValidNativeID("codex", t.NativeSessionID) || t.NativeGoal.validate(t.NativeSessionID) != nil || t.NativeGoal.ObservedTurnOffset > t.SourceBytes) {
 		return errors.New("invalid native goal checkpoint")
 	}
+	if t.NativeOpenCode != nil {
+		return t.validateOpenCodeBoundary()
+	}
 	if t.Status != "unknown" {
 		digest, err := hex.DecodeString(t.SourceDigest)
 		if t.Provider != "codex" || !ValidNativeID(t.Provider, t.NativeSessionID) || !validTaskID(t.TaskID) || !filepath.IsAbs(t.SourceFile) || err != nil || len(digest) != sha256.Size || t.BoundaryOffset == 0 || t.Sequence < 2 {
@@ -120,9 +128,15 @@ func unknownTask(a Activity, reason string) *TaskCheckpoint {
 	return &TaskCheckpoint{Provider: a.CLI, NativeSessionID: a.NativeSessionID, Status: "unknown", Reason: reason}
 }
 
-// observeNativeTask is read-only. Its only production caller authenticates the
-// execution-host cache first and invokes it only while capture is enabled.
+// observeNativeTask reads provider evidence without publishing a checkpoint.
 func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint) *TaskCheckpoint {
+	return inspectNativeTask(ctx, a, previous, false)
+}
+
+func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint, publish bool) *TaskCheckpoint {
+	if a.CLI == "opencode" {
+		return observeOpenCodeTask(ctx, a, previous)
+	}
 	if a.CLI != "codex" {
 		return unknownTask(a, "provider-task-evidence-unavailable")
 	}
@@ -373,6 +387,11 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if hintOffset != 0 && checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, home)
 	}
+	if publish && taskHistoryAnchor(checkpoint) && checkpoint.Reason != "native-journal-behind-checkpoint" {
+		if err := syncNativeJournal(ctx, directory, relative, file, before); err != nil {
+			return unknownTask(a, "native-journal-durability-unavailable")
+		}
+	}
 	return checkpoint
 }
 
@@ -413,7 +432,7 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 		if previous != nil && (!authenticTaskCheckpoint(previous, key) || previous.Validate() != nil) {
 			checkpoint = unknownTask(a, "task-checkpoint-integrity-unavailable")
 		} else {
-			checkpoint = observeNativeTask(ctx, a, previous)
+			checkpoint = inspectNativeTask(ctx, a, previous, true)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -445,6 +464,9 @@ func commitHostTaskObservation(id, key string, observed HostState, checkpoint *T
 // Preserve unknown outcomes too: deleting an abort, rollback or corrupt record
 // must not expose an earlier unfinished task as fresh recovery authority.
 func taskHistoryAnchor(t *TaskCheckpoint) bool {
+	if t != nil && t.NativeOpenCode != nil {
+		return t.Validate() == nil
+	}
 	if t == nil || t.SourceBytes == 0 || !filepath.IsAbs(t.SourceFile) {
 		return false
 	}

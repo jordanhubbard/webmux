@@ -297,5 +297,5 @@ func RunConfiguredCLI(args []string, cli string, configuration *NativeConfigurat
 	if err != nil {
 		return err
 	}
-	return runCLI(args[0], args[1:], binary)
+	return runNativeCLI(args[0], args[1:], binary, true)
 }

@@ -15,6 +15,10 @@ func syncPublicationDevice(root *os.Root) error {
 	if err != nil {
 		return err
 	}
-	_, err = unix.FcntlInt(file.Fd(), unix.F_FULLFSYNC, 0)
-	return errors.Join(err, file.Close())
+	return errors.Join(syncPublicationFileDevice(file), file.Close())
+}
+
+func syncPublicationFileDevice(file *os.File) error {
+	_, err := unix.FcntlInt(file.Fd(), unix.F_FULLFSYNC, 0)
+	return err
 }

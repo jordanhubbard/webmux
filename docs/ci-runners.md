@@ -16,9 +16,11 @@ trigger so a workflow branch can be qualified on its exact commit before merge.
 Use the full CI and Packaging workflows; do not replace their tests with a status
 assertion or reuse artifacts from another source commit.
 
-Use dedicated Go build/module caches for the temporary runner. Hosted Go/npm
-cache restore and upload are disabled on self-hosted jobs; do not archive the
-operator's existing caches into public repository caches.
+CI and Packaging set both the Go build cache and `GOMODCACHE` under the
+temporary runner's tool cache. Direct Go commands and Make targets therefore
+share the same module cache outside the checkout. Hosted Go/npm cache restore
+and upload are disabled on self-hosted jobs; do not archive the operator's
+existing caches into public repository caches.
 
 Homebrew checks refuse to proceed when a WebMux installation or qualification
 tap already exists. Temporary test kegs are installed without linking into the

@@ -139,7 +139,17 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 			return nil, errors.New("the native Cursor conversation is missing from this project")
 		}
 	case "opencode":
-		if _, err := openCodeSessionContext(ctx, binary, a.Cwd, a.NativeSessionID); err != nil {
+		if strings.HasPrefix(version, "opencode v2.") {
+			if request.Context != "" {
+				return nil, errors.New("OpenCode V2 exact recovery does not accept startup prompts")
+			}
+			if !openCodeObserverEligible(version, args[1:]) {
+				return nil, errors.New("this OpenCode V2 version or invocation is unavailable for exact recovery")
+			}
+			if err := validateOpenCodeV2State(ctx, a); err != nil {
+				return nil, err
+			}
+		} else if _, err := openCodeSessionContext(ctx, binary, a.Cwd, a.NativeSessionID); err != nil {
 			return nil, err
 		}
 	}
