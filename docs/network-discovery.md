@@ -116,31 +116,6 @@ Manual peers remain the fallback on isolated networks. Discovery does not bypass
 HTTPS certificate verification, and choosing an HTTP candidate does not check the
 connection form's explicit HTTP permission on the operator's behalf.
 
-### Windows Firewall
-
-On Windows, the system DNS Client and WebMux receive mDNS traffic through
-different sockets. Resolving a peer's `.local` hostname can work even when
-Windows Firewall blocks inbound discovery for the WebMux executable. A WebMux
-browser may also receive replies to queries it sent while inbound queries from
-another node are blocked.
-
-On a trusted discovery network, use an inbound application rule for the WebMux
-executable and UDP local port 5353. Scope the rule to the selected interface,
-network profile, and the peer addresses or subnet that should participate.
-Keep the separate HTTPS connection and enrollment controls in place. If local
-policy disallows inbound multicast, use a manually configured peer.
-
-In a Windows 11 AMD64 and macOS ARM64 IPv4 test, Windows Firewall blocked the
-incoming queries for the Windows discovery fixture. A temporary rule limited to
-that executable, interface, and test peer let macOS discover the exact Windows
-node with its advertised HTTPS port. See the [LAN test evidence][windows-lan]
-and Microsoft's [Windows Firewall filter documentation][windows-firewall].
-
-[windows-lan]: https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7558165133
-[windows-firewall]: https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/filter-origin-documentation#query-user-default
-
-### Native DNS-SD behavior
-
 On macOS, the server registers node and legacy listener services directly with
 the system Bonjour API. Bonjour owns the current hostname and its address
 records. Registration passes a null host, so this process does not claim the
@@ -165,6 +140,29 @@ node listener is unavailable. Hostname-only traffic neither moves that node's
 endpoint nor refreshes a departed node. Publishing an address record for the hostname is what made Avahi
 treat the name as contested and rename the host, for example from
 `sparky.local` to `sparky-2.local`.
+
+## Windows Firewall
+
+On Windows, the system DNS Client and WebMux receive mDNS traffic through
+different sockets. Resolving a peer's `.local` hostname can work even when
+Windows Firewall blocks inbound discovery for the WebMux executable. A WebMux
+browser may also receive replies to queries it sent while inbound queries from
+another node are blocked.
+
+On a trusted discovery network, use an inbound application rule for the WebMux
+executable and UDP local port 5353. Scope the rule to the selected interface,
+network profile, and the peer addresses or subnet that should participate.
+Keep the separate HTTPS connection and enrollment controls in place. If local
+policy disallows inbound multicast, use a manually configured peer.
+
+In a Windows 11 AMD64 and macOS ARM64 IPv4 test, Windows Firewall blocked the
+incoming queries for the Windows discovery fixture. A temporary rule limited to
+that executable, interface, and test peer let macOS discover the exact Windows
+node with its advertised HTTPS port. See the [LAN test evidence][windows-lan]
+and Microsoft's [Windows Firewall filter documentation][windows-firewall].
+
+[windows-lan]: https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7558165133
+[windows-firewall]: https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/filter-origin-documentation#query-user-default
 
 ## Host-only listener selection
 
