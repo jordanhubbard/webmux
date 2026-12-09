@@ -11,6 +11,7 @@ process.stdin.on('data', (data: Buffer) => {
       : logical;
     process.stdout.write('\x1b[?7h\x1b[2J\x1b[H' + displayed + '\r\nREAL_NEWLINE');
   }
+  if (data.includes(18)) process.stdout.write('\r\nPTY_COLUMNS:' + process.stdout.columns + ';');
   // Model an application's source-text copy channel without terminal wrapping.
   if (data.includes(15)) process.stdout.write('\x1b]52;c;' + Buffer.from(logical + '\nREAL_NEWLINE').toString('base64') + '\x07');
 });
