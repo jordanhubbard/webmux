@@ -442,3 +442,13 @@ verifier checks that the original remote reservation and release retain the same
 record, fence and history epoch over HTTPS, and that the released reservation
 remains historical after restart. Record comparison excludes the authority
 clock reading attached to each status reply.
+
+For the active-lease control, also set `WEBMUX_NATIVE_PAIR_ACTIVE_RESTART=1`
+on the verifier. After the guarded job, the reviewer must use the scoped
+coordination interface to acquire one more lease on the verifier's heavy
+worker with request ID `pair-reviewer-active-restart-reserve`. Keep the
+verifier available through that grant and leave the lease held in the isolated
+fixture. Before and after the verifier process restarts,
+its HTTPS status must report the same current grant, record, fence and expiry.
+The earlier released grant must still be historical. Both coding processes
+finish before restart, so this check covers the lease and its authority state.

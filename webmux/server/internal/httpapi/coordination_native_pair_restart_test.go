@@ -21,7 +21,7 @@ import (
 )
 
 func captureNativePairRestartEvidence(next http.Handler, directory, secret string) http.Handler {
-	var handoff, reserve, release sync.Once
+	var handoff, reserve, release, active sync.Once
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := coordinationMessageExchangeLimit
 		switch r.URL.Path {
@@ -57,7 +57,11 @@ func captureNativePairRestartEvidence(next http.Handler, directory, secret strin
 				if json.Unmarshal(data, &input) == nil && input.Operation == "admit" {
 					switch input.Envelope.Request.Action {
 					case "reserve":
-						save(&reserve, "reserve-wire.json")
+						if input.Envelope.Request.ID == "pair-reviewer-active-restart-reserve" {
+							save(&active, "active-reserve-wire.json")
+						} else {
+							save(&reserve, "reserve-wire.json")
+						}
 					case "release-reservation":
 						save(&release, "release-wire.json")
 					}
@@ -107,9 +111,10 @@ func nativePairStatus(t *testing.T, server *httptest.Server, route, node, owner,
 }
 
 type nativePairRestartReceipts struct {
-	Handoff plane.RemoteReceipt    `json:"handoff"`
-	Reserve plane.ReservationReply `json:"reserve"`
-	Release plane.ReservationReply `json:"release"`
+	Handoff plane.RemoteReceipt     `json:"handoff"`
+	Reserve plane.ReservationReply  `json:"reserve"`
+	Release plane.ReservationReply  `json:"release"`
+	Active  *plane.ReservationReply `json:"active,omitempty"`
 }
 
 func nativePairRestartStatus(t *testing.T, handler http.Handler, directory, secret string) nativePairRestartReceipts {
@@ -126,23 +131,27 @@ func nativePairRestartStatus(t *testing.T, handler http.Handler, directory, secr
 		t.Fatalf("completed handoff receipt unavailable (state %q)", receipts.Handoff.State)
 	}
 
-	for _, check := range []struct {
-		filename string
-		want     string
-		reply    *plane.ReservationReply
-	}{
-		{"reserve-wire.json", "reserved", &receipts.Reserve},
-		{"release-wire.json", "released", &receipts.Release},
-	} {
+	readReservation := func(filename, status string, current bool) plane.ReservationReply {
 		var input reservationExchange
-		nativePairReadEvidence(t, directory, check.filename, &input)
+		nativePairReadEvidence(t, directory, filename, &input)
 		input.Operation = "status"
-		nativePairStatus(t, server, coordinationReservationsPath, input.Envelope.Node, input.Envelope.Owner, secret, input, check.reply)
-		if !check.reply.Valid(input.Envelope) || check.reply.Current || check.reply.Result == nil || check.reply.Result.Status != check.want {
-			t.Fatalf("%s did not return a valid historical %s result", check.filename, check.want)
+		var reply plane.ReservationReply
+		nativePairStatus(t, server, coordinationReservationsPath, input.Envelope.Node, input.Envelope.Owner, secret, input, &reply)
+		if !reply.Valid(input.Envelope) || reply.Current != current || reply.Result == nil || reply.Result.Status != status {
+			t.Fatalf("%s did not return a valid %s result with current=%v", filename, status, current)
 		}
 		// Authority time is a new observation on each request.
-		check.reply.Now = time.Time{}
+		reply.Now = time.Time{}
+		return reply
+	}
+	receipts.Reserve = readReservation("reserve-wire.json", "reserved", false)
+	receipts.Release = readReservation("release-wire.json", "released", false)
+	if os.Getenv("WEBMUX_NATIVE_PAIR_ACTIVE_RESTART") == "1" {
+		active := readReservation("active-reserve-wire.json", "reserved", true)
+		if active.Result.Fence <= receipts.Release.Result.Fence || active.Epoch != receipts.Release.Epoch {
+			t.Fatal("active worker lease did not advance the released fence in the same authority epoch")
+		}
+		receipts.Active = &active
 	}
 	if receipts.Reserve.Result.Record != receipts.Release.Result.Record || receipts.Reserve.Result.Fence != receipts.Release.Result.Fence {
 		t.Fatal("release did not retire the original worker lease")
