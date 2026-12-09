@@ -41,11 +41,22 @@ func WaitForRecovery(ctx context.Context) error {
 		}
 	}()
 	control := Event{Kind: "control", Mode: "waiting", Endpoint: endpoint, Instance: instance, Helper: os.Getenv("WEBMUX_RECOVERY_HELPER"), Platform: runtime.GOOS}
-	_, err = updateHostState(id, key, false, func(state *HostState) error { state.Control = &control; return nil })
+	boot := currentExecutionBoot()
+	_, err = updateHostState(id, key, false, func(state *HostState) error {
+		if state.CLI != nil && state.CLI.ExecutionBoot != nil {
+			control.ExecutionBoot = boot
+		}
+		state.Control = &control
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	_ = Emit(control, os.Stdout)
+	// The cache already holds the authenticated control state. The terminal
+	// hint uses the old packet shape; the RPC snapshot negotiates boot fields.
+	if packet, err := Packet(*withoutExecutionBoot(&control)); err == nil {
+		_ = SendPacket(packet, os.Stdout)
+	}
 	fmt.Fprint(os.Stdout, "\r\n[WebMux] Previous work was interrupted. Open Recover work to review and continue.\r\n")
 	prepared, err := serveWaiting(ctx, listener, id, key, instance, prepareWaitingAction)
 	_ = listener.Close()

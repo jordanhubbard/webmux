@@ -39,7 +39,7 @@ func (r *run) sameTaskRefresh(state *recovery.State, control *recovery.Event, re
 	if next == nil || next.Status == "unknown" {
 		return false
 	}
-	if !next.AllowsAutomaticNative(state.Activity) || next.Provider != old.Provider || next.NativeSessionID != old.NativeSessionID || next.Scope != old.Scope || next.TaskID != old.TaskID || next.SourceFile != old.SourceFile || next.BoundaryOffset != old.BoundaryOffset || next.Sequence != old.Sequence || next.SourceBytes < old.SourceBytes {
+	if !next.AllowsAutomaticNativeOnHost(state.Activity, control) || next.Provider != old.Provider || next.NativeSessionID != old.NativeSessionID || next.Scope != old.Scope || next.TaskID != old.TaskID || next.SourceFile != old.SourceFile || next.BoundaryOffset != old.BoundaryOffset || next.Sequence != old.Sequence || next.SourceBytes < old.SourceBytes {
 		r.autoRefresh = nil
 		return false
 	}
