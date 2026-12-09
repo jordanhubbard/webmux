@@ -12,6 +12,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -306,7 +307,15 @@ func run() (resultErr error) {
 				tlsPort = listeners[1].Addr().(*net.TCPAddr).Port
 			}
 			bound := httpListener.Addr().(*net.TCPAddr).AddrPort()
-			api.StartNodeDiscovery(host, int(bound.Port()), tlsPort, bound.Addr().String())
+			discoveryAddress := bound.Addr()
+			if discoveryAddress.IsLinkLocalUnicast() && discoveryAddress.Zone() == "" {
+				// Linux may omit the zone in getsockname. The successful bind
+				// proves the configured scope for this exact address.
+				if configured, err := netip.ParseAddr(config.App.ListenHost); err == nil && configured.WithZone("") == discoveryAddress {
+					discoveryAddress = configured
+				}
+			}
+			api.StartNodeDiscovery(host, int(bound.Port()), tlsPort, discoveryAddress.String())
 		}
 	}
 	// mac browse is receive-only. A missing mac, or no multicast, leaves mac
