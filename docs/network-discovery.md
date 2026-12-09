@@ -141,6 +141,25 @@ endpoint nor refreshes a departed node. Publishing an address record for the hos
 treat the name as contested and rename the host, for example from
 `sparky.local` to `sparky-2.local`.
 
+## macOS Application Firewall
+
+If WebMux responds on loopback but a peer on the LAN times out, check the
+Application Firewall on the Mac running the server. An inbound connection can
+wait for an app-specific firewall decision even after the server has logged its
+listening address. This was observed with `com.webmux.server` in the
+[macOS LAN comparison][macos-lan].
+
+For a Mac intended to accept connections on a trusted network, review the
+entry for the installed `WebMux.app` under **System Settings → Network →
+Firewall → Options**. If your administrator permits inbound access, allow that
+app and retry the configured HTTPS URL from the peer. Follow the
+[Apple firewall settings guide][macos-firewall] on managed or older systems.
+Keep the existing certificate validation and peer enrollment steps. Confirm
+that the listener is reachable before troubleshooting DNS-SD browsing.
+
+[macos-lan]: https://github.com/jordanhubbard/webmux/issues/1165#issuecomment-7563388897
+[macos-firewall]: https://support.apple.com/guide/mac-help/mh34041/mac
+
 ## Windows Firewall
 
 On Windows, the system DNS Client and WebMux receive mDNS traffic through
