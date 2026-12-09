@@ -1,9 +1,13 @@
 package discovery
 
 import (
-	"golang.org/x/sys/windows"
+	"errors"
 	"net"
 	"unsafe"
+
+	"golang.org/x/net/ipv4"
+	"golang.org/x/net/ipv6"
+	"golang.org/x/sys/windows"
 )
 
 // Go's UDPConn.WriteMsgUDP calls WSASendMsg. The Windows x/net packet
@@ -34,4 +38,87 @@ func serviceSourceControl(address net.IP, index int) []byte {
 		info.Ifindex = uint32(index)
 	}
 	return control
+}
+
+func windowsServicePacketInfo(conn *net.UDPConn, level, kind int) error {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var sockErr error
+	err = raw.Control(func(fd uintptr) {
+		sockErr = windows.SetsockoptInt(windows.Handle(fd), level, kind, 1)
+	})
+	return errors.Join(err, sockErr)
+}
+
+func prepareServiceIPv4Control(p *ipv4.PacketConn) error {
+	return windowsServicePacketInfo(p.PacketConn.(*net.UDPConn), windows.IPPROTO_IP, windows.IP_PKTINFO)
+}
+
+func prepareServiceIPv6Control(p *ipv6.PacketConn) error {
+	return windowsServicePacketInfo(p.PacketConn.(*net.UDPConn), windows.IPPROTO_IPV6, windows.IPV6_PKTINFO)
+}
+
+func readServiceIPv4(p *ipv4.PacketConn, payload []byte) (int, *ipv4.ControlMessage, net.Addr, error) {
+	n, index, src, err := readWindowsServicePacket(p.PacketConn.(*net.UDPConn), payload, windows.IPPROTO_IP, windows.IP_PKTINFO)
+	return n, &ipv4.ControlMessage{IfIndex: index}, src, err
+}
+
+func readServiceIPv6(p *ipv6.PacketConn, payload []byte) (int, *ipv6.ControlMessage, net.Addr, error) {
+	n, index, src, err := readWindowsServicePacket(p.PacketConn.(*net.UDPConn), payload, windows.IPPROTO_IPV6, windows.IPV6_PKTINFO)
+	return n, &ipv6.ControlMessage{IfIndex: index}, src, err
+}
+
+func readWindowsServicePacket(conn *net.UDPConn, payload []byte, level, kind int32) (int, int, *net.UDPAddr, error) {
+	var control [128]byte
+	n, oobn, _, src, err := conn.ReadMsgUDP(payload, control[:])
+	if err != nil {
+		return 0, -1, nil, err
+	}
+	return n, windowsServiceInterface(control[:oobn], level, kind), src, nil
+}
+
+func windowsServiceInterface(control []byte, level, kind int32) int {
+	headerSize := int(unsafe.Sizeof(windows.WSACMSGHDR{}))
+	alignment := int(unsafe.Sizeof(uintptr(0)))
+	for len(control) >= headerSize {
+		header := (*windows.WSACMSGHDR)(unsafe.Pointer(&control[0]))
+		if header.Len < uintptr(headerSize) || header.Len > uintptr(len(control)) {
+			break
+		}
+		payload := control[headerSize:header.Len]
+		if header.Level == level && header.Type == kind {
+			if level == windows.IPPROTO_IP && len(payload) >= int(unsafe.Sizeof(windows.IN_PKTINFO{})) {
+				if index := (*windows.IN_PKTINFO)(unsafe.Pointer(&payload[0])).Ifindex; index > 0 {
+					return int(index)
+				}
+			}
+			if level == windows.IPPROTO_IPV6 && len(payload) >= int(unsafe.Sizeof(windows.IN6_PKTINFO{})) {
+				if index := (*windows.IN6_PKTINFO)(unsafe.Pointer(&payload[0])).Ifindex; index > 0 {
+					return int(index)
+				}
+			}
+		}
+		space := (int(header.Len) + alignment - 1) & ^(alignment - 1)
+		if space >= len(control) {
+			break
+		}
+		control = control[space:]
+	}
+	// The receive loops reject unknown interfaces instead of treating them as
+	// wildcard observations. A link-local endpoint also needs the real zone.
+	return -1
+}
+
+func writeServiceIPv4(p *ipv4.PacketConn, payload []byte, index int, dst *net.UDPAddr) {
+	_, _, _ = p.PacketConn.(*net.UDPConn).WriteMsgUDP(payload, serviceSourceControl(net.IPv4zero, index), dst)
+}
+
+func writeServiceIPv6(p *ipv6.PacketConn, payload []byte, index int, dst *net.UDPAddr) {
+	target := *dst
+	if target.Zone == "" && (target.IP.IsLinkLocalMulticast() || target.IP.IsLinkLocalUnicast()) {
+		target.Zone = zoneName(index)
+	}
+	_, _, _ = p.PacketConn.(*net.UDPConn).WriteMsgUDP(payload, serviceSourceControl(net.IPv6zero, index), &target)
 }
