@@ -219,6 +219,8 @@ def qualify(binary, mode, client_binary=None, interactive=False, state='busy'):
                                   WEBMUX_CLAUDE_MARKER=marker)
                 if os.environ.get('WEBMUX_NATIVE_NO_REPOSITORY') == '1':
                     client_env['WEBMUX_NATIVE_NO_REPOSITORY'] = '1'
+                if os.environ.get('WEBMUX_NATIVE_PENDING_ADVICE') == '1':
+                    client_env['WEBMUX_NATIVE_PENDING_ADVICE'] = '1'
                 client_process = subprocess.Popen([client_binary, '-test.run', '^TestNativePeerIsolatedExecutable$',
                                                    '-test.v', '-test.timeout', '20s'], env=client_env,
                                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

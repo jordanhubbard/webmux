@@ -51,6 +51,18 @@ The transport alone supplies no durable idempotence or execution admission.
 A socket write returns `uncertain`; it does not mean
 Claude accepted the input and must not authorize a retry.
 
+An unknown Claude advisory does not prevent different guidance for a new finding.
+The coordinator retains up to eight earlier unknown inputs in
+`unresolved_advice`, separately from the current `pending_dispatch`, with each
+message's original content, digest, sender identity and receipt cursor intact.
+The owner API exposes those unknown outcomes honestly. An authenticated late
+receipt resolves only its own input, including after a server restart. Reusing
+an uncertain request or sending identical uncertain/acknowledged advisory text
+under a new request ID is refused. If all nine input slots remain unknown,
+further advice is refused rather than growing an unbounded queue. This applies
+only to Claude conversation advice; task execution, goal resume and migration
+retain their existing exclusive fences.
+
 `ReceiptPage` scans the owned native journal in bounded, resumable pages rather
 than relying on a recent display-log tail. The coordinator retains its private
 cursor across maintenance passes and service restarts; it never resends input.
@@ -122,6 +134,13 @@ approves only its synthetic API key in the isolated startup dialog. The actual
 Go adapter must independently confirm the native receipt. Claude 2.1.339 produces
 an authenticated native user record in this interactive fixture; the separately
 qualified 2.1.337 attachment/context matcher remains unchanged.
+
+With the HTTP coordinator test executable, set
+`WEBMUX_NATIVE_PENDING_ADVICE=1` for the qualifier to model a controller crash
+after persisting an earlier dispatch claim but before native I/O. The later
+reviewer input must use the actual native transport and obtain its own receipt
+after server restoration, while the earlier input remains unknown and is never
+sent. This distinguishes recovery bookkeeping from actual native delivery.
 
 Use `--interactive --state idle` to qualify wake-up after the first synthetic
 response, or `--interactive --state shell` to establish a bounded background
