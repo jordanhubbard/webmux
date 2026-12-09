@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -79,8 +78,8 @@ type openCodeObserver struct {
 	base       string
 	session    string
 	directory  string
-	cmd        *exec.Cmd
-	done       chan struct{}
+	owner      *os.File
+	done       <-chan struct{}
 	once       sync.Once
 	client     *http.Client
 }
@@ -165,16 +164,12 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 		return nil, args, err
 	}
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true}
-	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, done: make(chan struct{}), client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	output := &openCodeStartup{url: make(chan string, 1)}
-	o.cmd = exec.Command(binary, "serve", "--hostname", "127.0.0.1", "--port", "0")
-	o.cmd.Dir, o.cmd.Env = cwd, openCodePrivateEnvironment(environment, o.password)
-	o.cmd.Stdout, o.cmd.Stderr = output, output
-	privateProcess(o.cmd)
-	if err = o.cmd.Start(); err != nil {
+	o.owner, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output)
+	if err != nil {
 		return nil, args, err
 	}
-	go func() { _ = o.cmd.Wait(); close(o.done) }()
 	fail := func() (*openCodeObserver, []string, error) {
 		o.close()
 		return nil, args, errors.New("private native OpenCode server could not prepare the selected conversation")
@@ -219,19 +214,10 @@ func (o *openCodeObserver) close() {
 		return
 	}
 	o.once.Do(func() {
+		_ = o.owner.Close()
 		select {
 		case <-o.done:
-		default:
-			_ = o.cmd.Process.Signal(os.Interrupt)
-			select {
-			case <-o.done:
-			case <-time.After(time.Second):
-				stopPrivateProcess(o.cmd)
-				select {
-				case <-o.done:
-				case <-time.After(3 * time.Second):
-				}
-			}
+		case <-time.After(4 * time.Second):
 		}
 		o.client.CloseIdleConnections()
 	})

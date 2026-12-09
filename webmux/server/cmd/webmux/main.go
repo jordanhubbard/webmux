@@ -141,6 +141,9 @@ func run() (resultErr error) {
 	if len(os.Args) >= 2 && os.Args[1] == "--browser-open" {
 		return browseropen.Open(os.Args[2:])
 	}
+	if len(os.Args) == 3 && os.Args[1] == "--recovery-opencode-backend" {
+		return recovery.RunOpenCodeBackend(os.Args[2])
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-event" {
 		return recovery.ShellEvent(os.Args[2:], os.Stdout)
 	}
