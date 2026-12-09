@@ -76,6 +76,27 @@ func processAlive(h windows.Handle) bool {
 	return err == nil && result == uint32(windows.WAIT_TIMEOUT)
 }
 
+func queryCodexProcessBirth(h windows.Handle, scope string, parentCreated uint64, root bool) (uint64, error) {
+	created, err := processCreated(h)
+	if err != nil {
+		return 0, codexObservationFailure(scope+"-query-times", err)
+	}
+	status, err := windows.WaitForSingleObject(h, 0)
+	switch {
+	case err != nil:
+		return 0, codexObservationFailure(scope+"-query-wait", err)
+	case status == uint32(windows.WAIT_OBJECT_0):
+		return 0, codexObservationFailure(scope+"-query-exited", nil)
+	case status != uint32(windows.WAIT_TIMEOUT):
+		return 0, codexObservationFailure(scope+"-query-wait", nil)
+	case created < parentCreated:
+		return 0, codexObservationFailure(scope+"-query-earlier-birth", nil)
+	case root && created != parentCreated:
+		return 0, codexObservationFailure(scope+"-query-changed-birth", nil)
+	}
+	return created, nil
+}
+
 func (p *codexProcessPin) Close() error { return windows.CloseHandle(p.handle) }
 
 func pinCodexProcess(pid int) (*codexProcessPin, error) {
@@ -370,10 +391,10 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 		if err != nil {
 			return nil, codexObservationFailure("open-"+scope+"-query", err)
 		}
-		probeCreated, err := processCreated(probe)
-		if err != nil || !processAlive(probe) || probeCreated < selected.parentCreated || (i == 0 && probeCreated != root.Created) {
+		probeCreated, err := queryCodexProcessBirth(probe, scope, selected.parentCreated, i == 0)
+		if err != nil {
 			windows.CloseHandle(probe)
-			return nil, codexObservationFailure(scope+"-query-identity", err)
+			return nil, err
 		}
 		var probeBasic windows.PROCESS_BASIC_INFORMATION
 		var probeSize uint32
