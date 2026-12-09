@@ -139,11 +139,11 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 	if err := flush.Find(); err != nil {
 		t.Fatalf("resolve NtFlushBuffersFileEx: %v", err)
 	}
-	inspect := func(label string, handle windows.Handle, err error) {
+	inspect := func(label string, handle windows.Handle, err error) bool {
 		t.Helper()
 		if err != nil {
 			t.Logf("%s: open=%v", label, err)
-			return
+			return false
 		}
 		defer windows.CloseHandle(handle)
 		var filesystem [32]uint16
@@ -152,6 +152,7 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		var status windows.IO_STATUS_BLOCK
 		nt, _, _ := flush.Call(uintptr(handle), 0, 0, 0, uintptr(unsafe.Pointer(&status)))
 		t.Logf("%s: fs=%q volumeQuery=%v FlushFileBuffers=%v NtFlushBuffersFileEx(0)=0x%08x", label, windows.UTF16ToString(filesystem[:]), filesystemErr, win32Err, uint32(nt))
+		return win32Err == nil && uint32(nt) == 0
 	}
 	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
 	pinned, err := nested.Open(".")
@@ -167,20 +168,22 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 	if err := windows.GetFileInformationByHandle(windows.Handle(pinned.Fd()), &pinnedInfo); err != nil {
 		t.Fatal(err)
 	}
-	inspectPinned := func(label string, handle windows.Handle) {
+	inspectPinned := func(label string, handle windows.Handle) bool {
 		t.Helper()
 		var info windows.ByHandleFileInformation
-		err := windows.GetFileInformationByHandle(handle, &info)
-		sameDirectory := err == nil &&
-			info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 &&
+		if err := windows.GetFileInformationByHandle(handle, &info); err != nil {
+			windows.CloseHandle(handle)
+			t.Fatalf("%s could not verify the directory identity: %v", label, err)
+		}
+		sameDirectory := info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 &&
 			info.VolumeSerialNumber == pinnedInfo.VolumeSerialNumber &&
 			info.FileIndexHigh == pinnedInfo.FileIndexHigh &&
 			info.FileIndexLow == pinnedInfo.FileIndexLow
 		if !sameDirectory {
 			windows.CloseHandle(handle)
-			t.Fatalf("%s returned a different directory: %v", label, err)
+			t.Fatalf("%s returned a different directory", label)
 		}
-		inspect(label+"/same-identity", handle, nil)
+		return inspect(label+"/same-identity", handle, nil)
 	}
 	reopened, _, reopenErr := reopen.Call(pinned.Fd(), windows.GENERIC_WRITE, share,
 		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT)
@@ -216,7 +219,7 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 	}{
 		{"read-attributes", windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE},
 		{"directory-write-names", windows.FILE_READ_ATTRIBUTES | windows.FILE_WRITE_ATTRIBUTES | windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | windows.SYNCHRONIZE},
-		{"generic-write", windows.GENERIC_WRITE | windows.SYNCHRONIZE},
+		{"generic-write", windows.GENERIC_WRITE | windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE},
 	} {
 		empty := windows.NTUnicodeString{}
 		rootedSelf := windows.OBJECT_ATTRIBUTES{RootDirectory: windows.Handle(pinned.Fd()), ObjectName: &empty}
@@ -228,8 +231,17 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		label := "NtCreateFile-pinned-directory/" + mode.name
 		if selfErr != nil {
 			t.Logf("%s: open=%v", label, selfErr)
+			if mode.name == "directory-write-names" {
+				t.Errorf("open pinned directory with explicit write access: %v", selfErr)
+			}
 		} else {
-			inspectPinned(label, self)
+			flushed := inspectPinned(label, self)
+			if mode.name == "directory-write-names" && !flushed {
+				t.Error("flush pinned directory with explicit write access failed")
+			}
+			if mode.name == "read-attributes" && flushed {
+				t.Error("attribute-only negative control unexpectedly flushed")
+			}
 		}
 		handle, err := open(filepath.Join(parent, "nested"), mode.access)
 		inspect("CreateFile-directory/"+mode.name, handle, err)
