@@ -83,7 +83,11 @@ func preflightAction(state HostState, action RecoveryAction) (preparedAction, er
 		if action.Context != "" && !action.Confirm {
 			return preparedAction{}, errors.New("transcript handoff requires explicit confirmation")
 		}
-		args, err := prepareNativeResume(NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone(), waitingControl: state.Control})
+		resume := NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone()}
+		if action.Task != nil && state.Control != nil && activity.NativeEvidence == "native-selection" {
+			resume.WaitingBoot = state.Control.ExecutionBoot
+		}
+		args, err := prepareNativeResume(resume)
 		return preparedAction{Kind: "native", Cwd: activity.Cwd, Argv: args, CLI: activity.CLI, Configuration: activity.Configuration.Clone()}, err
 	case "replay":
 		if !action.Confirm || !activity.Replayable || activity.Command == "" || action.Context != "" {
