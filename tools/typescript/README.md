@@ -8,6 +8,7 @@ declarations and licenses from that same verified module into `.build/typescript
 The application server module is separate.
 
 Use `make test lint` or `make build`. Direct npm source-build commands also need
-the pinned Go toolchain on PATH (`make toolchain-go`). Installed Go-only
+a Go launcher. The native build selects the pinned toolchain through Go, which
+uses an available matching toolchain or downloads and verifies it. Installed Go-only
 applications do not install this compiler. See `docs/typescript-toolchain.md`
 and the retained #948 artifact comparison for scope and outstanding admission.
