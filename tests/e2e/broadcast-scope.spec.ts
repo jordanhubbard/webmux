@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test('explicit recipients survive new registration and deliver bytes only after selection', async ({ page, request }, info) => {
   test.setTimeout(60_000);
@@ -18,7 +19,7 @@ test('explicit recipients survive new registration and deliver bytes only after 
     });
   });
   const create = async (label: string, row: number, col: number) => {
-    const file = path.resolve(__dirname, '.test-home', `broadcast-${randomUUID()}.bin`);
+    const file = path.join(browserTestHome(__dirname), `broadcast-${randomUUID()}.bin`);
     writeFileSync(file, Buffer.alloc(0), { flag: 'wx', mode: 0o600 });
     const fixture = path.resolve(__dirname, 'broadcast-terminal-fixture.mts');
     const response = await request.post('/api/sessions', { data: {
@@ -98,7 +99,7 @@ test('explicit selection separates same-named windows and stays frozen across la
   const ids: string[] = [];
   const files = new Map<string, string>();
   const create = async (label: string, row: number, col: number) => {
-    const file = path.resolve(__dirname, '.test-home', `broadcast-selection-${randomUUID()}.bin`);
+    const file = path.join(browserTestHome(__dirname), `broadcast-selection-${randomUUID()}.bin`);
     writeFileSync(file, Buffer.alloc(0), { flag: 'wx', mode: 0o600 });
     const fixture = path.resolve(__dirname, 'broadcast-terminal-fixture.mts');
     const response = await request.post('/api/sessions', { data: { transport: 'exec', hostname: 'localhost', username: `selected-${label}`, row, col,

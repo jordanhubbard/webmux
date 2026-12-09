@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { prepareBrowserTestHome } from '../../webmux/scripts/browser-test-home.mts';
+import { prepareBrowserTestHome, selectBrowserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 import { selectBrowserCompanion } from '../../webmux/scripts/browser-companion-preflight.mts';
 import { prebuiltBrowserFixture } from '../../webmux/scripts/prebuilt-browser-fixture.mts';
 
 const prebuilt = prebuiltBrowserFixture(process.env, process.platform);
-const testHome = path.resolve(import.meta.dirname, '.test-home');
+const testHome = selectBrowserTestHome(import.meta.dirname, process.platform === 'win32');
 const defaultsDir = path.resolve(import.meta.dirname, '../../webmux/config.defaults');
 if (process.platform !== 'win32' && !process.env.TMUX_TMPDIR) {
   throw new Error('Run browser tests through npm run test:e2e so the outer runner owns private tmux cleanup');
@@ -17,11 +17,9 @@ if (authMode !== 'none' && authMode !== 'local') throw new Error(`Unsupported br
 
 // Initialize before starting the server: Playwright's globalSetup runs AFTER its
 // webServer starts. Never remove watched storage from a running server, including
-// during teardown (especially on Windows). Preserve prior Windows homes because
-// an unconfirmed native owner can outlive the controller; Unix fixtures use the
-// outer runner's private tmux teardown before their next allocation.
-const retainedHome = prepareBrowserTestHome(testHome, process.platform === 'win32');
-if (retainedHome) console.error(`Retained previous Windows fixture home for original-provider recovery: ${retainedHome}`);
+// during teardown. Windows gets a fresh home, as the native owner can outlive
+// the controller. Unix fixtures use the outer runner's private tmux teardown.
+prepareBrowserTestHome(testHome, process.platform === 'win32');
 for (const directory of ['config', 'logs', 'data']) {
   fs.mkdirSync(path.join(testHome, directory), { recursive: true });
 }
