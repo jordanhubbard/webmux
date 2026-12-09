@@ -131,6 +131,44 @@ func previewAction(t *testing.T, b *Broker, id, kind string) RecoveryRequest {
 	return RecoveryRequest{ID: actionID, Kind: kind, Revision: view.State.Revision, HostRevision: view.HostRevision, Instance: view.Instance}
 }
 
+func TestRecoveryPollStartsAfterDamagedProviderFrame(t *testing.T) {
+	b, _, _ := fixture(t)
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting"}
+	b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
+		p.key = request.RecoveryKey
+		return p, nil
+	}
+	s, err := b.Create("owner", CreateRequest{Transport: "local", Hostname: "localhost"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := recovery.SignedPacket(recovery.Event{Kind: "provider", Mode: "waiting"}, p.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := recovery.SignedPacket(recovery.Event{Kind: "shell", Instance: "foreign"}, "foreign-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	split := len(recovery.Prefix) + 16
+	p.output(t, provider[:split]+"\x1b[?2026h\x1b[10;1H"+provider[split:]+foreign+"after-invalid-frames")
+	eventually(t, func() bool {
+		text, _ := b.Scrollback("owner", s.ID)
+		return strings.Contains(text, "after-invalid-frames")
+	})
+	b.mu.Lock()
+	polling := b.entries[s.ID].run.recoveryPolling
+	b.mu.Unlock()
+	if polling {
+		t.Fatal("malformed or foreign evidence started host recovery polling")
+	}
+	sendRecovery(t, b, s.ID, p.fakeProcess, recovery.Event{Kind: "control", Mode: "waiting", Instance: "terminal-hint"})
+	eventually(t, func() bool {
+		view, _ := b.Recovery("owner", s.ID)
+		return view.Waiting && view.HostRevision == 7 && view.Instance == "waiting-worker"
+	})
+}
+
 func TestRecoveryRequiresFreshHostControlAfterTerminalMetadata(t *testing.T) {
 	t.Run("terminal frame and same-revision snapshot", func(t *testing.T) {
 		b, p, s := controlFixture(t, false)

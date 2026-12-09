@@ -210,6 +210,9 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 		}
 		return
 	}
+	// The terminal stream can lose the initial provider frame. Any later
+	// authenticated recovery event can start polling for authoritative state.
+	b.startRecoveryPollingLocked(e, r)
 	// Keep only live directory/interface routing independently of recording.
 	// Command text, argv and conversation identifiers remain behind the log gate.
 	if (event.Kind == "shell" || event.Kind == "command" || event.Kind == "cli") && coordinationObservedDirectory(event) {
@@ -252,7 +255,6 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 				b.restoreRecoveryHistoryLocked(e, r)
 			}
 		}
-		b.startRecoveryPollingLocked(e, r)
 		if state != nil && state.Pending && event.Survived && event.Mode != "waiting" {
 			state.Pending, state.Disposition = false, "reattached"
 			state.Revision++
