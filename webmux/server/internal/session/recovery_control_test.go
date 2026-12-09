@@ -131,6 +131,74 @@ func previewAction(t *testing.T, b *Broker, id, kind string) RecoveryRequest {
 	return RecoveryRequest{ID: actionID, Kind: kind, Revision: view.State.Revision, HostRevision: view.HostRevision, Instance: view.Instance}
 }
 
+func TestRecoveryRequiresFreshHostControlAfterTerminalMetadata(t *testing.T) {
+	t.Run("terminal frame and same-revision snapshot", func(t *testing.T) {
+		b, p, s := controlFixture(t, false)
+		frame := recovery.Event{Kind: "control", Mode: "waiting", Instance: "late-viewer-worker"}
+		packet, err := recovery.SignedPacket(frame, p.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		split := len(recovery.Prefix) + 16
+		p.output(t, packet[:split]+"\x1b[?2026h\x1b[10;1H"+packet[split:]+"after-corrupt-frame")
+		eventually(t, func() bool {
+			view, _ := b.Scrollback("owner", s.ID)
+			return strings.Contains(view, "after-corrupt-frame")
+		})
+		view, _ := b.Recovery("owner", s.ID)
+		if !view.Waiting || view.Instance != "waiting-worker" {
+			t.Fatalf("interleaved bytes changed authenticated control: %+v", view)
+		}
+
+		p.output(t, packet)
+		eventually(t, func() bool {
+			view, _ := b.Recovery("owner", s.ID)
+			return view.Instance == frame.Instance && !view.Waiting
+		})
+		b.mu.Lock()
+		entry := b.entries[s.ID]
+		run := entry.run
+		b.mu.Unlock()
+		b.syncRecovery(entry, run)
+		view, _ = b.Recovery("owner", s.ID)
+		if !view.Waiting || view.Instance != "waiting-worker" {
+			t.Fatalf("same host revision confirmed a different terminal worker: %+v", view)
+		}
+	})
+
+	t.Run("failed poll invalidates the cached preview", func(t *testing.T) {
+		b, p, s := controlFixture(t, false)
+		input := previewAction(t, b, s.ID, "shell")
+		b.mu.Lock()
+		entry := b.entries[s.ID]
+		run := entry.run
+		b.mu.Unlock()
+		p.mu.Lock()
+		p.failPause = true
+		p.mu.Unlock()
+		b.syncRecovery(entry, run)
+		view, _ := b.Recovery("owner", s.ID)
+		if view.Waiting || !strings.Contains(view.Message, "host unavailable") {
+			t.Fatalf("failed host poll still advertised recovery: %+v", view)
+		}
+		if _, err := b.Recover("owner", s.ID, input); !errors.Is(err, ErrRecoveryConflict) {
+			t.Fatalf("recovery used the stale host preview: %v", err)
+		}
+		p.mu.Lock()
+		actions := p.actions
+		p.failPause = false
+		p.mu.Unlock()
+		if actions != 0 {
+			t.Fatal("recovery action reached the worker without a fresh host observation")
+		}
+		b.syncRecovery(entry, run)
+		view, _ = b.Recovery("owner", s.ID)
+		if !view.Waiting || view.HostRevision != input.HostRevision {
+			t.Fatalf("fresh evidence did not restore the same host revision: %+v", view)
+		}
+	})
+}
+
 func TestMissingNativeIdentityOffersExplicitPickerWithoutClaimingRecovery(t *testing.T) {
 	b, _, s := controlFixture(t, false)
 	b.mu.Lock()

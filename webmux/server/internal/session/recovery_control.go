@@ -69,6 +69,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	owner, id := e.value.Owner, e.value.ID
 	if !b.closed && b.entries[id] == e && e.run == r {
 		if response.Error != "" {
+			r.recoveryReady = false
 			r.recoveryError = response.Error
 		} else {
 			r.recoveryError = ""
@@ -112,16 +113,11 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery.RPCResponse) {
 	for _, event := range response.Events {
 		if !recovery.Verify(event, e.value.RecoveryKey) {
+			r.recoveryReady = false
 			r.recoveryError = "The execution host returned unauthenticated recovery evidence."
 			return
 		}
 	}
-	r.recoveryReady = true
-	b.applyBrowserControlLocked(e, r, response.BrowserRequest, response.BrowserObservedAt)
-	if response.Revision == r.recoveryRevision {
-		return
-	}
-	r.recoveryRevision = response.Revision
 	var command, native, complete, shell, provider, control, task *recovery.Event
 	for _, event := range response.Events {
 		copy := event
@@ -142,16 +138,24 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			task = &copy
 		}
 	}
+	// A terminal hint can arrive after the last host poll. Even an unchanged
+	// host revision reaffirms only the control observation in this response.
+	r.recoveryControl = control
+	r.recoveryReady = true
+	e.shellReady = control != nil && control.Ready && control.Mode != "waiting"
+	if control != nil {
+		e.shellHelper, e.shellPlatform = control.Helper, control.Platform
+	}
+	b.applyBrowserControlLocked(e, r, response.BrowserRequest, response.BrowserObservedAt)
+	if response.Revision == r.recoveryRevision {
+		return
+	}
+	r.recoveryRevision = response.Revision
 	if r.restarting.Load() && control != nil && control.Instance != "" && control.Instance != "restart-pending" && control.Instance != r.restartOldInstance {
 		r.restarting.Store(false)
 	}
-	r.recoveryControl = control
 	if provider != nil {
 		r.recoveryWarning = provider.Warning
-	}
-	if control != nil {
-		e.shellHelper, e.shellPlatform = control.Helper, control.Platform
-		e.shellReady = control.Ready && control.Mode != "waiting"
 	}
 	if provider != nil && e.shellHelper == "" {
 		e.shellHelper, e.shellPlatform = provider.Helper, provider.Platform
