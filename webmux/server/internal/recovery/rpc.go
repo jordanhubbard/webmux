@@ -175,10 +175,15 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 			return RPCResponse{}, err
 		}
 	}
-	// Authenticate before returning state or connecting to a waiting worker.
-	state, err := updateHostState(request.SessionID, request.Key, false, nil)
-	if err != nil {
-		return RPCResponse{}, err
+	// Policy authenticates and persists state in its update below.
+	// Other operations authenticate before using the current snapshot.
+	var state HostState
+	var err error
+	if request.Operation != "policy" {
+		state, err = updateHostState(request.SessionID, request.Key, false, nil)
+		if err != nil {
+			return RPCResponse{}, err
+		}
 	}
 	switch request.Operation {
 	case "opencode-sources-v1":
