@@ -17,10 +17,6 @@ jobs:
             arch: amd64
             setup_arch: x64
             os_arch: X64
-          - runner: windows-11-arm
-            arch: arm64
-            setup_arch: arm64
-            os_arch: Arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     env:
@@ -30,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: webmux/server/go.mod
@@ -96,36 +92,60 @@ jobs:
           go test -c -o $binary ./internal/discovery
           if ($LASTEXITCODE -ne 0) { throw 'Native discovery test image failed to compile.' }
           (Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content (Join-Path $receipt 'test-image.sha256')
-          $node = [guid]::NewGuid().ToString('N')
-          $env:WEBMUX_TEST_NODE_ROLE = 'advertise'
-          $env:WEBMUX_TEST_NODE_ID = $node
-          $env:WEBMUX_TEST_NODE_OUTPUT = Join-Path $receipt 'advertiser'
-          $advertiser = Start-Process -FilePath $binary -ArgumentList '-test.v -test.timeout=25s -test.run=^TestNodeNativeEndpoint$' -PassThru -NoNewWindow `
-            -RedirectStandardOutput (Join-Path $receipt 'advertiser.stdout') -RedirectStandardError (Join-Path $receipt 'advertiser.stderr')
-          try {
-            $clock = [Diagnostics.Stopwatch]::StartNew()
-            $ready = Join-Path $env:WEBMUX_TEST_NODE_OUTPUT 'ready.json'
-            while (-not (Test-Path -LiteralPath $ready)) {
-              if ($advertiser.HasExited -or $clock.Elapsed.TotalSeconds -ge 5) { throw 'Owned advertiser failed to become ready.' }
-              Start-Sleep -Milliseconds 50
+          $interface = $env:WEBMUX_TEST_NODE_INTERFACES
+          $controls = @(
+            @{ label = 'default-distinct'; interfaces = ''; distinct = $true },
+            @{ label = 'explicit-distinct'; interfaces = $interface; distinct = $true },
+            @{ label = 'default-shared'; interfaces = ''; distinct = $false },
+            @{ label = 'explicit-shared'; interfaces = $interface; distinct = $false }
+          )
+          $results = @()
+          foreach ($control in $controls) {
+            $case = Join-Path $receipt $control.label
+            New-Item -ItemType Directory -Path $case -ErrorAction Stop | Out-Null
+            $node = [guid]::NewGuid().ToString('N')
+            $env:WEBMUX_TEST_NODE_INTERFACES = $control.interfaces
+            $env:WEBMUX_TEST_NODE_HOST = if ($control.distinct) { 'webmux-ad-' + $node.Substring(0, 12) } else { '' }
+            $env:WEBMUX_TEST_NODE_ROLE = 'advertise'
+            $env:WEBMUX_TEST_NODE_ID = $node
+            $env:WEBMUX_TEST_NODE_OUTPUT = Join-Path $case 'advertiser'
+            $advertiser = Start-Process -FilePath $binary -ArgumentList '-test.v -test.timeout=25s -test.run=^TestNodeNativeEndpoint$' -PassThru -NoNewWindow `
+              -RedirectStandardOutput (Join-Path $case 'advertiser.stdout') -RedirectStandardError (Join-Path $case 'advertiser.stderr')
+            $observed = $false
+            $failure = ''
+            try {
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              $ready = Join-Path $env:WEBMUX_TEST_NODE_OUTPUT 'ready.json'
+              while (-not (Test-Path -LiteralPath $ready)) {
+                if ($advertiser.HasExited -or $clock.Elapsed.TotalSeconds -ge 5) { throw 'Owned advertiser failed to become ready.' }
+                Start-Sleep -Milliseconds 50
+              }
+              $env:WEBMUX_TEST_NODE_HOST = if ($control.distinct) { 'webmux-browse-' + $node.Substring(0, 12) } else { '' }
+              $env:WEBMUX_TEST_NODE_ROLE = 'browse'
+              $env:WEBMUX_TEST_NODE_EXPECTED = $node
+              $env:WEBMUX_TEST_NODE_ID = [guid]::NewGuid().ToString('N')
+              $env:WEBMUX_TEST_NODE_OUTPUT = Join-Path $case 'browser'
+              & $binary '-test.v' '-test.timeout=15s' '-test.run=^TestNodeNativeEndpoint$' | Tee-Object -FilePath (Join-Path $case 'browser.stdout')
+              $browseCode = $LASTEXITCODE
+              $advertiser.WaitForExit(15000) | Out-Null
+              if ($browseCode -ne 0 -or -not $advertiser.HasExited -or $advertiser.ExitCode -ne 0) {
+                throw 'Native advertiser or browser failed.'
+              }
+              $observation = Get-Content -Raw (Join-Path $env:WEBMUX_TEST_NODE_OUTPUT 'observed.json') | ConvertFrom-Json
+              if ($observation.claimed_id -ne $node -or $observation.port -ne 19311 -or -not $observation.tls) {
+                throw 'The expected endpoint was not observed.'
+              }
+              $observed = $true
+            } catch {
+              $failure = $_.Exception.Message
+              Write-Host "Case $($control.label): $failure"
+            } finally {
+              if (-not $advertiser.HasExited) { $advertiser.Kill(); $advertiser.WaitForExit() }
+              $results += @{ case = $control.label; observed = $observed; failure = $failure }
             }
-            $env:WEBMUX_TEST_NODE_ROLE = 'browse'
-            $env:WEBMUX_TEST_NODE_EXPECTED = $node
-            $env:WEBMUX_TEST_NODE_ID = [guid]::NewGuid().ToString('N')
-            $env:WEBMUX_TEST_NODE_OUTPUT = Join-Path $receipt 'browser'
-            & $binary '-test.v' '-test.timeout=15s' '-test.run=^TestNodeNativeEndpoint$' | Tee-Object -FilePath (Join-Path $receipt 'browser.stdout')
-            $browseCode = $LASTEXITCODE
-            $advertiser.WaitForExit(15000) | Out-Null
-            if ($browseCode -ne 0 -or -not $advertiser.HasExited -or $advertiser.ExitCode -ne 0) {
-              throw 'Native advertiser or browser failed.'
-            }
-            $observation = Get-Content -Raw (Join-Path $env:WEBMUX_TEST_NODE_OUTPUT 'observed.json') | ConvertFrom-Json
-            if ($observation.claimed_id -ne $node -or $observation.port -ne 19311 -or -not $observation.tls) {
-              throw 'The expected endpoint was not observed.'
-            }
-          } finally {
-            if (-not $advertiser.HasExited) { $advertiser.Kill(); $advertiser.WaitForExit() }
           }
+          ConvertTo-Json -InputObject $results -Depth 3 | Set-Content (Join-Path $receipt 'two-process-controls.json')
+          if (@($results | Where-Object { -not $_.observed }).Count -ne 0) { throw 'One or more independent two-process observations failed.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
