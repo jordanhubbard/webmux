@@ -14,6 +14,13 @@ func syncDirectoryFile(directory *os.File) error {
 }
 
 func syncHostPublication(root *os.Root) error {
+	if err := syncRecoveryDirectories(root); err != nil {
+		return err
+	}
+	return syncPublicationDevice(root)
+}
+
+func syncRecoveryDirectories(root *os.Root) error {
 	// Open through the pinned root, not a second resolution of its pathname.
 	directory, err := root.Open(".")
 	if err != nil {
@@ -37,5 +44,5 @@ func syncHostPublication(root *os.Root) error {
 			break
 		}
 	}
-	return syncPublicationDevice(root)
+	return nil
 }
