@@ -1,9 +1,18 @@
 name: Windows ARM64 native qualification
-run-name: "#912 same-worker Windows ARM64 comparison"
+run-name: "#912/#913 same-worker Windows ARM64 comparison (${{ inputs.order }})"
 
 # Diagnostic branch only. Compare the original gate on two exact source heads
 # without changing either head's test suite or package and assertion deadlines.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      order:
+        description: Order of the two unchanged native server targets
+        type: choice
+        options:
+          - baseline-first
+          - candidate-first
+        default: baseline-first
 
 permissions:
   contents: read
@@ -33,6 +42,7 @@ jobs:
         shell: pwsh
         env:
           WEBMUX_SOURCE_TIMINGS: '1'
+          WEBMUX_COMPARISON_ORDER: ${{ inputs.order }}
         run: |
           $ErrorActionPreference = 'Stop'
           $result = Join-Path $env:RUNNER_TEMP 'webmux-912-arm64-comparison'
@@ -44,19 +54,33 @@ jobs:
             baseline = '291f1912f259468426e0c937602b04f9dbf41053'
             candidate = 'f3f8006cc95011b0cff6b1dcc173cc15f5848633'
           }
-          foreach ($tree in @('baseline', 'candidate')) {
+          $order = switch ($env:WEBMUX_COMPARISON_ORDER) {
+            'baseline-first' { 'baseline', 'candidate' }
+            'candidate-first' { 'candidate', 'baseline' }
+            default { throw 'Unexpected comparison order' }
+          }
+          foreach ($tree in $order) {
             Push-Location "$tree/webmux/server"
             try {
               $head = (git rev-parse HEAD).Trim()
               if ($head -ne $expected[$tree]) { throw 'Unexpected source head' }
               $ram = Get-CimInstance Win32_OperatingSystem
+              $git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+              $gitVersion = (& $git --version).Trim()
+              if ($LASTEXITCODE -ne 0) { throw 'Failed to record Git version' }
+              $gitSHA256 = (Get-FileHash -LiteralPath $git -Algorithm SHA256).Hash.ToLowerInvariant()
+              $started = [DateTime]::UtcNow
               $timer = [System.Diagnostics.Stopwatch]::StartNew()
               go test -json ./... -timeout=8m -count=1 | Tee-Object -FilePath (Join-Path $result "$tree-tests.jsonl")
               $status = $LASTEXITCODE
               $summary.Add(@{
                 side = $tree
+                order = $env:WEBMUX_COMPARISON_ORDER
                 head = $head
                 osArchitecture = $arch
+                started = $started.ToString('o')
+                gitVersion = $gitVersion
+                gitLauncherSHA256 = $gitSHA256
                 freeMemoryKiB = $ram.FreePhysicalMemory
                 elapsedSeconds = $timer.Elapsed.TotalSeconds
                 status = $status
