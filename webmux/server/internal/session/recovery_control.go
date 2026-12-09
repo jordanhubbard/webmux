@@ -85,7 +85,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			optIn := state != nil && state.AutoResume
 			// CLI liveness and a clean/unclean marker cannot establish unfinished
 			// work. Missing, completed, paused and unknown task evidence stays manual.
-			resumable := state != nil && state.Activity.CanAutoResumeNative() && state.Task.AllowsAutomaticNative(state.Activity)
+			resumable := state != nil && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control)
 			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
 			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
@@ -323,7 +323,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		}
 	}
 	if input.automaticTask != nil && (state == nil || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
-		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNative(state.Activity)) {
+		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNativeOnHost(state.Activity, r.recoveryControl)) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}

@@ -15,10 +15,11 @@ import (
 )
 
 type NativeResume struct {
-	Picker   bool            `json:"picker,omitempty"`
-	Task     *TaskCheckpoint `json:"task,omitempty"`
-	Activity Activity        `json:"activity"`
-	Context  string          `json:"context,omitempty"`
+	Picker         bool            `json:"picker,omitempty"`
+	Task           *TaskCheckpoint `json:"task,omitempty"`
+	Activity       Activity        `json:"activity"`
+	Context        string          `json:"context,omitempty"`
+	waitingControl *Event
 }
 
 func EncodeResume(activity Activity, context string) (string, error) {
@@ -74,7 +75,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if request.Picker && (a.CLI != "codex" || request.Task != nil || request.Context != "") {
 		return nil, errors.New("native conversation selection requires an explicit Codex picker action")
 	}
-	if request.Task != nil && (request.Context != "" || !request.Task.AllowsAutomaticNative(&a)) {
+	if request.Task != nil && (request.Context != "" || !request.Task.AllowsAutomaticNativeOnHost(&a, request.waitingControl)) {
 		return nil, errors.New("invalid native task continuation")
 	}
 	args, err := ResumeArgv(a.CLI, a.NativeSessionID)

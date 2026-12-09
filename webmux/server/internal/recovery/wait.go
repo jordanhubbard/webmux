@@ -83,7 +83,7 @@ func preflightAction(state HostState, action RecoveryAction) (preparedAction, er
 		if action.Context != "" && !action.Confirm {
 			return preparedAction{}, errors.New("transcript handoff requires explicit confirmation")
 		}
-		args, err := prepareNativeResume(NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone()})
+		args, err := prepareNativeResume(NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone(), waitingControl: state.Control})
 		return preparedAction{Kind: "native", Cwd: activity.Cwd, Argv: args, CLI: activity.CLI, Configuration: activity.Configuration.Clone()}, err
 	case "replay":
 		if !action.Confirm || !activity.Replayable || activity.Command == "" || action.Context != "" {
@@ -206,6 +206,12 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 			return err
 		}
 		if fresh != nil {
+			activity := cachedActivity(*state)
+			if activity.NativeEvidence == "native-selection" {
+				if err := claimSharedCodexRecovery(ctx, activity, *state.Control, fresh); err != nil {
+					return err
+				}
+			}
 			state.Task = sealTaskCheckpoint(fresh, key)
 			state.TaskCheckpoint, state.TaskHistory = state.Task.Clone(), state.Task.Clone()
 		}
@@ -279,14 +285,14 @@ func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAct
 	}
 	activity := cachedActivity(state)
 	proof := action.Task
-	if !state.Recording || proof.Validate() != nil || !authenticTaskCheckpoint(proof, key) || !proof.AllowsAutomaticNative(&activity) || !activity.CanAutoResumeNative() {
+	if !state.Recording || proof.Validate() != nil || !authenticTaskCheckpoint(proof, key) || !proof.AllowsAutomaticNativeOnHost(&activity, state.Control) {
 		return nil, errors.New("unfinished task continuation evidence is unavailable")
 	}
 	fresh := inspectNativeTask(ctx, activity, proof, publish)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !fresh.AllowsAutomaticNative(&activity) || fresh.TaskID != proof.TaskID || fresh.Scope != proof.Scope || fresh.SourceFile != proof.SourceFile || fresh.BoundaryOffset != proof.BoundaryOffset || fresh.Sequence != proof.Sequence {
+	if !fresh.AllowsAutomaticNativeOnHost(&activity, state.Control) || fresh.TaskID != proof.TaskID || fresh.Scope != proof.Scope || fresh.SourceFile != proof.SourceFile || fresh.BoundaryOffset != proof.BoundaryOffset || fresh.Sequence != proof.Sequence {
 		if fresh.Status != "unknown" {
 			return nil, refreshRequired("native task changed or is no longer unfinished; refresh recovery")
 		}
