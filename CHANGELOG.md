@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.7] - 2026-12-09
+
+### Other
+- Preserve RDP tunnel authentication (#1170)
+- Provision scoped MCP for one-shot Codex launches (#1168)
+- Enroll discovered nodes before native agent qualification (#631)
+- Wait for the native viewer selection to settle in restart tests (#1160)
+- Document macOS inbound firewall checks for discovery (#1165)
+- Read the typed Codex viewer selection in the native fixture (#1160)
+- Record remote message receipt outcomes in the lost reply regression (#1163)
+- Persist verified Codex journals before Linux and macOS recovery checkpoints (#1157)
+- Observe first shared Codex launch when its native startup policy allows it (#1160)
+- Recognize stale Codex sockets after a verified reboot (#1160)
+- Retain the settled Codex journal when its viewer disconnects (#1160)
+- Carry reboot evidence through isolated Codex preflight (#1160)
+- Preserve waiting-worker boot evidence when sending terminal hints (#1160)
+- Wait for authenticated readiness of manually launched servers (#1159)
+- Reserve shared Codex recovery once per conversation and boot (#1160)
+- Authenticate capture and waiting host boot evidence (#1160)
+- Observe Codex viewer selections on the scoped native connection (#1160)
+- Document Windows Firewall requirements for mDNS discovery (#1153)
+- Advertise concrete macOS discovery listener addresses (#1154)
+
 ## [1.9.6] - 2026-12-09
 
 ### Other
