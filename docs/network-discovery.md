@@ -172,6 +172,13 @@ at most 256 address/instance records, rejects invalid protocol metadata, and
 preserves scoped IPv6 link-local addresses. It does not assert complete network
 inventory or protection against advertisement flooding/spoofing.
 
+For an explicit IPv6 link-local listener, include the interface zone in
+`app.listen_host`, for example `"fe80::1234%enp3s0"`. If discovery has an
+interface allowlist, it must include that interface. DNS-SD replies use the
+listener address on its bound interface. The controller uses its own receiving
+interface for the discovered address and still verifies the configured
+hostname, TLS key, node ID and receiving account before admitting peer access.
+
 ## Explicit remote-controller platform
 
 The opt-in `webmux/scripts/qualify-discovered-application.mts` keeps Linux ARM64

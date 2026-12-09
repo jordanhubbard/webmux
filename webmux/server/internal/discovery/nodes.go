@@ -27,7 +27,7 @@ const maxCandidates = 256
 // NodeOptions is server-wide startup policy. Empty Interfaces selects all
 // suitable multicast interfaces. Explicit names fail closed if unavailable.
 type NodeOptions struct {
-	ListenAddress string // Actual bound listener IP; wildcard addresses retain interface selection.
+	ListenAddress string // Actual listener address, including its zone for a link-local bind.
 	ID            string
 	Browse        bool
 	Advertise     bool
@@ -105,19 +105,19 @@ func nodeService(o NodeOptions) (mdns.ServiceInstance, error) {
 
 // nodeListenAddress preserves automatic interface selection for wildcard
 // listeners and pins explicit bindings to the address actually served.
-func nodeListenAddress(value string) (net.IP, error) {
+func nodeListenAddress(value string) (netip.Addr, error) {
 	if value == "" {
-		return nil, nil
+		return netip.Addr{}, nil
 	}
 	address, err := netip.ParseAddr(value)
-	if err != nil || address.Zone() != "" || address.IsMulticast() || address.IsLoopback() || address.IsLinkLocalUnicast() {
-		return nil, errors.New("invalid explicit discovery listener address")
+	if err != nil || address.IsMulticast() || address.IsLoopback() || (address.Zone() != "") != address.IsLinkLocalUnicast() {
+		return netip.Addr{}, errors.New("invalid explicit discovery listener address")
 	}
 	address = address.Unmap()
 	if address.IsUnspecified() {
-		return nil, nil
+		return netip.Addr{}, nil
 	}
-	return net.IP(address.AsSlice()), nil
+	return address, nil
 }
 
 // StartNodes makes no HTTP requests and sends no credentials. Node browsing
@@ -169,9 +169,10 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 			}
 		}
 	}
-	// macOS hands the service to Bonjour and leaves the hostname alone. Other
-	// platforms publish PTR/SRV/TXT only, so Avahi is not asked to yield the host name.
-	if !nativeNodeAnnouncements || o.Browse {
+	// A scoped listener needs the service reply's source address and interface
+	// to match its binding. The packet writer can pin both for link-local IPv6.
+	useNativeAnnouncements := nativeNodeAnnouncements && listenAddress.Zone() == ""
+	if !useNativeAnnouncements || o.Browse {
 		var browse []string
 		if o.Browse {
 			browse = []string{NodeService}
@@ -179,11 +180,12 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 		published := services
 		queryEvery := 30 * time.Second
 		if nativeNodeAnnouncements {
-			// Bonjour retains publication and hostname ownership. Browse with
-			// the same service-only assembler as other nodes, preserving the
-			// native browser's existing one-second query cadence.
-			published = nil
 			queryEvery = time.Second
+		}
+		if useNativeAnnouncements {
+			// Bonjour retains publication and hostname ownership. Browse with
+			// the same service-only assembler as other nodes.
+			published = nil
 		}
 		b.transport, err = startBoundServiceMDNS(ctx, published, interfaces, browse, queryEvery, func(e mdns.ServiceEvent) {
 			b.observe(e, o.ID, time.Now())
@@ -196,7 +198,7 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 			b.refresh = b.transport.(*serviceMDNS).refresh
 		}
 	}
-	if o.Advertise && nativeNodeAnnouncements {
+	if o.Advertise && useNativeAnnouncements {
 		b.advertiser, err = startNativeNodeAnnouncements(ctx, services, interfaces, b.fail)
 		if err != nil {
 			cancel()
