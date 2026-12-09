@@ -2,6 +2,11 @@
 name: Native Windows directory flush qualification
 on:
   workflow_dispatch:
+    inputs:
+      suite_only:
+        description: Run only the native recovery package suite
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +38,7 @@ jobs:
           WEBMUX_TEST_WIN_PUBLICATION: '1'
           EXPECTED_GO_ARCH: ${{ matrix.arch }}
           EXPECTED_OS_ARCH: ${{ matrix.os_arch }}
+          SUITE_ONLY: ${{ inputs.suite_only }}
         run: |
           $env:GOFLAGS = '-buildvcs=false'
           $receipt = Join-Path $env:RUNNER_TEMP 'webmux-publication'
@@ -47,6 +53,7 @@ jobs:
             throw 'The diagnostic requires the specified native Windows host.'
           }
           @{ source = $candidate; osArchitecture = $os; platform = $platform } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $receipt 'source.json')
+          if ($env:SUITE_ONLY -eq 'true') { return }
           $log = Join-Path $receipt 'publication.jsonl'
           go test -json -count=1 -timeout=45s -run '^TestWindowsPublicationDirectoryDiagnostic$' ./internal/recovery | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
@@ -55,7 +62,7 @@ jobs:
             throw 'Native publication diagnostic did not pass its control.'
           }
       - name: Compare directory flushes on disposable exFAT
-        if: matrix.arch == 'amd64'
+        if: ${{ matrix.arch == 'amd64' && !inputs.suite_only }}
         shell: pwsh
         working-directory: webmux/server
         env:
@@ -102,6 +109,19 @@ jobs:
               if ($mounted.Attached) { $mounted | Dismount-DiskImage | Out-Null }
             }
           }
+      - name: Run the native recovery regression suite
+        if: inputs.suite_only
+        shell: pwsh
+        working-directory: webmux/server
+        env:
+          WEBMUX_TEST_WIN_PUBLICATION: '0'
+          EXPECTED_GO_ARCH: ${{ matrix.arch }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'webmux-publication/recovery-suite.jsonl'
+          $race = @()
+          if ($env:EXPECTED_GO_ARCH -eq 'amd64') { $race += '-race' }
+          go test @race -json -count=1 -timeout=6m ./internal/recovery | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw 'The native recovery regression suite failed.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
