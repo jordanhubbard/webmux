@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -225,6 +226,45 @@ func TestHandoffReceiptsAndLostResponseRetries(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+func TestClaimReplyLostAcrossAuthorityRestart(t *testing.T) {
+	h := fixture(t)
+	request := Request{ID: "lost-claim-reply", Action: "claim", Kind: "file", Resource: "src/main.go", LeaseSeconds: 600}
+	original := h.execute(t, 0, request)
+	before := h.view(t, 0)
+	if original.Status != "claimed" || len(before.Claims) != 1 || before.Claims[0].ID != original.Record {
+		t.Fatal("expected an admitted claim before the reply was lost", original)
+	}
+
+	if err := h.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.now = h.now.Add(10 * time.Second)
+	h.s = New(h.home)
+	h.s.Now = func() time.Time { return h.now }
+
+	retry := h.execute(t, 0, request)
+	originalJSON, err := json.Marshal(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retryJSON, err := json.Marshal(retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(retryJSON) != string(originalJSON) {
+		t.Fatalf("retry changed the public claim result: original %s, retry %s", originalJSON, retryJSON)
+	}
+	changed := request
+	changed.Resource = "src/other.go"
+	if _, err := h.s.Execute(testNode, h.tokens[0], h.inputs, changed); !errors.Is(err, ErrInvalid) {
+		t.Fatal("same request ID admitted different work after restart", err)
+	}
+	after := h.view(t, 0)
+	if after.HistoryEpoch != before.HistoryEpoch || !reflect.DeepEqual(after.Claims, before.Claims) {
+		t.Fatal("retry changed the authority epoch, claim count, or original lease", after.Claims)
+	}
+}
+
 func TestClaimsNotifyOverlapWithoutPretendingToLockFiles(t *testing.T) {
 	h := fixture(t)
 	first := h.execute(t, 0, Request{ID: "claim-directory", Action: "claim", Kind: "directory", Resource: "src"})
