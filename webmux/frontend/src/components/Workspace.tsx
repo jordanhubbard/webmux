@@ -409,10 +409,12 @@ export function Workspace({
       setSessionToReveal({ id: sessionId, request: ++sessionRequestRef.current });
     };
     // Navigation restores visibility in place. It never moves or minimizes a pane.
-    if (collapsedSessionsRef.current.has(sessionId)) {
+    // Use the state that rendered the selected entry; passive-effect refs can
+    // still describe the preceding render when visibility just changed.
+    if (collapsedSessions.has(sessionId)) {
       void api.setMinimized(sessionId, false).then(reveal).catch(err => setOperationError(`Could not restore session: ${String(err)}`));
     } else reveal();
-  }, [setFocusedSessionId,setActivePane]);
+  }, [collapsedSessions,setFocusedSessionId,setActivePane]);
 
   const getGridCell = useCallback((clientX: number, clientY: number): { row: number; col: number } | null => {
     if (!gridRef.current) return null;

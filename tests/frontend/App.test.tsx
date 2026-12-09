@@ -24,6 +24,7 @@ vi.mock('@frontend/hooks/useAuth', () => ({
 
 vi.mock('@frontend/utils/api', () => ({
   api: {
+    getStatistics: vi.fn().mockResolvedValue({nodes:[],observed_at:new Date().toISOString()}),
     getMigrationPolicy: vi.fn().mockResolvedValue({allow_source:false,allow_receive:false,automatic:false,peers:[],validation_policies:[],revision:'fixture-policy',managed_linux_supported:false,path:'config/handoff.yaml'}),
     getOperatingMode: vi.fn().mockResolvedValue({contract:'webmux-operation-mode/v1',mode:'coordinator',revision:'fixture',terminal_services:true,model_required:true,model_connection:'not_configured'}),
     getEvaluator: vi.fn().mockResolvedValue({mission:'fixed mission',status:'blocked',blocker_code:'not_configured',blocker:'Configure model connection in Settings',provider:'',model:'',entries:[],omitted:0,calls_this_hour:0}),
@@ -165,13 +166,14 @@ describe('App', () => {
     mockAuth.isAuthenticated = true;
     mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
     const mounted = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show reviewer' }));
     const reviewer = await screen.findByRole('region', { name: 'Independent evaluator' });
     const question = screen.getByLabelText('Ask about the review');
     fireEvent.change(question, { target: { value: 'Explain the latest steering' } });
     fireEvent.click(screen.getByRole('button', { name: 'Hide reviewer' }));
     expect(reviewer).not.toBeVisible();
     expect(reviewer).toBeInTheDocument();
-    expect(document.getElementById('webmux-reviewer')).toHaveStyle({ display: 'none' });
+    expect(document.getElementById('webmux-reviewer')).toHaveAttribute('hidden');
     expect(localStorage.getItem('webmux-reviewer-visible')).toBe('false');
     expect(screen.getByRole('button', { name: 'Show reviewer' })).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Show reviewer' }));
@@ -196,13 +198,31 @@ describe('App', () => {
     const mounted = render(<App />);
     try {
       await act(async () => {});
-      fireEvent.click(screen.getByRole('button', { name: 'Hide reviewer' }));
+      expect(screen.getByRole('button', { name: 'Show reviewer' })).toHaveAttribute('aria-expanded', 'false');
       const calls = vi.mocked(api.getEvaluator).mock.calls.length;
       await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
       expect(vi.mocked(api.getEvaluator).mock.calls.length).toBeGreaterThan(calls);
       expect(screen.queryByRole('region', { name: 'Independent evaluator' })).toBeNull();
       expect(api.updateConfig).not.toHaveBeenCalled();
     } finally { mounted.unmount(); vi.useRealTimers(); }
+  });
+
+  it('toggles statistics from the menu without changing or replacing the grid', async () => {
+    mockAuth.isLoading = false;
+    mockAuth.isAuthenticated = true;
+    mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
+    render(<App />);
+    const button = await screen.findByRole('button', { name: 'Show statistics' });
+    const grid = screen.getAllByText('Click to add a session')[0];
+    expect(api.getStatistics).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Hide statistics' })).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('dialog', { name: 'Statistics' })).toBeVisible();
+    expect(grid).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide statistics' }));
+    expect(screen.queryByRole('dialog', { name: 'Statistics' })).toBeNull();
+    expect(grid).toBeVisible();
+    expect(api.updateConfig).not.toHaveBeenCalled();
   });
 
   it('reveals the local terminal grid for an explicitly opened managed session', async () => {

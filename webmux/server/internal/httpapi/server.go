@@ -30,6 +30,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/macbridge"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
 	"github.com/jordanhubbard/webmux/server/internal/netguard"
+	"github.com/jordanhubbard/webmux/server/internal/resourcestats"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/upload"
@@ -38,6 +39,7 @@ import (
 
 type Server struct {
 	migrations          migrationRuntime
+	statistics          *resourcestats.Collector
 	hardware            hardwareSampler
 	operation           operationRuntime
 	evaluatorMu         sync.Mutex
@@ -143,6 +145,7 @@ func New(store *storage.Store, options Options) (*Server, error) {
 		return nil, err
 	}
 	result := &Server{hardware: &hostmetrics.Sampler{}, nativeBridgeSecret: nativeSecret, sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}
+	result.statistics = resourcestats.New()
 	result.sessionCoord.service.Policy = result.coordinatorEnabled
 	result.resetCoordinatorEpoch(result.coordinatorEnabled())
 	return result, nil
@@ -165,6 +168,7 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	s.statistics.Close()
 	s.stopOperatingModes()
 	s.evaluatorMu.Lock()
 	cancel, done := s.evaluatorCancel, s.evaluatorDone
@@ -209,6 +213,7 @@ func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Re
 
 func (s *Server) routes() *router {
 	mux := &router{ServeMux: http.NewServeMux()}
+	s.registerStatistics(mux)
 	s.registerOperatingMode(mux)
 	s.registerCoordinatorTasks(mux)
 	s.registerClaudeCoordinator(mux)

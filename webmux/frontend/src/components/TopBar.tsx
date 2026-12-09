@@ -29,6 +29,8 @@ function getHostSwitchContext(hostSwitcher?: HostSwitcherConfig) {
 }
 
 interface TopBarProps {
+  statisticsVisible?: boolean;
+  onToggleStatistics?: () => void;
   reviewerVisible?: boolean;
   onToggleReviewer?: () => void;
   serverSelector?: ReactNode;
@@ -88,7 +90,9 @@ export function TopBar({
   onAddServer,
   onRefreshServers,
   remoteServersActive = false,
-  reviewerVisible = true,
+  statisticsVisible = false,
+  onToggleStatistics,
+  reviewerVisible = false,
   onToggleReviewer,
 }: TopBarProps) {
   const operating = useOperatingMode();
@@ -326,6 +330,9 @@ export function TopBar({
         <div style={styles.left}>
           <span style={styles.logo}>{'\u25a6'} {appName.toLowerCase() === 'webmux' ? 'WebMux' : appName}</span>
           <div id="webmux-session-navigation" style={{ display: 'contents' }} />
+          {onToggleStatistics && <button type="button" style={styles.iconBtn} aria-expanded={statisticsVisible} aria-controls="webmux-statistics" onClick={onToggleStatistics}>
+            {statisticsVisible ? 'Hide statistics' : 'Show statistics'}
+          </button>}
           {operating.coordinator && onToggleReviewer && <button type="button" style={styles.iconBtn}
             aria-expanded={reviewerVisible} aria-controls="webmux-reviewer" onClick={onToggleReviewer}
             title="Show or hide the reviewer pane. Server review and steering continue while hidden.">

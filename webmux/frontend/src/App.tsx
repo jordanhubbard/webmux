@@ -1,4 +1,6 @@
 import { OperatingModeProvider, useOperatingMode } from './contexts/OperatingModeContext';
+import { FloatingPanel } from './components/FloatingPanel';
+import { StatisticsPanel } from './components/StatisticsPanel';
 import { EvaluatorPane } from './components/EvaluatorPane';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './hooks/useAuth';
@@ -116,14 +118,16 @@ function AuthenticatedApp({
   const { activePane, setActivePane } = useWorkspacePane();
   const operating = useOperatingMode();
   const [reviewerVisible, setReviewerVisible] = useState(() => {
-    try { return localStorage.getItem('webmux-reviewer-visible') !== 'false'; }
-    catch { return true; }
+    try { return localStorage.getItem('webmux-reviewer-visible') === 'true'; }
+    catch { return false; }
   });
   const toggleReviewer = () => {
     const next = !reviewerVisible;
     setReviewerVisible(next);
+    if (next) setStatisticsVisible(false);
     try { localStorage.setItem('webmux-reviewer-visible', String(next)); } catch { /* Keep the control usable without browser storage. */ }
   };
+  const [statisticsVisible, setStatisticsVisible] = useState(false);
   const [servers, setServers] = useState<ConnectedServer[]>([]);
   const [showServers, setShowServers] = useState<'add' | 'manage' | null>(null);
   const [serverDirectoryRevision, setServerDirectoryRevision] = useState(0);
@@ -213,6 +217,12 @@ function AuthenticatedApp({
         onManageServers={() => setShowServers('manage')}
         onAddServer={() => setShowServers('add')}
         onRefreshServers={refreshServerDirectory}
+        statisticsVisible={statisticsVisible}
+        onToggleStatistics={canManageSettings ? () => {
+          const next = !statisticsVisible;
+          setStatisticsVisible(next);
+          if (next && reviewerVisible) toggleReviewer();
+        } : undefined}
         reviewerVisible={reviewerVisible}
         onToggleReviewer={toggleReviewer}
         remoteServersActive={serverView !== 'local'}
@@ -223,9 +233,12 @@ function AuthenticatedApp({
         </select>}
       />
 
-      {operating.coordinator && <div id="webmux-reviewer" hidden={!reviewerVisible} style={{ display: reviewerVisible ? 'contents' : 'none' }}>
+      {operating.coordinator && <FloatingPanel id="webmux-reviewer" title="Reviewer" visible={reviewerVisible} onClose={toggleReviewer}>
         <EvaluatorPane onConfigure={canManageSettings ? onManageSettings : undefined} />
-      </div>}
+      </FloatingPanel>}
+      {canManageSettings && <FloatingPanel id="webmux-statistics" title="Statistics" visible={statisticsVisible} onClose={() => setStatisticsVisible(false)}>
+        {statisticsVisible && <StatisticsPanel />}
+      </FloatingPanel>}
       {canManageSettings && <PresentationReceiver fontSize={fontSize} fontFamily={fontFamily} />}
       {showServers && <ServersDialog initiallyAddServer={showServers === 'add'} onClose={() => setShowServers(null)} onChanged={refreshServerDirectory} currentUser={currentUser} />}
       {serverDirectoryError && <p role="alert" style={{ margin: 0, padding: '4px 8px', color: '#ffb86c' }}>{serverDirectoryError}</p>}

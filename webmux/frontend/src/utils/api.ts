@@ -1,3 +1,6 @@
+export interface ResourceDevice { name: string; read_bytes_per_second: number | null; write_bytes_per_second: number | null }
+export interface ResourceSample { at: string; cpu_percent: number | null; memory_used_bytes: number | null; memory_total_bytes: number | null; network: ResourceDevice[]; io: ResourceDevice[] }
+export interface StatisticsNode { id: string; name: string; error?: string; history?: { interval_seconds: number; capacity: number; samples: ResourceSample[] } }
 export interface HardwareMetric { value: number | null; source: string; reason?: string }
 export interface HardwareSnapshot {
   observed_at: string; expires_at: string; os: string; arch: string;
@@ -211,6 +214,7 @@ async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<Sessi
 }
 
 export const api = {
+ getStatistics: (signal?: AbortSignal) => request<{ nodes: StatisticsNode[]; observed_at: string }>('/statistics', { cache: 'no-store', signal }),
  attachManagedThread: (thread: string) => request<Session>(`/coordinator/managed-threads/${encodeURIComponent(thread)}/attach`, { method: 'POST', body: '{}' }),
  createManagedJob: (input: ManagedJobRequest) => request<ManagedJobStatus>('/coordinator/managed-sessions', { method: 'POST', body: JSON.stringify(input) }),
  getManagedJob: (id: string) => request<ManagedJobStatus>(`/coordinator/managed-sessions/${encodeURIComponent(id)}`, { cache: 'no-store' }),
