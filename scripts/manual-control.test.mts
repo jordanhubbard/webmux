@@ -85,7 +85,7 @@ test('client sends no stop after wrong instance, PID, home, challenge or proof',
         const challenge = value[2]!;
         const proof: unknown[] = ['proof', instance, process.pid, home, challenge,
           createHmac('sha256', key).update([contract, 'proof', instance, String(process.pid), home, challenge].join('\0')).digest('hex')];
-        proof[fault] = 'incorrect';
+        if (fault < proof.length) proof[fault] = 'incorrect';
         socket.write(JSON.stringify(proof) + '\n');
       }
     });
@@ -97,6 +97,14 @@ test('client sends no stop after wrong instance, PID, home, challenge or proof',
     const raw = JSON.stringify([contract, process.pid, home, instance, `http://127.0.0.1:${address.port}`, key.toString('hex')]);
     const record = path.join(home, '.webmux-manual.json');
     fs.writeFileSync(record, raw, { mode: 0o600 });
+    fault = 6;
+    for (const selectedPID of [process.pid + 1, process.pid]) {
+      const child = spawn(process.execPath, [path.join(import.meta.dirname, 'manual-control.mts'), 'ready', String(selectedPID)], {
+        env: { ...process.env, WEBMUX_HOME: home }, stdio: 'ignore',
+      });
+      const status = await new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
+      assert.equal(status, selectedPID === process.pid ? 0 : 1, 'readiness did not bind to the specified startup PID');
+    }
     for (fault = 0; fault < 6; fault++) {
       const child = spawn(process.execPath, [path.join(import.meta.dirname, 'manual-control.mts'), 'stop'], {
         env: { ...process.env, WEBMUX_HOME: home }, stdio: 'ignore',
