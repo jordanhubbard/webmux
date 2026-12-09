@@ -23,21 +23,27 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache-dependency-path: webmux/server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.22.3'
+          architecture: x64
       - name: Run the original full native race suite
         shell: pwsh
         working-directory: webmux/server
         env:
           EXPECTED_SOURCE: ${{ matrix.source.sha }}
+          WEBMUX_SOURCE_TIMINGS: '1'
         run: |
           $source = (git rev-parse HEAD).Trim()
           $platform = go env -json GOOS GOARCH GOHOSTOS GOHOSTARCH GOVERSION | ConvertFrom-Json
+          $node = node --version
           if ($source -ne $env:EXPECTED_SOURCE -or $platform.GOHOSTOS -ne 'windows' -or
-              $platform.GOOS -ne 'windows' -or $platform.GOARCH -ne 'amd64' -or $platform.GOHOSTARCH -ne 'amd64') {
-            throw 'The comparison requires the pinned source and native Windows AMD64.'
+              $platform.GOOS -ne 'windows' -or $platform.GOARCH -ne 'amd64' -or $platform.GOHOSTARCH -ne 'amd64' -or $node -ne 'v24.22.3') {
+            throw 'The comparison requires the pinned source, native Windows AMD64, and the original Node version.'
           }
           $receipt = Join-Path $env:RUNNER_TEMP 'coordination-policy'
           New-Item -ItemType Directory -Path $receipt -ErrorAction Stop | Out-Null
-          @{ source = $source; platform = $platform } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $receipt 'source.json')
+          @{ source = $source; platform = $platform; node = $node } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $receipt 'source.json')
           $log = Join-Path $receipt 'test.jsonl'
           $test = 'TestCoordinationLateSnapshotCannotSurviveGlobalDisable'
           go test -race -json -count=1 -timeout=15m ./... | Tee-Object -FilePath $log
