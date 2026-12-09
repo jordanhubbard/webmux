@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { captureBoth } from './visual-capture';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'dark', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -25,7 +26,7 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
   }
   const directory = mkdtempSync(path.join(tmpdir(), 'wm-agent-'));
   const socket = path.join(directory, 'tmux');
-  const config = path.resolve(__dirname, '.test-home/config/app.yaml');
+  const config = path.join(browserTestHome(__dirname), 'config/app.yaml');
   const original = readFileSync(config, 'utf8');
   const replaceConfig = (text: string) => {
     writeFileSync(`${config}.agent-test`, text, { mode: 0o600 });

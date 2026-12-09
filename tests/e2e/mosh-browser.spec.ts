@@ -7,13 +7,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
 import { socketIsStopped } from '../../webmux/scripts/private-test-tmux.mts';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 test('real Mosh carries an automatic browser request without logging and acknowledges it across reconnect', async ({ page, request }, info) => {
   test.skip(process.env.WEBMUX_REAL_MOSH !== '1' || process.platform === 'win32', 'Requires native Mosh and an owned SSH fixture');
   test.setTimeout(120_000);
-  const testHome = path.resolve(__dirname, '.test-home');
+  const testHome = browserTestHome(__dirname);
   const root = mkdtempSync(path.join(testHome, 'mosh-owned-'));
   for (const dir of ['home', 'bin', 'cache']) mkdirSync(path.join(root, dir), { mode: 0o700 });
   const lookup = (name: string) => {

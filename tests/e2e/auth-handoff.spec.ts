@@ -3,6 +3,7 @@ import http from 'node:http';
 import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test.use({ trace: 'retain-on-failure', screenshot: 'only-on-failure' });
 
@@ -34,8 +35,8 @@ for (const mode of ['device', 'callback']) {
     const created = await request.post('/api/sessions', { data: { transport: 'local', cols: 100, rows: 30 } });
     expect(created.ok()).toBe(true);
     const session = await created.json();
-    const config = path.resolve(__dirname, '.test-home', `auth-${session.id}.json`);
-    const observations = path.resolve(__dirname, '.test-home', `auth-phases-${session.id}.jsonl`);
+    const config = path.join(browserTestHome(__dirname), `auth-${session.id}.json`);
+    const observations = path.join(browserTestHome(__dirname), `auth-phases-${session.id}.jsonl`);
     const viewerPhases: Record<string, unknown>[] = [];
     const viewerInput = { frames: 0, bytes: 0, firstAt: 0, lastAt: 0 };
     const observe = (phase: string, fields: Record<string, unknown> = {}) => {
