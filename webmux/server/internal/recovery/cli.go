@@ -216,8 +216,8 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			workSource.setBindingServer(prepared.Server)
 		}
 		if codexNativeLaunches == nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			observed := coordinationclient.ObserveSharedCodexLaunch(ctx, cwd, launchArgs)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			observed := coordinationclient.ObserveSharedCodexLaunch(ctx, binary, cwd, launchArgs)
 			cancel()
 			launchArgs, codexNativeLaunches = observed.Args, observed.Native
 			if observed.Close != nil {

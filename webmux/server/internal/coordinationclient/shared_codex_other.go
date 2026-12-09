@@ -16,6 +16,6 @@ func PrepareSharedCodexLaunch(_ context.Context, _, _, _, _ string, args []strin
 	return SharedCodexLaunch{Args: append([]string(nil), args...), Status: "mcp-shared-launch-unavailable"}, nil
 }
 
-func ObserveSharedCodexLaunch(_ context.Context, _ string, args []string) SharedCodexLaunch {
+func ObserveSharedCodexLaunch(_ context.Context, _, _ string, args []string) SharedCodexLaunch {
 	return SharedCodexLaunch{Args: args}
 }
