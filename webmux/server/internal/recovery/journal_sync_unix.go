@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || darwin
 
 package recovery
 
@@ -42,7 +42,11 @@ func syncNativeJournal(ctx context.Context, root *os.Root, name string, file *os
 		}
 		ancestors = append(ancestors, ancestor{parent, pinned})
 	}
-	if err := syncHostPublication(root); err != nil {
+	if err := syncRecoveryDirectories(root); err != nil {
+		return err
+	}
+
+	if err := syncPublicationFileDevice(file); err != nil {
 		return err
 	}
 
