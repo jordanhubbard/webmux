@@ -37,10 +37,12 @@ without sending the advice again.
 
 `GET /api/coordinator/opencode/sessions` returns the authenticated owner's native
 sources while Coordinator mode is enabled. Switching to Terminal mode revokes
-new coordinator actions without stopping the native TUI. Normal native exit
-closes its private backend. Viewer disconnection is not terminal teardown.
-Forced wrapper termination can leave its backend running; automatic orphan
-reconciliation is not qualified.
+new coordinator actions without stopping the native TUI. The wrapper owns a
+private pipe to the backend supervisor. Normal wrapper exit, forced wrapper
+termination and durable terminal teardown close that pipe. The supervisor
+interrupts the backend group and ends remaining members after a bounded grace
+period. A viewer can detach while the wrapper and backend continue. Processes
+that create their own OS session require separate lifecycle handling.
 
 Automatic OpenCode V2 recovery after a host crash remains manual pending
 execution reconciliation qualification. V1 recovery routes are not V2 authority.
@@ -69,6 +71,17 @@ and a short explicit native binary search path prevent host login profiles or
 public default providers from taking over the test. Prompts are submitted only
 after the actual TUI displays the local fixture model: startup `--prompt` can race
 native model initialization and is deliberately outside the adapted arguments. Failed fixtures retain isolated diagnostics for inspection.
+
+The backend lifetime controls use the installed runtime with a disposable home
+and private tmux socket. They verify authenticated access before teardown,
+survival after detaching the viewer, and listener shutdown after killing the
+terminal or its wrapper.
+
+```sh
+cd webmux/server
+WEBMUX_QUALIFY_OPENCODE=1 go test -race ./internal/recovery \
+  -run '^TestOfficialOpenCodeBackend' -count=1 -v
+```
 
 The lower-level native API control remains available:
 

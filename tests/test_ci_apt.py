@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("ci_apt", Path(__file__).resolve().parents[1] / "scripts" / "configure-ci-apt.py")
 module = importlib.util.module_from_spec(spec)
@@ -19,6 +20,65 @@ class AptConfigurationTest(unittest.TestCase):
         root = Path(context.name)
         (root / "sources.list.d").mkdir()
         return root
+
+    def test_throughput_choice_preserves_signed_sources_and_ports(self):
+        root = self.fixture()
+        original = "deb [signed-by=/keys/ubuntu.gpg] http://azure.archive.ubuntu.com/ubuntu noble-updates main\n"
+        (root / "sources.list").write_text(original)
+        (root / "sources.list.d/ports.sources").write_text("Types: deb\nURIs: https://ports.ubuntu.com/ubuntu-ports/\nSuites: noble-security\nComponents: main\nSigned-By: /keys/ports.gpg\n")
+        module.configure(root, "archive.ubuntu.com")
+        self.assertEqual((root / "sources.list").read_text(), original)
+        self.assertIn("[signed-by=/keys/ubuntu.gpg] https://archive.ubuntu.com/ubuntu/ noble-updates main", (root / "webmux-ci-sources/ubuntu.list").read_text())
+        ports = (root / "webmux-ci-sources/ubuntu.sources").read_text()
+        self.assertIn("https://ports.ubuntu.com/ubuntu-ports/", ports)
+        self.assertIn("Signed-By: /keys/ports.gpg", ports)
+        with self.assertRaisesRegex(ValueError, "Unsupported Ubuntu mirror"):
+            module.configure(root, "untrusted.invalid")
+        self.assertNotIn("trusted=yes", (root / "webmux-ci-sources/ubuntu.list").read_text())
+
+    def test_slow_live_mirror_requires_substantial_measured_alternative(self):
+        filename = "pool/main/l/linux/linux-modules-extra-6.8.0-146-generic_6.8.0-146.146_amd64.deb"
+        for rates, expected in [((100000, 4000000), "archive.ubuntu.com"),
+                                ((100000, 190000), module.DEFAULT_MIRROR),
+                                ((0, 4000000), "archive.ubuntu.com"),
+                                ((0, 0), module.DEFAULT_MIRROR)]:
+            with self.subTest(rates=rates), mock.patch.object(module.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "Filename: " + filename + "\n")) as command, mock.patch.object(module, "probe_mirror", side_effect=lambda host, name: rates[module.MIRRORS.index(host)]) as probe:
+                self.assertEqual(module.select_mirror("6.8.0-146-generic"), expected)
+                self.assertEqual(probe.call_count, 2)
+                command.assert_called_once()
+        for metadata in ("Filename: ../../untrusted\n", "Filename: " + filename + "\nFilename: " + filename + "\n", "Filename: https://untrusted.invalid/a.deb\n"):
+            with mock.patch.object(module.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, metadata)), mock.patch.object(module, "probe_mirror") as probe:
+                with self.assertRaises(ValueError):
+                    module.select_mirror("6.8.0-146-generic")
+                probe.assert_not_called()
+        with mock.patch.object(module.subprocess, "run") as command:
+            with self.assertRaises(ValueError):
+                module.select_mirror("6.8.0-146-generic; unsafe")
+            command.assert_not_called()
+
+    def test_range_probe_keeps_tls_deadline_and_rejects_unusable_results(self):
+        filename = "pool/main/l/linux/fixture.deb"
+        for code, output, accepted in [(0, "206 1048576 0.5", True), (28, "206 100000 6.0", True),
+                                       (0, "200 1048576 0.5", False), (60, "206 100000 0.5", False),
+                                       (0, "206 1048577 0.5", False), (0, "206 100000 nan", False),
+                                       (0, "206 100000 0", False), (0, "206 1 0.5", False),
+                                       (0, "invalid", False)]:
+            with self.subTest(output=output, code=code), mock.patch.object(module.subprocess, "run", return_value=subprocess.CompletedProcess([], code, output)) as run:
+                self.assertEqual(module.probe_mirror(module.DEFAULT_MIRROR, filename) > 0, accepted)
+                argv = run.call_args.args[0]
+                self.assertEqual(argv[:2], ["curl", "--disable"])
+                self.assertNotIn("--insecure", argv)
+                self.assertNotIn("--location", argv)
+                self.assertEqual(argv[argv.index("--proto") + 1], "=https")
+                self.assertEqual(argv[argv.index("--max-time") + 1], "6")
+                self.assertLessEqual(run.call_args.kwargs["timeout"], 9)
+        with mock.patch.object(module.subprocess, "run", side_effect=subprocess.TimeoutExpired("curl", 9)):
+            self.assertEqual(module.probe_mirror(module.DEFAULT_MIRROR, filename), 0)
+        for host, name in [("untrusted.invalid", filename), (module.DEFAULT_MIRROR, "../../etc/shadow")]:
+            with mock.patch.object(module.subprocess, "run") as run:
+                with self.assertRaises(ValueError):
+                    module.probe_mirror(host, name)
+                run.assert_not_called()
 
     def test_hosted_mirrors_use_azure_without_redirecting_arm64_ports(self):
         # Both runner formats and release/security pockets must avoid the

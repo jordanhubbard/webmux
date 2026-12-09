@@ -168,7 +168,7 @@ func TestBoundServiceWriterUsesAssignedInterfaceAndCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sender.Close()
-	write, err := boundServiceWriter(sender, address, []net.Interface{loopback})
+	write, err := boundServiceWriter(sender, netip.MustParseAddr(address.String()), []net.Interface{loopback})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestBoundServiceWriterUsesAssignedInterfaceAndCloses(t *testing.T) {
 }
 
 func TestBoundServiceWriterRefusesAddressOutsideInterfaceScope(t *testing.T) {
-	write, err := boundServiceWriter(nil, net.IPv4(127, 0, 0, 1), nil)
+	write, err := boundServiceWriter(nil, netip.MustParseAddr("127.0.0.1"), nil)
 	if err == nil || write != nil {
 		t.Fatal("listener address outside selected interfaces acquired an advertisement sender")
 	}
@@ -256,7 +256,7 @@ func TestBoundServiceAcceptsUnicastQuestions(t *testing.T) {
 	if err := packets.SetTTL(255); err != nil {
 		t.Fatal(err)
 	}
-	write, err := boundServiceWriter(server, address, []net.Interface{loopback})
+	write, err := boundServiceWriter(server, netip.MustParseAddr(address.String()), []net.Interface{loopback})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,7 +353,11 @@ func TestServiceSourceControlIPv6Wire(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sender.Close()
-	write, err := boundServiceWriter(sender, address, []net.Interface{loopback})
+	binding := netip.MustParseAddr(address.String())
+	if _, err := boundServiceWriter(sender, binding.WithZone(loopback.Name+"-wrong"), []net.Interface{loopback}); err == nil {
+		t.Fatal("advertised a listener on an interface outside its scope")
+	}
+	write, err := boundServiceWriter(sender, binding.WithZone(loopback.Name), []net.Interface{loopback})
 	if err != nil {
 		t.Fatal(err)
 	}

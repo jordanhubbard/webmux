@@ -29,6 +29,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: webmux/server/go.mod
+          cache-dependency-path: webmux/server/go.sum
       - name: Test USB sysfs detach polling
         run: python3 -m unittest discover -s tests -p test_usb_sysfs.py
       - name: Test pinned USB source acquisition
@@ -43,6 +44,10 @@ jobs:
         run: sudo -n env GITHUB_ACTIONS=true python3 scripts/configure-ci-apt.py
       - name: Install native kernel USB fixture prerequisites
         run: |
+          sudo -n apt-get update
+          # A continuously slow transfer does not hit APT's inactivity timeout.
+          # Compare bounded ranges before fetching the large pinned kernel set.
+          sudo -n env GITHUB_ACTIONS=true python3 scripts/configure-ci-apt.py --probe-kernel "$USB_TEST_KERNEL"
           sudo -n apt-get update
           # Hosted Azure kernels omit gadget drivers. Boot an isolated generic
           # kernel with matching modules instead of mutating the host kernel.
