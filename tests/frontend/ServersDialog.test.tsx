@@ -126,6 +126,7 @@ it.each([
   ['https://all', 'all-2', 'all'],
   ['https://_builder', 'builder', '_builder'],
   ['https://[::1]:8443', '1-8443', '[::1]:8443'],
+  ['https://[fe80::100%25wctl]:8443', 'fe80-100-25wctl-8443', '[fe80::100%25wctl]:8443'],
   ['https://controller', 'controller-2', 'controller'],
   [`https://${'a'.repeat(63)}.example.net`, 'a'.repeat(56), `${'a'.repeat(63)}.example.net`],
 ])('derives a unique ID and default name from %s', async (url, id, name) => {
