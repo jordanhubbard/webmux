@@ -73,6 +73,8 @@ jobs:
         if: ${{ !inputs.suite_only }}
         shell: pwsh
         working-directory: webmux/server
+        env:
+          RESTART_ONLY: ${{ inputs.restart_only }}
         run: |
           $ErrorActionPreference = 'Stop'
           $env:GOFLAGS = '-buildvcs=false'
@@ -93,6 +95,12 @@ jobs:
             $match[0].Matches[0].Value
           }
           if ($witnesses[0] -ne $witnesses[1]) { throw 'The fresh process found different published state.' }
+          if ($env:RESTART_ONLY -eq 'true') {
+            $destination = Join-Path $receipt 'recovery.test.exe'
+            Copy-Item -LiteralPath $binary -Destination $destination
+            $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  recovery.test.exe" | Set-Content -Encoding ascii (Join-Path $receipt 'recovery.test.exe.sha256')
+          }
       - name: Compare directory flushes on disposable exFAT
         if: ${{ matrix.arch == 'amd64' && !inputs.suite_only && !inputs.restart_only }}
         shell: pwsh
