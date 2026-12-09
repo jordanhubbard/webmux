@@ -93,6 +93,36 @@ func runCLI(name string, args []string, binary string) error {
 	return runNativeCLI(name, args, binary, false)
 }
 
+func localCodexExec(args []string) bool {
+	if len(args) == 0 || args[0] != "exec" {
+		return false
+	}
+	for _, arg := range args[1:] {
+		if arg == "--" {
+			break
+		}
+		key, _, _ := strings.Cut(arg, "=")
+		switch key {
+		case "resume", "fork", "review", "help", "--cd", "--worktree", "--remote", "--remote-auth-token-env":
+			return false
+		}
+		if strings.HasPrefix(key, "-C") {
+			return false
+		}
+	}
+	return true
+}
+
+func codexExecCoordinationAvailable() bool {
+	access, err := coordinationclient.Load()
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return coordinationclient.Request(ctx, access, "GET", "/view", nil, io.Discard) == nil
+}
+
 func runNativeCLI(name string, args []string, binary string, recovering bool) error {
 	cli := CLIName(name)
 	if cli == "" {
@@ -201,7 +231,16 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	helper, _ := os.Executable()
 	if cli == "codex" && version == "codex-cli "+workerbinding.CodexVersion {
 		event.Coordination = "mcp-shared-launch-unavailable"
-		if workSource != nil && workSource.bindingPublic != "" {
+		if localCodexExec(args) {
+			event.Coordination = "mcp-interface-unavailable"
+			if workSource.availableForBinding() == nil && codexExecCoordinationAvailable() {
+				// A one-shot worker uses its own scoped stdio registration.
+				// It cannot attest ownership of a shared viewer's conversation.
+				workSource.disableBinding()
+				_ = os.Unsetenv(workerbinding.FileEnv)
+				launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+			}
+		} else if workSource != nil && workSource.bindingPublic != "" {
 			ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 			prepared, prepareErr := coordinationclient.PrepareSharedCodexLaunch(ctx, binary, cwd, helper, workSource.bindingPublic, launchArgs, workSource.availableForBinding)
 			cancel()

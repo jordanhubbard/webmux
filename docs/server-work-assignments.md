@@ -300,6 +300,12 @@ not applied to 0.174.0. This does not establish interactive shared-daemon select
 thread identity or qualify an automatic worker offer; missing identity still
 refuses admission.
 
+On macOS and Linux, fresh local Codex 0.174.0 `codex exec` commands started
+through a WebMux terminal can also receive the invocation-scoped MCP server.
+WebMux rechecks the current scoped view before registration. Denied access or
+an explicit MCP override leaves the command's original tool configuration in
+effect. Shared viewers retain their existing signed conversation binding.
+
 Run the opt-in transport qualification with a helper built from the same source:
 
 ```sh
@@ -308,7 +314,7 @@ WEBMUX_QUALIFY_NATIVE_MCP=owner-fixture \
   WEBMUX_CODEX_BINARY=/absolute/path/to/codex \
   WEBMUX_MCP_HELPER=/absolute/private/webmux \
   go -C webmux/server test ./internal/coordinationclient \
-    -run '^TestNativeCodexExecutableMCP$' -v -count=1
+    -run '^TestNativeCodex(Executable|ShellAlias)MCP$' -v -count=1
 ```
 
 The test uses fresh homes/workspaces and cleans up only its private daemon if

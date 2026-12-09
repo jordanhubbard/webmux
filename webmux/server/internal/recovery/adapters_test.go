@@ -73,6 +73,28 @@ func TestNativeControlCommandsDoNotAllocateConversations(t *testing.T) {
 	}
 }
 
+func TestLocalCodexExecKeepsOtherLaunchScopes(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"exec", "--json", "work here"}, true},
+		{[]string{"exec", "--", "resume"}, true},
+		{[]string{"--no-alt-screen", "work here"}, false},
+		{[]string{"exec", "--json", "resume", "--last"}, false},
+		{[]string{"exec", "fork", "--last"}, false},
+		{[]string{"exec", "review"}, false},
+		{[]string{"exec", "--remote=wss://example.test"}, false},
+		{[]string{"exec", "--worktree"}, false},
+		{[]string{"exec", "--cd", "/other"}, false},
+		{[]string{"exec", "-C/other"}, false},
+	} {
+		if got := localCodexExec(tc.args); got != tc.want {
+			t.Errorf("localCodexExec(%q) = %t, want %t", tc.args, got, tc.want)
+		}
+	}
+}
+
 func TestForkedConversationDoesNotRetainTheSourceNativeIdentity(t *testing.T) {
 	id := "12345678-1234-4123-a123-123456789abc"
 	for _, tc := range []struct {
