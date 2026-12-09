@@ -305,7 +305,8 @@ func run() (resultErr error) {
 			if certificate != nil {
 				tlsPort = listeners[1].Addr().(*net.TCPAddr).Port
 			}
-			api.StartNodeDiscovery(host, httpListener.Addr().(*net.TCPAddr).Port, tlsPort, httpListener.Addr().(*net.TCPAddr).IP.String())
+			bound := httpListener.Addr().(*net.TCPAddr).AddrPort()
+			api.StartNodeDiscovery(host, int(bound.Port()), tlsPort, bound.Addr().String())
 		}
 	}
 	// mac browse is receive-only. A missing mac, or no multicast, leaves mac
