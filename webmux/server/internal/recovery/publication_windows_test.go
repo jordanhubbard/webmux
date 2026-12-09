@@ -3,9 +3,11 @@
 package recovery
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -77,10 +79,81 @@ func TestWindowsRecoveryPublicationRequiresFreshCacheAncestors(t *testing.T) {
 		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
 			t.Fatalf("unchanged read ignored the failed clearing barrier: revision=%d err=%v", state.Revision, err)
 		}
+		request := RPCRequest{Protocol: 1, SessionID: testHostSession, Key: testHostKey,
+			Operation: "coordination-project", CoordinationDirectory: coordinationTestRepository(t)}
+		response := HostRPC(context.Background(), request)
+		if response.Error != "" || response.CoordinationProject == nil || len(response.Events) != 0 {
+			t.Fatalf("Git observation depended on recovery publication: %+v", response)
+		}
+		request.Key = strings.Repeat("a", 32)
+		response = HostRPC(context.Background(), request)
+		if response.Error == "" || response.CoordinationProject != nil {
+			t.Fatalf("foreign key observed the project: %+v", response)
+		}
 	})
 	state, err = updateHostState(testHostSession, testHostKey, false, nil)
 	if err != nil || state.Revision != 3 || !state.TaskBarrier || state.TaskHistory != nil {
 		t.Fatalf("cleared checkpoint after retry: revision=%d err=%v", state.Revision, err)
+	}
+}
+
+func TestWindowsRecoveryTaskRPCRequiresFinalPublication(t *testing.T) {
+	hostFixture(t)
+	cache, err := HostCacheRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory, err := os.Open(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ntfs, identifyErr := recoveryDirectoryIsNTFS(directory)
+	if err := errors.Join(identifyErr, directory.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if !ntfs {
+		t.Skip("requires an NTFS test directory")
+	}
+	activity, _ := taskJournalFixture(t, taskBoundary("task_started", "publication"))
+	installTaskActivity(t, activity)
+	recording := true
+	request := RPCRequest{Protocol: 1, SessionID: testHostSession, Key: testHostKey,
+		Operation: "policy", Recording: &recording, TaskEvidence: true}
+	if task := taskFromRPC(t, request); task.Status != "in-progress" {
+		t.Fatal(task)
+	}
+
+	t.Run("denied final barrier", func(t *testing.T) {
+		denyTestDirectoryAppend(t, cache)
+		for _, operation := range []string{"snapshot", "policy"} {
+			request.Operation = operation
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			_, err := hostRPC(ctx, request)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("%s performed a redundant barrier before canceled task reconciliation: %v", operation, err)
+			}
+			reply := HostRPC(context.Background(), request)
+			if reply.Error == "" || reply.Revision != 0 || len(reply.Events) != 0 {
+				t.Fatalf("%s returned recovery evidence without completing publication: %+v", operation, reply)
+			}
+		}
+		legacy := request
+		legacy.Operation, legacy.TaskEvidence = "snapshot", false
+		if _, err := hostRPC(context.Background(), legacy); !errors.Is(err, windows.STATUS_ACCESS_DENIED) {
+			t.Fatalf("snapshot without task reconciliation deferred its publication: %v", err)
+		}
+		paused := false
+		request.Operation, request.Recording = "policy", &paused
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, err := hostRPC(ctx, request); !errors.Is(err, windows.STATUS_ACCESS_DENIED) {
+			t.Fatalf("changed recording policy deferred its publication: %v", err)
+		}
+	})
+	request.Operation = "snapshot"
+	if task := taskFromRPC(t, request); task.Reason != "recording-paused" {
+		t.Fatalf("restored publication did not retain the recording policy: %+v", task)
 	}
 }
 

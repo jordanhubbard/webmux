@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"runtime"
 	"time"
 
@@ -142,9 +143,42 @@ func HostRPC(ctx context.Context, request RPCRequest) RPCResponse {
 	return response
 }
 
+func rpcReconcilesHostTask(request RPCRequest, state *HostState) bool {
+	return (request.Operation == "snapshot" || request.Operation == "policy") &&
+		request.TaskEvidence && (state.CLI == nil || state.CLI.CLI != "opencode" || request.OpenCodeTaskEvidence)
+}
+
+func readRecoveryRPCState(request RPCRequest, change func(*HostState) error) (HostState, error) {
+	if runtime.GOOS != "windows" || !request.TaskEvidence || (request.Operation != "snapshot" && request.Operation != "policy") {
+		return updateHostState(request.SessionID, request.Key, false, change)
+	}
+	return withAuthenticatedHostState(request.SessionID, request.Key, false, func(root *os.Root, cache string, state *HostState, missing bool) error {
+		// A snapshot that observes native task evidence must reauthenticate the
+		// state and complete publication in commitHostTaskObservation before
+		// signing its reply. An unchanged first read needs no second barrier.
+		return publishHostState(root, cache, request.SessionID, state, missing, false, change, state.CLI != nil && rpcReconcilesHostTask(request, state))
+	})
+}
+
 func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	if request.Protocol != 1 {
 		return RPCResponse{}, errors.New("unsupported recovery control protocol")
+	}
+	switch request.Operation {
+	case "coordination-observe", "coordination-project":
+		// These observations authenticate the execution session, then inspect
+		// its live provider or directory. They return no recovery snapshot.
+		if err := authenticateCoordinationObservation(request.SessionID, request.Key); err != nil {
+			return RPCResponse{}, err
+		}
+		if request.Operation == "coordination-observe" {
+			directory, err := coordinationProviderDirectory(ctx, request.SessionID)
+			return RPCResponse{CoordinationDirectory: directory, CoordinationPlatform: runtime.GOOS}, err
+		}
+		// The authenticated controller supplies the directory from its signed
+		// live shell observation. The agent API never accepts a path or Git command.
+		project, err := coordination.InspectRepository(ctx, request.CoordinationDirectory)
+		return RPCResponse{CoordinationProject: project}, err
 	}
 	// Provisioning is invoked only by the authenticated execution-host account.
 	// It can create a new identity, but cannot replace a differently keyed one.
@@ -175,10 +209,15 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 			return RPCResponse{}, err
 		}
 	}
-	// Authenticate before returning state or connecting to a waiting worker.
-	state, err := updateHostState(request.SessionID, request.Key, false, nil)
-	if err != nil {
-		return RPCResponse{}, err
+	// Policy authenticates and persists state in its update below.
+	// Other operations authenticate before using the current snapshot.
+	var state HostState
+	var err error
+	if request.Operation != "policy" {
+		state, err = readRecoveryRPCState(request, nil)
+		if err != nil {
+			return RPCResponse{}, err
+		}
 	}
 	switch request.Operation {
 	case "opencode-sources-v1":
@@ -267,9 +306,6 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 			return RPCResponse{}, e
 		}
 		return RPCResponse{WorkSource: &source}, nil
-	case "coordination-observe":
-		directory, err := coordinationProviderDirectory(ctx, request.SessionID)
-		return RPCResponse{CoordinationDirectory: directory, CoordinationPlatform: runtime.GOOS}, err
 	case "coordination-prepare":
 		name, err := coordinationclient.PrepareSocket(request.SessionID, request.Key, request.CoordinationChannel)
 		return RPCResponse{CoordinationSocket: name}, err
@@ -282,18 +318,12 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 			return RPCResponse{}, err
 		}
 		return RPCResponse{Outcome: "coordination-installed"}, nil
-	case "coordination-project":
-		// Only the authenticated controller chooses this directory, from its
-		// signed live shell observation. No agent-facing API accepts a path or
-		// Git command. Inspect on this execution host, never on the controller.
-		project, err := coordination.InspectRepository(ctx, request.CoordinationDirectory)
-		return RPCResponse{CoordinationProject: project}, err
 	case "snapshot":
 	case "policy":
 		if request.Recording == nil {
 			return RPCResponse{}, errors.New("missing recovery recording policy")
 		}
-		state, err = updateHostState(request.SessionID, request.Key, false, func(state *HostState) error {
+		state, err = readRecoveryRPCState(request, func(state *HostState) error {
 			state.Recording = *request.Recording
 			if pending := state.BrowserRequest; pending != nil && (pending.ID == request.BrowserAck || pending.Expires <= time.Now().UnixMilli()) {
 				state.BrowserRequest = nil
@@ -320,7 +350,7 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		return RPCResponse{}, err
 	}
 	openCodeTask := state.CLI != nil && state.CLI.CLI == "opencode"
-	if request.TaskEvidence && (!openCodeTask || request.OpenCodeTaskEvidence) && (request.Operation == "snapshot" || request.Operation == "policy") {
+	if rpcReconcilesHostTask(request, &state) {
 		state, err = reconcileHostTask(ctx, request.SessionID, request.Key, state)
 		if err != nil {
 			return RPCResponse{}, err
