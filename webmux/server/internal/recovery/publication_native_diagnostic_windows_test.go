@@ -55,10 +55,37 @@ func runWindowsPublicationFailureControl(t *testing.T) {
 	if err := InitializeHostState(testHostSession, testHostKey, true); err != nil {
 		t.Fatalf("publish the initial authenticated checkpoint: %v", err)
 	}
-	path, err := hostStateDirectory(testHostSession)
+	path, cache, err := hostStateDirectory(testHostSession)
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, control := range []struct {
+		path       string
+		right      windows.ACCESS_MASK
+		errorPhase string
+	}{
+		{path, windows.FILE_WRITE_DATA, "reopen recovery publication directory"},
+		{cache, windows.FILE_APPEND_DATA, "persist recovery publication ancestry"},
+	} {
+		restore := denyWindowsDirectoryRight(t, control.path, control.right)
+		state, err := updateHostState(testHostSession, testHostKey, false, nil)
+		restore()
+		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) ||
+			!strings.Contains(err.Error(), control.errorPhase) || state.Revision != 0 {
+			t.Fatalf("the production reader acknowledged or missed the %q barrier: revision=%d err=%v",
+				control.errorPhase, state.Revision, err)
+		}
+		t.Logf("existing checkpoint withheld at %q", control.errorPhase)
+		state, err = updateHostState(testHostSession, testHostKey, false, nil)
+		if err != nil || state.Revision != 1 || !state.Recording {
+			t.Fatalf("rechecking the unchanged checkpoint did not repair the barrier: revision=%d err=%v", state.Revision, err)
+		}
+		t.Logf("unchanged checkpoint acknowledged after %q succeeded", control.errorPhase)
+	}
+}
+
+func denyWindowsDirectoryRight(t *testing.T, path string, right windows.ACCESS_MASK) func() {
+	t.Helper()
 	descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +99,7 @@ func runWindowsPublicationFailureControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	denied, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
-		AccessPermissions: windows.FILE_WRITE_DATA,
+		AccessPermissions: right,
 		AccessMode:        windows.DENY_ACCESS,
 		Inheritance:       windows.NO_INHERITANCE,
 		Trustee: windows.TRUSTEE{
@@ -87,28 +114,15 @@ func runWindowsPublicationFailureControl(t *testing.T) {
 	setACL := func(acl *windows.ACL) error {
 		return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
 	}
-	defer func() {
-		if err := setACL(original); err != nil {
-			t.Errorf("restore fixture ACL: %v", err)
-		}
-	}()
 	if err := setACL(denied); err != nil {
 		t.Fatal(err)
 	}
-	state, err := updateHostState(testHostSession, testHostKey, false, nil)
-	if !errors.Is(err, windows.STATUS_ACCESS_DENIED) ||
-		!strings.Contains(err.Error(), "reopen recovery publication directory") || state.Revision != 0 {
-		t.Fatalf("the production reader acknowledged a failed publication barrier: revision=%d err=%v", state.Revision, err)
+	return func() {
+		t.Helper()
+		if err := setACL(original); err != nil {
+			t.Fatalf("restore fixture ACL: %v", err)
+		}
 	}
-	t.Log("existing checkpoint withheld when the pinned directory reopen was denied")
-	if err := setACL(original); err != nil {
-		t.Fatal(err)
-	}
-	state, err = updateHostState(testHostSession, testHostKey, false, nil)
-	if err != nil || state.Revision != 1 || !state.Recording {
-		t.Fatalf("rechecking the unchanged checkpoint did not repair the barrier: revision=%d err=%v", state.Revision, err)
-	}
-	t.Log("unchanged checkpoint acknowledged after its directory barrier succeeded")
 }
 
 func restrictedPublicationToken(t *testing.T) windows.Token {
@@ -145,7 +159,11 @@ func restrictedPublicationToken(t *testing.T) windows.Token {
 }
 
 func runWindowsPublicationDiagnostic(t *testing.T) {
-	parent := t.TempDir()
+	cache := t.TempDir()
+	parent := filepath.Join(cache, "webmux", "recovery")
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
 	root, err := os.OpenRoot(parent)
 	if err != nil {
 		t.Fatal(err)
@@ -173,8 +191,8 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 	if err := nested.Rename("next", "state.json"); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncHostPublication(nested); err != nil {
-		t.Fatalf("existing production file flush: %v", err)
+	if err := syncHostPublication(nested, cache, "nested"); err != nil {
+		t.Fatalf("production recovery publication: %v", err)
 	}
 	state, err := nested.ReadFile("state.json")
 	if err != nil || string(state) != "replacement" {
@@ -184,6 +202,14 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 	expectedFilesystem := os.Getenv("WEBMUX_TEST_WIN_PUBLICATION_FS")
 	if expectedFilesystem == "" {
 		expectedFilesystem = "NTFS"
+		otherCache := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(otherCache, "webmux", "recovery", "nested"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := syncHostPublication(nested, otherCache, "nested"); err == nil || err.Error() != "recovery publication directory changed" {
+			t.Fatalf("unrelated ancestor chain was admitted: %v", err)
+		}
+		t.Log("rejected a second cache hierarchy with the same leaf name")
 	}
 	for _, directory := range []struct {
 		name string
