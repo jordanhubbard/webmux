@@ -62,11 +62,11 @@ func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoal
 	if a.Configuration == nil || a.Configuration.Executable == nil {
 		return nil, errors.New("native goal requires original executable binding")
 	}
-	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
-	defer cancel()
-	if _, err := configuredNativeCLI(ctx, "codex", a.Configuration); err != nil {
+	if _, err := configuredNativeCLI(parent, "codex", a.Configuration); err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
 	root, err := filepath.EvalSymlinks(home)
 	if err != nil {
 		return nil, err
