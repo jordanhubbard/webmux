@@ -310,6 +310,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	defer signal.Stop(signals)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	codexBindingPolls := 8
 	observeNativeLaunch := func(nativeID string) {
 		// This is the initial launch, never ongoing pane focus.
 		if event.SessionID == "" && ValidNativeID("codex", nativeID) {
@@ -410,8 +411,15 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 				currentID, currentFile := observeCodex(cwd)
 				observeProcessState(&event, currentID, currentFile)
 			}
+			// An exact resume can name the journal before the new Codex
+			// process opens it. Keep the fast startup polls for up to four
+			// seconds while that selector is still the only evidence.
 			if event.StateFile != "" {
-				ticker.Reset(5 * time.Second)
+				if cli == "codex" && codexSelection == nil && event.NativeEvidence == "launch-selector" && codexBindingPolls > 0 {
+					codexBindingPolls--
+				} else {
+					ticker.Reset(5 * time.Second)
+				}
 			}
 			emit()
 		}
