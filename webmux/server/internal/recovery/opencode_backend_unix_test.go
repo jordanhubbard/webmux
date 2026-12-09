@@ -6,9 +6,11 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +31,9 @@ func TestMain(m *testing.M) {
 		binary, err := os.Executable()
 		if err != nil {
 			panic(err)
+		}
+		if len(os.Args) == 3 {
+			binary = os.Args[2]
 		}
 		owner, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout)
 		if err != nil {
@@ -132,5 +137,79 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 				t.Fatalf("wrapper exit: %v", err)
 			}
 		})
+	}
+}
+
+func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
+	if os.Getenv("WEBMUX_QUALIFY_OPENCODE") != "1" {
+		t.Skip("set WEBMUX_QUALIFY_OPENCODE=1 to qualify the installed runtime")
+	}
+	official, err := exec.LookPath("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	password, err := NewInstance()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, cwd := t.TempDir(), t.TempDir()
+	cmd := exec.Command(binary, "--test-opencode-owner", official)
+	cmd.Dir = cwd
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home,
+		"XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_DATA_HOME=" + filepath.Join(home, "data"),
+		"XDG_STATE_HOME=" + filepath.Join(home, "state"), "XDG_CACHE_HOME=" + filepath.Join(home, "cache"),
+		"OPENCODE_DISABLE_MODELS_FETCH=true", "OPENCODE_SERVER_PASSWORD=" + password}
+	cmd.Stderr = os.Stderr
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := &openCodeStartup{url: make(chan string, 1)}
+	cmd.Stdout = output
+	cmd.WaitDelay = 3 * time.Second
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = input.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+
+	var address string
+	select {
+	case address = <-output.url:
+	case <-time.After(10 * time.Second):
+		t.Fatal("owned official backend did not listen")
+	}
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: time.Second}
+	probe := func() (*http.Response, error) {
+		request, err := http.NewRequest(http.MethodGet, address+"/api/session", nil)
+		if err != nil {
+			return nil, err
+		}
+		request.SetBasicAuth("opencode", password)
+		return client.Do(request)
+	}
+	response, err := probe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("official backend response: %s", response.Status)
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+	response, err = probe()
+	if err == nil {
+		_ = response.Body.Close()
+		t.Fatalf("the private official listener survived wrapper termination: %s", response.Status)
 	}
 }
