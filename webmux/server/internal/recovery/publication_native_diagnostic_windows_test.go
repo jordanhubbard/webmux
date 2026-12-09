@@ -1,0 +1,111 @@
+package recovery
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+func TestWindowsPublicationDirectoryDiagnostic(t *testing.T) {
+	if os.Getenv("WEBMUX_TEST_WIN_PUBLICATION") != "1" {
+		t.Skip("requires the native Windows publication qualification")
+	}
+	parent := t.TempDir()
+	root, err := os.OpenRoot(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := root.Mkdir("nested", 0700); err != nil {
+		t.Fatal(err)
+	}
+	nested, err := root.OpenRoot("nested")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nested.Close()
+	if err := nested.WriteFile("state.json", []byte("prior"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	temporary, err := nested.OpenFile("next", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = temporary.WriteString("replacement")
+	if err = errors.Join(err, temporary.Sync(), temporary.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := nested.Rename("next", "state.json"); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncHostPublication(nested); err != nil {
+		t.Fatalf("existing production file flush: %v", err)
+	}
+	state, err := nested.ReadFile("state.json")
+	if err != nil || string(state) != "replacement" {
+		t.Fatalf("rooted replacement readback failed: %v", err)
+	}
+	t.Logf("existing rooted rename and file flush passed; tokenElevated=%t", windows.GetCurrentProcessToken().IsElevated())
+	flush := windows.NewLazySystemDLL("ntdll.dll").NewProc("NtFlushBuffersFileEx")
+	if err := flush.Find(); err != nil {
+		t.Fatalf("resolve NtFlushBuffersFileEx: %v", err)
+	}
+	inspect := func(label string, handle windows.Handle, err error) {
+		t.Helper()
+		if err != nil {
+			t.Logf("%s: open=%v", label, err)
+			return
+		}
+		defer windows.CloseHandle(handle)
+		var filesystem [32]uint16
+		filesystemErr := windows.GetVolumeInformationByHandle(handle, nil, 0, nil, nil, nil, &filesystem[0], uint32(len(filesystem)))
+		win32Err := windows.FlushFileBuffers(handle)
+		var status windows.IO_STATUS_BLOCK
+		nt, _, _ := flush.Call(uintptr(handle), 0, 0, 0, uintptr(unsafe.Pointer(&status)))
+		t.Logf("%s: fs=%q volumeQuery=%v FlushFileBuffers=%v NtFlushBuffersFileEx(0)=0x%08x", label, windows.UTF16ToString(filesystem[:]), filesystemErr, win32Err, uint32(nt))
+	}
+	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	open := func(path string, access uint32) (windows.Handle, error) {
+		name, err := windows.UTF16PtrFromString(path)
+		if err != nil {
+			return 0, err
+		}
+		return windows.CreateFile(name, access, share, nil, windows.OPEN_EXISTING,
+			windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	}
+	handle, err := open(filepath.Join(parent, "nested", "state.json"), windows.GENERIC_WRITE)
+	inspect("regular-file-positive-control", handle, err)
+	parentHandle, err := open(parent, windows.GENERIC_READ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(parentHandle)
+	childName, err := windows.NewNTUnicodeString("nested")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// On directories, FILE_WRITE_DATA and FILE_APPEND_DATA carry the
+	// FILE_ADD_FILE and FILE_ADD_SUBDIRECTORY access bits.
+	for _, mode := range []struct {
+		name   string
+		access uint32
+	}{
+		{"read-attributes", windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE},
+		{"directory-write-names", windows.FILE_READ_ATTRIBUTES | windows.FILE_WRITE_ATTRIBUTES | windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | windows.SYNCHRONIZE},
+		{"generic-write", windows.GENERIC_WRITE | windows.SYNCHRONIZE},
+	} {
+		handle, err := open(filepath.Join(parent, "nested"), mode.access)
+		inspect("CreateFile-directory/"+mode.name, handle, err)
+		oa := windows.OBJECT_ATTRIBUTES{RootDirectory: parentHandle, ObjectName: childName, Attributes: windows.OBJ_CASE_INSENSITIVE}
+		oa.Length = uint32(unsafe.Sizeof(oa))
+		var io windows.IO_STATUS_BLOCK
+		handle = 0
+		err = windows.NtCreateFile(&handle, mode.access, &oa, &io, nil, 0, share, windows.FILE_OPEN,
+			windows.FILE_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT|windows.FILE_OPEN_REPARSE_POINT, 0, 0)
+		inspect("NtCreateFile-rooted-directory/"+mode.name, handle, err)
+	}
+}

@@ -1,6 +1,5 @@
-name: Windows terminal qualification
-
-# Investigation tools are opt-in, not automatic PR/release admission gates.
+# Opt-in diagnostic on this branch.
+name: Native Windows directory flush qualification
 on:
   workflow_dispatch:
 
@@ -8,47 +7,55 @@ permissions:
   contents: read
 
 jobs:
-  terminal:
-    name: Native Windows terminal and clipboard
-    runs-on: windows-2022
-    timeout-minutes: 15
+  publication:
+    name: Native Windows publication (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, arch: amd64, setup_arch: x64, os_arch: X64 }
+          - { runner: windows-11-arm, arch: arm64, setup_arch: arm64, os_arch: Arm64 }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: webmux/server/go.mod
+          architecture: ${{ matrix.setup_arch }}
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: webmux/package-lock.json
-      - name: Observe native application worker resources
+      - name: Run native file and directory flush controls
         shell: pwsh
-        run: |
-          Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, Size, FreeSpace
-          foreach ($sample in 1..3) {
-            Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize, FreePhysicalMemory
-            Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" | Select-Object PercentProcessorTime
-            if ($sample -lt 3) { Start-Sleep -Seconds 5 }
-          }
-      - run: npm ci
-        working-directory: webmux
-      - run: npm run build
-        working-directory: webmux
-      - run: npx playwright install chromium
-        working-directory: webmux
-      - run: go test -timeout 3m -v ./internal/terminal ./internal/nativeprovider
         working-directory: webmux/server
-      - run: npm run test:e2e -- terminal-replay.spec.ts terminal-clipboard.spec.ts terminal-mouse.spec.ts --trace retain-on-failure
-        working-directory: webmux
-      - name: Require connected application in disposable hosted fixture
-        shell: pwsh
-        run: ./scripts/qualify-windows-local-application.ps1 -OutputDirectory "$env:RUNNER_TEMP/webmux-native-local-application"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        env:
+          WEBMUX_TEST_WIN_PUBLICATION: '1'
+          EXPECTED_GO_ARCH: ${{ matrix.arch }}
+          EXPECTED_OS_ARCH: ${{ matrix.os_arch }}
+        run: |
+          $env:GOFLAGS = '-buildvcs=false'
+          $receipt = Join-Path $env:RUNNER_TEMP 'webmux-publication'
+          New-Item -ItemType Directory -Path $receipt -ErrorAction Stop | Out-Null
+          $candidate = '3af8a382e418c43e00c8aafdd1e1c86ab423521f'
+          git -C ../.. diff --exit-code $candidate HEAD -- webmux/server ':!webmux/server/internal/recovery/publication_native_diagnostic_windows_test.go'
+          if ($LASTEXITCODE -ne 0) { throw 'The test fixture changes the tested server source.' }
+          $platform = go env -json GOOS GOHOSTOS GOARCH GOHOSTARCH GOVERSION | ConvertFrom-Json
+          $os = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          if ($os -ne $env:EXPECTED_OS_ARCH -or $platform.GOOS -ne 'windows' -or $platform.GOHOSTOS -ne 'windows' -or
+              $platform.GOARCH -ne $env:EXPECTED_GO_ARCH -or $platform.GOHOSTARCH -ne $env:EXPECTED_GO_ARCH) {
+            throw 'The diagnostic requires the specified native Windows host.'
+          }
+          @{ source = $candidate; osArchitecture = $os; platform = $platform } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $receipt 'source.json')
+          $log = Join-Path $receipt 'publication.jsonl'
+          go test -json -count=1 -timeout=45s -run '^TestWindowsPublicationDirectoryDiagnostic$' ./internal/recovery | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          $events = @(Get-Content $log | ConvertFrom-Json)
+          if ($code -ne 0 -or @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test -eq 'TestWindowsPublicationDirectoryDiagnostic' }).Count -ne 1) {
+            throw 'Native publication diagnostic did not pass its control.'
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: windows-terminal-diagnostics
-          path: |
-            webmux/test-results
-            ${{ runner.temp }}/webmux-native-local-application/public
+          name: windows-publication-${{ matrix.arch }}
+          path: ${{ runner.temp }}/webmux-publication
