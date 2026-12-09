@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Put Resources and Steering behind explicit icon-and-label toolbar toggle buttons in modeless floating panels, preserving the session grid dimensions and reviewer draft while hidden. Move optional MAC/Hermes status under More (#1112).
 
 ### Fixed
+- Allow native CI jobs to finish integration checks and cache cleanup within a 45-minute job budget; retain all individual test deadlines (#1115).
 - Restore minimized sessions using the visibility state currently rendered by the session menu, avoiding a race with delayed effect refs (#1113).
 
 ## [1.9.1] - 2026-12-08
