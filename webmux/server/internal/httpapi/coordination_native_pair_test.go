@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -197,12 +198,50 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	if role == "verifier" {
 		prompt = nativePairVerifierTask
 	}
-	command := "cd " + nativePairQuote(repository) + " && exec /usr/bin/env SHELL=/bin/bash WEBMUX_RECOVERY_CACHE_HOME=" + nativePairQuote(t.TempDir()) + " WEBMUX_NATIVE_PAIR_HELPER=" + nativePairQuote(helper) + " WEBMUX_NATIVE_PAIR_JOB_EVIDENCE=" + nativePairQuote(filepath.Join(dir, "job.json")) + " " + nativePairQuote(helper) + " --browser-shell"
-	created, err := s.sessions.Create("owner", session.CreateRequest{Hostname: "localhost", Username: "owner", Transport: "exec", Cols: 140, Rows: 50, ExecCommand: command})
+	tmux, err := exec.LookPath("tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	socketRoot, err := os.MkdirTemp("/tmp", "wm-pair-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMUX_TMPDIR", socketRoot)
+	t.Setenv("SHELL", "/bin/bash")
+	// The launcher drops inherited recovery overrides. Both the controller
+	// and its provider must derive the same private native cache location.
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("WEBMUX_NATIVE_PAIR_JOB_EVIDENCE", filepath.Join(dir, "job.json"))
+	t.Cleanup(func() {
+		_ = s.sessions.Close()
+		kill := exec.Command(tmux, "kill-server")
+		kill.Env = append(os.Environ(), "TMUX=", "TMUX_TMPDIR="+socketRoot)
+		_ = kill.Run() // Only this fixture's private tmux server.
+		_ = os.RemoveAll(socketRoot)
+	})
+	created, err := s.sessions.Create("owner", session.CreateRequest{Hostname: "localhost", Transport: "local", Cols: 140, Rows: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ready := time.Now().Add(15 * time.Second)
+	for {
+		view, err := s.sessions.Recovery("owner", created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.ShellReady && view.HostRevision > 0 {
+			break
+		}
+		if time.Now().After(ready) {
+			t.Fatalf("ordinary local launcher did not establish authenticated recovery state (live=%t ready=%t revision=%d): %s", view.Live, view.ShellReady, view.HostRevision, view.Message)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err = s.sessions.Input("owner", created.ID, "cd "+nativePairQuote(repository)+"\r"); err != nil {
+		t.Fatal(err)
+	}
 	for {
 		current, err := s.sessions.Get("owner", created.ID)
 		if err != nil {
@@ -217,6 +256,33 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	ref := coordinationRef(node, created)
+	if os.Getenv("WEBMUX_NATIVE_PAIR_BOOTSTRAP_ONLY") == "1" {
+		viewFile := filepath.Join(dir, "shell-view.json")
+		command := `"$WEBMUX_COORDINATION_CLI" coordinate view > ` + nativePairQuote(viewFile+".tmp") + " && mv -f " + nativePairQuote(viewFile+".tmp") + " " + nativePairQuote(viewFile)
+		if err = s.sessions.Input("owner", created.ID, command+"\r"); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			if data, err := os.ReadFile(viewFile); err == nil {
+				var view plane.View
+				if json.Unmarshal(data, &view) != nil || view.Self == nil || view.Self.Ref != ref || view.Self.Project == nil {
+					t.Fatal("ordinary local shell did not receive its exact scoped project view")
+				}
+				break
+			}
+			if time.Now().After(ready) {
+				t.Fatal("ordinary local shell did not return a scoped view")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		nativePairWrite(t, filepath.Join(dir, "shell-ready.json"), map[string]any{"role": role, "session": ref, "transport": created.Transport})
+		select {
+		case <-done:
+			return
+		case <-time.After(90 * time.Second):
+			t.Fatal("bootstrap-only control did not receive the fixture stop request")
+		}
+	}
 	hash := sha256.Sum256([]byte(ref.Key()))
 	mcpName := "mcp__webmux_" + hex.EncodeToString(hash[:6]) + "__"
 	args := []string{cli, "--print", "--output-format", "stream-json", "--verbose", "--max-turns", "60", "--allowedTools", mcpName + "webmux_coordination_view", mcpName + "webmux_coordination_act"}

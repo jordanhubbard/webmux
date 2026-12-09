@@ -385,8 +385,11 @@ Run the opt-in `TestCoordinationNativePairHost` fixture on separate authorized
 hosts with isolated WebMux homes. Build the native HTTP API test binary and
 production WebMux helper for each host. Put the same temporary grant in a file
 named `credential` in each private evidence directory. Use a concrete listener
-address, its multicast-capable interface, and an installed native Claude CLI
-with the credentials and permissions of the fixture account.
+address, its multicast-capable interface, and `tmux` on each host's `PATH`.
+For the coding exercise, use an installed native Claude CLI with the credentials
+and permissions of a disposable fixture profile. If it needs a custom
+`CLAUDE_CONFIG_DIR`, pass that profile explicitly. The launched shell derives
+recovery paths from its private home and cache.
 
 ```sh
 WEBMUX_NATIVE_PAIR_ROLE=reviewer \
@@ -407,8 +410,11 @@ coding session. Audit both sets of native events with
 `scripts/audit-coordination-native-pair.py`.
 
 Set `WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY=1` on both hosts to run just the
-enrollment control. It verifies authenticated session inventory access and
-waits at the fixture stop endpoint. After collecting both receipts, send
+enrollment control. It verifies authenticated session inventory access. Set
+`WEBMUX_NATIVE_PAIR_BOOTSTRAP_ONLY=1` instead to continue through the ordinary
+local shell launcher without launching Claude. Each shell confirms authenticated
+recovery state and reads its own scoped project through the coordination CLI.
+Collect `shell-ready.json` from both hosts. After collecting the receipts, send
 `POST /_qualification/stop` to each TLS listener using its manifest certificate
 and temporary bearer grant. The native event audit covers the subsequent
 coordination and handoff.
