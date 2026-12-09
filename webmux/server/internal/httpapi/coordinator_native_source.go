@@ -24,12 +24,20 @@ type nativeCoordinatorTask struct {
 	PrepareResume                       func(string) (plane.TaskDispatch, error)
 	Resume                              func(context.Context, string, func() error) (nativeSteeringReceipt, error)
 	ID, Revision, Instance, Turn, Scope string
+	GoalStatus                          string
 	Prepare                             func(string, string) (plane.TaskDispatch, error)
 	Metadata                            json.RawMessage
 	CanSteer                            bool
 	Steer                               func(context.Context, string, string, func() error) (nativeSteeringReceipt, error)
 	Readback                            func(context.Context, plane.TaskDispatch, string) (nativeSteeringReadback, error)
 }
+
+// canSteerWork preserves the active-goal requirement for placement, work delivery
+// and migration. Guiding a current turn must not reactivate a blocked work goal.
+func (t nativeCoordinatorTask) canSteerWork() bool {
+	return t.CanSteer && (!t.Goal || t.GoalStatus == "active")
+}
+
 type nativeSteeringReceipt struct {
 	GoalResume *plane.GoalResumeIntent `json:"goal_resume,omitempty"`
 	Outcome    string                  `json:"outcome"`

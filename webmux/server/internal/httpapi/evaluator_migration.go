@@ -145,7 +145,7 @@ func (s *Server) migrationPlacementObservations(ctx context.Context, owner strin
 	for scanned := 0; scanned < min(2, len(claims)) && ctx.Err() == nil; scanned++ {
 		claim := claims[observationIndex(position, "migration-source", len(claims))]
 		source, ok, e := s.coordinatorNativeReference(ctx, owner, "codex:"+claim.Thread)
-		if e != nil || !ok || !source.task.Goal || source.task.CompletedGoal || !source.task.CanSteer || source.spec.NativeIncarnation != claim.NativeInstance || source.spec.ScopeKind != "" || source.assert == nil {
+		if e != nil || !ok || !source.task.Goal || source.task.CompletedGoal || !source.task.canSteerWork() || source.spec.NativeIncarnation != claim.NativeInstance || source.spec.ScopeKind != "" || source.assert == nil {
 			continue
 		}
 		validation, e := settings.ForScope(source.spec.NativeRevision)

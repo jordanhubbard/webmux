@@ -94,6 +94,8 @@ type Server struct {
 	managedCodex        codexManagedRegistry
 	nativeBridgeSecret  [32]byte
 	nativeBridgeStreams map[string]int
+	nativeRequests      map[string]int
+	nativeActivity      map[string]int
 }
 
 type Options struct {

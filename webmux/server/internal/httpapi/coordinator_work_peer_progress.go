@@ -11,7 +11,7 @@ import (
 
 func (s *Server) peerWorkSourceContext(ctx context.Context, a plane.WorkAssignment) (coordinatorNativeSource, plane.WorkerContext, error) {
 	parent, err := s.nativeSourceForRuntime(ctx, a.Owner, a.ParentRuntime, a.ParentNativeSession, false)
-	if err != nil || !parent.task.Goal || !parent.task.CanSteer || parent.task.Revision != a.ParentNativeRevision || parent.task.Scope != a.ParentScope || parent.input.Project == nil || parent.input.Project.ID != a.Project || parent.input.Project.Worktree != a.SourceWorktree {
+	if err != nil || !parent.task.Goal || !parent.task.canSteerWork() || parent.task.Revision != a.ParentNativeRevision || parent.task.Scope != a.ParentScope || parent.input.Project == nil || parent.input.Project.ID != a.Project || parent.input.Project.Worktree != a.SourceWorktree {
 		return parent, plane.WorkerContext{}, plane.ErrAssignmentConflict
 	}
 	proof, err := plane.InspectSourceWorkContext(ctx, parent.input.MemberInput, s.store.Home, parent.input.ExecutionHost == parent.node)

@@ -3,8 +3,10 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -208,4 +210,83 @@ func TestAuthorizedActivityPeerForwardingAndDisconnectedHost(t *testing.T) {
 	receiver.Close()
 	requireStatus(t, commonPeerReadRequest(handler, key, path, revision), 502)
 	// Host loss is an unavailable observation, never an empty page or goal block.
+}
+
+// Real cursor requests hold their handlers open. Four host watches must leave
+// the same credential able to discover peers, read status and submit steering.
+func TestActivityLongPollsDoNotStarveNativeStatusOrMessages(t *testing.T) {
+	f := activityFixture(t)
+	enableNativeCodexMessages(t, f, true)
+	op := nativeCodexMessage(t, f, "control-with-activity-watches", "Continue the original task with its required validation.")
+	page := readActivity(t, f, "")
+	peer := peerSelection(t, f.handler, f.key, "local")
+	server := httptest.NewServer(f.handler)
+	defer server.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sampled := make(chan struct{}, 16)
+	f.taskHook.Store(func() {
+		select {
+		case sampled <- struct{}{}:
+		default:
+		}
+	})
+	done := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		path := "/session-access/v1/runtimes/codex/activity?cursor=" + page.Cursor
+		if i%2 == 1 {
+			path = "/session-access/v1/peers/local/runtimes/codex/activity?cursor=" + page.Cursor
+		}
+		go func(path string) {
+			req, err := http.NewRequestWithContext(ctx, "GET", server.URL+path, nil)
+			if err != nil {
+				done <- err
+				return
+			}
+			req.Header.Set("Authorization", "Bearer "+f.key)
+			req.Header.Set("X-Peer-Selection", peer)
+			response, err := server.Client().Do(req)
+			if err == nil {
+				_, _ = io.Copy(io.Discard, response.Body)
+				_ = response.Body.Close()
+			}
+			done <- err
+		}(path)
+	}
+	for i := 0; i < 4; i++ {
+		select {
+		case <-sampled:
+		case err := <-done:
+			t.Fatalf("Activity request ended before observation: %v", err)
+		case <-time.After(3 * time.Second):
+			t.Fatal("Activity requests did not reach native sampling")
+		}
+	}
+	for _, path := range []string{"/session-access/v1", "/session-access/v1/peers", "/session-access/v1/runtimes/codex/sessions/public-one", "/session-access/v1/runtimes/codex/activity"} {
+		requireStatus(t, request(f.handler, "GET", path, "", f.key), 200)
+	}
+	nativeCodexReceipt(t, postNativeCodexMessage(f, op), 202, "admitted")
+	if nativeQueueAdds(f) != 1 {
+		t.Fatal("Steering was not admitted exactly once")
+	}
+	requireStatus(t, request(f.handler, "GET", "/session-access/v1/runtimes/codex/activity?cursor="+page.Cursor, "", f.key), 503)
+	cancel()
+	for i := 0; i < 4; i++ {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("Canceled activity request remained open")
+		}
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		response := request(f.handler, "GET", "/session-access/v1/runtimes/codex/activity", "", f.key)
+		if response.Code == 200 {
+			break
+		}
+		if response.Code != 503 || time.Now().After(deadline) {
+			t.Fatal("Activity capacity was not released", response.Code)
+		}
+		time.Sleep(time.Millisecond)
+	}
 }

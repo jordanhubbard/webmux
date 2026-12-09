@@ -211,7 +211,10 @@ func matchReceiptRecord(raw []byte, expected Snapshot, advice Advice, body strin
 	if !bytes.Contains(raw, []byte(advice.ID)) || json.Unmarshal(raw, &row) != nil || row.Session != expected.ID || row.Version != expected.Version || !nativeID.MatchString(row.ID) || row.Sidechain == nil || *row.Sidechain {
 		return Evidence{}, "", false
 	}
-	if row.Type == "user" && row.Cwd == expected.cwd && nativeID.MatchString(row.Prompt) && row.Meta != nil && *row.Meta && row.Source == "system" && row.Message.Role == "user" && row.Origin.matches(advice) && strings.Count(row.Message.Content, body) == 1 {
+	// Advice is conversation-scoped: a worker may enter a worktree after
+	// launch. The pinned journal, session, native instance and authenticated
+	// sender bind this receipt; cwd is not a task or execution authority.
+	if row.Type == "user" && filepath.IsAbs(row.Cwd) && nativeID.MatchString(row.Prompt) && row.Meta != nil && *row.Meta && row.Source == "system" && row.Message.Role == "user" && row.Origin.matches(advice) && strings.Count(row.Message.Content, body) == 1 {
 		return Evidence{Outcome: "delivered", NativeUserID: row.ID, PromptID: row.Prompt, RecordKind: "user"}, "", true
 	}
 	a := row.Attachment

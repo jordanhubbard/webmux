@@ -211,9 +211,14 @@ describe('App', () => {
     mockAuth.isLoading = false;
     mockAuth.isAuthenticated = true;
     mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
+    let finishSessions!: (value: Awaited<ReturnType<typeof api.getSessions>>) => void;
+    vi.mocked(api.getSessions).mockImplementationOnce(() => new Promise(resolve => { finishSessions = resolve; }));
     render(<App />);
     const button = await screen.findByRole('button', { name: 'Resources' });
-    const grid = screen.getAllByText('Click to add a session')[0];
+    // The toolbar is available while the initial session list is still loading.
+    expect(screen.queryAllByText('Click to add a session')).toHaveLength(0);
+    await act(async () => { finishSessions([]); });
+    const grid = (await screen.findAllByText('Click to add a session'))[0];
     expect(api.getStatistics).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(screen.getByRole('button', { name: 'Resources' })).toHaveAttribute('aria-expanded', 'true');
