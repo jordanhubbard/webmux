@@ -209,8 +209,12 @@ endif
 	cd "$(WEBMUX_DIR)" && HTTP_PORT=$$ACTUAL_HTTP HTTPS_PORT=$$ACTUAL_HTTPS \
 		WEBMUX_ROOT="$(WEBMUX_ROOT)" WEBMUX_HOME="$(WEBMUX_HOME)" WEBMUX_MANUAL_CONTROL=1 \
 		exec $(SERVER_COMMAND) >> "$(LOGFILE)" 2>&1 & \
-	sleep 0.5; \
-	if $(NODE) scripts/manual-control.mts ready >/dev/null 2>&1; then \
+	START_PID=$$!; ATTEMPTS=0; READY=0; \
+	while [ "$$ATTEMPTS" -lt 10 ] && kill -0 "$$START_PID" 2>/dev/null; do \
+		if $(NODE) scripts/manual-control.mts ready $(if $(filter file,$(origin SERVER_COMMAND)),"$$START_PID") >/dev/null 2>&1; then READY=1; break; fi; \
+		ATTEMPTS=$$((ATTEMPTS + 1)); sleep 0.25; \
+	done; \
+	if [ "$$READY" = 1 ]; then \
 		printf "$(C_GRN)●$(C_RST) webmux started $(C_DIM)(pid $$(cat "$(PIDFILE)"))$(C_RST)\n"; \
 		printf "  $(C_DIM)config:$(C_RST) $(WEBMUX_HOME)\n"; \
 		printf "  $(C_DIM)logs:$(C_RST)   $(LOGFILE)\n"; \

@@ -327,7 +327,7 @@ test('manual Make startup preserves literal runtime data, zero ports and fresh l
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-runtime values-'));
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   try {
-    for (const mode of ['command-line', 'environment', 'zero-ports', 'fresh-log']) {
+    for (const mode of ['command-line', 'environment', 'zero-ports', 'fresh-log', 'delayed-readiness']) {
       const base = path.join(directory, mode);
       fs.mkdirSync(base);
       const home = path.join(base, 'state & config');
@@ -338,6 +338,7 @@ test('manual Make startup preserves literal runtime data, zero ports and fresh l
       // opens; application ports and PTYs are qualified with the native server.
       fs.writeFileSync(worker, `import fs from 'node:fs';
 import { fixtureOwner } from ${JSON.stringify(pathToFileURL(path.join(root, 'scripts/manual-control-fixture.mts')).href)};
+${mode === 'delayed-readiness' ? 'await new Promise(resolve => setTimeout(resolve, 1400));' : ''}
 await fixtureOwner();
 fs.writeFileSync(process.env.WEBMUX_ENV_RECEIPT, JSON.stringify({
   pid: process.pid, jwt: process.env.JWT_SECRET ?? '',

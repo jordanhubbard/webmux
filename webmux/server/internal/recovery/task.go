@@ -134,9 +134,12 @@ func unknownTask(a Activity, reason string) *TaskCheckpoint {
 	return &TaskCheckpoint{Provider: a.CLI, NativeSessionID: a.NativeSessionID, Status: "unknown", Reason: reason}
 }
 
-// observeNativeTask is read-only. Its only production caller authenticates the
-// execution-host cache first and invokes it only while capture is enabled.
+// observeNativeTask reads provider evidence without publishing a checkpoint.
 func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint) *TaskCheckpoint {
+	return inspectNativeTask(ctx, a, previous, false)
+}
+
+func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint, publish bool) *TaskCheckpoint {
 	if a.CLI == "opencode" {
 		return observeOpenCodeTask(ctx, a, previous)
 	}
@@ -366,6 +369,11 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if hintOffset != 0 && checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, home)
 	}
+	if publish && taskHistoryAnchor(checkpoint) && checkpoint.Reason != "native-journal-behind-checkpoint" {
+		if err := syncNativeJournal(ctx, directory, relative, file, before); err != nil {
+			return unknownTask(a, "native-journal-durability-unavailable")
+		}
+	}
 	return checkpoint
 }
 
@@ -438,7 +446,7 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 		if previous != nil && (!authenticTaskCheckpoint(previous, key) || previous.Validate() != nil) {
 			checkpoint = unknownTask(a, "task-checkpoint-integrity-unavailable")
 		} else {
-			checkpoint = observeNativeTask(ctx, a, previous)
+			checkpoint = inspectNativeTask(ctx, a, previous, true)
 		}
 	}
 	if err := ctx.Err(); err != nil {
