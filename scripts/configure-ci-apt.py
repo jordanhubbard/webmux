@@ -1,16 +1,26 @@
 #!/usr/bin/env python3
 """Select signed official Ubuntu sources for ephemeral CI provisioning."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import argparse
+import math
+import subprocess
 import os
 import re
 import sys
 from urllib.parse import urlsplit
 
 
-def ubuntu_uri(value):
+DEFAULT_MIRROR = "azure.archive.ubuntu.com"
+MIRRORS = (DEFAULT_MIRROR, "archive.ubuntu.com")
+
+
+def ubuntu_uri(value, mirror=DEFAULT_MIRROR):
+    if mirror not in MIRRORS:
+        raise ValueError("Unsupported Ubuntu mirror")
     mirrors = {
-        "mirror+file:/etc/apt/apt-mirrors.txt": "https://azure.archive.ubuntu.com/ubuntu/",
-        "mirror+file:/etc/apt/apt-mirrors-security.txt": "https://azure.archive.ubuntu.com/ubuntu/",
+        "mirror+file:/etc/apt/apt-mirrors.txt": f"https://{mirror}/ubuntu/",
+        "mirror+file:/etc/apt/apt-mirrors-security.txt": f"https://{mirror}/ubuntu/",
     }
     if value in mirrors:
         return mirrors[value]
@@ -20,21 +30,21 @@ def ubuntu_uri(value):
     if (u.scheme not in {"http", "https"} or u.netloc not in hosts
             or u.path.rstrip("/") != hosts[u.netloc] or u.query or u.fragment):
         return None
-    # Hosted runners use the signed Azure Ubuntu mirror. Keep their archive
-    # reachable when the central release/security endpoints are unavailable;
-    # preserve each suite and keyring below, and keep ARM64 on its ports archive.
-    host = "ports.ubuntu.com" if u.netloc == "ports.ubuntu.com" else "azure.archive.ubuntu.com"
+    # Default to the hosted Azure mirror; the kernel fixture may select a
+    # substantially faster official archive after bounded HTTPS range probes.
+    # Preserve each suite/keyring and keep ARM64 on its separate ports archive.
+    host = "ports.ubuntu.com" if u.netloc == "ports.ubuntu.com" else mirror
     return f"https://{host}{hosts[u.netloc]}/"
 
 
-def legacy_sources(text):
+def legacy_sources(text, mirror=DEFAULT_MIRROR):
     selected = []
     for line in text.splitlines():
         match = re.fullmatch(r"\s*(deb(?:-src)?)\s+(\[[^\]\r\n]*\]\s+)?(\S+)\s+(.+)", line)
         if match is None:
             continue
         kind, options, uri, suite = match.groups()
-        chosen = ubuntu_uri(uri)
+        chosen = ubuntu_uri(uri, mirror)
         if chosen:
             if re.search(r"(?:trusted|allow-insecure|allow-weak|allow-downgrade-to-insecure)\s*=\s*(?:yes|true|1)\b", options or "", re.I):
                 raise ValueError("Ubuntu source disables signature verification")
@@ -42,7 +52,7 @@ def legacy_sources(text):
     return "\n".join(selected) + ("\n" if selected else "")
 
 
-def deb822_sources(text):
+def deb822_sources(text, mirror=DEFAULT_MIRROR):
     selected = []
     for paragraph in re.split(r"\n\s*\n", text):
         fields, key = {}, None
@@ -62,7 +72,7 @@ def deb822_sources(text):
         values = {k: " ".join(lines).strip() for k, (_, lines) in fields.items()}
         if not fields or values.get("enabled", "yes").lower() in {"no", "false", "0"}:
             continue
-        uris = [chosen for uri in values.get("uris", "").split() if (chosen := ubuntu_uri(uri))]
+        uris = [chosen for uri in values.get("uris", "").split() if (chosen := ubuntu_uri(uri, mirror))]
         if not uris:
             continue
         if not values.get("types") or not set(values["types"].split()) <= {"deb", "deb-src"} or not values.get("suites"):
@@ -79,7 +89,9 @@ def network_settings(source_parts: Path) -> str:
             f'Dir::Etc::sourcelist "-";\nDir::Etc::sourceparts "{source_parts}";\n')
 
 
-def configure(root: Path) -> None:
+def configure(root: Path, mirror=DEFAULT_MIRROR) -> None:
+    if mirror not in MIRRORS:
+        raise ValueError("Unsupported Ubuntu mirror")
     root = root.resolve()
     if any(character in str(root) for character in '\\"\r\n'):
         raise ValueError("Unsupported APT configuration path")
@@ -93,7 +105,7 @@ def configure(root: Path) -> None:
         if source.is_file():
             text = source.read_text()
             (modern if source.suffix == ".sources" else legacy).append(
-                deb822_sources(text) if source.suffix == ".sources" else legacy_sources(text))
+                deb822_sources(text, mirror) if source.suffix == ".sources" else legacy_sources(text, mirror))
     if not any(legacy + modern):
         raise ValueError("No enabled official Ubuntu source found")
     private = root / "webmux-ci-sources"
@@ -110,9 +122,59 @@ def configure(root: Path) -> None:
     settings.write_text(network_settings(private))
 
 
+def probe_mirror(host, filename):
+    """Measure a bounded range; these bytes are discarded and never trusted."""
+    if host not in MIRRORS or not re.fullmatch(r"pool/main/l/linux/[A-Za-z0-9.+_-]+\.deb", filename):
+        raise ValueError("Unsupported Ubuntu probe target")
+    try:
+        result = subprocess.run([
+            "curl", "--disable", "--silent", "--show-error", "--fail",
+            "--proto", "=https", "--connect-timeout", "2", "--max-time", "6",
+            "--range", "0-1048575", "--max-filesize", "1048576",
+            "--output", os.devnull, "--write-out", "%{http_code} %{size_download} %{time_total}",
+            f"https://{host}/ubuntu/{filename}",
+        ], capture_output=True, text=True, timeout=9)
+        status, size, elapsed = result.stdout.split()
+        size, elapsed = int(size), float(elapsed)
+        # A timed-out partial range still measures a slow-but-live mirror. TLS,
+        # HTTP errors, ignored ranges and oversized/non-finite samples do not.
+        if result.returncode in (0, 28) and status == "206" and 65536 <= size <= 1048576 and math.isfinite(elapsed) and elapsed > 0:
+            return size / elapsed
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return 0.0
+
+
+def select_mirror(kernel):
+    # apt-cache reads metadata already authenticated by the preceding apt update.
+    # Only this fixture's pinned kernel package may supply the probe filename.
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-generic", kernel):
+        raise ValueError("Unsupported USB fixture kernel")
+    result = subprocess.run(["apt-cache", "show", "--no-all-versions", "linux-modules-extra-" + kernel],
+                            capture_output=True, text=True, timeout=10, check=True)
+    filenames = re.findall(r"^Filename: (.+)$", result.stdout, re.M)
+    if len(result.stdout) > 65536 or len(filenames) != 1 or not re.fullmatch(r"pool/main/l/linux/[A-Za-z0-9.+_-]+\.deb", filenames[0]):
+        raise ValueError("Pinned kernel package has no unique supported archive path")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        rates = dict(zip(MIRRORS, pool.map(lambda host: probe_mirror(host, filenames[0]), MIRRORS)))
+    chosen = DEFAULT_MIRROR
+    alternate = "archive.ubuntu.com"
+    if rates[alternate] > 0 and rates[alternate] > 2 * rates[DEFAULT_MIRROR]:
+        chosen = alternate
+    # Log performance only. APT still authenticates new indexes and package hashes;
+    # a fast/forged range sample cannot admit a package or disable TLS/signatures.
+    print("Ubuntu HTTPS range probes (KiB/s): " + ", ".join(f"{host}={rate / 1024:.1f}" for host, rate in rates.items()))
+    print("Selected official Ubuntu mirror: " + chosen)
+    return chosen
+
+
 if __name__ == "__main__":
-    root = Path(sys.argv[1]) if len(sys.argv) == 2 else Path("/etc/apt")
-    if root.resolve() == Path("/etc/apt").resolve() and os.environ.get("GITHUB_ACTIONS") != "true":
-        sys.exit("System APT configuration is restricted to ephemeral GitHub CI")
-    configure(root)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", nargs="?", type=Path, default=Path("/etc/apt"))
+    parser.add_argument("--probe-kernel", help="compare official AMD64 mirrors using an already authenticated package index")
+    args = parser.parse_args()
+    root = args.root
+    if (root.resolve() == Path("/etc/apt").resolve() or args.probe_kernel) and os.environ.get("GITHUB_ACTIONS") != "true":
+        sys.exit("System APT configuration and mirror probes are restricted to ephemeral GitHub CI")
+    configure(root, select_mirror(args.probe_kernel) if args.probe_kernel else DEFAULT_MIRROR)
     print("Selected signed Ubuntu HTTPS sources and bounded APT networking; original sources retained")
