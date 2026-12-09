@@ -150,7 +150,7 @@ func (s *Server) workSourceProof(ctx context.Context, owner string, worker plane
 	if err != nil {
 		return proof, native, err
 	}
-	if !native.canMessage || !native.task.CanSteer {
+	if !native.canMessage || !native.task.canSteerWork() {
 		return proof, native, plane.ErrAssignmentConflict
 	}
 	proof.Invocation, proof.Instance, proof.BrokerRun = source.Invocation, source.Instance, source.BrokerRun

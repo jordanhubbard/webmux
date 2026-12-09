@@ -191,10 +191,20 @@ func (s *Server) dispatchObservedNativeSubject(ctx context.Context, owner string
 		if prior.State == "failed" {
 			return "", evaluatorRefused("Native rejection was already retained; no input was resent.")
 		}
+		if prior.State == "uncertain" && task.Spec.Transport == "native-claude-advice" {
+			retained := task
+			retained.Pending = prior
+			resolved, e := s.reconcileNativeTask(ctx, owner, source, retained)
+			if e == nil && resolved {
+				return fmt.Sprintf("scope=conversation_advice record=%s dispatch=%s; native acknowledgement recovered without resend", task.ID, requestID), nil
+			}
+			return "", errors.New("This native input remains uncertain; retained for readback, never resent")
+		}
 	}
 	if task.Pending != nil && task.Pending.State == "uncertain" {
 		resolved, e := s.reconcileNativeTask(ctx, owner, source, task)
-		if e != nil || !resolved {
+		independentAdvice := task.CanQueueIndependentAdvice() && task.Pending.ID != requestID
+		if (e != nil || !resolved) && !independentAdvice {
 			return "", errors.New("Native receipt remains uncertain; readback retained, input not replayed")
 		}
 		if task.Pending.ID == requestID {
@@ -203,9 +213,11 @@ func (s *Server) dispatchObservedNativeSubject(ctx context.Context, owner string
 			}
 			return fmt.Sprintf("task=%s dispatch=%s native_turn=%s; native acknowledgement recovered without resend", task.ID, requestID, task.Pending.NativeTurn), nil
 		}
-		task, _, err = s.sessionCoord.service.NativeTaskRecord(source.node, owner, task.Project, source.spec, "")
-		if err != nil {
-			return "", err
+		if resolved {
+			task, _, err = s.sessionCoord.service.NativeTaskRecord(source.node, owner, task.Project, source.spec, "")
+			if err != nil {
+				return "", err
+			}
 		}
 	}
 	if !source.canMessage || action == "steer" && (!source.task.CanSteer || task.Spec.Runtime == "codex" && source.task.Turn == "") || action == "resume_goal" && !source.task.CanResumeGoal {

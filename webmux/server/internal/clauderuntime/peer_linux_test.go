@@ -203,7 +203,7 @@ func TestPeerRegistryNeverGrantsDiscoveryOrFollowsMetadataSymlink(t *testing.T) 
 func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testing.T) {
 	for _, version := range []string{"2.1.278", "2.1.337", "2.1.339"} {
 		t.Run(version, func(t *testing.T) {
-			for _, kind := range []string{"delivered", "queue-only", "echo", "wrong-origin", "wrong-input", "duplicate", "bounded-tail", "no-reply-address", "contradictory-local"} {
+			for _, kind := range []string{"delivered", "worktree-cwd", "relative-cwd", "missing-cwd", "foreign-session-worktree", "wrong-origin-worktree", "queue-only", "echo", "wrong-origin", "wrong-input", "duplicate", "bounded-tail", "no-reply-address", "contradictory-local"} {
 				t.Run(kind, func(t *testing.T) {
 					f := peerTestFixture(t)
 					f.row.Version = version
@@ -215,6 +215,18 @@ func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testi
 					advice := Advice{ID: "review-receipt", InputDigest: hex.EncodeToString(sum[:]), SenderPID: os.Getpid(), SenderStart: processStart(os.Getpid())}
 					row := map[string]any{"type": "user", "uuid": fixtureUser, "promptId": fixtureUser, "sessionId": fixtureSession, "cwd": f.root, "version": f.row.Version, "isSidechain": false, "isMeta": true, "promptSource": "system", "message": map[string]any{"role": "user", "content": "Native peer prefix\n" + body + "\nNative permission warning"}, "origin": map[string]any{"kind": "peer", "verifiedLocal": true, "verifiedPeerPid": advice.SenderPID, "verifiedPeerProcStart": advice.SenderStart}}
 					switch kind {
+					case "worktree-cwd", "foreign-session-worktree", "wrong-origin-worktree":
+						row["cwd"] = filepath.Join(f.root, ".worktrees", "current")
+						if kind == "foreign-session-worktree" {
+							row["sessionId"] = fixtureUser
+						}
+						if kind == "wrong-origin-worktree" {
+							row["origin"] = map[string]any{"kind": "peer", "verifiedPeerPid": advice.SenderPID + 1, "verifiedPeerProcStart": advice.SenderStart}
+						}
+					case "relative-cwd":
+						row["cwd"] = ".worktrees/current"
+					case "missing-cwd":
+						delete(row, "cwd")
 					case "queue-only":
 						row["type"] = "queue-operation"
 					case "echo":
@@ -240,7 +252,7 @@ func TestPeerReceiptRequiresExactNativeUserRecordAndAuthenticatedOrigin(t *testi
 						t.Fatal(err)
 					}
 					evidence, err := f.catalog.Receipt(context.Background(), "owner", snapshot, advice, text, func() error { return nil })
-					if kind == "delivered" || kind == "bounded-tail" || kind == "no-reply-address" {
+					if kind == "delivered" || kind == "worktree-cwd" || kind == "bounded-tail" || kind == "no-reply-address" {
 						if err != nil || evidence.Outcome != "delivered" || evidence.NativeUserID != fixtureUser || !evidence.Available {
 							t.Fatal(evidence, err)
 						}
@@ -350,6 +362,54 @@ func TestPeerRegistryRequiresQualifiedVersionAndProtocol(t *testing.T) {
 			f.write(t)
 			if _, err := f.catalog.Read(context.Background(), "owner", fixtureSession, func() error { return nil }); err == nil {
 				t.Fatal("unqualified protocol admitted", version)
+			}
+		})
+	}
+}
+
+func TestQualifiedConversationStatesAcceptOneSessionBoundAdvice(t *testing.T) {
+	for _, state := range []struct{ version, phase string }{{"2.1.337", "idle"}, {"2.1.337", "shell"}, {"2.1.339", "idle"}, {"2.1.339", "shell"}} {
+		t.Run(state.version+"/"+state.phase, func(t *testing.T) {
+			f := peerTestFixture(t)
+			f.row.Version, f.row.Status = state.version, state.phase
+			f.write(t)
+			observed := f.snapshot(t)
+			if !observed.CanAdvise() {
+				t.Fatal("Qualified idle conversation is not steerable")
+			}
+			result, err := f.catalog.SendAdvice(context.Background(), "owner", observed, "idle-advice", "Continue the original unfinished task with its required validation.", func() error { return nil })
+			if err != nil || result.Outcome != "uncertain" {
+				t.Fatal(result, err)
+			}
+			for i := 0; i < 2; i++ {
+				select {
+				case frame := <-f.frames:
+					if frame["type"] == "user" && (frame["session_id"] != fixtureSession || frame["priority"] != "next") {
+						t.Fatal("Advice changed conversation or interruption policy", frame)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("Missing authenticated native frame")
+				}
+			}
+		})
+	}
+}
+
+func TestUnqualifiedConversationStateNeverSendsAdvice(t *testing.T) {
+	for _, state := range []struct{ version, phase string }{{"2.1.278", "idle"}, {"2.1.278", "shell"}, {"2.1.337", "unknown"}, {"2.1.339", "unknown"}} {
+		t.Run(state.version+"/"+state.phase, func(t *testing.T) {
+			f := peerTestFixture(t)
+			f.row.Version, f.row.Status = state.version, state.phase
+			f.write(t)
+			observed := f.snapshot(t)
+			result, err := f.catalog.SendAdvice(context.Background(), "owner", observed, "unqualified", "Preserve original task.", func() error { return nil })
+			if observed.CanAdvise() || !errors.Is(err, ErrNotDispatched) || result.Outcome != "not_attempted" {
+				t.Fatal(observed, result, err)
+			}
+			select {
+			case <-f.frames:
+				t.Fatal("Unqualified advice crossed native write boundary")
+			default:
 			}
 		})
 	}

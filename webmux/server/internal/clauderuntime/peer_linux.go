@@ -229,7 +229,7 @@ func (c *Catalog) Read(ctx context.Context, owner, id string, assert func() erro
 		return Snapshot{}, ErrUnavailable
 	}
 	status := "unknown"
-	if row.Status == "busy" || row.Status == "idle" {
+	if row.Status == "busy" || row.Status == "idle" || row.Status == "shell" {
 		status = row.Status
 	}
 	if row.Process != processStart(row.PID) || !c.allowed(ctx, owner, id, assert) {
@@ -253,7 +253,7 @@ func (c *Catalog) SendAdvice(ctx context.Context, owner string, expected Snapsho
 		return result, ErrNotDispatched
 	}
 	fresh, err := c.Read(ctx, owner, expected.ID, permit)
-	if err != nil || fresh.Instance != expected.Instance || fresh.Status != "busy" {
+	if err != nil || fresh.Instance != expected.Instance || fresh.Status != expected.Status || !fresh.CanAdvise() {
 		return result, ErrNotDispatched
 	}
 	body := adviceBody(id, text)
@@ -303,7 +303,7 @@ func (c *Catalog) SendAdvice(ctx context.Context, owner string, expected Snapsho
 		return result, ErrNotDispatched
 	}
 	last, err := c.Read(ctx, owner, expected.ID, permit)
-	if err != nil || last.Instance != fresh.Instance || last.Status != "busy" || permit() != nil {
+	if err != nil || last.Instance != fresh.Instance || last.Status != fresh.Status || !last.CanAdvise() || permit() != nil {
 		return result, ErrNotDispatched
 	}
 	frame, _ := json.Marshal(map[string]any{"msgV": 1, "msg_id": result.MessageID, "type": "user", "session_id": fresh.ID, "priority": "next", "message": map[string]any{"role": "user", "content": body}})

@@ -37,19 +37,22 @@ export function publishCompilerBundle(stage: string, output: string): string {
 /** Build the pinned upstream compiler, with authenticated source/library data. */
 export function buildNativeCompiler(): string {
   const manifest = readFileSync(join(moduleDirectory, 'go.mod'), 'utf8');
-  const goVersion = /^go (\S+)$/m.exec(manifest)?.[1];
-  const actual = execFileSync('go', ['version'], { encoding: 'utf8' }).split(/\s+/)[2];
-  assert.equal(actual, `go${goVersion}`, 'Use the pinned Go toolchain (make toolchain-go) to build TypeScript');
-  const output = join(root, '.build/typescript');
-  mkdirSync(output, { recursive: true });
-  const stage = mkdtempSync(join(output, 'stage-'));
+  const goVersion = /^go (\d+\.\d+\.\d+)$/m.exec(manifest)?.[1];
+  assert(goVersion, 'Native TypeScript requires an exact Go toolchain version');
   const executable = process.platform === 'win32' ? 'tsc.exe' : 'tsc';
   const targets: Record<string, string> = { x64: 'amd64', arm64: 'arm64', arm: 'arm', ia32: '386' };
   const target = targets[process.arch];
   assert(target, `Unsupported native compiler architecture: ${process.arch}`);
+  // The Go launcher can select the exact compiler from PATH or acquire the
+  // authenticated toolchain. Homebrew may supply a newer launcher.
   const options = { cwd: moduleDirectory, env: goModuleDownloadEnvironment({ ...process.env, CGO_ENABLED: '0', GOWORK: 'off',
-    GOTOOLCHAIN: 'local', GOFLAGS: '', GOOS: process.platform === 'win32' ? 'windows' : process.platform,
+    GOTOOLCHAIN: `go${goVersion}`, GOFLAGS: '', GOOS: process.platform === 'win32' ? 'windows' : process.platform,
     GOARCH: target }) };
+  const actual = execFileSync('go', ['version'], { ...options, encoding: 'utf8' }).split(/\s+/)[2];
+  assert.equal(actual, `go${goVersion}`, 'Native TypeScript requires the pinned Go toolchain');
+  const output = join(root, '.build/typescript');
+  mkdirSync(output, { recursive: true });
+  const stage = mkdtempSync(join(output, 'stage-'));
   const before = ['go.mod', 'go.sum'].map(name => readFileSync(join(moduleDirectory, name)));
   try {
     // Source compilation is preparation, governed by the calling build/job's

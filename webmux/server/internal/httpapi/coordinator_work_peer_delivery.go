@@ -124,7 +124,7 @@ func (s *Server) deliverIncomingPeerWork(ctx context.Context, a plane.WorkAssign
 		}
 	}
 	proof, native, err := s.workSourceProof(ctx, a.Owner, *a.Worker, a.WorkerInvocation, a.Native.Session)
-	if err != nil || native.task.Turn == "" || !native.canMessage || !native.task.CanSteer {
+	if err != nil || native.task.Turn == "" || !native.canMessage || !native.task.canSteerWork() {
 		return "", evaluatorRefused("The exact admitted native worker is not currently steerable; capacity remains reserved.")
 	}
 	text := a.DeliveryInput

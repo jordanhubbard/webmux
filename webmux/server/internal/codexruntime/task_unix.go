@@ -227,11 +227,12 @@ func (c *AuthorizedCatalog) Task(ctx context.Context, owner string, expected Thr
 	return snapshot, nil
 }
 
-// CanSteer requires a currently running turn and preserves blocked/paused goals.
+// CanSteer guides an already running turn. A blocked persistent goal can have
+// a new owner turn in progress; guiding that turn does not resume the goal.
 // This is task state only: owner/native message policy is checked separately.
 // Codex's expectedTurnId is still the final atomic precondition at dispatch.
 func (t TaskSnapshot) CanSteer() bool {
-	return t.NativeStatus == "active" && t.Turn != nil && t.Turn.Status == "inProgress" && (t.Goal == nil || t.Goal.Status == "active")
+	return t.NativeStatus == "active" && t.Turn != nil && t.Turn.Status == "inProgress" && (t.Goal == nil || t.Goal.Status == "active" || t.Goal.Status == "blocked")
 }
 
 // CompletedGoal requires positive native completion and quiescence. A stopped
@@ -263,7 +264,7 @@ func (c *AuthorizedCatalog) SteerTask(ctx context.Context, owner string, expecte
 	sum := sha256.Sum256([]byte(text))
 	result.InputSHA256 = hex.EncodeToString(sum[:])
 	fresh, err := c.Task(ctx, owner, expected.Thread, assert)
-	if err != nil || !fresh.CanSteer() || fresh.TaskID != expected.TaskID || fresh.Revision != expected.Revision || fresh.NativeInstance != expected.NativeInstance || fresh.Turn.ID != expected.Turn.ID {
+	if err != nil || !fresh.CanSteer() || fresh.Status != expected.Status || fresh.TaskID != expected.TaskID || fresh.Revision != expected.Revision || fresh.NativeInstance != expected.NativeInstance || fresh.Turn.ID != expected.Turn.ID {
 		return result, ErrNotDispatched
 	}
 	if err := c.client.reviews.track(fresh.Thread); err != nil {

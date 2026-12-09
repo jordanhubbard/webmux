@@ -321,25 +321,42 @@ func nativeBridgeHandshakeHeaders(r *http.Request, owner string) http.Header {
 }
 
 func (s *Server) reserveNativeTerminalStream(grantID string) (func(), bool) {
+	return s.reserveNativeCapacity(grantID, &s.nativeBridgeStreams)
+}
+
+// Status and control requests retain their own bounded capacity. Long-lived
+// terminal streams must not prevent a client from observing or steering work.
+func (s *Server) reserveNativeSessionRequest(grantID string) (func(), bool) {
+	return s.reserveNativeCapacity(grantID, &s.nativeRequests)
+}
+
+// Activity cursor requests wait for changes. Give these bounded subscriptions
+// their own pool so watching four hosts cannot starve status or steering.
+func (s *Server) reserveNativeActivityRequest(grantID string) (func(), bool) {
+	return s.reserveNativeCapacity(grantID, &s.nativeActivity)
+}
+
+func (s *Server) reserveNativeCapacity(grantID string, pool *map[string]int) (func(), bool) {
 	s.socketMu.Lock()
 	defer s.socketMu.Unlock()
-	if s.nativeBridgeStreams == nil {
-		s.nativeBridgeStreams = map[string]int{}
+	if *pool == nil {
+		*pool = map[string]int{}
 	}
+	counts := *pool
 	total := 0
-	for _, count := range s.nativeBridgeStreams {
+	for _, count := range counts {
 		total += count
 	}
-	if s.closing || total >= 32 || s.nativeBridgeStreams[grantID] >= 4 {
+	if s.closing || total >= 32 || counts[grantID] >= 4 {
 		return nil, false
 	}
-	s.nativeBridgeStreams[grantID]++
+	counts[grantID]++
 	return func() {
 		s.socketMu.Lock()
 		defer s.socketMu.Unlock()
-		s.nativeBridgeStreams[grantID]--
-		if s.nativeBridgeStreams[grantID] == 0 {
-			delete(s.nativeBridgeStreams, grantID)
+		counts[grantID]--
+		if counts[grantID] == 0 {
+			delete(counts, grantID)
 		}
 	}, true
 }
