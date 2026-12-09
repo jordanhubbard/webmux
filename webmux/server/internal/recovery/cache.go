@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 )
 
@@ -28,6 +29,7 @@ type HostState struct {
 	Task           *TaskCheckpoint           `json:"task,omitempty"`
 	TaskCheckpoint *TaskCheckpoint           `json:"task_checkpoint,omitempty"`
 	TaskHistory    *TaskCheckpoint           `json:"task_history,omitempty"`
+	TaskBarrier    bool                      `json:"task_barrier_required,omitempty"`
 	Complete       *Event                    `json:"complete,omitempty"`
 	Shell          *Event                    `json:"shell,omitempty"`
 	Provider       *Event                    `json:"provider,omitempty"`
@@ -145,6 +147,7 @@ func updateHostStateWithDurability(id, key string, create, automatic bool, chang
 		}
 	}
 	before, _ := json.Marshal(state)
+	taskPublication := hasTaskPublicationEvidence(&state)
 	if change != nil {
 		if err := change(&state); err != nil {
 			return HostState{}, err
@@ -155,6 +158,12 @@ func updateHostStateWithDurability(id, key string, create, automatic bool, chang
 		return HostState{}, err
 	}
 	if !bytes.Equal(before, after) || file == nil && create {
+		// On Windows retain the need for the namespace barrier even when
+		// a provider switch removes the last native checkpoint.
+		taskPublication = taskPublication || hasTaskPublicationEvidence(&state)
+		if runtime.GOOS == "windows" && taskPublication {
+			state.TaskBarrier = true
+		}
 		state.Revision++
 		after, err = json.Marshal(state)
 		if err != nil {
@@ -186,10 +195,15 @@ func updateHostStateWithDurability(id, key string, create, automatic bool, chang
 	// Publication and its namespace must be stable before a checkpoint or a
 	// consumed intent can be acknowledged. Also repair a previous failed
 	// publication barrier before exposing an unchanged, already-visible state.
-	if err := syncHostPublication(root, cache, id); err != nil {
+	if err := syncHostPublication(root, cache, id, automatic || taskPublication); err != nil {
 		return HostState{}, err
 	}
 	return state, nil
+}
+
+func hasTaskPublicationEvidence(state *HostState) bool {
+	return state.TaskBarrier || state.TaskCheckpoint != nil || state.TaskHistory != nil ||
+		len(state.Consumed) > 0 || taskHistoryAnchor(state.Task)
 }
 
 func InitializeHostState(id, key string, recording bool) error {

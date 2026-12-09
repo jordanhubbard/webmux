@@ -37,7 +37,7 @@ func requireAutomaticHostPublication(root *os.Root) error {
 	return nil
 }
 
-func syncHostPublication(root *os.Root, cachePath, id string) error {
+func syncHostPublication(root *os.Root, cachePath, id string, taskPublication bool) error {
 	// Preserve root-relative rename. Flush the published file's data/metadata
 	// through a GENERIC_WRITE handle after that rename, including unchanged reads
 	// after a failed barrier. File.Sync uses FlushFileBuffers on Windows.
@@ -47,6 +47,11 @@ func syncHostPublication(root *os.Root, cachePath, id string) error {
 	}
 	if err := errors.Join(file.Sync(), file.Close()); err != nil {
 		return err
+	}
+	// Ordinary shell capture keeps its file barrier. Task evidence and
+	// consumed actions also require durable directory publication.
+	if !taskPublication {
+		return nil
 	}
 	directory, err := root.Open(".")
 	if err != nil {

@@ -36,6 +36,10 @@ func TestWindowsRecoveryPublicationRequiresFreshCacheAncestors(t *testing.T) {
 	} {
 		t.Run(ancestor.name, func(t *testing.T) {
 			denyTestDirectoryAppend(t, ancestor.path)
+			ordinary, err := updateHostState(testHostSession, testHostKey, false, nil)
+			if err != nil || ordinary.Revision != 1 {
+				t.Fatalf("ordinary state publication: revision=%d err=%v", ordinary.Revision, err)
+			}
 			state, err := updateHostStateWithDurability(testHostSession, testHostKey, false, true, nil)
 			if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
 				t.Fatalf("publication with a denied ancestor: revision=%d err=%v", state.Revision, err)
@@ -45,6 +49,38 @@ func TestWindowsRecoveryPublicationRequiresFreshCacheAncestors(t *testing.T) {
 		if err != nil || state.Revision != 1 || !state.Recording {
 			t.Fatalf("original checkpoint after restoring access: revision=%d err=%v", state.Revision, err)
 		}
+	}
+	t.Run("new-task-checkpoint", func(t *testing.T) {
+		denyTestDirectoryAppend(t, parent)
+		state, err := updateHostState(testHostSession, testHostKey, false, func(state *HostState) error {
+			state.TaskHistory = &TaskCheckpoint{Status: "in-progress"}
+			return nil
+		})
+		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
+			t.Fatalf("new checkpoint was acknowledged without its ancestor barrier: revision=%d err=%v", state.Revision, err)
+		}
+	})
+	state, err := updateHostState(testHostSession, testHostKey, false, nil)
+	if err != nil || state.Revision != 2 || !state.TaskBarrier || state.TaskHistory == nil {
+		t.Fatalf("original checkpoint after retry: revision=%d err=%v", state.Revision, err)
+	}
+	t.Run("cleared-checkpoint", func(t *testing.T) {
+		denyTestDirectoryAppend(t, parent)
+		state, err := updateHostState(testHostSession, testHostKey, false, func(state *HostState) error {
+			state.TaskHistory = nil
+			return nil
+		})
+		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
+			t.Fatalf("cleared checkpoint was acknowledged without its ancestor barrier: revision=%d err=%v", state.Revision, err)
+		}
+		state, err = updateHostState(testHostSession, testHostKey, false, nil)
+		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
+			t.Fatalf("unchanged read ignored the failed clearing barrier: revision=%d err=%v", state.Revision, err)
+		}
+	})
+	state, err = updateHostState(testHostSession, testHostKey, false, nil)
+	if err != nil || state.Revision != 3 || !state.TaskBarrier || state.TaskHistory != nil {
+		t.Fatalf("cleared checkpoint after retry: revision=%d err=%v", state.Revision, err)
 	}
 }
 

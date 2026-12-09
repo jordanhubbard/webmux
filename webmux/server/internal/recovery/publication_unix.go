@@ -18,7 +18,7 @@ func requireAutomaticHostPublication(*os.Root) error {
 	return nil
 }
 
-func syncHostPublication(root *os.Root, _, _ string) error {
+func syncHostPublication(root *os.Root, _, _ string, _ bool) error {
 	// Open through the pinned root, not a second resolution of its pathname.
 	directory, err := root.Open(".")
 	if err != nil {
