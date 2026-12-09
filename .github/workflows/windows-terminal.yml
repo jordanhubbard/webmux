@@ -86,6 +86,18 @@ jobs:
             }
           }
           if ($failures.Count -ne 0) { throw "Failed or skipped controls: $($failures -join ', ')" }
+      - name: Check two native IPv4 adapter scopes
+        if: ${{ !cancelled() && env.WEBMUX_TEST_NODE_INTERFACES != '' }}
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $log = Join-Path $env:WEBMUX_DISCOVERY_RECEIPTS 'TestWindowsMulticastInterfaceIsolation.jsonl'
+          go test -json -count=1 -timeout=30s -run '^TestWindowsMulticastInterfaceIsolation$' ./internal/discovery | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw 'Native IPv4 adapter scope check failed.' }
+          $events = @(Get-Content $log | ConvertFrom-Json)
+          if (@($events | Where-Object { $_.Action -eq 'skip' }).Count -gt 0) {
+            Write-Host 'This runner could not qualify two multicast adapter scopes.'
+          }
       - name: Observe the exact native peer across two owned processes
         if: ${{ !cancelled() && env.WEBMUX_TEST_NODE_INTERFACES != '' }}
         shell: pwsh
