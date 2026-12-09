@@ -162,7 +162,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if !nativeUUID.MatchString(action.ID) || action.Instance != instance {
 		return preparedAction{}, errors.New("stale or invalid recovery action")
 	}
-	state, err := updateHostState(id, key, false, nil)
+	state, err := updateHostStateWithDurability(id, key, false, action.Task != nil, nil)
 	if err != nil {
 		return preparedAction{}, err
 	}
@@ -202,7 +202,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if err != nil {
 		return preparedAction{}, err
 	}
-	_, err = updateHostState(id, key, false, func(state *HostState) error {
+	_, err = updateHostStateWithDurability(id, key, false, action.Task != nil, func(state *HostState) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

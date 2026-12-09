@@ -1,0 +1,138 @@
+//go:build windows
+
+package recovery
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/windows"
+)
+
+func TestWindowsRecoveryPublicationRequiresFreshCacheAncestors(t *testing.T) {
+	grandparent := t.TempDir()
+	fixture, err := os.Open(grandparent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ntfs, identifyErr := recoveryDirectoryIsNTFS(fixture)
+	if err := errors.Join(identifyErr, fixture.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if !ntfs {
+		t.Skip("requires an NTFS test directory")
+	}
+	parent := filepath.Join(grandparent, "new-parent")
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", filepath.Join(parent, "new-cache"))
+	if err := InitializeHostState(testHostSession, testHostKey, true); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, ancestor := range []struct{ name, path string }{
+		{"parent", parent},
+		{"grandparent", grandparent},
+	} {
+		t.Run(ancestor.name, func(t *testing.T) {
+			denyTestDirectoryAppend(t, ancestor.path)
+			ordinary, err := updateHostState(testHostSession, testHostKey, false, nil)
+			if err != nil || ordinary.Revision != 1 {
+				t.Fatalf("ordinary state publication: revision=%d err=%v", ordinary.Revision, err)
+			}
+			state, err := updateHostStateWithDurability(testHostSession, testHostKey, false, true, nil)
+			if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
+				t.Fatalf("publication with a denied ancestor: revision=%d err=%v", state.Revision, err)
+			}
+		})
+		state, err := updateHostStateWithDurability(testHostSession, testHostKey, false, true, nil)
+		if err != nil || state.Revision != 1 || !state.Recording {
+			t.Fatalf("original checkpoint after restoring access: revision=%d err=%v", state.Revision, err)
+		}
+	}
+	t.Run("new-task-checkpoint", func(t *testing.T) {
+		denyTestDirectoryAppend(t, parent)
+		state, err := updateHostState(testHostSession, testHostKey, false, func(state *HostState) error {
+			state.TaskHistory = &TaskCheckpoint{Status: "in-progress"}
+			return nil
+		})
+		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
+			t.Fatalf("new checkpoint was acknowledged without its ancestor barrier: revision=%d err=%v", state.Revision, err)
+		}
+	})
+	state, err := updateHostState(testHostSession, testHostKey, false, nil)
+	if err != nil || state.Revision != 2 || !state.TaskBarrier || state.TaskHistory == nil {
+		t.Fatalf("original checkpoint after retry: revision=%d err=%v", state.Revision, err)
+	}
+	t.Run("cleared-checkpoint", func(t *testing.T) {
+		denyTestDirectoryAppend(t, parent)
+		state, err := updateHostState(testHostSession, testHostKey, false, func(state *HostState) error {
+			state.TaskHistory = nil
+			return nil
+		})
+		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
+			t.Fatalf("cleared checkpoint was acknowledged without its ancestor barrier: revision=%d err=%v", state.Revision, err)
+		}
+		state, err = updateHostState(testHostSession, testHostKey, false, nil)
+		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
+			t.Fatalf("unchanged read ignored the failed clearing barrier: revision=%d err=%v", state.Revision, err)
+		}
+		request := RPCRequest{Protocol: 1, SessionID: testHostSession, Key: testHostKey,
+			Operation: "coordination-project", CoordinationDirectory: coordinationTestRepository(t)}
+		response := HostRPC(context.Background(), request)
+		if response.Error != "" || response.CoordinationProject == nil || len(response.Events) != 0 {
+			t.Fatalf("Git observation depended on recovery publication: %+v", response)
+		}
+		request.Key = strings.Repeat("a", 32)
+		response = HostRPC(context.Background(), request)
+		if response.Error == "" || response.CoordinationProject != nil {
+			t.Fatalf("foreign key observed the project: %+v", response)
+		}
+	})
+	state, err = updateHostState(testHostSession, testHostKey, false, nil)
+	if err != nil || state.Revision != 3 || !state.TaskBarrier || state.TaskHistory != nil {
+		t.Fatalf("cleared checkpoint after retry: revision=%d err=%v", state.Revision, err)
+	}
+}
+
+func denyTestDirectoryAppend(t *testing.T, path string) {
+	t.Helper()
+	descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, _, err := descriptor.DACL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
+		AccessPermissions: windows.FILE_APPEND_DATA,
+		AccessMode:        windows.DENY_ACCESS,
+		Inheritance:       windows.NO_INHERITANCE,
+		Trustee: windows.TRUSTEE{
+			TrusteeForm:  windows.TRUSTEE_IS_SID,
+			TrusteeType:  windows.TRUSTEE_IS_USER,
+			TrusteeValue: windows.TrusteeValueFromSID(user.User.Sid),
+		},
+	}}, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setACL := func(acl *windows.ACL) error {
+		return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
+	}
+	if err := setACL(denied); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := setACL(original); err != nil {
+			t.Errorf("restore test directory ACL: %v", err)
+		}
+	})
+}
