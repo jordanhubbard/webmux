@@ -5,6 +5,7 @@ import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { prebuiltBrowserFixture } from '../../webmux/scripts/prebuilt-browser-fixture.mts';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test('a scoped request opens one real terminal view in only its enrolled browser window', async ({ browser, playwright }, info) => {
   test.setTimeout(90_000);
@@ -27,7 +28,7 @@ test('a scoped request opens one real terminal view in only its enrolled browser
   await new Promise<void>((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
   const baseURL = 'http://127.0.0.1:' + port;
   const binary = prebuiltBrowserFixture(process.env, process.platform) ??
-    path.resolve(__dirname, '.test-home', process.platform === 'win32' ? 'webmux.exe' : 'webmux');
+    path.join(browserTestHome(__dirname), process.platform === 'win32' ? 'webmux.exe' : 'webmux');
   const child = spawn(binary, [], {
     env: { ...process.env, WEBMUX_HOME: home, WEBMUX_ROOT: '', HTTP_PORT: String(port),
       WEBMUX_COORDINATION_DISABLED: '1', NODE_ENV: 'test' },

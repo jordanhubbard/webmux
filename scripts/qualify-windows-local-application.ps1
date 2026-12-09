@@ -55,6 +55,7 @@ $result = Join-Path $public 'exit-code.txt'
 $report = Join-Path $public 'tests.json'
 $workerError = Join-Path $public 'worker-stderr.log'
 $worker = Join-Path $private 'worker.ps1'
+$providerHome = Join-Path (Join-Path $checkout 'tests/e2e/.test-home-retained') ([guid]::NewGuid().ToString())
 function Quote-Literal([string]$Value) { return "'" + $Value.Replace("'", "''") + "'" }
 $source = @'
 Set-StrictMode -Version Latest
@@ -76,6 +77,7 @@ try {
     $env:WEBMUX_E2E_PREBUILT_BINARY = __IMAGE__
     $env:WEBMUX_E2E_PREBUILT_SHA256 = __SHA__
     $env:WEBMUX_E2E_PORT = __PORT__
+    $env:WEBMUX_E2E_TEST_HOME = __PROVIDER_HOME__
     $env:PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = __BROWSER__
     $env:DEBUG = 'pw:webserver'
     foreach ($p in @($env:LOCALAPPDATA, $env:APPDATA)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
@@ -114,6 +116,7 @@ foreach ($entry in @{
     '__RESULT__' = $result; '__PATH__' = $workerPath;
     '__CACHE__' = (Join-Path $private 'cache'); '__APPDATA__' = (Join-Path $private 'appdata');
     '__IMAGE__' = $image; '__SHA__' = $imageSHA; '__PORT__' = ([string]$port);
+    '__PROVIDER_HOME__' = $providerHome;
     '__BROWSER__' = $browser; '__CWD__' = (Join-Path $checkout 'webmux'); '__NODE__' = $node;
     '__REPO__' = $repo; '__CHECKOUT__' = $checkout; '__ARCHIVE__' = $archive; '__ARCHIVE_SHA__' = $archiveSHA;
     '__TEST_SHA__' = $testSHA; '__CHILD_SHA__' = $childTestSHA;
@@ -147,7 +150,7 @@ try {
     if ($account.isSystem -ne $true) { throw 'Actual fixture execution account was not verified' }
     if ($account.sourceArchiveSHA256 -ne $archiveSHA -or
         -not [IO.Path]::GetFullPath($account.sourceWorkspace).Equals($checkout, [StringComparison]::OrdinalIgnoreCase) -or
-        -not [IO.Path]::GetFullPath($tests.config.webServer.env.WEBMUX_HOME).Equals((Join-Path $checkout 'tests/e2e/.test-home'), [StringComparison]::OrdinalIgnoreCase)) { throw 'Fixture did not use its isolated source and provider home' }
+        -not [IO.Path]::GetFullPath($tests.config.webServer.env.WEBMUX_HOME).Equals($providerHome, [StringComparison]::OrdinalIgnoreCase)) { throw 'Fixture did not use its isolated source and provider home' }
     $receipt.isolatedSourceWorkspace = $true
     if ($tests.stats.expected -ne 2 -or $tests.stats.unexpected -ne 0 -or $tests.stats.skipped -ne 0 -or $tests.stats.flaky -ne 0) { throw 'Expected both native application gates with no skips or retries' }
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $image).Hash.ToLowerInvariant() -ne $imageSHA -or

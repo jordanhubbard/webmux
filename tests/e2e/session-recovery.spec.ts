@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test('local recovery preserves a surviving job and replays an interrupted command once after approval', async ({ page, request }, info) => {
   test.skip(process.platform === 'win32', 'Native tmux lifecycle qualification requires Unix');
@@ -13,7 +14,7 @@ test('local recovery preserves a surviving job and replays an interrupted comman
   const session = await created.json();
   const target = `webmux-${session.id}`;
   const marker = `RECOVERY_MARKER_${session.id}`;
-  const executions = path.resolve(__dirname, '.test-home', `recovery-executions-${session.id}.txt`);
+  const executions = path.join(browserTestHome(__dirname), `recovery-executions-${session.id}.txt`);
   const panePid = () => execFileSync('tmux', ['display-message', '-p', '-t', target, '#{pane_pid}'], { encoding: 'utf8' }).trim();
   const count = () => { try { return readFileSync(executions, 'utf8').trim().split('\n').length; } catch { return 0; } };
   const observations: unknown[] = [{ kind: 'test environment', shell: process.env.SHELL ?? null }];

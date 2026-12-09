@@ -4,6 +4,7 @@ import http from 'node:http';
 import { writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 for (const scenario of ['plain', 'plain-interrupted', 'osc8', 'gh-browser', 'browser', 'open', 'xdg-open'] as const) {
 const linkKind = scenario === 'plain-interrupted' ? 'plain' : scenario;
@@ -114,7 +115,7 @@ test(`browser companion routes ${scenario} authentication and completes a loopba
       await route.fulfill({ response, json: { ...frame, error: 'Page rendering was interrupted; retry or open the site in your browser' } });
     });
   }
-  const launchConfig = path.resolve(__dirname, '.test-home', `browser-launch-${session.id}.json`);
+  const launchConfig = path.join(browserTestHome(__dirname), `browser-launch-${session.id}.json`);
   // Keep an earlier viewer connected: the active terminal must claim browser
   // requests instead of allowing the first tab to receive them forever.
   const idleViewer = linkKind === 'gh-browser' ? await page.context().newPage() : null;

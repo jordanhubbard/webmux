@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { disposeFixtureTerminal } from './terminal-lifecycle.mts';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test('Windows application connects a real local shell and confirms owned Stop', async ({ page, request }, info) => {
   test.skip(process.platform !== 'win32', 'Requires the actual Windows application provider');
@@ -35,7 +36,7 @@ test('Windows application connects a real local shell and confirms owned Stop', 
 
     const require = createRequire(path.resolve(__dirname, '../../webmux/package.json'));
     const yaml = require('js-yaml') as { load(value: string): unknown };
-    const saved = yaml.load(fs.readFileSync(path.join(__dirname, '.test-home/data/sessions/sessions.yaml'), 'utf8')) as {
+    const saved = yaml.load(fs.readFileSync(path.join(browserTestHome(__dirname), 'data/sessions/sessions.yaml'), 'utf8')) as {
       sessions: { id: string; local_owner?: { owner_pid: number; root_pid: number } }[];
     };
     const owner = saved.sessions.find(session => session.id === id)?.local_owner;
@@ -83,7 +84,7 @@ test('native Windows local application connects, produces fresh shell output and
   const session = await created.json();
   const id = session.id as string;
   const nonce = 'WIN_LOCAL_' + randomBytes(16).toString('hex');
-  const receipt = path.resolve(__dirname, '.test-home', nonce + '.json');
+  const receipt = path.join(browserTestHome(__dirname), nonce + '.json');
   try {
     await info.attach('native-local-creation', { contentType: 'application/json', body: JSON.stringify({
       id, state: session.state, lifecycle: session.local_lifecycle,
