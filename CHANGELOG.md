@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.9.5] - 2026-12-09
 
 ### Other
+- Keep recovery previews bound to the current host observation (#1139)
+- Update @vitejs/plugin-react to 6.3.1 (#1061)
+- Distinguish native Windows Codex ownership probe failures (#1138)
 - Update tuios.dev/progstatus to 0.1.1 (#1056)
 - Update golang.org/x/net to 0.63.0 (#1058)
 - Isolate Windows browser fixture homes per invocation (#1136)
