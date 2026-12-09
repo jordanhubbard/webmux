@@ -181,6 +181,16 @@ that executable, interface, and test peer let macOS discover the exact Windows
 node with its advertised HTTPS port. See the [LAN test evidence][windows-lan]
 and Microsoft's [Windows Firewall filter documentation][windows-firewall].
 
+For reciprocal enrollment, also allow inbound TCP to the WebMux HTTPS listener
+from authorized peers. In the Windows 11 AMD64 and macOS ARM64 IPv4 follow-up,
+both nodes discovered each other, and Windows could enroll the Mac. The Mac's
+connection to the Windows HTTPS listener timed out while a local health probe
+succeeded. A temporary rule scoped to the Windows fixture executable, Ethernet
+interface, exact HTTPS port and Mac address let both hosts enroll, pin the peer
+identity and read session inventory. The rule was removed after the test.
+See the [mutual enrollment evidence][windows-enrollment].
+
+[windows-enrollment]: https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7567650365
 [windows-lan]: https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7558165133
 [windows-firewall]: https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/filter-origin-documentation#query-user-default
 
