@@ -28,21 +28,39 @@ func TestConnectBrowserFallbackChild(t *testing.T) {
 	}
 }
 
-func TestMissingRecoveryHelperWarnsBeforeOrdinarySSHLogin(t *testing.T) {
-	dir := t.TempDir()
-	ssh := "#!/bin/sh\nif [ \"$1\" = fixture-login ]; then printf 'ORDINARY_LOGIN\\n'; exit 0; fi\nexit 127\n"
-	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(ssh), 0700); err != nil {
-		t.Fatal(err)
-	}
+func TestFailedRecoveryCapabilityWarnsBeforeOrdinarySSHLogin(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(self, "-test.run=^TestConnectBrowserFallbackChild$")
-	cmd.Env = append(os.Environ(), "WEBMUX_TEST_CONNECT_FALLBACK=1", "WEBMUX_RECOVERY_KEY=fixture-key", "PATH="+dir+":/usr/bin:/bin")
-	output, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(output), "not protected against disconnects or WebMux restarts") || !strings.HasSuffix(string(output), "ORDINARY_LOGIN\n") {
-		t.Fatalf("unprotected login was silent or unavailable: %q, %v", output, err)
+	tests := []struct{ name, probe, diagnostic string }{
+		{"missing helper", "exit 127", "remote helper command unavailable (exit 127)"},
+		{"ssh failure", "exit 255", "SSH connection or authentication failed (exit 255)"},
+		{"wrong reply", "echo private-stdout", "unexpected capability reply from the remote helper"},
+		{"deadline", "exec sleep 10", "probe exceeded the three-second deadline"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			ssh := `#!/bin/sh
+if [ "$1" = fixture-login ]; then printf 'ORDINARY_LOGIN\n'; exit 0; fi
+case "$*" in
+  *--recovery-capabilities*) echo private-stderr >&2; ` + test.probe + ` ;;
+  *) exit 127 ;;
+esac
+`
+			if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(ssh), 0700); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(self, "-test.run=^TestConnectBrowserFallbackChild$")
+			cmd.Env = append(os.Environ(), "WEBMUX_TEST_CONNECT_FALLBACK=1", "WEBMUX_RECOVERY_KEY=fixture-key", "PATH="+dir+":/usr/bin:/bin")
+			output, err := cmd.CombinedOutput()
+			diagnostic := "[WebMux] SSH recovery capability check: " + test.diagnostic + "\n"
+			warning := "[WebMux] WARNING: This SSH terminal is not protected against disconnects or WebMux restarts."
+			if err != nil || !strings.HasPrefix(string(output), diagnostic+warning) || !strings.HasSuffix(string(output), "ORDINARY_LOGIN\n") || strings.Contains(string(output), "private-") {
+				t.Fatalf("unexpected diagnostic or fallback: %q, %v", output, err)
+			}
+		})
 	}
 }
 
