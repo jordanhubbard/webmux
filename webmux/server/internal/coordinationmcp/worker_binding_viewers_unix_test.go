@@ -358,17 +358,30 @@ WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		select {
-		case observed := <-prepared.Native:
-			if observed.Disconnected || !workerbinding.ValidThread(observed.ThreadID) {
-				t.Fatal("native viewer did not report a live conversation")
+	waitSelection:
+		for {
+			select {
+			case observed := <-prepared.Native:
+				if observed.Disconnected {
+					t.Fatal("native viewer disconnected before reporting its conversation")
+				}
+				// The bridge clears the selection while a native reply is pending.
+				if observed.ThreadID == "" {
+					continue
+				}
+				if !workerbinding.ValidThread(observed.ThreadID) {
+					t.Fatal("native viewer reported an invalid conversation")
+				}
+				if i == 0 && observed.ThreadID != threadID {
+					t.Fatal("original native identity changed")
+				}
+				threadID = observed.ThreadID
+				break waitSelection
+			case <-done:
+				t.Fatalf("native viewer exited before reporting its conversation: %v", waitErr)
+			case <-ctx.Done():
+				t.Fatal("native launch identity was not observed")
 			}
-			if i == 0 && observed.ThreadID != threadID {
-				t.Fatal("original native identity changed")
-			}
-			threadID = observed.ThreadID
-		case <-ctx.Done():
-			t.Fatal("native launch identity was not observed")
 		}
 		current := viewer{thread: threadID, server: server, public: public, invocation: invocation, pid: cmd.Process.Pid, done: done}
 		row, readErr := rpc.call(ctx, "thread/read", map[string]any{"threadId": threadID, "includeTurns": false})
