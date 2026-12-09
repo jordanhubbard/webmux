@@ -330,6 +330,12 @@ func (s *Server) reserveNativeSessionRequest(grantID string) (func(), bool) {
 	return s.reserveNativeCapacity(grantID, &s.nativeRequests)
 }
 
+// Activity cursor requests wait for changes. Give these bounded subscriptions
+// their own pool so watching four hosts cannot starve status or steering.
+func (s *Server) reserveNativeActivityRequest(grantID string) (func(), bool) {
+	return s.reserveNativeCapacity(grantID, &s.nativeActivity)
+}
+
 func (s *Server) reserveNativeCapacity(grantID string, pool *map[string]int) (func(), bool) {
 	s.socketMu.Lock()
 	defer s.socketMu.Unlock()

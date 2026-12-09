@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-08
+
+### Fixed
+- Isolate native activity long-polls from short status and control requests. Watching four local or remote hosts no longer exhausts the client’s request slots and prevents steering; activity subscriptions retain bounded admission and release their slots on cancellation (#1123).
+
 ## [1.9.2] - 2026-12-08
 
 ### Added
