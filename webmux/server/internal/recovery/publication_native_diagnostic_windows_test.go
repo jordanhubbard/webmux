@@ -45,6 +45,7 @@ func TestWindowsPublicationDirectoryDiagnostic(t *testing.T) {
 		runWindowsPublicationDiagnostic(t)
 		if os.Getenv("WEBMUX_TEST_WIN_PUBLICATION_FS") == "" {
 			runWindowsPublicationFailureControl(t)
+			t.Run("fresh-cache-anchor", runWindowsFreshCacheAnchorControl)
 		} else {
 			runWindowsNonNTFSActionControl(t)
 		}
@@ -110,6 +111,37 @@ func runWindowsPublicationFailureControl(t *testing.T) {
 		}
 		t.Logf("unchanged checkpoint acknowledged after %q succeeded", control.errorPhase)
 	}
+}
+
+func runWindowsFreshCacheAnchorControl(t *testing.T) {
+	parent := t.TempDir()
+	cache := filepath.Join(parent, "new-cache")
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", cache)
+	if _, err := os.Stat(cache); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cache anchor was not absent before initialization: %v", err)
+	}
+	if err := InitializeHostState(testHostSession, testHostKey, true); err != nil {
+		t.Fatalf("initialize under a newly created cache anchor: %v", err)
+	}
+
+	// Deny only the right needed to flush this parent, leaving the cache and
+	// the published state accessible. Compare the native control to the real
+	// automatic state-publication path on the exact candidate.
+	restore := denyWindowsDirectoryRight(t, parent, windows.FILE_APPEND_DATA)
+	defer restore()
+	directory, err := os.Open(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer directory.Close()
+	if err := syncWindowsPublicationDirectory(windows.Handle(directory.Fd()), windows.FILE_APPEND_DATA); !errors.Is(err, windows.STATUS_ACCESS_DENIED) {
+		t.Fatalf("the native parent flush was not denied: %v", err)
+	}
+	state, err := updateHostStateWithDurability(testHostSession, testHostKey, false, true, nil)
+	if err != nil || state.Revision != 1 || !state.Recording {
+		t.Fatalf("candidate no longer acknowledges the revision with the anchor parent flush denied: revision=%d err=%v", state.Revision, err)
+	}
+	t.Log("the application created the cache anchor and acknowledged the unchanged revision while a direct flush of its parent was denied")
 }
 
 func denyWindowsDirectoryRight(t *testing.T, path string, right windows.ACCESS_MASK) func() {
