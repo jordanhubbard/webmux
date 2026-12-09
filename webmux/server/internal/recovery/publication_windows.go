@@ -11,6 +11,30 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func recoveryDirectoryIsNTFS(directory *os.File) (bool, error) {
+	var filesystem [32]uint16
+	if err := windows.GetVolumeInformationByHandle(windows.Handle(directory.Fd()), nil, 0, nil, nil, nil,
+		&filesystem[0], uint32(len(filesystem))); err != nil {
+		return false, fmt.Errorf("identify recovery filesystem: %w", err)
+	}
+	return windows.UTF16ToString(filesystem[:]) == "NTFS", nil
+}
+
+func requireAutomaticHostPublication(root *os.Root) error {
+	directory, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	ntfs, err := recoveryDirectoryIsNTFS(directory)
+	if err := errors.Join(err, directory.Close()); err != nil {
+		return err
+	}
+	if !ntfs {
+		return errors.New("automatic task recovery requires an NTFS recovery cache on Windows")
+	}
+	return nil
+}
+
 func syncHostPublication(root *os.Root, cachePath, id string) error {
 	// Preserve root-relative rename. Flush the published file's data/metadata
 	// through a GENERIC_WRITE handle after that rename, including unchanged reads
@@ -31,12 +55,11 @@ func syncHostPublication(root *os.Root, cachePath, id string) error {
 
 	// MS-FSA 2.1.5.7 and Appendix A note 80 describe directory metadata
 	// persistence for NTFS. Keep the existing file flush on other filesystems.
-	var filesystem [32]uint16
-	if err := windows.GetVolumeInformationByHandle(pinned, nil, 0, nil, nil, nil,
-		&filesystem[0], uint32(len(filesystem))); err != nil {
-		return fmt.Errorf("identify recovery filesystem: %w", err)
+	ntfs, err := recoveryDirectoryIsNTFS(directory)
+	if err != nil {
+		return err
 	}
-	if windows.UTF16ToString(filesystem[:]) != "NTFS" {
+	if !ntfs {
 		return nil
 	}
 

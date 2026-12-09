@@ -13,6 +13,11 @@ func syncDirectoryFile(directory *os.File) error {
 	return errors.Join(directory.Sync(), directory.Close())
 }
 
+func requireAutomaticHostPublication(*os.Root) error {
+	// syncHostPublication already propagates directory and device barrier errors.
+	return nil
+}
+
 func syncHostPublication(root *os.Root, _, _ string) error {
 	// Open through the pinned root, not a second resolution of its pathname.
 	directory, err := root.Open(".")

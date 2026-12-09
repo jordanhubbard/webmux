@@ -84,6 +84,10 @@ func hostStateDirectory(id string) (path string, cache string, err error) {
 }
 
 func updateHostState(id, key string, create bool, change func(*HostState) error) (HostState, error) {
+	return updateHostStateWithDurability(id, key, create, false, change)
+}
+
+func updateHostStateWithDurability(id, key string, create, automatic bool, change func(*HostState) error) (HostState, error) {
 	if len(key) != 32 {
 		return HostState{}, errors.New("missing recovery authentication key")
 	}
@@ -134,6 +138,11 @@ func updateHostState(id, key string, create bool, change func(*HostState) error)
 	}
 	if subtle.ConstantTimeCompare([]byte(state.KeyDigest), []byte(keyDigest(key))) != 1 {
 		return HostState{}, errors.New("recovery session authentication failed")
+	}
+	if automatic {
+		if err := requireAutomaticHostPublication(root); err != nil {
+			return HostState{}, err
+		}
 	}
 	before, _ := json.Marshal(state)
 	if change != nil {
