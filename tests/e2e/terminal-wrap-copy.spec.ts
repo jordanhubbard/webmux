@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 
 const logical = 'WRAP_BEGIN ' + 'alpha beta gamma '.repeat(22) + ' WRAP_END';
-for (const stage of ['live', 'reconnected', 'prewrapped'] as const) {
+for (const stage of ['live', 'reconnected', 'reconnected-resized', 'prewrapped'] as const) {
   test(stage === 'prewrapped' ? 'application hard wraps remain distinct from source-text clipboard copies' : `copy preserves soft wraps and real newlines in ${stage} terminal output`, async ({ page, request }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const response = await request.post('/api/sessions', { data: { transport: 'exec', hostname: 'localhost', username: 'wrap-copy',
@@ -18,9 +18,35 @@ for (const stage of ['live', 'reconnected', 'prewrapped'] as const) {
       await tile.locator('.xterm-helper-textarea').focus();
       await page.keyboard.press('Control+g');
       await expect(tile.locator('.xterm-rows')).toContainText('REAL_NEWLINE');
-      if (stage === 'reconnected') await page.reload();
-      await expect(tile.locator('.xterm-rows')).toContainText('REAL_NEWLINE');
-      const geometry = await tile.locator('.xterm-rows').evaluate(element => {
+      const terminalRows = tile.locator('.xterm-rows');
+      if (stage === 'reconnected' || stage === 'reconnected-resized') await page.reload();
+      await expect(terminalRows).toContainText('REAL_NEWLINE');
+      if (stage === 'reconnected-resized') {
+        const firstRowColumns = () => terminalRows.evaluate(rows => [...rows.children]
+          .find(row => row.textContent?.startsWith('WRAP_BEGIN'))?.textContent?.length ?? 0);
+        const originalColumns = await firstRowColumns();
+        expect(originalColumns).toBeGreaterThan(0);
+
+        await page.getByRole('button', { name: 'Display', exact: true }).click();
+        const display = page.getByRole('dialog', { name: 'Terminal display' });
+        await display.getByTitle('Decrease columns', { exact: true }).click();
+        await display.getByRole('button', { name: 'Close terminal display' }).click();
+        await expect.poll(async () => {
+          const cols = await firstRowColumns();
+          return cols > 0 && cols < originalColumns;
+        }).toBe(true);
+        const resizedColumns = await firstRowColumns();
+
+        // Query the original fixture after resizing the reconnected viewer.
+        // This marker must come from the PTY, after the copied lines.
+        const queryPtyWidth = async () => {
+          await tile.locator('.xterm-helper-textarea').focus();
+          await page.keyboard.press('Control+r');
+          return terminalRows.textContent();
+        };
+        await expect.poll(queryPtyWidth).toContain(`PTY_COLUMNS:${resizedColumns};`);
+      }
+      const geometry = await terminalRows.evaluate(element => {
         const rows = [...element.children];
         const first = rows.find(row => row.textContent?.startsWith('WRAP_BEGIN'));
         const last = rows.find(row => row.textContent?.startsWith('REAL_NEWLINE'));
@@ -54,6 +80,13 @@ for (const stage of ['live', 'reconnected', 'prewrapped'] as const) {
         await page.evaluate(() => navigator.clipboard.writeText('button-copy sentinel'));
         await tile.getByRole('button', { name: 'Copy terminal selection', exact: true }).click();
         await expect.poll(clipboard).toBe(original);
+        if (stage === 'reconnected-resized') {
+          await page.mouse.move(geometry.x + geometry.cellWidth * 5 + 1, geometry.y);
+          await page.mouse.down();
+          await page.mouse.move(geometry.x + geometry.cellWidth * 4 + 1, geometry.endY, { steps: 20 });
+          await page.mouse.up();
+          await expect.poll(clipboard).toBe(logical.slice(5) + '\nREAL');
+        }
       }
     } finally { await request.delete(`/api/sessions/${id}`); }
   });
