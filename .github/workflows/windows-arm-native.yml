@@ -19,18 +19,18 @@ permissions:
 
 jobs:
   compare:
-    name: Compare exact main and #1147 on the same native worker
+    name: Compare #1147 and its merge base on the same native worker
     runs-on: windows-11-arm
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: 291f1912f259468426e0c937602b04f9dbf41053
+          ref: fe762c5f7ef0fc0ce631c6f2513d17ea4fcac3e6
           path: baseline
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: f3f8006cc95011b0cff6b1dcc173cc15f5848633
+          ref: 003fc0cb9d83ff75786b43f5b43c08ca9d4a200f
           path: candidate
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -51,8 +51,8 @@ jobs:
           if ($arch -ne 'Arm64' -or (go env GOARCH) -ne 'arm64') { throw 'A native ARM64 OS and Go are required' }
           $summary = [System.Collections.Generic.List[object]]::new()
           $expected = @{
-            baseline = '291f1912f259468426e0c937602b04f9dbf41053'
-            candidate = 'f3f8006cc95011b0cff6b1dcc173cc15f5848633'
+            baseline = 'fe762c5f7ef0fc0ce631c6f2513d17ea4fcac3e6'
+            candidate = '003fc0cb9d83ff75786b43f5b43c08ca9d4a200f'
           }
           $order = switch ($env:WEBMUX_COMPARISON_ORDER) {
             'baseline-first' { 'baseline', 'candidate' }
