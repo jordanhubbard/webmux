@@ -62,6 +62,7 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	dir, bind, helper := os.Getenv("WEBMUX_NATIVE_PAIR_DIR"), os.Getenv("WEBMUX_NATIVE_PAIR_BIND"), os.Getenv("WEBMUX_NATIVE_PAIR_HELPER")
 	iface := os.Getenv("WEBMUX_NATIVE_PAIR_DISCOVERY_INTERFACE")
 	enrollmentOnly := os.Getenv("WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY") == "1"
+	restartReadback := role == "verifier" && os.Getenv("WEBMUX_NATIVE_PAIR_RESTART_READBACK") == "1"
 	address := net.ParseIP(bind)
 	if !filepath.IsAbs(dir) || address == nil || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() ||
 		(!enrollmentOnly && !filepath.IsAbs(helper)) || (enrollmentOnly && iface == "") {
@@ -70,6 +71,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	secret := nodeNetworkSecret(t, dir)
 	deterministicCoordinationGit(t)
 	s, h, _, records, _ := coordinationAPI(t)
+	if restartReadback {
+		h = captureNativePairHandoff(h, dir, secret)
+	}
 	repository := records[0].ExecCwd
 	if err := os.WriteFile(filepath.Join(repository, "task.py"), []byte("def score(x):\n    return x + 7\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -372,6 +376,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(90 * time.Second):
+	}
+	if restartReadback {
+		verifyNativePairHandoffRestart(t, s, dir, secret)
 	}
 	t.Log("native host task exited; audit peer/claim/handoff/job artifacts before claiming cross-host acceptance")
 }

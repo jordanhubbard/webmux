@@ -418,3 +418,12 @@ Collect `shell-ready.json` from both hosts. After collecting the receipts, send
 `POST /_qualification/stop` to each TLS listener using its manifest certificate
 and temporary bearer grant. The native event audit covers the subsequent
 coordination and handoff.
+
+Set `WEBMUX_NATIVE_PAIR_RESTART_READBACK=1` on the verifier for a full coding
+run. After both agents finish and the verifier receives the authenticated stop
+request, it reads the completed handoff through the peer API. A new process
+opens the same WebMux home and repeats the authenticated read. Collect
+`handoff-before-restart.json` and `handoff-after-restart.json` from the verifier.
+Both receipts must identify the same envelope, history epoch, and delivery,
+acknowledgment, and completion times. This checks persistence of a completed
+handoff across a clean WebMux process restart.
