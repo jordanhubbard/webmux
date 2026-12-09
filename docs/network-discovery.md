@@ -378,3 +378,37 @@ background reconciliation with actual discovery events. Automatic session
 participation and agent-aware delivery are separate unfinished requirements
 under [#664](https://github.com/jordanhubbard/webmux/issues/664), which retains the
 historical requirements from closed #630.
+
+### Discovered native agent pair
+
+Run the opt-in `TestCoordinationNativePairHost` fixture on separate authorized
+hosts with isolated WebMux homes. Build the native HTTP API test binary and
+production WebMux helper for each host. Put the same temporary grant in a file
+named `credential` in each private evidence directory. Use a concrete listener
+address, its multicast-capable interface, and an installed native Claude CLI
+with the credentials and permissions of the fixture account.
+
+```sh
+WEBMUX_NATIVE_PAIR_ROLE=reviewer \
+WEBMUX_NATIVE_PAIR_DIR=/absolute/private/evidence \
+WEBMUX_NATIVE_PAIR_BIND=LAN_ADDRESS \
+WEBMUX_NATIVE_PAIR_DISCOVERY_INTERFACE=LAN_INTERFACE \
+WEBMUX_NATIVE_PAIR_HELPER=/absolute/path/to/webmux-helper \
+  ./httpapi.test -test.run='^TestCoordinationNativePairHost$' -test.v -test.timeout=12m
+```
+
+Use `verifier` on the other host. Exchange each generated `manifest.json` as
+the other host's `peer.json`. The manifest supplies the fixture certificate
+and expected identity. The endpoint used for enrollment comes from the local
+discovery API. The fixture checks that the peer directory stays empty until
+explicit enrollment. Each host saves the discovered peer, proves the expected
+node and account over TLS, and writes `enrolled.json` before launching its
+coding session. Audit both sets of native events with
+`scripts/audit-coordination-native-pair.py`.
+
+Set `WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY=1` on both hosts to run just the
+enrollment control. It verifies authenticated session inventory access and
+waits at the fixture stop endpoint. After collecting both receipts, send
+`POST /_qualification/stop` to each TLS listener using its manifest certificate
+and temporary bearer grant. The native event audit covers the subsequent
+coordination and handoff.
