@@ -4,9 +4,26 @@ package recovery
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestSharedCodexRecoveryRecognizesSocketLeftByPreviousBoot(t *testing.T) {
+	home := t.TempDir()
+	control := filepath.Join(home, "app-server-control")
+	if err := os.Mkdir(control, 0700); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := filepath.Join(control, "app-server-control.sock")
+	if err := os.Symlink(filepath.Join(control, "expired.sock"), endpoint); err != nil {
+		t.Fatal(err)
+	}
+	if err := requireUnloadedCodexThread(t.Context(), home, Activity{}); err != nil {
+		t.Fatalf("the previous boot's missing socket was treated as a live daemon: %v", err)
+	}
+}
 
 func TestSharedCodexRecoveryRequiresRestartAndConsumesOneConversation(t *testing.T) {
 	hostFixture(t)
