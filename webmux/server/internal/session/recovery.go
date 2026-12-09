@@ -64,6 +64,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 		hostReady = e.run.recoveryReady
 		warning = e.run.recoveryWarning
 		hostRevision, controlError = e.run.recoveryRevision, e.run.recoveryError
+		ready = ready && controlError == ""
 	}
 	b.mu.Unlock()
 	view := RecoveryView{SessionID: id, Hostname: s.Hostname, Transport: s.Transport, LifecycleOwner: "webmux", State: s.Recovery, ShellReady: ready, Message: "No recorded activity is available. Reconnect or recover this session manually."}
