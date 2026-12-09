@@ -154,6 +154,37 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		t.Logf("%s: fs=%q volumeQuery=%v FlushFileBuffers=%v NtFlushBuffersFileEx(0)=0x%08x", label, windows.UTF16ToString(filesystem[:]), filesystemErr, win32Err, uint32(nt))
 	}
 	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	pinned, err := nested.Open(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pinned.Close()
+	reopen := windows.NewLazySystemDLL("kernel32.dll").NewProc("ReOpenFile")
+	if err := reopen.Find(); err != nil {
+		t.Fatal(err)
+	}
+	var pinnedInfo windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(windows.Handle(pinned.Fd()), &pinnedInfo); err != nil {
+		t.Fatal(err)
+	}
+	reopened, _, reopenErr := reopen.Call(pinned.Fd(), windows.GENERIC_WRITE, share,
+		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT)
+	if windows.Handle(reopened) == windows.InvalidHandle {
+		t.Logf("ReOpenFile-rooted-directory: open=%v", reopenErr)
+	} else {
+		var reopenedInfo windows.ByHandleFileInformation
+		err := windows.GetFileInformationByHandle(windows.Handle(reopened), &reopenedInfo)
+		sameDirectory := err == nil &&
+			reopenedInfo.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 &&
+			reopenedInfo.VolumeSerialNumber == pinnedInfo.VolumeSerialNumber &&
+			reopenedInfo.FileIndexHigh == pinnedInfo.FileIndexHigh &&
+			reopenedInfo.FileIndexLow == pinnedInfo.FileIndexLow
+		if !sameDirectory {
+			windows.CloseHandle(windows.Handle(reopened))
+			t.Fatalf("ReOpenFile returned a different directory: %v", err)
+		}
+		inspect("ReOpenFile-rooted-directory/same-identity", windows.Handle(reopened), nil)
+	}
 	open := func(path string, access uint32) (windows.Handle, error) {
 		name, err := windows.UTF16PtrFromString(path)
 		if err != nil {
