@@ -245,10 +245,20 @@ func TestWindowsCodexRejectsStaleCreationAndExitedProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pin.Close()
-	stale := pin.identity
-	stale.Created++
-	if files, err := windowsCodexFiles(stale); err == nil || len(files) != 0 {
-		t.Fatal("stale lifetime accepted", files, err)
+	for _, stale := range []struct {
+		created uint64
+		phase   string
+	}{
+		{pin.identity.Created + 1, "root-query-earlier-birth"},
+		{pin.identity.Created - 1, "root-query-changed-birth"},
+	} {
+		identity := pin.identity
+		identity.Created = stale.created
+		files, err := windowsCodexFiles(identity)
+		var failure *codexObservationError
+		if len(files) != 0 || !errors.As(err, &failure) || failure.operation != stale.phase {
+			t.Fatalf("stale lifetime: got %d paths and %v, want %s", len(files), err, stale.phase)
+		}
 	}
 	stop()
 	// The test owns this exact process and waits for its signaled handle; no PID
@@ -351,7 +361,14 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 					switch candidate.Stage {
 					case "started", "refused", "returned":
 						switch candidate.Operation {
-						case "root-query-parent", "descendant-query-parent", "open-root-query", "open-descendant-query", "root-query-identity", "descendant-query-identity", "root-query-owner", "descendant-query-owner", "", "sessions-root", "file-object-type", "current-process-user", "process-snapshot", "process-enumeration", "open-root-process", "open-descendant-process", "root-process-user", "descendant-process-user", "root-handle-table", "descendant-handle-table", "duplicate-file-metadata", "file-handle-type", "disk-handle-name":
+						case "root-query-parent", "descendant-query-parent", "open-root-query", "open-descendant-query",
+							"root-query-identity", "descendant-query-identity",
+							"root-query-times", "descendant-query-times", "root-query-wait", "descendant-query-wait",
+							"root-query-exited", "descendant-query-exited", "root-query-earlier-birth", "descendant-query-earlier-birth",
+							"root-query-changed-birth", "root-query-owner", "descendant-query-owner",
+							"", "sessions-root", "file-object-type", "current-process-user", "process-snapshot", "process-enumeration",
+							"open-root-process", "open-descendant-process", "root-process-user", "descendant-process-user", "root-handle-table",
+							"descendant-handle-table", "duplicate-file-metadata", "file-handle-type", "disk-handle-name":
 							phase = candidate
 						}
 					}
