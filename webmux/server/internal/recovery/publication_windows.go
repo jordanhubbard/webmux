@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func syncHostPublication(root *os.Root) error {
+func syncHostPublication(root *os.Root, cachePath, id string) error {
 	// Preserve root-relative rename. Flush the published file's data/metadata
 	// through a GENERIC_WRITE handle after that rename, including unchanged reads
 	// after a failed barrier. File.Sync uses FlushFileBuffers on Windows.
@@ -22,10 +22,6 @@ func syncHostPublication(root *os.Root) error {
 	if err := errors.Join(file.Sync(), file.Close()); err != nil {
 		return err
 	}
-	return syncWindowsPublicationDirectory(root)
-}
-
-func syncWindowsPublicationDirectory(root *os.Root) error {
 	directory, err := root.Open(".")
 	if err != nil {
 		return fmt.Errorf("open recovery publication directory: %w", err)
@@ -44,14 +40,65 @@ func syncWindowsPublicationDirectory(root *os.Root) error {
 		return nil
 	}
 
+	// FILE_WRITE_DATA is FILE_ADD_FILE when opening directories.
+	if err := syncWindowsPublicationDirectory(pinned, windows.FILE_WRITE_DATA); err != nil {
+		return err
+	}
+	return syncWindowsPublicationParents(directory, cachePath, id)
+}
+
+func syncWindowsPublicationParents(directory *os.File, cachePath, id string) error {
+	cache, err := os.OpenRoot(cachePath)
+	if err != nil {
+		return fmt.Errorf("open recovery cache: %w", err)
+	}
+	defer cache.Close()
+	webmux, err := cache.OpenRoot("webmux")
+	if err != nil {
+		return fmt.Errorf("open WebMux cache directory: %w", err)
+	}
+	defer webmux.Close()
+	recovery, err := webmux.OpenRoot("recovery")
+	if err != nil {
+		return fmt.Errorf("open recovery cache directory: %w", err)
+	}
+	defer recovery.Close()
+
+	// Each parent is pinned before comparing the leaf reached from that chain
+	// with the directory in which the state was just published.
+	leaf, err := recovery.Stat(id)
+	if err != nil {
+		return fmt.Errorf("verify recovery publication ancestry: %w", err)
+	}
+	published, err := directory.Stat()
+	if err != nil {
+		return fmt.Errorf("verify pinned recovery publication directory: %w", err)
+	}
+	if !os.SameFile(leaf, published) {
+		return errors.New("recovery publication directory changed")
+	}
+	for _, ancestor := range []*os.Root{recovery, webmux, cache} {
+		parent, err := ancestor.Open(".")
+		if err != nil {
+			return fmt.Errorf("open recovery publication ancestor: %w", err)
+		}
+		// FILE_APPEND_DATA is FILE_ADD_SUBDIRECTORY on directories.
+		flushErr := syncWindowsPublicationDirectory(windows.Handle(parent.Fd()), windows.FILE_APPEND_DATA)
+		if err := errors.Join(flushErr, parent.Close()); err != nil {
+			return fmt.Errorf("persist recovery publication ancestry: %w", err)
+		}
+	}
+	return nil
+}
+
+func syncWindowsPublicationDirectory(pinned windows.Handle, writeAccess uint32) error {
 	// Reopen the directory itself by handle. Go's Root.OpenFile rejects O_RDWR
 	// on a directory, and resolving root.Name again would lose the pinned path.
 	name := windows.NTUnicodeString{}
 	attributes := windows.OBJECT_ATTRIBUTES{RootDirectory: pinned, ObjectName: &name}
 	attributes.Length = uint32(unsafe.Sizeof(attributes))
 	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
-	// FILE_WRITE_DATA is FILE_ADD_FILE when opening directories.
-	const access = windows.FILE_READ_ATTRIBUTES | windows.FILE_WRITE_DATA | windows.SYNCHRONIZE
+	access := windows.FILE_READ_ATTRIBUTES | writeAccess | windows.SYNCHRONIZE
 	const options = windows.FILE_DIRECTORY_FILE | windows.FILE_OPEN_REPARSE_POINT | windows.FILE_SYNCHRONOUS_IO_NONALERT
 	var writable windows.Handle
 	var status windows.IO_STATUS_BLOCK
