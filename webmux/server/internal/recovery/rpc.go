@@ -24,6 +24,7 @@ type RPCRequest struct {
 	PiAction              *PiAdviceAction            `json:"pi_action,omitempty"`
 	WorkerInstance        string                     `json:"worker_instance,omitempty"`
 	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
+	OpenCodeTaskEvidence  bool                       `json:"opencode_task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
 	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
 	CoordinationDirectory string                     `json:"coordination_directory,omitempty"`
@@ -318,7 +319,8 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	if err != nil {
 		return RPCResponse{}, err
 	}
-	if request.TaskEvidence && (request.Operation == "snapshot" || request.Operation == "policy") {
+	openCodeTask := state.CLI != nil && state.CLI.CLI == "opencode"
+	if request.TaskEvidence && (!openCodeTask || request.OpenCodeTaskEvidence) && (request.Operation == "snapshot" || request.Operation == "policy") {
 		state, err = reconcileHostTask(ctx, request.SessionID, request.Key, state)
 		if err != nil {
 			return RPCResponse{}, err
@@ -329,6 +331,10 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		// Older readers cannot verify signatures on an unknown event schema.
 		// Negotiation adds observations, never execution authority.
 		wireState.Task = nil
+	} else if openCodeTask && !request.OpenCodeTaskEvidence {
+		// TaskEvidence predates provider-specific OpenCode metadata. Keep the
+		// older signed schema usable for the rest of the recovery snapshot.
+		wireState.Task = sealTaskCheckpoint(unknownTask(cachedActivity(state), "provider-task-evidence-unavailable"), request.Key)
 	}
 	events, err := SignedHostEvents(wireState, request.Key)
 	var observedAt int64

@@ -32,6 +32,19 @@ it('shows provider task completion without starting recovery and preserves the m
   expect(recover).not.toHaveBeenCalled();
 });
 
+it('explains an uncertain OpenCode tool result and keeps recovery explicit', async () => {
+  const value = waitingEvidence();
+  value.state!.activity!.cli = 'opencode';
+  value.state!.task = { provider: 'opencode', native_session_id: 'native-id', task_id: 'turn-one',
+    status: 'blocked', reason: 'native-opencode-tool-outcome-uncertain' };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByText(/OpenCode has no confirmed outcome for a tool/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Resume opencode conversation' })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
 it.each(['saved-attachment', 'external-tmux'])('keeps %s history read-only even if stale flags offer native actions', async lifecycleOwner => {
   const value = { ...waitingEvidence(), lifecycle_owner: lifecycleOwner, can_restart: true };
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);

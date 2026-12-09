@@ -62,7 +62,10 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	browserAck := e.value.LastBrowserAck
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "policy", Recording: &recording, BrowserAck: browserAck, TaskEvidence: true})
+	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{
+		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
+		TaskEvidence: true, OpenCodeTaskEvidence: true,
+	})
 	cancel()
 	b.mu.Lock()
 	var automatic *RecoveryRequest
