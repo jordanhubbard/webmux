@@ -36,6 +36,14 @@ jobs:
           python3 scripts/build-guacd.py --prefix "$RUNNER_TEMP/webmux-guacd" --build-root "$RUNNER_TEMP/webmux-guacd-build"
       - name: Install native desktop fixture dependencies
         run: sudo -n apt-get install -y tmux dbus gnome-keyring systemd python3-gi xvfb x11-xserver-utils x11-utils xdotool xclip freerdp2-shadow-x11
+      - name: Install the browser fixture
+        working-directory: webmux
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Build the browser application
+        working-directory: webmux
+        run: npm run build --workspace=frontend
       - name: Verify live native component inventory and RDP startup registration
         env:
           WEBMUX_NATIVE_COMPONENTS_GUACD: ${{ runner.temp }}/webmux-guacd/sbin/guacd
@@ -45,14 +53,6 @@ jobs:
           python3 scripts/test_native_components_live.py
           python3 scripts/test_qualify_rdp_startup.py
           python3 scripts/qualify-rdp-startup.py --legacy /usr/sbin/guacd --qualified "$RUNNER_TEMP/webmux-guacd/sbin/guacd" --library-path "$RUNNER_TEMP/webmux-guacd/lib" --output webmux/test-results/rdp-startup
-      - name: Install the browser fixture
-        working-directory: webmux
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-      - name: Build the browser application
-        working-directory: webmux
-        run: npm run build --workspace=frontend
       - name: Verify real RDP interoperability through Go
         working-directory: webmux
         env:
