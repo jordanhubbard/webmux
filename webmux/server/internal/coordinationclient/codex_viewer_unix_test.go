@@ -36,7 +36,15 @@ func TestCodexViewerRejectsReorderedAndUnrelatedThreadResponses(t *testing.T) {
 	if observed.ThreadID != second {
 		t.Fatal("unsubscribing another thread invalidated the selected conversation")
 	}
+	tracker.disconnect()
+	if !observed.Disconnected || observed.ThreadID != second {
+		t.Fatal("disconnect discarded the settled journal association")
+	}
 	tracker.request([]byte(fmt.Sprintf(`{"id":3,"method":"thread/fork","params":{"threadId":%q}}`, second)))
+	tracker.disconnect()
+	if !observed.Disconnected || observed.ThreadID != "" {
+		t.Fatal("disconnect restored an association during a pending switch")
+	}
 	response(3, first, "/other-project")
 	if observed.ThreadID != "" {
 		t.Fatal("a fork in another project inherited viewer authority")

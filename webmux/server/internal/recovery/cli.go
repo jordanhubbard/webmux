@@ -326,7 +326,8 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		viewerBoot = currentExecutionBoot()
 	}
 	observeNativeLaunch := func(viewer coordinationclient.CodexViewerSelection) {
-		if latestViewer.ThreadID != viewer.ThreadID {
+		if latestViewer.ThreadID != viewer.ThreadID ||
+			latestViewer.Disconnected != viewer.Disconnected {
 			codexBindingPolls = 8
 			ticker.Reset(500 * time.Millisecond)
 		}

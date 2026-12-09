@@ -127,7 +127,6 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 	b.mu.Unlock()
 	defer func() { b.mu.Lock(); delete(b.connections, up); delete(b.connections, down); b.mu.Unlock() }()
 	selection := codexViewerTracker{directory: b.directory, publish: b.publishSelection}
-	defer b.publishSelection(CodexViewerSelection{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -164,6 +163,7 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 	_ = up.Close()
 	_ = down.Close()
 	<-done
+	selection.disconnect()
 }
 
 func (b *codexBridge) publishSelection(selection CodexViewerSelection) {
