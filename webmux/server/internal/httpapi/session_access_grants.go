@@ -129,7 +129,9 @@ func (s *Server) sessionAccessInbound(next authenticatedHandler, scope string, r
 		if !strings.HasSuffix(r.Pattern, "/terminal") {
 			reserve := s.reserveNativeSessionRequest
 			if strings.HasSuffix(r.Pattern, "/activity") {
-				reserve = s.reserveNativeActivityRequest
+				if cursor, valid := nativeSessionQuery(r); valid && cursor != "" {
+					reserve = s.reserveNativeActivityRequest
+				}
 			}
 			release, ok := reserve(grant.ID)
 			if !ok {
