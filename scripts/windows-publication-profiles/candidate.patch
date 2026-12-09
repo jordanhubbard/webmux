@@ -1,0 +1,76 @@
+--- a/webmux/server/internal/recovery/cache.go
++++ b/webmux/server/internal/recovery/cache.go
+@@ -15,0 +16 @@
++	"time"
+@@ -92,0 +94 @@
++	defer publicationPhase("state-transaction.total", time.Now())
+@@ -160 +162,2 @@
+-	if !bytes.Equal(before, after) || file == nil && create {
++	changed := !bytes.Equal(before, after) || file == nil && create
++	if changed {
+@@ -186 +189 @@
+-		syncErr := temporary.Sync()
++		syncErr := timedPublicationPhase("temporary-file.Sync", temporary.Sync)
+@@ -197,0 +201,5 @@
++	if changed {
++		defer publicationPhase("changed-state-publication.total", time.Now())
++	} else {
++		defer publicationPhase("unchanged-state-publication.total", time.Now())
++	}
+--- a/webmux/server/internal/recovery/publication_windows.go
++++ b/webmux/server/internal/recovery/publication_windows.go
+@@ -6,0 +7,3 @@
++	"encoding/json"
++	"sync"
++	"time"
+@@ -16,0 +20 @@
++		defer publicationPhase("volume-information", time.Now())
+@@ -40,0 +45 @@
++		if taskPublication { defer publicationPhase("task-barrier.total", time.Now()) }
+@@ -48 +53 @@
+-	if err := errors.Join(file.Sync(), file.Close()); err != nil {
++	if err := errors.Join(timedPublicationPhase("published-file.Sync", file.Sync), file.Close()); err != nil {
+@@ -80,0 +86 @@
++		defer publicationPhase("ancestor-walk.total", time.Now())
+@@ -163 +169,3 @@
+-	flushErr := windows.FlushFileBuffers(writable)
++	label := "leaf-directory.FlushFileBuffers"
++	if writeAccess == windows.FILE_APPEND_DATA { label = "ancestor-directory.FlushFileBuffers" }
++	flushErr := timedPublicationPhase(label, func() error { return windows.FlushFileBuffers(writable) })
+@@ -169,0 +178,29 @@
++
++type publicationPhaseSummary struct {
++	Count int64
++	TotalNS int64
++	MaxNS int64
++}
++var diagnosticPublicationPhases = struct{
++	sync.Mutex
++	Stats map[string]publicationPhaseSummary
++}{Stats: make(map[string]publicationPhaseSummary)}
++
++func publicationPhase(stage string, started time.Time) {
++	ns := time.Since(started).Nanoseconds()
++	diagnosticPublicationPhases.Lock()
++	defer diagnosticPublicationPhases.Unlock()
++	row := diagnosticPublicationPhases.Stats[stage]
++	row.Count++
++	row.TotalNS += ns
++	row.MaxNS = max(row.MaxNS, ns)
++	diagnosticPublicationPhases.Stats[stage] = row
++}
++func timedPublicationPhase(stage string, operation func() error) error {
++	defer publicationPhase(stage, time.Now())
++	return operation()
++}
++func emitPublicationPhaseSummary() {
++	data, _ := json.Marshal(diagnosticPublicationPhases.Stats)
++	fmt.Printf("WEBMUX_PUBLICATION_PHASES %s\n", data)
++}
+--- a/webmux/server/internal/recovery/codex_process_windows_test.go
++++ b/webmux/server/internal/recovery/codex_process_windows_test.go
+@@ -122 +122,3 @@
+-	os.Exit(m.Run())
++	code := m.Run()
++	emitPublicationPhaseSummary()
++	os.Exit(code)

@@ -1,5 +1,5 @@
 name: Windows ARM64 native qualification
-run-name: "#912/#913 same-worker Windows ARM64 comparison (${{ inputs.order }})"
+run-name: "#912/#913 Windows ARM64 publication timings (${{ inputs.order }})"
 
 # Diagnostic branch only. Compare the original gate on two exact source heads
 # without changing either head's test suite or package and assertion deadlines.
@@ -23,6 +23,11 @@ jobs:
     runs-on: windows-11-arm
     timeout-minutes: 40
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: instrumentation
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: fe762c5f7ef0fc0ce631c6f2513d17ea4fcac3e6
@@ -60,10 +65,16 @@ jobs:
             default { throw 'Unexpected comparison order' }
           }
           foreach ($tree in $order) {
+            $head = (git -C $tree rev-parse HEAD).Trim()
+            if ($head -ne $expected[$tree]) { throw 'Unexpected source head' }
+            $patch = Join-Path $env:GITHUB_WORKSPACE "instrumentation/scripts/windows-publication-profiles/$tree.patch"
+            $patchDigest = (Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash.ToLowerInvariant()
+            git -C $tree apply --unidiff-zero --check $patch
+            if ($LASTEXITCODE -ne 0) { throw 'Publication measurement patch did not match the source' }
+            git -C $tree apply --unidiff-zero $patch
+            if ($LASTEXITCODE -ne 0) { throw 'Publication measurement patch could not be applied' }
             Push-Location "$tree/webmux/server"
             try {
-              $head = (git rev-parse HEAD).Trim()
-              if ($head -ne $expected[$tree]) { throw 'Unexpected source head' }
               $ram = Get-CimInstance Win32_OperatingSystem
               $git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
               $gitVersion = (& $git --version).Trim()
@@ -81,6 +92,7 @@ jobs:
                 started = $started.ToString('o')
                 gitVersion = $gitVersion
                 gitLauncherSHA256 = $gitSHA256
+                measurementPatchSHA256 = $patchDigest
                 freeMemoryKiB = $ram.FreePhysicalMemory
                 elapsedSeconds = $timer.Elapsed.TotalSeconds
                 status = $status
