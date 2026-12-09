@@ -43,7 +43,72 @@ func TestWindowsPublicationDirectoryDiagnostic(t *testing.T) {
 			}
 		}
 		runWindowsPublicationDiagnostic(t)
+		if os.Getenv("WEBMUX_TEST_WIN_PUBLICATION_FS") == "" {
+			runWindowsPublicationFailureControl(t)
+		}
 	})
+}
+
+func runWindowsPublicationFailureControl(t *testing.T) {
+	t.Helper()
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", t.TempDir())
+	if err := InitializeHostState(testHostSession, testHostKey, true); err != nil {
+		t.Fatalf("publish the initial authenticated checkpoint: %v", err)
+	}
+	path, err := hostStateDirectory(testHostSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, _, err := descriptor.DACL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := windows.GetCurrentThreadToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
+		AccessPermissions: windows.FILE_WRITE_DATA,
+		AccessMode:        windows.DENY_ACCESS,
+		Inheritance:       windows.NO_INHERITANCE,
+		Trustee: windows.TRUSTEE{
+			TrusteeForm:  windows.TRUSTEE_IS_SID,
+			TrusteeType:  windows.TRUSTEE_IS_USER,
+			TrusteeValue: windows.TrusteeValueFromSID(user.User.Sid),
+		},
+	}}, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setACL := func(acl *windows.ACL) error {
+		return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
+	}
+	defer func() {
+		if err := setACL(original); err != nil {
+			t.Errorf("restore fixture ACL: %v", err)
+		}
+	}()
+	if err := setACL(denied); err != nil {
+		t.Fatal(err)
+	}
+	state, err := updateHostState(testHostSession, testHostKey, false, nil)
+	if !errors.Is(err, windows.STATUS_ACCESS_DENIED) ||
+		!strings.Contains(err.Error(), "reopen recovery publication directory") || state.Revision != 0 {
+		t.Fatalf("the production reader acknowledged a failed publication barrier: revision=%d err=%v", state.Revision, err)
+	}
+	t.Log("existing checkpoint withheld when the pinned directory reopen was denied")
+	if err := setACL(original); err != nil {
+		t.Fatal(err)
+	}
+	state, err = updateHostState(testHostSession, testHostKey, false, nil)
+	if err != nil || state.Revision != 1 || !state.Recording {
+		t.Fatalf("rechecking the unchanged checkpoint did not repair the barrier: revision=%d err=%v", state.Revision, err)
+	}
+	t.Log("unchanged checkpoint acknowledged after its directory barrier succeeded")
 }
 
 func restrictedPublicationToken(t *testing.T) windows.Token {
