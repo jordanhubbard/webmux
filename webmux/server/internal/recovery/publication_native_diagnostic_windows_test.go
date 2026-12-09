@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +12,93 @@ import (
 
 	"golang.org/x/sys/windows"
 )
+
+// Run prepare and verify as separate invocations on an operator-owned NTFS
+// fixture. The caller records the boot identity and preserves the first digest
+// off the test volume between invocations. No phase reboots the host.
+func TestWindowsPublicationRestart(t *testing.T) {
+	mode := os.Getenv("WEBMUX_TEST_PUBLICATION_RESTART_MODE")
+	if mode == "" {
+		t.Skip("requires a disposable Windows restart fixture")
+	}
+	cache := os.Getenv("WEBMUX_TEST_PUBLICATION_RESTART_CACHE")
+	if !filepath.IsAbs(cache) || filepath.Dir(cache) == cache {
+		t.Fatal("supply an absolute cache path within the disposable fixture")
+	}
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", cache)
+	t.Setenv("WEBMUX_RECOVERY_SESSION", testHostSession)
+	t.Setenv("WEBMUX_RECOVERY_KEY", testHostKey)
+	const instance, taskID = "restart-worker", "restart-task"
+	t.Setenv("WEBMUX_RECOVERY_INSTANCE", instance)
+	request := RPCRequest{Protocol: 1, SessionID: testHostSession, Key: testHostKey, Operation: "action",
+		Action: &RecoveryAction{ID: testActionID, Instance: instance, Kind: "shell"}}
+
+	switch mode {
+	case "prepare":
+		if _, err := os.Lstat(cache); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("cache must be absent when preparing the fixture: %v", err)
+		}
+		if err := InitializeHostState(testHostSession, testHostKey, true); err != nil {
+			t.Fatal(err)
+		}
+		activity, _ := taskJournalFixture(t, taskBoundary("task_started", taskID), taskBoundary("task_complete", taskID))
+		installTaskActivity(t, activity)
+		snapshot := RPCRequest{Protocol: 1, SessionID: testHostSession, Key: testHostKey, Operation: "snapshot"}
+		if got := taskFromRPC(t, snapshot); got.Status != "complete" || got.TaskID != taskID {
+			t.Fatal("the journal did not publish the expected signed completion")
+		}
+		state, err := updateHostState(testHostSession, testHostKey, false, func(state *HostState) error {
+			state.Control = &Event{Kind: "control", Mode: "waiting", Instance: instance}
+			state.Command = &Event{Kind: "command", Instance: "old-worker", Cwd: activity.Cwd, Command: "echo owned publication fixture"}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Action.Revision = state.Revision
+		prepared, err := acceptWaitingAction(request, testHostSession, testHostKey, instance, preflightAction)
+		if err != nil || prepared.Kind != "shell" {
+			t.Fatalf("no committed consumption acknowledgement: %v", err)
+		}
+	case "verify":
+	default:
+		t.Fatalf("unknown restart phase %q", mode)
+	}
+
+	// Read the original bytes before calling a helper that could create the
+	// missing cache hierarchy or perform another publication barrier.
+	root, err := os.OpenRoot(filepath.Join(cache, "webmux", "recovery", testHostSession))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := root.ReadFile("state.json")
+	if err := errors.Join(err, root.Close()); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(data)
+	if mode == "prepare" {
+		t.Logf("restart fixture revision=%d sha256=%x", request.Action.Revision+1, digest)
+		return
+	}
+	state, err := updateHostStateWithDurability(testHostSession, testHostKey, false, true, nil)
+	if err != nil || state.Revision == 0 || len(state.Consumed) != 1 || state.Consumed[0] != testActionID ||
+		state.Control == nil || state.Control.Mode != "consumed" || state.Control.Instance != instance {
+		t.Fatalf("missing authenticated consumed intent: %v", err)
+	}
+	if history := state.TaskHistory; !authenticTaskCheckpoint(history, testHostKey) || history.Status != "complete" || history.TaskID != taskID {
+		t.Fatal("missing authenticated task history")
+	}
+	request.Action.Revision = state.Revision - 1
+	called := false
+	_, err = acceptWaitingAction(request, testHostSession, testHostKey, instance, func(HostState, RecoveryAction) (preparedAction, error) {
+		called = true
+		return preparedAction{Kind: "shell"}, nil
+	})
+	if err == nil || called {
+		t.Fatal("duplicate intent reached execution preparation")
+	}
+	t.Logf("restart fixture revision=%d sha256=%x", state.Revision, digest)
+}
 
 func TestWindowsPublicationDirectoryDiagnostic(t *testing.T) {
 	if os.Getenv("WEBMUX_TEST_WIN_PUBLICATION") != "1" {
