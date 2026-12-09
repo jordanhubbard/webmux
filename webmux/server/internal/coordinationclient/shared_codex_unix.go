@@ -27,7 +27,7 @@ type SharedCodexLaunch struct {
 	Args   []string
 	Status string
 	Close  func()
-	Native <-chan string
+	Native <-chan CodexViewerSelection
 }
 
 // PrepareSharedCodexLaunch is used only by a coordinator-provisioned CLI wrapper.
@@ -129,7 +129,7 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	if err := native.EnsureCoordinationTemplate(ctx, socket, home, directory, helper, false, permit); err != nil {
 		return out, nil
 	}
-	bridge, err := newCodexBridge(socket, directory, p, permit)
+	bridge, err := newCodexBridge(socket, directory, p, permit, nil)
 	if err != nil {
 		return out, nil
 	}
@@ -139,6 +139,49 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	out.Native = bridge.native
 	out.Server = p.Server
 	return out, nil
+}
+
+// ObserveSharedCodexLaunch leaves an unqualified or absent native daemon to
+// Codex's ordinary startup. The bridge neither starts a daemon nor changes its
+// configuration or the TUI's on-wire requests.
+func ObserveSharedCodexLaunch(ctx context.Context, directory string, args []string) SharedCodexLaunch {
+	out := SharedCodexLaunch{Args: args}
+	if !sharedCodexSupported(args) || !filepath.IsAbs(directory) {
+		return out
+	}
+	for _, name := range []string{
+		"CODEX_EXEC_SERVER_URL", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE",
+		"OPENAI_IDENTITY_TOKEN_SOURCE", "OPENAI_SPIFFE_AUDIENCE", "OPENAI_SPIFFE_ID",
+		"OPENAI_WORKLOAD_IDENTITY_CONTEXT",
+	} {
+		if _, present := os.LookupEnv(name); present {
+			return out
+		}
+	}
+	home := os.Getenv("CODEX_HOME")
+	if home == "" {
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return out
+		}
+		home = filepath.Join(userHome, ".codex")
+	}
+	home, err := filepath.EvalSymlinks(home)
+	if err != nil || !filepath.IsAbs(home) {
+		return out
+	}
+	socket := filepath.Join(home, "app-server-control", "app-server-control.sock")
+	pin, err := native.CheckLocalEndpoint(socket)
+	if err != nil || native.QualifyViewerDaemon(ctx, socket, home) != nil || pin() != nil {
+		return out
+	}
+	bridge, err := newCodexBridge(socket, directory, sharedCodexRegistration{}, nil, pin)
+	if err != nil {
+		return out
+	}
+	out.Args = append([]string{"--remote", "unix://" + bridge.socket, "--cd", directory}, args...)
+	out.Close, out.Native = bridge.close, bridge.native
+	return out
 }
 
 func sharedCodexDaemonCommand(ctx context.Context, binary, directory string) *exec.Cmd {
