@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.9.5] - 2026-12-09
 
 ### Other
+- Update tuios.dev/progstatus to 0.1.1 (#1056)
+- Update golang.org/x/net to 0.63.0 (#1058)
+- Isolate Windows browser fixture homes per invocation (#1136)
 - Update modernc.org/sqlite to 1.64.0 (#1055)
 - Update github.com/chromedp/cdproto to 0.161.1 (#1059)
 - Support scoped IPv6 link-local discovery listeners (#1134)
