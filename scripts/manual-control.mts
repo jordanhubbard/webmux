@@ -161,7 +161,7 @@ async function exchange(owner: Record, stop: boolean): Promise<void> {
   } finally { clearTimeout(timeout); socket.destroy(); }
 }
 
-export async function manualControl(action: string): Promise<void> {
+export async function manualControl(action: string, expectedStartPID?: string): Promise<void> {
   if (!['preflight', 'ready', 'status', 'stop'].includes(action) || !process.env.WEBMUX_HOME || !process.getuid) throw refused();
   let home: string;
   try { home = fs.realpathSync(path.resolve(process.env.WEBMUX_HOME)); }
@@ -189,6 +189,7 @@ export async function manualControl(action: string): Promise<void> {
     return;
   }
   if (!owner) throw refused();
+  if (action === 'ready' && expectedStartPID !== undefined && String(owner.pid) !== expectedStartPID) throw refused();
   if (action === 'preflight') { await exchange(owner, false); throw new Error('WebMux is already running.'); }
   await exchange(owner, action === 'stop');
   if (action === 'stop') {
@@ -204,6 +205,6 @@ export async function manualControl(action: string): Promise<void> {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
-  try { await manualControl(process.argv[2] ?? ''); }
+  try { await manualControl(process.argv[2] ?? '', process.argv[3]); }
   catch { console.error(refused().message); process.exitCode = 1; }
 }
