@@ -6,10 +6,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -141,10 +143,10 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	return out, nil
 }
 
-// ObserveSharedCodexLaunch leaves an unqualified or absent native daemon to
-// Codex's ordinary startup. The bridge neither starts a daemon nor changes its
-// configuration or the TUI's on-wire requests.
-func ObserveSharedCodexLaunch(ctx context.Context, directory string, args []string) SharedCodexLaunch {
+// ObserveSharedCodexLaunch uses the native daemon lifecycle when Codex's
+// effective settings permit automatic startup. The bridge preserves daemon
+// configuration and forwards the TUI's requests as sent.
+func ObserveSharedCodexLaunch(ctx context.Context, binary, directory string, args []string) SharedCodexLaunch {
 	out := SharedCodexLaunch{Args: args}
 	if !sharedCodexSupported(args) || !filepath.IsAbs(directory) {
 		return out
@@ -171,6 +173,12 @@ func ObserveSharedCodexLaunch(ctx context.Context, directory string, args []stri
 		return out
 	}
 	socket := filepath.Join(home, "app-server-control", "app-server-control.sock")
+	if _, err := os.Stat(socket); errors.Is(err, os.ErrNotExist) {
+		if !codexAutomaticDaemonEnabled(ctx, binary, directory) ||
+			sharedCodexDaemonCommand(ctx, binary, directory).Run() != nil {
+			return out
+		}
+	}
 	pin, err := native.CheckLocalEndpoint(socket)
 	if err != nil || native.QualifyViewerDaemon(ctx, socket, home) != nil || pin() != nil {
 		return out
@@ -182,6 +190,44 @@ func ObserveSharedCodexLaunch(ctx context.Context, directory string, args []stri
 	out.Args = append([]string{"--remote", "unix://" + bridge.socket, "--cd", directory}, args...)
 	out.Close, out.Native = bridge.close, bridge.native
 	return out
+}
+
+func codexAutomaticDaemonEnabled(ctx context.Context, binary, directory string) bool {
+	if runtime.GOOS == "linux" {
+		release, err := os.ReadFile("/proc/sys/kernel/osrelease")
+		if err != nil || bytes.Contains(bytes.ToLower(release), []byte("microsoft")) {
+			// Stock Codex determines Windows-backed WSL store eligibility
+			// itself. Leave WSL startup to the native client.
+			return false
+		}
+	}
+	command := exec.CommandContext(ctx, binary, "features", "list")
+	command.Dir = directory
+	command.Env = CodexProcessEnvironment(command.Environ())
+	var output launchOutput
+	command.Stdout = &output
+	if command.Run() != nil || output.exceeded {
+		return false
+	}
+	features := make(map[string]string)
+	for _, line := range strings.Split(output.data.String(), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 3 {
+			features[fields[0]] = fields[2]
+		}
+	}
+	if features["daemon_auto_start"] != "true" {
+		return false
+	}
+	if features["gcp_setup_wizard"] == "false" && features["gateway_setup_wizard"] == "false" {
+		return true
+	}
+	// Without existing native login, the stock TUI may need to run a local
+	// account/provider setup flow before it can choose a shared backend.
+	login := exec.CommandContext(ctx, binary, "login", "status")
+	login.Dir = directory
+	login.Env = command.Env
+	return login.Run() == nil
 }
 
 func sharedCodexDaemonCommand(ctx context.Context, binary, directory string) *exec.Cmd {
