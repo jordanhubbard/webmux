@@ -262,7 +262,7 @@ func TestActivityLongPollsDoNotStarveNativeStatusOrMessages(t *testing.T) {
 			t.Fatal("Activity requests did not reach native sampling")
 		}
 	}
-	for _, path := range []string{"/session-access/v1", "/session-access/v1/peers", "/session-access/v1/runtimes/codex/sessions/public-one"} {
+	for _, path := range []string{"/session-access/v1", "/session-access/v1/peers", "/session-access/v1/runtimes/codex/sessions/public-one", "/session-access/v1/runtimes/codex/activity"} {
 		requireStatus(t, request(f.handler, "GET", path, "", f.key), 200)
 	}
 	nativeCodexReceipt(t, postNativeCodexMessage(f, op), 202, "admitted")
