@@ -169,9 +169,10 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 			}
 		}
 	}
-	// A scoped listener needs the service reply's source address and interface
-	// to match its binding. The packet writer can pin both for link-local IPv6.
-	useNativeAnnouncements := nativeNodeAnnouncements && listenAddress.Zone() == ""
+	// A concrete listener needs replies from its bound address. Bonjour owns
+	// the system hostname and chooses its own packet source, so use the bound
+	// service responder for concrete listeners and Bonjour for wildcard ones.
+	useNativeAnnouncements := nativeNodeAnnouncements && !listenAddress.IsValid()
 	if !useNativeAnnouncements || o.Browse {
 		var browse []string
 		if o.Browse {
