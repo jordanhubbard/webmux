@@ -1,6 +1,5 @@
-name: Windows terminal qualification
-
-# Investigation tools are opt-in, not automatic PR/release admission gates.
+# Branch-only diagnostic dispatched through the existing opt-in workflow path.
+name: Native Windows discovery qualification
 on:
   workflow_dispatch:
 
@@ -8,47 +7,159 @@ permissions:
   contents: read
 
 jobs:
-  terminal:
-    name: Native Windows terminal and clipboard
-    runs-on: windows-2022
-    timeout-minutes: 15
+  discovery:
+    name: Native discovery (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            arch: amd64
+            setup_arch: x64
+            os_arch: X64
+          - runner: windows-11-arm
+            arch: arm64
+            setup_arch: arm64
+            os_arch: Arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    env:
+      WEBMUX_DISCOVERY_CANDIDATE_SOURCE: 14fe1184e168159e8e936e8eb355935f45f445f0
+      WEBMUX_DISCOVERY_GO_ARCH: ${{ matrix.arch }}
+      WEBMUX_DISCOVERY_OS_ARCH: ${{ matrix.os_arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: webmux/server/go.mod
+          architecture: ${{ matrix.setup_arch }}
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: webmux/package-lock.json
-      - name: Observe native application worker resources
+      - name: Verify the native worker and candidate server source
         shell: pwsh
         run: |
-          Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, Size, FreeSpace
-          foreach ($sample in 1..3) {
-            Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize, FreePhysicalMemory
-            Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" | Select-Object PercentProcessorTime
-            if ($sample -lt 3) { Start-Sleep -Seconds 5 }
+          $receipt = Join-Path $env:RUNNER_TEMP 'webmux-mdns'
+          New-Item -ItemType Directory -Path $receipt -ErrorAction Stop | Out-Null
+          "WEBMUX_DISCOVERY_RECEIPTS=$receipt" >> $env:GITHUB_ENV
+          $candidateSource = $env:WEBMUX_DISCOVERY_CANDIDATE_SOURCE
+          git diff --exit-code $candidateSource HEAD -- webmux/server
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic changes the candidate server source.' }
+          $os = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          if ($os -ne $env:WEBMUX_DISCOVERY_OS_ARCH) { throw "Unexpected Windows architecture: $os" }
+          $goEnv = go env -json GOOS GOHOSTOS GOARCH GOHOSTARCH GOVERSION | ConvertFrom-Json
+          if ($goEnv.GOOS -ne 'windows' -or $goEnv.GOHOSTOS -ne 'windows' -or
+              $goEnv.GOARCH -ne $env:WEBMUX_DISCOVERY_GO_ARCH -or $goEnv.GOHOSTARCH -ne $env:WEBMUX_DISCOVERY_GO_ARCH) {
+            throw 'Native Go host and target must agree with the Windows architecture.'
           }
-      - run: npm ci
-        working-directory: webmux
-      - run: npm run build
-        working-directory: webmux
-      - run: npx playwright install chromium
-        working-directory: webmux
-      - run: go test -timeout 3m -v ./internal/terminal ./internal/nativeprovider
-        working-directory: webmux/server
-      - run: npm run test:e2e -- terminal-replay.spec.ts terminal-clipboard.spec.ts terminal-mouse.spec.ts --trace retain-on-failure
-        working-directory: webmux
-      - name: Require connected application in disposable hosted fixture
+          $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric)
+          $interface = $null
+          foreach ($route in $routes) {
+            $candidate = Get-NetIPInterface -AddressFamily IPv4 -InterfaceIndex $route.InterfaceIndex
+            if ($candidate.ConnectionState -eq 'Connected') { $interface = $candidate; break }
+          }
+          if (-not $interface) { throw 'No connected interface on a native IPv4 default route.' }
+          $addresses = @(Get-NetIPAddress -InterfaceIndex $interface.InterfaceIndex)
+          @{ candidateSource = $candidateSource; fixtureSource = (git rev-parse HEAD); osArchitecture = $os;
+             toolchain = $goEnv; interfaceIndex = $interface.InterfaceIndex;
+             ipv4Assigned = @($addresses | Where-Object AddressFamily -eq IPv4).Count -gt 0;
+             ipv6LinkLocalAssigned = @($addresses | Where-Object IPAddress -like 'fe80:*').Count -gt 0 } |
+            ConvertTo-Json -Depth 4 | Set-Content (Join-Path $receipt 'source.json')
+          "WEBMUX_TEST_MDNS_CONTROL=$($interface.InterfaceAlias)" >> $env:GITHUB_ENV
+          "WEBMUX_TEST_NODE_INTERFACES=$($interface.InterfaceAlias)" >> $env:GITHUB_ENV
+      - name: Run native mDNS transport and service controls
         shell: pwsh
-        run: ./scripts/qualify-windows-local-application.ps1 -OutputDirectory "$env:RUNNER_TEMP/webmux-native-local-application"
+        working-directory: webmux/server
+        env:
+          WEBMUX_TEST_MDNS: '1'
+        run: |
+          $tests = @('TestWindowsServicePacketInterface', 'TestMulticastTransportControl', 'TestMulticastAdvertisementRoundTrip', 'TestNodeMulticastRoundTrip')
+          $failures = @()
+          foreach ($test in $tests) {
+            $log = Join-Path $env:WEBMUX_DISCOVERY_RECEIPTS "$test.jsonl"
+            go test -json -count=1 -timeout=50s -run "^$test`$" ./internal/discovery | Tee-Object -FilePath $log
+            $code = $LASTEXITCODE
+            $events = @(Get-Content $log | ConvertFrom-Json)
+            if ($code -ne 0 -or @($events | Where-Object Action -eq skip).Count -ne 0 -or
+                @($events | Where-Object { $_.Test -eq $test -and $_.Action -eq 'pass' }).Count -ne 1) {
+              $failures += $test
+            }
+          }
+          if ($failures.Count -ne 0) { throw "Failed or skipped controls: $($failures -join ', ')" }
+      - name: Observe the exact native peer across two owned processes
+        if: ${{ !cancelled() && env.WEBMUX_TEST_NODE_INTERFACES != '' }}
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $receipt = $env:WEBMUX_DISCOVERY_RECEIPTS
+          $binary = Join-Path $receipt 'discovery.test.exe'
+          go test -c -o $binary ./internal/discovery
+          if ($LASTEXITCODE -ne 0) { throw 'Native discovery test image failed to compile.' }
+          (Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content (Join-Path $receipt 'test-image.sha256')
+          $interface = $env:WEBMUX_TEST_NODE_INTERFACES
+          $controls = @(
+            @{ label = 'both-default'; publisher = ''; browser = '' },
+            @{ label = 'explicit-publisher'; publisher = $interface; browser = '' },
+            @{ label = 'explicit-browser'; publisher = ''; browser = $interface },
+            @{ label = 'both-explicit'; publisher = $interface; browser = $interface }
+          )
+          $results = @()
+          foreach ($control in $controls) {
+            $case = Join-Path $receipt $control.label
+            New-Item -ItemType Directory -Path $case -ErrorAction Stop | Out-Null
+            $node = [guid]::NewGuid().ToString('N')
+            $env:WEBMUX_TEST_NODE_INTERFACES = $control.publisher
+            $env:WEBMUX_TEST_NODE_HOST = 'webmux-ad-' + $node.Substring(0, 12)
+            $env:WEBMUX_TEST_NODE_ROLE = 'advertise'
+            $env:WEBMUX_TEST_NODE_ID = $node
+            $env:WEBMUX_TEST_NODE_OUTPUT = Join-Path $case 'advertiser'
+            $advertiser = Start-Process -FilePath $binary -ArgumentList '-test.v -test.timeout=25s -test.run=^TestNodeNativeEndpoint$' -PassThru -NoNewWindow `
+              -RedirectStandardOutput (Join-Path $case 'advertiser.stdout') -RedirectStandardError (Join-Path $case 'advertiser.stderr')
+            $observed = $false
+            $failure = ''
+            $addressFamily = ''
+            $sourceIndices = @()
+            try {
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              $ready = Join-Path $env:WEBMUX_TEST_NODE_OUTPUT 'ready.json'
+              while (-not (Test-Path -LiteralPath $ready)) {
+                if ($advertiser.HasExited -or $clock.Elapsed.TotalSeconds -ge 5) { throw 'Owned advertiser failed to become ready.' }
+                Start-Sleep -Milliseconds 50
+              }
+              $env:WEBMUX_TEST_NODE_INTERFACES = $control.browser
+              $env:WEBMUX_TEST_NODE_HOST = 'webmux-browse-' + $node.Substring(0, 12)
+              $env:WEBMUX_TEST_NODE_ROLE = 'browse'
+              $env:WEBMUX_TEST_NODE_EXPECTED = $node
+              $env:WEBMUX_TEST_NODE_ID = [guid]::NewGuid().ToString('N')
+              $env:WEBMUX_TEST_NODE_OUTPUT = Join-Path $case 'browser'
+              & $binary '-test.v' '-test.timeout=15s' '-test.run=^TestNodeNativeEndpoint$' | Tee-Object -FilePath (Join-Path $case 'browser.stdout')
+              $browseCode = $LASTEXITCODE
+              $advertiser.WaitForExit(15000) | Out-Null
+              if ($browseCode -ne 0 -or -not $advertiser.HasExited -or $advertiser.ExitCode -ne 0) {
+                throw 'Native advertiser or browser failed.'
+              }
+              $observation = Get-Content -Raw (Join-Path $env:WEBMUX_TEST_NODE_OUTPUT 'observed.json') | ConvertFrom-Json
+              if ($observation.claimed_id -ne $node -or $observation.port -ne 19311 -or -not $observation.tls) {
+                throw 'The expected endpoint was not observed.'
+              }
+              $ip = [Net.IPAddress]::Parse(($observation.address -split '%', 2)[0])
+              $addressFamily = $ip.AddressFamily.ToString()
+              $sourceIndices = @(Get-NetIPAddress -IPAddress $ip.ToString() -ErrorAction SilentlyContinue | Select-Object -ExpandProperty InterfaceIndex)
+              $observed = $true
+            } catch {
+              $failure = $_.Exception.Message
+              Write-Host "Case $($control.label): $failure"
+            } finally {
+              if (-not $advertiser.HasExited) { $advertiser.Kill(); $advertiser.WaitForExit() }
+              $results += @{ case = $control.label; observed = $observed; failure = $failure; observedAddressFamily = $addressFamily; sourceInterfaceIndices = $sourceIndices }
+            }
+          }
+          ConvertTo-Json -InputObject $results -Depth 3 | Set-Content (Join-Path $receipt 'two-process-controls.json')
+          if (@($results | Where-Object { -not $_.observed }).Count -ne 0) { throw 'One or more independent two-process observations failed.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: windows-terminal-diagnostics
+          name: windows-discovery-${{ matrix.arch }}
           path: |
-            webmux/test-results
-            ${{ runner.temp }}/webmux-native-local-application/public
+            ${{ runner.temp }}/webmux-mdns/**
+            !${{ runner.temp }}/webmux-mdns/discovery.test.exe
