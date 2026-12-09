@@ -43,7 +43,7 @@ jobs:
           New-Item -ItemType Directory -Path $receipt -ErrorAction Stop | Out-Null
           "WEBMUX_DISCOVERY_RECEIPTS=$receipt" >> $env:GITHUB_ENV
           $candidateSource = $env:WEBMUX_DISCOVERY_CANDIDATE_SOURCE
-          git diff --exit-code $candidateSource HEAD -- webmux/server
+          git diff --exit-code $candidateSource HEAD -- webmux/server ':!webmux/server/internal/discovery/service_wire_diagnostic_windows_test.go'
           if ($LASTEXITCODE -ne 0) { throw 'Diagnostic changes the candidate server source.' }
           $os = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
           if ($os -ne $env:WEBMUX_DISCOVERY_OS_ARCH) { throw "Unexpected Windows architecture: $os" }
@@ -73,7 +73,7 @@ jobs:
         env:
           WEBMUX_TEST_MDNS: '1'
         run: |
-          $tests = @('TestWindowsServicePacketInterface', 'TestMulticastTransportControl', 'TestMulticastAdvertisementRoundTrip', 'TestNodeMulticastRoundTrip')
+          $tests = @('TestWindowsServiceWireDiagnostic', 'TestWindowsServicePacketInterface', 'TestMulticastTransportControl', 'TestMulticastAdvertisementRoundTrip', 'TestNodeMulticastRoundTrip')
           $failures = @()
           foreach ($test in $tests) {
             $log = Join-Path $env:WEBMUX_DISCOVERY_RECEIPTS "$test.jsonl"
