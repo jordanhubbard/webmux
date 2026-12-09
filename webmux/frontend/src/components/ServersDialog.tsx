@@ -9,13 +9,19 @@ type Editor = { session_owner?: string; session_credential: string; expected_nod
 const emptyEditor = (kind: Editor['kind']): Editor => ({ session_credential: '', credential_sharing: false, grant_kind: 'server', native_bridge: false, expires_at: new Date(Date.now() + 30 * 86400000).toISOString(), saved_connections: false, coordination_handoff: false, coordination_work: false, coordination_reservations: false, coordination_messages: false, source_node_id: '', source_owner: '', coordination_owner: '', coordination: false, verified: false, kind, existing: false, id: '', name: '', url: '', owner: '', allow_http: false, token_env: '', credential: '' });
 
 function serverIdentity(url: string, directory: ServerDirectory) {
-  const parsed = new URL(url);
-  const base = parsed.host
+  const endpoint = url.trim();
+  // The browser URL parser rejects IPv6 zones. Strip the zone only while
+  // deriving the label and ID. The original URL goes to the server for validation.
+  const scopedLiteral = /^(https?:\/\/\[[0-9a-f:.]+)(%25(?:[a-z0-9._~-]|%[0-9a-f]{2})+)(?=\])/i;
+  const zone = scopedLiteral.exec(endpoint)?.[2];
+  const parsed = new URL(endpoint.replace(scopedLiteral, '$1'));
+  const host = zone ? parsed.host.replace(']', `${zone}]`) : parsed.host;
+  const base = host
     .toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[^a-z0-9]+|-+$/g, '').slice(0, 56) || 'server';
   const used = new Set(['local', 'all', ...directory.servers.map(server => server.id), ...directory.grants.map(grant => grant.id)]);
   let id = base;
   for (let suffix = 2; used.has(id); suffix++) id = `${base}-${suffix}`;
-  return { id, name: parsed.host };
+  return { id, name: host };
 }
 
 export function ServersDialog({ onClose, onChanged, currentUser, initiallyAddServer = false }: { initiallyAddServer?: boolean; onClose: () => void; onChanged: () => Promise<void>; currentUser: string | null }) {
@@ -70,7 +76,7 @@ export function ServersDialog({ onClose, onChanged, currentUser, initiallyAddSer
         <h3>{editor.existing ? 'Edit' : 'Add'} {editor.kind === 'server' ? 'server' : 'incoming grant'}</h3>
         <fieldset disabled={busy}>
           {editor.kind === 'server' ? <>
-            <label>Server URL<input data-dialog-autofocus required type="url" placeholder="https://builder.example.net:8443" value={editor.url} onChange={e => setEditor({ ...editor, url: e.target.value, ...(editor.expected_node_id !== undefined ? { expected_node_id: '' } : {}), saved_connections: false })} /></label>
+            <label>Server URL<input data-dialog-autofocus required inputMode="url" placeholder="https://builder.example.net:8443" value={editor.url} onChange={e => setEditor({ ...editor, url: e.target.value, ...(editor.expected_node_id !== undefined ? { expected_node_id: '' } : {}), saved_connections: false })} /></label>
             {editor.expected_node_id && <p>Expected discovered node: <code>{editor.expected_node_id}</code>. Verification must prove this identity.</p>}
             <label>Name (optional)<input placeholder="Defaults to the server address" value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} /></label>
             <label className="servers-check"><input type="checkbox" checked={editor.allow_http} onChange={e => setEditor({ ...editor, allow_http: e.target.checked })} />Allow HTTP for a trusted private network or tunnel</label>
