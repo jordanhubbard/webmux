@@ -233,6 +233,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		}
 	}
 	var openCode *openCodeObserver
+	var openCodeStateFile string
 	openCodeCoordination := cli == "opencode" && workSource != nil && openCodeCoordinatorReady()
 	if restoreOpenCodeV2 && (!openCodeObserverEligible(version, launchArgs) || id == "" || openCodeV2Store(event.Configuration) == "") {
 		return errors.New("the exact OpenCode recovery settings changed before launch")
@@ -245,8 +246,8 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		if openCode != nil {
 			defer openCode.close()
 			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
-			event.StateFile = openCodeV2Store(event.Configuration)
-			if event.StateFile == "" && event.Configuration.ManualReason == "" {
+			openCodeStateFile = openCodeV2Store(event.Configuration)
+			if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
 				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
 			}
 		}
@@ -321,7 +322,13 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		if workSource != nil {
 			workSource.update(event)
 		}
-		_ = Emit(event, os.Stdout)
+		// Keep the OpenCode store binding in the recovery record. Unlike a
+		// polled journal path, this binding does not change the polling cadence.
+		record := event
+		if openCodeStateFile != "" {
+			record.StateFile = openCodeStateFile
+		}
+		_ = Emit(record, os.Stdout)
 	}
 	emit()
 	for {
@@ -403,7 +410,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 				currentID, currentFile := observeCodex(cwd)
 				observeProcessState(&event, currentID, currentFile)
 			}
-			if event.StateFile != "" && openCode == nil {
+			if event.StateFile != "" {
 				ticker.Reset(5 * time.Second)
 			}
 			emit()
