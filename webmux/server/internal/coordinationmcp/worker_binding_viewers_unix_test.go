@@ -360,10 +360,13 @@ WEBMUX_COORDINATION_EXPECTED_SESSION = "owner-fixture"
 		}
 		select {
 		case observed := <-prepared.Native:
-			if i == 0 && observed != threadID {
+			if observed.Disconnected || !workerbinding.ValidThread(observed.ThreadID) {
+				t.Fatal("native viewer did not report a live conversation")
+			}
+			if i == 0 && observed.ThreadID != threadID {
 				t.Fatal("original native identity changed")
 			}
-			threadID = observed
+			threadID = observed.ThreadID
 		case <-ctx.Done():
 			t.Fatal("native launch identity was not observed")
 		}
