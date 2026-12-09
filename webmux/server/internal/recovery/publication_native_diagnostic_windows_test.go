@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"unsafe"
 
@@ -115,6 +116,10 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		t.Fatalf("rooted replacement readback failed: %v", err)
 	}
 	t.Logf("existing rooted rename and file flush passed; effectiveTokenElevated=%t", windows.GetCurrentThreadToken().IsElevated())
+	expectedFilesystem := os.Getenv("WEBMUX_TEST_WIN_PUBLICATION_FS")
+	if expectedFilesystem == "" {
+		expectedFilesystem = "NTFS"
+	}
 	for _, directory := range []struct {
 		name string
 		root *os.Root
@@ -148,10 +153,14 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		defer windows.CloseHandle(handle)
 		var filesystem [32]uint16
 		filesystemErr := windows.GetVolumeInformationByHandle(handle, nil, 0, nil, nil, nil, &filesystem[0], uint32(len(filesystem)))
+		filesystemName := windows.UTF16ToString(filesystem[:])
+		if filesystemErr != nil || !strings.EqualFold(filesystemName, expectedFilesystem) {
+			t.Fatalf("%s used filesystem %q, want %q: %v", label, filesystemName, expectedFilesystem, filesystemErr)
+		}
 		win32Err := windows.FlushFileBuffers(handle)
 		var status windows.IO_STATUS_BLOCK
 		nt, _, _ := flush.Call(uintptr(handle), 0, 0, 0, uintptr(unsafe.Pointer(&status)))
-		t.Logf("%s: fs=%q volumeQuery=%v FlushFileBuffers=%v NtFlushBuffersFileEx(0)=0x%08x", label, windows.UTF16ToString(filesystem[:]), filesystemErr, win32Err, uint32(nt))
+		t.Logf("%s: fs=%q FlushFileBuffers=%v NtFlushBuffersFileEx(0)=0x%08x", label, filesystemName, win32Err, uint32(nt))
 		return win32Err == nil && uint32(nt) == 0
 	}
 	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
@@ -218,6 +227,9 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		access uint32
 	}{
 		{"read-attributes", windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE},
+		{"write-attributes-only", windows.FILE_READ_ATTRIBUTES | windows.FILE_WRITE_ATTRIBUTES | windows.SYNCHRONIZE},
+		{"add-file-only", windows.FILE_READ_ATTRIBUTES | windows.FILE_WRITE_DATA | windows.SYNCHRONIZE},
+		{"add-subdirectory-only", windows.FILE_READ_ATTRIBUTES | windows.FILE_APPEND_DATA | windows.SYNCHRONIZE},
 		{"directory-write-names", windows.FILE_READ_ATTRIBUTES | windows.FILE_WRITE_ATTRIBUTES | windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | windows.SYNCHRONIZE},
 		{"generic-write", windows.GENERIC_WRITE | windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE},
 	} {
@@ -231,15 +243,15 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		label := "NtCreateFile-pinned-directory/" + mode.name
 		if selfErr != nil {
 			t.Logf("%s: open=%v", label, selfErr)
-			if mode.name == "directory-write-names" {
+			if expectedFilesystem == "NTFS" && mode.name == "directory-write-names" {
 				t.Errorf("open pinned directory with explicit write access: %v", selfErr)
 			}
 		} else {
 			flushed := inspectPinned(label, self)
-			if mode.name == "directory-write-names" && !flushed {
+			if expectedFilesystem == "NTFS" && mode.name == "directory-write-names" && !flushed {
 				t.Error("flush pinned directory with explicit write access failed")
 			}
-			if mode.name == "read-attributes" && flushed {
+			if expectedFilesystem == "NTFS" && mode.name == "read-attributes" && flushed {
 				t.Error("attribute-only negative control unexpectedly flushed")
 			}
 		}

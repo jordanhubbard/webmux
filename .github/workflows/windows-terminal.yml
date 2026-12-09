@@ -54,6 +54,54 @@ jobs:
           if ($code -ne 0 -or @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test -eq 'TestWindowsPublicationDirectoryDiagnostic' }).Count -ne 1) {
             throw 'Native publication diagnostic did not pass its control.'
           }
+      - name: Compare directory flushes on disposable exFAT
+        if: matrix.arch == 'amd64'
+        shell: pwsh
+        working-directory: webmux/server
+        env:
+          WEBMUX_TEST_WIN_PUBLICATION: '1'
+          WEBMUX_TEST_WIN_PUBLICATION_FS: exFAT
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GOFLAGS = '-buildvcs=false'
+          $receipt = Join-Path $env:RUNNER_TEMP 'webmux-publication'
+          $fixture = Join-Path $env:RUNNER_TEMP ('webmux-exfat-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          $image = Join-Path $fixture 'flush-control.vhd'
+          $commands = Join-Path $fixture 'diskpart.txt'
+          @(
+            "create vdisk file=`"$image`" maximum=64 type=expandable"
+            "select vdisk file=`"$image`""
+            'attach vdisk'
+          ) | Set-Content -Encoding ascii $commands
+          try {
+            diskpart /s $commands
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the disposable comparison disk.' }
+            $mounted = Get-DiskImage -ImagePath $image
+            if (!$mounted.Attached) { throw 'The comparison VHD is not attached.' }
+            $disk = $mounted | Get-Disk
+            if ($disk.IsBoot -or $disk.IsSystem -or $disk.Size -ne 64MB -or $disk.PartitionStyle -ne 'RAW') {
+              throw 'Disk identity or initial state differs from the new comparison VHD.'
+            }
+            $partition = $disk | Initialize-Disk -PartitionStyle MBR -PassThru |
+              New-Partition -UseMaximumSize -AssignDriveLetter
+            $volume = $partition | Format-Volume -FileSystem exFAT -NewFileSystemLabel WM912EXFAT -Confirm:$false
+            if (!$volume.DriveLetter -or $volume.FileSystem -ne 'exFAT') {
+              throw 'The owned comparison partition did not mount as exFAT.'
+            }
+            $tempPath = Join-Path "$($volume.DriveLetter):\" 'webmux-publication'
+            New-Item -ItemType Directory -Path $tempPath | Out-Null
+            $env:TMP = $tempPath
+            $env:TEMP = $tempPath
+            $log = Join-Path $receipt 'publication-exfat.jsonl'
+            go test -json -count=1 -timeout=45s -run '^TestWindowsPublicationDirectoryDiagnostic$' ./internal/recovery | Tee-Object -FilePath $log
+            if ($LASTEXITCODE -ne 0) { throw 'The exFAT comparison did not complete.' }
+          } finally {
+            if (Test-Path -LiteralPath $image) {
+              $mounted = Get-DiskImage -ImagePath $image
+              if ($mounted.Attached) { $mounted | Dismount-DiskImage | Out-Null }
+            }
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
