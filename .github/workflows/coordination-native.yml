@@ -23,7 +23,7 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache-dependency-path: webmux/server/go.sum
-      - name: Repeat the exact failed test with the race detector
+      - name: Run the original full native race suite
         shell: pwsh
         working-directory: webmux/server
         env:
@@ -40,11 +40,11 @@ jobs:
           @{ source = $source; platform = $platform } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $receipt 'source.json')
           $log = Join-Path $receipt 'test.jsonl'
           $test = 'TestCoordinationLateSnapshotCannotSurviveGlobalDisable'
-          go test -race -json -count=3 -timeout=8m -run ("^" + $test + "$") ./internal/httpapi | Tee-Object -FilePath $log
+          go test -race -json -count=1 -timeout=15m ./... | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           $events = @(Get-Content $log | ConvertFrom-Json)
           $observed = @($events | Where-Object { $_.Action -in @('pass', 'fail') -and $_.Test -eq ($test + '/maintenance') })
-          if ($observed.Count -ne 3 -or $code -ne 0) { throw 'The native comparison failed; inspect the retained results.' }
+          if ($observed.Count -ne 1 -or $code -ne 0) { throw 'The native comparison failed; inspect the retained results.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
