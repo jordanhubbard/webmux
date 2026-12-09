@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -52,11 +53,25 @@ func claimSharedCodexRecovery(ctx context.Context, activity Activity, control Ev
 
 func requireUnloadedCodexThread(ctx context.Context, home string, activity Activity) error {
 	socket := filepath.Join(home, "app-server-control", "app-server-control.sock")
-	if _, err := os.Lstat(socket); errors.Is(err, os.ErrNotExist) {
+	// Codex can leave a symlink to a disappeared socket after the native
+	// daemon's boot ends. Check the destination before probing a listener.
+	if _, err := os.Stat(socket); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
 		return err
 	}
+	pin, err := native.CheckLocalEndpoint(socket)
+	if err != nil {
+		return errors.New("the existing local Codex daemon could not be verified")
+	}
+	connection, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	if errors.Is(err, syscall.ECONNREFUSED) && pin() == nil {
+		return nil
+	}
+	if err != nil {
+		return errors.New("the existing local Codex daemon could not be verified")
+	}
+	_ = connection.Close()
 	client, err := native.Dial(ctx, socket)
 	if err != nil {
 		return errors.New("the existing local Codex daemon could not be verified")
