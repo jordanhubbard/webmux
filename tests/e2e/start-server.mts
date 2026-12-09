@@ -73,7 +73,11 @@ if (!prebuilt) {
   if (build.error) throw build.error;
   if (build.status !== 0) process.exit(build.status ?? 1);
 }
-const child = spawn(binary, [], { stdio: 'inherit', env: { ...process.env, WEBMUX_COORDINATION_DISABLED: '1', WEBMUX_ROOT: '', WEBMUX_DEBUG_TERMINAL: '1' } });
+const recoveryTrace = process.env.WEBMUX_TEST_RECOVERY_TRACE;
+const traceArgs = recoveryTrace
+  ? ['-D', '-ff', '-ttt', '-T', '-yy', '-s', '120', '-e', 'trace=fsync,fdatasync,renameat,flock,execve', '-o', recoveryTrace, '--', binary]
+  : [];
+const child = spawn(recoveryTrace ? 'strace' : binary, traceArgs, { stdio: 'inherit', env: { ...process.env, WEBMUX_COORDINATION_DISABLED: '1', WEBMUX_ROOT: '', WEBMUX_DEBUG_TERMINAL: '1' } });
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => child.kill(signal));
 child.on('error', error => { console.error(error); process.exitCode = 1; });
 child.on('exit', code => {
