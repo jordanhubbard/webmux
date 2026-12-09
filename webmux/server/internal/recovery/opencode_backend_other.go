@@ -1,0 +1,17 @@
+//go:build !linux && !darwin
+
+package recovery
+
+import (
+	"errors"
+	"io"
+	"os"
+)
+
+var errOpenCodeBackendUnavailable = errors.New("private OpenCode backend is unavailable on this platform")
+
+func launchOpenCodeBackend(string, string, []string, io.Writer) (*os.File, <-chan struct{}, error) {
+	return nil, nil, errOpenCodeBackendUnavailable
+}
+
+func RunOpenCodeBackend(string) error { return errOpenCodeBackendUnavailable }
