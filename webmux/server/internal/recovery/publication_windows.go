@@ -74,32 +74,31 @@ func syncHostPublication(root *os.Root, cachePath, id string, taskPublication bo
 	if err := syncWindowsPublicationDirectory(pinned, windows.FILE_WRITE_DATA); err != nil {
 		return err
 	}
-	return syncWindowsPublicationParents(directory, cachePath, id)
+	return syncWindowsPublicationParents(directory, filepath.Join(cachePath, "webmux", "recovery", id))
 }
 
-func syncWindowsPublicationParents(directory *os.File, cachePath, id string) error {
-	if !filepath.IsAbs(cachePath) {
-		return errors.New("invalid recovery cache directory")
+func syncWindowsPublicationParents(directory *os.File, path string) error {
+	if !filepath.IsAbs(path) {
+		return errors.New("invalid recovery publication directory")
 	}
 
-	// Windows provisions these folders for the account independently of
-	// WebMux. A caller can override the cache path and MkdirAll can create
-	// every intermediate directory, so do not stop at the cache itself.
-	anchor := filepath.VolumeName(cachePath) + string(filepath.Separator)
+	// Windows provisions these folders for the account. An overridden
+	// location can have newly created ancestors all the way to the volume.
+	anchor := filepath.VolumeName(path) + string(filepath.Separator)
 	for _, folder := range []*windows.KNOWNFOLDERID{windows.FOLDERID_LocalAppData, windows.FOLDERID_Profile} {
 		known, err := windows.KnownFolderPath(folder, 0)
 		if err != nil {
 			continue
 		}
-		relative, err := filepath.Rel(known, cachePath)
+		relative, err := filepath.Rel(known, path)
 		if err == nil && filepath.IsLocal(relative) {
 			anchor = known
 			break
 		}
 	}
-	relative, err := filepath.Rel(anchor, cachePath)
+	relative, err := filepath.Rel(anchor, path)
 	if err != nil || !filepath.IsLocal(relative) {
-		return errors.New("recovery cache is outside the publication anchor")
+		return errors.New("recovery directory is outside the publication anchor")
 	}
 	root, err := os.OpenRoot(anchor)
 	if err != nil {
@@ -111,17 +110,19 @@ func syncWindowsPublicationParents(directory *os.File, cachePath, id string) err
 			_ = ancestors[i].Close()
 		}
 	}()
-	for _, component := range strings.Split(filepath.Join(relative, "webmux", "recovery"), string(filepath.Separator)) {
-		root, err = root.OpenRoot(component)
-		if err != nil {
-			return fmt.Errorf("open recovery publication ancestor: %w", err)
+	if parent := filepath.Dir(relative); parent != "." {
+		for _, component := range strings.Split(parent, string(filepath.Separator)) {
+			root, err = root.OpenRoot(component)
+			if err != nil {
+				return fmt.Errorf("open recovery publication ancestor: %w", err)
+			}
+			ancestors = append(ancestors, root)
 		}
-		ancestors = append(ancestors, root)
 	}
 
 	// Each parent is pinned before comparing the leaf reached from that chain
 	// with the directory in which the state was just published.
-	leaf, err := root.Stat(id)
+	leaf, err := root.Stat(filepath.Base(relative))
 	if err != nil {
 		return fmt.Errorf("verify recovery publication ancestry: %w", err)
 	}
@@ -147,23 +148,25 @@ func syncWindowsPublicationParents(directory *os.File, cachePath, id string) err
 }
 
 func syncWindowsPublicationDirectory(pinned windows.Handle, writeAccess uint32) error {
-	// Reopen the directory itself by handle. Go's Root.OpenFile rejects O_RDWR
-	// on a directory, and resolving root.Name again would lose the pinned path.
+	// Go's Root.OpenFile rejects O_RDWR for a directory. Reopen its handle
+	// while retaining the identity selected through the confined path.
+	if err := syncReopenedWindowsFile(pinned, writeAccess, windows.FILE_DIRECTORY_FILE); err != nil {
+		return fmt.Errorf("persist recovery publication directory: %w", err)
+	}
+	return nil
+}
+
+func syncReopenedWindowsFile(pinned windows.Handle, writeAccess, fileType uint32) error {
 	name := windows.NTUnicodeString{}
 	attributes := windows.OBJECT_ATTRIBUTES{RootDirectory: pinned, ObjectName: &name}
 	attributes.Length = uint32(unsafe.Sizeof(attributes))
 	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
 	access := windows.FILE_READ_ATTRIBUTES | writeAccess | windows.SYNCHRONIZE
-	const options = windows.FILE_DIRECTORY_FILE | windows.FILE_OPEN_REPARSE_POINT | windows.FILE_SYNCHRONOUS_IO_NONALERT
+	options := fileType | windows.FILE_OPEN_REPARSE_POINT | windows.FILE_SYNCHRONOUS_IO_NONALERT
 	var writable windows.Handle
 	var status windows.IO_STATUS_BLOCK
 	if err := windows.NtCreateFile(&writable, access, &attributes, &status, nil, 0, share, windows.FILE_OPEN, options, 0, 0); err != nil {
-		return fmt.Errorf("reopen recovery publication directory: %w", err)
+		return fmt.Errorf("reopen pinned file for publication: %w", err)
 	}
-	flushErr := windows.FlushFileBuffers(writable)
-	closeErr := windows.CloseHandle(writable)
-	if err := errors.Join(flushErr, closeErr); err != nil {
-		return fmt.Errorf("persist recovery publication directory: %w", err)
-	}
-	return nil
+	return errors.Join(windows.FlushFileBuffers(writable), windows.CloseHandle(writable))
 }
