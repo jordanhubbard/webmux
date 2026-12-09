@@ -34,14 +34,19 @@ type codexReservationProfile struct {
 	Contract      string `yaml:"contract,omitempty"`
 }
 type codexRuntimeProfile struct {
-	WorkInbox     string                    `yaml:"work_inbox,omitempty" json:"WorkInbox,omitempty"`
-	AllowCreate   bool                      `yaml:"allow_create" json:"AllowCreate,omitempty"`
-	AllowMessages bool                      `yaml:"allow_messages"`
-	Version       int                       `yaml:"version"`
-	WebMuxOwner   string                    `yaml:"webmux_owner"`
-	NativeUID     *uint32                   `yaml:"native_uid"`
-	SocketPath    string                    `yaml:"socket_path"`
-	Reservations  []codexReservationProfile `yaml:"reservations"`
+	// Version 2 prevents older servers from loading shared history while ignoring
+	// persistent per-execution ownership. Version 2 requires this explicit field;
+	// old strict readers also reject a version-only downgrade that retains it.
+	// Ordinary version-1 profiles omit it and keep their baseline behavior.
+	ManagedExecutions bool                      `yaml:"managed_executions,omitempty"`
+	WorkInbox         string                    `yaml:"work_inbox,omitempty" json:"WorkInbox,omitempty"`
+	AllowCreate       bool                      `yaml:"allow_create" json:"AllowCreate,omitempty"`
+	AllowMessages     bool                      `yaml:"allow_messages"`
+	Version           int                       `yaml:"version"`
+	WebMuxOwner       string                    `yaml:"webmux_owner"`
+	NativeUID         *uint32                   `yaml:"native_uid"`
+	SocketPath        string                    `yaml:"socket_path"`
+	Reservations      []codexReservationProfile `yaml:"reservations"`
 }
 type codexNativeThread struct {
 	ID             string
@@ -121,7 +126,7 @@ func (s *Server) codexRuntimeProfile(owner string) (codexRuntimeProfile, string,
 	if errors.Is(err, os.ErrNotExist) {
 		return p, "", errCodexNotEnrolled
 	}
-	if err != nil || p.Version != 1 || p.NativeUID == nil || !safeCodexOwner(p.WebMuxOwner) ||
+	if err != nil || (p.Version < 1 || p.Version > 3) || (p.Version >= 2) != p.ManagedExecutions || p.NativeUID == nil || !safeCodexOwner(p.WebMuxOwner) ||
 		!filepath.IsAbs(p.SocketPath) || filepath.Clean(p.SocketPath) != p.SocketPath || len(p.Reservations) < 1 || len(p.Reservations) > 8 {
 		return p, "", errCodexUnavailable
 	}
@@ -131,6 +136,18 @@ func (s *Server) codexRuntimeProfile(owner string) (codexRuntimeProfile, string,
 			return p, "", errCodexUnavailable
 		}
 		if !filepath.IsAbs(p.WorkInbox) || filepath.Clean(p.WorkInbox) != p.WorkInbox || p.WorkInbox == home || strings.HasPrefix(p.WorkInbox, home+string(os.PathSeparator)) {
+			return p, "", errCodexUnavailable
+		}
+	}
+	if p.Version < 3 && s.sessionCoord.service != nil {
+		rows, e := s.sessionCoord.service.DestinationRoutingFences(p.WebMuxOwner)
+		if e != nil || len(rows) != 0 {
+			return p, "", errCodexUnavailable
+		}
+	}
+	if p.Version == 1 && s.sessionCoord.service != nil {
+		claims, e := s.sessionCoord.service.ManagedExecutions(p.WebMuxOwner)
+		if e != nil || len(claims) != 0 {
 			return p, "", errCodexUnavailable
 		}
 	}
@@ -169,6 +186,18 @@ func (s *Server) codexCatalogFor(ctx context.Context, p codexRuntimeProfile, key
 	if state.closed {
 		return nil, "", errCodexUnavailable
 	}
+	var recovered codexCatalog
+	if current, ok := state.catalog.(*managedCodexCatalog); ok && current.fallback && state.key == key && time.Now().After(current.probeAfter) {
+		current.probeAfter = time.Now().Add(30 * time.Second)
+		probe, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		candidate, err := openCodexCatalog(probe, p)
+		cancel()
+		if err == nil {
+			current.Close()
+			state.catalog = nil
+			recovered = candidate
+		}
+	}
 	if state.catalog != nil && (state.key != key || state.catalog.Current() != nil) {
 		state.catalog.Close()
 		state.catalog = nil
@@ -176,14 +205,38 @@ func (s *Server) codexCatalogFor(ctx context.Context, p codexRuntimeProfile, key
 		state.generation = ""
 	}
 	if state.catalog == nil {
-		catalog, err := openCodexCatalog(ctx, p)
-		if err != nil {
-			return nil, "", errCodexUnavailable
+		catalog := recovered
+		fallback := false
+		if catalog == nil {
+			claims, readErr := s.sessionCoord.service.ManagedExecutions(p.WebMuxOwner)
+			if readErr != nil {
+				return nil, "", errCodexUnavailable
+			}
+			dialContext := ctx
+			cancel := func() {}
+			if len(claims) > 0 {
+				// A hung shared daemon must not consume the request budget needed
+				// to recover independent managed workers.
+				dialContext, cancel = context.WithTimeout(ctx, 500*time.Millisecond)
+			}
+			var err error
+			catalog, err = openCodexCatalog(dialContext, p)
+			cancel()
+			if err != nil {
+				if len(claims) == 0 {
+					return nil, "", errCodexUnavailable
+				}
+				catalog = unavailableCodexCatalog{}
+				fallback = true
+			}
 		}
 		nonce := make([]byte, 16)
-		if _, err = rand.Read(nonce); err != nil {
+		if _, err := rand.Read(nonce); err != nil {
 			catalog.Close()
 			return nil, "", errCodexUnavailable
+		}
+		if complete, ok := catalog.(completeCodexCatalog); ok {
+			catalog = &managedCodexCatalog{base: complete, server: s, profile: key, fallback: fallback, probeAfter: time.Now().Add(30 * time.Second)}
 		}
 		state.catalog = catalog
 		state.owner = p.WebMuxOwner
@@ -231,6 +284,9 @@ func (s *Server) commonCodexRuntime(r *http.Request, owner string, g serverGrant
 		return commonCodexView{}, err
 	}
 	v := commonCodexView{catalog: catalog, key: key, generation: generation}
+	if managed, ok := catalog.(*managedCodexCatalog); ok {
+		managed.restore(r.Context(), owner, s.codexAssertion(r, owner, g, v), s.restoreManagedCodex, r.PathValue("id"))
+	}
 	revision, err := catalog.Check(owner, s.codexAssertion(r, owner, g, v))
 	if err != nil {
 		return commonCodexView{}, errCodexUnavailable

@@ -1,5 +1,6 @@
 name: Native Windows source observation diagnostics
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
     inputs:
@@ -8,12 +9,6 @@ on:
         type: choice
         options: ['1', '2']
         default: '1'
-  pull_request:
-    paths:
-      - '.github/workflows/source-observation-native.yml'
-      - 'webmux/server/internal/gitobserve/**'
-      - 'webmux/server/internal/coordination/repository*'
-      - 'webmux/server/internal/maccoord/source*'
 
 permissions:
   contents: read
@@ -45,7 +40,7 @@ jobs:
           go-version-file: webmux/server/go.mod
           architecture: ${{ matrix.setup_arch }}
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           architecture: ${{ matrix.setup_arch }}

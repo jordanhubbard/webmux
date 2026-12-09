@@ -1,4 +1,3 @@
-import { CoordinatorHardwareView } from './CoordinatorHardwareView';
 import { useEffect, useRef, useState } from 'react';
 import { api, type EvaluatorView } from '../utils/api';
 import './EvaluatorPane.css';
@@ -41,7 +40,6 @@ export function EvaluatorPane({ onConfigure }: { onConfigure?: () => void }) {
       <span className="evaluator-budget">{view?.calls_this_hour ?? 0}/{view?.model_calls_per_hour ?? 6} model attempts this hour</span>
       <label><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} /> Follow</label>
     </header>
-    <CoordinatorHardwareView />
     <p className="evaluator-mission" title={view?.mission}>Always on mission: improve useful progress, explain steering, preserve task scope and required validation. Questions cannot change this mission.</p>
     {view?.last_observed && <p className="evaluator-observation">Last session observation: <time dateTime={view.last_observed}>{new Date(view.last_observed).toLocaleString()}</time></p>}
     {view?.model_wait_reason && view.next_evaluation && <p className="evaluator-model-wait">{view.model_wait_reason === 'call_limit' ? 'Hourly model-call limit reached.' : 'Between scheduled model reviews.'} Session observation continues. Model review is eligible after <time dateTime={view.next_evaluation}>{new Date(view.next_evaluation).toLocaleString()}</time>; steering requires a new review.</p>}

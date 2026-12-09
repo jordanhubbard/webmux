@@ -44,12 +44,12 @@ type Event struct {
 
 func (e Event) Validate() error {
 	switch e.Coordination {
-	case "", "mcp-configured", "mcp-policy-preserved", "mcp-version-unqualified", "mcp-interface-unavailable", "ssh-stream-local-configured":
+	case "", "mcp-configured", "mcp-shared-configured", "mcp-shared-launch-unavailable", "mcp-policy-preserved", "mcp-version-unqualified", "mcp-interface-unavailable", "ssh-stream-local-configured":
 	default:
 		return errors.New("unknown coordination interface evidence")
 	}
 	switch e.NativeEvidence {
-	case "", "launch-selector", "process-state", "native-hook", "native-selection", "unavailable":
+	case "", "launch-selector", "process-state", "native-hook", "native-selection", "native-api", "unavailable":
 	default:
 		return errors.New("unknown native identity evidence")
 	}

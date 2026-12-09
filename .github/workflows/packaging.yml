@@ -16,8 +16,15 @@ permissions:
 env:
   MACOSX_DEPLOYMENT_TARGET: "14.0"
 
+# Supersede ordinary PR updates, while keeping explicit reruns and non-PR
+# qualifications independent. A rerun of an old commit must not cancel a new one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+
 jobs:
   native-preview:
+    if: github.event_name != 'release'
     timeout-minutes: 30
     name: Native bundle (${{ matrix.os }})
     strategy:
@@ -73,7 +80,7 @@ jobs:
           go-version-file: webmux/server/go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
@@ -256,7 +263,7 @@ jobs:
       # Node runtime before brew upgrades can break the runner's brewed Node.
       - name: Restore Node 24 after Homebrew PATH setup
         if: runner.os != 'Windows'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
@@ -327,6 +334,7 @@ jobs:
           done
 
   package:
+    if: github.event_name != 'release'
     timeout-minutes: 30
     name: Package (${{ matrix.os }})
     strategy:
@@ -378,7 +386,7 @@ jobs:
           go-version-file: webmux/server/go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
@@ -393,17 +401,8 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           node scripts/packaging-checks.mts release-version
-      - name: Build runtime bundle
-        run: make package
-      - name: Test extracted bundle
-        run: |
-          mkdir "$RUNNER_TEMP/webmux-bundle"
-          tar -xzf dist/webmux-*.tar.gz -C "$RUNNER_TEMP/webmux-bundle"
-          node scripts/smoke-native-package.mts "$RUNNER_TEMP"/webmux-bundle/webmux-*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: webmux-${{ matrix.os }}
-          path: dist/*
+      # Native bundle already builds and exercises these exact archives on
+      # every platform. This job owns the distinct source-formula install path.
       - name: Set up Homebrew
         if: runner.environment != 'self-hosted'
         uses: Homebrew/actions/setup-homebrew@3b81d438eda92ee13b5849940d993be027717ecf
@@ -411,7 +410,7 @@ jobs:
       # Node runtime before brew upgrades can break the runner's brewed Node.
       - name: Restore Node 24 after Homebrew PATH setup
         if: runner.os != 'Windows'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
@@ -470,40 +469,36 @@ jobs:
           done
           if brew tap | grep -Fxq jordanhubbard/webmux; then brew untap jordanhubbard/webmux; fi
 
-  verify-native-release:
-    name: Verify native release artifacts
-    needs: [native-preview]
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: native-preview-*
-          path: dist
-      - name: Verify complete native release set
-        run: node scripts/verify-native-artifacts.mts --release dist
-      - name: Verify downloaded Linux ARM64 archive binaries
-        run: python3 scripts/verify_linux_arm64_archives.py dist/native-preview-ubuntu-22.04-arm
-
   publish:
     name: Attach release bundles
     if: github.event_name == 'release'
-    needs: [verify-native-release, package]
+    timeout-minutes: 10
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
+      - name: Admit exact-main artifacts for this release
+        id: admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/packaging-checks.mts release-version
+          node scripts/release-readiness.mts "$GITHUB_SHA" --github-output
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: native-preview-*
           path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.admission.outputs.packaging_run_id }}
       - name: Verify complete native release set
         run: node scripts/verify-native-artifacts.mts --release dist
       - name: Verify downloaded Linux ARM64 archive binaries

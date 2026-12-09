@@ -24,7 +24,7 @@ func (s *Server) recordNativeTaskReceipt(owner string, source coordinatorNativeS
 // Reconciliation reads at most four native pages per pass, retaining private
 // pagination across passes/restarts. It never resends a steering instruction.
 func (s *Server) reconcileNativeTask(ctx context.Context, owner string, source coordinatorNativeSource, task plane.CoordinatorTask) (bool, error) {
-	if task.Pending == nil || task.Pending.State != "uncertain" || (task.Spec.Transport != "native-codex" && task.Spec.Transport != "native-claude-advice") {
+	if task.Pending == nil || task.Pending.State != "uncertain" || (task.Spec.Transport != "native-codex" && task.Spec.Transport != "native-claude-advice" && task.Spec.Transport != "native-pi-advice" && task.Spec.Transport != "native-opencode-advice") {
 		return false, nil
 	}
 	dispatch := *task.Pending
@@ -42,6 +42,14 @@ func (s *Server) reconcileNativeTask(ctx context.Context, owner string, source c
 			// the input was absent, and never permits replay or releases execution.
 			_ = s.sessionCoord.service.AdvanceTaskReadback(source.node, owner, task.ID, dispatch.ID, cursor, "")
 			return false, e
+		}
+		if dispatch.Action == "resume_goal" {
+			if evidence.Receipt.Outcome == "postcondition_observed" && matchingGoalResumeReceipt(evidence.Receipt, dispatch) {
+				// This seals the desired native postcondition, not causal attribution to
+				// our RPC. The retained evidence explicitly preserves that distinction.
+				return true, s.recordNativeTaskReceipt(owner, source, task, dispatch, "acknowledged", evidence)
+			}
+			return false, nil
 		}
 		if evidence.Receipt.Outcome == "acknowledged" && evidence.Receipt.Turn == dispatch.NativeTurn && evidence.Receipt.ClientID == dispatch.ID && evidence.Receipt.Digest == dispatch.InputDigest && evidence.MessageID != "" {
 			return true, s.recordNativeTaskReceipt(owner, source, task, dispatch, "acknowledged", evidence)
@@ -67,11 +75,37 @@ func (s *Server) steerNativeCoordinatorTask(ctx context.Context, owner, id, inst
 	return s.steerNativeCoordinatorSubject(ctx, owner, "codex", id, instruction, requestID, guards...)
 }
 func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runtime, id, instruction, requestID string, guards ...func() error) (string, error) {
+	return s.dispatchNativeCoordinatorSubject(ctx, owner, runtime, id, instruction, requestID, "steer", "", guards...)
+}
+func (s *Server) resumeNativeCoordinatorTask(ctx context.Context, owner, id, instruction, requestID, expectedIntent string, guards ...func() error) (string, error) {
+	return s.dispatchNativeCoordinatorSubject(ctx, owner, "codex", id, instruction, requestID, "resume_goal", expectedIntent, guards...)
+}
+func matchingGoalResumeReceipt(r nativeSteeringReceipt, d plane.TaskDispatch) bool {
+	return d.GoalResume != nil && r.GoalResume != nil && r.GoalResume.Digest() == d.GoalResume.Digest() && r.Digest == d.InputDigest && r.ClientID == d.ID && r.Turn == "" && d.NativeTurn == ""
+}
+func (s *Server) dispatchNativeCoordinatorSubject(ctx context.Context, owner, runtime, id, instruction, requestID, action, expectedIntent string, guards ...func() error) (string, error) {
+	if action != "steer" && action != "resume_goal" {
+		return "", evaluatorRefused("Unsupported native operation.")
+	}
+	if action == "resume_goal" && runtime != "codex" {
+		return "", evaluatorRefused("Native goal resume is unsupported for this runtime.")
+	}
 
 	source, err := s.nativeSourceForRuntime(ctx, owner, runtime, id, false)
 	if err != nil {
 		return "", evaluatorRefused("Fresh enrolled native task or verified repository evidence is unavailable.")
 	}
+	return s.dispatchObservedNativeSubject(ctx, owner, source, instruction, requestID, action, expectedIntent, guards...)
+}
+
+// The caller supplies a freshly enrolled adapter source. Its typed native
+// closure rechecks the exact goal, turn and daemon before accepting input.
+func (s *Server) steerObservedNativeSubject(ctx context.Context, owner string, source coordinatorNativeSource, instruction, requestID string, guards ...func() error) (string, error) {
+	return s.dispatchObservedNativeSubject(ctx, owner, source, instruction, requestID, "steer", "", guards...)
+}
+
+func (s *Server) dispatchObservedNativeSubject(ctx context.Context, owner string, source coordinatorNativeSource, instruction, requestID, action, expectedIntent string, guards ...func() error) (string, error) {
+	var err error
 	if len(guards) > 1 || len(guards) == 1 && guards[0] == nil {
 		return "", evaluatorRefused("Invalid coordinator guard.")
 	}
@@ -84,8 +118,27 @@ func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runti
 			return guards[0]()
 		}
 		if source.assert() != nil {
-			return "", evaluatorRefused("Model configuration changed before native admission.")
+			return "", evaluatorRefused("Native authority or the caller admission guard changed before dispatch.")
 		}
+	}
+	if action == "resume_goal" {
+		original := source.assert
+		source.assert = func() error {
+			if e := original(); e != nil {
+				return e
+			}
+			policy, e := s.loadEvaluatorConfiguration()
+			if e != nil || !policy.ResumePausedGoals {
+				return errors.New("Paused-goal resume authorization is disabled")
+			}
+			return nil
+		}
+		if source.assert() != nil {
+			return "", evaluatorRefused("Paused-goal resume authorization is disabled.")
+		}
+	}
+	if detail, handled, e := s.dispatchRemoteHandoffSteering(ctx, owner, source, instruction, requestID, action, expectedIntent); handled || e != nil {
+		return detail, e
 	}
 	result, err := s.registerNativeCoordinatorTask(owner, requestID+"-adopt", "", source)
 	if err != nil {
@@ -97,10 +150,26 @@ func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runti
 		return "", evaluatorRefused("Retained native task evidence changed.")
 	}
 	task = current
+	if task.Handoff != nil {
+		return "", evaluatorRefused("The original task is in a handoff; ordinary steering and goal resume are frozen.")
+	}
 	text := "WebMux independent evaluator: " + instruction
 	inputDigest := evaluatorDigest(text)
 	draft := plane.TaskDispatch{ID: requestID, Action: "steer", Target: task.Custodian, InputDigest: inputDigest, NativeTurn: source.task.Turn}
-	if source.task.Prepare != nil {
+	if action == "resume_goal" {
+		if source.task.PrepareResume == nil || source.task.Resume == nil {
+			return "", evaluatorRefused("Native goal resume is unavailable.")
+		}
+		draft, err = source.task.PrepareResume(requestID)
+		if err != nil {
+			return "", evaluatorRefused("The original goal is no longer eligible for resume.")
+		}
+		draft.Target = task.Custodian
+		inputDigest = draft.InputDigest
+		if expectedIntent == "" || inputDigest != expectedIntent {
+			return "", evaluatorRefused("The observed goal, scope, budget or native identity changed before resume.")
+		}
+	} else if source.task.Prepare != nil {
 		var e error
 		draft, e = source.task.Prepare(requestID, text)
 		if e != nil {
@@ -110,7 +179,7 @@ func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runti
 		inputDigest = draft.InputDigest
 	}
 	if prior != nil {
-		if prior.InputDigest != inputDigest || task.Spec.Runtime == "codex" && prior.NativeTurn == "" {
+		if prior.Action != action || prior.InputDigest != inputDigest || action == "steer" && task.Spec.Runtime == "codex" && prior.NativeTurn == "" {
 			return "", evaluatorRefused("The retained request describes different input or native context.")
 		}
 		if prior.State == "acknowledged" {
@@ -122,10 +191,20 @@ func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runti
 		if prior.State == "failed" {
 			return "", evaluatorRefused("Native rejection was already retained; no input was resent.")
 		}
+		if prior.State == "uncertain" && task.Spec.Transport == "native-claude-advice" {
+			retained := task
+			retained.Pending = prior
+			resolved, e := s.reconcileNativeTask(ctx, owner, source, retained)
+			if e == nil && resolved {
+				return fmt.Sprintf("scope=conversation_advice record=%s dispatch=%s; native acknowledgement recovered without resend", task.ID, requestID), nil
+			}
+			return "", errors.New("This native input remains uncertain; retained for readback, never resent")
+		}
 	}
 	if task.Pending != nil && task.Pending.State == "uncertain" {
 		resolved, e := s.reconcileNativeTask(ctx, owner, source, task)
-		if e != nil || !resolved {
+		independentAdvice := task.CanQueueIndependentAdvice() && task.Pending.ID != requestID
+		if (e != nil || !resolved) && !independentAdvice {
 			return "", errors.New("Native receipt remains uncertain; readback retained, input not replayed")
 		}
 		if task.Pending.ID == requestID {
@@ -134,12 +213,14 @@ func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runti
 			}
 			return fmt.Sprintf("task=%s dispatch=%s native_turn=%s; native acknowledgement recovered without resend", task.ID, requestID, task.Pending.NativeTurn), nil
 		}
-		task, _, err = s.sessionCoord.service.NativeTaskRecord(source.node, owner, task.Project, source.spec, "")
-		if err != nil {
-			return "", err
+		if resolved {
+			task, _, err = s.sessionCoord.service.NativeTaskRecord(source.node, owner, task.Project, source.spec, "")
+			if err != nil {
+				return "", err
+			}
 		}
 	}
-	if !source.canMessage || !source.task.CanSteer || task.Spec.Runtime == "codex" && source.task.Turn == "" {
+	if !source.canMessage || action == "steer" && (!source.task.CanSteer || task.Spec.Runtime == "codex" && source.task.Turn == "") || action == "resume_goal" && !source.task.CanResumeGoal {
 		return "", evaluatorRefused("Native message policy or current task state forbids steering; observation continues.")
 	}
 	command := func(suffix, action string) plane.TaskCommand {
@@ -194,12 +275,18 @@ func (s *Server) steerNativeCoordinatorSubject(ctx context.Context, owner, runti
 		_, e := s.sessionCoord.service.CheckTaskDispatch(source.node, owner, task.ID, begin)
 		return e
 	}
-	receipt, sendErr := source.task.Steer(ctx, requestID, text, permit)
+	var receipt nativeSteeringReceipt
+	var sendErr error
+	if action == "resume_goal" {
+		receipt, sendErr = source.task.Resume(ctx, requestID, permit)
+	} else {
+		receipt, sendErr = source.task.Steer(ctx, requestID, text, permit)
+	}
 	detail := fmt.Sprintf("task=%s fence=%d dispatch=%s native_turn=%s; %s", task.ID, task.Fence, requestID, dispatch.NativeTurn, nativeTaskJSON(receipt))
 	if task.Spec.ScopeKind == "conversation_advice" {
 		detail = fmt.Sprintf("scope=conversation_advice record=%s fence=%d dispatch=%s; %s", task.ID, task.Fence, requestID, nativeTaskJSON(receipt))
 	}
-	if sendErr == nil && receipt.Outcome == "acknowledged" && receipt.Turn == dispatch.NativeTurn && receipt.ClientID == requestID && receipt.Digest == inputDigest {
+	if sendErr == nil && (action != "resume_goal" || matchingGoalResumeReceipt(receipt, dispatch)) && receipt.Outcome == "acknowledged" && receipt.Turn == dispatch.NativeTurn && receipt.ClientID == requestID && receipt.Digest == inputDigest {
 		if err = s.recordNativeTaskReceipt(owner, source, task, dispatch, "acknowledged", receipt); err != nil {
 			return detail, errors.New("Native acknowledgement observed but could not be retained; input not replayed")
 		}
@@ -272,6 +359,9 @@ func (s *Server) maintainNativeTaskReceipts(parent context.Context) {
 		index := (start + i) % len(pending)
 		s.sessionCoord.receiptCursor = (index + 1) % len(pending)
 		task := pending[index]
+		if task.Handoff != nil {
+			continue
+		} // The pinned execution host supplies continuation receipts.
 		key := task.Owner + "\n" + task.Spec.Runtime + "\n" + task.Spec.NativeSession
 		if seen[key] {
 			continue
@@ -282,6 +372,9 @@ func (s *Server) maintainNativeTaskReceipts(parent context.Context) {
 			continue
 		}
 		s.observeNativeReceipts(ctx, task.Owner, task.Spec.Runtime, task.Spec.NativeSession, func(original plane.CoordinatorTask) error {
+			if original.Pending.Action == "resume_goal" {
+				return engine.RecordGoalResumePostcondition(original.Spec.Runtime+":"+original.Spec.NativeSession, original.ID, original.Pending.ID, original.Spec.NativeTask, original.Pending.Fence)
+			}
 			if original.Spec.ScopeKind == "conversation_advice" {
 				return engine.RecordConversationAdviceReceipt(original.Spec.Runtime+":"+original.Spec.NativeSession, original.ID, original.Pending.ID, original.Pending.Fence)
 			}
@@ -299,6 +392,12 @@ func (s *Server) nativeSourceForRuntime(ctx context.Context, owner, runtime, id 
 	}
 	if runtime == "claude" {
 		return s.claudeCoordinatorSource(ctx, owner, id)
+	}
+	if runtime == "opencode" {
+		return s.openCodeCoordinatorSource(ctx, owner, id)
+	}
+	if runtime == "pi" {
+		return s.piCoordinatorSource(ctx, owner, id)
 	}
 	return coordinatorNativeSource{}, errors.New("native runtime unavailable")
 }

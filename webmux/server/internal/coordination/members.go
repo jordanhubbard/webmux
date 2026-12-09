@@ -50,6 +50,7 @@ func updateMembers(tx *bolt.Tx, node string, inputs []MemberInput, now time.Time
 		return err
 	}
 	for _, input := range inputs {
+		input.BrokerRun = 0
 		key := input.Ref.Key()
 		member, exists, err := get[Member](bucket(tx, "members"), key)
 		if err != nil {

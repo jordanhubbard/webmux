@@ -1,0 +1,26 @@
+{
+  "issue": 1083,
+  "native_version": "0.174.0",
+  "targets": [
+    "darwin/arm64",
+    "linux/arm64"
+  ],
+  "source_sha256": {
+    "webmux/server/internal/coordinationclient/shared_codex_unix.go": "f27d7e3b4aee043cc036b1d7b2b3e00cf5ffb18371969cee0a6b2ebc83a7aee2",
+    "webmux/server/internal/coordinationclient/shared_codex_unix_test.go": "d769a4c7bd7048bfdc0eb489fafd165cc0c0c7c05c20de85533ea9278403073a",
+    "webmux/server/internal/coordinationclient/shared_codex_first_start_unix_test.go": "3a56bbdc91087bff77117f64cc00fdb37f07844c2fa063972c238dfe56165a42"
+  },
+  "macos_native_sha256": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+  "linux_native_sha256": "33a9518a5c8a23bb9e6706f57dae81db0dd48c2f7defd024edb3e060411806f7",
+  "accepted_model": "gpt-6.1-sol",
+  "configured_default_model": "gpt-6.2-sol",
+  "scoped_binding_verified_each_conversation": true,
+  "new_and_saved_conversations": true,
+  "existing_production_conversations_modified": false,
+  "provider": "isolated loopback fixture; no model turns",
+  "checks": [
+    "go test -race ./internal/coordinationclient",
+    "go vet ./internal/coordinationclient",
+    "go build ./cmd/webmux"
+  ]
+}

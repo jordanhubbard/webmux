@@ -16,6 +16,9 @@ func (*Catalog) SendAdvice(context.Context, string, Snapshot, string, string, fu
 func (*Catalog) Receipt(context.Context, string, Snapshot, Advice, string, func() error) (Evidence, error) {
 	return Evidence{}, ErrUnavailable
 }
+func (*Catalog) ReceiptPage(context.Context, string, Snapshot, Advice, string, string, func() error) (Evidence, *string, error) {
+	return Evidence{}, nil, ErrUnavailable
+}
 func (*Catalog) History(context.Context, string, Snapshot, func() error) (History, error) {
 	return History{}, ErrUnavailable
 }

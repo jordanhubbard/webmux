@@ -1,0 +1,9 @@
+{
+  "host": "meateater",
+  "exit_code": 0,
+  "binary_sha256": "1b3736793628e5cab22abb46e0d32f0f5e2d06722a7fc983fc940db746277b82",
+  "log_sha256": "49e2e8cea791add1c4287e6d37661b3b36e105548f42f4e17924304b278ba510",
+  "scope": "native Linux HTTPS pin/permission/import tests with isolated fake source responses; no native process migration or production rollout",
+  "published_summary_sha256": "690d20eb21115adc2127fc14bca2520d24b29b4ad63dbc980d1f4de546e9d493",
+  "published_log_is_summary": true
+}

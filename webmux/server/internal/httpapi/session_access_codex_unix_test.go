@@ -26,16 +26,22 @@ import (
 )
 
 type nativeCodexHTTPFixture struct {
+	steerThreadID         atomic.Value
 	activityLoaded        atomic.Value
 	activityGoalStatus    atomic.Value
 	activityFlags         atomic.Value
 	activityNotifications chan map[string]any
+	workerBindingHook     atomic.Value
 	itemsOverride         atomic.Value
+	backgroundOverride    atomic.Value
+	backgroundReject      atomic.Bool
 	taskCwd               atomic.Value
 	steered               []map[string]any
 	loseSteerReply        atomic.Bool
 	rejectSteer           atomic.Bool
 	taskGoalCreation      atomic.Int64
+	taskGoalStatus        atomic.Value
+	taskTurnStatus        atomic.Value
 	taskHook              atomic.Value
 	itemsHook             atomic.Value
 	createHook            atomic.Value
@@ -243,6 +249,30 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				}
 				id, _ := request.Params["threadId"].(string)
 				result = map[string]any{"thread": f.thread(id)}
+			case "mcpServer/tool/call":
+				hook := f.workerBindingHook.Load()
+				if hook == nil {
+					c.WriteJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32601, "message": "binding unconfigured"}})
+					continue
+				}
+				value, e := hook.(func(map[string]any) (any, error))(request.Params)
+				if e != nil {
+					c.WriteJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32602, "message": "binding refused"}})
+					continue
+				}
+				result = map[string]any{"structuredContent": value}
+			case "thread/backgroundTerminals/list":
+				if len(request.Params) != 2 || request.Params["limit"] != float64(32) {
+					t.Error("unbounded background observation")
+				}
+				if f.backgroundReject.Load() {
+					writeJSON(map[string]any{"id": request.ID, "error": map[string]any{"code": -32601, "message": "unsupported optional read"}})
+					continue
+				}
+				result = map[string]any{"data": []any{}}
+				if value := f.backgroundOverride.Load(); value != nil {
+					result = value
+				}
 			case "thread/goal/get":
 				if hook := f.taskHook.Load(); hook != nil {
 					hook.(func())()
@@ -251,14 +281,20 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				if created == 0 {
 					created = 100
 				}
-				result = map[string]any{"goal": map[string]any{"threadId": request.Params["threadId"], "createdAt": created, "objective": "PRIVATE_NATIVE_ORIGINAL_SCOPE", "status": func() string {
-					if v := f.activityGoalStatus.Load(); v != nil {
-						return v.(string)
-					}
-					return "active"
-				}(), "tokensUsed": 123, "timeUsedSeconds": 45}}
+				status := "active"
+				if value := f.activityGoalStatus.Load(); value != nil {
+					status = value.(string)
+				}
+				if value := f.taskGoalStatus.Load(); value != nil {
+					status = value.(string)
+				}
+				result = map[string]any{"goal": map[string]any{"threadId": request.Params["threadId"], "createdAt": created, "objective": "PRIVATE_NATIVE_ORIGINAL_SCOPE", "status": status, "tokensUsed": 123, "timeUsedSeconds": 45}}
 			case "turn/steer":
-				if len(request.Params) != 4 || request.Params["expectedTurnId"] != "task-turn-one" || request.Params["threadId"] != "public-one" {
+				expectedThread := "public-one"
+				if v := f.steerThreadID.Load(); v != nil {
+					expectedThread = v.(string)
+				}
+				if len(request.Params) != 4 || request.Params["expectedTurnId"] != "task-turn-one" || request.Params["threadId"] != expectedThread {
 					t.Error("lost exact native turn precondition")
 					return
 				}
@@ -279,7 +315,11 @@ func newNativeCodexHTTPFixture(t *testing.T) *nativeCodexHTTPFixture {
 				if request.Params["limit"] != float64(1) || request.Params["itemsView"] != "summary" {
 					t.Error("unbounded native task read")
 				}
-				result = map[string]any{"data": []any{map[string]any{"id": "task-turn-one", "status": "inProgress", "items": []any{}}}}
+				status := "inProgress"
+				if value := f.taskTurnStatus.Load(); value != nil {
+					status = value.(string)
+				}
+				result = map[string]any{"data": []any{map[string]any{"id": "task-turn-one", "status": status, "items": []any{}}}}
 			case "thread/start":
 				cwd, _ := request.Params["cwd"].(string)
 				if len(request.Params) != 1 || cwd == "" {

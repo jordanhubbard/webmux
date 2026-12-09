@@ -72,6 +72,23 @@ test('local recovery preserves a surviving job and replays an interrupted comman
     expect((await request.post(`/api/sessions/${session.id}/reconnect`, { data: {} })).ok()).toBe(true);
     await expect.poll(panePid).toBe(replacementPid);
     expect(count()).toBe(2);
+  } catch (error) {
+    // Preserve the first failure. Observe before teardown, without retrying
+    // the test or allowing any additional startup wait.
+    try {
+      const tmux = (...args: string[]) => execFileSync('tmux', args, { encoding: 'utf8', timeout: 1000 }).trim();
+      observations.push({ kind: 'failed provider', pane: tmux('display-message', '-p', '-t', target, '#{pane_pid}|#{pane_current_command}|#{pane_dead}') });
+      const cache = tmux('show-environment', '-t', target, 'WEBMUX_RECOVERY_CACHE_HOME').replace(/^WEBMUX_RECOVERY_CACHE_HOME=/, '');
+      if (path.isAbsolute(cache)) {
+        const state = JSON.parse(readFileSync(path.join(cache, 'webmux/recovery', session.id, 'state.json'), 'utf8'));
+        const event = (value: { kind?: string; mode?: string; ready?: boolean; platform?: string } | undefined) => value && ({ kind: value.kind, mode: value.mode, ready: value.ready, platform: value.platform });
+        // Never attach keys, tokens, command text, argv or native state paths.
+        observations.push({ kind: 'failed host state', revision: state.revision, recording: state.recording,
+          control: event(state.control), provider: event(state.provider), shell: event(state.shell), complete: event(state.complete) });
+      }
+      await recovery();
+    } catch { observations.push({ kind: 'failure snapshot unavailable' }); }
+    throw error;
   } finally {
     const observationFile = info.outputPath('recovery-observations.json');
     mkdirSync(path.dirname(observationFile), { recursive: true });

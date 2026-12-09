@@ -1,0 +1,11 @@
+# Bound managed write route
+
+Issue #1049, draft PR #1104. Hosted macOS native steering/delivery tests failed their guarded fresh-read path while isolated local runs passed. A local Go execution trace and CPU profile exposed repeated route construction: the per-native-boundary write permit rebuilt a route using the already wrapped observation guard. Every route construction called the managed catalog check and its nested authorization/configuration/native checks again. These were real repeated filesystem reads, not model inference.
+
+`managedCodexCatalog.CoordinatorTask` now binds the write route once per steering/resume attempt against the original authorization assertion. Its retained observation guard still pins the original route and native task. The write guard still checks current owner/profile, enrollment/privacy revision, retained worker binding and writable execution status at every native effect boundary, followed by the original one-attempt dispatch permit. No timeout was increased, authorization cached, receipt replayed or official CLI changed.
+
+The same local macOS race-instrumented native ACK fixture passed both runs. Before: profile elapsed 5.03s, CPU samples 3.10s; after: elapsed 2.62s, CPU samples 1.24s. Go test package durations (including instrumentation overhead) were 6.080s and 3.659s. These are one local before/after observation, not a controlled fleet benchmark. Profile digests are retained in the receipt; full private profiles are not published.
+
+The native permit, lost-ACK, incoming peer-delivery and original-result notification regression selection passed with race detection in 71.785s. It includes the tests that failed in the earlier hosted macOS run, but is not a new full hosted-suite result. Managed retained-closure and new revocation-after-initial-permit checks passed in 1.083s: an initially granted route cannot write after worker revocation. Linux vet and Windows HTTP cross-compilation passed. The independent local full HTTP baseline reproduction, started before this fix, remains a separate running check.
+
+This fixes duplicated local verification overhead; remote steering of a migrated continuation, production activation and fleet efficacy measurement remain pending. Production migration is disabled and this branch undeployed.

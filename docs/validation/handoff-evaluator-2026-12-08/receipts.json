@@ -1,0 +1,19 @@
+{
+  "native": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "7892208f8c877699e960c3216855195210dac0c06e15e6577028e019c06acd8b",
+    "log_sha256": "b97eb04b3be8d5245176159d8a5205a12ab6750d1204908538177063bec39337"
+  },
+  "native_seconds": 7.55,
+  "native_physical_hosts": 1,
+  "model_decision": "deterministic fixture through real evaluator Engine",
+  "hardware": "protocol fixture; not measured performance benefit",
+  "mac_race_log_sha256": "00607b7f2998b0fe82169c1a22ee7264b0736e641318c56cd15b173167818515",
+  "policy_revocation_log_sha256": "bd391e370b9b914e7d53d0b5ac9c973a9d9f31b76f42a5a4f14fdd9d7d77ace5",
+  "selection_window_log_sha256": "45499a65fe9dd59f5fb16b9ae030137a30137686eea24f660be075da5d176b00",
+  "frontend_log_sha256": "ddbc12e39d63644fda05879f99db892f3765922a3e84767bd25b6d6d04fdd60c",
+  "frontend_tests": 12,
+  "windows_http_compilation": true,
+  "linux_vet": true
+}

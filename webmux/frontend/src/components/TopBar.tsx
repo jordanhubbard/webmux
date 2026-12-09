@@ -29,6 +29,9 @@ function getHostSwitchContext(hostSwitcher?: HostSwitcherConfig) {
 }
 
 interface TopBarProps {
+  onShowIntegrations?: () => void;
+  statisticsVisible?: boolean;
+  onToggleStatistics?: () => void;
   reviewerVisible?: boolean;
   onToggleReviewer?: () => void;
   serverSelector?: ReactNode;
@@ -88,7 +91,10 @@ export function TopBar({
   onAddServer,
   onRefreshServers,
   remoteServersActive = false,
-  reviewerVisible = true,
+  onShowIntegrations,
+  statisticsVisible = false,
+  onToggleStatistics,
+  reviewerVisible = false,
   onToggleReviewer,
 }: TopBarProps) {
   const operating = useOperatingMode();
@@ -257,6 +263,7 @@ export function TopBar({
       {showOptions && <Dialog title="More" subtitle="Host tools and your account" onClose={() => setShowOptions(false)} width={520}>
         <div className="toolbar-options">
           <button style={styles.iconBtn} onClick={() => setShowUSB(true)} title="Set up USB redirection" aria-label="USB redirection">USB redirection</button>
+          {onShowIntegrations && <button style={styles.iconBtn} onClick={() => { setShowOptions(false); onShowIntegrations(); }} title="Optional MAC service and Hermes sessions">MAC / Hermes</button>}
           {canManageSettings && <MacPermissions compact />}
         <div style={{
           ...styles.modeBadge,
@@ -325,10 +332,14 @@ export function TopBar({
       <div className="webmux-topbar" style={styles.bar}>
         <div style={styles.left}>
           <span style={styles.logo}>{'\u25a6'} {appName.toLowerCase() === 'webmux' ? 'WebMux' : appName}</span>
-          {operating.coordinator && onToggleReviewer && <button type="button" style={styles.iconBtn}
+          <div id="webmux-session-navigation" style={{ display: 'contents' }} />
+          {onToggleStatistics && <button type="button" className="panel-toggle" aria-pressed={statisticsVisible} aria-expanded={statisticsVisible} aria-controls="webmux-statistics" onClick={onToggleStatistics} title={statisticsVisible ? 'Hide resources' : 'Show resources'}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 14V8h3v6M7 14V3h3v11M12 14V6h3v8" /></svg> Resources
+          </button>}
+          {operating.coordinator && onToggleReviewer && <button type="button" className="panel-toggle" aria-pressed={reviewerVisible}
             aria-expanded={reviewerVisible} aria-controls="webmux-reviewer" onClick={onToggleReviewer}
-            title="Show or hide the reviewer pane. Server review and steering continue while hidden.">
-            {reviewerVisible ? 'Hide reviewer' : 'Show reviewer'}
+            title="Show or hide steering. The independent reviewer continues monitoring and steering while hidden.">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m10 5-1 4-3 2 1-4z"/></svg> Steering
           </button>}
           {canManageSettings && onManageServers && <div className="cluster-controls" role="group" aria-label="WebMux cluster">
             <span>Cluster</span>

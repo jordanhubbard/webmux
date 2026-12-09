@@ -1,0 +1,22 @@
+=== RUN   TestPeerHandoffCommandsPullReceiverEvidenceAndRetainCustodyAcrossLostReplies
+--- PASS: TestPeerHandoffCommandsPullReceiverEvidenceAndRetainCustodyAcrossLostReplies (0.15s)
+=== RUN   TestPeerHandoffImportsOnlyReservedVerifiedCapsule
+--- PASS: TestPeerHandoffImportsOnlyReservedVerifiedCapsule (0.15s)
+=== RUN   TestPeerHandoffPinsSourceIdentityAndRefusesChangedSnapshots
+--- PASS: TestPeerHandoffPinsSourceIdentityAndRefusesChangedSnapshots (0.17s)
+=== RUN   TestPeerHandoffPermissionIsSeparateAndScoped
+--- PASS: TestPeerHandoffPermissionIsSeparateAndScoped (0.14s)
+=== RUN   TestNativeHandoffFreezeRefusesSteeringAndGoalResumeBeforeRPC
+=== RUN   TestNativeHandoffFreezeRefusesSteeringAndGoalResumeBeforeRPC/steer
+=== RUN   TestNativeHandoffFreezeRefusesSteeringAndGoalResumeBeforeRPC/resume_goal
+--- PASS: TestNativeHandoffFreezeRefusesSteeringAndGoalResumeBeforeRPC (0.36s)
+PASS
+=== RUN   TestPreparedAccountingReceiptIsImmutableAndRejectsChangedProof
+--- PASS: TestPreparedAccountingReceiptIsImmutableAndRejectsChangedProof (0.00s)
+=== RUN   TestPreparedAccountingRefusesSymlinkHardlinkAndSpecialFile
+=== RUN   TestPreparedAccountingRefusesSymlinkHardlinkAndSpecialFile/symlink
+=== RUN   TestPreparedAccountingRefusesSymlinkHardlinkAndSpecialFile/hardlink
+=== RUN   TestPreparedAccountingRefusesSymlinkHardlinkAndSpecialFile/fifo
+=== RUN   TestPreparedAccountingRefusesSymlinkHardlinkAndSpecialFile/partial
+--- PASS: TestPreparedAccountingRefusesSymlinkHardlinkAndSpecialFile (0.00s)
+PASS

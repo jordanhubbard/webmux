@@ -1,6 +1,6 @@
 {
   "name": "webmux-frontend",
-  "version": "1.7.1",
+  "version": "1.9.4",
   "private": true,
   "type": "module",
   "scripts": {
@@ -30,10 +30,10 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@typescript-eslint/eslint-plugin": "^8.72.2",
-    "@typescript-eslint/parser": "^8.72.2",
+    "@typescript-eslint/parser": "^8.74.0",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10.14.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "jiti": "^2.7.0",
     "jsdom": "^31.0.1",
     "typescript": "npm:@typescript/typescript6@~6.0.2",

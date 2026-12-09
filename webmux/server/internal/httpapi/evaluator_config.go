@@ -21,6 +21,7 @@ const evaluatorConfigFile = "evaluator.yaml"
 // Reviewer policy belongs to WebMux, independently of the provider transport.
 // Inline fields preserve existing file-managed evaluator.yaml installations.
 type evaluatorServerConfiguration struct {
+	ResumePausedGoals bool `json:"resume_paused_goals" yaml:"resume_paused_goals,omitempty"`
 	ai.Connection     `yaml:",inline"`
 	ModelCallsPerHour int `json:"model_calls_per_hour" yaml:"model_calls_per_hour,omitempty"`
 }
@@ -36,15 +37,16 @@ func (c *evaluatorServerConfiguration) validate() error {
 }
 func evaluatorServerRevision(c evaluatorServerConfiguration) string {
 	revision := evaluatorConnectionRevision(c.Connection)
-	if c.ModelCallsPerHour == evaluator.ModelCallsPerHour {
+	if c.ModelCallsPerHour == evaluator.ModelCallsPerHour && !c.ResumePausedGoals {
 		return revision
 	}
-	raw, _ := json.Marshal([]any{revision, c.ModelCallsPerHour})
+	raw, _ := json.Marshal([]any{revision, c.ModelCallsPerHour, c.ResumePausedGoals})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
 
 type evaluatorConnectionView struct {
+	ResumePausedGoals bool   `json:"resume_paused_goals"`
 	ModelCallsPerHour int    `json:"model_calls_per_hour"`
 	Version           int    `json:"version"`
 	Revision          string `json:"revision"`
@@ -56,7 +58,7 @@ type evaluatorConnectionView struct {
 }
 
 func connectionView(c evaluatorServerConfiguration) evaluatorConnectionView {
-	return evaluatorConnectionView{c.ModelCallsPerHour, c.Version, c.Revision, c.Provider, c.BaseURL, c.Model, c.APIKey != "", c.Configured()}
+	return evaluatorConnectionView{c.ResumePausedGoals, c.ModelCallsPerHour, c.Version, c.Revision, c.Provider, c.BaseURL, c.Model, c.APIKey != "", c.Configured()}
 }
 func (s *Server) loadEvaluatorConnection() (ai.Connection, error) {
 	c, err := s.loadEvaluatorConfiguration()
@@ -94,6 +96,8 @@ func evaluatorConnectionRevision(c ai.Connection) string {
 	return hex.EncodeToString(sum[:])
 }
 func (s *Server) registerEvaluatorConfig(mux *router) {
+	mux.Handle("GET /api/evaluator/guidance", s.protected(true, s.getEvaluatorGuidance))
+	mux.Handle("PUT /api/evaluator/guidance", s.protected(true, s.putEvaluatorGuidance))
 	mux.Handle("GET /api/evaluator/config", s.protected(true, s.getEvaluatorConfig))
 	mux.Handle("PUT /api/evaluator/config", s.protected(true, s.putEvaluatorConfig))
 	mux.Handle("POST /api/evaluator/config/test", s.protected(true, s.testEvaluatorConfig))
@@ -109,6 +113,7 @@ func (s *Server) getEvaluatorConfig(w http.ResponseWriter, r *http.Request, owne
 }
 func (s *Server) putEvaluatorConfig(w http.ResponseWriter, r *http.Request, owner string) {
 	var input struct {
+		ResumePausedGoals *bool   `json:"resume_paused_goals"`
 		ModelCallsPerHour *int    `json:"model_calls_per_hour"`
 		Provider          string  `json:"provider"`
 		BaseURL           string  `json:"base_url"`
@@ -146,7 +151,10 @@ func (s *Server) putEvaluatorConfig(w http.ResponseWriter, r *http.Request, owne
 		if input.Revision != nil && *input.Revision != evaluatorServerRevision(*c) {
 			return errors.New("configuration_changed")
 		}
-		next := evaluatorServerConfiguration{Connection: ai.Connection{Version: 1, Revision: hex.EncodeToString(random[:]), Provider: input.Provider, BaseURL: input.BaseURL, Model: input.Model, APIKey: c.APIKey}, ModelCallsPerHour: c.ModelCallsPerHour}
+		next := evaluatorServerConfiguration{Connection: ai.Connection{Version: 1, Revision: hex.EncodeToString(random[:]), Provider: input.Provider, BaseURL: input.BaseURL, Model: input.Model, APIKey: c.APIKey}, ModelCallsPerHour: c.ModelCallsPerHour, ResumePausedGoals: c.ResumePausedGoals}
+		if input.ResumePausedGoals != nil {
+			next.ResumePausedGoals = *input.ResumePausedGoals
+		}
 		if input.ModelCallsPerHour != nil {
 			next.ModelCallsPerHour = *input.ModelCallsPerHour
 		}

@@ -1,0 +1,54 @@
+{
+  "issue": 1049,
+  "production_activated": false,
+  "complete_migration": false,
+  "same_boot_observation_recovery": true,
+  "stop_witness_reconstructed": false,
+  "native_fixture_calls_model": false,
+  "os_reboot_qualified": false,
+  "official_binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+  "tests": [
+    {
+      "host": "meateater",
+      "exit_code": 0,
+      "binary_sha256": "acfb4c7d54e8b2a0ac439079fdb9732d2d0528113cbd0c5a5ae954aa3e12ffac",
+      "log_sha256": "07aa814d0aabbd63732c28c9068daa466b8c931b94cb1d6eeb900eb299b92920"
+    },
+    {
+      "host": "madmax",
+      "exit_code": 0,
+      "binary_sha256": "1eb3f4937d76c172186e1a05ecb5164595aefab9e70ca7b7ad0400e2ee05c234",
+      "log_sha256": "9bec86c89b49fbd797e98a3d0ed68f01c21141f97915510b6780a32fca7fb45c"
+    },
+    {
+      "host": "sparky",
+      "exit_code": 0,
+      "binary_sha256": "ab836d46feb531c4782b7f78c1689e6db826ee90c04ae39d6cca2be210f8974d",
+      "log_sha256": "9bec86c89b49fbd797e98a3d0ed68f01c21141f97915510b6780a32fca7fb45c"
+    }
+  ],
+  "sources": {
+    "webmux/server/internal/executiondomain/observation_linux.go": "9e25f6d4b2b0ba2847f565d0a410896dfa122c4bafa15ee140f8bd2d4a43e153",
+    "webmux/server/internal/executiondomain/observation_linux_test.go": "b178d77a1386fd8c5839f3ef2b2ef144cfd87f0e164ea321fffe58ba435967af",
+    "webmux/server/internal/executiondomain/observation_other.go": "292c3ffc7f0caa99d7e88c4ec2ccee9d206649c26f6579afe357ea47f84b608e",
+    "webmux/server/internal/codexruntime/managed_linux.go": "183a1dd9c0c2db3ded9b145be5ee928e5e8178abc9f0de335b2138f8c3e467b7",
+    "webmux/server/internal/coordination/managed_execution.go": "2a9edcd60602955f0bc1cfeb31b0ae981d9474563af378d6db07e069b083cce8",
+    "webmux/server/internal/httpapi/session_access_codex.go": "4205d86eac3ee10ec3a98c4ad77577567f7f499023d377c03811a0fc9dbf6832",
+    "webmux/server/internal/httpapi/session_access_codex_managed.go": "47e0e3297a699ad1698c05fc6307b1602395a65f6c339e25f4fcc3505abd479a",
+    "webmux/server/internal/httpapi/session_access_codex_managed_linux.go": "ca7c5b1571c62132fe3cc2739acec5fe31282ba94c771ad45875154cd1b46b9a",
+    "webmux/server/internal/httpapi/session_access_codex_managed_other.go": "dc28561c9d2c683ba4405d101264bab1f2ccf29b37da528bababb73c6e98ebaf",
+    "webmux/server/internal/httpapi/session_access_codex_managed_linux_test.go": "900c3b43a0d12f44512e5fba4bd23ce69a0f1149841ddff3067e562d6b42655f",
+    "webmux/server/internal/httpapi/session_access_codex_reattach.go": "368ea3e2179d51502c99accbeabf0a98b54bc7edbedc78459387dae28d82a32c",
+    "webmux/server/internal/httpapi/session_access_codex_reattach_test.go": "5e7e6dc162d7c4b521d0d3cfdcbe47fa0ae4482bbc4546463f969c4443881b1b",
+    "webmux/server/internal/httpapi/session_access_codex_unavailable.go": "5e69e48de39c505ef6eb0de7d5368ae046da8b1250b3f519e57f7213f262d2a0"
+  },
+  "validation": {
+    "targeted_http_race_seconds": 30.206,
+    "targeted_native_runtime_race_seconds": 2.252,
+    "targeted_coordination_race_seconds": 2.71,
+    "targeted_recovery_scheduler_race_seconds": 1.486,
+    "windows_amd64_http_cross_compile_passed": true,
+    "linux_arm64_observation_tests_passed": true,
+    "vet_passed": true
+  }
+}

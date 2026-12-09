@@ -1,0 +1,13 @@
+# Physical peer refusal and truncated checkpoint transfer
+
+Issue #1049, draft PR #1104. Both failures use separate physical Meateater/Madmax hosts, actual pinned HTTPS routes, an already-running official Codex 0.174.0 goal and disposable private state. No production task is changed. Receipt files retain binary/log digests.
+
+`reject-receiver-preflight` passed at the source in 8.36s and receiver in 4.08s. The receiver's saved owner policy disallows receiving. Advancing the original proposal is refused before any source handoff/lease mutation. The exact original task, native goal/revision/incarnation and live supervisor remain unchanged, running and unfenced. The receiver independently has no destination handoff or execution.
+
+`fail-capsule-transfer` passed at the source in 4.28s and receiver in 4.99s. The source's real authenticated capsule handler first verifies and produces its sealed archive. Fixture transport truncates that response to half the advertised Content-Length. The source has already positively stopped its original worker. The original source task/scope and stop receipt remain retained, with input fenced and no continuation. The receiver retains only its reservation; there is no native claim, continuation or final result. An interrupted transfer cannot manufacture readiness or restart the source.
+
+These complement the prepared-receiver SIGKILL/lost reply and post-recovery original acceptance in `../handoff-process-crash-2026-12-08`, and native steering/resume in `../handoff-twohost-steering-2026-12-08`. They do not simulate a physical disk failure or prove unsupported external execution stopped.
+
+Existing focused lower-level tests cover boundaries unsuitable for whole-host fault injection: `TestSupervisorFailedIntentWritesAndAmbiguousStopNeverAdmitCompletion` injects freeze-intent, stop-intent, ambiguous native stop and receipt persistence failures; `TestSupervisorRejectsDifferentBindingMissingAndChangedCheckpoint` and `TestSupervisorRechecksCapsuleBeforeStopping` reject lost/changed capture state. The real-process `TestSupervisorIndependentLifetimeAndLostStopReply` and `TestSupervisorDeathRetainsUncertaintyAndDoesNotRelaunch` exercise independent lifetimes and missing witnesses. Destination journals refuse repeat starts after uncertain admission. These scopes must not be described as a physical disk failure or exhaustive crash-boundary qualification.
+
+Linked Git worktrees/external object stores and arbitrary unmanaged/background/remote work remain explicitly unsupported, refused by the existing eligibility contract rather than adopted from a PID. Supported managed sources start in independent private checkouts. Missing processes after host reboot do not grant execution-stop authority.

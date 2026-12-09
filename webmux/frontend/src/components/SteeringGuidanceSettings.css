@@ -1,0 +1,13 @@
+.steering-guidance-editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 16rem;
+  max-height: 45vh;
+  padding: 0.75rem;
+  resize: vertical;
+  color: inherit;
+  background: var(--bg-primary, #10101e);
+  border: 1px solid var(--border-color, #3b385b);
+  border-radius: 6px;
+  font: 0.85rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}

@@ -16,17 +16,20 @@ import (
 )
 
 type taskDaemonState struct {
-	mu       sync.Mutex
-	goal     map[string]any
-	turn     map[string]any
-	status   string
-	private  bool
-	turns    []any
-	alter    func(string)
-	writes   int
-	reject   bool
-	wrongACK bool
-	items    []any
+	mu              sync.Mutex
+	goal            map[string]any
+	turn            map[string]any
+	status          string
+	private         bool
+	turns           []any
+	alter           func(string)
+	writes          int
+	reject          bool
+	wrongACK        bool
+	items           []any
+	background      any
+	backgroundPages map[string]any
+	backgroundError bool
 }
 
 func (s *taskDaemonState) reply(t *testing.T, method string, r map[string]json.RawMessage) string {
@@ -52,6 +55,22 @@ func (s *taskDaemonState) reply(t *testing.T, method string, r map[string]json.R
 			thread["threadSource"] = "cooperating.private.future:fixture"
 		}
 		result = map[string]any{"thread": thread}
+	case "thread/backgroundTerminals/list":
+		if params["limit"] != float64(32) || len(params) < 2 || len(params) > 3 {
+			t.Error("unbounded background read")
+		}
+		if s.backgroundError {
+			raw, _ := json.Marshal(map[string]any{"id": json.RawMessage(r["id"]), "error": map[string]any{"code": -32601, "message": "PRIVATE backend refusal"}})
+			return string(raw)
+		}
+		result = s.background
+		if s.backgroundPages != nil {
+			cursor, _ := params["cursor"].(string)
+			result = s.backgroundPages[cursor]
+		}
+		if result == nil {
+			result = map[string]any{"data": []any{}}
+		}
 	case "thread/goal/get":
 		result = map[string]any{"goal": s.goal}
 	case "thread/turns/list":
@@ -69,6 +88,19 @@ func (s *taskDaemonState) reply(t *testing.T, method string, r map[string]json.R
 			items = []any{}
 		}
 		result = map[string]any{"data": items, "nextCursor": "next-page"}
+	case "thread/goal/set":
+		s.writes++
+		if len(params) != 3 || params["status"] != "active" || params["origin"] != "automatic" {
+			t.Error("goal resume must be status-only with automatic provenance")
+		}
+		if s.reject {
+			raw, _ := json.Marshal(map[string]any{"id": json.RawMessage(r["id"]), "error": map[string]any{"code": -32602, "message": "goal resume rejected"}})
+			return string(raw)
+		}
+		s.goal["status"] = "active"
+		s.status = "active"
+		s.turn["status"] = "inProgress"
+		result = map[string]any{"goal": s.goal}
 	case "turn/steer":
 		s.writes++
 		if len(params) != 4 || params["expectedTurnId"] != "turn-1" || params["clientUserMessageId"] != "review-one" {
@@ -139,7 +171,7 @@ func TestNativeTaskReadPreservesGoalIdentityWithoutLoggingOrMutation(t *testing.
 	}
 	for _, method := range f.methods() {
 		switch method {
-		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list":
+		case "initialize", "initialized", "thread/read", "thread/goal/get", "thread/turns/list", "thread/backgroundTerminals/list":
 		default:
 			t.Fatal("task observation mutated native worker", method)
 		}
@@ -219,7 +251,7 @@ func TestNativeTaskWithoutPersistentGoalUsesExactTurnAndKeepsInactiveStates(t *t
 	if task.Kind != "turn" || task.TaskID != "turn-1" || !task.CanSteer() {
 		t.Fatal(task)
 	}
-	for _, status := range []string{"paused", "blocked", "usageLimited", "budgetLimited", "complete"} {
+	for _, status := range []string{"paused", "usageLimited", "budgetLimited", "complete"} {
 		s.mu.Lock()
 		s.goal = newTaskDaemonState().goal
 		s.goal["status"] = status
@@ -421,5 +453,33 @@ func TestReceiptContextQualifiesUnloadedThreadWithoutReadingGoal(t *testing.T) {
 	snapshot, err := c.ReceiptContext(context.Background(), "owner", original.Thread, allow)
 	if err != nil || snapshot.NativeInstance != original.NativeInstance || snapshot.Turn != nil || snapshot.Goal != nil || snapshot.CanSteer() {
 		t.Fatal(snapshot, err)
+	}
+}
+
+func TestNativeBlockedGoalActiveTurnAcceptsGuidanceWithoutGoalResume(t *testing.T) {
+	c, s, _ := taskCatalogFixture(t, true)
+	s.mu.Lock()
+	s.goal["status"] = "blocked"
+	s.mu.Unlock()
+	original := readFixtureTask(t, c)
+	if !original.CanSteer() || original.CanResumeGoal() {
+		t.Fatal("An active owner turn must accept guidance without resuming its blocked goal")
+	}
+	receipt, err := c.SteerTask(context.Background(), "owner", original, "review-one", "Preserve original task and mandatory validation.", allow)
+	if err != nil || receipt.Outcome != "acknowledged" || receipt.TurnID != original.Turn.ID {
+		t.Fatal(receipt, err)
+	}
+	after := readFixtureTask(t, c)
+	if after.Goal.Status != "blocked" || after.Goal.ObjectiveSHA256 != original.Goal.ObjectiveSHA256 || after.Goal.TokensUsed != original.Goal.TokensUsed || after.Goal.TimeUsedSeconds != original.Goal.TimeUsedSeconds || after.Revision != original.Revision {
+		t.Fatal("Guidance changed the original goal or its usage")
+	}
+	s.mu.Lock()
+	writes := s.writes
+	s.status = "idle"
+	s.turn["status"] = "completed"
+	s.mu.Unlock()
+	stopped := readFixtureTask(t, c)
+	if writes != 1 || stopped.CanSteer() || stopped.CanResumeGoal() {
+		t.Fatal("A stopped blocked goal must remain stopped", writes)
 	}
 }

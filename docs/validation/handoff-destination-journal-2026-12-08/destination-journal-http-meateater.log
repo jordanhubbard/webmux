@@ -1,0 +1,59 @@
+=== RUN   TestManagedCodexDestinationQuarantineBlocksSharedHistoryAndHeldInput
+--- PASS: TestManagedCodexDestinationQuarantineBlocksSharedHistoryAndHeldInput (0.01s)
+=== RUN   TestManagedCodexSharedHomeOfficialRouting
+    session_access_codex_managed_linux_test.go:34: requires explicitly pinned isolated official native execution
+--- SKIP: TestManagedCodexSharedHomeOfficialRouting (0.00s)
+=== RUN   TestManagedCodexOfficialObservationRestart
+    session_access_codex_managed_linux_test.go:34: requires explicitly pinned isolated official native execution
+--- SKIP: TestManagedCodexOfficialObservationRestart (0.00s)
+=== RUN   TestManagedCodexProfileRequiresRollbackBarrier
+--- PASS: TestManagedCodexProfileRequiresRollbackBarrier (0.01s)
+=== RUN   TestManagedCodexDestinationRequiresVersionThreeBeforeAdmission
+--- PASS: TestManagedCodexDestinationRequiresVersionThreeBeforeAdmission (0.01s)
+=== RUN   TestManagedCodexRoutesOwnedThreadsWithoutSharedDaemonFallback
+--- PASS: TestManagedCodexRoutesOwnedThreadsWithoutSharedDaemonFallback (0.00s)
+=== RUN   TestManagedCodexInventoryReplacesSharedHistoryWithActualOwnedStatus
+--- PASS: TestManagedCodexInventoryReplacesSharedHistoryWithActualOwnedStatus (0.00s)
+=== RUN   TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites
+=== RUN   TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites/restart
+=== RUN   TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites/lost-peer
+=== RUN   TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites/profile-changed
+=== RUN   TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites/registry-closed
+--- PASS: TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites (0.00s)
+    --- PASS: TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites/restart (0.00s)
+    --- PASS: TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites/lost-peer (0.00s)
+    --- PASS: TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites/profile-changed (0.00s)
+    --- PASS: TestManagedCodexUnavailableRetainsClaimAndRefusesSharedWrites/registry-closed (0.00s)
+=== RUN   TestManagedCodexRetainedSteeringClosureRechecksRoutingAtDispatch
+--- PASS: TestManagedCodexRetainedSteeringClosureRechecksRoutingAtDispatch (0.00s)
+=== RUN   TestManagedCodexDoesNotDependOnSharedDaemonAvailability
+--- PASS: TestManagedCodexDoesNotDependOnSharedDaemonAvailability (0.00s)
+=== RUN   TestManagedCodexRefusesChangedNativeThreadAnchors
+=== RUN   TestManagedCodexRefusesChangedNativeThreadAnchors/directory
+=== RUN   TestManagedCodexRefusesChangedNativeThreadAnchors/created-at
+--- PASS: TestManagedCodexRefusesChangedNativeThreadAnchors (0.00s)
+    --- PASS: TestManagedCodexRefusesChangedNativeThreadAnchors/directory (0.00s)
+    --- PASS: TestManagedCodexRefusesChangedNativeThreadAnchors/created-at (0.00s)
+=== RUN   TestManagedCodexInventoryKeepsBoundedPages
+--- PASS: TestManagedCodexInventoryKeepsBoundedPages (0.15s)
+=== RUN   TestManagedCodexRestoreUsesRetainedClaimsAndDoesNotReplayLiveBindings
+--- PASS: TestManagedCodexRestoreUsesRetainedClaimsAndDoesNotReplayLiveBindings (0.00s)
+=== RUN   TestManagedCodexRestoreBacksOffFailuresAndKeepsSharedFallbackForbidden
+--- PASS: TestManagedCodexRestoreBacksOffFailuresAndKeepsSharedFallbackForbidden (0.00s)
+=== RUN   TestManagedCodexRestoreBoundsWorkAndPrioritizesRequestedSession
+--- PASS: TestManagedCodexRestoreBoundsWorkAndPrioritizesRequestedSession (0.00s)
+=== RUN   TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry
+=== RUN   TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/claim
+=== RUN   TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/profile
+=== RUN   TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/dead-peer
+=== RUN   TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/grant
+=== RUN   TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/closed
+--- PASS: TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry (0.00s)
+    --- PASS: TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/claim (0.00s)
+    --- PASS: TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/profile (0.00s)
+    --- PASS: TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/dead-peer (0.00s)
+    --- PASS: TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/grant (0.00s)
+    --- PASS: TestManagedCodexRestoreRejectsChangedProofRevokedGrantAndClosedRegistry/closed (0.00s)
+=== RUN   TestManagedCodexFallbackViewKeepsStableGenerationAndRecoversSharedDaemon
+--- PASS: TestManagedCodexFallbackViewKeepsStableGenerationAndRecoversSharedDaemon (0.01s)
+PASS

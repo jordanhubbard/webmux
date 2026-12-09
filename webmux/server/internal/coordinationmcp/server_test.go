@@ -126,7 +126,7 @@ func TestMCPGuidanceToolsAndAdmissionSemantics(t *testing.T) {
 		t.Fatal("no startup guidance")
 	}
 	tools, err := session.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 4 {
+	if err != nil || len(tools.Tools) != 9 {
 		t.Fatal(tools, err)
 	}
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_coordination_view", Arguments: map[string]any{}})
@@ -218,6 +218,79 @@ func TestMCPInboxWaitCursorCancellationAndRefusal(t *testing.T) {
 	for _, seconds := range []int{-1, 31} {
 		if _, err = waitView(context.Background(), viewInput{WaitSeconds: seconds}); err == nil {
 			t.Fatal("unbounded wait accepted")
+		}
+	}
+}
+
+func TestMCPAssignmentStartReceiptCannotBeReplayed(t *testing.T) {
+	subject := coordination.Ref{Session: "10000000-0000-4000-8000-000000000004"}
+	var reports int
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(coordinationclient.WorkerInstanceHeader) != strings.Repeat("a", 32) || r.Header.Get("Authorization") != "Bearer wmc1.assignment.fixture" {
+			t.Error("lost invocation-scoped credentials")
+		}
+		switch r.URL.Path {
+		case "/availability":
+			_ = json.NewEncoder(w).Encode(coordination.WorkOffer{Worker: subject, Revision: 1})
+		case "/assignments/report":
+			var report coordination.WorkReport
+			if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
+				t.Error(err)
+			}
+			reports++
+			result := coordination.WorkReportResult{Assignment: coordination.WorkAssignment{Contract: coordination.AssignmentContract, ID: report.Assignment, Worker: &subject, Fence: report.Fence, State: "start-claimed"}, Disposition: "start-once"}
+			if reports > 1 {
+				result.Replayed = true
+				result.Disposition = "historical"
+			}
+			_ = json.NewEncoder(w).Encode(result)
+		default:
+			t.Error("unexpected route", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer endpoint.Close()
+	file := filepath.Join(t.TempDir(), "access.json")
+	t.Setenv("WEBMUX_COORDINATION_FILE", file)
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "")
+	t.Setenv("WEBMUX_RECOVERY_SESSION", "")
+	t.Setenv(coordinationclient.WorkerInstanceEnv, strings.Repeat("a", 32))
+	if err := coordinationclient.WriteAccess(file, coordinationclient.Access{Contract: coordination.Contract, Endpoint: endpoint.URL, Capability: "wmc1.assignment.fixture", Subject: subject}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	one, two := mcp.NewInMemoryTransports()
+	server, err := NewServer().Connect(ctx, one, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "assignment-test", Version: "1"}, nil).Connect(ctx, two, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	offered, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_worker_availability", Arguments: map[string]any{"available": true}})
+	if err != nil || offered.IsError {
+		t.Fatal(offered, err)
+	}
+	for _, action := range []string{"acknowledge", "running"} {
+		invalid := map[string]any{"request_id": "invalid-text-intent", "assignment_id": strings.Repeat("b", 64), "fence": 1, "action": action, "text": "extra explanation"}
+		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_assignment_report", Arguments: invalid})
+		if err != nil || !result.IsError {
+			t.Fatalf("invalid %s receipt was accepted: %v %v", action, result, err)
+		}
+		encoded, _ := json.Marshal(result)
+		if !strings.Contains(string(encoded), "must omit text") {
+			t.Fatalf("receipt validation lost actionable correction: %s", encoded)
+		}
+	}
+	args := map[string]any{"request_id": "one-running-intent", "assignment_id": strings.Repeat("b", 64), "fence": 1, "action": "running"}
+	for i := 0; i < 2; i++ {
+		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "webmux_assignment_report", Arguments: args})
+		if err != nil || result.IsError != (i == 1) {
+			t.Fatalf("attempt %d: %v %v", i, result, err)
 		}
 	}
 }

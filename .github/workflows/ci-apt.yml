@@ -1,13 +1,8 @@
 name: Ubuntu APT source controls
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'scripts/configure-ci-apt.py'
-      - 'scripts/qualify-ci-apt.py'
-      - 'tests/test_ci_apt.py'
-      - '.github/workflows/ci-apt.yml'
 
 permissions:
   contents: read

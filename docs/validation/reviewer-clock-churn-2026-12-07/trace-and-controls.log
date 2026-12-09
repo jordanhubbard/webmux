@@ -1,0 +1,12 @@
+=== RUN   TestPrivateNativeTerminalChurnTrace
+--- PASS: TestPrivateNativeTerminalChurnTrace (0.03s)
+=== RUN   TestReviewerClockRepaintsPreserveTaskContextAndNewFailures
+--- PASS: TestReviewerClockRepaintsPreserveTaskContextAndNewFailures (0.01s)
+=== RUN   TestReviewerTerminalTextPreservesFirstLineAndSeparatesFooter
+--- PASS: TestReviewerTerminalTextPreservesFirstLineAndSeparatesFooter (0.00s)
+=== RUN   TestReviewerTerminalTextDoesNotExposeStringControls
+--- PASS: TestReviewerTerminalTextDoesNotExposeStringControls (0.00s)
+=== RUN   TestReviewerRecordedTailRetainsReadFailuresAndBounds
+--- PASS: TestReviewerRecordedTailRetainsReadFailuresAndBounds (0.00s)
+PASS
+ok  	github.com/jordanhubbard/webmux/server/internal/httpapi	1.072s

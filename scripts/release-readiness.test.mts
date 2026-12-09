@@ -37,3 +37,11 @@ test('missing, pending, foreign or malformed workflow observations cannot admit 
   ];
   for (const value of cases) assert.throws(() => requireWorkflowSuccess(value, head, 'CI'));
 });
+
+
+test('release promotion cannot qualify itself or obscure the original main validation result', () => {
+  const promotion = run({ databaseId: 3, event: 'release', status: 'in_progress', conclusion: null });
+  assert.equal(requireWorkflowSuccess([promotion, run()], head, 'CI'), 2);
+  assert.throws(() => requireWorkflowSuccess([promotion], head, 'CI'), /no exact-main validation/);
+  assert.throws(() => requireWorkflowSuccess([promotion, run({ conclusion: 'failure' })], head, 'CI'), /successful completion/);
+});
