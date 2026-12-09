@@ -45,8 +45,36 @@ func TestWindowsPublicationDirectoryDiagnostic(t *testing.T) {
 		runWindowsPublicationDiagnostic(t)
 		if os.Getenv("WEBMUX_TEST_WIN_PUBLICATION_FS") == "" {
 			runWindowsPublicationFailureControl(t)
+		} else {
+			runWindowsNonNTFSActionControl(t)
 		}
 	})
+}
+
+func runWindowsNonNTFSActionControl(t *testing.T) {
+	t.Helper()
+	request := waitingFixture(t)
+	request.Action.Kind = NativeTaskAction
+	request.Action.Task = &TaskCheckpoint{}
+	called := false
+	_, err := acceptWaitingAction(request, testHostSession, testHostKey, "current-worker",
+		func(HostState, RecoveryAction) (preparedAction, error) {
+			called = true
+			return preparedAction{}, nil
+		})
+	if called || err == nil || !strings.Contains(err.Error(), "requires an NTFS recovery cache") {
+		t.Fatalf("automatic action was not refused before preparation: called=%v err=%v", called, err)
+	}
+	state := hostSnapshot(t)
+	if state.Revision != request.Action.Revision || len(state.Consumed) != 0 || state.Control.Mode != "waiting" {
+		t.Fatal("unsupported automatic publication changed the checkpoint or action authority")
+	}
+	request.Action.Kind, request.Action.Task = "shell", nil
+	prepared, err := acceptWaitingAction(request, testHostSession, testHostKey, "current-worker", prepareWaitingAction)
+	if err != nil || prepared.Kind != "shell" {
+		t.Fatalf("manual shell recovery became unavailable: prepared=%v err=%v", prepared.Kind, err)
+	}
+	t.Log("exFAT refused the automatic action without changing its checkpoint; the manual shell action remained available")
 }
 
 func runWindowsPublicationFailureControl(t *testing.T) {

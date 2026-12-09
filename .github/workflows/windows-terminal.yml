@@ -43,7 +43,7 @@ jobs:
           $env:GOFLAGS = '-buildvcs=false'
           $receipt = Join-Path $env:RUNNER_TEMP 'webmux-publication'
           New-Item -ItemType Directory -Path $receipt -ErrorAction Stop | Out-Null
-          $candidate = 'b5a5e95da2c2522d0f9d966dd284446dbefc6e02'
+          $candidate = 'fa6aa5b9873838d23ca5fded2c314b103597c553'
           git -C ../.. diff --exit-code $candidate HEAD -- webmux/server ':!webmux/server/internal/recovery/publication_native_diagnostic_windows_test.go'
           if ($LASTEXITCODE -ne 0) { throw 'The test fixture changes the tested server source.' }
           $platform = go env -json GOOS GOHOSTOS GOARCH GOHOSTARCH GOVERSION | ConvertFrom-Json
@@ -110,7 +110,6 @@ jobs:
             }
           }
       - name: Run the native recovery regression suite
-        if: inputs.suite_only
         shell: pwsh
         working-directory: webmux/server
         env:
