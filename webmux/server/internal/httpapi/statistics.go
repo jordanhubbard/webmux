@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -33,8 +34,13 @@ func (s *Server) exportStatistics(w http.ResponseWriter, r *http.Request, _ stri
 		writeError(w, 403, "Host statistics require an HTTPS fleet observation grant")
 		return
 	}
+	window, ok := resourcestats.ParseWindow(r.URL.Query().Get("range"))
+	if !ok {
+		writeError(w, 400, "Resource range must be day, week or month")
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, s.statistics.History())
+	writeJSON(w, 200, s.statistics.History(r.Context(), window))
 }
 func (s *Server) getStatistics(w http.ResponseWriter, r *http.Request, owner string) {
 	if !s.federationAccess(w, owner) {
@@ -45,7 +51,12 @@ func (s *Server) getStatistics(w http.ResponseWriter, r *http.Request, owner str
 		writeError(w, 503, "Server directory unavailable")
 		return
 	}
-	local := s.statistics.History()
+	window, ok := resourcestats.ParseWindow(r.URL.Query().Get("range"))
+	if !ok {
+		writeError(w, 400, "Resource range must be day, week or month")
+		return
+	}
+	local := s.statistics.History(r.Context(), window)
 	nodes := make([]statisticsNode, len(directory.Servers)+1)
 	nodes[0] = statisticsNode{ID: "local", Name: s.name, History: &local}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
@@ -68,7 +79,7 @@ func (s *Server) getStatistics(w http.ResponseWriter, r *http.Request, owner str
 				return
 			}
 			token := serverCredential(peer.TokenEnv, peer.Credential)
-			history, problem := s.peerStatistics(ctx, peer, token)
+			history, problem := s.peerStatistics(ctx, peer, token, window)
 			if problem == "" {
 				// Configuration withdrawal/replacement fences an in-flight response.
 				current, currentToken, e := s.peer(peer.ID)
@@ -88,13 +99,13 @@ func (s *Server) getStatistics(w http.ResponseWriter, r *http.Request, owner str
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"nodes": nodes, "observed_at": time.Now().UTC()})
 }
-func (s *Server) peerStatistics(ctx context.Context, peer serverPeer, token string) (*resourcestats.History, string) {
+func (s *Server) peerStatistics(ctx context.Context, peer serverPeer, token string, window resourcestats.Window) (*resourcestats.History, string) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.ForceAttemptHTTP2 = false
 	transport.DialTLSContext = s.nodePeerDialer(peer, token)
 	defer transport.CloseIdleConnections()
-	request, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(peer.URL, "/")+statisticsPath, nil)
+	request, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(peer.URL, "/")+statisticsPath+"?range="+url.QueryEscape(window.Name), nil)
 	if err != nil {
 		return nil, "Invalid statistics endpoint"
 	}
@@ -116,7 +127,7 @@ func (s *Server) peerStatistics(ctx context.Context, peer serverPeer, token stri
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 4*1024*1024+1))
 	var history resourcestats.History
-	if err != nil || len(raw) > 4*1024*1024 || json.Unmarshal(raw, &history) != nil || !history.Valid(time.Now()) {
+	if err != nil || len(raw) > 4*1024*1024 || json.Unmarshal(raw, &history) != nil || !history.Valid(time.Now()) || history.Range != window.Name {
 		return nil, "Invalid statistics response"
 	}
 	return &history, ""

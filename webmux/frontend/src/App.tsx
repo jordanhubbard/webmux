@@ -124,10 +124,11 @@ function AuthenticatedApp({
   const toggleReviewer = () => {
     const next = !reviewerVisible;
     setReviewerVisible(next);
-    if (next) setStatisticsVisible(false);
+    if (next) { setStatisticsVisible(false); setIntegrationsVisible(false); }
     try { localStorage.setItem('webmux-reviewer-visible', String(next)); } catch { /* Keep the control usable without browser storage. */ }
   };
   const [statisticsVisible, setStatisticsVisible] = useState(false);
+  const [integrationsVisible, setIntegrationsVisible] = useState(false);
   const [servers, setServers] = useState<ConnectedServer[]>([]);
   const [showServers, setShowServers] = useState<'add' | 'manage' | null>(null);
   const [serverDirectoryRevision, setServerDirectoryRevision] = useState(0);
@@ -217,10 +218,16 @@ function AuthenticatedApp({
         onManageServers={() => setShowServers('manage')}
         onAddServer={() => setShowServers('add')}
         onRefreshServers={refreshServerDirectory}
+        onShowIntegrations={() => {
+          setIntegrationsVisible(true);
+          setStatisticsVisible(false);
+          if (reviewerVisible) toggleReviewer();
+        }}
         statisticsVisible={statisticsVisible}
         onToggleStatistics={canManageSettings ? () => {
           const next = !statisticsVisible;
           setStatisticsVisible(next);
+          if (next) setIntegrationsVisible(false);
           if (next && reviewerVisible) toggleReviewer();
         } : undefined}
         reviewerVisible={reviewerVisible}
@@ -233,19 +240,22 @@ function AuthenticatedApp({
         </select>}
       />
 
-      {operating.coordinator && <FloatingPanel id="webmux-reviewer" title="Reviewer" visible={reviewerVisible} onClose={toggleReviewer}>
+      {operating.coordinator && <FloatingPanel id="webmux-reviewer" title="Steering" visible={reviewerVisible} onClose={toggleReviewer}>
         <EvaluatorPane onConfigure={canManageSettings ? onManageSettings : undefined} />
       </FloatingPanel>}
-      {canManageSettings && <FloatingPanel id="webmux-statistics" title="Statistics" visible={statisticsVisible} onClose={() => setStatisticsVisible(false)}>
+      {canManageSettings && <FloatingPanel id="webmux-statistics" title="Resources" visible={statisticsVisible} onClose={() => setStatisticsVisible(false)}>
         {statisticsVisible && <StatisticsPanel />}
       </FloatingPanel>}
+      <FloatingPanel id="webmux-integrations" title="MAC / Hermes" visible={integrationsVisible} onClose={() => setIntegrationsVisible(false)}>
+        <p style={{ padding: '0 12px', color: '#b9b9cf', fontSize: 13 }}>Optional MAC agent service and Hermes sessions. Terminals and steering work independently of this connection.</p>
+        <MacBridgePanel peers={servers.filter(server => server.id !== 'local')} />
+      </FloatingPanel>
       {canManageSettings && <PresentationReceiver fontSize={fontSize} fontFamily={fontFamily} />}
       {showServers && <ServersDialog initiallyAddServer={showServers === 'add'} onClose={() => setShowServers(null)} onChanged={refreshServerDirectory} currentUser={currentUser} />}
       {serverDirectoryError && <p role="alert" style={{ margin: 0, padding: '4px 8px', color: '#ffb86c' }}>{serverDirectoryError}</p>}
       <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
         {canManageSettings && activePane === 'coordination' && <CoordinationDialog inline onClose={() => setActivePane('terminals')} />}
         <div style={{ display: activePane === 'terminals' ? 'flex' : 'none', height: '100%', flexDirection: 'column' }}>
-          <MacBridgePanel peers={servers.filter(server => server.id !== 'local')} />
           {serverView !== 'local' ? <InputBroadcastProvider><ServerWorkspace onManageServers={() => setShowServers('manage')} onRefreshDirectory={refreshServerDirectory} directoryRevision={serverDirectoryRevision} servers={servers} selected={serverView} fontSize={fontSize} fontFamily={fontFamily} themes={themes} globalTheme={globalTheme} /></InputBroadcastProvider> : <Workspace
             appName={appName}
             canManageHosts={auth.authStatus?.mode === 'local'}

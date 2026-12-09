@@ -31,7 +31,10 @@ func TestResourceRatesResetAndObservationGaps(t *testing.T) {
 }
 func TestResourceHistoryRejectsMalformedPeerData(t *testing.T) {
 	now := time.Now().UTC()
-	good := History{Capacity: Capacity, IntervalSeconds: 15, Samples: []Sample{{At: now, CPU: number(50), Network: []Device{}, IO: []Device{}}}}
+	window, _ := ParseWindow("day")
+	good := newHistory(window, now)
+	good.Storage.Persistent = true
+	good.Samples = []Sample{{At: now, CPU: number(50), Network: []Device{}, IO: []Device{}}}
 	if !good.Valid(now) {
 		t.Fatal("valid history rejected")
 	}
@@ -56,13 +59,16 @@ func TestResourceNativeProbeAndShutdown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	sample := calculate(observation{}, observe(ctx))
-	h := History{Capacity: Capacity, IntervalSeconds: 15, Samples: []Sample{sample}}
+	window, _ := ParseWindow("day")
+	h := newHistory(window, time.Now().UTC())
+	h.Storage.Persistent = true
+	h.Samples = []Sample{sample}
 	if !h.Valid(time.Now()) {
 		t.Fatalf("native probe violated bounded contract: %+v", h)
 	}
-	collector := New()
+	collector := New(t.TempDir(), nil)
 	collector.Close()
-	if len(collector.History().Samples) > Capacity {
+	if len(collector.History(context.Background(), window).Samples) > MaxPoints {
 		t.Fatal("history unbounded")
 	}
 }

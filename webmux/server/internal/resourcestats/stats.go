@@ -4,6 +4,7 @@ package resourcestats
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"sort"
 	"strings"
@@ -17,7 +18,6 @@ import (
 )
 
 const Interval = 15 * time.Second
-const Capacity = 120 // Thirty minutes, in memory only; reset on server restart.
 const MaxDevices = 16
 
 type Device struct {
@@ -34,9 +34,14 @@ type Sample struct {
 	IO          []Device  `json:"io"`
 }
 type History struct {
-	IntervalSeconds int      `json:"interval_seconds"`
-	Capacity        int      `json:"capacity"`
-	Samples         []Sample `json:"samples"`
+	Range           string       `json:"range"`
+	Start           time.Time    `json:"start"`
+	End             time.Time    `json:"end"`
+	IntervalSeconds int          `json:"interval_seconds"`
+	Capacity        int          `json:"capacity"`
+	Samples         []Sample     `json:"samples"`
+	Latest          *Sample      `json:"latest,omitempty"`
+	Storage         StorageState `json:"storage"`
 }
 type pair struct{ read, write uint64 }
 type observation struct {
@@ -46,16 +51,28 @@ type observation struct {
 	network, io       map[string]pair
 }
 type Collector struct {
-	mu       sync.RWMutex
-	previous observation
-	samples  []Sample
-	cancel   context.CancelFunc
-	done     chan struct{}
+	mu         sync.RWMutex
+	previous   observation
+	latest     *Sample
+	store      *resourceStore
+	storeError string
+	closeOnce  sync.Once
+	closeError error
+	cancel     context.CancelFunc
+	done       chan struct{}
 }
 
-func New() *Collector {
+func New(home string, logger *slog.Logger) *Collector {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Collector{cancel: cancel, done: make(chan struct{})}
+	c.store, c.closeError = openStore(home, logger)
+	if c.closeError != nil {
+		c.storeError = "storage_unavailable"
+		if logger != nil {
+			logger.Warn("Resource history unavailable; terminal services remain active", "error", c.closeError)
+		}
+		c.closeError = nil
+	}
 	go func() {
 		defer close(c.done)
 		timer := time.NewTimer(0)
@@ -72,12 +89,21 @@ func New() *Collector {
 			if ctx.Err() != nil {
 				return
 			}
-			c.mu.Lock()
-			c.samples = append(c.samples, calculate(c.previous, next))
-			if len(c.samples) > Capacity {
-				copy(c.samples, c.samples[len(c.samples)-Capacity:])
-				c.samples = c.samples[:Capacity]
+			sample := calculate(c.previous, next)
+			if c.store != nil {
+				writeCtx, cancelWrite := context.WithTimeout(ctx, 3*time.Second)
+				err := c.store.write(writeCtx, sample)
+				cancelWrite()
+				c.mu.Lock()
+				if err != nil {
+					c.storeError = "recording_failed"
+				} else {
+					c.storeError = ""
+				}
+				c.mu.Unlock()
 			}
+			c.mu.Lock()
+			c.latest = &sample
 			c.previous = next
 			c.mu.Unlock()
 			timer.Reset(Interval)
@@ -85,21 +111,42 @@ func New() *Collector {
 	}()
 	return c
 }
-func (c *Collector) Close() {
-	if c != nil {
+func (c *Collector) Close() error {
+	if c == nil {
+		return nil
+	}
+	c.closeOnce.Do(func() {
 		c.cancel()
 		<-c.done
-	}
+		if c.store != nil {
+			c.closeError = c.store.db.Close()
+		}
+	})
+	return c.closeError
 }
-func (c *Collector) History() History {
-	h := History{IntervalSeconds: int(Interval / time.Second), Capacity: Capacity, Samples: []Sample{}}
+func (c *Collector) History(ctx context.Context, window Window) History {
+	now := time.Now().UTC()
+	history := newHistory(window, now)
 	if c == nil {
-		return h
+		history.Storage.Error = "storage_unavailable"
+		return history
 	}
 	c.mu.RLock()
-	defer c.mu.RUnlock()
-	h.Samples = append(h.Samples, c.samples...)
-	return h
+	latest, problem := c.latest, c.storeError
+	c.mu.RUnlock()
+	if c.store != nil {
+		queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		value, err := c.store.query(queryCtx, window, now)
+		cancel()
+		if err == nil {
+			history = value
+		} else {
+			problem = "query_failed"
+		}
+	}
+	history.Latest = latest
+	history.Storage.Error = problem
+	return history
 }
 func number(v float64) *float64 {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
@@ -179,27 +226,42 @@ func calculate(previous, next observation) Sample {
 
 // Valid bounds untrusted peer history before exposing it to a browser.
 func (h History) Valid(now time.Time) bool {
-	if h.Capacity != Capacity || h.IntervalSeconds != int(Interval/time.Second) || len(h.Samples) > Capacity {
+	window, ok := ParseWindow(h.Range)
+	if !ok || window.Name != h.Range || h.Capacity != MaxPoints || h.IntervalSeconds != int(window.Step/time.Second) || len(h.Samples) > MaxPoints || h.Samples == nil || h.Start.IsZero() || h.End.Sub(h.Start) != window.Duration || h.End.After(now.Add(5*time.Second)) || h.Storage.Engine != "prometheus-tsdb" || h.Storage.RetentionDays != RetentionDays {
+		return false
+	}
+	switch h.Storage.Error {
+	case "", "storage_unavailable", "recording_failed", "query_failed":
+	default:
+		return false
+	}
+	if !h.Storage.Persistent && h.Storage.Error == "" {
 		return false
 	}
 	var previous time.Time
-	valid := func(v *float64) bool { return v == nil || !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0 }
-	for _, s := range h.Samples {
-		if s.At.IsZero() || s.At.After(now.Add(5*time.Second)) || !previous.IsZero() && !s.At.After(previous) || !valid(s.CPU) || s.CPU != nil && *s.CPU > 100 || !valid(s.MemoryUsed) || !valid(s.MemoryTotal) || s.MemoryUsed != nil && s.MemoryTotal != nil && *s.MemoryUsed > *s.MemoryTotal {
+	for _, sample := range h.Samples {
+		if !validSample(sample, now) || sample.At.Before(h.Start) || sample.At.After(h.End) || !previous.IsZero() && !sample.At.After(previous) {
 			return false
 		}
-		previous = s.At
-		for _, devices := range [][]Device{s.Network, s.IO} {
-			if len(devices) > MaxDevices {
+		previous = sample.At
+	}
+	return h.Latest == nil || validSample(*h.Latest, now)
+}
+func validSample(s Sample, now time.Time) bool {
+	valid := func(v *float64) bool { return v == nil || !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0 }
+	if s.At.IsZero() || s.At.After(now.Add(5*time.Second)) || !valid(s.CPU) || s.CPU != nil && *s.CPU > 100 || !valid(s.MemoryUsed) || !valid(s.MemoryTotal) || s.MemoryUsed != nil && s.MemoryTotal != nil && *s.MemoryUsed > *s.MemoryTotal {
+		return false
+	}
+	for _, devices := range [][]Device{s.Network, s.IO} {
+		if devices == nil || len(devices) > MaxDevices {
+			return false
+		}
+		seen := map[string]bool{}
+		for _, d := range devices {
+			if d.Name == "" || len(d.Name) > 128 || strings.ContainsAny(d.Name, "\r\n\x00") || seen[d.Name] || !valid(d.Read) || !valid(d.Write) {
 				return false
 			}
-			seen := map[string]bool{}
-			for _, d := range devices {
-				if d.Name == "" || len(d.Name) > 128 || strings.ContainsAny(d.Name, "\r\n\x00") || seen[d.Name] || !valid(d.Read) || !valid(d.Write) {
-					return false
-				}
-				seen[d.Name] = true
-			}
+			seen[d.Name] = true
 		}
 	}
 	return true

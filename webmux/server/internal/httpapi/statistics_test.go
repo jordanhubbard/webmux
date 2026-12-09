@@ -13,6 +13,9 @@ func TestStatisticsAvailableInTerminalModeWithoutModel(t *testing.T) {
 	s, h := terminalModeFixture(t, nil)
 	admin := modeAdmin(t, h)
 	requireStatus(t, request(h, "GET", "/api/statistics", "", ""), 401)
+	requireStatus(t, request(h, "GET", "/api/statistics?range=year", "", admin), 400)
+	requireStatus(t, request(h, "GET", "/api/statistics?range=week", "", admin), 200)
+	requireStatus(t, request(h, "GET", "/api/statistics?range=month", "", admin), 200)
 	response := request(h, "GET", "/api/statistics", "", admin)
 	requireStatus(t, response, 200)
 	var view struct {
