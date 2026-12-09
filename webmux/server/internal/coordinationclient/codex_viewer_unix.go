@@ -59,6 +59,7 @@ func (s *codexViewerTracker) request(raw []byte) {
 	stale := s.pending == id
 	s.pending, s.target = "", ""
 	if stale || id == "" || id == "null" || len(id) > 256 {
+		s.selected = CodexViewerSelection{}
 		return
 	}
 	switch req.Method {
@@ -73,6 +74,9 @@ func (s *codexViewerTracker) request(raw []byte) {
 		if workerbinding.ValidThread(req.Params.ThreadID) {
 			s.pending = id
 		}
+	}
+	if s.pending == "" {
+		s.selected = CodexViewerSelection{}
 	}
 }
 
@@ -110,6 +114,16 @@ func (s *codexViewerTracker) response(raw []byte) {
 		s.selected = CodexViewerSelection{ThreadID: thread.ID, Path: thread.Path}
 	}
 	s.publish(s.selected)
+}
+
+func (s *codexViewerTracker) disconnect() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := CodexViewerSelection{Disconnected: true}
+	if s.pending == "" {
+		current.ThreadID, current.Path = s.selected.ThreadID, s.selected.Path
+	}
+	s.publish(current)
 }
 
 func sameViewerDirectory(expected, reported string) bool {
