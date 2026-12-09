@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -71,25 +73,50 @@ func syncHostPublication(root *os.Root, cachePath, id string) error {
 }
 
 func syncWindowsPublicationParents(directory *os.File, cachePath, id string) error {
-	cache, err := os.OpenRoot(cachePath)
-	if err != nil {
-		return fmt.Errorf("open recovery cache: %w", err)
+	if !filepath.IsAbs(cachePath) {
+		return errors.New("invalid recovery cache directory")
 	}
-	defer cache.Close()
-	webmux, err := cache.OpenRoot("webmux")
-	if err != nil {
-		return fmt.Errorf("open WebMux cache directory: %w", err)
+
+	// Windows provisions these folders for the account independently of
+	// WebMux. A caller can override the cache path and MkdirAll can create
+	// every intermediate directory, so do not stop at the cache itself.
+	anchor := filepath.VolumeName(cachePath) + string(filepath.Separator)
+	for _, folder := range []*windows.KNOWNFOLDERID{windows.FOLDERID_LocalAppData, windows.FOLDERID_Profile} {
+		known, err := windows.KnownFolderPath(folder, 0)
+		if err != nil {
+			continue
+		}
+		relative, err := filepath.Rel(known, cachePath)
+		if err == nil && filepath.IsLocal(relative) {
+			anchor = known
+			break
+		}
 	}
-	defer webmux.Close()
-	recovery, err := webmux.OpenRoot("recovery")
-	if err != nil {
-		return fmt.Errorf("open recovery cache directory: %w", err)
+	relative, err := filepath.Rel(anchor, cachePath)
+	if err != nil || !filepath.IsLocal(relative) {
+		return errors.New("recovery cache is outside the publication anchor")
 	}
-	defer recovery.Close()
+	root, err := os.OpenRoot(anchor)
+	if err != nil {
+		return fmt.Errorf("open recovery publication anchor: %w", err)
+	}
+	ancestors := []*os.Root{root}
+	defer func() {
+		for i := len(ancestors) - 1; i >= 0; i-- {
+			_ = ancestors[i].Close()
+		}
+	}()
+	for _, component := range strings.Split(filepath.Join(relative, "webmux", "recovery"), string(filepath.Separator)) {
+		root, err = root.OpenRoot(component)
+		if err != nil {
+			return fmt.Errorf("open recovery publication ancestor: %w", err)
+		}
+		ancestors = append(ancestors, root)
+	}
 
 	// Each parent is pinned before comparing the leaf reached from that chain
 	// with the directory in which the state was just published.
-	leaf, err := recovery.Stat(id)
+	leaf, err := root.Stat(id)
 	if err != nil {
 		return fmt.Errorf("verify recovery publication ancestry: %w", err)
 	}
@@ -100,8 +127,8 @@ func syncWindowsPublicationParents(directory *os.File, cachePath, id string) err
 	if !os.SameFile(leaf, published) {
 		return errors.New("recovery publication directory changed")
 	}
-	for _, ancestor := range []*os.Root{recovery, webmux, cache} {
-		parent, err := ancestor.Open(".")
+	for i := len(ancestors) - 1; i >= 0; i-- {
+		parent, err := ancestors[i].Open(".")
 		if err != nil {
 			return fmt.Errorf("open recovery publication ancestor: %w", err)
 		}
