@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.9.5] - 2026-12-09
 
 ### Other
+- Update modernc.org/sqlite to 1.64.0 (#1055)
+- Update github.com/chromedp/cdproto to 0.161.1 (#1059)
+- Support scoped IPv6 link-local discovery listeners (#1134)
+- Exclude the exited process inventory helper from native state observation (#1133)
 - Clean up private OpenCode backends when their wrapper exits (#1132)
 - Verify terminal clipboard after reconnect and resize (#1130)
 - Bound Ubuntu package mirror selection for native USB CI (#1071)
