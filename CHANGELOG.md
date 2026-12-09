@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.5] - 2026-12-09
+
+### Other
+- Clean up private OpenCode backends when their wrapper exits (#1132)
+- Verify terminal clipboard after reconnect and resize (#1130)
+- Bound Ubuntu package mirror selection for native USB CI (#1071)
+- Select the pinned Go toolchain for native TypeScript (#1131)
+- build(deps): bump github.com/chromedp/chromedp in /webmux/server (#1057)
+- build(deps-dev): bump @playwright/test from 1.65.0 to 1.65.2 in /webmux (#1062)
+- build(deps-dev): bump globals from 17.14.0 to 17.15.0 in /webmux (#1063)
+- build(deps-dev): bump @typescript-eslint/parser in /webmux (#1064)
+- build(deps-dev): bump ws from 8.23.0 to 8.23.1 in /webmux (#1065)
+- build(deps): bump actions/setup-node from 7.1.0 to 7.2.0 (#1054)
+
 ## [1.9.4] - 2026-12-08
 
 ### Fixed
