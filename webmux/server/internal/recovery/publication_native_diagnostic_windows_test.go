@@ -167,23 +167,27 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 	if err := windows.GetFileInformationByHandle(windows.Handle(pinned.Fd()), &pinnedInfo); err != nil {
 		t.Fatal(err)
 	}
+	inspectPinned := func(label string, handle windows.Handle) {
+		t.Helper()
+		var info windows.ByHandleFileInformation
+		err := windows.GetFileInformationByHandle(handle, &info)
+		sameDirectory := err == nil &&
+			info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 &&
+			info.VolumeSerialNumber == pinnedInfo.VolumeSerialNumber &&
+			info.FileIndexHigh == pinnedInfo.FileIndexHigh &&
+			info.FileIndexLow == pinnedInfo.FileIndexLow
+		if !sameDirectory {
+			windows.CloseHandle(handle)
+			t.Fatalf("%s returned a different directory: %v", label, err)
+		}
+		inspect(label+"/same-identity", handle, nil)
+	}
 	reopened, _, reopenErr := reopen.Call(pinned.Fd(), windows.GENERIC_WRITE, share,
 		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT)
 	if windows.Handle(reopened) == windows.InvalidHandle {
 		t.Logf("ReOpenFile-rooted-directory: open=%v", reopenErr)
 	} else {
-		var reopenedInfo windows.ByHandleFileInformation
-		err := windows.GetFileInformationByHandle(windows.Handle(reopened), &reopenedInfo)
-		sameDirectory := err == nil &&
-			reopenedInfo.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 &&
-			reopenedInfo.VolumeSerialNumber == pinnedInfo.VolumeSerialNumber &&
-			reopenedInfo.FileIndexHigh == pinnedInfo.FileIndexHigh &&
-			reopenedInfo.FileIndexLow == pinnedInfo.FileIndexLow
-		if !sameDirectory {
-			windows.CloseHandle(windows.Handle(reopened))
-			t.Fatalf("ReOpenFile returned a different directory: %v", err)
-		}
-		inspect("ReOpenFile-rooted-directory/same-identity", windows.Handle(reopened), nil)
+		inspectPinned("ReOpenFile-rooted-directory", windows.Handle(reopened))
 	}
 	open := func(path string, access uint32) (windows.Handle, error) {
 		name, err := windows.UTF16PtrFromString(path)
@@ -214,6 +218,19 @@ func runWindowsPublicationDiagnostic(t *testing.T) {
 		{"directory-write-names", windows.FILE_READ_ATTRIBUTES | windows.FILE_WRITE_ATTRIBUTES | windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | windows.SYNCHRONIZE},
 		{"generic-write", windows.GENERIC_WRITE | windows.SYNCHRONIZE},
 	} {
+		empty := windows.NTUnicodeString{}
+		rootedSelf := windows.OBJECT_ATTRIBUTES{RootDirectory: windows.Handle(pinned.Fd()), ObjectName: &empty}
+		rootedSelf.Length = uint32(unsafe.Sizeof(rootedSelf))
+		var self windows.Handle
+		var selfIO windows.IO_STATUS_BLOCK
+		selfErr := windows.NtCreateFile(&self, mode.access, &rootedSelf, &selfIO, nil, 0, share, windows.FILE_OPEN,
+			windows.FILE_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT|windows.FILE_OPEN_REPARSE_POINT, 0, 0)
+		label := "NtCreateFile-pinned-directory/" + mode.name
+		if selfErr != nil {
+			t.Logf("%s: open=%v", label, selfErr)
+		} else {
+			inspectPinned(label, self)
+		}
 		handle, err := open(filepath.Join(parent, "nested"), mode.access)
 		inspect("CreateFile-directory/"+mode.name, handle, err)
 		oa := windows.OBJECT_ATTRIBUTES{RootDirectory: parentHandle, ObjectName: childName, Attributes: windows.OBJ_CASE_INSENSITIVE}
