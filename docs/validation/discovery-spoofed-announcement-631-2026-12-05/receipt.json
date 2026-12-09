@@ -1,0 +1,95 @@
+{
+  "schema": "webmux.native-spoofed-announcement.v1",
+  "issues": [
+    631,
+    816
+  ],
+  "runtime_source": "50a9a853cce3c81e5d6d2405c5a0bffc99e827b3",
+  "base_main": "5603d7152da2f6780df8e01219cf644f131de1e0",
+  "production_source_changed": false,
+  "qualifier_sha256": "1811a7b5c501a0cfaeb06fa38a78e2d6afecd68d611322095baed370fb420c98",
+  "fixture_source_sha256": "249be9e6ff4a51ab750fcfde73d3a5909a43fbe848d189544408f0c2d3f3689d",
+  "native_platforms": {
+    "receiver": "Linux AMD64",
+    "controller": "Linux ARM64"
+  },
+  "cases": [
+    {
+      "family": "ipv4",
+      "source": "50a9a853cce3c81e5d6d2405c5a0bffc99e827b3",
+      "passed": true,
+      "original_positive_migration_and_controller_restart_passed": true,
+      "forged_claim_discovered": true,
+      "independent_hostname_certificate_trust_control_passed": true,
+      "later_certificate_attempt_from_positive_control_source": true,
+      "announcement_packets": 21,
+      "TLS_attempt_count": 3,
+      "HTTP_requests": 0,
+      "authorization_headers": 0,
+      "proxy_authorization_headers": 0,
+      "cookies": 0,
+      "original_pin_and_URL_unchanged": true,
+      "continuity_failures": 0,
+      "fixture_closed": true,
+      "all4_cleanup_actions_completed": true,
+      "source_inventory_unchanged": true,
+      "receipt_sha256": "1f1644e7ccc78b239f753b978cb8fbc75fbc720e379c3e5bf6aea53861e83ae2",
+      "log_sha256": "83e61f4613887235ed16191db1e3e99b6830c5b139cefaf62fc1b8c676176eee",
+      "native_images_sha256": {
+        "receiver": "9f409da93dcd201a2b00a6f2f07b858a562d7334efd9cd76ef8164ea03f93e04",
+        "controller": "d25294108e0482321642e1799827ef34f4b8bbf8840f8d518cb4bfd030cbbde7"
+      },
+      "adversary_image_sha256": "6f1d20371d483cc581e5da85065697e4588d3f5eaae4d2e7761a5102d70d7ce4",
+      "started_at": "2026-12-05T06:41:31.023315+00:00",
+      "completed_at": "2026-12-05T06:42:14.754977+00:00"
+    },
+    {
+      "family": "ipv6",
+      "source": "50a9a853cce3c81e5d6d2405c5a0bffc99e827b3",
+      "passed": true,
+      "original_positive_migration_and_controller_restart_passed": true,
+      "forged_claim_discovered": true,
+      "independent_hostname_certificate_trust_control_passed": true,
+      "later_certificate_attempt_from_positive_control_source": true,
+      "announcement_packets": 21,
+      "TLS_attempt_count": 3,
+      "HTTP_requests": 0,
+      "authorization_headers": 0,
+      "proxy_authorization_headers": 0,
+      "cookies": 0,
+      "original_pin_and_URL_unchanged": true,
+      "continuity_failures": 0,
+      "fixture_closed": true,
+      "all4_cleanup_actions_completed": true,
+      "source_inventory_unchanged": true,
+      "receipt_sha256": "342d61e1d372475d9698445765f0a7c7b8ca008dfad49af1aa8fb09e66ae51be",
+      "log_sha256": "49056992c1c9f9d4886e935c17ef1d65210aec983a179aae8865154069c7d39f",
+      "native_images_sha256": {
+        "receiver": "9f409da93dcd201a2b00a6f2f07b858a562d7334efd9cd76ef8164ea03f93e04",
+        "controller": "d25294108e0482321642e1799827ef34f4b8bbf8840f8d518cb4bfd030cbbde7"
+      },
+      "adversary_image_sha256": "6f1d20371d483cc581e5da85065697e4588d3f5eaae4d2e7761a5102d70d7ce4",
+      "started_at": "2026-12-05T06:40:44.600326+00:00",
+      "completed_at": "2026-12-05T06:41:27.239656+00:00"
+    }
+  ],
+  "retained_failed_attempts": [
+    {
+      "source": "5c85c1447495e7db0ac627710e42f02c5be7bbc8",
+      "family": "ipv4",
+      "result": "failed forged candidate observation before native TLS control; response-only publisher did not provide the assumed unsolicited stimulus",
+      "receipt_sha256": "ee18e3cbc689ea9eb804ea4923fe96467d21a605c889ecf855c50690c5edebe3"
+    },
+    {
+      "source": "49a7b02335e1a35e4b05769a2cc2913a3d6e66e0",
+      "family": "ipv6",
+      "result": "forged candidate and valid TLS control observed, but exact listener-address counter was zero; no successful refusal qualification claimed",
+      "receipt_sha256": "2ceea994fb2df59f652203789925656e4e5ff4a02b6e112aa4b68fb4316d8acc"
+    }
+  ],
+  "additional_controls": "Five incompatible modes refuse before output creation; synthetic supplied-grant fixture refuses before output creation. Windows ARM64 and Darwin ARM64 fixture images compile and have expected file architectures; no native execution is claimed for those targets.",
+  "remaining": "Other spoofing/relay/account/metadata classes, isolated multicast, multiple physical interfaces, IPv6-only/scoped networks, other native platforms, installed-service, automatic real-agent/MAC and full release/fleet acceptance retain all original requirements.",
+  "source_count": 139,
+  "ordered_release_gates_unchecked": 16,
+  "full_631_or_816_complete": false
+}

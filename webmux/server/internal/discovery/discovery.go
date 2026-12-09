@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/pion/mdns/v2"
 	"golang.org/x/net/ipv4"
@@ -93,7 +92,7 @@ func Resolve(ctx context.Context, host string, allowHTTP bool) (string, error) {
 			endpoint = Endpoint{Scheme: "https", Port: 8443}
 		}
 	} else if strings.HasSuffix(strings.ToLower(strings.TrimSuffix(host, ".")), ".local") {
-		endpoint, err = resolveMulticast(ctx, host, allowHTTP)
+		endpoint, err = resolveMulticastWithoutHostnameClaim(ctx, host, allowHTTP)
 	} else {
 		endpoint, err = resolveDNS(ctx, host, allowHTTP)
 	}
@@ -149,35 +148,6 @@ func resolveDNSWithLookup(ctx context.Context, host string, allowHTTP bool, look
 		return Endpoint{Scheme: "http", Port: 8080}, nil
 	}
 	return Endpoint{Scheme: "https", Port: 8443}, nil
-}
-
-func resolveMulticast(ctx context.Context, host string, allowHTTP bool) (Endpoint, error) {
-	if !nativeNodeAnnouncements {
-		return resolveMulticastWithoutHostnameClaim(ctx, host, allowHTTP)
-	}
-	listener4, listener6, err := multicastSockets()
-	if err != nil {
-		return Endpoint{}, err
-	}
-	defer closeSockets(listener4, listener6)
-	server, err := mdns.NewServer(packet4(listener4), packet6(listener6), mdns.WithCacheRefresh(false))
-	if err != nil {
-		return Endpoint{}, err
-	}
-	defer server.Close()
-	query, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	listeners := &multicastListeners{}
-	server.OnServiceDiscovered(func(event mdns.ServiceEvent) {
-		listeners.observeHost(host, event)
-	})
-	if err := server.Browse(query, secureService); err != nil {
-		return Endpoint{}, err
-	}
-	if err := server.Browse(query, clearService); err != nil {
-		return Endpoint{}, err
-	}
-	return collectMulticastEndpoints(ctx, query, host, allowHTTP, listeners)
 }
 
 // ErrAmbiguousListener means host-only discovery cannot identify one listener.

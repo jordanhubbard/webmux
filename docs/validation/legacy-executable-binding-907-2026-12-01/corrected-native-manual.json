@@ -1,0 +1,56 @@
+{
+  "observed_utc": "2026-12-01T10:06:09.373923+00:00",
+  "scope": "One corrected-source Linux installed Codex0.172 direct/no-daemon profile; completed-task manual UI and ordinary/native-goal recovery. Not other manual states/providers/OS/shared-daemon/reboot/release/fleet admission.",
+  "cases": [
+    {
+      "source": "41bf6a214f303be3ddbe415ff021b4f4d6922ab8",
+      "binary_sha256": "d8020faf897c275abf9dbdc1abf01d980c2c7dddd3f3e26888ca95e92c2204d5",
+      "runtime_sha256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "runtime_version": "codex-cli 0.172.0",
+      "harness_sha256": "bff86886bc3362b779ec55607af41fa5deef88a591becdc9cbd7326e806d2e27",
+      "browser_helper_sha256": "734af871cce3dec15fc8e3afa7b554a4996c78c930c183e91210f2c5cab6f25f",
+      "goal": false,
+      "cache_loss_restart": "planned",
+      "passed": true,
+      "first_effect_preserved": true,
+      "same_native_conversation_executable_version": true,
+      "same_goal_after_cache_loss": null,
+      "surviving_provider_new_native_executions": 0,
+      "surviving_provider_new_native_turns": 0,
+      "completed_idle_startups": 2,
+      "completed_idle_native_executions": 0,
+      "manual_browser": {
+        "previewNativeExecutions": 0,
+        "previewNewNativeTurns": 0,
+        "explicitNativeRecoveryPosts": 1,
+        "nativeIntentConsumed": true,
+        "sameNativeConversationExecutableVersion": true,
+        "restoredWithoutNewModelTurn": true
+      },
+      "tool_free_exact_recall_cases": 2,
+      "recall_values_absent_from_project_and_prior_tool_records": true,
+      "controller_terminal": true,
+      "cleanup_errors": 0,
+      "independent_readable_same_user_process_scan": {
+        "readable_processes": 184,
+        "matching_owned_footprints": 0
+      },
+      "private_result_sha256": "ccb737ac6e1a75204aa93a6e44091d9f6328e983594da0656b27fe14026dbb7e",
+      "raw_native_ids_prompts_goals_journals_account_cache_traces": "excluded"
+    }
+  ],
+  "full_895_acceptance": false,
+  "full_816_complete": false,
+  "producer_observation": {
+    "source": "41bf6a214f303be3ddbe415ff021b4f4d6922ab8",
+    "contract": "webmux-server-info/v1",
+    "build": {
+      "version": "1.4.7",
+      "revision": "41bf6a214f303be3ddbe415ff021b4f4d6922ab8",
+      "modified": false,
+      "provenance": "build-producer-self-report",
+      "attested": false
+    },
+    "scope": "Self-reported producer observation from the owned frozen native qualification controller; not artifact attestation"
+  }
+}

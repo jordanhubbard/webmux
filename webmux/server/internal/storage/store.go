@@ -18,9 +18,13 @@ import (
 // Store serializes read/modify/write operations within one server process.
 // Running multiple servers against the same home is not supported.
 type Store struct {
-	Home    string
-	mu      sync.Mutex
-	eventMu sync.Mutex
+	originalResultMu     sync.Mutex
+	originalResults      map[string]originalResultCustody
+	Home                 string
+	mu                   sync.Mutex
+	eventMu              sync.Mutex
+	configSnapshots      map[string]configSnapshotVersion
+	configSnapshotFailed bool
 }
 
 func Open(home, defaults string) (*Store, error) {
@@ -28,12 +32,11 @@ func Open(home, defaults string) (*Store, error) {
 }
 
 // OpenFS seeds missing configuration from disk or embedded defaults. Existing
-// files and operator-owned symlinks are preserved in either case.
+// files are preserved; existing state must be service-owned and private.
+// Private operator configuration symlinks are preserved on Unix.
 func OpenFS(home string, defaults fs.FS) (*Store, error) {
-	for _, dir := range []string{"config", "config/tls", "data/sessions", "data/events", "logs"} {
-		if err := os.MkdirAll(filepath.Join(home, dir), 0700); err != nil {
-			return nil, err
-		}
+	if err := secureHome(home); err != nil {
+		return nil, err
 	}
 	entries, err := fs.ReadDir(defaults, ".")
 	if err != nil {
@@ -91,7 +94,11 @@ func InspectConfig[T any](s *Store, name string, inspect func(*T) error) error {
 func (s *Store) WriteConfig(name string, value any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return writeYAML(s.ConfigPath(name), value)
+	if err := writeYAML(s.ConfigPath(name), value); err != nil {
+		return err
+	}
+	s.advanceConfigSnapshotLocked(name)
+	return nil
 }
 
 // ReadSessions and WriteSessions use the legacy terminal session document.
@@ -172,7 +179,11 @@ func updateConfigSnapshot[T any](s *Store, name string, initial *T, change func(
 	if err := change(&value, func(name string, out any) error { return readYAML(s.ConfigPath(name), out) }); err != nil {
 		return err
 	}
-	return writeYAML(s.ConfigPath(name), value)
+	if err := writeYAML(s.ConfigPath(name), value); err != nil {
+		return err
+	}
+	s.advanceConfigSnapshotLocked(name)
+	return nil
 }
 
 func readYAML(name string, out any) error {
@@ -196,6 +207,14 @@ func readYAML(name string, out any) error {
 }
 
 func writeYAML(name string, value any) error {
+	data, err := yaml.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return writeConfigBytes(name, data)
+}
+
+func writeConfigBytes(name string, data []byte) error {
 	// Updating a linked config updates its target instead of removing the link.
 	resolved, err := filepath.EvalSymlinks(name)
 	if errors.Is(err, os.ErrNotExist) {
@@ -209,10 +228,6 @@ func writeYAML(name string, value any) error {
 			resolved, err = filepath.Join(parent, filepath.Base(name)), nil
 		}
 	}
-	if err != nil {
-		return err
-	}
-	data, err := yaml.Marshal(value)
 	if err != nil {
 		return err
 	}

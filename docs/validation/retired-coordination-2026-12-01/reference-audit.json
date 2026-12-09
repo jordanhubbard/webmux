@@ -1,0 +1,45 @@
+{
+  "observedUTC": "2026-12-01T03:51:09.835930+00:00",
+  "scope": "All tracked text file contents including hidden build/workflow files and documentation, and all tracked path names at each exact source. Whole deprecated provider names, case insensitive. No generated/untracked artifacts or installed fleet states included.",
+  "results": [
+    {
+      "sourceHead": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+      "trackedFiles": 1931,
+      "matchingContentLines": 0,
+      "matchingPaths": [],
+      "matchingFiles": []
+    },
+    {
+      "sourceHead": "fbc105661731a39238c9a8ca11124b12904e40e1",
+      "trackedFiles": 1937,
+      "matchingContentLines": 0,
+      "matchingPaths": [],
+      "matchingFiles": []
+    },
+    {
+      "sourceHead": "ba3619841028b2905b1dfd0f9f34828abadefa0e",
+      "trackedFiles": 1972,
+      "matchingContentLines": 0,
+      "matchingPaths": [],
+      "matchingFiles": []
+    }
+  ],
+  "upgradeAndFleetAcceptance": false,
+  "full816Acceptance": false,
+  "defaultProviderControl": {
+    "observedUTC": "2026-12-01T03:54:37.241649+00:00",
+    "sourceHead": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+    "command": "go test ./internal/config -run '^TestCoordinationDefaultMigrationAndValidation$' -count=1",
+    "exitCode": 0,
+    "defaultLaunchProvider": "webmux",
+    "enabledExternalProviders": [],
+    "sourceSHA256": {
+      "webmux/config.defaults/app.yaml": "547140051897e7dfc28ea5508a3d24d10da0ac57a299cfafafc926c0a139c043",
+      "webmux/server/internal/config/coordination.go": "33c3ff2dbc89b06995c987ff690b53c9ddbe53dae2e909d7f86aa047ece4d417",
+      "webmux/server/internal/config/config_test.go": "a4589f30515183e4899358d6cc3e2b7e1ed0838b6e4d25061e887fee6e873c6c"
+    },
+    "logBytes": 67,
+    "logSHA256": "1645b4362507211d2830a7677976c48b3eef9fd9027192ae5b4ec6b1cf77f64b",
+    "scope": "Existing actual config normalization/migration/update validation control on current canonical main. Not installed fleet or browser upgrade acceptance."
+  }
+}

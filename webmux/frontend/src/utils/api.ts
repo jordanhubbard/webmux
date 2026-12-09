@@ -1,3 +1,19 @@
+export interface ResourceDevice { name: string; read_bytes_per_second: number | null; write_bytes_per_second: number | null }
+export interface ResourceSample { at: string; cpu_percent: number | null; memory_used_bytes: number | null; memory_total_bytes: number | null; network: ResourceDevice[]; io: ResourceDevice[] }
+export type ResourceRange = 'day' | 'week' | 'month';
+export interface ResourceHistory { range: ResourceRange; start: string; end: string; interval_seconds: number; capacity: number; samples: ResourceSample[]; latest?: ResourceSample; storage: { engine: string; persistent: boolean; retention_days: number; error?: string } }
+export interface StatisticsNode { id: string; name: string; error?: string; history?: ResourceHistory }
+export interface HardwareMetric { value: number | null; source: string; reason?: string }
+export interface HardwareSnapshot {
+  observed_at: string; expires_at: string; os: string; arch: string;
+  cpu: { logical_cpus: number; load_1m: HardwareMetric; utilization_percent: HardwareMetric };
+  memory: { total_bytes: HardwareMetric; available_bytes: HardwareMetric; pressure_stall_percent_10s: HardwareMetric };
+  swap: { total_bytes: HardwareMetric; used_bytes: HardwareMetric; in_bytes_per_second: HardwareMetric; out_bytes_per_second: HardwareMetric };
+  disk: { scope: string; total_bytes: HardwareMetric; available_bytes: HardwareMetric };
+  gpus: { id: string; model: string; utilization_percent: HardwareMetric; vram_total_bytes: HardwareMetric; vram_used_bytes: HardwareMetric }[];
+  gpu_status: 'unknown' | 'observed';
+}
+export interface CoordinatorHardware { node_id: string; fresh: boolean; hardware: HardwareSnapshot }
 import type { CoordinationStatus } from '../components/CoordinationDialog';
 import type { MacBridgeStatus } from './macSession';
 import type {
@@ -23,6 +39,61 @@ import type {
 import { signalAuthExpired } from './authSession';
 
 const API_BASE = '/api';
+
+export interface ClaudeCoordinatorProfile { version:number; enabled:boolean; owner:string; native_uid:number; config_directory:string; session_ids:string[]; allow_advice:boolean }
+export interface ClaudeCoordinatorConfiguration {profile:ClaudeCoordinatorProfile; supported:boolean; mode_active:boolean; scope:'conversation_advice'; native_version:string}
+
+export interface OperatingMode { contract: 'webmux-operation-mode/v1'; mode: 'terminal' | 'coordinator'; revision: string; terminal_services: boolean; model_required: boolean; model_connection: string }
+
+export interface EvaluatorEntry {
+  sequence: number; at: string; kind: string; text: string;
+  target?: string; input?: string; receipt?: string;
+}
+export interface EvaluatorView {
+  mission: string; status: string; blocker?: string; blocker_code?: string; provider: string; model: string;
+  last_observed?: string; next_evaluation?: string; entries: EvaluatorEntry[];
+  omitted: number; calls_this_hour: number; model_calls_per_hour?: number; model_wait_reason?: 'call_limit' | 'cooldown';
+}
+
+export interface HandoffValidationPolicy {
+ contract: 'webmux-handoff-validation-policy/v1';
+ scope_sha256: string;
+ timeout_seconds: number;
+ checks: Array<{ command: string[]; binary_sha256: string }>;
+}
+export interface ManagedJobRequest { request_id: string; source_directory: string; goal: string; token_budget?: number }
+export interface ManagedJobStatus { request_id: string; disposition: string; state: string; session_id?: string; working_directory?: string; binary?: string; arguments?: string[] }
+export interface MigrationWorker {
+ binary: string; binary_sha256: string; account_home: string;
+ template_home: string; work_root: string; runtime_root: string;
+}
+export interface MigrationPolicy {
+ worker?: MigrationWorker | null;
+ allow_source: boolean;
+ allow_receive: boolean;
+ automatic: boolean;
+ peers: string[];
+ validation_policies: HandoffValidationPolicy[];
+ revision: string;
+ managed_linux_supported: boolean;
+ path: string;
+}
+export type MigrationPolicyUpdate = Omit<MigrationPolicy, 'managed_linux_supported' | 'path'>;
+export interface EvaluatorGuidance { content: string; revision: string; path: string; default_content: string }
+
+export interface EvaluatorConnection {
+ resume_paused_goals?: boolean;
+ model_calls_per_hour: number; version: number; revision: string; provider: string; base_url: string; model: string; key_configured: boolean; configured: boolean;
+}
+export interface EvaluatorConnectionUpdate { resume_paused_goals?: boolean; model_calls_per_hour?: number; provider: string; base_url: string; model: string; revision?: string; api_key?: string; clear_api_key?: boolean }
+
+export interface ExternalTmuxPreview {
+  selection: string;
+  server: string;
+  session: string;
+  target: string;
+  status: 'unverified' | 'approved' | 'changed';
+}
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly body: unknown) { super(message); }
@@ -111,8 +182,8 @@ export interface MacSetup {
 
 export interface ConnectedServer { id: string; name: string }
 
-export interface ManagedServer extends ConnectedServer { coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
-export interface ServerGrant { credential_sharing?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string; coordination?: boolean; id: string; owner: string; token_env: string; credential_ready: boolean }
+export interface ManagedServer extends ConnectedServer { session_owner?: string; session_credential_ready?: boolean; expected_node_id?: string; saved_connections?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; coordination_owner?: string; url: string; allow_http: boolean; token_env: string; credential_ready: boolean; identity?: { node_id: string; owner: string; tls_key_sha256: string } }
+export interface ServerGrant { credential_sharing?: boolean; kind?: 'server' | 'native-bridge'; native_bridge?: boolean; expires_at?: string; saved_connections?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string; coordination?: boolean; id: string; owner: string; token_env: string; credential_ready: boolean }
 export interface DiscoveredNode { instance: string; claimed_id: string; host: string; address: string; port: number; tls: boolean; last_seen: string; expires: string }
 export interface NodeDiscovery { contract: string; started: boolean; error: string; policy: { version: number; id: string; browse: boolean; advertise: boolean; interfaces: string[] | null }; candidates: DiscoveredNode[] }
 export type CredentialConsumer = 'ai.openai' | 'ai.nvidia';
@@ -173,6 +244,34 @@ async function getSessionCoordinationPolicy(signal?: AbortSignal): Promise<Sessi
 
 export const api = {
   getMACProject,
+ getStatistics: (range: ResourceRange = 'day', signal?: AbortSignal) => request<{ nodes: StatisticsNode[]; observed_at: string }>(`/statistics?range=${range}`, { cache: 'no-store', signal }),
+ attachManagedThread: (thread: string) => request<Session>(`/coordinator/managed-threads/${encodeURIComponent(thread)}/attach`, { method: 'POST', body: '{}' }),
+ createManagedJob: (input: ManagedJobRequest) => request<ManagedJobStatus>('/coordinator/managed-sessions', { method: 'POST', body: JSON.stringify(input) }),
+ getManagedJob: (id: string) => request<ManagedJobStatus>(`/coordinator/managed-sessions/${encodeURIComponent(id)}`, { cache: 'no-store' }),
+ getMigrations: () => request<{ migrations: Array<{ plan: { proposal: { id: string } }; state: string; prerequisite?: string; message?: string }> }>('/coordinator/migrations', { cache: 'no-store' }),
+ getMigrationPolicy: () => request<MigrationPolicy>('/coordinator/migration-policy', { cache: 'no-store' }),
+ updateMigrationPolicy: (policy: MigrationPolicyUpdate) => request<MigrationPolicy>('/coordinator/migration-policy', { method: 'PUT', body: JSON.stringify(policy) }),
+ getClaudeCoordinatorConfig:()=>request<ClaudeCoordinatorConfiguration>('/coordinator/claude/config',{cache:'no-store'}),
+ updateClaudeCoordinatorConfig:(profile:ClaudeCoordinatorProfile)=>request<ClaudeCoordinatorProfile>('/coordinator/claude/config',{method:'PUT',body:JSON.stringify(profile)}),
+ getClaudeCoordinatorSessions:()=>request<{sessions:{id:string;native_status:string}[];partial:boolean;scope:'conversation_advice';allow_advice:boolean}>('/coordinator/claude/sessions',{cache:'no-store'}),
+ getCoordinatorHardware: (signal?: AbortSignal) => request<CoordinatorHardware>('/coordinator/hardware', { cache: 'no-store', signal }),
+ getOperatingMode: () => request<OperatingMode>('/operation-mode', { cache: 'no-store' }),
+ setOperatingMode: (mode: 'terminal' | 'coordinator', revision?: string) => request<OperatingMode>('/operation-mode', { method: 'PUT', body: JSON.stringify({ mode, ...(revision ? { revision } : {}) }) }),
+  downloadEvaluatorAudit: async () => {
+    const response = await fetch(`${API_BASE}/evaluator/audit`, { headers: authHeaders() });
+    if (!response.ok) { if (response.status === 401 && getToken()) signalAuthExpired(); throw new Error('Audit download unavailable'); }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a'); link.href = url; link.download = 'evaluator-audit.jsonl'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  getEvaluatorGuidance: () => request<EvaluatorGuidance>('/evaluator/guidance', { cache: 'no-store' }),
+  updateEvaluatorGuidance: (input: { content: string; revision?: string }) => request<EvaluatorGuidance>('/evaluator/guidance', { method: 'PUT', body: JSON.stringify(input) }),
+  getEvaluatorConfig: () => request<EvaluatorConnection>('/evaluator/config'),
+  updateEvaluatorConfig: (config: EvaluatorConnectionUpdate) => request<EvaluatorConnection>('/evaluator/config', { method: 'PUT', body: JSON.stringify(config) }),
+  testEvaluatorConfig: () => request<{ ok: boolean; code: string; message: string; revision: string }>('/evaluator/config/test', { method: 'POST', body: '{}' }),
+  getEvaluator: () => request<EvaluatorView>('/evaluator'),
+  askEvaluator: (question: string) => request<EvaluatorView>('/evaluator/questions', { method: 'POST', body: JSON.stringify({ question }) }),
+  repairEvaluator: (provider: string, model: string, key: string) => request<EvaluatorView>('/evaluator/intervention', { method: 'POST', body: JSON.stringify({ provider, model, key }) }),
   getSessionCoordinationPolicy,
   setSessionCoordinationPolicy: (enabled: boolean, signal?: AbortSignal) => request<void>('/session-coordination/policy', { method: 'PUT', signal, body: JSON.stringify({ enabled }) }),
   getUSBForwardings: (signal?: AbortSignal) => request<USBForwardingLease[]>('/usb-forwardings', { signal, cache: 'no-store' }),
@@ -195,9 +294,9 @@ export const api = {
   selectCredentialHub: (value: { peer: string; secret_id: string; consumer: CredentialConsumer }) => request<void>('/credentials/selection', { method: 'PUT', body: JSON.stringify(value) }),
   clearCredentialHub: () => request<void>('/credentials/selection', { method: 'DELETE' }),
   getServerDirectory: () => request<ServerDirectory>('/server-directory'),
-  saveServer: (id: string, input: ServerCredentialInput & { name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServer: (id: string, input: ServerCredentialInput & { session_credential?: string; expected_node_id?: string; saved_connections?: boolean; name: string; url: string; allow_http: boolean; coordination_owner?: string; coordination_messages?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean }) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServer: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  saveServerGrant: (id: string, input: ServerCredentialInput & { owner: string; credential_sharing?: boolean; coordination?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  saveServerGrant: (id: string, input: ServerCredentialInput & { kind?: 'server' | 'native-bridge'; native_bridge?: boolean; expires_at?: string; saved_connections?: boolean; credential_sharing?: boolean; owner: string; coordination?: boolean; coordination_handoff?: boolean; coordination_work?: boolean; coordination_reservations?: boolean; coordination_messages?: boolean; source_node_id?: string; source_owner?: string }) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteServerGrant: (id: string) => request<void>(`/server-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getMacBridge: () => request<MacBridgeStatus>('/mac/bridge'),
   getPeerMacBridge: (server: string) => request<MacBridgeStatus>(`/servers/${encodeURIComponent(server)}/mac/bridge`),
@@ -258,10 +357,11 @@ export const api = {
     request<Session>('/sessions', { method: 'POST', body: JSON.stringify(req) }),
   deleteSession: (id: string) =>
     request<void>(`/sessions/${id}`, { method: 'DELETE' }),
-  reconnectSession: (id: string, password?: string) =>
+  getExternalAttachment: (id: string) => request<ExternalTmuxPreview>(`/session-external-attachments/${id}`),
+  reconnectSession: (id: string, password?: string, externalSelection?: string) =>
     request<Session>(`/sessions/${id}/reconnect`, {
       method: 'POST',
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, externalSelection }),
     }),
   moveSession: (id: string, row: number, col: number) =>
     request<Session>(`/sessions/${id}`, {
@@ -370,13 +470,14 @@ export const api = {
     request<Session>(`/agents/${agentId}/scratch`, { method: 'POST', body: JSON.stringify(req) }),
 };
 
-export function buildWsUrl(sessionId: string): string {
+export function buildWsUrl(sessionId: string, presentationOperation?: string): string {
   const token = getToken();
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.host;
   const query = token ? `?token=${encodeURIComponent(token)}` : '';
   const remote = /^@([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)$/.exec(sessionId);
-  const endpoint = remote ? `/api/servers/${remote[1]}/term/${remote[2]}` : `/api/term/${encodeURIComponent(sessionId)}`;
+  if (presentationOperation && !/^[a-f0-9]{64}$/.test(presentationOperation)) throw new Error('Invalid presentation operation');
+  const endpoint = presentationOperation ? '/api/presentation/views/' + presentationOperation + '/terminal' : remote ? `/api/servers/${remote[1]}/term/${remote[2]}` : `/api/term/${encodeURIComponent(sessionId)}`;
   return `${proto}//${host}${endpoint}${query}`;
 }
 
@@ -395,3 +496,28 @@ export function buildRdpWsUrl(sessionId: string): string {
   const query = token ? `?token=${encodeURIComponent(token)}` : '';
   return `${proto}//${host}/api/rdp/ws/${sessionId}${query}`;
 }
+
+export interface PresentationWindow {
+  window_id: string; window_incarnation: string; token: string; label: string;
+}
+export interface PresentationRequest {
+  operation_id: string; view_id: string; session_id: string; title: string;
+  phase: 'review' | 'queued' | 'claimed' | 'rendered' | 'rejected';
+  requester: string; expires_at_ms: number;
+}
+export const presentationApi = {
+  register: (label: string) => request<PresentationWindow>('/presentation/windows', { method: 'POST', body: JSON.stringify({ label }) }),
+  poll: (receiver: PresentationWindow) => request<{ requests: PresentationRequest[] }>(
+    '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/poll',
+    { method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token } }),
+  action: (receiver: PresentationWindow, operation: PresentationRequest, action: 'approve' | 'deny' | 'claim' | 'rendered') =>
+    request<{ first: boolean; request: PresentationRequest }>(
+      '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/actions', {
+        method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token },
+        body: JSON.stringify({ operation_id: operation.operation_id, action,
+          ...(action === 'rendered' ? { view_id: operation.view_id, visible: true } : {}) }),
+      }),
+  close: (receiver: PresentationWindow) => request<void>(
+    '/presentation/windows/' + encodeURIComponent(receiver.window_id) + '/close',
+    { method: 'POST', headers: { 'X-WebMux-Window-Token': receiver.token } }),
+};

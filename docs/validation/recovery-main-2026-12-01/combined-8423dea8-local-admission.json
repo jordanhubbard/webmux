@@ -1,0 +1,33 @@
+{
+  "observedUTC": "2026-12-01T06:46:11.121630+00:00",
+  "sourceBeforeReceipt": "cff0795087945c8d186e680a0b87a6039295e539",
+  "mergedCheckedMain": "8423dea89a34d4f5e54c2d6ac454cbea54beec6d",
+  "mergeConflicts": false,
+  "completeRacePackages": [
+    "internal/recovery",
+    "internal/session",
+    "internal/terminal",
+    "internal/coordination",
+    "internal/httpapi",
+    "internal/gitobserve",
+    "cmd/find-free-port"
+  ],
+  "raceExitCode": 0,
+  "vetSameSevenPackagesExitCode": 0,
+  "raceLogBytes": 498,
+  "raceLogSHA256": "f218c42a899337905c16cb24d0c1d1a804ce269008ddcc68dd24b77b897b66f5",
+  "maintainedTypeScriptUnchangedFromTested8957c1ef": true,
+  "lockIdentityExitCode": 0,
+  "auditThreshold": "low",
+  "auditVulnerabilities": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "all124SourceCriteriaAnd16OpenGatesPreserved": true,
+  "currentFullMakeAndNativeProviderAcceptancePending": true,
+  "full816Acceptance": false
+}

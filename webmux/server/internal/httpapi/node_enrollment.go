@@ -46,7 +46,7 @@ func (s *Server) enrollNodePeer(w http.ResponseWriter, r *http.Request, owner st
 	if !s.federationAccess(w, owner) {
 		return
 	}
-	peer, secret, err := s.peer(r.PathValue("server"))
+	peer, secret, err := s.configuredPeer(r.PathValue("server"))
 	if err != nil {
 		writeError(w, 404, "Server is unavailable or no longer configured")
 		return
@@ -128,6 +128,9 @@ func (s *Server) proveEnrollmentPeer(ctx context.Context, peer serverPeer, secre
 }
 
 func enrollmentCandidatePeer(previous serverPeer, c discovery.Candidate, now time.Time) (serverPeer, bool) {
+	if previous.ExpectedNodeID != "" && c.ClaimedID != previous.ExpectedNodeID {
+		return serverPeer{}, false
+	}
 	if previous.Identity != (nodeIdentity{}) && !validNodePin(previous.Identity) {
 		return serverPeer{}, false
 	}
@@ -203,32 +206,55 @@ func (s *Server) reconcileNodePeer(ctx context.Context, peer serverPeer, candida
 	if !validSavedCredential(secret) {
 		return false
 	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
 	// Prefer the existing reachable endpoint to avoid flapping between interfaces.
 	if connection, _, err := dialNodePeer(ctx, peer, secret, s.peerRoots); err == nil {
 		_ = connection.Close()
 		return false
 	}
-	attempted := 0
-	for _, candidate := range candidates {
-		if ctx.Err() != nil || attempted >= 4 {
-			break
-		}
-		next, ok := candidatePeer(peer, candidate, time.Now())
-		if !ok || next == peer {
-			continue
-		}
-		attempted++
-		connection, _, err := dialNodePeer(ctx, next, secret, s.peerRoots)
-		if err != nil {
-			continue
-		}
-		_ = connection.Close()
-		if err = s.commitNodePeer(peer, next, secret); err == nil {
-			return true
-		}
-		return false // A concurrent configuration change requires a fresh snapshot.
+	// The old listener may have moved just after the last periodic query.
+	// Refresh only after failure of this configured, pinned peer, and consume
+	// replies inside the existing round rather than waiting for the next tick.
+	var changed <-chan struct{}
+	watch := false
+	if s.nodes != nil {
+		var fresh []discovery.Candidate
+		fresh, changed = s.nodes.SnapshotWithChanges(time.Now())
+		candidates = append(append([]discovery.Candidate(nil), candidates...), fresh...)
+		watch = s.nodes.RequestRefresh(ctx)
 	}
-	return false
+	attempted := make(map[serverPeer]bool)
+	for {
+		for _, candidate := range candidates {
+			if ctx.Err() != nil || len(attempted) >= 4 {
+				return false
+			}
+			next, ok := candidatePeer(peer, candidate, time.Now())
+			if !ok || next == peer || attempted[next] {
+				continue
+			}
+			attempted[next] = true
+			connection, _, err := dialNodePeer(ctx, next, secret, s.peerRoots)
+			if err != nil {
+				continue
+			}
+			_ = connection.Close()
+			if err = s.commitNodePeer(peer, next, secret); err == nil {
+				return true
+			}
+			return false // A concurrent configuration change requires a fresh snapshot.
+		}
+		if !watch || len(attempted) >= 4 {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-changed:
+			candidates, changed = s.nodes.SnapshotWithChanges(time.Now())
+		}
+	}
 }
 
 func (s *Server) maintainNodePeers(ctx context.Context) {
@@ -246,15 +272,14 @@ func (s *Server) maintainNodePeers(ctx context.Context) {
 			continue
 		}
 		candidates := s.nodes.Snapshot(time.Now())
-		if len(candidates) == 0 {
-			continue
-		}
 		// Rotate a bounded candidate probe window so a fixed set of spoofed
 		// records cannot permanently occupy the first four attempts.
-		offset := candidateCursor % len(candidates)
-		rotated := append([]discovery.Candidate(nil), candidates[offset:]...)
-		candidates = append(rotated, candidates[:offset]...)
-		candidateCursor = (candidateCursor + 4) % len(candidates)
+		if len(candidates) > 0 {
+			offset := candidateCursor % len(candidates)
+			rotated := append([]discovery.Candidate(nil), candidates[offset:]...)
+			candidates = append(rotated, candidates[:offset]...)
+			candidateCursor = (candidateCursor + 4) % len(candidates)
+		}
 		round, cancel := context.WithTimeout(ctx, 8*time.Second)
 		// Four peers per round bounds work and rotates through a full directory.
 		count := min(4, len(directory.Servers))

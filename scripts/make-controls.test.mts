@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { registerService } from './check-launchd.mts';
 import { prepareLaunchdFixture } from './launchd-fixture.mts';
 
@@ -321,19 +322,6 @@ test('default Make install delivers only the client executable and does not requ
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('server installation no longer installs or prefers Agent Deck', { skip: process.platform === 'win32' }, () => {
-  const root = path.resolve(import.meta.dirname, '..');
-  const service = spawnSync('make', ['--no-print-directory', '-n', 'install-server',
-    '-o', 'stop', '-o', 'build-server'], { cwd: root, encoding: 'utf8', timeout: 10000 });
-  assert.ifError(service.error); assert.equal(service.status, 0, service.stdout + service.stderr);
-  assert.doesNotMatch(service.stdout + service.stderr, /agent-deck|AGENT_DECK/);
-  const missing = spawnSync('make', ['--no-print-directory', '-n', 'install-agent-deck'], {
-    cwd: root, encoding: 'utf8', timeout: 10000,
-  });
-  assert.ifError(missing.error);
-  assert.notEqual(missing.status, 0);
-});
-
 test('manual Make startup preserves literal runtime data, zero ports and fresh logs', { skip: process.platform === 'win32' }, async () => {
   const root = path.resolve(import.meta.dirname, '..');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-runtime values-'));
@@ -346,9 +334,11 @@ test('manual Make startup preserves literal runtime data, zero ports and fresh l
       const receipt = path.join(base, 'runtime.json');
       const marker = path.join(base, 'must-not-exist');
       const worker = path.join(base, 'fixture worker.mjs');
-      // Observe the Make-to-runtime boundary. The worker never opens sockets or
-      // allocates a PTY; native server lifecycle is qualified separately.
+      // Observe the Make-to-runtime boundary. Only the private control socket
+      // opens; application ports and PTYs are qualified with the native server.
       fs.writeFileSync(worker, `import fs from 'node:fs';
+import { fixtureOwner } from ${JSON.stringify(pathToFileURL(path.join(root, 'scripts/manual-control-fixture.mts')).href)};
+await fixtureOwner();
 fs.writeFileSync(process.env.WEBMUX_ENV_RECEIPT, JSON.stringify({
   pid: process.pid, jwt: process.env.JWT_SECRET ?? '',
   http: process.env.HTTP_PORT, https: process.env.HTTPS_PORT,
@@ -393,5 +383,33 @@ setInterval(() => {}, 1000);
         }
       }
     }
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('test-unit invokes each Go module once and keeps frontend tests behind Go failures', { skip: process.platform === 'win32' }, () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-unit-dispatch-'));
+  const root = path.resolve(import.meta.dirname, '..');
+  const log = path.join(directory, 'commands');
+  const command = path.join(directory, 'record');
+  try {
+    fs.writeFileSync(command, '#!/bin/sh\nprintf "%s|%s\\n" "$PWD" "$*" >> "$WEBMUX_COMMAND_LOG"\nif [ "$1" = test ] && [ -n "$WEBMUX_GO_FAIL" ]; then exit 7; fi\n', { mode: 0o700 });
+    const run = (fail: boolean) => spawnSync('make', ['--no-print-directory', '-o', 'build', 'test-unit', `GO=${command}`, `NPM=${command}`], {
+      cwd: root, encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, WEBMUX_COMMAND_LOG: log, WEBMUX_GO_FAIL: fail ? '1' : '' },
+    });
+    const passed = run(false);
+    assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+    const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
+    assert.deepEqual(calls, [
+      `${root}/webmux/server|test -race ./...`,
+      `${root}/webmux/server/internal/thirdparty/vt|test -race ./...`,
+      `${root}/webmux/server/internal/thirdparty/ultraviolet|test -race ./...`,
+      `${root}/webmux|run typecheck --silent`,
+      `${root}/webmux|run test:ui`,
+    ]);
+    fs.writeFileSync(log, '');
+    const failed = run(true);
+    assert.notEqual(failed.status, 0);
+    assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [`${root}/webmux/server|test -race ./...`]);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

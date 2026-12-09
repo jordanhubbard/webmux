@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -22,11 +23,13 @@ type controlProcess struct {
 	survived       bool
 	actions        int
 	lastKind       string
+	lastTask       *recovery.TaskCheckpoint
 	actionError    string
 	actionOutcome  string
 	failPause      bool
 	configuration  *recovery.NativeConfiguration
 	nativeEvidence string
+	task           *recovery.TaskCheckpoint
 }
 
 func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequest) recovery.RPCResponse {
@@ -40,6 +43,7 @@ func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequ
 		p.lastKind = request.Operation
 		if request.Action != nil && request.Action.Kind != "" {
 			p.lastKind = request.Action.Kind
+			p.lastTask = request.Action.Task.Clone()
 		}
 		if p.actionError != "" {
 			return recovery.RPCResponse{Protocol: 1, Error: p.actionError, Outcome: p.actionOutcome}
@@ -77,7 +81,21 @@ func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequ
 		_, events := decoder.Feed(packet)
 		response.Events = append(response.Events, events...)
 	}
+	if p.task != nil {
+		packet, _ := recovery.SignedPacket(recovery.Event{Kind: "task", Task: p.task.Clone()}, p.key)
+		var decoder recovery.Decoder
+		_, events := decoder.Feed(packet)
+		response.Events = append(response.Events, events...)
+	}
 	return response
+}
+
+// Lifecycle tests use a signed synthetic unfinished task as well as their
+// original process identity. This is fixture evidence, not native acceptance.
+func syntheticUnfinishedTask(t *testing.T) *recovery.TaskCheckpoint {
+	t.Helper()
+	return &recovery.TaskCheckpoint{Provider: "codex", NativeSessionID: "cadc08a9-0d73-4b44-af10-084a60b44f5b", TaskID: "unit-task", Status: "in-progress",
+		SourceFile: filepath.Join(t.TempDir(), "synthetic-task.jsonl"), SourceBytes: 1, BoundaryOffset: 1, Sequence: 2, SourceDigest: strings.Repeat("0", 64)}
 }
 
 func controlFixture(t *testing.T, logging bool) (*Broker, *controlProcess, Session) {
@@ -86,7 +104,7 @@ func controlFixture(t *testing.T, logging bool) (*Broker, *controlProcess, Sessi
 	if logging {
 		enableLogging(t, store)
 	}
-	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state"}
+	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t), task: syntheticUnfinishedTask(t)}
 	b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
 		p.key = request.RecoveryKey
 		return p, nil
@@ -111,6 +129,95 @@ func previewAction(t *testing.T, b *Broker, id, kind string) RecoveryRequest {
 		t.Fatal(err)
 	}
 	return RecoveryRequest{ID: actionID, Kind: kind, Revision: view.State.Revision, HostRevision: view.HostRevision, Instance: view.Instance}
+}
+
+func TestRecoveryRequiresFreshHostControlAfterTerminalMetadata(t *testing.T) {
+	t.Run("terminal frame and same-revision snapshot", func(t *testing.T) {
+		b, p, s := controlFixture(t, false)
+		frame := recovery.Event{Kind: "control", Mode: "waiting", Instance: "late-viewer-worker"}
+		packet, err := recovery.SignedPacket(frame, p.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		split := len(recovery.Prefix) + 16
+		p.output(t, packet[:split]+"\x1b[?2026h\x1b[10;1H"+packet[split:]+"after-corrupt-frame")
+		eventually(t, func() bool {
+			view, _ := b.Scrollback("owner", s.ID)
+			return strings.Contains(view, "after-corrupt-frame")
+		})
+		view, _ := b.Recovery("owner", s.ID)
+		if !view.Waiting || view.Instance != "waiting-worker" {
+			t.Fatalf("interleaved bytes changed authenticated control: %+v", view)
+		}
+
+		p.output(t, packet)
+		eventually(t, func() bool {
+			view, _ := b.Recovery("owner", s.ID)
+			return view.Instance == frame.Instance && !view.Waiting
+		})
+		b.mu.Lock()
+		entry := b.entries[s.ID]
+		run := entry.run
+		b.mu.Unlock()
+		b.syncRecovery(entry, run)
+		view, _ = b.Recovery("owner", s.ID)
+		if !view.Waiting || view.Instance != "waiting-worker" {
+			t.Fatalf("same host revision confirmed a different terminal worker: %+v", view)
+		}
+	})
+
+	t.Run("failed poll invalidates the cached preview", func(t *testing.T) {
+		b, p, s := controlFixture(t, false)
+		input := previewAction(t, b, s.ID, "shell")
+		b.mu.Lock()
+		entry := b.entries[s.ID]
+		run := entry.run
+		b.mu.Unlock()
+		p.mu.Lock()
+		p.failPause = true
+		p.mu.Unlock()
+		b.syncRecovery(entry, run)
+		view, _ := b.Recovery("owner", s.ID)
+		if view.Waiting || !strings.Contains(view.Message, "host unavailable") {
+			t.Fatalf("failed host poll still advertised recovery: %+v", view)
+		}
+		if _, err := b.Recover("owner", s.ID, input); !errors.Is(err, ErrRecoveryConflict) {
+			t.Fatalf("recovery used the stale host preview: %v", err)
+		}
+		p.mu.Lock()
+		actions := p.actions
+		p.failPause = false
+		p.mu.Unlock()
+		if actions != 0 {
+			t.Fatal("recovery action reached the worker without a fresh host observation")
+		}
+		b.syncRecovery(entry, run)
+		view, _ = b.Recovery("owner", s.ID)
+		if !view.Waiting || view.HostRevision != input.HostRevision {
+			t.Fatalf("fresh evidence did not restore the same host revision: %+v", view)
+		}
+	})
+}
+
+func TestMissingNativeIdentityOffersExplicitPickerWithoutClaimingRecovery(t *testing.T) {
+	b, _, s := controlFixture(t, false)
+	b.mu.Lock()
+	state := b.entries[s.ID].value.Recovery
+	state.Activity.NativeSessionID = ""
+	state.Activity.NativeStateFile = ""
+	state.Activity.NativeEvidence = "unavailable"
+	b.mu.Unlock()
+	view, err := b.Recovery("owner", s.ID)
+	if err != nil || !view.CanChooseNative || view.CanResumeCLI || !strings.Contains(view.Message, "fresh conversation") {
+		t.Fatal(view, err)
+	}
+	b.mu.Lock()
+	state.Activity.Configuration.ManualReason = "Restore this invocation manually."
+	b.mu.Unlock()
+	view, err = b.Recovery("owner", s.ID)
+	if err != nil || view.CanChooseNative || view.CanResumeCLI {
+		t.Fatal("manual-only configuration offered native recovery", view, err)
+	}
 }
 
 func TestBrokerRecoveryBindsPreviewOwnerAndConsumesOnlyOnce(t *testing.T) {
@@ -320,5 +427,49 @@ func TestPauseRequiresHostAcknowledgementAndSurvivesRestart(t *testing.T) {
 	next.mu.Unlock()
 	if active || preference == nil || *preference {
 		t.Fatal("paused capture was reenabled by the global default")
+	}
+}
+
+func TestBrokerNativePickerRequiresOwnerConfirmationAndUsesVersionedAction(t *testing.T) {
+	b, p, s := controlFixture(t, false)
+	input := previewAction(t, b, s.ID, "native-picker")
+	if _, err := b.Recover("other", s.ID, input); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if _, err := b.Recover("owner", s.ID, input); err == nil {
+		t.Fatal("picker did not require confirmation")
+	}
+	input.Confirm = true
+	result, err := b.Recover("owner", s.ID, input)
+	if err != nil || result.Outcome != "consumed" {
+		t.Fatal(result, err)
+	}
+	p.mu.Lock()
+	kind, actions := p.lastKind, p.actions
+	p.mu.Unlock()
+	if kind != recovery.NativePickerAction || actions != 1 {
+		t.Fatal("picker was an unversioned or duplicate native action", kind, actions)
+	}
+	if _, err := b.Recover("owner", s.ID, input); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.actions != 1 {
+		t.Fatal("picker retried with a second execution")
+	}
+}
+
+func TestBrokerNativeSelectionRequiresValidExplicitIntent(t *testing.T) {
+	b, _, s := controlFixture(t, false)
+	input := previewAction(t, b, s.ID, "native")
+	input.NativeSessionID = "cadc08a9-0d73-4b44-af10-084a60b44f5b"
+	if _, err := b.Recover("owner", s.ID, input); err == nil {
+		t.Fatal("selected conversation without owner confirmation")
+	}
+	input.Confirm = true
+	input.NativeSessionID = "not-an-id"
+	if _, err := b.Recover("owner", s.ID, input); err == nil {
+		t.Fatal("accepted an invalid explicit native ID")
 	}
 }

@@ -1,0 +1,138 @@
+{
+  "schema": "webmux.discovery.reactive-refresh.v1",
+  "recorded_at": "2026-12-05T02:47:38.892747+00:00",
+  "runtime_candidate": "fc2617c8827f2fb08996deaf170c01b8d54116cd",
+  "refs": [
+    965,
+    968,
+    631,
+    816
+  ],
+  "scope": "Retained component and controlled diagnostic evidence only. No original failure erased; no exact-source hosted/main or full release admission.",
+  "original_failure": {
+    "source": "4aecd647a47440a3924b4f20c490c3ae39e789e5",
+    "log_sha256": "fb299a394ccee5ff78a0133043a8ca84eaa86b1d212054d64cdaa10256189d13",
+    "unique_cause_of_original_failure_proven": false
+  },
+  "source_requirements_retained": 137,
+  "open_ordered_release_gates": 16,
+  "controlled_native_application": [
+    {
+      "source": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+      "go_build_scope": "Diagnostic build-helper overlay changes only staged NodeService constant; source metadata marks modified; namespace verified in both binaries before launch. Original application qualifier bytes/predicates unchanged.",
+      "role": "baseline",
+      "exit_code": 1,
+      "all_eight_original_checks": false,
+      "completed_checks": 3,
+      "original_migration_deadline_ms": 20000,
+      "migration_deadline_failed": true,
+      "new_bound_port_observed_at_failure": false,
+      "direct_tls_new_endpoint_at_failure": "ok",
+      "sources_unchanged": true,
+      "clean_before": true,
+      "clean_after": true,
+      "cleanup_complete": true,
+      "log_sha256": "ce5a3f8fd793227282786bcafaa8473089b9bb6506865188e4684501a51ce4be",
+      "private_receipt_sha256": "59cb0f6df8b9e3c539d8a9daaf2fe2d8d0fb88ad064e4dbf827e04c69a2660b7"
+    },
+    {
+      "source": "0b78363a8c070ed31833f6bf9c3b6ee826a6f7ab",
+      "go_build_scope": "Diagnostic build-helper overlay changes only staged NodeService constant; source metadata marks modified; namespace verified in both binaries before launch. Original application qualifier bytes/predicates unchanged.",
+      "role": "query_only_candidate",
+      "exit_code": 1,
+      "all_eight_original_checks": false,
+      "completed_checks": 3,
+      "original_migration_deadline_ms": 20000,
+      "migration_deadline_failed": true,
+      "new_bound_port_observed_at_failure": false,
+      "direct_tls_new_endpoint_at_failure": "ok",
+      "sources_unchanged": true,
+      "clean_before": true,
+      "clean_after": true,
+      "cleanup_complete": true,
+      "log_sha256": "aa1a92185b225639087c0c7f858dc7d419c171545710c73155e50d3a989f11ad",
+      "private_receipt_sha256": "0a31dcd141b59bef8c73cade2ccbcb6f9534d71e7d2eafbf12bacb6961bd890b"
+    },
+    {
+      "source": "fc2617c8827f2fb08996deaf170c01b8d54116cd",
+      "go_build_scope": "Diagnostic build-helper overlay changes only staged NodeService constant; source metadata marks modified; namespace verified in both binaries before launch. Original application qualifier bytes/predicates unchanged.",
+      "role": "combined_repair",
+      "exit_code": 0,
+      "all_eight_original_checks": true,
+      "completed_checks": 8,
+      "original_migration_deadline_ms": 20000,
+      "migration_deadline_failed": false,
+      "new_bound_port_observed_at_failure": null,
+      "direct_tls_new_endpoint_at_failure": null,
+      "sources_unchanged": true,
+      "clean_before": true,
+      "clean_after": true,
+      "cleanup_complete": true,
+      "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44",
+      "private_receipt_sha256": "7bbee50587417a6b2d89f0692e619d16cbf552afa1991897a169f7b1dbd4185a"
+    }
+  ],
+  "fixed_source_transport_controls": [
+    {
+      "head": "fc2617c8827f2fb08996deaf170c01b8d54116cd",
+      "mode": "idle-negative",
+      "go_exit_code": 1,
+      "expected_result_verified": true,
+      "clean_after": true,
+      "fixture_sha256": "04e6218511a9d9da08d89ef082a62366a4c955194c583355100ee08cc4005e99",
+      "log_sha256": "ba9b4f3bb95daf3a81521a52c77516f79d2346bb9d137bfff67d7b8e03621315",
+      "cleanup_complete": true,
+      "new_tcp_endpoint_reachable": true,
+      "new_port_observed_within_original_gate": false,
+      "replacement_to_observation_seconds": 30.000174054,
+      "original_gate_seconds": 20,
+      "query_interval_seconds": 30
+    },
+    {
+      "head": "fc2617c8827f2fb08996deaf170c01b8d54116cd",
+      "mode": "requested-positive",
+      "go_exit_code": 0,
+      "expected_result_verified": true,
+      "clean_after": true,
+      "fixture_sha256": "04e6218511a9d9da08d89ef082a62366a4c955194c583355100ee08cc4005e99",
+      "log_sha256": "b2bfe95beab2325ef997d265686d74087e59922b628c685267ef4acd5ba2e935",
+      "cleanup_complete": true,
+      "new_tcp_endpoint_reachable": true,
+      "new_port_observed_within_original_gate": true,
+      "replacement_to_observation_seconds": 0.001227081,
+      "original_gate_seconds": 20,
+      "query_interval_seconds": 30
+    }
+  ],
+  "hostname_address_regression_negative": {
+    "head": "0b78363a8c070ed31833f6bf9c3b6ee826a6f7ab",
+    "go_exit_code": 1,
+    "expected_regression_negative_verified": true,
+    "fixture_sha256": "a2a72f07fc7b7e642d6a98522052e2f85be2b0593fada388f874397aae5c41f8",
+    "log_sha256": "f4db59d91675d98304040e5e46aac4a4abd3a7a856c4cb0bd9eb50d7d2713595",
+    "virtual_file_not_created": true,
+    "clean_after": true
+  },
+  "focused_race_positive": {
+    "source": "fc2617c8827f2fb08996deaf170c01b8d54116cd",
+    "packages": [
+      "internal/discovery",
+      "internal/httpapi"
+    ],
+    "log_sha256": "d2711dc070668edf215e919b4568dab8d0cc9535018afafe8ff1c5ce71896b3f",
+    "exit_code": 0
+  },
+  "initial_namespace_setup_failure": {
+    "namespace_overlay_applied": false,
+    "classification": "standard-namespace eight-check lifecycle pass only",
+    "adjudication_sha256": "d2e4d51dd1cc891160099235d59db4d5f502b929d3515bbce15fb04b67a0ce64",
+    "source": "c8cb88b0e24a283612adc7069d10aff3f8c06924",
+    "log_sha256": "c63eda4a60e740205838d476c4077e1eb4294a1662218ea8fce99f6f4ddbfb44"
+  },
+  "validation_in_progress_at_receipt_time": [
+    "Final runtime source full make test lint",
+    "Exact-source standard-namespace IPv4 and IPv6 lifecycles and changed-node refusal",
+    "Current-head hosted checks, review, normal integration and actual-main verification"
+  ],
+  "authority_and_installed_state_changed": false
+}

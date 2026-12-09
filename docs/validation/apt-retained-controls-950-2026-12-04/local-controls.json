@@ -1,0 +1,38 @@
+{
+  "base_main": "6737d354cb5a61f1431b57ef9c77e8e12f960fbd",
+  "all_original9_test_ASTs_unchanged": true,
+  "current_tests": 12,
+  "helper_source_unchanged": true,
+  "negative_controls": [
+    {
+      "mutation": "stale-legacy",
+      "selector": "test_ci_snapshot_clears_stale_formats_in_both_directions",
+      "exit": 1,
+      "log_sha256": "c60f0404da0a92a3bcc8dbbc7ed0038b33fb46b3f6da173c1af31094a135fe75",
+      "scope": "Owned fixture only; no system APT, keys, network or packages changed"
+    },
+    {
+      "mutation": "stale-modern",
+      "selector": "test_ci_snapshot_clears_stale_formats_in_both_directions",
+      "exit": 1,
+      "log_sha256": "4354a315c3cc1685960a02311ca092f085ee4c53f3d4c816a4b6e9716f2c94a3",
+      "scope": "Owned fixture only; no system APT, keys, network or packages changed"
+    },
+    {
+      "mutation": "disabled-activated",
+      "selector": "test_disabled_mixed_ports_metadata_is_preserved_without_activation",
+      "exit": 1,
+      "log_sha256": "8ce391bf7c088a71be5f60c51486917508787ffaceb16fc18a4bde05f8588592",
+      "scope": "Owned fixture only; no system APT, keys, network or packages changed"
+    }
+  ],
+  "native_signed_workflow_pending": true,
+  "release_accepted": false,
+  "corrected_positive_tests": 12,
+  "negative_control_log_custody": "Private950-apt-controls-20261204 host staging; each negative exits1 with original assertion failure.",
+  "boundary": "Local fixture/control evidence only. Native signed APT workflow/current-source review/main integration remain pending.",
+  "positive_log_sha256": "d5e50edc2e654bde6e8249c843d81962c8182f0545e5d8f5ed0ddca37b2ddb84",
+  "initial_fixture_spacing_failure_log_sha256": "2e4abf271e08bac887dc197c04ee7bef34311fc74df821cb4cf73ceb8b319cea",
+  "old_branch_test_blob": "6aa4899157b33198a6cd7ebd62023afcce57cca9",
+  "main_test_blob": "93d82ce49f1bac1f8b68a404e8b4a574aabeb997"
+}

@@ -1,0 +1,35 @@
+{
+  "issue": 1049,
+  "complete_migration": false,
+  "production_activated": false,
+  "automatic_restart_reattachment": false,
+  "interactive_native_clients_fenced": false,
+  "official_binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+  "actual_native_test": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "2766e8af97717b66486cbf88c88ad852423b2531ad4043110ea3b1ae58e3236d",
+    "log_sha256": "d1907c3d6f9996d8c4c9eb501dfcf7ffade6bb44e7e237cedc605218da874132"
+  },
+  "sources": {
+    "webmux/server/internal/codexruntime/managed_linux.go": "9cc3f060cd04c5187a2f0c3e8236522e96714dea871098ca8a1b32febe6d7c2a",
+    "webmux/server/internal/coordination/managed_execution.go": "1155adaf88cefa8ba96dd0e9c856d0c80d631c31cd4380bed6bd35533b3ad9b4",
+    "webmux/server/internal/httpapi/session_access_codex.go": "e44b87e8b8adffcde3dcd853c3650b81112fa028c3dcea61d619a403488051fa",
+    "webmux/server/internal/httpapi/server.go": "97f509f1b857416a9b1ac55f7c585f3e87bdc869a6d590a5ca9f27f6f3844aa8",
+    "webmux/server/internal/httpapi/session_access_codex_managed_test.go": "09ed3c8cbe315d0a672ba485c97da4b88dae7dc94a1fd074f7e63c4752ff3b73",
+    "webmux/server/internal/httpapi/session_access_codex_managed.go": "30dafe65e4f04da5d80efb417d387b530c90bd3bd6776889388235389855be6a",
+    "webmux/server/internal/httpapi/session_access_codex_managed_linux.go": "c40271ff1a9002ff2105e5fcf36d8ba8b85736dd4a23698adde0ac29350aa71d",
+    "webmux/server/internal/httpapi/session_access_codex_managed_linux_test.go": "2e03e1dd4774e3e617fb208185f439468e7b561201254312fbaef1970b4cee96",
+    "webmux/server/internal/coordination/managed_execution_test.go": "7f96050099da800abf3d8899a6536fbc055709ec2c8f7f8c109a011bb5ed4fef"
+  },
+  "validation": {
+    "http_full_race_passed": true,
+    "http_full_race_seconds": 544.123,
+    "coordination_full_race_passed": true,
+    "native_runtime_full_race_passed": true,
+    "focused_routing_and_pagination_after_pagination_fix_passed": true,
+    "focused_routing_and_pagination_seconds": 2.57,
+    "windows_amd64_http_cross_compile_passed": true,
+    "vet_passed": true
+  }
+}

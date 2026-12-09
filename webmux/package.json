@@ -1,12 +1,12 @@
 {
   "name": "webmux",
-  "version": "1.4.7",
+  "version": "1.9.6",
   "private": true,
   "workspaces": [
     "frontend"
   ],
   "engines": {
-    "node": ">=24.0.0"
+    "node": "^24.15.0"
   },
   "overrides": {
     "https-proxy-agent": "^5.0.1",
@@ -16,7 +16,7 @@
     "dev:backend": "npm run build && node scripts/native.mts start",
     "dev:frontend": "npm run dev --workspace=frontend",
     "build": "npm run build:helpers && npm run build --workspace=frontend && node scripts/native.mts build",
-    "build:helpers": "tsc --project tsconfig.helpers.json",
+    "build:helpers": "node scripts/run-typescript.mts --project tsconfig.helpers.json",
     "typecheck": "node scripts/check-typescript.mts",
     "test:contract": "node scripts/server-contract.mts",
     "test:e2e": "node scripts/run-playwright.mts",
@@ -33,24 +33,26 @@
     "service:status": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File service/windows-service.ps1 status",
     "lint": "npm run lint:go && npm run lint --workspace=frontend",
     "lint:go": "cd server && go vet ./...",
-    "test:helpers": "npm run build:helpers && node --test scripts/codex-output-witness.test.mts scripts/probe-codex-task-tools.test.mts ../tests/e2e/rdp-pixels.test.ts ../scripts/check-guacd.test.mts ../scripts/federation-diagnostics.test.mts scripts/playwright-runs.test.mts scripts/terminal-lifecycle.test.mts scripts/helpers.test.mts scripts/check-lock-identity.test.mts scripts/typescript-project.test.mts ../scripts/generate-winget.test.mts ../scripts/release-metadata.test.mts ../scripts/release-workflow.test.mts ../scripts/release-readiness.test.mts ../scripts/render-service.test.mts ../scripts/macos-app.test.mts ../scripts/native-smoke-owner.test.mts ../scripts/verify-native-artifacts.test.mts ../scripts/private-test-tmux.test.mts ../scripts/make-controls.test.mts ../scripts/runtime-ports.test.mts ../scripts/check-launchd.test.mts scripts/prebuilt-browser-fixture.test.mts scripts/browser-companion-preflight.test.mts scripts/discovery-fixture-endpoints.test.mts",
-    "test": "npm run test:go && npm run test --workspace=frontend && npm run test:helpers",
+    "test:helpers": "npm run build:helpers && node --test ../scripts/prefetch-go-modules.test.mts ../scripts/native-recall-input.test.mts scripts/codex-output-witness.test.mts scripts/probe-codex-task-tools.test.mts ../tests/e2e/rdp-pixels.test.ts ../scripts/check-guacd.test.mts ../scripts/federation-diagnostics.test.mts scripts/playwright-runs.test.mts scripts/playwright-port.test.mts scripts/terminal-lifecycle.test.mts scripts/helpers.test.mts scripts/check-lock-identity.test.mts scripts/typescript-project.test.mts ../scripts/generate-winget.test.mts ../scripts/release-metadata.test.mts ../scripts/release-workflow.test.mts ../scripts/release-readiness.test.mts ../scripts/render-service.test.mts ../scripts/macos-app.test.mts ../scripts/native-smoke-owner.test.mts ../scripts/verify-native-artifacts.test.mts ../scripts/windows-git-inventory.test.mts ../scripts/private-test-tmux.test.mts ../scripts/make-controls.test.mts ../scripts/manual-control.test.mts ../scripts/runtime-ports.test.mts ../scripts/check-launchd.test.mts scripts/prebuilt-browser-fixture.test.mts scripts/browser-companion-preflight.test.mts scripts/private-browser-keyring.test.mts scripts/discovery-fixture-endpoints.test.mts scripts/discovery-fixture-peer.test.mts scripts/screen-replay-fixtures.test.mts ../scripts/node-build-runtime.test.mts ../scripts/qualify-terminal-close-native.test.mts",
+    "test": "npm run test:go && npm run test:ui",
+    "test:ui": "npm run test --workspace=frontend && npm run test:helpers",
     "test:go": "cd server && go test ./... && cd internal/thirdparty/vt && go test ./... && cd ../ultraviolet && go test ./...",
     "test:visual": "node scripts/visual-repeatability.mts",
-    "check:lock": "node scripts/check-lock-identity.mts"
+    "check:lock": "node scripts/check-lock-identity.mts",
+    "preinstall": "node ../scripts/node-build-runtime.mts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.0",
+    "@playwright/test": "^1.65.2",
     "@types/js-yaml": "^4.0.9",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^26.6.6",
     "@types/ws": "^8.5.12",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "argon2": "^0.45.2",
     "js-yaml": "^5.5.0",
     "jsonwebtoken": "^9.0.2",
-    "typescript": "^5.4.0",
+    "typescript": "npm:@typescript/typescript6@~6.0.2",
     "vitest": "^5.0.4",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   }
 }

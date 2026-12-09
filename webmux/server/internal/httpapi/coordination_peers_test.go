@@ -89,6 +89,7 @@ func (p *coordinationPair) view(t *testing.T, index int) plane.View {
 }
 func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 	p := peerPair(t)
+	p.b.hardware.Sample(context.Background(), p.b.store.Home)
 	if got := p.view(t, 0); len(got.Peers) != 0 {
 		t.Fatal("terminal grant acquired coordination implicitly")
 	}
@@ -115,6 +116,9 @@ func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 		t.Fatal("authorized peer context was not available")
 	}
 	snapshot := view.Peers[0].Snapshot
+	if snapshot.Hardware == nil || !snapshot.Hardware.Fresh(time.Now()) {
+		t.Fatal("authorized project did not receive fresh hardware")
+	}
 	pin := pinnedPeer(t, p.a).Identity
 	if !snapshot.Valid(pin.NodeID, pin.Owner, view.Self.Project.ID) || len(snapshot.Members) != 2 || len(snapshot.Claims) != 1 {
 		t.Fatal("project/account projection incorrect")
@@ -139,11 +143,18 @@ func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 	}
 	wrong := jobs[0]
 	wrong.project = "unrelated-project"
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	// This checks project isolation, not a shorter availability SLA than the
+	// real peer poll. Share its bound so platform scheduling cannot turn an
+	// unavailable response into an apparent project-data disclosure.
+	ctx, cancel := context.WithTimeout(context.Background(), coordinationPeerRequestTimeout)
 	defer cancel()
 	unrelated, state := p.a.fetchCoordinationSnapshot(ctx, wrong)
-	if state != "current" || len(unrelated.Members) != 0 || len(unrelated.Claims) != 0 {
-		t.Fatal("unrelated project was inferred from matching folders")
+	if state != "current" {
+		t.Fatalf("unrelated-project snapshot unavailable (state=%s canceled=%t)", state, ctx.Err() != nil)
+	}
+	if len(unrelated.Members) != 0 || len(unrelated.Claims) != 0 || unrelated.Hardware != nil {
+		t.Fatalf("unrelated project was inferred from matching folders (state=%s members=%d claims=%d canceled=%t)",
+			state, len(unrelated.Members), len(unrelated.Claims), ctx.Err() != nil)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

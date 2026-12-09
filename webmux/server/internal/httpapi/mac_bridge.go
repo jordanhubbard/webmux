@@ -51,6 +51,13 @@ func (s *Server) startMacBridge(browse func(context.Context) (*discovery.MacBrow
 	s.macDone = make(chan struct{})
 	go func() {
 		defer close(s.macDone)
+		if os.Getenv("WEBMUX_MAC_DISCOVERY_DISABLED") == "1" {
+			status := macbridge.Absent("Local MAC discovery is disabled")
+			status.Connection = "disabled"
+			s.replaceMacBridge(status)
+			<-ctx.Done()
+			return
+		}
 		browser, err := browse(ctx)
 		if err != nil {
 			s.logger.Warn("mac discovery unavailable", "error", err)
@@ -149,7 +156,7 @@ func (s *Server) getPeerMacBridge(w http.ResponseWriter, r *http.Request, owner 
 	writeJSON(w, http.StatusOK, normalizeMacStatus(status))
 }
 
-func (s *Server) registerMacBridge(mux *http.ServeMux) {
+func (s *Server) registerMacBridge(mux *router) {
 	mux.Handle("GET /api/mac/bridge", s.protected(false, s.getMacBridge))
 	mux.Handle("GET /api/servers/{server}/mac/bridge", s.protected(false, s.getPeerMacBridge))
 	mux.Handle("GET /api/federation/mac/bridge", s.federationInbound(s.getMacBridge))

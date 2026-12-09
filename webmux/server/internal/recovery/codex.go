@@ -87,7 +87,8 @@ func processTreeOpenFiles(pid int, keep func(string) bool) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	pids := []int{pid}
-	if output, err := exec.CommandContext(ctx, "ps", "-axo", "pid=,ppid=").Output(); err == nil && len(output) < 1<<20 {
+	inventory := exec.CommandContext(ctx, "ps", "-axo", "pid=,ppid=")
+	if output, err := inventory.Output(); err == nil && len(output) < 1<<20 {
 		children := map[int][]int{}
 		for _, line := range strings.Split(string(output), "\n") {
 			parts := strings.Fields(line)
@@ -96,7 +97,9 @@ func processTreeOpenFiles(pid int, keep func(string) bool) []string {
 			}
 			child, e1 := strconv.Atoi(parts[0])
 			parent, e2 := strconv.Atoi(parts[1])
-			if e1 == nil && e2 == nil {
+			// The census may list itself under the observed process. It
+			// has already exited and cannot own provider state.
+			if e1 == nil && e2 == nil && child != inventory.Process.Pid {
 				children[parent] = append(children[parent], child)
 			}
 		}
@@ -131,7 +134,7 @@ func processTreeOpenFiles(pid int, keep func(string) bool) []string {
 		selected[i] = strconv.Itoa(child)
 	}
 	output, _ := exec.CommandContext(ctx, "lsof", "-a", "-p", strings.Join(selected, ","), "-Fn").Output()
-	if len(output) > 1<<20 {
+	if ctx.Err() != nil || len(output) > 1<<20 {
 		return nil
 	}
 	for _, line := range strings.Split(string(output), "\n") {

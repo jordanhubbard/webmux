@@ -1,0 +1,56 @@
+{
+  "observedUTC": "2026-12-01T06:37:54.076935+00:00",
+  "hosts": [
+    {
+      "hostname": "sparky",
+      "platform": "Linux",
+      "httpStatus": 200,
+      "healthStatus": "ok",
+      "revision": null,
+      "version": null,
+      "servicePresentOrActive": true,
+      "settingsChanged": false,
+      "agent": "natasha"
+    },
+    {
+      "hostname": "madmax",
+      "platform": "Linux",
+      "httpStatus": 200,
+      "healthStatus": "ok",
+      "revision": null,
+      "version": null,
+      "servicePresentOrActive": true,
+      "settingsChanged": false,
+      "agent": "bullwinkle"
+    },
+    {
+      "hostname": "puck",
+      "platform": "Darwin",
+      "httpStatus": 200,
+      "healthStatus": "ok",
+      "revision": null,
+      "version": null,
+      "servicePresentOrActive": true,
+      "settingsChanged": false,
+      "agent": "rocky"
+    }
+  ],
+  "configuredHubAuthenticatedAgentListExit": 0,
+  "servicesOrSettingsChanged": false,
+  "scope": "Read-only prerequisite checks; no exact-source deployment or workflow acceptance.",
+  "full816Acceptance": false,
+  "workers": [
+    {
+      "name": "bullwinkle",
+      "status": "idle",
+      "health_status": "healthy",
+      "dispatch_hold": false
+    },
+    {
+      "name": "natasha",
+      "status": "idle",
+      "health_status": "healthy",
+      "dispatch_hold": true
+    }
+  ]
+}

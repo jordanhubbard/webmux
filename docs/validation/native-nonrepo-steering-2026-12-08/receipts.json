@@ -1,0 +1,20 @@
+{
+  "claude-nonrepo": {
+    "host": "horde@ov-bridge.hrd.nvidia.com",
+    "exit_code": 0,
+    "binary_sha256": "0b296d37053c083e2c14876c45943f4c01eb597e1621356993724560abdcf919",
+    "log_sha256": "98cd46281cb2e9bcc1202095b91433ca9b7a474dc645fa7f2a5b2713ffc14857"
+  },
+  "codex-nonrepo": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "7bdf8bb5a99a3b9d665ddf80c3c64781d198a73f51642ec54287c55efba48d79",
+    "log_sha256": "1025957ac250388766ed903a6026be1d9b7935431418c18652b2c8eead22d98a"
+  },
+  "git-migration-regression": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "868788244ea402c07fb8a62426dae16c1bc7516f41f8fab309ec700584652fbd",
+    "log_sha256": "3f3960e2785cb51be3e3ee88c11c9a8e6fc478539f78ad172c95395e50462057"
+  }
+}

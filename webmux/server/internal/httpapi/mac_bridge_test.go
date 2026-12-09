@@ -72,3 +72,25 @@ func TestPeerMacBridgeIsDirectWebMux(t *testing.T) {
 		t.Fatalf("inbound body %s", body)
 	}
 }
+
+func TestDisabledLocalMacDiscoveryDoesNotDialOrBrowse(t *testing.T) {
+	t.Setenv("WEBMUX_MAC_DISCOVERY_DISABLED", "1")
+	server, handler := fixture(t, "none")
+	server.startMacBridge(func(context.Context) (*discovery.MacBrowser, error) {
+		t.Error("disabled local MAC discovery browsed multicast")
+		return nil, errors.New("no multicast")
+	})
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && server.macBridgeStatus().Connection == "" {
+		time.Sleep(10 * time.Millisecond)
+	}
+	response := request(handler, http.MethodGet, "/api/mac/bridge", "", "")
+	requireStatus(t, response, http.StatusOK)
+	var status macbridge.Status
+	if json.Unmarshal(response.Body.Bytes(), &status) != nil || status.Connection != "disabled" || status.Enabled {
+		t.Fatal(response.Body.String())
+	}
+	if response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("local bridge state is cacheable")
+	}
+}

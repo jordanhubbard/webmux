@@ -1,0 +1,540 @@
+{
+  "job": 142388923559,
+  "run": 46573139121,
+  "sourceHead": "dee6c6480f1152606ef89aaf6c1599128612d34e",
+  "conclusion": "failure",
+  "failedSteps": [
+    "Test native server with race detector"
+  ],
+  "logBytes": 48786,
+  "logSHA256": "ced26bcd3e193779825e6edbecc69f140e92ccab8c484de7f8eaeb992780061f",
+  "rawPrivateLocalOnly": true,
+  "rerunRequested": false,
+  "issue": 844,
+  "nativeTest": "TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts",
+  "failureBoundary": "ordinary native child setup; timeout awaiting scoped API response headers before remote-message assertions",
+  "originalClientDeadlineSeconds": 5,
+  "originalFixtureDeadlineSeconds": 12,
+  "originalDeadlinesChanged": false,
+  "requests": [
+    {
+      "ordinal": 1,
+      "events": [
+        {
+          "phase": "entered",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-end",
+          "elapsedMs": 1,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-begin",
+          "elapsedMs": 1,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-end",
+          "elapsedMs": 1,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-begin",
+          "elapsedMs": 1,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-end",
+          "elapsedMs": 1,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-begin",
+          "elapsedMs": 1,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-end",
+          "elapsedMs": 442,
+          "canceled": false
+        },
+        {
+          "phase": "admission-begin",
+          "elapsedMs": 442,
+          "canceled": false
+        },
+        {
+          "phase": "admission-end",
+          "elapsedMs": 547,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-begin",
+          "elapsedMs": 547,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-end",
+          "elapsedMs": 547,
+          "canceled": false
+        },
+        {
+          "phase": "response-begin",
+          "elapsedMs": 547,
+          "canceled": false
+        },
+        {
+          "phase": "response-end",
+          "elapsedMs": 548,
+          "canceled": false
+        },
+        {
+          "phase": "returned",
+          "elapsedMs": 548,
+          "canceled": false
+        }
+      ]
+    },
+    {
+      "ordinal": 2,
+      "events": [
+        {
+          "phase": "entered",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-end",
+          "elapsedMs": 6,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-begin",
+          "elapsedMs": 6,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-end",
+          "elapsedMs": 6,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-begin",
+          "elapsedMs": 6,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-end",
+          "elapsedMs": 6,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-begin",
+          "elapsedMs": 7,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-end",
+          "elapsedMs": 416,
+          "canceled": false
+        },
+        {
+          "phase": "admission-begin",
+          "elapsedMs": 416,
+          "canceled": false
+        },
+        {
+          "phase": "admission-end",
+          "elapsedMs": 1061,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-begin",
+          "elapsedMs": 1062,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-end",
+          "elapsedMs": 1062,
+          "canceled": false
+        },
+        {
+          "phase": "response-begin",
+          "elapsedMs": 1062,
+          "canceled": false
+        },
+        {
+          "phase": "response-end",
+          "elapsedMs": 1063,
+          "canceled": false
+        },
+        {
+          "phase": "returned",
+          "elapsedMs": 1063,
+          "canceled": false
+        }
+      ]
+    },
+    {
+      "ordinal": 3,
+      "events": [
+        {
+          "phase": "entered",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-end",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-end",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-end",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-end",
+          "elapsedMs": 218,
+          "canceled": false
+        },
+        {
+          "phase": "admission-begin",
+          "elapsedMs": 218,
+          "canceled": false
+        },
+        {
+          "phase": "admission-end",
+          "elapsedMs": 785,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-begin",
+          "elapsedMs": 787,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-end",
+          "elapsedMs": 787,
+          "canceled": false
+        },
+        {
+          "phase": "response-begin",
+          "elapsedMs": 787,
+          "canceled": false
+        },
+        {
+          "phase": "response-end",
+          "elapsedMs": 788,
+          "canceled": false
+        },
+        {
+          "phase": "returned",
+          "elapsedMs": 788,
+          "canceled": false
+        }
+      ]
+    },
+    {
+      "ordinal": 4,
+      "events": [
+        {
+          "phase": "entered",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-end",
+          "elapsedMs": 2,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-begin",
+          "elapsedMs": 3,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-end",
+          "elapsedMs": 40,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-begin",
+          "elapsedMs": 40,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-end",
+          "elapsedMs": 40,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-begin",
+          "elapsedMs": 40,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-end",
+          "elapsedMs": 1676,
+          "canceled": false
+        },
+        {
+          "phase": "admission-begin",
+          "elapsedMs": 1676,
+          "canceled": false
+        },
+        {
+          "phase": "admission-end",
+          "elapsedMs": 4480,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-begin",
+          "elapsedMs": 4480,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-end",
+          "elapsedMs": 4480,
+          "canceled": false
+        },
+        {
+          "phase": "response-begin",
+          "elapsedMs": 4480,
+          "canceled": false
+        },
+        {
+          "phase": "response-end",
+          "elapsedMs": 4480,
+          "canceled": false
+        },
+        {
+          "phase": "returned",
+          "elapsedMs": 4480,
+          "canceled": false
+        }
+      ]
+    },
+    {
+      "ordinal": 5,
+      "events": [
+        {
+          "phase": "entered",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-end",
+          "elapsedMs": 58,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-begin",
+          "elapsedMs": 58,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-end",
+          "elapsedMs": 58,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-begin",
+          "elapsedMs": 58,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-end",
+          "elapsedMs": 58,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-begin",
+          "elapsedMs": 58,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-end",
+          "elapsedMs": 3984,
+          "canceled": false
+        },
+        {
+          "phase": "admission-begin",
+          "elapsedMs": 3984,
+          "canceled": false
+        },
+        {
+          "phase": "admission-end",
+          "elapsedMs": 4204,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-begin",
+          "elapsedMs": 4204,
+          "canceled": false
+        },
+        {
+          "phase": "peer-projection-end",
+          "elapsedMs": 4204,
+          "canceled": false
+        },
+        {
+          "phase": "response-begin",
+          "elapsedMs": 4204,
+          "canceled": false
+        },
+        {
+          "phase": "response-end",
+          "elapsedMs": 4204,
+          "canceled": false
+        },
+        {
+          "phase": "returned",
+          "elapsedMs": 4204,
+          "canceled": false
+        }
+      ]
+    },
+    {
+      "ordinal": 6,
+      "events": [
+        {
+          "phase": "entered",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-begin",
+          "elapsedMs": 0,
+          "canceled": false
+        },
+        {
+          "phase": "resolve-end",
+          "elapsedMs": 70,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-begin",
+          "elapsedMs": 70,
+          "canceled": false
+        },
+        {
+          "phase": "launch-wait-end",
+          "elapsedMs": 70,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-begin",
+          "elapsedMs": 70,
+          "canceled": false
+        },
+        {
+          "phase": "snapshot-end",
+          "elapsedMs": 70,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-begin",
+          "elapsedMs": 71,
+          "canceled": false
+        },
+        {
+          "phase": "bindings-end",
+          "elapsedMs": 3462,
+          "canceled": false
+        },
+        {
+          "phase": "admission-begin",
+          "elapsedMs": 3462,
+          "canceled": false
+        },
+        {
+          "phase": "admission-end",
+          "elapsedMs": 5150,
+          "canceled": true
+        },
+        {
+          "phase": "peer-projection-begin",
+          "elapsedMs": 5151,
+          "canceled": true
+        },
+        {
+          "phase": "peer-projection-end",
+          "elapsedMs": 5199,
+          "canceled": true
+        },
+        {
+          "phase": "response-begin",
+          "elapsedMs": 5201,
+          "canceled": true
+        },
+        {
+          "phase": "response-end",
+          "elapsedMs": 5201,
+          "canceled": true
+        },
+        {
+          "phase": "returned",
+          "elapsedMs": 5201,
+          "canceled": true
+        }
+      ]
+    }
+  ],
+  "lastRequest": {
+    "bindingsDurationMs": 3391,
+    "admissionDurationMs": 1688,
+    "returnedElapsedMs": 5201
+  },
+  "causeEstablished": false,
+  "unresolvedBoundary": "Admission timing combines broker snapshot acquisition, input projection and authority view/execute. No original failure attribution to Git, TLS, logging or storage is inferred.",
+  "full844Acceptance": false,
+  "full816Acceptance": false
+}

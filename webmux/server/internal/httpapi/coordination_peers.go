@@ -21,6 +21,9 @@ import (
 
 const coordinationSnapshotPath = "/api/federation/coordination/snapshot"
 const coordinationPeerAge = 30 * time.Second
+const coordinationPeerRequestTimeout = 5 * time.Second
+const coordinationWorkHeader = "X-WebMux-Work-Offers"
+const coordinationNativeContextHeader = "X-WebMux-Native-Project-Context"
 
 type coordinationPeerCache struct {
 	policy *coordinationPeerScope // Invalidates preparation across global policy withdrawal.
@@ -34,7 +37,18 @@ type coordinationPeerCache struct {
 
 // Pointer identity distinguishes continuous authorization from a later identical
 // mapping. Keeping the key also makes these tokens nonzero-sized allocations.
-type coordinationPeerScope struct{ key string }
+type coordinationPeerScope struct {
+	key    string
+	serial uint64
+}
+
+var coordinationPeerScopeSerial atomic.Uint64
+
+func newCoordinationPeerScope(key string) *coordinationPeerScope {
+	return &coordinationPeerScope{key: key, serial: coordinationPeerScopeSerial.Add(1)}
+}
+
+type coordinationPeerProject struct{ owner, project string }
 
 type coordinationPeerJob struct {
 	key, project string
@@ -48,7 +62,7 @@ type coordinationPeerJob struct {
 func (c *coordinationPeerCache) withdraw() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.policy = &coordinationPeerScope{key: "policy"}
+	c.policy = newCoordinationPeerScope("policy")
 	clear(c.scopes)
 	clear(c.values)
 	clear(c.sizes)
@@ -61,29 +75,74 @@ func coordinationPeerKey(peer serverPeer, token, project string) string {
 	data, _ := json.Marshal(struct {
 		Peer                serverPeer
 		URL, Token, Project string
-	}{peer, peer.URL, token, project})
+		CredentialEpoch     string
+	}{peer, peer.URL, token, project, peer.CredentialEpoch})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
-func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput) ([]coordinationPeerJob, error) {
+func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput, retained ...coordinationPeerProject) ([]coordinationPeerJob, error) {
 	directory, err := s.serverDirectory()
 	if err != nil {
 		return nil, err
 	}
 	jobs := []coordinationPeerJob{}
 	seen := map[string]bool{}
+	projects := map[string]map[string]bool{}
+	// A server-retained independent unit can request its owner's project view
+	// without pretending that the original native task is a broker worker.
+	for _, p := range retained {
+		if !s.federationOwnerAllowed(p.owner) || !plane.ValidProjectSelector(p.project) {
+			continue
+		}
+		if projects[p.owner] == nil {
+			projects[p.owner] = map[string]bool{}
+		}
+		projects[p.owner][p.project] = true
+	}
+	for _, input := range inputs {
+		if input.Active && input.Project != nil {
+			if projects[input.Ref.Owner] == nil {
+				projects[input.Ref.Owner] = map[string]bool{}
+			}
+			projects[input.Ref.Owner][input.Project.ID] = true
+		}
+	}
+	loaded := map[string]bool{}
 	for _, peer := range directory.Servers {
 		if peer.CoordinationOwner == "" || !s.federationOwnerAllowed(peer.CoordinationOwner) || !validNodePin(peer.Identity) {
 			continue
 		}
-		for _, input := range inputs {
-			if !input.Active || input.Ref.Owner != peer.CoordinationOwner || input.Project == nil {
-				continue
+
+		owner := peer.CoordinationOwner
+		if !loaded[owner] {
+			for _, project := range s.nativePeerProjects(owner) {
+				if projects[owner] == nil {
+					projects[owner] = map[string]bool{}
+				}
+				projects[owner][project] = true
 			}
+			if s.coordinatorEnabled() && s.sessionCoord.service != nil {
+				if node, e := s.coordinationNode(); e == nil {
+					if units, e := s.sessionCoord.service.PendingOwnerWork(node, owner); e == nil {
+						for _, a := range units {
+							if a.State != "proposed" || a.PeerOrigin != nil {
+								continue
+							}
+							if projects[owner] == nil {
+								projects[owner] = map[string]bool{}
+							}
+							projects[owner][a.Project] = true
+						}
+					}
+				}
+			}
+			loaded[owner] = true
+		}
+		for project := range projects[owner] {
 			token := serverCredential(peer.TokenEnv, peer.Credential)
-			key := coordinationPeerKey(peer, token, input.Project.ID)
+			key := coordinationPeerKey(peer, token, project)
 			if !seen[key] {
-				jobs = append(jobs, coordinationPeerJob{key: key, project: input.Project.ID, peer: peer, token: token})
+				jobs = append(jobs, coordinationPeerJob{key: key, project: project, peer: peer, token: token})
 				seen[key] = true
 			}
 		}
@@ -92,6 +151,9 @@ func (s *Server) coordinationPeerJobs(inputs []plane.MemberInput) ([]coordinatio
 	return jobs, nil
 }
 func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Request, owner string) {
+	if !s.requireCoordinator(w) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	grant, ok := r.Context().Value(federationContextKey{}).(serverGrant)
 	if !ok || !grant.Coordination {
@@ -125,17 +187,25 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	defer cancel()
 	s.refreshCoordinationBindings(ctx, own)
-	cancel()
 	node, err := s.coordinationNode()
 	if err != nil {
 		s.coordinationError(w, err)
 		return
 	}
 	var view plane.View
+	var work *plane.PeerWorkSnapshot
+	var workAt time.Time
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
 		var e error
-		view, e = s.sessionCoord.service.OwnerView(node, owner, s.coordinationInputs(node, all))
+		inputs := s.coordinationInputs(node, all)
+		view, e = s.sessionCoord.service.OwnerView(node, owner, inputs)
+		if e == nil && view.Enabled && grant.CoordinationWork && r.Header.Get(coordinationWorkHeader) == "v1" {
+			var offers plane.PeerWorkSnapshot
+			offers, workAt, e = s.sessionCoord.service.PeerWorkOffers(node, owner, selector.Project, inputs)
+			work = &offers
+		}
 		return e
 	})
 	if err != nil {
@@ -145,6 +215,17 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	// No network/peer aggregation occurs here: cyclic node connections cannot
 	// recurse, and grants never transitively share another node's data.
 	snapshot := plane.Snapshot(view, node, owner, selector.Project)
+	if view.Enabled && r.Header.Get(coordinationNativeContextHeader) == "v1" {
+		snapshot.Native = s.nativeProjectContext(ctx, owner, selector.Project)
+	}
+	if view.Enabled && s.migrationReceiverConfigured(node, owner, selector.Project, grant) {
+		snapshot.MigrationReceiver = true
+		snapshot.SourceNode = grant.SourceNode
+		snapshot.SourceOwner = grant.SourceOwner
+	}
+	if view.Enabled && (snapshot.MigrationReceiver || len(snapshot.Members) > 0 || snapshot.Native != nil && len(snapshot.Native.Tasks) > 0) {
+		snapshot.Hardware = s.hardwareObservation()
+	}
 	if view.Enabled && grant.CoordinationMessages {
 		snapshot.Messaging = true
 		snapshot.OverlapNotices = true
@@ -155,6 +236,11 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		snapshot.Reservations = true
 		snapshot.SourceNode = grant.SourceNode
 		snapshot.SourceOwner = grant.SourceOwner
+	}
+	if work != nil {
+		snapshot.Work = work
+		snapshot.AuthorityTime = workAt
+		snapshot.SourceNode, snapshot.SourceOwner = grant.SourceNode, grant.SourceOwner
 	}
 	writeJSON(w, 200, snapshot)
 }
@@ -177,6 +263,10 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 	}
 	request.Header = nodeScopeHeaders(job.peer, job.token)
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(coordinationNativeContextHeader, "v1")
+	if job.peer.CoordinationWork {
+		request.Header.Set(coordinationWorkHeader, "v1")
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.ForceAttemptHTTP2 = false
@@ -191,12 +281,21 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 	if response.StatusCode == 401 || response.StatusCode == 403 {
 		return snapshot, "unauthorized"
 	}
+	if response.StatusCode == 409 {
+		return snapshot, "disabled"
+	}
 	if response.StatusCode != 200 {
 		return snapshot, "unavailable"
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
-	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &snapshot) != nil || !snapshot.Valid(job.peer.Identity.NodeID, job.peer.Identity.Owner, job.project) {
+	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &snapshot) != nil || !snapshot.Valid(job.peer.Identity.NodeID, job.peer.Identity.Owner, job.project) || snapshot.Work != nil && !job.peer.CoordinationWork || snapshot.MigrationReceiver && !job.peer.CoordinationHandoff {
 		return plane.ProjectSnapshot{}, "invalid"
+	}
+	if snapshot.Work != nil || snapshot.MigrationReceiver {
+		node, e := s.coordinationNode()
+		if e != nil || snapshot.SourceNode != node || snapshot.SourceOwner != job.peer.CoordinationOwner {
+			return plane.ProjectSnapshot{}, "invalid"
+		}
 	}
 	if !snapshot.Enabled {
 		return snapshot, "disabled"
@@ -235,7 +334,7 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 	for i, job := range jobs {
 		keep[job.key] = true
 		if cache.scopes[job.key] == nil {
-			cache.scopes[job.key] = &coordinationPeerScope{key: job.key}
+			cache.scopes[job.key] = newCoordinationPeerScope(job.key)
 		}
 		jobs[i].scope = cache.scopes[job.key]
 	}
@@ -289,7 +388,7 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 				// Anchor remote lease duration before network I/O. Cache authorization
 				// uses scope identity independently of this clock observation.
 				started := time.Now().UTC()
-				requestCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+				requestCtx, stop := context.WithTimeout(ctx, coordinationPeerRequestTimeout)
 				snapshot, state := s.fetchCoordinationSnapshot(requestCtx, job)
 				stop()
 				now := time.Now().UTC()
@@ -302,7 +401,7 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 				if state == "unauthorized" || state == "disabled" || state == "invalid" {
 					// Every response already in flight belongs to the old scope.
 					// New requests can recover without wall-clock ordering checks.
-					cache.scopes[job.key] = &coordinationPeerScope{key: job.key}
+					cache.scopes[job.key] = newCoordinationPeerScope(job.key)
 				}
 				if state == "current" {
 					expires := now.Add(coordinationPeerAge)

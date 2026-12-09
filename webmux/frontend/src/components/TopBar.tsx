@@ -1,3 +1,4 @@
+import { useOperatingMode } from '../contexts/OperatingModeContext';
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import type { AuthState } from '../hooks/useAuth';
 import type { AgentDefinition, HostSwitcherConfig, NamedTheme } from '../types';
@@ -28,6 +29,11 @@ function getHostSwitchContext(hostSwitcher?: HostSwitcherConfig) {
 }
 
 interface TopBarProps {
+  onShowIntegrations?: () => void;
+  statisticsVisible?: boolean;
+  onToggleStatistics?: () => void;
+  reviewerVisible?: boolean;
+  onToggleReviewer?: () => void;
   serverSelector?: ReactNode;
   onManageServers?: () => void;
   onAddServer?: () => void;
@@ -85,7 +91,13 @@ export function TopBar({
   onAddServer,
   onRefreshServers,
   remoteServersActive = false,
+  onShowIntegrations,
+  statisticsVisible = false,
+  onToggleStatistics,
+  reviewerVisible = false,
+  onToggleReviewer,
 }: TopBarProps) {
+  const operating = useOperatingMode();
   const { broadcastMode, setBroadcastMode } = useInputBroadcast();
   const { activePane, setActivePane } = useWorkspacePane();
   const [refreshingServers, setRefreshingServers] = useState(false);
@@ -248,21 +260,11 @@ export function TopBar({
         </>}
         </div>
       </Dialog>}
-      {showOptions && <Dialog title="More" subtitle="Host tools, settings and your account" onClose={() => setShowOptions(false)} width={520}>
+      {showOptions && <Dialog title="More" subtitle="Host tools and your account" onClose={() => setShowOptions(false)} width={520}>
         <div className="toolbar-options">
           <button style={styles.iconBtn} onClick={() => setShowUSB(true)} title="Set up USB redirection" aria-label="USB redirection">USB redirection</button>
+          {onShowIntegrations && <button style={styles.iconBtn} onClick={() => { setShowOptions(false); onShowIntegrations(); }} title="Optional MAC service and Hermes sessions">MAC / Hermes</button>}
           {canManageSettings && <MacPermissions compact />}
-        {canManageSettings && (
-          <button
-            style={styles.settingsBtn}
-            onClick={onManageSettings}
-            title="Application settings"
-            aria-label="Settings"
-          >
-            ⚙
-          </button>
-        )}
-
         <div style={{
           ...styles.modeBadge,
           background: secureMode ? '#1a3a2a' : '#3a2a0a',
@@ -330,6 +332,15 @@ export function TopBar({
       <div className="webmux-topbar" style={styles.bar}>
         <div style={styles.left}>
           <span style={styles.logo}>{'\u25a6'} {appName.toLowerCase() === 'webmux' ? 'WebMux' : appName}</span>
+          <div id="webmux-session-navigation" style={{ display: 'contents' }} />
+          {onToggleStatistics && <button type="button" className="panel-toggle" aria-pressed={statisticsVisible} aria-expanded={statisticsVisible} aria-controls="webmux-statistics" onClick={onToggleStatistics} title={statisticsVisible ? 'Hide resources' : 'Show resources'}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 14V8h3v6M7 14V3h3v11M12 14V6h3v8" /></svg> Resources
+          </button>}
+          {operating.coordinator && onToggleReviewer && <button type="button" className="panel-toggle" aria-pressed={reviewerVisible}
+            aria-expanded={reviewerVisible} aria-controls="webmux-reviewer" onClick={onToggleReviewer}
+            title="Show or hide steering. The independent reviewer continues monitoring and steering while hidden.">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m10 5-1 4-3 2 1-4z"/></svg> Steering
+          </button>}
           {canManageSettings && onManageServers && <div className="cluster-controls" role="group" aria-label="WebMux cluster">
             <span>Cluster</span>
             {serverSelector}
@@ -403,7 +414,8 @@ export function TopBar({
           </button>
         ))}
 
-          {canManageSettings && <button style={{ ...styles.iconBtn, background: activePane === 'coordination' ? '#7c6af7' : '#1a1a3a' }} aria-pressed={activePane === 'coordination'} onClick={() => setActivePane('coordination')}>Coordination</button>}
+          <span aria-label="Current operating mode" title={operating.error || 'Choose the server operating mode in Settings'} style={{ fontSize: 11, color: '#a9bec7', padding: '0 6px' }}>{operating.value ? operating.coordinator ? 'Agent coordinator' : 'Terminal mode' : 'Mode unverified'}</span>
+          {canManageSettings && operating.coordinator && <button style={{ ...styles.iconBtn, background: activePane === 'coordination' ? '#7c6af7' : '#1a1a3a' }} aria-pressed={activePane === 'coordination'} onClick={() => setActivePane('coordination')}>Coordination</button>}
         </div>
         <div style={styles.right}>
           {activePane === 'terminals' && !remoteServersActive && <>
@@ -423,6 +435,16 @@ export function TopBar({
 
             <button style={styles.iconBtn} onClick={() => setShowDisplay(true)}>Display</button>
           </>}
+          {canManageSettings && (
+            <button
+              style={styles.settingsBtn}
+              onClick={onManageSettings}
+              title="Application settings"
+              aria-label="Settings"
+            >
+              <span aria-hidden="true">⚙</span>
+            </button>
+          )}
           <button style={styles.iconBtn} onClick={() => setShowOptions(true)}>More</button>
         </div>
       </div>
@@ -462,11 +484,13 @@ const styles: Record<string, React.CSSProperties> = {
   settingsBtn: {
     border: '1px solid #44446a',
     borderRadius: 4,
-    padding: '3px 9px',
+    padding: '4px 9px',
+    minWidth: 36,
+    minHeight: 32,
     background: '#20203b',
     color: '#d8d8e8',
     cursor: 'pointer',
-    fontSize: 17,
+    fontSize: 20,
     lineHeight: 1.1,
   },
   broadcastBtn: {

@@ -12,7 +12,12 @@ import subprocess
 VERSION = "1.6.0"
 SHA256 = "8bc45675da96d7b6f39728160181e3d4ff3c08f460f6d26de5805b642bf13f2b"
 SIGNER = "F467E54ACC52F1D2778826865B2977AEE5E4518F"
-SOURCE = f"https://archive.apache.org/dist/guacamole/{VERSION}/source/guacamole-server-{VERSION}.tar.gz"
+# Use the release page's source route and fetch verification metadata from
+# ASF's CDN. Verify the archive digest and exact signer before extraction.
+SOURCE_PATH = f"guacamole/{VERSION}/source/guacamole-server-{VERSION}.tar.gz"
+SOURCE = f"https://apache.org/dyn/closer.lua/{SOURCE_PATH}?action=download"
+ASF_METADATA = "https://dlcdn.apache.org"
+SIGNATURE = f"{ASF_METADATA}/{SOURCE_PATH}.asc"
 
 
 def digest(path):
@@ -58,8 +63,8 @@ def main():
     download(SOURCE, archive)
     if digest(archive) != SHA256:
         raise RuntimeError("guacd source checksum mismatch")
-    download(SOURCE + ".asc", root / "source.asc")
-    download("https://downloads.apache.org/guacamole/KEYS", root / "KEYS")
+    download(SIGNATURE, root / "source.asc")
+    download(f"{ASF_METADATA}/guacamole/KEYS", root / "KEYS")
     keys = root / "keys"; keys.mkdir(mode=0o700)
     run(["gpg", "--homedir", str(keys), "--batch", "--import", str(root / "KEYS")])
     signature = subprocess.run(["gpg", "--homedir", str(keys), "--batch", "--status-fd", "1",

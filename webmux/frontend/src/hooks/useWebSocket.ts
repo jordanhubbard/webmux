@@ -5,6 +5,7 @@ import { signalAuthExpired } from '../utils/authSession';
 
 interface UseWebSocketOptions {
   sessionId: string;
+  presentationOperation?: string;
   enabled?: boolean;
   snapshotProfile?: string;
   onMessage: (msg: WebSocketMessage) => void;
@@ -39,7 +40,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   const onSendErrorRef = useRef(options.onSendError);
   onSendErrorRef.current = options.onSendError;
 
-  const { sessionId, onMessage, onOpen, onClose, onUnauthorized, enabled = true, snapshotProfile } = options;
+  const { sessionId, onMessage, onOpen, onClose, onUnauthorized, enabled = true, snapshotProfile, presentationOperation } = options;
 
   const onMessageRef = useRef(onMessage);
   const onOpenRef = useRef(onOpen);
@@ -70,7 +71,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
     function connect() {
       if (closedRef.current) return;
 
-      const base = buildWsUrl(sessionId);
+      const base = buildWsUrl(sessionId, presentationOperation);
       const url = snapshotProfile ? `${base}${base.includes("?") ? "&" : "?"}snapshot_profile=${encodeURIComponent(snapshotProfile)}` : base;
       const ws = new WebSocket(url);
       wsRef.current = ws;
@@ -108,6 +109,9 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
           onSendErrorRef.current?.(event.reason);
           return;
         }
+        if (event.code === 1008 && event.reason) {
+          onSendErrorRef.current?.(`Terminal viewer rejected: ${event.reason}`);
+        }
         // 1000 = intentional close (component unmount, session deleted)
         if (event.code === 1000) return;
         const delay = Math.min(INITIAL_DELAY_MS * Math.pow(2, attemptRef.current), MAX_DELAY_MS);
@@ -144,7 +148,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       pendingBytesRef.current = 0;
       pendingInputRef.current = false;
     };
-  }, [sessionId, enabled, snapshotProfile]);
+  }, [sessionId, enabled, snapshotProfile, presentationOperation]);
 
   const send = useCallback((msg: WebSocketMessage) => {
     const serialized = JSON.stringify(msg);

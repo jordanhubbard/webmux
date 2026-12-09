@@ -1,0 +1,47 @@
+{
+  "candidate_head": "d04485fadf83e73eb868aeb616401bf639387fda",
+  "actual_checkout": "d2a2652de05e819d51fadf33a907379382eb99ab",
+  "actual_tree": "1f544b20d11f735f9fad660b95e70bafafe7b6d6",
+  "tree_matches_candidate": true,
+  "run": 47423208931,
+  "job": 145356869902,
+  "job_url": "https://github.com/jordanhubbard/webmux/actions/runs/47423208931/job/145356869902",
+  "job_conclusion": "failure",
+  "steps": [
+    {
+      "name": "Verify native source build and manual controls",
+      "conclusion": "success",
+      "started_at": "2026-12-04T20:57:57Z",
+      "completed_at": "2026-12-04T20:58:18Z"
+    },
+    {
+      "name": "Verify native Unix service lifecycle",
+      "conclusion": "success",
+      "started_at": "2026-12-04T20:58:18Z",
+      "completed_at": "2026-12-04T20:58:30Z"
+    },
+    {
+      "name": "Verify native Make service installation",
+      "conclusion": "success",
+      "started_at": "2026-12-04T20:58:30Z",
+      "completed_at": "2026-12-04T20:58:54Z"
+    },
+    {
+      "name": "Install and test native Homebrew HEAD default",
+      "conclusion": "failure",
+      "started_at": "2026-12-04T20:59:05Z",
+      "completed_at": "2026-12-04T21:00:44Z"
+    }
+  ],
+  "installed_dependencies": {
+    "go": "1.27.4",
+    "node@24": "24.23.0"
+  },
+  "npm_reported_node": "24.23.0",
+  "underlying_build_error": "not present in the retained last15 formula-log lines",
+  "root_cause": "unknown",
+  "retained_job_log_bytes": 70015,
+  "retained_job_log_sha256": "6d3b0fd810d7a61af851842be632a90c0e2970fd295f0be5332b412b00be2c77",
+  "full_original_procedure_required": true,
+  "full_original_issue_acceptance": false
+}

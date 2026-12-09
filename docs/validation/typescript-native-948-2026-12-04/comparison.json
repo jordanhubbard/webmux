@@ -1,0 +1,18 @@
+{
+  "schema": "webmux.typescript.native-artifact-comparison.v1",
+  "original_source": "7eb3e554f6705e7dc535c4bf82f2ac866bda2a12",
+  "original_package": "@typescript/typescript-linux-x64",
+  "original_version": "7.0.2",
+  "original_integrity": "sha512-EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A==",
+  "original_binary_sha256": "4f2de678286401759b3fb4475bafe35b8f32b4b3a07d92642bbf37eadc9b34a4",
+  "original_binary_bytes": 24101026,
+  "original_report_sha256": "e565f31356f8370f9d756f78f5cda521482d6105ae69ec93fa7a128f6c3c359a",
+  "upstream_commit": "2bd066d87f5bafd315be9f40889d0a60b9e58e0b",
+  "upstream_module_sum": "h1:IgfPOv9pzPZ1sbyRHOKu3UCvhaTS0IyrkTcs6JLPqhY=",
+  "rebuild_version": "7.0.2+webmux.1",
+  "rebuild_go": "go1.27.4",
+  "rebuild_x_text": "v0.41.0",
+  "rebuild_x_sync": "v0.22.0",
+  "scanner": "golang.org/x/vuln/cmd/govulncheck@v1.9.0 -mode=binary",
+  "qualification": "Initial Linux source-build/type/source-coverage/identity/npm/native-binary audits pass. Full composed Make and current-source hosted native admission remain pending. No release acceptance inferred."
+}

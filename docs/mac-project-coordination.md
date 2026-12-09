@@ -1,10 +1,22 @@
 # Project coordination through MAC
 
 Proposed architecture amendment for [#664](https://github.com/jordanhubbard/webmux/issues/664),
-2026-11-22. This proposes the implementation contract. Read the [four-product investigation](coordination-integration-investigation.md) for alternatives and evidence. The bridge is not yet
-implemented or qualified. It supersedes any implication in the earlier provider
-comparison that WebMux should become a competing execution authority for
-MAC-connected projects.
+2026-11-22. This proposes the implementation contract. Read the
+[session coordination architecture](coordination-architecture.md) and
+[native orchestration coverage](native-orchestration.md) for current capabilities
+and gaps. The bridge is not yet implemented or qualified. WebMux must not become
+a competing execution authority for MAC-connected projects.
+
+## Host-local service boundary
+
+Every WebMux-to-MAC operation must go through the corresponding host-local MAC
+service. MAC owns peer coordination and any downstream authority routing;
+WebMux does not select or authenticate directly to a peer's MAC hub. WebMux peer
+windows continue to use WebMux federation. See [the local bridge contract](mac-bridge.md).
+The worker-only topology and old remote-reader qualification are insufficient;
+[#992](https://github.com/jordanhubbard/webmux/issues/992) tracks the missing local
+interface and the required native fleet acceptance. This amendment does not
+release the existing caller-identity or enrollment holds below.
 
 ## Questions the product must answer
 
@@ -29,7 +41,7 @@ intent from an action or completion proved by evidence.
 | Requirements, priorities and delivery policy | Each project's roadmap/issues, ADR/fix process, branch/review/release rules and installed Literate AI guidance. | Link the exact source and revision. Project-native edits update the source first. A projection never becomes a second editable backlog. |
 | Shared execution for a MAC-connected project | MAC's canonical project/task/attempt ledger, admission, leases, dependencies and evidence/review/publication machinery. | Read through an authenticated adapter; send authorized mutations to this authority with stable request identity. Refresh receipts after writes. |
 | Interactive access and execution context | WebMux node/account/session capabilities and verified execution-host repository bindings. | Map a session to its real worker/task attempt; present the same state to humans and supported agent channels. |
-| Provider processes and conversations | Existing lifecycle owner: ordinary session, MAC worker, Agent Deck or Rig. | Registration and attachment never launch a replacement, restart a conversation, impersonate a worker or rewrite native approval policy. |
+| Provider processes and conversations | Existing lifecycle owner: ordinary session, MAC worker or an explicitly observed external process. | Registration and attachment never launch a replacement, restart a conversation, impersonate a worker or rewrite native approval policy. |
 | Derived state | WebMux caches, transport receipts and source-to-task mappings. | Record source version, observed time and authority provenance. Surface drift and failed reconciliation; never invent a successful write or silently seize ownership. |
 
 Choose one execution backend explicitly per verified project binding. A

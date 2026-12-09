@@ -1,0 +1,9 @@
+{
+  "schema": "webmux.archived-validation-reference/v1",
+  "archive_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "archive_ref": "archive/pre-coordinator-cleanup-integrated-20261130",
+  "git_blob": "f2a102d8bd41832baeaec028f9c025c498bd2b91",
+  "status": "Historical evidence only; this reference does not qualify current source.",
+  "read_command": "git show f2a102d8bd41832baeaec028f9c025c498bd2b91",
+  "archive_index": "docs/validation/history-index.json"
+}

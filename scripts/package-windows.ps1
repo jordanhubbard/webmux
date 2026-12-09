@@ -12,8 +12,8 @@ if ($env:OS -ne 'Windows_NT') {
 $RuntimeJSON = & node (Join-Path $PSScriptRoot 'packaging-checks.mts') node-runtime
 if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the Node.js build runtime.' }
 $Runtime = $RuntimeJSON | ConvertFrom-Json
-if ($Runtime.major -ne 24) {
-  throw 'The Windows installer must be built with Node.js 24.'
+if ($Runtime.sourceBuildSupported -ne $true) {
+  throw 'The Windows installer must be built with Node.js 24.x (>= 24.15.0).'
 }
 $NodeArch = $Runtime.arch
 $WixArch = switch ($NodeArch) {

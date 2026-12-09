@@ -1,0 +1,62 @@
+name: Native Windows terminal closing controls
+
+# Investigation tools are opt-in, not automatic PR/release admission gates.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  closing:
+    name: Native closing handshake (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            arch: amd64
+            setup_arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+            setup_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: webmux/server/go.mod
+          architecture: ${{ matrix.setup_arch }}
+          cache-dependency-path: webmux/server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          architecture: ${{ matrix.setup_arch }}
+      - name: Preserve the frozen source object
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 origin 861fc4ac7be1b69f421fe025e01e444e65cf68b9
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen policy-close source unavailable' }
+      - name: Check evidence refusal controls
+        shell: pwsh
+        run: |
+          node --test scripts/qualify-terminal-close-native.test.mts scripts/windows-native-architecture.test.mts
+          if ($LASTEXITCODE -ne 0) { throw 'Native qualification evidence controls failed' }
+      - name: Compare frozen and current native closing behavior
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'webmux-native-terminal-close'
+          "TERMINAL_CLOSE_RECEIPTS=$root" >> $env:GITHUB_ENV
+          node scripts/qualify-terminal-close-native.mts --arch '${{ matrix.arch }}' --output $root --expected-head $env:EXPECTED_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Native closing controls failed; preserve the original outcome' }
+      - name: Preserve both original outcomes and source/runtime witnesses
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: terminal-close-native-${{ matrix.arch }}
+          path: ${{ runner.temp }}/webmux-native-terminal-close

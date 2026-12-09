@@ -8,30 +8,22 @@ the persistent coordinated-session navigator above the grid to reveal an
 existing viewer. The navigator groups sessions by provider project and shows
 their execution host.
 Opening a viewer does not create or restart a provider. **Restart provider and
-open** is a separate action for a stopped tmux attachment. Closing a Rig tile
-detaches its viewer and leaves the seat running; the tile's reconnect control
-only reconnects the viewer transport. Rig's own session status and attention
-are shown separately from the WebMux viewer connection state. Each Rig tile
-names its execution host in its status strip, including an explicit unknown host
-when unverified. Attachment availability is also shown separately on the tile.
-It stays unknown when Rig has no matching current observation for that viewer's
-saved native target and tmux server; a connected viewer alone does not establish
-it. When Rig has no verified activity state, WebMux reports it as unknown.
+open** is a separate action for a stopped tmux attachment. Viewer connection
+state and observed terminal activity remain separate from verified native
+conversation, project and process ownership.
 
 With **Type to All** enabled, input initially goes to all registered terminals.
-The recipient strip lets you choose all current terminals, one Rig project,
-individual tiles, or none. After a choice, recipients stay fixed: new terminals
+The recipient strip lets you choose all current terminals, individual windows,
+or none. After a choice, recipients stay fixed: new terminals
 remain unselected until you choose them. **None** stays empty as terminals open,
 and reconnecting the same viewer keeps its selection. The selected names remain
 visible while typing. Turning broadcast off restores input to its own terminal.
 See the [routing qualification](validation/broadcast-recipients-2026-11-17/README.md)
 for controls and acceptance limits.
 
-The top-bar **Coordination** dialog provides provider selection, canonical
-project/session status, remote workspace browsing, and creation. Rig messages
-and its text dashboard remain available there. The **Agents** workspace
-described below is a separate, optional tmux-only integration: it lists
-configured tmux sockets and does not enroll sessions in Rig.
+The top-bar **Coordination** dialog lists built-in WebMux terminals. The
+**Agents** workspace below is a separate optional tmux session browser; it does
+not establish shared project or worker authority.
 
 Agent views let WebMux list and attach to agent runtime sessions that already
 exist in named tmux servers. The feature is disabled by default. When enabled,
@@ -44,10 +36,10 @@ with `exec_argv` instead of shell-interpolated command strings.
 
 The pane labels attached terminals **Observed tmux** and separate ordinary
 terminals **Scratch shell**. Runtime badges identify the configured socket group;
-they do not establish the program's identity or Rig ownership. Each row shows
+they do not establish the program's identity or verified project membership. Each row shows
 its activity source: **Hook report**, **WebMux report**, **tmux activity
 estimate**, or **Source unknown**. Waiting/activity reports do not establish
-canonical Rig readiness. Sorting by waiting and activity uses these same reports.
+canonical project readiness. Sorting by waiting and activity uses these same reports.
 
 Use **Terminal grid** to return to the main layout or **Coordinated sessions**
 to inspect project identity and provider lifecycle. The latter is available to
@@ -285,9 +277,5 @@ Use your normal TLS, authentication, and network controls for any real
 deployment.
 
 
-The [combined Rig grid candidate](validation/rig-grid-integration-2026-11-17/README.md)
-also qualifies an active Rig terminal seat alongside the observed Node terminal.
-Their provider PIDs, distinct identities and viewers survive navigation/reload;
-viewer closure preserves the native Rig provider until explicit fixture cleanup.
-This adds coexistence evidence without adopting the observed terminal or enabling
-an Agent Deck/Rig bridge.
+Historical coexistence evidence remains in Git tag
+`archive/pre-coordinator-removal-20261130`. It does not qualify the current source.

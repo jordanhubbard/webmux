@@ -1,0 +1,21 @@
+{
+  "source_creation": {
+    "host": "meateater",
+    "test": "TestOfficialManagedSourceCreationAndRestart",
+    "seconds": 8.04,
+    "passed": true,
+    "test_binary_sha256": "9fc0b4255b78a753dfab138723ed7a243eaceb9bfec4e77585782439f1725609",
+    "log_sha256": "81646ae00036048a48edcbae426524ce3d74d6a78e0b28e4be5f4a93591a73fc",
+    "native_binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+    "scope": "Server-instance restart; deterministic provider; isolated fixture, not production migration"
+  },
+  "home_preparation": {
+    "host": "madmax",
+    "passed": true,
+    "test_binary_sha256": "d03f695057ad1be73989ffb2caa7206c7e8d9f2474caf2586012a1e71f999130",
+    "log_sha256": "9ae99fb76271bd2223d46ecf3f9d0509f6a33c403f8e246560f3281f709509d6"
+  },
+  "frontend": {
+    "tests_passed": 12
+  }
+}

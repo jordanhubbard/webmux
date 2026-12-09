@@ -1,0 +1,33 @@
+.presentation-receiver {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: #bbb;
+  border-bottom: 1px solid #2a2a4a;
+}
+.presentation-receiver input,
+.presentation-receiver button {
+  font: inherit;
+  color: #ddd;
+  background: #1a1a3a;
+  border: 1px solid #444477;
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+.presentation-receiver input {
+  width: 190px;
+  max-width: 100%;
+}
+.presentation-receiver button {
+  cursor: pointer;
+}
+.presentation-receiver button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.presentation-receiver p {
+  margin: 0;
+}

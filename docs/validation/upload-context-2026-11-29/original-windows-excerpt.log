@@ -1,0 +1,6 @@
+2026-11-28T18:28:47.7141194Z ok  	github.com/jordanhubbard/webmux/server/internal/terminalfiles	0.174s
+2026-11-28T18:28:47.7141697Z --- FAIL: TestUploadFailureCleanupAndCancelledGate (1.49s)
+2026-11-28T18:28:47.7142931Z     upload_test.go:88: context deadline exceeded
+2026-11-28T18:28:47.7143249Z FAIL
+2026-11-28T18:28:47.7143614Z FAIL	github.com/jordanhubbard/webmux/server/internal/upload	4.540s
+2026-11-28T18:28:47.7144095Z ok  	github.com/jordanhubbard/webmux/server/internal/usbforward	24.332s

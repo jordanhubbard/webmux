@@ -1,0 +1,201 @@
+{
+  "observedUTC": "2026-12-01T08:18:26.709653+00:00",
+  "issue": 921,
+  "main": "8423dea89a34d4f5e54c2d6ac454cbea54beec6d",
+  "testedHead": "8c309ca6fd52890301b89557fc29f17241bbada2",
+  "equalTestedAndMergedTree": "19ae413e571441d4b59d7fdd72f3bd8f55c5758b",
+  "fixtureSHA256": "608baebfc028823a4629c5b32a2b52299a28d0585d05634beccfb34c05081ae3",
+  "productionFinderUnchanged": true,
+  "originalCloseReadHalfCloseTimeWaitAssertionBodyByteIdentical": true,
+  "originalFullMakeFailureRetainedAndDigestVerified": true,
+  "originalOwnedConflictControlRetained": {
+    "expectedExitCode": 1,
+    "actualExitCode": 1,
+    "assertion": "closed listener moved",
+    "ownedIPv4ListenerHeldWhileOriginalIPv6CloseSequenceRan": true,
+    "originalConnectionAndCloseAssertionsPreserved": true,
+    "logBytes": 248,
+    "logSHA256": "108c0a1f574eb3a72d720e5a4b3ff58137c1474437df18b5fc6fede816499fee"
+  },
+  "originalBeforeDuringOperatorSocketTraceAvailable": false,
+  "originalFailureNotAttributedToOperatorBySnapshotAlone": true,
+  "operatorServiceChangedOrSignalled": false,
+  "completeCorrectedMake": {
+    "exitCode": 0,
+    "browserPasses": 1416,
+    "frontendTests": 415,
+    "helperTests": {
+      "tests": 118,
+      "pass": 116,
+      "fail": 0,
+      "skips": 2
+    },
+    "optionalNativeIntegrationSkips": 13,
+    "logSHA256": "1f4f3c7e2e56010abbfff81f7003db3900a0ccaf4f928b6613dec32c7902edff"
+  },
+  "nativeTargets": [
+    {
+      "job": 142453095341,
+      "run": 46592373156,
+      "platform": "linux/arm64",
+      "goVersion": "1.27.4",
+      "nativeJobSuccess": true,
+      "exactMainCheckoutObserved": true,
+      "testFilterEnvironmentEmpty": true,
+      "command": "go test -race ./...",
+      "completeServerTargetPassed": true,
+      "finderPackagePassed": true,
+      "finderSourceContainsNoSkips": true,
+      "logBytes": 458496,
+      "logSHA256": "493ca1809729528a60329b5c88ab35a9d9c0f686c5409fc4a7c4af5c341ce268",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/46592373156/job/142453095341"
+    },
+    {
+      "job": 142453095401,
+      "run": 46592373156,
+      "platform": "linux/amd64",
+      "goVersion": "1.27.4",
+      "nativeJobSuccess": true,
+      "exactMainCheckoutObserved": true,
+      "testFilterEnvironmentEmpty": true,
+      "command": "go test -race ./...",
+      "completeServerTargetPassed": true,
+      "finderPackagePassed": true,
+      "finderSourceContainsNoSkips": true,
+      "logBytes": 461045,
+      "logSHA256": "9e8189e1e0d0fadafd0d747246ca096ec1c83698b2284468313c7d7564d6b328",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/46592373156/job/142453095401"
+    },
+    {
+      "job": 142453095424,
+      "run": 46592373156,
+      "platform": "windows/amd64",
+      "goVersion": "1.27.4",
+      "nativeJobSuccess": true,
+      "exactMainCheckoutObserved": true,
+      "testFilterEnvironmentEmpty": true,
+      "command": "go test -race ./...",
+      "completeServerTargetPassed": true,
+      "finderPackagePassed": true,
+      "finderSourceContainsNoSkips": true,
+      "logBytes": 361815,
+      "logSHA256": "238c928298f008d80c7b14ab0adcb063f88e2e1845a5182ece15f78139610ceb",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/46592373156/job/142453095424"
+    },
+    {
+      "job": 142453095475,
+      "run": 46592373156,
+      "platform": "darwin/arm64",
+      "goVersion": "1.27.4",
+      "nativeJobSuccess": true,
+      "exactMainCheckoutObserved": true,
+      "testFilterEnvironmentEmpty": true,
+      "command": "go test -race ./...",
+      "completeServerTargetPassed": true,
+      "finderPackagePassed": true,
+      "finderSourceContainsNoSkips": true,
+      "logBytes": 45808,
+      "logSHA256": "2b4d63593c24a78c9b1cfbf2508df94924488dcc8d50c45b3740d57cca43d838",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/46592373156/job/142453095475"
+    },
+    {
+      "job": 142453094677,
+      "run": 46592373134,
+      "platform": "windows/arm64",
+      "goVersion": "1.27.4",
+      "nativeJobSuccess": true,
+      "exactMainCheckoutObserved": true,
+      "testFilterEnvironmentEmpty": true,
+      "command": "go test -json ./... -timeout=8m",
+      "completeServerTargetPassed": true,
+      "finderPackagePassed": true,
+      "finderSourceContainsNoSkips": true,
+      "logBytes": 10044292,
+      "logSHA256": "3763e5a2100bec8687bbf5c9a368982d85feadd3c2a063eddeda067b567288a2",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/46592373134/job/142453094677",
+      "explicitTopLevelPasses": [
+        "TestClosedIPv6FixtureRespectsLiveIPv4Owner",
+        "TestInvalidPortDoesNotProduceAListener",
+        "TestLiveListenerIsNotAvailable",
+        "TestProbesNeverInterceptExistingOwnerTraffic",
+        "TestRecentlyClosedListenerRetainsPreferredPort"
+      ],
+      "explicitSubtestPassCount": 14,
+      "explicitFailures": 0,
+      "explicitSkips": 0
+    }
+  ],
+  "requiredPremergeChecksPassed": 21,
+  "exactMainCIAndPackagingAndARMPassed": true,
+  "review": {
+    "fixtureAllocationBeforeExercise": true,
+    "selectionBound": 20,
+    "finalEqualityAssertionRunsOnce": true,
+    "deadlinesUnchangedSeconds": 2,
+    "changedOwnershipStillFails": true,
+    "productionProbeAndTrafficAssertionsUnchanged": true,
+    "allFiveOriginalIssueClausesMapped": true
+  },
+  "full921ComponentAcceptance": true,
+  "sourceCountRetained": 124,
+  "otherSourcesRetainTheirRequirements": 123,
+  "all16OrderedReleaseGatesRemainOpen": true,
+  "original839And844AcceptanceUnaffected": true,
+  "full816Acceptance": false,
+  "originalCriterionBodySHA256": "7f26c01f5ac6dc813cafac8cd35146727de93e12043d3ed6640cb054ca6d735c",
+  "criteria": [
+    {
+      "clause": 1,
+      "status": "verified",
+      "evidence": [
+        "original-make-admission.json",
+        "controlled-repair-admission.json",
+        "original full-Make log digest rechecked"
+      ],
+      "limits": "Original socket snapshot remains an after-failure observation; no operator intervention or parent criterion waiver."
+    },
+    {
+      "clause": 2,
+      "status": "verified",
+      "evidence": [
+        "owned IPv4/IPv6 conflict and refusal/byte-delivery control",
+        "complete native Linux/macOS/Windows package targets"
+      ]
+    },
+    {
+      "clause": 3,
+      "status": "verified",
+      "evidence": [
+        "reviewed pre-exercise global allocation bounded at20",
+        "byte-identical original close/read/TIME_WAIT body and final same-port assertion",
+        "unchanged production finder and two-second deadlines"
+      ]
+    },
+    {
+      "clause": 4,
+      "status": "verified",
+      "evidence": [
+        "frozen old fixture expected failure; corrected owned conflict pass",
+        "complete original Make on8c309ca6",
+        "five exact-main native targets",
+        "normal21-check PR920 merge and tested/merged tree identity",
+        "exact-main CI/Packaging/ARM success"
+      ]
+    },
+    {
+      "clause": 5,
+      "status": "verified",
+      "evidence": [
+        "original839/844 requirements and all124 source rows retained",
+        "all16 ordered parent gates remain open",
+        "only921 component verified"
+      ]
+    }
+  ],
+  "githubClosure": {
+    "state": "closed",
+    "stateReason": "completed",
+    "closedAt": "2026-12-01T08:19:45Z",
+    "comment": "https://github.com/jordanhubbard/webmux/issues/921#issuecomment-7305173516"
+  }
+}

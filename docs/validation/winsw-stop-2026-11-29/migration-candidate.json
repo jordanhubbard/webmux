@@ -1,0 +1,14 @@
+{
+  "issue": 832,
+  "base": "07b93e00e01171a08c1a17466bf01f1e33256140",
+  "sourceSHA256": {
+    "webmux/service/windows-service.ps1": "b1d3590b9bc0c42df2840844cc652326c077341601127507758e913ad8387052",
+    "scripts/smoke-native-service.ps1": "9c338eac68d7bdc816aa01282c39ff1cbef91d2da8ea5e817ae5430e2536aee6",
+    "README-Windows.md": "3a284784eb1c20d47f8304d3ab9e7ce730d1cbcccf8ee0cc5572a1a36397909a"
+  },
+  "nativeWindows": "pending",
+  "localPowerShell": "syntax parsing only, no Windows SCM/readonly-file semantics inferred",
+  "originalAssertionsAndDeadlinesChanged": false,
+  "runningLegacyWrapper": "explicit refusal before lifecycle/file mutation",
+  "migration": "only verified prior wrapper while stopped, preserve SCM account/XML environment, rollback original binary on XML failure"
+}

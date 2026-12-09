@@ -1,0 +1,18 @@
+{
+  "harnessSource": "22fae81c45bfdc64bc9c3dd1e5f4cffacce0432f",
+  "harnessSHA256": "dc4c3abda404b75aeca5b64d1a016b335a20d5e6358266254999ae74edb92bf9",
+  "failure": "browser preview opened with completed cached task before waiting/can-resume readiness",
+  "completedTaskObserved": true,
+  "waiting": false,
+  "shellReady": false,
+  "canResumeCLI": false,
+  "firstPreviewFailedBeforeManualPost": true,
+  "oldReadinessPredicateAcceptedUnsettledView": true,
+  "newReadinessPredicateRejectsSameView": true,
+  "startupReadinessDeadlineSeconds": 30,
+  "productionSourceUnchanged": "050db1e892d257cdc975599e8acfa9583144b13b",
+  "controllerTerminal": true,
+  "cleanupErrors": [],
+  "privateResultSHA256": "04bc4ed8ccfb5839f116eb7d55b83855804015bbe5bd91bc7a452548739565a9",
+  "full895Acceptance": false
+}

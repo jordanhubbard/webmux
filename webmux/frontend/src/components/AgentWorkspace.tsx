@@ -456,7 +456,7 @@ export function AgentWorkspace({
 
         <section aria-label="Session ownership and activity" style={styles.provenance}>
           <strong>Observed tmux sessions</strong>
-          <p style={{ margin: '5px 0' }}>Activity reports here do not verify Rig ownership or readiness. Use coordinated sessions for project identity and lifecycle.</p>
+          <p style={{ margin: '5px 0' }}>Activity reports show terminal activity. Use Coordination to inspect project identity and session status.</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {onOpenTerminals && <button type="button" style={styles.shellButton} onClick={onOpenTerminals}>Terminal grid</button>}
             {onOpenCoordination && <button type="button" style={styles.shellButton} onClick={onOpenCoordination}>Coordinated sessions</button>}

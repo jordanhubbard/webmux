@@ -1,0 +1,81 @@
+{
+  "observedUTC": "2026-12-01T04:50:48.072Z",
+  "configuredPuckHubAuthenticatedQuerySucceeded": true,
+  "workerHealth": [
+    {
+      "name": "bullwinkle",
+      "status": "idle",
+      "healthStatus": "healthy",
+      "dispatchHold": false,
+      "lastSeenUTC": "2026-12-01T04:50:47.726892+00:00",
+      "heartbeatAgeSeconds": 0.345
+    },
+    {
+      "name": "natasha",
+      "status": "idle",
+      "healthStatus": "healthy",
+      "dispatchHold": true,
+      "lastSeenUTC": "2026-12-01T04:50:46.136768+00:00",
+      "heartbeatAgeSeconds": 1.935
+    }
+  ],
+  "webmux": [
+    {
+      "hostname": "sparky",
+      "platform": "Linux",
+      "servicesChanged": false,
+      "healthyWebMuxEndpoints": [
+        {
+          "port": 8080,
+          "status": "ok",
+          "version": null,
+          "revision": null
+        }
+      ],
+      "webmuxServiceState": "active",
+      "webmuxServicePIDPresent": true,
+      "listenerCount": 2,
+      "agent": "natasha",
+      "sshVerified": true
+    },
+    {
+      "hostname": "madmax",
+      "platform": "Linux",
+      "servicesChanged": false,
+      "healthyWebMuxEndpoints": [
+        {
+          "port": 8080,
+          "status": "ok",
+          "version": null,
+          "revision": null
+        }
+      ],
+      "webmuxServiceState": "active",
+      "webmuxServicePIDPresent": true,
+      "listenerCount": 2,
+      "agent": "bullwinkle",
+      "sshVerified": true
+    },
+    {
+      "hostname": "puck",
+      "platform": "Darwin",
+      "servicesChanged": false,
+      "healthyWebMuxEndpoints": [
+        {
+          "port": 8080,
+          "status": "ok",
+          "version": null,
+          "revision": null
+        }
+      ],
+      "webmuxServiceState": "active",
+      "webmuxServicePIDPresent": true,
+      "listenerCount": 3,
+      "agent": "rocky",
+      "sshVerified": true
+    }
+  ],
+  "servicesOrDispatchHoldsChanged": false,
+  "scope": "Operational service prerequisites only; no exact-source deployment, native coding, takeover, UI or release/fleet application acceptance.",
+  "full816Acceptance": false
+}

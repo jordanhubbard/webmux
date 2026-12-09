@@ -168,7 +168,7 @@ describe('AgentWorkspace', () => {
     expect(await screen.findByTestId('terminal-agent-session-1')).toBeDefined();
     expect(screen.getByTestId('agent-layout-codex')).toHaveStyle('grid-template-columns: minmax(0, 1fr)');
     expect(apiMock.createAgentScratch).not.toHaveBeenCalled();
-    expect(screen.getByRole('region', { name: 'Session ownership and activity' })).toHaveTextContent('do not verify Rig ownership or readiness');
+    expect(screen.getByRole('region', { name: 'Session ownership and activity' })).toHaveTextContent('show terminal activity');
     expect(screen.queryByRole('button', { name: 'Coordinated sessions' })).toBeNull();
   });
 
@@ -177,7 +177,7 @@ describe('AgentWorkspace', () => {
     ['webmux', 'WebMux report'],
     ['tmux', 'tmux activity estimate'],
     ['none', 'Source unknown'],
-  ])('shows %s provenance without turning an observed session into a Rig seat', async (source, label) => {
+  ])('shows %s provenance without turning an observed session into a verified project member', async (source, label) => {
     apiMock.getAllAgentSessions.mockResolvedValue([makeAgentSession('codex', 'codex-a', { status_source: source })]);
     const openTerminals = vi.fn();
     const openCoordination = vi.fn();

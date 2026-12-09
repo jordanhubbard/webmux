@@ -342,22 +342,22 @@ describe('Tile', () => {
   });
 });
 
-it('shows explicit Rig provenance separately from title and transport', () => {
-  const session = makeSession({ title: 'My shell title', rig: { target: 'opaque-id', project: 'demo-release', name: 'reviewer', host: 'build-host', runtime: 'codex' } });
+it('shows an attachment review marker independently of the editable title', () => {
+  const session = makeSession({ title: 'My shell title', project_label: 'demo-release', external_attachment: true });
   const view = render(<Tile session={session} fontSize={14} onClose={vi.fn()} onReconnect={vi.fn()} onRename={vi.fn()} />, { wrapper });
   expect(screen.getByText('demo-release / My shell title')).toBeVisible();
   expect(screen.getByText('SSH')).toBeVisible();
-  expect(screen.getByLabelText('External tmux session')).toHaveTextContent('External tmux');
-  expect(screen.getByLabelText('External tmux session')).toHaveAttribute('title', expect.stringContaining('demo-release'));
-  view.rerender(<Tile session={makeSession({ title: 'Rig demo-release reviewer build-host' })} fontSize={14} onClose={vi.fn()} onReconnect={vi.fn()} onRename={vi.fn()} />);
-  expect(screen.queryByLabelText('External tmux session')).toBeNull();
+  expect(screen.getByLabelText('Saved attachment')).toHaveTextContent('Saved attachment');
+  expect(screen.getByLabelText('Saved attachment')).toHaveAttribute('title', expect.stringContaining('demo-release'));
+  view.rerender(<Tile session={makeSession({ title: 'demo-release reviewer build-host' })} fontSize={14} onClose={vi.fn()} onReconnect={vi.fn()} onRename={vi.fn()} />);
+  expect(screen.queryByLabelText('Saved attachment')).toBeNull();
 });
 
-it('saves an explicit project label for an unmanaged session and shows it as identity', async () => {
-  const saved = vi.spyOn(api, 'setSessionProject').mockResolvedValue(makeSession({ project_label: 'WebMux' }));
+it.each([false, true])('saves a display label without changing attachment review=%s', async (external) => {
+  const saved = vi.spyOn(api, 'setSessionProject').mockResolvedValue(makeSession({ project_label: 'WebMux', external_attachment: external }));
   const updated = vi.fn();
   try {
-    render(<Tile session={makeSession()} fontSize={14} onClose={vi.fn()} onReconnect={vi.fn()} onRename={vi.fn()} onSessionUpdated={updated} />, { wrapper });
+    render(<Tile session={makeSession({ external_attachment: external })} fontSize={14} onClose={vi.fn()} onReconnect={vi.fn()} onRename={vi.fn()} onSessionUpdated={updated} />, { wrapper });
     fireEvent.click(screen.getByRole('button', { name: 'Set project' }));
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'WebMux' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save project label' }));
@@ -390,11 +390,4 @@ it('edits, clears and retries an existing window project directly from its heade
     expect(saved).toHaveBeenLastCalledWith('s1', '');
     expect(updated).toHaveBeenLastCalledWith(expect.objectContaining({ project_label: '' }));
   } finally { saved.mockRestore(); }
-});
-
-it('does not offer a local project override for coordinator-managed windows', () => {
-  render(<Tile session={makeSession({ rig: { provider: 'rig', project: 'Owned', name: 'worker', host: 'host', target: 'worker' } as Session['rig'] })} fontSize={14} onClose={vi.fn()} onReconnect={vi.fn()} onRename={vi.fn()} />, { wrapper });
-  expect(screen.queryByRole('button', { name: /Edit project|Set project/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Session tools' }));
-  expect(screen.queryByRole('button', { name: 'Edit project label' })).toBeNull();
 });

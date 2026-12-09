@@ -1,17 +1,17 @@
 name: Native Windows coordination repetition
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/coordination-native.yml'
-      - 'webmux/server/internal/coordination/**'
-      - 'webmux/server/internal/coordinationclient/**'
-      - 'webmux/server/internal/httpapi/**'
-      - 'webmux/server/internal/session/**'
 
 permissions:
   contents: read
+
+# Supersede ordinary PR updates, while keeping explicit reruns and non-PR
+# qualifications independent. A rerun of an old commit must not cancel a new one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
 
 jobs:
   coordination:
@@ -27,7 +27,7 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
       - name: Record native source and worker
@@ -58,6 +58,7 @@ jobs:
         run: |
           $tests = @(
             'TestCoordinationPeerClaimImmediateConflictAndDurableNotices',
+            'TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts',
             'TestCoordinationSnapshotDoesNotWaitForOtherTerminalLaunch',
             'TestCoordinationSnapshotDoesNotWaitForInterfaceProvisioning',
             'TestCoordinationProvisioningUsesFreshSerializedSnapshot',

@@ -1,0 +1,14 @@
+{
+  "failedHarnessSource": "7c96b3e3fa0aca38f56e00552617220fc47256d2",
+  "failedHarnessSHA256": "cf16bbebea3a3dba4e5fe3e0fd0ad9ee4f42f769ef8979d5ad47f0d6dc025af7",
+  "failurePreserved": true,
+  "failure": "previous enclosing turn completion prematurely satisfied recall wait",
+  "goalCheckpointBeforeEnclosingTurnSettled": true,
+  "correctedControlRejectsOriginalBoundary": true,
+  "correctedControlAcceptsActualEnclosingCompletion": true,
+  "correctedControlRejectsLaterActiveRecallTurn": true,
+  "controllerTerminal": true,
+  "cleanupErrors": [],
+  "productionSourceUnchanged": "27f4471f9bf93a5f55e9afd8e6567b497d6d75ad",
+  "full895Acceptance": false
+}

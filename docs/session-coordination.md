@@ -1,6 +1,6 @@
 # Built-in session coordination checkpoint
 
-The server now owns a durable, enabled-by-default coordination ledger under
+The server now owns a durable, opt-in coordination ledger in Agent coordinator mode under
 [#630](https://github.com/jordanhubbard/webmux/issues/630). This checkpoint exposes
 a scoped local CLI to ordinary local/exec sessions, attaches native MCP guidance
 through qualified ordinary CLI aliases, and records all broker session identities.
@@ -102,6 +102,21 @@ excluded from this ordinary-session path.
 The [repository RPC component result](validation/coordination-ssh-project-2026-11-22/README.md)
 proves production RPC authentication, repository identity and a branch change
 between macOS and Linux. It is separate from the scoped channel below.
+
+## Explicit Codex model selection
+
+In coordinator mode, the managed Codex wrapper preserves `-m MODEL`,
+`--model MODEL`, and `--model=MODEL` while retaining per-conversation WebMux
+coordination tools. These forms work for both new conversations and an explicit
+`resume THREAD_ID`. The selected model is passed unchanged to Codex; it does not
+change the independent reviewer's separately configured provider or model.
+
+Other explicit launch choices, including configuration/profile, permission,
+working-directory and remote/embedded transport options, retain their original
+CLI behavior and may bypass the managed coordination connection. WebMux does not
+strip those choices to force steering. Model selection support is qualified
+against native Codex 0.174.0; it does not refresh tools in an already-running
+conversation or migrate existing work.
 
 ## Private SSH coordination channel
 
@@ -536,6 +551,27 @@ project queries, peer requests or membership refresh. This read and the existing
 existing no-auth administration mode). Set `{"enabled":false}` to disable and
 `{"enabled":true}` to re-enable. The setting persists in the durable ledger.
 Disabling does not stop terminals/providers or erase receipts.
+
+## Managed native background work
+
+Authorized Codex task observations include `managed_background_terminals`:
+`status` (`available`, `partial`, or `unavailable`), observed command count,
+aggregate `cpu_percent`, aggregate `rss_bytes`, and `observed_at`. Listing is
+bounded to four pages of 32 managed commands. Missing resource measurements are
+`null`; partial or unavailable inventory never establishes an empty worker.
+Raw command lines, directories, item IDs and OS process IDs are excluded from
+this projection. The same task metadata reaches the independent reviewer.
+
+Assignment completion requires native goal completion, an idle completed turn,
+and a fresh, complete, empty managed-terminal inventory before releasing its
+capacity reservation. The native goal itself is not changed. A missing or
+unsupported inventory keeps the assignment pending confirmation while normal
+steering continues. No background command is terminated by this observation.
+
+The managed registry does not fence detached children, remote commands or future
+execution. An empty inventory is not proof that an existing task is safe to
+migrate; running-work handoff still requires its separate checkpoint and enforced
+execution-stop boundary. Terminal mode does not perform these coordinator reads.
 
 ## Storage and recovery
 

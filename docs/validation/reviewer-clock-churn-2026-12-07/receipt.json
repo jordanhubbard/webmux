@@ -1,0 +1,48 @@
+{
+  "issue": 1087,
+  "capture": "owner-authorized Meateater session-log API; immutable prefixes checked against both original byte-tail captures",
+  "interval_utc": [
+    "2026-12-07T23:13:27Z",
+    "2026-12-07T23:15:03Z"
+  ],
+  "terminal_count": 5,
+  "native_history_and_task_custody_rows_unchanged": true,
+  "baseline_changed_review_evidence": 4,
+  "corrected_changed_review_evidence": 0,
+  "source_sha256": {
+    "webmux/server/internal/httpapi/evaluator.go": "2b772f255b4eb5d5bbcbc1caa51951f04d8297350d4fa5d65f79483367e54169",
+    "webmux/server/internal/httpapi/evaluator_terminal_text.go": "4461ea7286016e6e92eabbae77f1c88e8a4c61f621eb2a06b298e656afd328ba"
+  },
+  "private_capture_hashes": {
+    "6052c955-711a-40b5-bb3e-5025a6e15584-full-prefix.bin": {
+      "sha256": "fe8c52f95a3201ff55d880550efd3981b6acfc30d004e9290dc3680417047151",
+      "bytes": 648039
+    },
+    "312c47e8-03db-4000-bd42-6ace770bcb40-full-prefix.bin": {
+      "sha256": "6ab3e428fe3269bae0808ccecbe21009a1a2dc2bd4205d2eeb325ea733d00204",
+      "bytes": 33866
+    },
+    "a9394e95-1031-4ff8-a35e-f0328e126234-full-prefix.bin": {
+      "sha256": "171886d136e641adc4039a12a01181cee94b8fcd4ba907a7b29820f43e31fb16",
+      "bytes": 29206
+    },
+    "95ee1b3d-73fb-4d3a-baf0-5b6425f25301-full-prefix.bin": {
+      "sha256": "8e90d761add78a67f52d126969d36f52be2c0f9239615174fca4ee4dcbd97ef5",
+      "bytes": 38150
+    },
+    "bdb777c1-f962-413e-b915-1137ddec029f-full-prefix.bin": {
+      "sha256": "3395dbad20cd1fb08f8aee5e38b15bdf01a989fb6ec076175d1705c23865e546",
+      "bytes": 6259
+    }
+  },
+  "raw_user_logs_committed": false,
+  "model_calls_during_replay": 0,
+  "fleet_effect_after_deployment": "not yet measured",
+  "checks": [
+    "captured trace replay plus synthetic error/privacy/read-bound race controls passed (1.068s)",
+    "evaluator package race suite passed (3.650s)",
+    "API/evaluator vet passed",
+    "server build passed"
+  ],
+  "full_api_suite": "PASS, 239.884 seconds"
+}

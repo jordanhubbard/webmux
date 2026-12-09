@@ -1,3 +1,8 @@
+import { MigrationPolicySettings } from './MigrationPolicySettings';
+import { OperatingModeSettings } from './OperatingModeSettings';
+import { EvaluatorSettings } from './EvaluatorSettings';
+import { SteeringGuidanceSettings } from './SteeringGuidanceSettings';
+import { ClaudeCoordinatorSettings } from './ClaudeCoordinatorSettings';
 import { Dialog } from './Dialog';
 import { FormEvent, useEffect, useState } from 'react';
 import type { AppConfig, WorkspaceName } from '../types';
@@ -28,6 +33,8 @@ interface SettingsForm {
   sshFallback: boolean;
   moshServerPath: string;
   defaultPane: WorkspaceName;
+  idleTimeout: string;
+  loginLifetime: string;
   fontFaces: Array<{
     family: string;
     source: string;
@@ -58,6 +65,8 @@ function formFromConfig(config: AppConfig): SettingsForm {
     sshFallback: config.app.transport?.ssh_fallback !== false,
     moshServerPath: config.app.transport?.mosh_server_path ?? '',
     defaultPane: config.app.ui?.default_pane ?? 'terminals',
+    idleTimeout: config.app.ui?.idle_timeout_minutes ? String(config.app.ui.idle_timeout_minutes) : '',
+    loginLifetime: String(config.app.login_lifetime_minutes ?? 480),
     fontFaces: (config.app.font_faces ?? []).map(face => ({
       family: face.family,
       source: face.source,
@@ -181,9 +190,15 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
       const hostSwitcherChanged = form.hostSwitcherEnabled !== originalForm.hostSwitcherEnabled
         || form.hostSwitcherSuffixes !== originalForm.hostSwitcherSuffixes
         || JSON.stringify(form.hostSwitcherHosts) !== JSON.stringify(originalForm.hostSwitcherHosts);
+      const loginChanged = form.loginLifetime.trim() !== originalForm.loginLifetime.trim();
+      const loginMinutes = boundedInteger(form.loginLifetime, 'Login lifetime', 1, 525600);
+      const idleChanged = form.idleTimeout.trim() !== originalForm.idleTimeout.trim();
+      // Blank means Never (0); otherwise whole minutes from 1 to 10080.
+      const idleMinutes = form.idleTimeout.trim() === '' ? 0 : boundedInteger(form.idleTimeout, 'Idle session timeout', 1, 10080);
       const fontFacesChanged = JSON.stringify(form.fontFaces) !== JSON.stringify(originalForm.fontFaces);
 
       const appUpdate = {
+        ...(loginChanged ? { login_lifetime_minutes: loginMinutes } : {}),
         ...(form.name !== originalForm.name ? { name } : {}),
         ...(terminalChanged ? {
           default_term: {
@@ -213,9 +228,10 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
             ...(face.display ? { display: face.display as 'auto' | 'block' | 'swap' | 'fallback' | 'optional' } : {}),
           })),
         } : {}),
-        ...(form.defaultPane !== originalForm.defaultPane || hostSwitcherChanged ? {
+        ...(form.defaultPane !== originalForm.defaultPane || idleChanged || hostSwitcherChanged ? {
           ui: {
             ...(form.defaultPane !== originalForm.defaultPane ? { default_pane: form.defaultPane } : {}),
+            ...(idleChanged ? { idle_timeout_minutes: idleMinutes } : {}),
             ...(hostSwitcherChanged ? {
               host_switcher: {
                 enabled: form.hostSwitcherEnabled,
@@ -266,6 +282,14 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
       ) : (
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.body}>
+            <OperatingModeSettings />
+            <EvaluatorSettings />
+            <SteeringGuidanceSettings />
+            <MigrationPolicySettings onSessionOpened={() => {
+              if (JSON.stringify(form) === JSON.stringify(originalForm)) onClose();
+              else setNotice('Managed session is open in the grid. Save or close Settings when ready; your unsaved edits are still here.');
+            }} />
+            <ClaudeCoordinatorSettings />
             <Section title="General">
               <Field label="Application name">
                 <input style={styles.input} value={form.name} onChange={event => update('name', event.target.value)} />
@@ -275,10 +299,16 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
                   {paneOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </Field>
+              <Field label="Idle session timeout (minutes)" hint="Sign this browser out after this many minutes without keyboard, mouse or touch activity in any tab. Leave blank for Never. Running terminals and agent sessions keep running and can be resumed after signing in; the login lifetime below is separate. Not used when authentication is off.">
+                <input style={styles.input} inputMode="numeric" placeholder="Never" value={form.idleTimeout} onChange={event => update('idleTimeout', event.target.value)} />
+              </Field>
+              <Field label="Login lifetime (minutes)" hint="Lifetime of new and refreshed logins: 1–525600 minutes. Existing logins keep their signed expiry. This is separate from browser inactivity and is not used when authentication is off.">
+                <input style={styles.input} inputMode="numeric" value={form.loginLifetime} onChange={event => update('loginLifetime', event.target.value)} />
+              </Field>
             </Section>
 
             <Section title="Coordination">
-              <span style={styles.hint}>Agent Deck and OpenRig are no longer launched by WebMux. Existing tmux sessions were left running. Attach one from a WebMux terminal with tmux attach. WebMux does not stop them.</span>
+              <span style={styles.hint}>WebMux provides built-in terminal coordination and agent messaging. Attach existing tmux sessions from a WebMux terminal with tmux attach.</span>
             </Section>
 
             <Section title="Terminal defaults">
@@ -308,7 +338,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
                 <input type="checkbox" checked={form.sessionLogging} onChange={event => update('sessionLogging', event.target.checked)} />
                 <span>
                   <strong>Log terminal sessions to disk</strong>
-                  <span style={styles.hint}>Applies to new and reconnected terminals. Logs may contain commands, output, tokens, and other secrets.</span>
+                  <span style={styles.hint}>Required to checkpoint and automatically resume unfinished coding tasks after a restart. Applies to new and reconnected terminals. Logs may contain commands, output, tokens, and other secrets. Per-window recording pauses are preserved.</span>
                 </span>
               </label>
             </Section>
@@ -366,7 +396,7 @@ export function SettingsDialog({ workspaceOptions, onClose, onSaved }: SettingsD
             </Section>
 
             <div style={styles.safetyNote}>
-              Startup and security settings—including ports, bind addresses, authentication mode, and secrets—remain file-managed and require a restart when applicable.
+              Startup and security settings—including ports, bind addresses, authentication mode, and login secrets—remain file-managed and require a restart when applicable.
             </div>
           </div>
 

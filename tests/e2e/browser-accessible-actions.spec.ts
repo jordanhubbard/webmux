@@ -7,6 +7,8 @@ test('accessible controls retain live identity, refuse stale references and disp
  test.setTimeout(90_000);
  let presses = 0, dynamicPresses = 0, linkDocuments = 0, label = 'Original action', observed = '';
  let automaticNavigation = false;
+ let navigationPhase = 'initial';
+ const destinationRequests: { phase: string; method: string | undefined; destination: string | string[] | undefined; mode: string | string[] | undefined; user: string | string[] | undefined }[] = [];
  let viewport: { width: number; height: number } | undefined, confirmed = false, releases = 0;
  const entered: string[] = [];
  const framePresses: Record<string, number> = {};
@@ -32,7 +34,13 @@ test('accessible controls retain live identity, refuse stale references and disp
    return;
   }
 
-  if (req.url === '/second') { linkDocuments++; res.end('<title>Accessible destination</title><h1>Destination</h1>'); return; }
+  if (req.url === '/second') {
+   linkDocuments++;
+   // Arrival-phase evidence cannot establish which action initiated a request.
+   // Keep only fixture navigation metadata, never arbitrary request headers.
+   if (destinationRequests.length < 8) destinationRequests.push({ phase: navigationPhase, method: req.method, destination: req.headers['sec-fetch-dest'], mode: req.headers['sec-fetch-mode'], user: req.headers['sec-fetch-user'] });
+   res.end('<title>Accessible destination</title><h1>Destination</h1>'); return;
+  }
   res.end(`<!doctype html><title>Accessible control fixture</title>
    <button id="press">Submit action</button><button id="dynamic">Original action</button><button id="confirm">Confirm action</button>
    <input id="entry" aria-label="Private entry" value="private-native-value"><button disabled>Unavailable action</button>
@@ -180,6 +188,7 @@ test('accessible controls retain live identity, refuse stale references and disp
   expect(presses).toBe(1);
   snapshot = await read();
   const previousDocument = snapshot.nodes.find(n => n.name === 'Submit action')!;
+  navigationPhase = 'page-initiated';
   automaticNavigation = true;
   await expect.poll(async () => (await call({ action: 'frame' })).url).toBe(origin + '/second');
   // Only frame polls ran during this page-initiated navigation: the worker
@@ -187,6 +196,7 @@ test('accessible controls retain live identity, refuse stale references and disp
   expect((await call({ action: 'activate_element', target: snapshot.target, element: previousDocument.element })).error).toContain('changed');
   expect(presses).toBe(1);
   automaticNavigation = false;
+  navigationPhase = 'navigate-back';
   await call({ action: 'navigate', url: origin });
   await expect.poll(async () => (await call({ action: 'frame' })).url).toBe(origin + '/');
   // A read followed only by frame polling and resize keeps semantic handles;
@@ -194,9 +204,10 @@ test('accessible controls retain live identity, refuse stale references and disp
   snapshot = await read();
   await call({ action: 'resize', width: 1000, height: 700 });
   const link = snapshot.nodes.find(n => n.name === 'Open destination')!;
+  navigationPhase = 'explicit-link';
   await call({ action: 'activate_element', target: snapshot.target, element: link.element });
   await expect.poll(async () => (await call({ action: 'frame' })).url).toBe(origin + '/second');
-  expect(linkDocuments).toBe(2);
+  expect(linkDocuments, JSON.stringify({ destinationRequests })).toBe(2);
   expect(presses).toBe(1);
  } finally {
   await request.delete(endpoint, { data: { viewer, controlToken: token } }).catch(() => {});

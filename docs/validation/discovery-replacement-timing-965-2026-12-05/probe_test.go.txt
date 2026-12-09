@@ -1,0 +1,169 @@
+package discovery
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/pion/mdns/v2"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+)
+
+func TestOwnedServiceReplacementTimingControl(t *testing.T) {
+	reportPath := os.Getenv("WM_PHASE_REPORT")
+	if !filepath.IsAbs(reportPath) {
+		t.Fatal("fresh absolute private report path required")
+	}
+	if _, err := os.Lstat(reportPath); err == nil || !os.IsNotExist(err) {
+		t.Fatal("report path must not exist", err)
+	}
+	address := net.ParseIP(os.Getenv("WM_PHASE_ADDRESS"))
+	if address == nil {
+		t.Fatal("explicit owned physical IPv4 source required")
+	}
+	iface, err := net.InterfaceByName(os.Getenv("WM_PHASE_INTERFACE"))
+	if err != nil || iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagMulticast == 0 {
+		t.Fatal("explicit multicast interface unavailable", err)
+	}
+	nonce := strconv.FormatInt(time.Now().UnixNano(), 36)
+	nonce = nonce[len(nonce)-8:]
+	serviceName := "_wm" + nonce + "._tcp"
+	instance := "phase-" + nonce
+	report := map[string]any{"service_namespace": serviceName, "query_interval_seconds": 30, "original_gate_seconds": 20, "scope": "Native Linux transport sessions with an owned DNS-SD namespace and TCP metadata ports; not authenticated app/fleet qualification"}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	var oldTCP, newTCP *net.TCPListener
+	var publisher, browser interface{ Close() error }
+	defer func() {
+		cancel()
+		ok := true
+		if browser != nil {
+			ok = browser.Close() == nil && ok
+		}
+		if publisher != nil {
+			ok = publisher.Close() == nil && ok
+		}
+		if oldTCP != nil {
+			ok = oldTCP.Close() == nil && ok
+		}
+		if newTCP != nil {
+			ok = newTCP.Close() == nil && ok
+		}
+		report["cleanup_complete"] = ok
+		data, _ := json.MarshalIndent(report, "", "  ")
+		f, err := os.OpenFile(reportPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if _, err = f.Write(data); err != nil {
+			t.Error(err)
+		}
+		if err = f.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	oldTCP, err = net.ListenTCP("tcp4", &net.TCPAddr{IP: address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newTCP, err = net.ListenTCP("tcp4", &net.TCPAddr{IP: address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldPort, newPort := oldTCP.Addr().(*net.TCPAddr).Port, newTCP.Addr().(*net.TCPAddr).Port
+	publish := func(port int) (interface{ Close() error }, error) {
+		svc := mdns.ServiceInstance{Instance: instance, Service: serviceName, Host: "phase-fixture.local.", Port: uint16(port)}
+		return startBoundServiceMDNS(ctx, []mdns.ServiceInstance{svc}, []net.Interface{*iface}, nil, 30*time.Second, nil, nil, address)
+	}
+	publisher, err = publish(oldPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSeen, newSeen := make(chan time.Time, 1), make(chan time.Time, 1)
+	browser, err = startServiceMDNS(ctx, nil, []net.Interface{*iface}, []string{serviceName}, 30*time.Second, func(e mdns.ServiceEvent) {
+		if e.Instance.Service != serviceName || e.Instance.Instance != instance {
+			return
+		}
+		if int(e.Instance.Port) == oldPort {
+			select {
+			case oldSeen <- time.Now():
+			default:
+			}
+		}
+		if int(e.Instance.Port) == newPort {
+			select {
+			case newSeen <- time.Now():
+			default:
+			}
+		}
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case observed := <-oldSeen:
+		report["old_observed_at"] = observed.UTC().Format(time.RFC3339Nano)
+	case <-time.After(3 * time.Second):
+		t.Fatal("original publisher not observed")
+	}
+	if err := publisher.Close(); err != nil {
+		t.Fatal(err)
+	}
+	publisher = nil
+	if err := oldTCP.Close(); err != nil {
+		t.Fatal(err)
+	}
+	oldTCP = nil
+	publisher, err = publish(newPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switched := time.Now()
+	report["replacement_started_at"] = switched.UTC().Format(time.RFC3339Nano)
+	c, err := net.DialTimeout("tcp", newTCP.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	report["new_tcp_endpoint_reachable"] = true
+	// Opt-in positive control exercises the same request/coalescing path used
+	// after an enrolled peer fails. The default remains the retained idle
+	// transport negative; this does not simulate TLS/account reconciliation.
+	if os.Getenv("WM_PHASE_REFRESH") == "1" {
+		b := &NodeBrowser{refresh: browser.(*serviceMDNS).refresh, done: make(chan struct{})}
+		if !b.RequestRefresh(ctx) {
+			t.Fatal("owned browser refused explicit refresh")
+		}
+		report["explicit_refresh_requested"] = true
+	}
+	var received time.Time
+	timely := false
+	select {
+	case received = <-newSeen:
+		timely = true
+	case <-time.After(20 * time.Second):
+	}
+	report["new_port_observed_within_original_gate"] = timely
+	if !timely {
+		select {
+		case received = <-newSeen:
+			report["late_delivery_diagnostic_positive"] = true
+		case <-time.After(15 * time.Second):
+			report["late_delivery_diagnostic_positive"] = false
+		}
+	}
+	if !received.IsZero() {
+		report["new_observed_at"] = received.UTC().Format(time.RFC3339Nano)
+		report["replacement_to_observation_seconds"] = received.Sub(switched).Seconds()
+	}
+	if !timely {
+		if !received.IsZero() {
+			t.Fatalf("EXPECTED_TIMING_NEGATIVE: new port arrived only after original20-second gate (%.3fs), with unchanged30-second query cadence", received.Sub(switched).Seconds())
+		}
+		t.Fatal("new port not observed; timing causation unresolved")
+	}
+	t.Log("control did not reproduce the original gate failure")
+}

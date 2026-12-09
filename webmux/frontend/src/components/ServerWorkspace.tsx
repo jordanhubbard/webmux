@@ -1,7 +1,10 @@
 import { installGridWheel } from '../utils/gridWheel';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { Terminal } from './Terminal';
+import { Terminal,type TerminalHandle } from './Terminal';
+import { SessionNavigator } from './SessionNavigator';
+import { revealSessionPane } from '../utils/revealSession';
+import { useWorkspacePane } from '../contexts/WorkspacePaneContext';
 import { Dialog } from './Dialog';
 import { WorkspaceOverview, type WorkspaceOverviewTile } from './WorkspaceMinimap';
 import { api, type ConnectedServer } from '../utils/api';
@@ -20,9 +23,12 @@ function serverStyle(id: string): CSSProperties {
   return { '--server-color': `hsl(${hash % 360} 65% 72%)` } as CSSProperties;
 }
 
-function ServerTerminal({ server, session, fontSize, fontFamily, theme, onHide, onError, reconnectVersion }: {
+function ServerTerminal({ server, session, fontSize, fontFamily, theme, onHide, onError, reconnectVersion,focusRequest=0 }: {
+ focusRequest?:number;
   reconnectVersion: string; server: ConnectedServer; session: Session; fontSize: number; fontFamily?: string; theme?: NamedTheme['theme']; onHide: () => void; onError: (error: string) => void;
 }) {
+  const terminal=useRef<TerminalHandle>(null);
+ useEffect(()=>{if(focusRequest>0)terminal.current?.focus()},[focusRequest]);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [providerState, setProviderState] = useState(session.state);
   useEffect(() => { setProviderState(session.state); }, [session.state]);
@@ -45,7 +51,7 @@ function ServerTerminal({ server, session, fontSize, fontFamily, theme, onHide, 
       <button onClick={() => { setMessage(''); setNotice(''); }}>Message</button>
       <button onClick={onHide} title="Hide this viewer; keep the session running on its server">Hide</button>
     </header>
-    <div className="server-terminal-body"><Terminal key={`${reconnectVersion}/${generation}`} sessionId={`@${server.id}/${session.id}`} fontSize={fontSize} fontFamily={fontFamily} state={providerState} autoScroll onStateChange={setProviderState} onTransportChange={connected => setConnection(connected ? 'connected' : 'disconnected')} onViewerUpdate={() => {}} onFocusGained={() => { document.title = `${title} — WebMux`; }} theme={theme} /></div>
+    <div className="server-terminal-body"><Terminal ref={terminal} key={`${reconnectVersion}/${generation}`} sessionId={`@${server.id}/${session.id}`} fontSize={fontSize} fontFamily={fontFamily} state={providerState} autoScroll onStateChange={setProviderState} onTransportChange={connected => setConnection(connected ? 'connected' : 'disconnected')} onViewerUpdate={() => {}} onFocusGained={() => { document.title = `${title} — WebMux`; }} theme={theme} /></div>
     {message !== null && <Dialog title={`Message ${identity.name}`} subtitle={`Send one line as terminal input to ${server.name}. Enter is submitted; use only with an agent ready to receive a prompt.`} onClose={() => { if (!sending) setMessage(null); }}>
       <form onSubmit={event => {
         event.preventDefault(); setSending(true); setNotice('');
@@ -69,7 +75,18 @@ export function ServerWorkspace({ servers, selected, fontSize, fontFamily, theme
   const [packed, setPacked] = useState(() => sessionStorage.getItem('webmux-server-packed') === 'true');
   const [creating, setCreating] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { focusedSessionId } = useInputBroadcast();
+  const { focusedSessionId,setFocusedSessionId } = useInputBroadcast();
+ const {setActivePane}=useWorkspacePane();
+ const navigationSequence=useRef(0);
+ const [navigation,setNavigation]=useState<{key:string;request:number}|null>(null);
+ useEffect(()=>{
+  if(!navigation)return;
+  const frame=requestAnimationFrame(()=>{
+   const root=scrollRef.current;
+   const target=root && Array.from(root.querySelectorAll<HTMLElement>('[data-overview-id]')).find(element=>element.dataset.overviewId===navigation.key);
+   if(root && target){revealSessionPane(root,target);setNavigation(null)}
+  });return ()=>cancelAnimationFrame(frame);
+ },[navigation]);
   useEffect(() => {
     const root = scrollRef.current;
     if (root) return installGridWheel(root, () => focusedSessionId);
@@ -151,8 +168,11 @@ export function ServerWorkspace({ servers, selected, fontSize, fontFamily, theme
   const terminals = (server: ConnectedServer) => snapshots[server.id]?.sessions
     .filter(session => !hidden.has(`${server.id}/${session.id}`))
     .sort((a, b) => a.row - b.row || a.col - b.col || a.id.localeCompare(b.id))
-    .map(session => <ServerTerminal reconnectVersion={`${directoryRevision}/${reconnectVersions[server.id] || 0}`} key={`${server.id}/${session.id}`} server={server} session={session} fontSize={fontSize} fontFamily={fontFamily} theme={theme} onError={setError} onHide={() => setHidden(previous => new Set(previous).add(`${server.id}/${session.id}`))} />);
+    .map(session => <ServerTerminal reconnectVersion={`${directoryRevision}/${reconnectVersions[server.id] || 0}`} key={`${server.id}/${session.id}`} focusRequest={navigation?.key===`${server.id}/${session.id}` ? navigation.request : 0} server={server} session={session} fontSize={fontSize} fontFamily={fontFamily} theme={theme} onError={setError} onHide={() => setHidden(previous => new Set(previous).add(`${server.id}/${session.id}`))} />);
   return <div className="server-workspace-container">
+    <SessionNavigator selected={focusedSessionId?.startsWith('@') ? focusedSessionId.slice(1) : null}
+      entries={targets.flatMap(server=>(snapshots[server.id]?.sessions || []).map(session=>({id:`${server.id}/${session.id}`,label:`${server.name} · ${sessionIdentity(session).label}`,detail:`${session.hostname} · ${session.state} terminal · #${session.id.slice(0,8)}`,minimized:hidden.has(`${server.id}/${session.id}`)})))}
+      onSelect={key=>{setActivePane('terminals');setHidden(previous=>{const next=new Set(previous);next.delete(key);return next});setFocusedSessionId('@'+key);setNavigation({key,request:++navigationSequence.current})}} />
     <div ref={scrollRef} className={`server-workspace${packed ? ' server-workspace-packed' : ''}`}>
       <div className="server-layout-controls" role="toolbar" aria-label="Terminal layout">
         <button disabled={refreshing} onClick={() => { void refreshAndReconnect(targets.map(server => server.id), true); }}>Refresh servers</button>

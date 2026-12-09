@@ -68,6 +68,9 @@ test('credential hub UI stores, grants, selects and uses a key across real HTTPS
     const receiver = await start('receiver');
     const hubAPI = await login(hub.url, manifest.nodes.hub);
     const receiverAPI = await login(receiver.url, manifest.nodes.receiver);
+    // The hub remains in Terminal mode: storing/sharing credentials is core.
+    // Only the receiver opts into the optional AI request being exercised.
+    expect((await receiverAPI.put('/api/operation-mode', { data: { mode: 'coordinator' } })).status()).toBe(200);
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     contexts.push({ dispose: () => context.close() });
     const hubPage = await context.newPage();

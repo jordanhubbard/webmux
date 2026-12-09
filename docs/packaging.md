@@ -10,15 +10,14 @@ brew services start jordanhubbard/webmux/webmux
 ```
 
 The stable formula builds the [published release selected in the formula](../Formula/webmux.rb)
-with built-in WebMux coordination. Agent Deck and OpenRig are not formula
-dependencies and are no longer launched. See [what was removed](openrig.md).
+with built-in WebMux coordination. See [session coordination](session-coordination.md).
 
 Open http://localhost:8080 and create the first administrator account. To run in the
 foreground instead, use `webmux`. Linux background services require systemd and an
 available user service manager; foreground operation does not.
 
 The stable formula builds the released native Go server and browser UI from the
-tagged source using the npm lockfile. Go and Node.js 24 are build dependencies;
+tagged source using the npm lockfile. Go and Node.js 24.x (>= 24.15.0) are build dependencies;
 the installed runtime requires OpenSSH and tmux for built-in local terminals,
 but does not require Node.js or Python. Homebrew installs these runtime tools
 directly, independently of the optional coordinators.
@@ -116,11 +115,8 @@ server or browser assets. The server executable needs no adjacent `web/` or
 runtime. OpenSSH, tmux for local terminals, and optional mosh/guacd tools remain
 external dependencies for their respective features.
 
-Native archives do not include Agent Deck or OpenRig, and this release does not
-install either program. Existing tmux sessions stay running. Attach one from a
-WebMux terminal with `tmux attach`. Windows continues to use built-in WebMux
-coordination. Historical Agent Deck qualification remains in
-[validation/agent-deck-2026-11-17](validation/agent-deck-2026-11-17/README.md).
+Native archives use built-in WebMux coordination. Existing external tmux sessions
+stay running; attach one manually from a WebMux terminal with `tmux attach`.
 
 Native filenames end in `-native.tar.gz`, `-native.zip` or `-native.msi`, with a
 `.sha256` file for each artifact. `bundle.json` records the build platform and
@@ -140,7 +136,7 @@ and defaults override for custom installations and source development.
 
 Already-published v1.3.12 bundles predate asset embedding and still require their
 adjacent UI and defaults directories. Earlier Node bundles additionally require
-Node.js 24. Current stable Homebrew and HEAD builds both use the standalone
+Node.js 24.x (>= 24.15.0). Current stable Homebrew and HEAD builds both use the standalone
 executable.
 
 On Windows, verify a checksum with `Get-FileHash`, then install the MSI by
@@ -149,7 +145,7 @@ double-clicking it or running `msiexec.exe /i <installer>.msi`. It installs unde
 user `PATH`. The MSI is currently unsigned, so verify its checksum before
 accepting the unknown-publisher warning.
 
-To build the native bundle locally using Go and Node.js 24:
+To build the native bundle locally using Go and Node.js 24.x (>= 24.15.0):
 
 ```bash
 make package
@@ -186,7 +182,7 @@ not admitted as a successful smoke test. Native controls cover immediate child
 creation, normal stop, lost control and owner crash, including actual root and
 child handle waits. The owner is qualification tooling and is not shipped.
 
-On Windows, install Go 1.27.4 or newer, Node.js 24 and WiX 5, then build the
+On Windows, install Go 1.27.4 or newer, Node.js 24.x (>= 24.15.0) and WiX 5, then build the
 native Go ZIP and MSI from PowerShell:
 
 ```powershell
@@ -237,8 +233,19 @@ The packaging workflow tests macOS, Linux, and Windows on pull requests. It
 builds and tests extracted runtime bundles, installs and tests the Homebrew
 formula against the PR revision, and installs, tests, and removes the Windows
 MSI. The release upload job waits for both native and legacy compatibility jobs,
-downloads only native artifacts, and verifies all four platform directories,
+downloads only native artifacts, and verifies all five platform directories
+(macOS ARM64, Linux x64/ARM64, and Windows x64/ARM64),
 exact filenames, nonempty regular files and SHA-256 checksums before uploading.
+Linux ARM64 jobs admit the actual kernel, Node runtime and Go host/target
+architectures before building. They run the existing native server and package
+controls on a hosted ARM64 runner; cross-compilation alone is not native
+qualification. A missing Linux ARM64 combined, server or client archive refuses
+publication alongside missing or corrupt artifacts from any other target. Before
+upload and again after download and before publication,
+`python3 scripts/verify_linux_arm64_archives.py <artifact-directory>` independently
+checks all three ARM64 archives' checksums, target/version/component manifests and
+64-bit little-endian AArch64 ELF executables without extracting or executing them.
+A wrong-architecture binary with a valid checksum is refused.
 The platform mapping follows the [GitHub-hosted runner architectures](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 Native runtime bundles are published starting with v1.3.12. Release publication
 must trigger GitHub Actions (a release

@@ -14,7 +14,7 @@
 #   make install-all      Install both client and server
 #   make uninstall        Remove the client executable
 #   make uninstall-server Remove the server service
-#   make release          Test, bump patch version, open a release PR
+#   make release          Bump patch version and open a release PR
 #   make release-minor    Same as release but bumps the minor version
 #   make release-major    Same as release but bumps the major version
 #   make help             Show this help
@@ -137,9 +137,9 @@ help:
 	@printf "  $(C_CYN)make uninstall-server$(C_RST) Remove the server service\n"
 	@printf "  $(C_CYN)make uninstall-all$(C_RST)  Remove both installations\n"
 	@printf "  $(C_CYN)make configure$(C_RST)      Update runtime configuration\n"
-	@printf "  $(C_CYN)make release$(C_RST)        Bump patch version, test, open release PR\n"
-	@printf "  $(C_CYN)make release-minor$(C_RST)  Bump minor version, test, open release PR\n"
-	@printf "  $(C_CYN)make release-major$(C_RST)  Bump major version, test, open release PR\n"
+	@printf "  $(C_CYN)make release$(C_RST)        Bump patch version, open release PR\n"
+	@printf "  $(C_CYN)make release-minor$(C_RST)  Bump minor version, open release PR\n"
+	@printf "  $(C_CYN)make release-major$(C_RST)  Bump major version, open release PR\n"
 	@printf "  $(C_CYN)make release-publish$(C_RST) Tag and publish after the release PR is merged\n"
 	@printf "  $(C_CYN)make check-guacd$(C_RST)    Check guacd (RDP proxy) installation\n"
 	@printf "  $(C_CYN)make check-tmux$(C_RST)     Check tmux (local terminals) installation\n"
@@ -163,7 +163,7 @@ toolchain-node:
 toolchain-go:
 	@sh scripts/bootstrap-toolchain.sh go "$(GO)" "$(TOOLCHAIN_DIR)" "$(WEBMUX_DIR)/server/go.mod"
 
-deps: toolchain-node
+deps: toolchain-node toolchain-go
 	@cd "$(WEBMUX_DIR)" && $(NPM) ci $(NPM_WORKSPACES) --include=dev --no-audit --no-fund
 
 build: build-server build-client
@@ -191,35 +191,26 @@ configure: deps
 	@$(NODE) scripts/configure.mts
 
 # ── Manual (non-service) process control ────────────────────────────
-# Direct pidfile-based start/stop used for dev runs and hosts where webmux is
+# Authenticated instance start/stop used for dev runs and hosts where webmux is
 # NOT installed as an OS service. Dispatched from start/stop below.
 _start_manual: check-tmux
-	@mkdir -p "$(WEBMUX_HOME)/logs"
-	@if [ -f "$(PIDFILE)" ] && kill -0 $$(cat "$(PIDFILE)") 2>/dev/null; then \
-		printf "$(C_YLW)●$(C_RST) webmux is already running $(C_DIM)(pid $$(cat "$(PIDFILE)"))$(C_RST)\n"; \
-		exit 1; \
-	fi
+	@mkdir -p -m 700 "$(WEBMUX_HOME)" "$(WEBMUX_HOME)/logs"
+	@$(NODE) scripts/manual-control.mts preflight
+ifeq ($(origin SERVER_COMMAND),file)
+	@$(SERVER_COMMAND) --manual-control-prepare
+endif
 	@PORTS="$$($(NODE) "$(CURDIR)/scripts/runtime-ports.mts")" || exit 1; \
 	set -- $$PORTS; WANT_HTTP=$$1; WANT_HTTPS=$$2; \
-	if command -v python3 >/dev/null 2>&1; then PYTHON=python3; \
-	elif command -v python >/dev/null 2>&1; then PYTHON=python; \
-	else PYTHON=""; fi; \
-	if [ -n "$$PYTHON" ]; then \
-		ACTUAL_HTTP=$$WANT_HTTP; \
-		if [ "$$WANT_HTTP" != 0 ]; then ACTUAL_HTTP=$$($$PYTHON "$(CURDIR)/scripts/find_free_port.py" "$$WANT_HTTP") || exit 1; fi; \
-		ACTUAL_HTTPS=$$WANT_HTTPS; \
-		if [ "$$WANT_HTTPS" != 0 ]; then ACTUAL_HTTPS=$$($$PYTHON "$(CURDIR)/scripts/find_free_port.py" "$$WANT_HTTPS") || exit 1; fi; \
-	else \
-		printf "$(C_YLW)!$(C_RST) python3/python not found — skipping port availability check\n"; \
-		ACTUAL_HTTP=$$WANT_HTTP; ACTUAL_HTTPS=$$WANT_HTTPS; \
-	fi; \
+	ACTUAL_HTTP=$$WANT_HTTP; ACTUAL_HTTPS=$$WANT_HTTPS; \
+	if [ "$$WANT_HTTP" != 0 ]; then ACTUAL_HTTP=$$(cd "$(WEBMUX_DIR)/server" && $(GO) run ./cmd/find-free-port "$$WANT_HTTP") || exit 1; fi; \
+	if [ "$$WANT_HTTPS" != 0 ]; then ACTUAL_HTTPS=$$(cd "$(WEBMUX_DIR)/server" && $(GO) run ./cmd/find-free-port "$$WANT_HTTPS") || exit 1; fi; \
 	LOG_START=0; \
 	if [ -f "$(LOGFILE)" ]; then LOG_START=$$(wc -l < "$(LOGFILE)") || exit 1; fi; \
 	cd "$(WEBMUX_DIR)" && HTTP_PORT=$$ACTUAL_HTTP HTTPS_PORT=$$ACTUAL_HTTPS \
-		WEBMUX_ROOT="$(WEBMUX_ROOT)" WEBMUX_HOME="$(WEBMUX_HOME)" \
-		exec $(SERVER_COMMAND) >> "$(LOGFILE)" 2>&1 & echo $$! > "$(PIDFILE)"; \
+		WEBMUX_ROOT="$(WEBMUX_ROOT)" WEBMUX_HOME="$(WEBMUX_HOME)" WEBMUX_MANUAL_CONTROL=1 \
+		exec $(SERVER_COMMAND) >> "$(LOGFILE)" 2>&1 & \
 	sleep 0.5; \
-	if kill -0 $$(cat "$(PIDFILE)") 2>/dev/null; then \
+	if $(NODE) scripts/manual-control.mts ready >/dev/null 2>&1; then \
 		printf "$(C_GRN)●$(C_RST) webmux started $(C_DIM)(pid $$(cat "$(PIDFILE)"))$(C_RST)\n"; \
 		printf "  $(C_DIM)config:$(C_RST) $(WEBMUX_HOME)\n"; \
 		printf "  $(C_DIM)logs:$(C_RST)   $(LOGFILE)\n"; \
@@ -227,32 +218,12 @@ _start_manual: check-tmux
 	else \
 		printf "$(C_RED)✗$(C_RST) webmux failed to start — check $(LOGFILE)\n"; \
 		tail -5 "$(LOGFILE)" 2>/dev/null; \
-		rm -f "$(PIDFILE)"; \
+		$(NODE) scripts/manual-control.mts preflight >/dev/null 2>&1 || true; \
 		exit 1; \
 	fi
 
 _stop_manual:
-	@if [ -f "$(PIDFILE)" ]; then \
-		PID=$$(cat "$(PIDFILE)"); \
-		if kill -0 $$PID 2>/dev/null; then \
-			kill $$PID; \
-			for i in 1 2 3 4 5 6 7 8 9 10; do \
-				kill -0 $$PID 2>/dev/null || break; \
-				sleep 0.5; \
-			done; \
-			if kill -0 $$PID 2>/dev/null; then \
-				printf "$(C_YLW)!$(C_RST) webmux did not stop gracefully, sending SIGKILL\n"; \
-				kill -9 $$PID 2>/dev/null; \
-				sleep 0.5; \
-			fi; \
-			printf "$(C_DIM)●$(C_RST) webmux stopped $(C_DIM)(pid $$PID)$(C_RST)\n"; \
-		else \
-			printf "$(C_DIM)●$(C_RST) webmux was not running $(C_DIM)(stale pidfile)$(C_RST)\n"; \
-		fi; \
-		rm -f "$(PIDFILE)"; \
-	else \
-		printf "$(C_DIM)●$(C_RST) webmux is not running\n"; \
-	fi
+	@$(NODE) scripts/manual-control.mts stop
 
 # ── Service-aware start/stop/restart/status ─────────────────────────
 # When webmux is installed as an OS service, drive the platform's service
@@ -260,7 +231,7 @@ _stop_manual:
 # would auto-recover or count as a failure). Otherwise fall back to the
 # manual pidfile helpers above.
 start: check-tmux build-server check-guacd
-	@mkdir -p "$(WEBMUX_HOME)/logs"
+	@mkdir -p -m 700 "$(WEBMUX_HOME)" "$(WEBMUX_HOME)/logs"
 	@if $(SVC_INSTALLED); then \
 		printf "$(C_BLU)▸$(C_RST) Starting webmux via $(SVC_MGR)…\n"; \
 		$(SVC_START) || exit $$?; \
@@ -299,10 +270,8 @@ status:
 		STATUS_OUTPUT=$$($(SVC_STATUS) 2>/dev/null); \
 		if [ -n "$$STATUS_OUTPUT" ]; then printf '%s\n' "$$STATUS_OUTPUT" | sed 's/^/  /'; \
 		else printf "  $(C_DIM)●$(C_RST) not running\n"; fi; \
-	elif [ -f "$(PIDFILE)" ] && kill -0 $$(cat "$(PIDFILE)") 2>/dev/null; then \
-		printf "$(C_GRN)●$(C_RST) webmux is running $(C_DIM)(pid $$(cat "$(PIDFILE)"))$(C_RST)\n"; \
 	else \
-		printf "$(C_DIM)●$(C_RST) webmux is not running\n"; \
+		$(NODE) scripts/manual-control.mts status; \
 	fi
 
 # ── Testing ─────────────────────────────────────────────────────────
@@ -316,11 +285,13 @@ test: test-unit test-e2e
 
 test-unit: build
 	@cd "$(WEBMUX_DIR)/server" && $(GO) test -race ./...
+	@cd "$(WEBMUX_DIR)/server/internal/thirdparty/vt" && $(GO) test -race ./...
+	@cd "$(WEBMUX_DIR)/server/internal/thirdparty/ultraviolet" && $(GO) test -race ./...
 	@printf "$(C_BLU)▸$(C_RST) Type-checking…\n"
 	@cd "$(WEBMUX_DIR)" && $(NPM) run typecheck --silent
 	@printf "$(C_GRN)✓$(C_RST) Types OK.\n"
 	@printf "$(C_BLU)▸$(C_RST) Running unit tests…\n"
-	@cd "$(WEBMUX_DIR)" && $(NPM) test
+	@cd "$(WEBMUX_DIR)" && $(NPM) run test:ui
 	@printf "$(C_GRN)✓$(C_RST) Unit tests passed.\n"
 
 # E2E needs a Playwright Chromium. ensure-e2e-browser.sh provisions the managed

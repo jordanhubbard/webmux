@@ -73,7 +73,7 @@ func TestNativeConfigurationProfileVersionCompatibility(t *testing.T) {
 	if err != nil || environmentMap(environment)["USERPROFILE"] != "/inherited-profile" || environmentMap(environment)["CODEX_HOME"] != "/original" {
 		t.Fatalf("changed legacy snapshot semantics: %v %v", environment, err)
 	}
-	for _, version := range []int{-1, 2} {
+	for _, version := range []int{-1, 3} {
 		if _, err := nativeEnvironment("codex", &NativeConfiguration{Version: version}, nil); err == nil {
 			t.Fatal("accepted unknown root snapshot version", version)
 		}
@@ -116,13 +116,13 @@ func TestNativeConfigurationPreservesUnsetProfileAndPlatformCase(t *testing.T) {
 // Exercise both real process boundaries. The execution helper invokes a copy
 // of this test executable as a native CLI; it reads only a synthetic root file.
 func TestNativeProfileRootAcrossPreflightAndExecution(t *testing.T) {
-	stage := os.Getenv("WEBMUX_TEST_PROFILE_STAGE")
+	stage := os.Getenv("GO_TEST_PROFILE_STAGE")
 	if stage == "configured" {
 		var request NativeResume
 		if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
 			os.Exit(2)
 		}
-		_ = os.Setenv("WEBMUX_TEST_PROFILE_STAGE", "cli")
+		_ = os.Setenv("GO_TEST_PROFILE_STAGE", "cli")
 		if err := RunConfiguredCLI([]string{"codex", "-test.run=^TestNativeProfileRootAcrossPreflightAndExecution$"}, "codex", request.Activity.Configuration); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(3)
@@ -155,7 +155,7 @@ func TestNativeProfileRootAcrossPreflightAndExecution(t *testing.T) {
 	t.Setenv("USERPROFILE", original)
 	c := captureNativeConfiguration("codex")
 	t.Setenv("USERPROFILE", different)
-	t.Setenv("WEBMUX_TEST_PROFILE_STAGE", "preflight")
+	t.Setenv("GO_TEST_PROFILE_STAGE", "preflight")
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestNativeProfileRootAcrossPreflightAndExecution(t *testing.T) {
 	}
 	t.Setenv("WEBMUX_BROWSER_ORIGINAL_PATH", cliDir)
 	t.Setenv("WEBMUX_RECOVERY_INSTANCE", "")
-	t.Setenv("WEBMUX_TEST_PROFILE_STAGE", "configured")
+	t.Setenv("GO_TEST_PROFILE_STAGE", "configured")
 	encoded, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)

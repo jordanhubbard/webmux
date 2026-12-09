@@ -155,6 +155,8 @@ async function aiContract(): Promise<void> {
   const plain = await start('none');
   try {
     assert.deepEqual(await plain.request('GET', '/api/ai/status'), { status: 200, body: { available: false, providers: { rcc: false, nvidia: false, openai: false }, model: 'gpt-4o-mini' } });
+    assert.equal((await plain.request('POST', '/api/ai/chat', { message: 'help' })).status, 409);
+    assert.equal((await plain.request('PUT', '/api/operation-mode', { mode: 'coordinator' })).status, 200);
     for (const message of [undefined, '', '  ', 42]) assert.deepEqual(await plain.request('POST', '/api/ai/chat', { message }), { status: 400, body: { error: 'message required' } });
     assert.deepEqual(await plain.request('POST', '/api/ai/chat', { message: 'help' }), { status: 503, body: unavailable });
   } finally { await plain.close(); }
@@ -182,6 +184,7 @@ async function aiContract(): Promise<void> {
         assert.equal((await server.request('GET', '/api/ai/status')).status, 401);
         assert.equal((await server.request('POST', '/api/ai/chat', { message: 'help' })).status, 401);
         const owner = stringField((await server.request('POST', '/api/auth/bootstrap', { username: 'owner', password: 'password' })).body, 'token');
+        assert.equal((await server.request('PUT', '/api/operation-mode', { mode: 'coordinator' }, owner)).status, 200);
         assert.deepEqual(await server.request('GET', '/api/ai/status', undefined, owner), { status: 200, body: { available: true, providers: { rcc: true, nvidia: false, openai: false }, model: 'fixture-model' } });
         const history = Array.from({ length: 11 }, (_, index) => ({ role: index === 5 ? 'system' : index % 2 ? 'user' : 'assistant', content: `history-${index}` }));
         const context = '😀' + 'x'.repeat(2999);
@@ -461,7 +464,7 @@ async function settingsContract(): Promise<void> {
       terminal_grid: { max_cols: 4, max_rows: 'unlimited' }, session_logging: { enabled: true },
       font_faces: [{ family: 'Fixture Font', source: 'fonts/fixture.woff2', weight: 400, style: 'ITALIC', display: 'SWAP' }],
       transport: { mosh_server_path: '/usr/local/bin/mosh-server' },
-      ui: { default_pane: ' desktops ', host_switcher: { enabled: true, suffixes: ['.example', 2, ' '], hosts: [{ id: 'local', hostname: 'localhost', label: 'Local' }, { id: 7 }] } },
+      ui: { default_pane: ' desktops ', idle_timeout_minutes: 30, host_switcher: { enabled: true, suffixes: ['.example', 2, ' '], hosts: [{ id: 'local', hostname: 'localhost', label: 'Local' }, { id: 7 }] } },
     } });
     assert.equal(update.status, 200);
     const updatedApp = record(record(update.body).app);
@@ -469,7 +472,7 @@ async function settingsContract(): Promise<void> {
     assert.deepEqual(updatedApp.terminal_grid, { max_cols: 3, max_rows: null });
     assert.deepEqual(updatedApp.session_logging, { enabled: true });
     assert.deepEqual(updatedApp.font_faces, [{ family: 'Fixture Font', source: 'fonts/fixture.woff2', weight: '400', style: 'italic', display: 'swap', url: '/api/config/fonts/0' }]);
-    assert.deepEqual(updatedApp.ui, { default_pane: 'desktops', host_switcher: { enabled: true, suffixes: ['.example'], hosts: [{ id: 'local', hostname: 'localhost', label: 'Local' }] } });
+    assert.deepEqual(updatedApp.ui, { default_pane: 'desktops', idle_timeout_minutes: 30, host_switcher: { enabled: true, suffixes: ['.example'], hosts: [{ id: 'local', hostname: 'localhost', label: 'Local' }] } });
     assert.deepEqual(updatedApp.transport, { ...record(initialApp.transport), mosh_server_path: '/usr/local/bin/mosh-server' });
     const persisted = record(record(yaml.load(await readFile(appPath, 'utf8'))).app);
     assert.deepEqual(persisted.terminal_grid, { max_cols: 4, max_rows: 'unlimited' });
@@ -693,10 +696,10 @@ function rpc(method, params) {
 }
 try {
   const initialized = await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'ordinary-child-contract', version: '1' } });
-  assert.ok(initialized.instructions.includes('before starting work'));
+  assert.ok(initialized.instructions.includes('server responsibilities'));
   mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + String.fromCharCode(10));
   const tools = await rpc('tools/list', {});
-  assert.deepEqual(tools.tools.map(tool => tool.name).sort(), ['webmux_coordination_act', 'webmux_coordination_view', 'webmux_mac_project_view']);
+  assert.deepEqual(tools.tools.map(tool => tool.name).sort(), ['webmux_assignment_report', 'webmux_coordination_act', 'webmux_coordination_view', 'webmux_mac_project_view', 'webmux_work_decision', 'webmux_work_report', 'webmux_work_request', 'webmux_work_result', 'webmux_work_status', 'webmux_worker_availability']);
   assert.equal(tools.tools.find(tool => tool.name === 'webmux_mac_project_view').annotations.readOnlyHint, true);
   const project = await rpc('tools/call', { name: 'webmux_mac_project_view', arguments: { offset: 0 } });
   assert.equal(project.isError, true); // No MAC binding exists in this isolated standalone fixture.
@@ -706,14 +709,17 @@ try {
   assert.ok(JSON.stringify(context).includes('node-local'));
   assert.ok(!JSON.stringify(context).includes('wmc1.'));
   const markup = '<>&'.repeat(300);
-  const work = await rpc('tools/call', { name: 'webmux_coordination_act', arguments: { request_id: 'markup-stdio-work-1', action: 'work', text: markup } });
+  const work = await rpc('tools/call', { name: 'webmux_work_report', arguments: { request_id: 'markup-stdio-work-1', action: 'work', text: markup } });
   assert.ok(!work.isError);
   assert.equal(work.structuredContent.status, 'updated');
   const oversized = await rpc('tools/call', { name: 'webmux_coordination_act', arguments: { request_id: 'oversized-stdio-1', action: 'message', kind: 'message', target: view.self.ref, text: 'x'.repeat(20 << 10) } });
   assert.equal(oversized.isError, true);
   assert.ok(JSON.stringify(oversized).includes('exceeds 16 KiB'));
-  const after = await rpc('tools/call', { name: 'webmux_coordination_view', arguments: {} });
+  const after = await rpc('tools/call', { name: 'webmux_work_status', arguments: {} });
   assert.ok(!after.isError);
+  assert.equal(after.structuredContent.contract, 'webmux-local-work/v1');
+  assert.equal(after.structuredContent.execution_admission, false);
+  for (const field of ['members', 'peers', 'resources', 'hardware', 'outbox']) assert.equal(after.structuredContent[field], undefined);
   assert.equal(after.structuredContent.self.task, markup);
   assert.deepEqual(after.structuredContent.self.ref, view.self.ref);
   assert.ok(!JSON.stringify(after).includes('wmc1.'));
@@ -727,6 +733,7 @@ setTimeout(() => {}, 30000);
   let client: SocketProbe | undefined;
   try {
     const owner = stringField((await server.request('POST', '/api/auth/bootstrap', { username: 'owner', password: 'password' })).body, 'token');
+    assert.equal((await server.request('PUT', '/api/operation-mode', { mode: 'coordinator' }, owner)).status, 200);
     const quote = (value: string): string => process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", `'"'"'`)}'`;
     const command = `${quote(process.execPath)} ${quote(fixturePath)}`;
     const created = await server.request('POST', '/api/sessions', { hostname: 'localhost', username: 'fixture', transport: 'exec', exec_command: command }, owner);
@@ -1039,6 +1046,7 @@ async function agentContract(): Promise<void> {
   const clients: SocketProbe[] = [];
   try {
     const owner = stringField((await server.request('POST', '/api/auth/bootstrap', { username: 'owner', password: 'password' })).body, 'token');
+    assert.equal((await server.request('PUT', '/api/operation-mode', { mode: 'coordinator' }, owner)).status, 200);
     const call = (method: string, route: string, body?: JSONRecord) => server.request(method, route, body, owner);
     assert.equal((await server.request('GET', '/api/agents/config')).status, 401);
     assert.deepEqual(await call('GET', '/api/agents/sessions'), { status: 404, body: { error: 'Agent sessions are not enabled' } });

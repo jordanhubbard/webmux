@@ -27,15 +27,23 @@ var buckets = append(append([]string{}, legacyBuckets...), "remote_outbox", "rem
 type Service struct {
 	// AdmissionGate is immutable after startup and must perform no I/O.
 	AdmissionGate func(owner string, project *Binding, action string) error
-	home          string
-	mu            sync.Mutex
-	db            *bolt.DB
-	closed        bool
-	Now           func() time.Time
+	// Policy is the optional server operating-mode gate; nil is used by standalone ledger clients.
+	Policy func() bool
+	home   string
+	mu     sync.Mutex
+	db     *bolt.DB
+	closed bool
+	Now    func() time.Time
 }
 
 func New(home string) *Service { return &Service{home: home, Now: time.Now} }
 func (s *Service) database() (*bolt.DB, error) {
+	if s.Policy != nil && !s.Policy() {
+		return nil, ErrDisabled
+	}
+	return s.openDatabase()
+}
+func (s *Service) openDatabase() (*bolt.DB, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

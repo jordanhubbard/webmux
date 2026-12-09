@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -24,10 +25,13 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/credentialhub"
 	"github.com/jordanhubbard/webmux/server/internal/desktop"
 	"github.com/jordanhubbard/webmux/server/internal/discovery"
+	"github.com/jordanhubbard/webmux/server/internal/evaluator"
+	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
 	"github.com/jordanhubbard/webmux/server/internal/macbridge"
 	"github.com/jordanhubbard/webmux/server/internal/maccoord"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
 	"github.com/jordanhubbard/webmux/server/internal/netguard"
+	"github.com/jordanhubbard/webmux/server/internal/resourcestats"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/upload"
@@ -35,54 +39,70 @@ import (
 )
 
 type Server struct {
-	macObserver        *maccoord.Runtime
-	credentialVault    *credentialhub.Vault
-	credentialGate     credentialExchangeGate
-	sessionCoord       sessionCoordination
-	nodePeersCancel    context.CancelFunc
-	nodePeersDone      chan struct{}
-	peerRoots          *x509.CertPool // nil uses the OS trust store; isolated embedded clients may supply roots.
-	nodes              *discovery.NodeBrowser
-	nodePolicy         discovery.NodePolicy
-	nodeDiscoveryError string
-	macMu              sync.Mutex
-	macStatus          macbridge.Status
-	macCancel          context.CancelFunc
-	macDone            chan struct{}
-	macClient          *http.Client
-	browserProfileMu   sync.Mutex
-	clientMu           sync.Mutex
-	clientSockets      map[string]*clientConnection
-	clientFacts        map[string]clientSnapshot
-	macSetup           macsetup.Manager
-	usbLeases          usbforward.LeaseManager
-	restart            func() error
-	handoffs           authhandoff.Manager
-	browsers           browser.Manager
-	store              *storage.Store
-	auth               *auth.Service
-	name               string
-	secure             bool
-	webDir             string
-	webFS              fs.FS
-	passwordSlots      chan struct{}
-	logger             *slog.Logger
-	sessions           *session.Broker
-	vnc                *desktop.Broker
-	rdp                *desktop.Broker
-	targets            *netguard.Guard
-	uploads            *upload.Service
-	ai                 *ai.Service
-	socketMu           sync.Mutex
-	sockets            map[*websocket.Conn]struct{}
-	socketWorkers      sync.WaitGroup
-	closing            bool
-	closeOnce          sync.Once
-	closeErr           error
+	macObserver         *maccoord.Runtime
+	migrations          migrationRuntime
+	statistics          *resourcestats.Collector
+	hardware            hardwareSampler
+	operation           operationRuntime
+	evaluatorMu         sync.Mutex
+	evaluators          map[string]*evaluator.Engine
+	evaluatorCancel     context.CancelFunc
+	evaluatorDone       chan struct{}
+	presentation        presentationWindows
+	credentialVault     *credentialhub.Vault
+	credentialGate      credentialExchangeGate
+	sessionCoord        sessionCoordination
+	nodePeersCancel     context.CancelFunc
+	nodePeersDone       chan struct{}
+	peerRoots           *x509.CertPool // nil uses the OS trust store; isolated embedded clients may supply roots.
+	nodes               *discovery.NodeBrowser
+	nodePolicy          discovery.NodePolicy
+	nodeDiscoveryError  string
+	macMu               sync.Mutex
+	macStatus           macbridge.Status
+	macCancel           context.CancelFunc
+	macDone             chan struct{}
+	macClient           *http.Client
+	browserProfileMu    sync.Mutex
+	clientMu            sync.Mutex
+	clientSockets       map[string]*clientConnection
+	clientFacts         map[string]clientSnapshot
+	macSetup            macsetup.Manager
+	usbLeases           usbforward.LeaseManager
+	restart             func() error
+	handoffs            authhandoff.Manager
+	browsers            browser.Manager
+	store               *storage.Store
+	auth                *auth.Service
+	name                string
+	secure              bool
+	webDir              string
+	webFS               fs.FS
+	passwordSlots       chan struct{}
+	logger              *slog.Logger
+	sessions            *session.Broker
+	vnc                 *desktop.Broker
+	rdp                 *desktop.Broker
+	targets             *netguard.Guard
+	uploads             *upload.Service
+	ai                  *ai.Service
+	socketMu            sync.Mutex
+	sockets             map[*websocket.Conn]struct{}
+	socketWorkers       sync.WaitGroup
+	closing             bool
+	closeOnce           sync.Once
+	closeErr            error
+	commonCodex         commonCodexState
+	managedCodex        codexManagedRegistry
+	nativeBridgeSecret  [32]byte
+	nativeBridgeStreams map[string]int
+	nativeRequests      map[string]int
+	nativeActivity      map[string]int
 }
 
 type Options struct {
-	// PeerRoots optionally supplies trust for an embedded private deployment. Nil uses OS roots.
+	// PeerRoots explicitly overrides peer trust for an embedded deployment. Nil
+	// uses OS roots plus an optional private config/tls/peer-roots.pem CA bundle.
 	PeerRoots *x509.CertPool
 	// Optional embedding hooks; never configured through browser or peer input.
 	AIHTTPClient  *http.Client
@@ -97,6 +117,17 @@ type Options struct {
 }
 
 func New(store *storage.Store, options Options) (*Server, error) {
+	if options.PeerRoots == nil {
+		roots, err := loadPeerRoots(store)
+		if err != nil {
+			return nil, err
+		}
+		options.PeerRoots = roots
+	}
+	var nativeSecret [32]byte
+	if _, err := rand.Read(nativeSecret[:]); err != nil {
+		return nil, err
+	}
 	service, err := auth.New(store, options.JWTSecret)
 	if err != nil {
 		return nil, err
@@ -117,9 +148,12 @@ func New(store *storage.Store, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &Server{sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}
+	result := &Server{hardware: &hostmetrics.Sampler{}, nativeBridgeSecret: nativeSecret, sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}
 	result.macObserver = maccoord.OpenRuntime(store.ConfigPath("mac-observation.json"), nil)
 	result.sessionCoord.service.AdmissionGate = result.standaloneAdmission
+	result.statistics = resourcestats.New(store.Home, logger)
+	result.sessionCoord.service.Policy = result.coordinatorEnabled
+	result.resetCoordinatorEpoch(result.coordinatorEnabled())
 	return result, nil
 }
 
@@ -131,7 +165,7 @@ func (s *Server) MarkCleanShutdown() error {
 }
 
 func (s *Server) RestoreSessions() error {
-	// Persisted viewers are reattached by WebMux itself. Agent Deck and OpenRig
+	// Persisted viewers are reattached by WebMux itself. External launchers
 	// are not started, and a saved external tmux session is not killed.
 	return errors.Join(s.sessions.Restore(), s.vnc.Restore(), s.rdp.Restore())
 }
@@ -140,10 +174,21 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	statisticsErr := s.statistics.Close()
+	s.stopOperatingModes()
+	s.evaluatorMu.Lock()
+	cancel, done := s.evaluatorCancel, s.evaluatorDone
+	s.evaluatorMu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
+	s.closeCommonCodex()
 	if s.sessionCoord.cancel != nil {
 		s.sessionCoord.cancel()
 		<-s.sessionCoord.done
 	}
+	managedErr := s.closeManagedCodex()
 	coordinationErr := s.sessionCoord.service.Close()
 	if s.nodePeersCancel != nil {
 		s.nodePeersCancel()
@@ -153,16 +198,47 @@ func (s *Server) Close() error {
 		_ = s.nodes.Close()
 	}
 	s.stopMacBridge()
-	return errors.Join(coordinationErr, s.closeSocketsAndSessions())
+	return errors.Join(managedErr, coordinationErr, statisticsErr, s.closeSocketsAndSessions())
 }
 
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
+// router wraps ServeMux and records every registered pattern so tests can
+// compare the real route set with the discovery catalog (api_discovery.go).
+type router struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (r *router) Handle(pattern string, h http.Handler) {
+	r.patterns = append(r.patterns, pattern)
+	r.ServeMux.Handle(pattern, h)
+}
+
+func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	r.Handle(pattern, http.HandlerFunc(h))
+}
+
+func (s *Server) routes() *router {
+	mux := &router{ServeMux: http.NewServeMux()}
+	s.registerStatistics(mux)
+	s.registerOperatingMode(mux)
+	s.registerCoordinatorTasks(mux)
+	s.registerClaudeCoordinator(mux)
+	s.registerPiCoordinator(mux)
+	s.registerOpenCodeCoordinator(mux)
+	mux.Handle("GET /api/coordinator/hardware", s.protected(false, s.coordinatorHandler(s.getHostMetrics)))
+	s.registerSessionLogs(mux)
+	s.registerEvaluator(mux)
 	s.registerFederation(mux)
+	s.registerNativeBridge(mux)
+	s.registerSessionAccess(mux)
+	s.registerPresentation(mux)
+	s.registerCommonPeers(mux)
+	mux.Handle("GET /api/saved-connections", s.protected(false, s.listSavedConnections))
 	mux.Handle("GET /api/session-coordination/projects/{id}", s.protected(false, s.getMACProject))
 	s.registerMacBridge(mux)
 	s.registerCredentialHub(mux)
-	mux.Handle("GET /api/session-coordination", s.protected(false, s.getSessionCoordination))
+	mux.Handle("GET /api/session-coordination", s.protected(false, s.coordinatorHandler(s.getSessionCoordination)))
+	mux.Handle("POST /api/session-coordination/messages", s.protected(false, s.coordinatorHandler(s.sendSessionCoordinationMessage)))
 	mux.Handle("GET /api/session-coordination/policy", s.protected(false, s.getSessionCoordinationPolicy))
 	mux.Handle("PUT /api/session-coordination/policy", s.protected(false, s.setSessionCoordinationPolicy))
 	mux.HandleFunc("POST "+nodeIdentityPath, s.proveNodeIdentity)
@@ -202,13 +278,14 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/sessions/{id}/files", s.protected(false, s.terminalFile))
 	mux.Handle("POST /api/upload", s.protected(false, s.uploadFile))
 	mux.Handle("GET /api/ai/status", s.protected(false, s.aiStatus))
-	mux.Handle("POST /api/ai/chat", s.protected(false, s.aiChat))
+	mux.Handle("POST /api/ai/chat", s.protected(false, s.coordinatorHandler(s.aiChat)))
 	mux.Handle("DELETE /api/keys/{id}", s.protected(false, s.deleteKey))
 	mux.Handle("GET /api/config", s.protected(false, s.getSettings))
 	mux.Handle("PUT /api/config", s.protected(false, s.updateSettings))
 	mux.Handle("GET /api/config/layout", s.protected(false, s.getLayout))
 	mux.Handle("PUT /api/config/layout", s.protected(false, s.updateLayout))
 	mux.Handle("GET /api/config/fonts/{index}", s.protected(false, s.getFont))
+	mux.Handle("GET /api/events", s.protected(false, s.streamEvents))
 	mux.Handle("GET /api/sessions", s.protected(false, s.listSessions))
 	mux.Handle("GET /api/sessions/templates", s.protected(false, s.listTemplates))
 	mux.Handle("GET /api/sessions/templates/{id}", s.protected(false, s.getTemplate))
@@ -217,18 +294,19 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PATCH /api/sessions/{id}", s.protected(false, s.patchSession))
 	mux.Handle("DELETE /api/sessions/{id}", s.protected(false, s.deleteSession))
 	mux.Handle("POST /api/sessions/{id}/reconnect", s.protected(false, s.reconnectSession))
+	mux.Handle("GET /api/session-external-attachments/{id}", s.protected(false, s.externalAttachmentPreview))
 	mux.Handle("POST /api/sessions/{id}/local-stop", s.protected(false, s.stopLocalSession))
 	mux.Handle("GET /api/session-recovery/{id}", s.protected(false, s.getSessionRecovery))
 	mux.Handle("POST /api/session-recovery/{id}", s.protected(false, s.recoverSession))
 	mux.Handle("PATCH /api/session-recovery/{id}", s.protected(false, s.patchRecovery))
 	mux.HandleFunc("GET /api/term/{id}", s.terminalSocket)
 	mux.Handle("GET /api/agents/config", s.protected(false, s.getAgentConfig))
-	mux.Handle("GET /api/coordination", s.protected(false, s.getCoordination))
-	mux.Handle("POST /api/coordination/attach", s.protected(false, s.attachCoordinatedSession))
-	mux.Handle("GET /api/agents/sessions", s.protected(false, s.listAgents))
-	mux.Handle("GET /api/agents/{agentId}/sessions", s.protected(false, s.listAgents))
-	mux.Handle("POST /api/agents/{agentId}/attach", s.protected(false, s.attachAgent))
-	mux.Handle("POST /api/agents/{agentId}/scratch", s.protected(false, s.scratchAgent))
+	mux.Handle("GET /api/coordination", s.protected(false, s.coordinatorHandler(s.getCoordination)))
+	mux.Handle("POST /api/coordination/attach", s.protected(false, s.coordinatorHandler(s.attachCoordinatedSession)))
+	mux.Handle("GET /api/agents/sessions", s.protected(false, s.coordinatorHandler(s.listAgents)))
+	mux.Handle("GET /api/agents/{agentId}/sessions", s.protected(false, s.coordinatorHandler(s.listAgents)))
+	mux.Handle("POST /api/agents/{agentId}/attach", s.protected(false, s.coordinatorHandler(s.attachAgent)))
+	mux.Handle("POST /api/agents/{agentId}/scratch", s.protected(false, s.coordinatorHandler(s.scratchAgent)))
 	mux.Handle("GET /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))
 	mux.Handle("POST /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))
 	mux.Handle("DELETE /api/sessions/{id}/browser/profiles", s.protected(false, s.browserProfiles))
@@ -242,6 +320,12 @@ func (s *Server) Handler() http.Handler {
 	if s.webDir != "" || s.webFS != nil {
 		mux.HandleFunc("GET /", s.serveUI)
 	}
+	s.registerDiscovery(mux)
+	return mux
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := s.routes().ServeMux
 	// Viewport polling and individual key events must not consume the budget
 	// for login, configuration, or terminal connections. Both paths remain limited.
 	general := newLimiter(300, globalWindow).wrap(mux)

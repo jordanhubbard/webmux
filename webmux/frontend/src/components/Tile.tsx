@@ -12,7 +12,9 @@ import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { clipboardFiles } from '../utils/terminalClipboard';
 import { sessionIdentity } from '../utils/sessionIdentity';
 import { api } from '../utils/api';
-import type { Session, ConnectionState, NamedTheme, ManagedClient } from '../types';
+import { ProgramStatusBadge } from './ProgramStatusBadge';
+import { applyProgramStatusEvent } from '../utils/programStatus';
+import type { Session, ConnectionState, NamedTheme, ManagedClient, ProgramStatus, WebSocketMessage } from '../types';
 
 interface TileProps {
   session: Session;
@@ -76,6 +78,11 @@ export function Tile({
   onThemeChange,
 }: TileProps) {
   const [state, setState] = useState<ConnectionState>(session.state);
+  const [viewerState, setViewerState] = useState<ConnectionState>('connecting');
+  const [viewerGeneration, setViewerGeneration] = useState(0);
+  const handleTransportChange = useCallback((connected: boolean) => {
+    setViewerState(connected ? 'connected' : 'disconnected');
+  }, []);
   const [browserNavigation, setBrowserNavigation] = useState<{ url: string } | null>(null);
   const [showTools, setShowTools] = useState(false);
   const [showBrowser, setShowBrowser] = useState(false);
@@ -90,6 +97,11 @@ export function Tile({
   const [projectDraft, setProjectDraft] = useState('');
   const [projectError, setProjectError] = useState('');
   const [savingProject, setSavingProject] = useState(false);
+  const [programStatus, setProgramStatus] = useState<ProgramStatus | undefined>(session.program_status);
+  useEffect(() => { setProgramStatus(session.program_status); }, [session.program_status]);
+  const handleProgramStatus = useCallback((msg: WebSocketMessage) => {
+    setProgramStatus(prev => applyProgramStatusEvent(msg, prev));
+  }, []);
   const identity = sessionIdentity({ ...session, project_label: projectLabel });
   useEffect(() => { setProjectLabel(session.project_label); }, [session.project_label]);
   const editProject = () => { setProjectDraft(projectLabel || ''); setProjectError(''); setShowTools(false); setShowProject(true); };
@@ -199,9 +211,8 @@ export function Tile({
       >
         <div style={styles.chromeLeft}>
           <span
-            style={{ ...styles.stateIndicator, color: stateColor, cursor: onToggleCollapse ? 'pointer' : 'default' }}
-            onClick={(e) => { e.stopPropagation(); onToggleCollapse?.(session.id); }}
-            title={onToggleCollapse ? (collapsed ? 'Restore' : 'Minimize') : undefined}
+            style={{ ...styles.stateIndicator, color: stateColor }}
+            title={`Terminal connection: ${state}`}
           >{stateIcon}</span>
           {editing ? (
             <input
@@ -226,9 +237,10 @@ export function Tile({
             >{identity.label}</span>
           )}
           <span style={styles.transport}>{session.transport.toUpperCase()}</span>
+          <ProgramStatusBadge status={programStatus} />
           {session.transport === 'ssh' && managedClient && <span style={{ ...styles.transport, color: managedClient.online ? '#50fa7b' : '#aaa' }} title={`Managed host ${managedClient.online ? 'connected' : 'offline'}`}>Host {managedClient.online ? '●' : '○'}</span>}
-          {session.rig && <span aria-label="External tmux session" title={`${identity.source} · ${identity.project} · ${identity.name} · ${identity.host} · ${session.rig.target}`} style={{ ...styles.transport, color: '#c5b8ff' }}>{identity.source}</span>}
-          {!session.rig && <button style={{ ...styles.browserBtn, flexShrink: 0 }} onClick={editProject}>{identity.project ? 'Edit project' : 'Set project'}</button>}
+          {session.external_attachment && <span aria-label="Saved attachment" title={`${identity.source} · ${identity.project} · ${identity.name} · ${identity.host} · ${session.id}`} style={{ ...styles.transport, color: '#c5b8ff' }}>{identity.source}</span>}
+          <button style={{ ...styles.browserBtn, flexShrink: 0 }} onClick={editProject}>{identity.project ? 'Edit project' : 'Set project'}</button>
         </div>
         <div style={styles.chromeRight}>
           <button style={styles.browserBtn} aria-label="Session tools" title="Session tools" onClick={() => setShowTools(true)}>Tools</button>
@@ -269,12 +281,12 @@ export function Tile({
             <button style={{ ...styles.chromeBtn, color: '#caaa4a' }} onClick={() => onClose(session.id)} title="Review original local stop">Review stop</button>
           )}
           {(state === 'disconnected' || state === 'error') && !session.local_lifecycle?.operation_id && (
-            <button style={{ ...styles.chromeBtn, color: '#caaa4a' }} onClick={() => onReconnect(session.id)} title={session.rig ? 'Reconnect viewer transport' : 'Reconnect'}>{'\u21ba'}</button>
+            <button style={{ ...styles.chromeBtn, color: '#caaa4a' }} onClick={() => onReconnect(session.id)} title={session.external_attachment ? 'Reconnect viewer transport' : 'Reconnect'}>{'\u21ba'}</button>
           )}
           <button
             style={{ ...styles.chromeBtn, color: locked ? '#444' : '#ff8888', cursor: locked ? 'not-allowed' : 'pointer' }}
             onClick={() => { if (!locked) onClose(session.id); }}
-            title={locked ? 'Window is locked' : session.rig ? 'Detach viewer; seat keeps running' : session.local_lifecycle ? 'Hide or stop local terminal' : 'Close'}
+            title={locked ? 'Window is locked' : session.external_attachment ? 'Close saved viewer' : session.local_lifecycle ? 'Hide or stop local terminal' : 'Close'}
           >{'\u2715'}</button>
         </div>
       </div>
@@ -285,7 +297,8 @@ export function Tile({
       {showTools && <Dialog title="Session tools" subtitle={session.title} onClose={() => setShowTools(false)} width={440}>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 20, alignItems: 'center' }}>
           <p style={{ width: '100%', margin: 0 }}>Project: <strong>{identity.project || 'Not set'}</strong><br />Session: {identity.name}<br />Host: {identity.host}<br />Source: {identity.source}{identity.workspace && <><br />Registered workspace: <code>{identity.workspace}</code></>}</p>
-          {!session.rig && <button style={styles.browserBtn} onClick={editProject}>Edit project label</button>}
+          <button style={styles.browserBtn} onClick={editProject}>Edit project label</button>
+          {onToggleCollapse && <button style={styles.browserBtn} onClick={() => { setShowTools(false); onToggleCollapse(session.id); }}>{collapsed ? 'Restore window' : 'Minimize window'}</button>}
           {canManageHosts && session.transport === 'ssh' && <button style={styles.browserBtn} onClick={() => { setShowTools(false); setShowManagedHost(true); }} title="View or link a WebMux host client">Host</button>}
           <button style={styles.browserBtn} title="Open an interactive browser on this terminal’s host" aria-expanded={showBrowser} onClick={() => { setShowTools(false); setShowBrowser(true); }}>Open browser</button>
           <button style={styles.browserBtn} onClick={() => { setShowTools(false); setHandoff({ url: '', key: Date.now() }); }}>Sign in</button>
@@ -323,23 +336,35 @@ export function Tile({
       <div style={{ ...styles.termContainer, display: collapsed ? 'none' : undefined }}>
         {/* Inset the terminal region so the scroll strip never overlaps text */}
         <div style={{ ...styles.termRegion, right: showScrollStrip ? SCROLL_STRIP_WIDTH : 0 }}>
-          {(state === 'disconnected' || state === 'error') && (
-            <ReconnectOverlay onReconnect={() => onReconnect(session.id)} />
+          {(state === 'disconnected' || state === 'error' || viewerState === 'disconnected') && (
+            <ReconnectOverlay
+              label={state === 'connected' ? 'Reconnect viewer' : 'Reconnect'}
+              detail={state === 'connected' ? 'Viewer disconnected. The terminal provider still reports connected.' : undefined}
+              onReconnect={() => {
+                if (state === 'connected') {
+                  setViewerState('connecting');
+                  setViewerGeneration(value => value + 1);
+                } else onReconnect(session.id);
+              }}
+            />
           )}
           <Terminal
+            key={viewerGeneration}
             ref={termHandleRef}
             onOpenLink={(url, requestId) => { setHandoff(previous => requestId && previous?.requestId === requestId ? previous : { url, requestId, key: Date.now() }); }}
             sessionId={session.id}
             fontSize={fontSize}
             fontFamily={fontFamily}
-            state={state}
+            state={viewerState === 'connected' ? state : viewerState}
             autoScroll={autoScroll}
             onStateChange={handleStateChange}
+            onTransportChange={handleTransportChange}
             onViewerUpdate={handleViewerUpdate}
             onFocusGained={handleFocusGained}
             theme={themes.find(t => t.name === (themeOverride ?? globalTheme))?.theme}
             onBell={() => onBell?.(session.id)}
             onTranscriptChange={setTranscriptEnabled}
+            onProgramStatus={handleProgramStatus}
           />
         </div>
         {/* Touch-only scroll strip */}

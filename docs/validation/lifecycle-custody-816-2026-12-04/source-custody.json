@@ -1,0 +1,2475 @@
+{
+  "schema": "webmux.additional.source.custody.v1",
+  "main": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+  "scope": "Read-only bounded inventory of dirty/untracked code/document files in retained original external worktrees. Symlinks/nonmatching file types excluded; the small .build Go probe remains explicitly inventoried. No original files changed or removed; equality is source custody only. Non-equal paths require individual semantic review.",
+  "additional_prefix_ancestry": {
+    "observed_at": "2026-12-04T22:14:29.640709+00:00",
+    "main": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+    "original_additional_ref_count": 314,
+    "distinct_objects": 253,
+    "ancestor_objects": 235,
+    "outside_objects": 18,
+    "scope": "Additional prefix inventory current ancestry only. Outside objects are retained; equivalence, useful WIP and full fleet custody require separate review. No refs or files removed.",
+    "objects": [
+      {
+        "original_object": "ae505b17f0db6804f01526fc09330a418be80462",
+        "peeled_commit": "ae505b17f0db6804f01526fc09330a418be80462",
+        "refs": [
+          "refs/archive/816/pr892-native-failure"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "14d967c2a1072f8583de340b7286052eed71d5e4",
+        "peeled_commit": "14d967c2a1072f8583de340b7286052eed71d5e4",
+        "refs": [
+          "refs/archive/843-native-54caa2dd"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "ca042ad687cfb2ac613818e09b345368f1b6dd55",
+        "peeled_commit": "ca042ad687cfb2ac613818e09b345368f1b6dd55",
+        "refs": [
+          "refs/archive/846-before-commit-split"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "7429ccdaa4f2c82d546cdddc8126159e9b84c323",
+        "peeled_commit": "7429ccdaa4f2c82d546cdddc8126159e9b84c323",
+        "refs": [
+          "refs/archive/fleet-custody/sparky-port-discovery-285"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "ec57743d51276c7dc81843c5fa0b5c21c37752d5",
+        "peeled_commit": "4ea19633e2f98b5fbc3ccdfd4f19158054962918",
+        "refs": [
+          "refs/migration/puck/tags/v1.1.0",
+          "refs/tags/v1.1.0"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "dab520b763941c4b38ea7442327e11730faa9750",
+        "peeled_commit": "a5ed0807576872b87bab9a9ccc802a0ce75225c1",
+        "refs": [
+          "refs/migration/puck/tags/v1.1.1",
+          "refs/tags/v1.1.1"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "a9f13f89ff8a2311c5119f7204970e5962d2bd78",
+        "peeled_commit": "d04bd218ef16c7b62a497c2c2219a441625d70f7",
+        "refs": [
+          "refs/migration/puck/tags/v1.1.2",
+          "refs/tags/v1.1.2"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "c35cc2141e17b8b4d5d9772f0836d082787ecb15",
+        "peeled_commit": "c35cc2141e17b8b4d5d9772f0836d082787ecb15",
+        "refs": [
+          "refs/migration/puck/tags/v1.2.0",
+          "refs/tags/v1.2.0"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "df267afd2aa574edbddb90453566398b0b042f0d",
+        "peeled_commit": "401e1a5ba8a04d12f202f67773ebb3441589fb67",
+        "refs": [
+          "refs/migration/puck/tags/v1.2.1",
+          "refs/tags/v1.2.1"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "56433af94d0cf393aa2192c9c66be14871264a7e",
+        "peeled_commit": "8a23c2b5de6f908562f02ec264a1838676e08c75",
+        "refs": [
+          "refs/migration/puck/tags/v1.2.2",
+          "refs/tags/v1.2.2"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "9157d0767ef33beab112e3de68010f1d9cd40679",
+        "peeled_commit": "9ff077055cb65e51b6efce460cfe9f01f3bc4f33",
+        "refs": [
+          "refs/migration/puck/tags/v1.2.3",
+          "refs/tags/v1.2.3"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "64a59f5a01bdeba443b6bf77b167860b788d5b59",
+        "peeled_commit": "c060af0981f5887091f2fc9d89a7090996d95180",
+        "refs": [
+          "refs/migration/puck/tags/v1.2.4",
+          "refs/tags/v1.2.4"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b23fbf280f22646d90a8faa4c7e59ec8b26fd1a2",
+        "peeled_commit": "376872b380d2d8090292a77b25b9ea28d211c010",
+        "refs": [
+          "refs/migration/puck/tags/v1.2.5",
+          "refs/tags/v1.2.5"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "36fbd6a435df2ef619f3bca981b6f0ffc8e76181",
+        "peeled_commit": "f9e1ba9f528145cb81636bd5ca32931c57482466",
+        "refs": [
+          "refs/migration/puck/tags/v1.2.6",
+          "refs/tags/v1.2.6"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "48fb2134b72ca8c41dc195f2fa59f157fd74d2db",
+        "peeled_commit": "ff0eac1cde1f3de8fd70365cdfcb677d20373022",
+        "refs": [
+          "refs/migration/puck/tags/v1.2.7",
+          "refs/tags/v1.2.7"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ef07c2acaca784eaf01cd8aecfe2bfd4e2676cab",
+        "peeled_commit": "6c94505fd66c122cf077caf425d1caa7477ddc7e",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.0",
+          "refs/tags/v1.3.0"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b1375ecec94a63e4504c298adab7b21326dae20d",
+        "peeled_commit": "fc17120fbb9c87e3d54f5b05a2c1e4a539ad7e13",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.1",
+          "refs/tags/v1.3.1"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "767c1345deadb0ef18c2798a6a25e708600cbefd",
+        "peeled_commit": "6778a7c5cdfc0cf90827ce67cce8e5bc7240ab9e",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.10",
+          "refs/tags/v1.3.10"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "2f8a9fa12a80d93b595563034aaeb24a3a432b0c",
+        "peeled_commit": "d9b9802f3fb65d8cbeb75a4a488230528f721395",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.11",
+          "refs/tags/v1.3.11"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "87e34f1d8c537bff0fb2adf984735cf446969728",
+        "peeled_commit": "e8c99dc9e5272960427f68cad6ac340d8a370be6",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.12",
+          "refs/tags/v1.3.12"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ad8e6b74b57739b4357c05dc2a847c6c649ddfb7",
+        "peeled_commit": "09c593efece6f40f4b339b98e3a3a557e80114cc",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.13",
+          "refs/tags/v1.3.13"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "2266ea7f88b8c57fe497b428973e1da508aeab15",
+        "peeled_commit": "6fdbf5b88b7423cc778a17e919cb1e280cc855b3",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.14",
+          "refs/tags/v1.3.14"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "a2f9c6e93469d6092a52fe49f6ee4a64d48b4072",
+        "peeled_commit": "ef15d006d0fedc2c66eaab7e13a295b2d910ed12",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.15",
+          "refs/tags/v1.3.15"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "291c067add49a44647b259cdcc2f286be4216fd0",
+        "peeled_commit": "7a6a28a95c6da9a9dd81950d55b6e8a708c38587",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.16",
+          "refs/tags/v1.3.16"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "a817237600147d4cf3f0ef723e80e69ce95126e9",
+        "peeled_commit": "f596ab5c10775c2d80b8065d753260ae04dcb755",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.17",
+          "refs/tags/v1.3.17"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "1d663daae489363785c464b7cc2dc9f4971eaae3",
+        "peeled_commit": "cd3216c434362437ee15c39783d17ef85a24c043",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.18",
+          "refs/tags/v1.3.18"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "f060645bd493a2d0d564fb4f9b00be14e6de8a07",
+        "peeled_commit": "360b9f80e823e77885dabbaa35fc33b784c648f0",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.19",
+          "refs/tags/v1.3.19"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "05902f24c34d6465e212d1309f21cca767db72c1",
+        "peeled_commit": "7d493f7f66fd905cbbab38be539e906da711ae2c",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.2",
+          "refs/tags/v1.3.2"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "d659439cac711415f765b95645564ca09f3b9bef",
+        "peeled_commit": "7a4fb6cbd15ba60a8d4ab551c0ca9b1349087d01",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.20",
+          "refs/tags/v1.3.20"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "8ee78bbbfff6884bea070e2600911a43ab87b6c5",
+        "peeled_commit": "6a671c5fddc649ed77f2bcf9c8ce3632d0984603",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.21",
+          "refs/tags/v1.3.21"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "5d8deb57228b40014bff9c1ff8dc78662beafa24",
+        "peeled_commit": "2b0f807878a9ad9a3ebbd5a848b68e93049cdecb",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.22",
+          "refs/tags/v1.3.22"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "7842b0c530118b55e70eb94139bf4878517c9607",
+        "peeled_commit": "e2fc6639f54adf240359a9a6a27ad54e31d43673",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.23",
+          "refs/tags/v1.3.23"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "8b52261d8e57b14c12670b32ce1857837b583f92",
+        "peeled_commit": "8018b965aa9d3e4d432b9f835d2d7645ab454244",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.24",
+          "refs/tags/v1.3.24"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "7b46cbc44c32651b8d7c9bf5719a77f5e7af1ef2",
+        "peeled_commit": "caa219ac263b4b875ba762854762019284c004d0",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.25",
+          "refs/tags/v1.3.25"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "5bc25551ff87ed56003477e4a125b6f1da19145e",
+        "peeled_commit": "0eb34a61075f113db277186f355a40e6192933c1",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.26",
+          "refs/tags/v1.3.26"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "63f7d32dc70362a7549697e2302e31dd6d1072f1",
+        "peeled_commit": "4f930ff883035d28185804f2a05538c6b3911f53",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.27",
+          "refs/tags/v1.3.27"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "1ac0694dd708caac0cd4a8c0e77714e4ffd0d844",
+        "peeled_commit": "6e3da6a868070a087c9ace57a8c42329a70abd38",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.28",
+          "refs/tags/v1.3.28"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "e1426fdba5929da7e9928b03a6e87c341659a7fe",
+        "peeled_commit": "1c13ee447772d8a0e7fcd8a3b2c4dff3fe9f303b",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.29",
+          "refs/tags/v1.3.29"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "f1064fb7256e1190e24edad5aa2517d0c201e861",
+        "peeled_commit": "c92e4c40eef2299dca141913391d09f40f791184",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.3",
+          "refs/tags/v1.3.3"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "8d3c6f44898c2f3b6bdc5e38adbd109eace83f84",
+        "peeled_commit": "37d10569aa9199a3c576ab6b119d60a759f7b786",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.4",
+          "refs/tags/v1.3.4"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "62cf36abf82acd71c2e7267586a475b5df6533ff",
+        "peeled_commit": "1b9340db83d6fbda96577ff69c315d3259d5f1e6",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.5",
+          "refs/tags/v1.3.5"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "4fa0b0385f6b8c0dc4e58ff1a3ac7433eef10954",
+        "peeled_commit": "b38ac35395478804d11f477047f6d9d93b3e7df3",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.6",
+          "refs/tags/v1.3.6"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "56e1351ca31ae179c071d58c6292117cceb32b3e",
+        "peeled_commit": "867871fd62c499ad95a960ae283189923a662c90",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.7",
+          "refs/tags/v1.3.7"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "84367c2a195d7bd9b958babd38735294dc826945",
+        "peeled_commit": "d87d1778157f9ece28400bd17d3509a25c9f232a",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.8",
+          "refs/tags/v1.3.8"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "5e2988d7cadeeb0fb4f27bbdeeeeb2f4832f05a9",
+        "peeled_commit": "da21276c4f0aab4505eb1303008ba3bf384716ca",
+        "refs": [
+          "refs/migration/puck/tags/v1.3.9",
+          "refs/tags/v1.3.9"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b464fcbb6753341536e1d936a163f2817b2aea5c",
+        "peeled_commit": "98b92e84c29d8ba85674026ef5b50f7c5c5927a4",
+        "refs": [
+          "refs/migration/puck/tags/v1.4.0",
+          "refs/tags/v1.4.0"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "bd8ed9857b6288a015016b1b94dcdb45ec1746a0",
+        "peeled_commit": "0ebdfa0379825873c0be0bf6932879e1d96fc77b",
+        "refs": [
+          "refs/migration/puck/tags/v1.4.1",
+          "refs/tags/v1.4.1"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "7fe120793ce224820b9d72ae9eb9b1555d565c9a",
+        "peeled_commit": "a853e1643f20f0570e8646b403558e524141a19d",
+        "refs": [
+          "refs/migration/puck/tags/v1.4.2",
+          "refs/tags/v1.4.2"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "f46129b42a4f2f50e89a128a4a01bf3b8e787864",
+        "peeled_commit": "bfc570c1c77bf96f05f29f9942e4b1b399f7111d",
+        "refs": [
+          "refs/migration/puck/tags/v1.4.3",
+          "refs/tags/v1.4.3"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ab7e480b4728658ce340d4dd29e325d11b6a9ead",
+        "peeled_commit": "e5ea9afa0d550bca98ba75b9831624539e516171",
+        "refs": [
+          "refs/migration/puck/tags/v1.4.4",
+          "refs/tags/v1.4.4"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "27640fc0de9ed7cd8467f526527a2be4a2f1bff6",
+        "peeled_commit": "d8de061297ee4978044f2b85f77259df7c56648e",
+        "refs": [
+          "refs/migration/puck/tags/v1.4.5",
+          "refs/tags/v1.4.5"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "525c704bc34fefce1cf174f54da78ee443a48e27",
+        "peeled_commit": "525c704bc34fefce1cf174f54da78ee443a48e27",
+        "refs": [
+          "refs/remotes/puck-config-release/fix-make-target-audit",
+          "refs/remotes/puck-migration/fix/make-target-audit"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "22dd1965b8bc88ece69ed8e6f15360aa0be9b5a9",
+        "peeled_commit": "22dd1965b8bc88ece69ed8e6f15360aa0be9b5a9",
+        "refs": [
+          "refs/remotes/puck-migration/archive/mac-authority-664-22dd196"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "fd1a44161e9735509e8c02cbdc36e9143e1c46d1",
+        "peeled_commit": "fd1a44161e9735509e8c02cbdc36e9143e1c46d1",
+        "refs": [
+          "refs/remotes/puck-migration/ci/arm-renderer-workers-456"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ae00c27da2f0cb34a9773e85f5e44dc65e3b55ad",
+        "peeled_commit": "ae00c27da2f0cb34a9773e85f5e44dc65e3b55ad",
+        "refs": [
+          "refs/remotes/puck-migration/ci/native-glibc-security-517"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "91db99f5ddf421efb0ee52707397531c0d5ebf6c",
+        "peeled_commit": "91db99f5ddf421efb0ee52707397531c0d5ebf6c",
+        "refs": [
+          "refs/remotes/puck-migration/ci/usb-source-cache-445"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "447554456ff5e1dde3000b13c5d08e35bbfdee69",
+        "peeled_commit": "447554456ff5e1dde3000b13c5d08e35bbfdee69",
+        "refs": [
+          "refs/remotes/puck-migration/ci/windows-arm-456"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "dfa90ffc6943810789b307c3a0c7fb951959436e",
+        "peeled_commit": "dfa90ffc6943810789b307c3a0c7fb951959436e",
+        "refs": [
+          "refs/remotes/puck-migration/diagnose/browser-layout-587"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "89ee7197d20bca5e23db03cbfae615b97960973d",
+        "peeled_commit": "89ee7197d20bca5e23db03cbfae615b97960973d",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/browser-startup-282"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "6dff348c928d5cd389f2a426fde88471dd460dfc",
+        "peeled_commit": "6dff348c928d5cd389f2a426fde88471dd460dfc",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/claude-hook-583"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "d6ea83200195614070729e25e7b519ebdfb213ab",
+        "peeled_commit": "d6ea83200195614070729e25e7b519ebdfb213ab",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/client-compile-542"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "eda1aad20141f9ed68932ae6317d9b004dd8fa2d",
+        "peeled_commit": "eda1aad20141f9ed68932ae6317d9b004dd8fa2d",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/client-install-542"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "6b4ee131c26cc34da64bf87b889f31717e52049f",
+        "peeled_commit": "6b4ee131c26cc34da64bf87b889f31717e52049f",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/client-install-runner-542"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "2f9a13d84ac27f126769d100c71ce7ef884414bd",
+        "peeled_commit": "2f9a13d84ac27f126769d100c71ce7ef884414bd",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/federation-478"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "bbca7ee009234612f125ceab7812dcd28ee0b194",
+        "peeled_commit": "bbca7ee009234612f125ceab7812dcd28ee0b194",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/mosh-cleanup-468"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "8fd947269512413c4c350495e4bd244670550a55",
+        "peeled_commit": "8fd947269512413c4c350495e4bd244670550a55",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/msi-inputs-572"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "74a50381e069913d1fe630e2d234bcc9aee3a745",
+        "peeled_commit": "74a50381e069913d1fe630e2d234bcc9aee3a745",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/original-source-failures"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "4ce5d90f20a0960f47d090e91ae1b0252c9bae81",
+        "peeled_commit": "4ce5d90f20a0960f47d090e91ae1b0252c9bae81",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/profile-cleanup-473"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "1a131ca526a1edddcf24128d56d20ecf3c8ea894",
+        "peeled_commit": "1a131ca526a1edddcf24128d56d20ecf3c8ea894",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/profile-handles-473"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "922e115878d058d3b4d792339ef306fc424ca708",
+        "peeled_commit": "922e115878d058d3b4d792339ef306fc424ca708",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/repository-witness-timings"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "4860c2222ad51f1c5cc1c8bb8be754888e2c7645",
+        "peeled_commit": "4860c2222ad51f1c5cc1c8bb8be754888e2c7645",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "d65e0c9e6767883468af9d73580bb54d6578dca6",
+        "peeled_commit": "d65e0c9e6767883468af9d73580bb54d6578dca6",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/vt-exit-status-450"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "473da1123a96dc10f9740ef57361c2b3571cf812",
+        "peeled_commit": "473da1123a96dc10f9740ef57361c2b3571cf812",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/vt-labels-450"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "62e6a0e06b43cf140215a4cf1056e33956163b22",
+        "peeled_commit": "62e6a0e06b43cf140215a4cf1056e33956163b22",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/vt-reserve-450"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "593d9b4f28bfb56659589c673cc3d9664af1b577",
+        "peeled_commit": "593d9b4f28bfb56659589c673cc3d9664af1b577",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/vt-runtime-450"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "777b81ba1be0d3060c6a85678310d840f7263ec3",
+        "peeled_commit": "777b81ba1be0d3060c6a85678310d840f7263ec3",
+        "refs": [
+          "refs/remotes/puck-migration/diagnostics/windows-source-sampling"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "b2cf96034f15b15b85647f3e7c43a7f1a4122a5c",
+        "peeled_commit": "b2cf96034f15b15b85647f3e7c43a7f1a4122a5c",
+        "refs": [
+          "refs/remotes/puck-migration/docs/arm456-acceptance"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "8e6413990f7b7acfc5247f259d7a96fe01938e34",
+        "peeled_commit": "8e6413990f7b7acfc5247f259d7a96fe01938e34",
+        "refs": [
+          "refs/remotes/puck-migration/docs/bridge246-owner-queue"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ca9252608a00aed498e7207ba58d8fcd492622f7",
+        "peeled_commit": "ca9252608a00aed498e7207ba58d8fcd492622f7",
+        "refs": [
+          "refs/remotes/puck-migration/docs/coordination-architecture-selection-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "df19ab248b86c73a0f33a8284dcc76a6f4d7f371",
+        "peeled_commit": "df19ab248b86c73a0f33a8284dcc76a6f4d7f371",
+        "refs": [
+          "refs/remotes/puck-migration/docs/default-coordination-discovery"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "90d9a0370afcccba7759f7a967e7cabb3fb58b44",
+        "peeled_commit": "90d9a0370afcccba7759f7a967e7cabb3fb58b44",
+        "refs": [
+          "refs/remotes/puck-migration/docs/linux-auth-observation-523"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "07a68f79cf88a107dcc12a97824959201edddfa3",
+        "peeled_commit": "07a68f79cf88a107dcc12a97824959201edddfa3",
+        "refs": [
+          "refs/remotes/puck-migration/docs/mac-project-authority-664"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "0ac7d9e51445ca3a785f3071586dcb694e0a5fc7",
+        "peeled_commit": "0ac7d9e51445ca3a785f3071586dcb694e0a5fc7",
+        "refs": [
+          "refs/remotes/puck-migration/docs/native-grid-coders-194"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "4989e16b59e91924d74dd8e83c5fbfa669f6b179",
+        "peeled_commit": "4989e16b59e91924d74dd8e83c5fbfa669f6b179",
+        "refs": [
+          "refs/remotes/puck-migration/docs/native-recovery-603"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "1a588b702e78cab0fb99ae11debb8c6ba6ca7875",
+        "peeled_commit": "1a588b702e78cab0fb99ae11debb8c6ba6ca7875",
+        "refs": [
+          "refs/remotes/puck-migration/docs/observer-acceptance-533",
+          "refs/remotes/puck-migration/qualify/linux-native-523"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "2531f4166f3984ca174acf811c775e6bc6fe29a5",
+        "peeled_commit": "2531f4166f3984ca174acf811c775e6bc6fe29a5",
+        "refs": [
+          "refs/remotes/puck-migration/docs/packaging-guidance-569"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "a382564398a102b00ce4447b2eb6fdafc3f76d7f",
+        "peeled_commit": "a382564398a102b00ce4447b2eb6fdafc3f76d7f",
+        "refs": [
+          "refs/remotes/puck-migration/docs/picomatch-disposition-429"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "d6c5a56fd43ce42a9d2c8b6bdeec432de53b9e89",
+        "peeled_commit": "d6c5a56fd43ce42a9d2c8b6bdeec432de53b9e89",
+        "refs": [
+          "refs/remotes/puck-migration/docs/recovery-acceptance-318"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "0056000940ec0dbc96a010c3b88d349759c51c48",
+        "peeled_commit": "0056000940ec0dbc96a010c3b88d349759c51c48",
+        "refs": [
+          "refs/remotes/puck-migration/docs/relay-input-retention-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "4cf7eacbc2c2116dcc33de2deacb9d74292c42ce",
+        "peeled_commit": "4cf7eacbc2c2116dcc33de2deacb9d74292c42ce",
+        "refs": [
+          "refs/remotes/puck-migration/docs/roadmap-authority-status"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "4db4d1e634b89854a49b82448e42b7fd1bebdd15",
+        "peeled_commit": "4db4d1e634b89854a49b82448e42b7fd1bebdd15",
+        "refs": [
+          "refs/remotes/puck-migration/docs/roadmap-integration-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "c0b74457733377e49f95d1a06d9e826c2560752d",
+        "peeled_commit": "c0b74457733377e49f95d1a06d9e826c2560752d",
+        "refs": [
+          "refs/remotes/puck-migration/docs/trackpad-scroll-roadmap-661"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "52d6697a48ac7ad5110de5f82a35763648487ba2",
+        "peeled_commit": "52d6697a48ac7ad5110de5f82a35763648487ba2",
+        "refs": [
+          "refs/remotes/puck-migration/feat/agent-coordination-mcp-630",
+          "refs/remotes/puck-migration/review/native-mcp-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "160792c6fb26a068552e2a9f70cb73e439404034",
+        "peeled_commit": "160792c6fb26a068552e2a9f70cb73e439404034",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "e4759a3e7755fb6283214b6982c81d651a8ae045",
+        "peeled_commit": "e4759a3e7755fb6283214b6982c81d651a8ae045",
+        "refs": [
+          "refs/remotes/puck-migration/feat/browser-accessibility-110"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "a4e7ca358e2acd3c48458ce3b5786f1c44c0514d",
+        "peeled_commit": "a4e7ca358e2acd3c48458ce3b5786f1c44c0514d",
+        "refs": [
+          "refs/remotes/puck-migration/feat/browser-frame-controls-507"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b4a83587cb09b64f2d48e31da68b537190f2267e",
+        "peeled_commit": "b4a83587cb09b64f2d48e31da68b537190f2267e",
+        "refs": [
+          "refs/remotes/puck-migration/feat/browser-pane-layout-513"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "876b83adbd676fe3c914646fd5d8b99efee96dba",
+        "peeled_commit": "876b83adbd676fe3c914646fd5d8b99efee96dba",
+        "refs": [
+          "refs/remotes/puck-migration/feat/browser-profiles-399"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "912423826eda171c40caaeb0b7461e46bea097e2",
+        "peeled_commit": "912423826eda171c40caaeb0b7461e46bea097e2",
+        "refs": [
+          "refs/remotes/puck-migration/feat/coordination-claims-630",
+          "refs/remotes/puck-migration/review/coordination-claims-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "f3b09cdfff7fd82e1b2d15c13c6fbbf2cb099e55",
+        "peeled_commit": "f3b09cdfff7fd82e1b2d15c13c6fbbf2cb099e55",
+        "refs": [
+          "refs/remotes/puck-migration/feat/coordination-messaging-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "fbee2e0d5bef57aecb34cefa4436e865b31bf548",
+        "peeled_commit": "fbee2e0d5bef57aecb34cefa4436e865b31bf548",
+        "refs": [
+          "refs/remotes/puck-migration/feat/coordination-native-pair-630",
+          "refs/remotes/puck-migration/review/coordination-native-pair-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "3b26ed98cb2f296b5fc61f17d0eb886cb73ef863",
+        "peeled_commit": "3b26ed98cb2f296b5fc61f17d0eb886cb73ef863",
+        "refs": [
+          "refs/remotes/puck-migration/feat/coordination-peer-discovery-630",
+          "refs/remotes/puck-migration/review/coordination-peers-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "34adf49606f942d34b34c78b7372cc98751be45e",
+        "peeled_commit": "34adf49606f942d34b34c78b7372cc98751be45e",
+        "refs": [
+          "refs/remotes/puck-migration/feat/coordination-policy-ui-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "21c12c4fffbabb7666a7d36f54af4104d9fd98c6",
+        "peeled_commit": "21c12c4fffbabb7666a7d36f54af4104d9fd98c6",
+        "refs": [
+          "refs/remotes/puck-migration/feat/coordination-reservations-630",
+          "refs/remotes/puck-migration/review/coordination-reservations-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "1d72a4ad18464670b6a7d6faeb7e9af87dbffe64",
+        "peeled_commit": "1d72a4ad18464670b6a7d6faeb7e9af87dbffe64",
+        "refs": [
+          "refs/remotes/puck-migration/feat/coordination-ssh-channel-630",
+          "refs/remotes/puck-migration/review/coordination-ssh-channel-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ff0e7ed072d2659fee5a67dec741d53dbc6f2f67",
+        "peeled_commit": "ff0e7ed072d2659fee5a67dec741d53dbc6f2f67",
+        "refs": [
+          "refs/remotes/puck-migration/feat/coordination-ssh-project-630",
+          "refs/remotes/puck-migration/review/coordination-ssh-project-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "65c41be4b1d2fc896763dd6caab82ff85b588906",
+        "peeled_commit": "65c41be4b1d2fc896763dd6caab82ff85b588906",
+        "refs": [
+          "refs/remotes/puck-migration/feat/default-coordination-630",
+          "refs/remotes/puck-migration/review/coordination-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "c3d16dee860b30c34c0e43655b2cbde4d1a395b6",
+        "peeled_commit": "c3d16dee860b30c34c0e43655b2cbde4d1a395b6",
+        "refs": [
+          "refs/remotes/puck-migration/feat/discovery-bonjour-631"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b49f95985a1de99d90d780f14b4af39307ea0eee",
+        "peeled_commit": "b49f95985a1de99d90d780f14b4af39307ea0eee",
+        "refs": [
+          "refs/remotes/puck-migration/feat/mac-project-bindings-673"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "82e1ac88db13c140fdc60f5d98e1d6dd8841d091",
+        "peeled_commit": "82e1ac88db13c140fdc60f5d98e1d6dd8841d091",
+        "refs": [
+          "refs/remotes/puck-migration/feat/mac-project-view-674"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "b357ca694b390bbca1377a0a759d44ede0331220",
+        "peeled_commit": "b357ca694b390bbca1377a0a759d44ede0331220",
+        "refs": [
+          "refs/remotes/puck-migration/feat/mosh-browser-468"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "e2cf181915b7dd4dbc205e85b276e3021881da0f",
+        "peeled_commit": "e2cf181915b7dd4dbc205e85b276e3021881da0f",
+        "refs": [
+          "refs/remotes/puck-migration/feat/network-discovery-631"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "95421d850ad18b175c43446865d8d54ad3b8fa5a",
+        "peeled_commit": "95421d850ad18b175c43446865d8d54ad3b8fa5a",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "14827c7a580695d713cc37bc1a8b810c404b5147",
+        "peeled_commit": "14827c7a580695d713cc37bc1a8b810c404b5147",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "c7d349caf323821be8f1c1250645709cb25f19cb",
+        "peeled_commit": "c7d349caf323821be8f1c1250645709cb25f19cb",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "d871ac60421c37485f7044f5323f3a71291d7a65",
+        "peeled_commit": "d871ac60421c37485f7044f5323f3a71291d7a65",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "312881c1957a2bf6851fe1eadf16b9c66f8dac96",
+        "peeled_commit": "312881c1957a2bf6851fe1eadf16b9c66f8dac96",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "a7f1309e3a0e2ecb51f9e4657ae13dc7ba43c208",
+        "peeled_commit": "a7f1309e3a0e2ecb51f9e4657ae13dc7ba43c208",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "5d6bf05ad759e9dff6c93d58bcad7f280c51b4e1",
+        "peeled_commit": "5d6bf05ad759e9dff6c93d58bcad7f280c51b4e1",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "3dd9fdb930366af4bb0505bd4c2cb7c991a785c5",
+        "peeled_commit": "3dd9fdb930366af4bb0505bd4c2cb7c991a785c5",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "11e538c25e735cf13d2088ed1218c48fb0970a85",
+        "peeled_commit": "11e538c25e735cf13d2088ed1218c48fb0970a85",
+        "refs": [
+          "refs/remotes/puck-migration/feat/screen-links-404"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b18fcb8d015c4739e7522e3e908ab5b15184527e",
+        "peeled_commit": "b18fcb8d015c4739e7522e3e908ab5b15184527e",
+        "refs": [
+          "refs/remotes/puck-migration/feat/trackpad-scroll-661"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ec36ab7db3e973820a91394ae680aa1b2ef7af53",
+        "peeled_commit": "ec36ab7db3e973820a91394ae680aa1b2ef7af53",
+        "refs": [
+          "refs/remotes/puck-migration/feat/windows-durable-provider-318"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "c91c818c0c51e4558941650cc9e77afdb2498649",
+        "peeled_commit": "c91c818c0c51e4558941650cc9e77afdb2498649",
+        "refs": [
+          "refs/remotes/puck-migration/feat/windows-provider-replay-318"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ce5360c6b4010dfb4addad3a0f5a54524bd1aaf8",
+        "peeled_commit": "ce5360c6b4010dfb4addad3a0f5a54524bd1aaf8",
+        "refs": [
+          "refs/remotes/puck-migration/feat/windows-screen-state-318"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b12c7b5810fdc1ef94d0c3e133940ef6e21cf3fd",
+        "peeled_commit": "b12c7b5810fdc1ef94d0c3e133940ef6e21cf3fd",
+        "refs": [
+          "refs/remotes/puck-migration/feat/xterm-nowrap-355"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "f2af9dc691909e4fc9f1920ae325edd8ca5b02ac",
+        "peeled_commit": "f2af9dc691909e4fc9f1920ae325edd8ca5b02ac",
+        "refs": [
+          "refs/remotes/puck-migration/feat/xterm-underline-355"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "49d0b390f904878e85e59f9f38487cccd6e892a4",
+        "peeled_commit": "49d0b390f904878e85e59f9f38487cccd6e892a4",
+        "refs": [
+          "refs/remotes/puck-migration/fix/661-browser-portal-wheel"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "7f9f6bc853b85468e3801984f3bec1e89feeb5e1",
+        "peeled_commit": "7f9f6bc853b85468e3801984f3bec1e89feeb5e1",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "6d6181d106025891931f543ea436ee39495ccf05",
+        "peeled_commit": "6d6181d106025891931f543ea436ee39495ccf05",
+        "refs": [
+          "refs/remotes/puck-migration/fix/agents-pane-provenance-194"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "71918922b2caa0a9f7807f7349fef8514aaa0b43",
+        "peeled_commit": "71918922b2caa0a9f7807f7349fef8514aaa0b43",
+        "refs": [
+          "refs/remotes/puck-migration/fix/attach-cancel-readiness-636"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "bb16ac823a40b3d15f4b55fc55c91318ec803b3e",
+        "peeled_commit": "bb16ac823a40b3d15f4b55fc55c91318ec803b3e",
+        "refs": [
+          "refs/remotes/puck-migration/fix/broadcast-project-582"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "8e90c3ba68f1e037c592a24b4c22e463cc53e071",
+        "peeled_commit": "8e90c3ba68f1e037c592a24b4c22e463cc53e071",
+        "refs": [
+          "refs/remotes/puck-migration/fix/broadcast-scope-461"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "c0e5722afe017c2894db7f8cbff2bf53e1145c81",
+        "peeled_commit": "c0e5722afe017c2894db7f8cbff2bf53e1145c81",
+        "refs": [
+          "refs/remotes/puck-migration/fix/browser-address-draft-282"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "139fdd4de4a4d37034fcbdfcd0cc8f8f2992462d",
+        "peeled_commit": "139fdd4de4a4d37034fcbdfcd0cc8f8f2992462d",
+        "refs": [
+          "refs/remotes/puck-migration/fix/browser-evidence-282"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "4aa8fe1011f9bc35c460d1021cb1906df2a342d1",
+        "peeled_commit": "4aa8fe1011f9bc35c460d1021cb1906df2a342d1",
+        "refs": [
+          "refs/remotes/puck-migration/fix/browser-input-receipts-282"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "19936773333e98415b4a80a035ec908b0ae33677",
+        "peeled_commit": "19936773333e98415b4a80a035ec908b0ae33677",
+        "refs": [
+          "refs/remotes/puck-migration/fix/browser-layout-route-683"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "52a8527e7e8a3e0ed0d0af09eadbd9457eae9854",
+        "peeled_commit": "52a8527e7e8a3e0ed0d0af09eadbd9457eae9854",
+        "refs": [
+          "refs/remotes/puck-migration/fix/browser-mobile-454"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "dea22c342c2ed0e8118f758cfaa58e464ebdb33e",
+        "peeled_commit": "dea22c342c2ed0e8118f758cfaa58e464ebdb33e",
+        "refs": [
+          "refs/remotes/puck-migration/fix/browser-owned-exit-473"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "a67d3ee28d2d55c1e0ebe5c25cecca0052d273f8",
+        "peeled_commit": "a67d3ee28d2d55c1e0ebe5c25cecca0052d273f8",
+        "refs": [
+          "refs/remotes/puck-migration/fix/browser-refresh-controls-573"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "084a702c9b5d7f9127671a1bb8a3b2281be9def9",
+        "peeled_commit": "084a702c9b5d7f9127671a1bb8a3b2281be9def9",
+        "refs": [
+          "refs/remotes/puck-migration/fix/child-capture-bounds-406"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "cc41a63e96418fba7e2e6310b243989e4d25dda0",
+        "peeled_commit": "cc41a63e96418fba7e2e6310b243989e4d25dda0",
+        "refs": [
+          "refs/remotes/puck-migration/fix/ci-ubuntu-sources-487"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "105738ea271287a4b6364466fb6b73691fe26896",
+        "peeled_commit": "105738ea271287a4b6364466fb6b73691fe26896",
+        "refs": [
+          "refs/remotes/puck-migration/fix/claude-hook-native-ancestry-583"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "6b8b76b52c86e674a7a9c263162d4e8b720fe160",
+        "peeled_commit": "6b8b76b52c86e674a7a9c263162d4e8b720fe160",
+        "refs": [
+          "refs/remotes/puck-migration/fix/client-fixture-cache-542"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "321e744a41bb82e8b0f0e9ad6d4fbe9ce5a90c45",
+        "peeled_commit": "321e744a41bb82e8b0f0e9ad6d4fbe9ce5a90c45",
+        "refs": [
+          "refs/remotes/puck-migration/fix/client-observer-group-542"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "1ec19931875433cd8dc2c8e3025033dc57f15bd9",
+        "peeled_commit": "1ec19931875433cd8dc2c8e3025033dc57f15bd9",
+        "refs": [
+          "refs/remotes/puck-migration/fix/codex-selected-thread"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "c98d80cd77fdaf8f3d6587a31fe307842a91695b",
+        "peeled_commit": "c98d80cd77fdaf8f3d6587a31fe307842a91695b",
+        "refs": [
+          "refs/remotes/puck-migration/fix/coordination-fixture-clock-665"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "0b0f93026ef2e2ccaf2122201d1c4262e35a1f21",
+        "peeled_commit": "0b0f93026ef2e2ccaf2122201d1c4262e35a1f21",
+        "refs": [
+          "refs/remotes/puck-migration/fix/coordination-launch-contention-669"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "23db180fc24823a3b09b436283850bb12a037a49",
+        "peeled_commit": "23db180fc24823a3b09b436283850bb12a037a49",
+        "refs": [
+          "refs/remotes/puck-migration/fix/coordination-mcp-markup-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "32e65c85cb56d4a8da38de0f768596f74e5538df",
+        "peeled_commit": "32e65c85cb56d4a8da38de0f768596f74e5538df",
+        "refs": [
+          "refs/remotes/puck-migration/fix/coordination-send-598"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "d14ffe8d93adf01e2a5e90c9158ab147d14b31cd",
+        "peeled_commit": "d14ffe8d93adf01e2a5e90c9158ab147d14b31cd",
+        "refs": [
+          "refs/remotes/puck-migration/fix/coordination-transport-diagnostics-669"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "86911d0828ca35f27bd4f108ad6ee6ca26265970",
+        "peeled_commit": "86911d0828ca35f27bd4f108ad6ee6ca26265970",
+        "refs": [
+          "refs/remotes/puck-migration/fix/discovery-ambiguous-listeners-660"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "95b8327afe69bb3f7e3eba16183df7e6bf66190b",
+        "peeled_commit": "95b8327afe69bb3f7e3eba16183df7e6bf66190b",
+        "refs": [
+          "refs/remotes/puck-migration/fix/federation-profile-484"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "65dddb5769b270a39298a36379f8de7844a77680",
+        "peeled_commit": "65dddb5769b270a39298a36379f8de7844a77680",
+        "refs": [
+          "refs/remotes/puck-migration/fix/macos-diagnostic-prereqs-542"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "db82695a13cec4d4b10bb8f78f372a6b30ebdbc2",
+        "peeled_commit": "db82695a13cec4d4b10bb8f78f372a6b30ebdbc2",
+        "refs": [
+          "refs/remotes/puck-migration/fix/mosh-provisioning-evidence-561"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "9b674677059776f34216bac92084eae221a4b001",
+        "peeled_commit": "9b674677059776f34216bac92084eae221a4b001",
+        "refs": [
+          "refs/remotes/puck-migration/fix/msi-diagnostics-685"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "4b0d4b0ec699bc6d34b48fa7a9f9911481879557",
+        "peeled_commit": "4b0d4b0ec699bc6d34b48fa7a9f9911481879557",
+        "refs": [
+          "refs/remotes/puck-migration/fix/native-interactive-policy-539"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "49b1809c94296db7ee1f3c5dd962c00cc6f1bc31",
+        "peeled_commit": "49b1809c94296db7ee1f3c5dd962c00cc6f1bc31",
+        "refs": [
+          "refs/remotes/puck-migration/fix/native-inventory-files-466"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "793062c27882e0a07cfbf930d0076efa08a9b117",
+        "peeled_commit": "793062c27882e0a07cfbf930d0076efa08a9b117",
+        "refs": [
+          "refs/remotes/puck-migration/fix/native-recovery-608"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b155f4ca58a895c17fbaf8dc484ae44478bcac51",
+        "peeled_commit": "b155f4ca58a895c17fbaf8dc484ae44478bcac51",
+        "refs": [
+          "refs/remotes/puck-migration/fix/observer-notification-533"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ce7546dc43287496eb9406cf3afca8efd9bfe069",
+        "peeled_commit": "ce7546dc43287496eb9406cf3afca8efd9bfe069",
+        "refs": [
+          "refs/remotes/puck-migration/fix/private-tmux-receipts-519"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "599fce2a68c429dd4cb5dd90652aa1e45338f098",
+        "peeled_commit": "599fce2a68c429dd4cb5dd90652aa1e45338f098",
+        "refs": [
+          "refs/remotes/puck-migration/fix/recovery-worker-framing-318"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ade44230fb25724261380ca3dac8f99b1e5a9d78",
+        "peeled_commit": "ade44230fb25724261380ca3dac8f99b1e5a9d78",
+        "refs": [
+          "refs/remotes/puck-migration/fix/relay-system-ca-549"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "efd3f9d8a3ddcc040a424a181c4101e4fcb76efe",
+        "peeled_commit": "efd3f9d8a3ddcc040a424a181c4101e4fcb76efe",
+        "refs": [
+          "refs/remotes/puck-migration/fix/reply-eof-fixture-318"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "1dfa27dd832f8074ca4133b75e04a8c6306f1c88",
+        "peeled_commit": "1dfa27dd832f8074ca4133b75e04a8c6306f1c88",
+        "refs": [
+          "refs/remotes/puck-migration/fix/repository-late-cancellation"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "f5179beb7b332c29ae95e3c58eeaa99b2b3b60ea",
+        "peeled_commit": "f5179beb7b332c29ae95e3c58eeaa99b2b3b60ea",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "1d6d5f16af3660f4b42a4078e92961784dc28edc",
+        "peeled_commit": "1d6d5f16af3660f4b42a4078e92961784dc28edc",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "a85a52cddb3197094c9ba23a51b178cb562d40b0",
+        "peeled_commit": "a85a52cddb3197094c9ba23a51b178cb562d40b0",
+        "refs": [],
+        "current_main_ancestor": false,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "c8d61e5c96d774874eba2769b8f126c863caebd9",
+        "peeled_commit": "c8d61e5c96d774874eba2769b8f126c863caebd9",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "cd32c8626fb807a5dc80e4196664ac9166df06bd",
+        "peeled_commit": "cd32c8626fb807a5dc80e4196664ac9166df06bd",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "2229096680ce8213aa0b61eb9fb55bedfadc1fbb",
+        "peeled_commit": "2229096680ce8213aa0b61eb9fb55bedfadc1fbb",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "279db1e7654d789175569fc637e5c977f4ea6d79",
+        "peeled_commit": "279db1e7654d789175569fc637e5c977f4ea6d79",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "6fe00dcaefbd5935929c7744131dc4986f0df5cc",
+        "peeled_commit": "6fe00dcaefbd5935929c7744131dc4986f0df5cc",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "4623b2290d4664b752bd6c2fe9b4b4b9928717cf",
+        "peeled_commit": "4623b2290d4664b752bd6c2fe9b4b4b9928717cf",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "14ad699b57b62ef556f4e76b74362d447bd8e6b1",
+        "peeled_commit": "14ad699b57b62ef556f4e76b74362d447bd8e6b1",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "d37ca20a2f3daecd07c67b07d73c404ac052ba96",
+        "peeled_commit": "d37ca20a2f3daecd07c67b07d73c404ac052ba96",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "e6aa2dba768aaf5c223131fcf9654a9833d882f2",
+        "peeled_commit": "e6aa2dba768aaf5c223131fcf9654a9833d882f2",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "50021c0660a0b5ad693207db785d74134218ede1",
+        "peeled_commit": "50021c0660a0b5ad693207db785d74134218ede1",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "1d97a22832b16ba809cb69c8eca8e841ef828ad7",
+        "peeled_commit": "1d97a22832b16ba809cb69c8eca8e841ef828ad7",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "578eb02120fe8610f122ebe59ec5ba7dd605d887",
+        "peeled_commit": "578eb02120fe8610f122ebe59ec5ba7dd605d887",
+        "refs": [
+          "refs/remotes/puck-migration/fix/screen-wrap-412"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "03f8d2e875a9b997a6123b09e23e1438befc85a2",
+        "peeled_commit": "03f8d2e875a9b997a6123b09e23e1438befc85a2",
+        "refs": [
+          "refs/remotes/puck-migration/fix/server-directory-status"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "7fa8967b0b7af8a3770dfa5d3ba7082e5cb7a9fc",
+        "peeled_commit": "7fa8967b0b7af8a3770dfa5d3ba7082e5cb7a9fc",
+        "refs": [
+          "refs/remotes/puck-migration/fix/source-build-bootstrap"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b404ab14c2da12e9849b804be3ab2ec79dd40e2a",
+        "peeled_commit": "b404ab14c2da12e9849b804be3ab2ec79dd40e2a",
+        "refs": [
+          "refs/remotes/puck-migration/fix/ssh-helper-address-validation"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "92475b5ee073e20bd8befeb9b64dba9474b1ad9a",
+        "peeled_commit": "92475b5ee073e20bd8befeb9b64dba9474b1ad9a",
+        "refs": [
+          "refs/remotes/puck-migration/fix/stale-terminal-messages-320"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "c4354e088d877ff3124d6ed760b7c4ccdddc8945",
+        "peeled_commit": "c4354e088d877ff3124d6ed760b7c4ccdddc8945",
+        "refs": [
+          "refs/remotes/puck-migration/fix/ubuntu-archive-563"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "51e8997913c8652a8f7b31e362d1c62afccab97c",
+        "peeled_commit": "51e8997913c8652a8f7b31e362d1c62afccab97c",
+        "refs": [
+          "refs/remotes/puck-migration/fix/usb-closed-process-pipe-505"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "6244d9067a54eb0021961daed51b2ad0a355aa6f",
+        "peeled_commit": "6244d9067a54eb0021961daed51b2ad0a355aa6f",
+        "refs": [
+          "refs/remotes/puck-migration/fix/usb-fixture-416"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "3b80d0d4174a366f8fc0a3d0175b30e0323377b8",
+        "peeled_commit": "3b80d0d4174a366f8fc0a3d0175b30e0323377b8",
+        "refs": [
+          "refs/remotes/puck-migration/fix/usb-readiness-459"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "2618d8de244b86780a4dbec2b091a34679a245e1",
+        "peeled_commit": "2618d8de244b86780a4dbec2b091a34679a245e1",
+        "refs": [
+          "refs/remotes/puck-migration/fix/usb-source-bundle-550"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "843b4ccb92590eb1ac9c54c2f4e65d30b2c0db0a",
+        "peeled_commit": "843b4ccb92590eb1ac9c54c2f4e65d30b2c0db0a",
+        "refs": [
+          "refs/remotes/puck-migration/fix/usb-stale-schedule-408"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "6ceeca4ecf1d047cf816ece0e61c1ea9ed6558de",
+        "peeled_commit": "6ceeca4ecf1d047cf816ece0e61c1ea9ed6558de",
+        "refs": [
+          "refs/remotes/puck-migration/fix/usb-sysfs-resolve-514"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "afa0535d8ab04f9669c753de7b896c4e2c4d1a12",
+        "peeled_commit": "afa0535d8ab04f9669c753de7b896c4e2c4d1a12",
+        "refs": [
+          "refs/remotes/puck-migration/fix/windows-codex-observation-627"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "2d6fa5da2a129d6576279c90a50ff178f1a96c51",
+        "peeled_commit": "2d6fa5da2a129d6576279c90a50ff178f1a96c51",
+        "refs": [
+          "refs/remotes/puck-migration/fix/windows-repository-observation"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "e160ee204b8ec113cd0e40e069078211d0fe5221",
+        "peeled_commit": "e160ee204b8ec113cd0e40e069078211d0fe5221",
+        "refs": [
+          "refs/remotes/puck-migration/fix/windows-screen-continuation-355"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "e31924e86a5d5f2f1786d4fa54f88f0eebd38867",
+        "peeled_commit": "e31924e86a5d5f2f1786d4fa54f88f0eebd38867",
+        "refs": [
+          "refs/remotes/puck-migration/fix/windows-worker-socket-318"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "466ee5767cb0a72fb8dea6d178bd6569bde85f52",
+        "peeled_commit": "466ee5767cb0a72fb8dea6d178bd6569bde85f52",
+        "refs": [
+          "refs/remotes/puck-migration/fix/windows-xterm-repeat-355"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "47c72614a05412c072fb0563ffb5ac9f15a6e261",
+        "peeled_commit": "47c72614a05412c072fb0563ffb5ac9f15a6e261",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/browser-qualification-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "5e914d9d204be9aa2aa4f5a93d99195058cb0230",
+        "peeled_commit": "5e914d9d204be9aa2aa4f5a93d99195058cb0230",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/input511-preservation-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "9f5c6b5759e2325430df2b494ece41ee26b5818e",
+        "peeled_commit": "9f5c6b5759e2325430df2b494ece41ee26b5818e",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/native-mirror-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "6156a5adf350df484ae41f2649094f1e62542dac",
+        "peeled_commit": "6156a5adf350df484ae41f2649094f1e62542dac",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/observer-health-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "31acdf9e1df38317d92006e547bdf27413faa824",
+        "peeled_commit": "31acdf9e1df38317d92006e547bdf27413faa824",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/relay-usb-ca-549"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ffa3a17b8d8ace9da38e4c142079bfc41aeb9737",
+        "peeled_commit": "ffa3a17b8d8ace9da38e4c142079bfc41aeb9737",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "10b365c6a5405848d1630d6fbd2f096a830a5998",
+        "peeled_commit": "10b365c6a5405848d1630d6fbd2f096a830a5998",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/roadmap-candidates-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "1bd474db21705a71ea35eb6fb1837dda21819ee7",
+        "peeled_commit": "1bd474db21705a71ea35eb6fb1837dda21819ee7",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/roadmap-diagnostics-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "45151c356368b52eb20ccea92a34866472041e31",
+        "peeled_commit": "45151c356368b52eb20ccea92a34866472041e31",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/roadmap-followups-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "29e1f02a2b6f34e383f15281dd2228428e9b8185",
+        "peeled_commit": "29e1f02a2b6f34e383f15281dd2228428e9b8185",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/roadmap-native-fixes-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "26e393ca1e6a55ad34922966f44c05efc9ae7931",
+        "peeled_commit": "26e393ca1e6a55ad34922966f44c05efc9ae7931",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/roadmap-preservation-561"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "b0b3f3545203e461fd4ef79d5059c9d6c597b46c",
+        "peeled_commit": "b0b3f3545203e461fd4ef79d5059c9d6c597b46c",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/roadmap-qualification-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "dd22f6f414a05bff3a168ea37c0d713c169b557d",
+        "peeled_commit": "dd22f6f414a05bff3a168ea37c0d713c169b557d",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/roadmap-review-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "d77c29a60d589969e96c557abad6111f0e325592",
+        "peeled_commit": "d77c29a60d589969e96c557abad6111f0e325592",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/roadmap-usb-452"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "67019a3f8361a472b987a6c3ac206235b9d3c0d0",
+        "peeled_commit": "67019a3f8361a472b987a6c3ac206235b9d3c0d0",
+        "refs": [
+          "refs/remotes/puck-migration/integrate/vt-reader-536"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "7420061436fa914f463a3e5573fdd0af7d212413",
+        "peeled_commit": "7420061436fa914f463a3e5573fdd0af7d212413",
+        "refs": [
+          "refs/remotes/puck-migration/main"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "deb3575273e9be350dd7a0343436f9efabe9e23a",
+        "peeled_commit": "deb3575273e9be350dd7a0343436f9efabe9e23a",
+        "refs": [
+          "refs/remotes/puck-migration/qualify/architecture-evidence-656"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "d2d305ae4c4aad7d43c547911097c6b9264636a0",
+        "peeled_commit": "d2d305ae4c4aad7d43c547911097c6b9264636a0",
+        "refs": [
+          "refs/remotes/puck-migration/qualify/combined699702"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "2c2f2a4c97fc9de769c07825d386ff644c525076",
+        "peeled_commit": "2c2f2a4c97fc9de769c07825d386ff644c525076",
+        "refs": [
+          "refs/remotes/puck-migration/qualify/discovery-stack-631"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "ee13bcef05c762484855a3c7d78346e6ad12f52f",
+        "peeled_commit": "ee13bcef05c762484855a3c7d78346e6ad12f52f",
+        "refs": [
+          "refs/remotes/puck-migration/qualify/native-recovery-crash-318"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "4069f49939a349c5e8ccd4d28e4cdace7c2d09fd",
+        "peeled_commit": "4069f49939a349c5e8ccd4d28e4cdace7c2d09fd",
+        "refs": [
+          "refs/remotes/puck-migration/qualify/ssh-helper-625"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b21234f012655381f2b81f2e380d97776b962f26",
+        "peeled_commit": "b21234f012655381f2b81f2e380d97776b962f26",
+        "refs": [
+          "refs/remotes/puck-migration/review/coordination-controller-restart-main-630",
+          "refs/remotes/puck-migration/test/coordination-controller-restart-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "2bb40c31cc08eb80f73a814825d1aec92ae322e8",
+        "peeled_commit": "2bb40c31cc08eb80f73a814825d1aec92ae322e8",
+        "refs": [
+          "refs/remotes/puck-migration/review/coordination-messaging-main-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "b8776a173b3d302dfed4666e87d4d59131fa36a6",
+        "peeled_commit": "b8776a173b3d302dfed4666e87d4d59131fa36a6",
+        "refs": [
+          "refs/remotes/puck-migration/review/coordination-ssh-agent-main-630",
+          "refs/remotes/puck-migration/test/coordination-ssh-agent-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "0d332c2443d135775c4d30f3e3f7c4a6bd85436c",
+        "peeled_commit": "0d332c2443d135775c4d30f3e3f7c4a6bd85436c",
+        "refs": [
+          "refs/remotes/puck-migration/review/coordination-ssh-reconnect-main-630",
+          "refs/remotes/puck-migration/test/coordination-ssh-native-reconnect-630"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "8d9926ed533855c4a9f9e8648fd1beb7f1208dd4",
+        "peeled_commit": "8d9926ed533855c4a9f9e8648fd1beb7f1208dd4",
+        "refs": [
+          "refs/remotes/puck-migration/review/discovery-transport-main-631",
+          "refs/remotes/puck-migration/test/discovery-transport-controls-631"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "cc8aaa8d5bb3ab4adc07e196f1c505c1dc5e98c3",
+        "peeled_commit": "cc8aaa8d5bb3ab4adc07e196f1c505c1dc5e98c3",
+        "refs": [
+          "refs/remotes/puck-migration/test/agent-status-sharing-535"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "5763dfd247428eb0f181ac139c723fb0032826ff",
+        "peeled_commit": "5763dfd247428eb0f181ac139c723fb0032826ff",
+        "refs": [
+          "refs/remotes/puck-migration/test/broadcast-observation-521"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "e6d85bca539aedbcd2c22f559be9bbd379408455",
+        "peeled_commit": "e6d85bca539aedbcd2c22f559be9bbd379408455",
+        "refs": [
+          "refs/remotes/puck-migration/test/browser-profile-sequencing-282"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "f9b26c79c16f7620977a0f55ea4ff20f7ba308c9",
+        "peeled_commit": "f9b26c79c16f7620977a0f55ea4ff20f7ba308c9",
+        "refs": [
+          "refs/remotes/puck-migration/test/ci-apt-controls-487"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "0977eb871d91c8b1feba9fb00dc1e683215cf2a2",
+        "peeled_commit": "0977eb871d91c8b1feba9fb00dc1e683215cf2a2",
+        "refs": [
+          "refs/remotes/puck-migration/test/discovered-enrollment-631"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "6915a9fdd7f1882cae0569384242824950e4de4e",
+        "peeled_commit": "6915a9fdd7f1882cae0569384242824950e4de4e",
+        "refs": [
+          "refs/remotes/puck-migration/test/discovery-lifecycle-631"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "effc55f17e1f00b9bdb66c6edac8cd25211339d0",
+        "peeled_commit": "effc55f17e1f00b9bdb66c6edac8cd25211339d0",
+        "refs": [
+          "refs/remotes/puck-migration/test/discovery-two-host-631"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "08380bcbb43a5f0f04ea4d947974b86a4e6f7184",
+        "peeled_commit": "08380bcbb43a5f0f04ea4d947974b86a4e6f7184",
+        "refs": [
+          "refs/remotes/puck-migration/test/four-session-continuity"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "04d4b82f0e1b35cf3ff3459c962504e3707104c7",
+        "peeled_commit": "04d4b82f0e1b35cf3ff3459c962504e3707104c7",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "3b7a7f2bbc0b9dacdb65c266c82d3ddb1be3aed6",
+        "peeled_commit": "3b7a7f2bbc0b9dacdb65c266c82d3ddb1be3aed6",
+        "refs": [
+          "refs/remotes/puck-migration/test/private-daemon-upgrade-752"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "842ae89d8f4f6c01e5cdae70a541ace30576d217",
+        "peeled_commit": "842ae89d8f4f6c01e5cdae70a541ace30576d217",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "b136a3a0adefd6c95cc90bc90aa026e73e08fb0c",
+        "peeled_commit": "b136a3a0adefd6c95cc90bc90aa026e73e08fb0c",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "7b1d5ae82c950588469ad96a572c3cb55456259a",
+        "peeled_commit": "7b1d5ae82c950588469ad96a572c3cb55456259a",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "1302d7c53039d3c3ce6624dcd5113e2c00963615",
+        "peeled_commit": "1302d7c53039d3c3ce6624dcd5113e2c00963615",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "b4f742ca078e4de18a52dc6c9f18e2b1ad8d51a1",
+        "peeled_commit": "b4f742ca078e4de18a52dc6c9f18e2b1ad8d51a1",
+        "refs": [],
+        "current_main_ancestor": true,
+        "omitted_reference_count": 1
+      },
+      {
+        "original_object": "0f81b7d513619833c47477efdc8f407c71a28437",
+        "peeled_commit": "0f81b7d513619833c47477efdc8f407c71a28437",
+        "refs": [
+          "refs/remotes/puck-migration/test/tracked-trust-529"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "bc9acf8bb91c971a5eb584df0729b5a39cc49f4c",
+        "peeled_commit": "bc9acf8bb91c971a5eb584df0729b5a39cc49f4c",
+        "refs": [
+          "refs/remotes/puck-migration/test/usb-ssh-streams-120"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "edbde002c8567d6d2c0a8f354b79369af9ff4626",
+        "peeled_commit": "edbde002c8567d6d2c0a8f354b79369af9ff4626",
+        "refs": [
+          "refs/remotes/puck-migration/test/windows-arm-application-541"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "29b9b29018a9b6552cec1b9b214218118006e2a2",
+        "peeled_commit": "29b9b29018a9b6552cec1b9b214218118006e2a2",
+        "refs": [
+          "refs/remotes/puck-migration/test/windows-conpty-redraw-318"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "5d207854d4cf32e6cd99790f6af432cd90bcd18b",
+        "peeled_commit": "5d207854d4cf32e6cd99790f6af432cd90bcd18b",
+        "refs": [
+          "refs/remotes/puck-migration/tooling/native-inventory-91"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "4804e10586b996457c389660728c7f67df192f32",
+        "peeled_commit": "4804e10586b996457c389660728c7f67df192f32",
+        "refs": [
+          "refs/tags/archive/pr809-before-rebase-20261129"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "89e23560e53f9ea216dcc8a26bdbac89b537ac12",
+        "peeled_commit": "4cc9101833d4009bcc29aaefb22413ece0f71fa5",
+        "refs": [
+          "refs/tags/archive/pr840-python-probe-20261130"
+        ],
+        "current_main_ancestor": false
+      },
+      {
+        "original_object": "68e510a1403cf33af75d39c02d9934724881bcd5",
+        "peeled_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+        "refs": [
+          "refs/tags/archive/pre-coordinator-cleanup-integrated-20261130"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "860aa68a7d00cf16729d4d45f110e2327b3dec14",
+        "peeled_commit": "6d44f082e771436a645b8cf0952239f7152957c2",
+        "refs": [
+          "refs/tags/archive/pre-coordinator-removal-20261130"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "6fd831feb1f2d4a1c7b4f4c59378ebd0ce459d71",
+        "peeled_commit": "7f51cea9af1e3d74de1aa12b2789e713b1b832e9",
+        "refs": [
+          "refs/tags/v1.4.6"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "60160d6ec946e6beff3bb247d7697956789a5533",
+        "peeled_commit": "4b8c59a140fd9dddbc3401fc45706c86880d5b9f",
+        "refs": [
+          "refs/tags/v1.4.7"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "75466236bec76a6e8609dd1e430fb160b99e166b",
+        "peeled_commit": "11072239bf39de61ad40baed9170a599e8d79303",
+        "refs": [
+          "refs/tags/v1.5.0"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "0625e9e706ca6ef9ac442aa02e6517ba98fb8a74",
+        "peeled_commit": "7980d492f0553322ee390cfd6ba575d294eac22e",
+        "refs": [
+          "refs/tags/v1.5.1"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "a5c9c89ef94e6a4d35607a51352b275dfae5ff6b",
+        "peeled_commit": "5a50bee761e7896deae8ba24bb1b633048fa5a89",
+        "refs": [
+          "refs/tags/v1.6.0"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "99113166786b67d51241a23d9c200bff38a8d458",
+        "peeled_commit": "e9dd8a71bdcf3f483edac173a108fd075d4dd11f",
+        "refs": [
+          "refs/tags/v1.7.0"
+        ],
+        "current_main_ancestor": true
+      },
+      {
+        "original_object": "a46d99870656f4bb80f80bfb14e542e487d647e6",
+        "peeled_commit": "e0e2547c154dc122677a284dc366f4e9087a4584",
+        "refs": [
+          "refs/tags/v1.7.1"
+        ],
+        "current_main_ancestor": true
+      }
+    ]
+  },
+  "dirty_source_paths": 36,
+  "byte_identical_main_paths": 26,
+  "original_external_worktrees": [
+    {
+      "worktree": "native-bridge-20261128-ccd0234d",
+      "head": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "source_files": []
+    },
+    {
+      "worktree": "native-catalog-refresh-20261201",
+      "head": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "source_files": [
+        {
+          "status": "??",
+          "path": "webmux/server/internal/codexruntime/idle_notifications_unix_test.go",
+          "sha256": "1434fedd465c97e78ff83b3594ce9466604e40e1acc31b6f9e702c16f6bd1031",
+          "main_blob": "2f8f6d6bbd28418ad1d29e9b29cf0364b78fbc94",
+          "byte_equal_main": false,
+          "bytes": 2602,
+          "review": "Original experiment retained separately; negotiated supported opt-out and uncooperative-peer refusal delivered in953. Original bounds/current identity and negative source remain."
+        }
+      ]
+    },
+    {
+      "worktree": "post849-integration-qualification",
+      "head": "9b00f667c0023f36ce799db61e1cbe5e3087e39c",
+      "source_files": [
+        {
+          "status": " M",
+          "path": ".github/workflows/source-observation-native.yml",
+          "sha256": "23c14029034ebd9c9aadb1a813a0006c3e42128fc961480f79a1347ce53ba1a7",
+          "main_blob": "1e3324ba6169fcce4485c726f51b437ec21351b5",
+          "byte_equal_main": true,
+          "bytes": 7100
+        },
+        {
+          "status": " M",
+          "path": ".github/workflows/windows-arm-native.yml",
+          "sha256": "32315d63a29266b269e8a857dd664e9ecf9bc2fbf1ae0ff5a598ea7de284bab8",
+          "main_blob": "0df7f695b42fc203855422057f97ee85f2bbb395",
+          "byte_equal_main": false,
+          "bytes": 9843,
+          "review": "Only later native TypeScript executable audit is added on main; original workflow content retained."
+        },
+        {
+          "status": " M",
+          "path": "docs/native-components.md",
+          "sha256": "8a444a08acd2536d5f36180eaf2f289cab36003c33455d6d779a557fcb661794",
+          "main_blob": "38af66771405aea7cbd8c6db210c81bfb7173abf",
+          "byte_equal_main": false,
+          "bytes": 6532,
+          "review": "Main distinguishes actual x64 and ARM64 evidence artifact names; original collection intent retained."
+        },
+        {
+          "status": " M",
+          "path": "scripts/native-components.py",
+          "sha256": "82098cd674cc5469fe91a478765e32be5d95b9cd0be093429d80b706f8a8bcfc",
+          "main_blob": "31ae28fe0bb3307b3eb0e53155db9f44c6369099",
+          "byte_equal_main": true,
+          "bytes": 21761
+        },
+        {
+          "status": " M",
+          "path": "scripts/test_native_components.py",
+          "sha256": "ce493d2f4b5e0dfabd7ed9874362806000dd666dfd55cc5f3222ad1b7c59be1b",
+          "main_blob": "cefc1cc9b25feef1f2084f7f3dae2ea8c8fafef7",
+          "byte_equal_main": true,
+          "bytes": 19215
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/coordination/repository_test.go",
+          "sha256": "84bf80dc66f2b1f4a33638489138d769cd49e8168220a480f51fd3b1a66e9f5d",
+          "main_blob": "1805a1911829934f0111ff096bd13e22aaad75a2",
+          "byte_equal_main": true,
+          "bytes": 9870
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/recovery/codex_process_windows.go",
+          "sha256": "c7dc1a3916778592eeef69df24d6463f6a63deb8560e40b584b7cbf5a74c1600",
+          "main_blob": "8b3c0b2f1f5711acd4e920e4838e1085a74d8811",
+          "byte_equal_main": true,
+          "bytes": 15943
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/recovery/codex_process_windows_test.go",
+          "sha256": "8f3a92e9ced4eac07784ae749a3d65fd129d318ee7cccb4ccba2fdc76fa269d2",
+          "main_blob": "f037acf0b12693bd6fabc4dd2c8789da5cbd80d1",
+          "byte_equal_main": true,
+          "bytes": 12413
+        },
+        {
+          "status": "??",
+          "path": ".github/workflows/windows-owned-journal.yml",
+          "sha256": "6fcfc8f1748b53d794c9c9f41a0de9522fd74b04e303d741acad3990d7253234",
+          "main_blob": "76c16975f45e259cb514b6a339b1a2aa1ea6740c",
+          "byte_equal_main": false,
+          "bytes": 10322,
+          "review": "Main adds the independent frozen driver-privilege negative control and current isolated fixture control under863; original permission-order counterexample and repetitions/budgets retained."
+        },
+        {
+          "status": "??",
+          "path": "docs/investigations/windows-descendant-ownership-837.md",
+          "sha256": "a72bcce3883510607fcd8f356f52ce7ec800961b8a5a06cb61bef6a8fe55985b",
+          "main_blob": "1271d4e6cfe38b455852457138977de5f682f02f",
+          "byte_equal_main": false,
+          "bytes": 5726,
+          "review": "Main appends original8500fa7d driver-context failure and bounded863 fixture-isolation explanation."
+        },
+        {
+          "status": "??",
+          "path": "docs/investigations/windows-repository-witness-855.md",
+          "sha256": "32cf88b37e16fe7d672c6ae5361e5132433b43020fde650507cadb1799b3e821",
+          "main_blob": "aa5053fb8075662f675ed531bb60786cf6d46ea2",
+          "byte_equal_main": true,
+          "bytes": 2532
+        },
+        {
+          "status": "??",
+          "path": "docs/validation/homebrew-native-components-2026-11-30/README.md",
+          "sha256": "4bf28c7f19196317cfdf657972a41f344280b5a1b8a0e95745c2304ac259c949",
+          "main_blob": "e5b69e58007b6dc70c12344dee5083e5455f728a",
+          "byte_equal_main": true,
+          "bytes": 2244
+        },
+        {
+          "status": "??",
+          "path": "docs/validation/homebrew-native-components-2026-11-30/receipt.json",
+          "sha256": "d0bae74d7fd503c580320efdd5dc12a992cc7149b234a3a5f5f59432bd856f63",
+          "main_blob": "2c197880e2c516367d99a500a3cdb99735246826",
+          "byte_equal_main": true,
+          "bytes": 1923
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/recovery/codex_process_foreign_driver_native_windows_test.go",
+          "sha256": "d6baecea716a5b7b5fdf6dc667eeaa494871fb73fdaaf172cf9dc4b71224a3e3",
+          "main_blob": "e7a14ecd5fdf69b80c968deb64b965ee951d5c8b",
+          "byte_equal_main": true,
+          "bytes": 2490
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go",
+          "sha256": "fb89016abf84dd6ef260f2ade8f60c46ead52e729812d61f5059ab4ee404d3bf",
+          "main_blob": "d6993b3b67c4f0e5bff66993903078d9abafdeb2",
+          "byte_equal_main": true,
+          "bytes": 15553
+        }
+      ]
+    },
+    {
+      "worktree": "release-20261127",
+      "head": "fc75e0cb6b32f5bc6a761e91656036d2186890d9",
+      "source_files": []
+    },
+    {
+      "worktree": "roadmap-20261127",
+      "head": "9b4d836e93fda59e55632479b23000c84717e9d5",
+      "source_files": []
+    },
+    {
+      "worktree": "windows-ownership-837-qualification",
+      "head": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "source_files": [
+        {
+          "status": " M",
+          "path": "webmux/server/internal/recovery/codex_process_windows.go",
+          "sha256": "c7dc1a3916778592eeef69df24d6463f6a63deb8560e40b584b7cbf5a74c1600",
+          "main_blob": "8b3c0b2f1f5711acd4e920e4838e1085a74d8811",
+          "byte_equal_main": true,
+          "bytes": 15943
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/recovery/codex_process_windows_test.go",
+          "sha256": "8f3a92e9ced4eac07784ae749a3d65fd129d318ee7cccb4ccba2fdc76fa269d2",
+          "main_blob": "f037acf0b12693bd6fabc4dd2c8789da5cbd80d1",
+          "byte_equal_main": true,
+          "bytes": 12413
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go",
+          "sha256": "2c6f0dcc87986c8344cf9f3746bfbee54c3a217dc174283f75030cbb6a5793f2",
+          "main_blob": "d6993b3b67c4f0e5bff66993903078d9abafdeb2",
+          "byte_equal_main": false,
+          "bytes": 15171,
+          "review": "Main limits privilege reduction to explicitly selected disposable children; preserves original driver context and adds checks around both account subcases under863."
+        }
+      ]
+    },
+    {
+      "worktree": "windows-repository-855-qualification",
+      "head": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "source_files": [
+        {
+          "status": " M",
+          "path": ".github/workflows/windows-arm-native.yml",
+          "sha256": "32315d63a29266b269e8a857dd664e9ecf9bc2fbf1ae0ff5a598ea7de284bab8",
+          "main_blob": "0df7f695b42fc203855422057f97ee85f2bbb395",
+          "byte_equal_main": false,
+          "bytes": 9843,
+          "review": "Only later native TypeScript executable audit is added on main; original workflow content retained."
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/coordination/repository_test.go",
+          "sha256": "84bf80dc66f2b1f4a33638489138d769cd49e8168220a480f51fd3b1a66e9f5d",
+          "main_blob": "1805a1911829934f0111ff096bd13e22aaad75a2",
+          "byte_equal_main": true,
+          "bytes": 9870
+        }
+      ]
+    },
+    {
+      "worktree": "worker-mac-848-qualification",
+      "head": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "source_files": [
+        {
+          "status": " M",
+          "path": "docs/mac-bridge.md",
+          "sha256": "a05075d834b559d737aaddbf823be0d1ad587b9f4f5f7af039ceb0742a2da2d4",
+          "main_blob": "910b41ff072fbdb86fbef3a14ccaadbbd10d4616",
+          "byte_equal_main": true,
+          "bytes": 6416
+        },
+        {
+          "status": " M",
+          "path": "tests/frontend/MacBridgePanel.test.tsx",
+          "sha256": "8fde5532b990db57d2e01e4edf930ff40f768710d0598ae76c25f37e8f60de18",
+          "main_blob": "f2c18a88aacb7566bd01ed00571c6f0b2c5d8ef0",
+          "byte_equal_main": true,
+          "bytes": 6108
+        },
+        {
+          "status": " M",
+          "path": "webmux/frontend/src/utils/macSession.ts",
+          "sha256": "ab7b30b4ba0a2eb8f95832cad49fd150a6c3b26de9cfd7dadbc8ec61c67fd39d",
+          "main_blob": "8b28b8ce51a855e587bfc248ab7bc699e7224322",
+          "byte_equal_main": true,
+          "bytes": 1554
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/coordinationclient/client_test.go",
+          "sha256": "b445a1cedb187b3f801e038a507f5845e9117f98c060e38d7816cb188dc72b0f",
+          "main_blob": "ea63d21e7c8a00ddce030c8cd057242a68805e6b",
+          "byte_equal_main": false,
+          "bytes": 7214,
+          "review": "Main isolates fixture session identity and adds foreign-session refusal under847; original redirect/busy/expiry/overlap controls retained."
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/httpapi/mac_bridge.go",
+          "sha256": "6763949f5188ebb27f734caf83b921552322f36bb606c3dfd5de8a4953f8afce",
+          "main_blob": "140669fb0252b44d002486a555da291c9959b26f",
+          "byte_equal_main": false,
+          "bytes": 5007,
+          "review": "Only registration parameter changes from standard ServeMux to the application router; original protected and federation routes preserved."
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/httpapi/mac_bridge_test.go",
+          "sha256": "b7154d34a7c20ed769b3cc5d4e1347c4111c707f7583d06abfe0f9015d7defb5",
+          "main_blob": "3101726d66e6224c7863058f1c3f750bb4d58589",
+          "byte_equal_main": true,
+          "bytes": 4042
+        },
+        {
+          "status": " M",
+          "path": "webmux/server/internal/macbridge/bridge.go",
+          "sha256": "55c8c8e5ad5cca84371ea1de48ce9073233f3d66c66e33ff7aa344eb22416c20",
+          "main_blob": "d52c5a2893870b6de2bdb62db980c8debb441544",
+          "byte_equal_main": true,
+          "bytes": 7713
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/.build/848-probe/main.go",
+          "sha256": "46aeeb3fc2b56cac0ccea1a476367239e19f8a0d22816ecbe3e9d9f0faa6fedd",
+          "main_blob": null,
+          "byte_equal_main": false,
+          "bytes": 321,
+          "review": "Small private848 WorkerConnection JSON probe remains in original .build directory; not a shipped helper or a complete worker acceptance receipt."
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/macbridge/worker.go",
+          "sha256": "fc1990e0d3eefa781ca6f20d8d7d7f883abb1f4055537b9872553bc6d55cda30",
+          "main_blob": "d7b540f1fed91c5eb6ea0697aabdfaf76c0a190b",
+          "byte_equal_main": true,
+          "bytes": 3535
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/macbridge/worker_config_other.go",
+          "sha256": "88a913cc3eee6691d35c459dce9e2cb4e493c5ed7d2ee786cf4901a6f5b114df",
+          "main_blob": "02bad24cfc7742bec9042a726a94765c08b668f6",
+          "byte_equal_main": true,
+          "bytes": 351
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/macbridge/worker_config_other_test.go",
+          "sha256": "f3b1fedf906daea55a5f52f60751cf7796f6e858ad33fd12d1e63fe812bf1519",
+          "main_blob": "0ac2dd0929241dcb16ed26f99f72cb9009b4c541",
+          "byte_equal_main": true,
+          "bytes": 519
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/macbridge/worker_config_unix.go",
+          "sha256": "36954b622232f73f67cd26924a4526da45722a913538bd410fefe957b390e633",
+          "main_blob": "5fe645a3e12fab68a5187fb3183743f3dee99201",
+          "byte_equal_main": true,
+          "bytes": 934
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/macbridge/worker_test.go",
+          "sha256": "be6fb1dcdce9ae93afee2e3d3067b12d1e0f00f6486b62d79ddf26319159dce4",
+          "main_blob": "3f0c6550bff67dc391e31143add2993bb421d71f",
+          "byte_equal_main": true,
+          "bytes": 3367
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/maccoord/worker_status.go",
+          "sha256": "b235843d20ba9a05ef2f5dbd570fc23563c1b9c6f9bf84d1f7a78a43f84ff700",
+          "main_blob": "bfd095fe8bd59a52472cfa6bc88b64abceaffeaa",
+          "byte_equal_main": true,
+          "bytes": 3301
+        },
+        {
+          "status": "??",
+          "path": "webmux/server/internal/maccoord/worker_status_test.go",
+          "sha256": "dec520ec9be9aa97623b48df3f88e7fa136d94335544acd7815b958f2e134870",
+          "main_blob": "f099e7065cf95c6a8dfd044be6ccf5f9f6f93277",
+          "byte_equal_main": true,
+          "bytes": 5183
+        }
+      ]
+    }
+  ],
+  "historical_merge_tips": {
+    "main": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+    "objects": [
+      {
+        "commit": "d2d305ae4c4aad7d43c547911097c6b9264636a0",
+        "parents": [
+          "6fd01f5f8f07e19d34f6ba70ea96fa00abaebb2a",
+          "49d0b390f904878e85e59f9f38487cccd6e892a4"
+        ],
+        "parents_ancestor_main": [
+          true,
+          true
+        ],
+        "actual_tree": "60429a0ce90b8d0a3ce3ed9dd41b0a8649304807",
+        "calculated_historical_parent_merge_output": "60429a0ce90b8d0a3ce3ed9dd41b0a8649304807\n",
+        "merge_tree_exit": 0,
+        "nonmerge_patch_equivalence_cherry": "",
+        "scope": "Tree/ancestry evidence only. Historical native and physical acceptance remain separately required."
+      },
+      {
+        "commit": "26e393ca1e6a55ad34922966f44c05efc9ae7931",
+        "parents": [
+          "8b4aafb7553bdc2c2844be91d160fc1993a5bfc0",
+          "db82695a13cec4d4b10bb8f78f372a6b30ebdbc2"
+        ],
+        "parents_ancestor_main": [
+          true,
+          true
+        ],
+        "actual_tree": "2d4d01ffdb6e1e6ee723a2d74bcbce3f082a4bde",
+        "calculated_historical_parent_merge_output": "2d4d01ffdb6e1e6ee723a2d74bcbce3f082a4bde\n",
+        "merge_tree_exit": 0,
+        "nonmerge_patch_equivalence_cherry": "",
+        "scope": "Tree/ancestry evidence only. Historical native and physical acceptance remain separately required."
+      }
+    ]
+  },
+  "native_replay": {
+    "source": "29b9b29018a9b6552cec1b9b214218118006e2a2",
+    "main": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+    "native_history_production_tail_exact": true,
+    "native_history_original_test_exact": true,
+    "replayfilter_original_table_rows_retained": 13,
+    "original_table_loop_assertions_exact": true,
+    "original_buffered_payload_refusal_test_exact": true,
+    "current_filter_additions": "Xterm profile boundaries, passive links/colors, REP and control parsing; reviewed separately from generic filter original assertions.",
+    "scope": "Original replay request exclusion source/test custody only. Fresh Windows/reboot/provider/native acceptance under318 and active followups remains required."
+  },
+  "limits": [
+    "Only bounded code/document paths are compared; local state, ignored assets, original receipts and full fleet data remain separately retained and require custody review.",
+    "Ancestry and exact source equality do not qualify native reboot/provider, phone or physical interaction acceptance.",
+    "No original worktree/ref/WIP/probe/session was deleted or modified."
+  ],
+  "current_tree_projection": {
+    "original_git_blob": "1e7e93aaf71f683fbe4c27bba335de3619eac070",
+    "read_original": "git show 1e7e93aaf71f683fbe4c27bba335de3619eac070",
+    "omitted_reference_names": 32,
+    "scope": "Retired integration branch names omitted from this documentation projection. Original object IDs, ancestry results, historical totals and all unrelated evidence are unchanged. Original complete evidence remains in the Git blob; this is not a new custody audit."
+  }
+}

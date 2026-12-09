@@ -10,26 +10,39 @@ import { chromium, expect } from '@playwright/test';
 import argon2 from 'argon2';
 import * as yaml from 'js-yaml';
 import { discoveryFixtureFamily, fixtureHostPort } from './discovery-fixture-endpoints.mts';
+import { discoveryPeerTarget, ownedPeerAuditPython } from './discovery-fixture-peer.mts';
 
 const { values } = parseArgs({ options: {
   output: { type: 'string' }, peer: { type: 'string' },
   'local-bind': { type: 'string' }, 'remote-bind': { type: 'string' },
   'local-interface': { type: 'string' }, 'remote-interface': { type: 'string' },
   'ip-family': { type: 'string' },
+  'peer-platform': { type: 'string' },
   'manual-peer-fallback': { type: 'boolean', default: false },
   'duplicate-host': { type: 'boolean', default: false },
+  'spoofed-announcement': { type: 'boolean', default: false },
   'changed-node-proof': { type: 'boolean', default: false },
+  'migration-after-refresh': { type: 'boolean', default: false },
   lifecycle: { type: 'boolean', default: false },
 } });
 const output = values.output, peer = values.peer;
 const localBind = values['local-bind'], remoteBind = values['remote-bind'];
 if (!output || !path.isAbsolute(output) || !peer || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(peer)
   || !localBind || !remoteBind) {
-  throw new Error('Require --output FRESH_ABSOLUTE_DIRECTORY --peer AUTHORIZED_LINUX_ARM64_SSH_HOST --local-bind RECEIVER_LAN_IP --remote-bind LINUX_ARM64_LAN_IP');
+  throw new Error('Require --output FRESH_ABSOLUTE_DIRECTORY --peer AUTHORIZED_NATIVE_ARM64_SSH_HOST --local-bind RECEIVER_LAN_IP --remote-bind CONTROLLER_LAN_IP');
 }
+const peerTarget = discoveryPeerTarget(values['peer-platform']);
 const ipFamily = discoveryFixtureFamily(values['ip-family'], localBind, remoteBind);
 const manualPeerFallback = values['manual-peer-fallback'];
 const duplicateHost = values['duplicate-host'];
+const spoofedAnnouncement = values['spoofed-announcement'];
+const migrationAfterRefresh = values['migration-after-refresh'];
+if (spoofedAnnouncement && (migrationAfterRefresh || manualPeerFallback || duplicateHost || values.lifecycle || values['changed-node-proof'])) {
+  throw new Error('Spoofed-announcement qualification is a separate scenario; do not combine it with other scenario modes');
+}
+if (migrationAfterRefresh && (!values.lifecycle || manualPeerFallback || duplicateHost || values['changed-node-proof'])) {
+  throw new Error('Migration-after-refresh control requires --lifecycle and no other scenario mode');
+}
 if (duplicateHost && (manualPeerFallback || values.lifecycle || values['changed-node-proof'])) {
   throw new Error('Duplicate-host qualification is a separate scenario; do not combine it with other scenario modes');
 }
@@ -40,7 +53,7 @@ if (!((process.platform === 'darwin' && process.arch === 'arm64') || (process.pl
   throw new Error('Native macOS ARM64 or Linux x86_64 primary required');
 }
 const receiverTarget = { role: 'receiver', goos: process.platform, goarch: process.arch === 'arm64' ? 'arm64' : 'amd64' };
-const controllerTarget = { role: 'controller', goos: 'linux', goarch: 'arm64' };
+const controllerTarget = { role: 'controller', goos: peerTarget.goos, goarch: peerTarget.goarch };
 const receiverLabel = process.platform === 'darwin' ? 'macOS ARM64' : 'Linux x86_64';
 
 process.umask(0o077);
@@ -72,8 +85,11 @@ const receipt: Record<string, unknown> = { passed: false, revision, sourcesBefor
   lifecycle: values.lifecycle,
   manualPeerFallback,
   duplicateHost,
+  spoofedAnnouncement,
+  migrationAfterRefresh,
   ipFamily,
-  scope: 'Actual protected cmd/webmux processes and browser enrollment; isolated homes and process-local Linux fixture certificate trust. Not installed-service, OS trust or real-agent/MAC acceptance.' };
+  peerPlatform: `${peerTarget.goos}-${peerTarget.goarch}`,
+  scope: 'Actual protected cmd/webmux processes and browser enrollment; isolated homes and owned process-local fixture certificate trust. Not installed-service, OS trust or real-agent/MAC acceptance.' };
 const passed = (name: string) => { checks.push(name); console.log(`PASS ${name}`); };
 const fallbackSnapshots: unknown[] = [];
 const fallbackEvidence: Record<string, unknown> = { snapshots: fallbackSnapshots };
@@ -108,14 +124,21 @@ type Candidate = { claimed_id: string; host: string; address: string; port: numb
 const localHome = path.join(output, 'receiver-home');
 const receiverImage = path.join(output, 'receiver-webmux');
 const controllerImage = path.join(output, 'controller-webmux');
-let remoteRoot = '', localProcess: ChildProcess | undefined, duplicateProcess: ChildProcess | undefined, remoteProcess: ChildProcess | undefined, tunnel: ChildProcess | undefined;
+let remoteRoot = '', localProcess: ChildProcess | undefined, duplicateProcess: ChildProcess | undefined, spoofedProcess: ChildProcess | undefined, remoteProcess: ChildProcess | undefined, tunnel: ChildProcess | undefined;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let token = '', controllerURL = '';
 const localEnv: NodeJS.ProcessEnv = Object.fromEntries(['PATH','HOME','TMPDIR','LANG','TZ'].flatMap(k => process.env[k] ? [[k, process.env[k]]] : []));
+// Node-policy socket assertions must not count the independent MAC browser.
+// Disable the independent local MAC browse in private fixtures; no live MAC
+// credential or connection configuration is read.
+localEnv.WEBMUX_MAC_DISCOVERY_DISABLED = '1';
+const macIsolationObservations: unknown[] = [];
+receipt.macFixtureIsolation = { mode: 'local-mac-discovery-disabled', observations: macIsolationObservations };
 const launcher = `import os,sys,json,pathlib,subprocess,hashlib
 p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'webmux'
 assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
 h=r/'home';(h/'config').mkdir(parents=True,exist_ok=True)
+assert p['env']['WEBMUX_MAC_DISCOVERY_DISABLED']=='1'
 for n,v in p['files'].items():
  f=h/'config'/n
  if not f.exists():f.write_text(v);f.chmod(0o600)
@@ -142,15 +165,18 @@ func main(){
 `;
 async function stopRemote() {
   if (!remoteProcess || !remoteRoot) return;
-  remote(`import os,sys,json,pathlib,signal,time
-r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());exe=r/'webmux'
+  remote(`import signal,time
+${ownedPeerAuditPython}
+r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());exe=(r/'webmux').resolve(strict=True)
 for sig in (signal.SIGTERM,signal.SIGKILL):
  try:
-  if (pathlib.Path('/proc')/str(pid)/'exe').resolve(strict=True)!=exe:raise RuntimeError('owned executable mismatch')
+  actual=peer_executable(pid)
+  if actual is None:break
+  if actual!=exe:raise RuntimeError('owned executable mismatch')
   os.kill(pid,sig)
  except (ProcessLookupError,FileNotFoundError):break
  for _ in range(50):
-  if not (pathlib.Path('/proc')/str(pid)/'exe').exists():break
+  if peer_executable(pid) is None:break
   time.sleep(.1)
  else:continue
  break`, { root: remoteRoot });
@@ -159,6 +185,16 @@ for sig in (signal.SIGTERM,signal.SIGKILL):
 }
 async function api(endpoint: string, method = 'GET', body?: unknown) {
   return fetch(controllerURL+'/api'+endpoint, { method, headers: { Authorization: 'Bearer '+token, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+}
+async function requireMacFixtureIsolation(phase: string) {
+  let state: { connection?: string; discovered?: boolean } = {};
+  await expect.poll(async () => {
+    const response = await api('/mac/bridge'); expect(response.status).toBe(200);
+    state = await response.json() as { connection?: string; discovered?: boolean };
+    return state.connection;
+  }, { timeout: 5000 }).toBe('disabled');
+  expect(state.discovered).toBe(false);
+  macIsolationObservations.push({ phase, state });
 }
 async function directory() {
   const r = await api('/server-directory'); expect(r.status).toBe(200); return await r.json() as Directory;
@@ -170,27 +206,16 @@ async function unavailableDiscovery(phase: string) {
   expect(view.started).toBe(false);
   expect(view.error).toBe(unavailableDiscoveryMessage);
   expect(view.candidates).toEqual([]);
-  const udpSockets = JSON.parse(remote(`import json,pathlib,sys
-r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());proc=pathlib.Path('/proc')/str(pid)
-assert (proc/'exe').resolve(strict=True)==r/'webmux'
-inodes=set()
-for fd in (proc/'fd').iterdir():
- try:target=fd.readlink().as_posix()
- except FileNotFoundError:continue
- if target.startswith('socket:['):inodes.add(target[8:-1])
-owned=[]
-for family in ('udp','udp6'):
- for row in (proc/'net'/family).read_text().splitlines()[1:]:
-  fields=row.split()
-  if fields[9] in inodes:owned.append({'family':family,'port':int(fields[1].split(':')[1],16)})
-print(json.dumps(owned))`, { root: remoteRoot }));
+  const udpSockets = JSON.parse(remote(`${ownedPeerAuditPython}
+r=pathlib.Path(json.load(sys.stdin)['root'])
+print(json.dumps(owned_peer_udp(r)))`, { root: remoteRoot }));
   expect(udpSockets).toEqual([]);
   fallbackSnapshots.push({ phase, view, udpSockets });
   return true;
 }
 try {
   const native = JSON.parse(remote(`import os,json;print(json.dumps({'kernel':os.uname().sysname,'machine':os.uname().machine}))`));
-  expect(native).toEqual({ kernel: 'Linux', machine: 'aarch64' });
+  expect(native).toEqual({ kernel: peerTarget.kernel, machine: peerTarget.machine });
   receipt.remoteRuntime = native;
   const unavailableInterface = manualPeerFallback ? 'wm-no-' + randomBytes(3).toString('hex') : '';
   if (manualPeerFallback) {
@@ -206,8 +231,13 @@ p=json.load(sys.stdin);print(json.dumps(not any(name==p['name'] for _,name in so
     run('go', ['run', './cmd/build', '-goos', target.goos, '-goarch', target.goarch, '-o', path.join(output, target.role+'-webmux')], undefined, path.join(root, 'webmux/server'));
   }
   receipt.binarySHA256 = { receiver: sha(fs.readFileSync(receiverImage)), controller: sha(fs.readFileSync(controllerImage)) };
+  const spoofedImage = path.join(output, 'spoofed-endpoint');
+  if (spoofedAnnouncement) {
+    run('go', ['test', '-c', '-o', spoofedImage, './internal/discovery'], undefined, path.join(root, 'webmux/server'));
+    receipt.spoofedEndpointSHA256 = sha(fs.readFileSync(spoofedImage));
+  }
   fs.writeFileSync(path.join(output,'tls-diagnostic.go'),tlsDiagnostic);
-  const diagnosticBuild=spawnSync('go',['build','-trimpath','-o',path.join(output,'tls-diagnostic'),path.join(output,'tls-diagnostic.go')],{env:{...process.env,GOOS:'linux',GOARCH:'arm64',CGO_ENABLED:'0'},encoding:'utf8',timeout:120_000});
+  const diagnosticBuild=spawnSync('go',['build','-trimpath','-o',path.join(output,'tls-diagnostic'),path.join(output,'tls-diagnostic.go')],{env:{...process.env,GOOS:peerTarget.goos,GOARCH:peerTarget.goarch,CGO_ENABLED:'0'},encoding:'utf8',timeout:120_000});
   fs.writeFileSync(path.join(output,'tls-diagnostic-build.log'),diagnosticBuild.stdout+diagnosticBuild.stderr);
   if(diagnosticBuild.error)throw diagnosticBuild.error;
   if(diagnosticBuild.status!==0)throw new Error('Native TLS diagnostic build failed; retain private log');
@@ -215,8 +245,12 @@ p=json.load(sys.stdin);print(json.dumps(not any(name==p['name'] for _,name in so
   const prepared = JSON.parse(remote(`import os,tempfile,json,pathlib,socket
 base=pathlib.Path.home()/'.cache'/'webmux';base.mkdir(exist_ok=True)
 r=tempfile.mkdtemp(prefix='discovered-app-',dir=base);os.chmod(r,0o700)
-s=socket.socket(socket.AF_INET6 if ${ipFamily}==6 else socket.AF_INET,socket.SOCK_STREAM);s.bind((${JSON.stringify(remoteBind)},0));port=s.getsockname()[1];s.close()
-print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
+s=socket.socket(socket.AF_INET6 if ${ipFamily}==6 else socket.AF_INET,socket.SOCK_STREAM);s.bind((${JSON.stringify(remoteBind)},0));port=s.getsockname()[1]
+tls_port=8443
+if ${peerTarget.goos === 'darwin' ? 'True' : 'False'}:
+ other=socket.socket(socket.AF_INET6 if ${ipFamily}==6 else socket.AF_INET,socket.SOCK_STREAM);other.bind((${JSON.stringify(remoteBind)},0));tls_port=other.getsockname()[1];other.close()
+s.close()
+print(json.dumps({'root':r,'port':port,'tls_port':tls_port}))`)) as { root: string; port: number; tls_port: number };
   remoteRoot = prepared.root;
   if (!/^\/[A-Za-z0-9_./-]+\/discovered-app-[A-Za-z0-9_]+$/.test(remoteRoot)) throw new Error('Unexpected owned remote path');
   receipt.remoteRoot = remoteRoot;
@@ -239,14 +273,24 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
   const certConfig = path.join(output,'certificate.cnf');
   fs.writeFileSync(certConfig, `[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=extensions\n[dn]\nCN=WebMux isolated native application\n[extensions]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,digitalSignature,keyCertSign\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:${localBind},DNS:${hostname}\n`);
   run('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-config',certConfig,'-keyout',path.join(localHome,'config/tls/key.pem'),'-out',path.join(localHome,'config/tls/cert.pem')]);
+  let fixtureCA = fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8');
+  if (spoofedAnnouncement) {
+    run('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-config',certConfig,
+      '-keyout',path.join(output,'spoofed-key.pem'),'-out',path.join(output,'spoofed-cert.pem')]);
+    expect(sha(fs.readFileSync(path.join(output,'spoofed-key.pem'))))
+      .not.toBe(sha(fs.readFileSync(path.join(localHome,'config/tls/key.pem'))));
+    // Trust only these disposable fixture certificates in the controller
+    // process. The adversary is valid for the hostname but lacks the pinned key.
+    fixtureCA += fs.readFileSync(path.join(output,'spoofed-cert.pem'),'utf8');
+  }
   const receiverFiles = { ...defaults, 'auth.yaml': auth, 'app.yaml': app(localBind,httpPort,tlsPort), 'macos-setup.yaml':'skipped: true\n',
     'node-discovery.yaml':yaml.dump({version:1,id:nodeID,browse:false,advertise:true,interfaces:values['local-interface']?[values['local-interface']]:[]}),
     'servers.yaml':yaml.dump({version:1,servers:[],grants:[{id:'native-application',owner:'qualifier',token_env:'NATIVE_APP_GRANT'}]}) };
   for (const [name,text] of Object.entries(receiverFiles)) fs.writeFileSync(path.join(localHome,'config',name),text,{mode:0o600});
   Object.assign(localEnv,{WEBMUX_HOME:localHome,WEBMUX_ROOT:'',NATIVE_APP_GRANT:grant});
-  const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,8443),'fixture-ca.pem':fs.readFileSync(path.join(localHome,'config/tls/cert.pem'),'utf8'),
+  const payload = { root:remoteRoot,sha256:sha(fs.readFileSync(controllerImage)),files:{...defaults,...(peerTarget.goos === 'darwin' ? { 'macos-setup.yaml': 'skipped: true\n' } : {}),'auth.yaml':auth,'app.yaml':app(remoteBind,prepared.port,prepared.tls_port),'fixture-ca.pem':fixtureCA,
     'node-discovery.yaml':yaml.dump({version:1,id:controllerID,browse:true,advertise:false,interfaces:manualPeerFallback?[unavailableInterface]:values['remote-interface']?[values['remote-interface']]:[]}),
-    'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{} };
+    'servers.yaml':yaml.dump({version:1,servers:[],grants:[]})},env:{WEBMUX_MAC_DISCOVERY_DISABLED:'1'} };
   const launchRemote = () => { const p=child('ssh',[...sshArgs,peer,'python3 -c '+quote(launcher)],'controller-ssh.log');p.stdin!.end(JSON.stringify(payload));return p; };
   if (duplicateHost) {
     const duplicateHome = path.join(output, 'duplicate-home');
@@ -259,7 +303,8 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
       'node-discovery.yaml':yaml.dump({version:1,id:duplicateID,browse:false,advertise:true,interfaces:values['local-interface']?[values['local-interface']]:[]}),
       'servers.yaml':yaml.dump({version:1,servers:[],grants:[]}) };
     for (const [name,text] of Object.entries(files)) fs.writeFileSync(path.join(duplicateHome,'config',name),text,{mode:0o600});
-    const duplicateEnv: NodeJS.ProcessEnv = { ...localEnv, WEBMUX_HOME: duplicateHome };
+    const duplicateEnv: NodeJS.ProcessEnv = { ...localEnv, WEBMUX_HOME: duplicateHome, WEBMUX_MAC_DISCOVERY_DISABLED: '1' };
+    expect(duplicateEnv.WEBMUX_MAC_DISCOVERY_DISABLED).toBe('1');
     delete duplicateEnv.NATIVE_APP_GRANT;
     duplicateProcess = child(receiverImage, [], 'duplicate-receiver.log', duplicateEnv);
     duplicateEvidence.claimedIDs = [nodeID, duplicateID];
@@ -267,6 +312,7 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
       !== sha(fs.readFileSync(path.join(duplicateHome,'config/tls/cert.pem')));
     expect(duplicateEvidence.distinctTLSCertificates).toBe(true);
   }
+  expect(localEnv.WEBMUX_MAC_DISCOVERY_DISABLED).toBe('1');
   localProcess=child(receiverImage,[],'receiver.log',localEnv);
   remoteProcess=launchRemote();
   controllerURL=`http://127.0.0.1:${forward}`;
@@ -274,6 +320,7 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
   await expect.poll(async()=>{try{return(await fetch(controllerURL+'/api/health',{signal:AbortSignal.timeout(1000)})).status;}catch{return 0;}},{timeout:20_000}).toBe(200);
   const login=await fetch(controllerURL+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'qualifier',password})});
   expect(login.status).toBe(200);token=(await login.json() as {token:string}).token;
+  await requireMacFixtureIsolation('initialization');
   expect((await fetch(controllerURL+'/api/discovered-nodes')).status).toBe(401);
   let observed: Candidate | undefined;
   const initialCandidates: { observedAt: string; candidates: Candidate[] }[] = [];
@@ -291,7 +338,7 @@ print(json.dumps({'root':r,'port':port}))`)) as { root: string; port: number };
   } else {
     await expect.poll(async()=>{const r=await api('/discovered-nodes');expect(r.status).toBe(200);const view=await r.json() as {candidates:Candidate[]};initialCandidates.push({observedAt:new Date().toISOString(),candidates:view.candidates.filter(c=>c.claimed_id===nodeID)});observed=view.candidates.find(c=>c.claimed_id===nodeID&&c.port===tlsPort&&c.address===localBind&&c.tls);return !!observed;},{timeout:8000,intervals:[100,200,500]}).toBe(true);
     expect((await directory()).servers).toEqual([]);
-    passed(`actual Linux ARM64 application discovers ${receiverLabel} HTTPS application without enrolling it`);
+    passed(`actual ${peerTarget.label} application discovers ${receiverLabel} HTTPS application without enrolling it`);
   }
   const diagnostic=remote(`import os,sys,json,pathlib,subprocess,hashlib
 p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'tls-diagnostic';assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
@@ -382,6 +429,91 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
   expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
   passed(manualPeerFallback ? 'human browser manually configures the HTTPS endpoint with unavailable discovery and verifies node/account identity' : 'human browser configures the discovered HTTPS endpoint and explicitly verifies node/account identity');
   await page.screenshot({path:path.join(output,'enrolled.png'),fullPage:true});await browser.close();browser=undefined;
+  if (spoofedAnnouncement) {
+    const spoofedPort = await freePort(localBind);
+    const spoofedOutput = path.join(output, 'spoofed-observations');
+    const spoofedEnv: NodeJS.ProcessEnv = { ...localEnv,
+      WEBMUX_TEST_SPOOF_OUTPUT: spoofedOutput,
+      WEBMUX_TEST_SPOOF_ID: nodeID,
+      WEBMUX_TEST_SPOOF_HOST: hostname,
+      WEBMUX_TEST_SPOOF_BIND: localBind,
+      WEBMUX_TEST_SPOOF_CONTROLLER: remoteBind,
+      WEBMUX_TEST_SPOOF_PORT: String(spoofedPort),
+      WEBMUX_TEST_SPOOF_INTERFACE: values['local-interface'] ?? '',
+    };
+    delete spoofedEnv.NATIVE_APP_GRANT;
+    type SpoofedObservation = { ready:boolean; announcementPackets:number; controllerCertificateRequests:number; requests:number;
+      certificateRequestsBySource:Record<string,number>;
+      authorizationHeaders:number; proxyAuthorizationHeaders:number; cookies:number; closed:boolean };
+    const observation = () => JSON.parse(fs.readFileSync(path.join(spoofedOutput,'observation.json'),'utf8')) as SpoofedObservation;
+    const evidence: Record<string, unknown> = { independentKey:true, grantSupplied:false, samples:[] };
+    receipt.spoofedAnnouncementEvidence = evidence;
+    await stop(localProcess); localProcess = undefined;
+    expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(502);
+    spoofedProcess = child(spoofedImage, ['-test.run=^TestNodeNativeSpoofedEndpoint$', '-test.v', '-test.timeout=70s'], 'spoofed-endpoint.log', spoofedEnv);
+    await expect.poll(() => {
+      try { return observation().ready; } catch { return false; }
+    }, { timeout:8000, intervals:[100,200,500] }).toBe(true);
+    await expect.poll(async () => {
+      const response = await api('/discovered-nodes'); expect(response.status).toBe(200);
+      const view = await response.json() as { candidates:Candidate[] };
+      return view.candidates.some(c => c.claimed_id === nodeID && c.port === spoofedPort && c.address === localBind && c.tls);
+    }, { timeout:8000, intervals:[100,200,500] }).toBe(true);
+    evidence.forgedClaimActuallyDiscovered = true;
+    // A native remote TLS-only positive control proves this independent fixture
+    // certificate is trusted for the real hostname. It sends no HTTP/grant.
+    const diagnostic = JSON.parse(remote(`import os,sys,json,pathlib,subprocess,hashlib
+p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'tls-diagnostic';assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
+env=dict(os.environ,SSL_CERT_FILE=str(r/'home'/'config'/'fixture-ca.pem'))
+result=subprocess.run([str(b),p['host'],p['address'],str(p['port'])],env=env,capture_output=True,text=True,timeout=12)
+sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.returncode)`,
+      { root:remoteRoot, sha256:diagnosticHash, host:hostname, address:localBind, port:spoofedPort }));
+    expect(diagnostic.direct_address_tls).toBe('ok');
+    evidence.independentCertificateTrustedForHostname = true;
+    const before = observation();
+    expect(before.announcementPackets).toBeGreaterThan(0);
+    expect(Object.values(before.certificateRequestsBySource).reduce((sum,count) => sum+count,0)).toBeGreaterThan(0);
+    evidence.afterTLSOnlyControl = before;
+    const unchanged = async () => {
+      expect((await directory()).servers).toEqual([enrolled]);
+      expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(502);
+      const current = observation();
+      expect(current.requests).toBe(0);
+      expect(current.authorizationHeaders).toBe(0);
+      expect(current.proxyAuthorizationHeaders).toBe(0);
+      expect(current.cookies).toBe(0);
+      (evidence.samples as unknown[]).push({ observedAt:new Date().toISOString(), ...current });
+      return current;
+    };
+    // An actual attempt after the diagnostic baseline is required. Merely
+    // advertising an unreachable endpoint cannot satisfy the refusal control.
+    // Preserve every failed observation: expect.poll otherwise retries it.
+    const failures: string[] = []; evidence.continuityFailures = failures;
+    const sample = async () => {
+      try { return await unchanged(); }
+      catch (error) { failures.push(error instanceof Error ? error.message : String(error)); throw error; }
+    };
+    await expect.poll(async () => {
+      const current = await sample();
+      return Object.entries(before.certificateRequestsBySource).some(([source,count]) =>
+        (current.certificateRequestsBySource[source] ?? 0) > count);
+    }, { timeout:20_000, intervals:[500,1000] }).toBe(true);
+    const until = Date.now() + 10_000;
+    while (Date.now() < until) {
+      await sample();
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    expect(failures).toEqual([]);
+    await stop(spoofedProcess);
+    expect(spoofedProcess.exitCode).toBe(0);
+    spoofedProcess = undefined;
+    const final = observation();
+    expect(final.closed).toBe(true);
+    expect(final.requests).toBe(0);
+    evidence.final = final;
+    evidence.originalPinAndURLUnchanged = true;
+    passed('actual forged node claim is discovered and attempted but its independently trusted TLS key receives no HTTP, bearer or cookie and cannot change the enrolled peer');
+  }
   if (duplicateHost) {
     expect((await directory()).servers).toEqual([enrolled]);
     duplicateEvidence.onlyExplicitPrimaryEnrolled = true;
@@ -413,10 +545,61 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     passed('departed duplicate expires independently while the live primary stays discovered, uniquely enrolled and authorized');
   }
   if (!manualPeerFallback) {
+    if (migrationAfterRefresh) {
+      // Restart just after a fresh service observation, rather than allowing
+      // unrelated startup/UI time to choose a favorable refresh boundary.
+      // This additional precondition does not change the migration deadline.
+      const samples: unknown[] = [];
+      const phase: Record<string, unknown> = { startedAt: new Date().toISOString(), observations: samples };
+      receipt.migrationRefreshBoundary = phase;
+      const observe = async () => {
+        const response = await api('/discovered-nodes'); expect(response.status).toBe(200);
+        const view = await response.json() as { candidates: Candidate[] };
+        const candidate = view.candidates.find(c => c.claimed_id === nodeID && c.port === tlsPort && c.address === localBind && c.tls);
+        if (samples.length < 64) samples.push({ observedAt: new Date().toISOString(), candidate });
+        return candidate;
+      };
+      const initial = await observe(); expect(initial).toBeDefined();
+      let lastSeen = initial!.last_seen;
+      const settledAt = Date.now() + 5000;
+      await expect.poll(async () => {
+        const candidate = await observe();
+        const fresh = candidate !== undefined && candidate.last_seen !== lastSeen;
+        if (candidate) lastSeen = candidate.last_seen;
+        return Date.now() >= settledAt && fresh;
+      }, { timeout: 38_000, intervals: [500, 1000] }).toBe(true);
+      phase.freshLastSeen = lastSeen;
+      phase.receiverRestartRequestedAt = new Date().toISOString();
+    }
     await stop(localProcess);localProcess=undefined;
     fs.writeFileSync(path.join(localHome,'config/app.yaml'),app(localBind,httpPort,movedPort));
     localProcess=child(receiverImage,[],'receiver.log',localEnv);
-    await expect.poll(async()=>{const entry=(await directory()).servers.find(s=>s.id===enrolled.id);return entry?.url.endsWith(':'+movedPort);},{timeout:20_000,intervals:[200,500,1000]}).toBe(true);
+    try {
+      await expect.poll(async()=>{const entry=(await directory()).servers.find(s=>s.id===enrolled.id);return entry?.url.endsWith(':'+movedPort);},{timeout:20_000,intervals:[200,500,1000]}).toBe(true);
+    } catch (error) {
+      // Failure-only observations never retry or change the original predicate,
+      // deadline or result. Keep network records inside the private receipt.
+      const failure: Record<string, unknown> = { observedAt: new Date().toISOString(), expectedPort: movedPort };
+      receipt.portMigrationFailure = failure;
+      try {
+        const response = await api('/discovered-nodes');
+        failure.discoveryStatus = response.status;
+        if (response.status === 200) failure.discovery = await response.json();
+        failure.directory = await directory();
+        const raw = remote(`import os,sys,json,pathlib,subprocess,hashlib
+p=json.load(sys.stdin);r=pathlib.Path(p['root']);b=r/'tls-diagnostic';assert hashlib.sha256(b.read_bytes()).hexdigest()==p['sha256']
+env=dict(os.environ,SSL_CERT_FILE=str(r/'home'/'config'/'fixture-ca.pem'))
+result=subprocess.run([str(b),p['host'],p['address'],str(p['port'])],env=env,capture_output=True,text=True,timeout=12)
+sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.returncode)`,
+          { root: remoteRoot, sha256: diagnosticHash, host: observed!.host, address: localBind, port: movedPort });
+        failure.transportDiagnostic = JSON.parse(raw);
+        failure.afterDiagnosticAt = new Date().toISOString();
+        failure.afterDiagnosticDirectory = await directory();
+      } catch (probeError) {
+        failure.observationError = (probeError instanceof Error ? probeError.message : String(probeError)).slice(-2000);
+      }
+      throw error;
+    }
     const migrated=(await directory()).servers[0];expect(migrated.identity).toEqual(enrolled.identity);
     receipt.migratedIdentity=migrated.identity;
     expect((await api(`/servers/${enrolled.id}/sessions`)).status).toBe(200);
@@ -425,6 +608,7 @@ sys.stdout.write(result.stdout);sys.stderr.write(result.stderr);sys.exit(result.
     await expect.poll(async()=>{try{return(await api(`/servers/${enrolled.id}/sessions`)).status;}catch{return 0;}},{timeout:20_000}).toBe(200);
     expect((await directory()).servers[0]).toMatchObject({id:enrolled.id,url:migrated.url,identity:enrolled.identity});
     receipt.controllerRestartRetainedIdentity=true;
+    await requireMacFixtureIsolation('controller-restart');
     passed('actual controller restart retains verified peer identity and migrated endpoint');
     if (values.lifecycle) {
       const lifecycle: Record<string, unknown> = {};
@@ -478,22 +662,12 @@ f.write_text(p['policy']);f.chmod(0o600)`, { root: remoteRoot, policy: disabledP
       expect(disabled.policy.advertise).toBe(false);
       expect(disabled.error).toBe('');
       expect(disabled.candidates).toEqual([]);
+      await requireMacFixtureIsolation('discovery-disabled');
       // `started` means the discovery object initialized, including disabled
-      // objects. Independently inspect this owned Linux process's actual sockets.
-      const udpSockets = JSON.parse(remote(`import json,pathlib,sys
-r=pathlib.Path(json.load(sys.stdin)['root']);pid=int((r/'pid').read_text());proc=pathlib.Path('/proc')/str(pid)
-assert (proc/'exe').resolve(strict=True)==r/'webmux'
-inodes=set()
-for fd in (proc/'fd').iterdir():
- try:target=fd.readlink().as_posix()
- except FileNotFoundError:continue
- if target.startswith('socket:['):inodes.add(target[8:-1])
-owned=[]
-for family in ('udp','udp6'):
- for row in (proc/'net'/family).read_text().splitlines()[1:]:
-  fields=row.split()
-  if fields[9] in inodes:owned.append({'family':family,'port':int(fields[1].split(':')[1],16)})
-print(json.dumps(owned))`, { root: remoteRoot }));
+      // objects. Independently inspect this owned native process's actual sockets.
+      const udpSockets = JSON.parse(remote(`${ownedPeerAuditPython}
+r=pathlib.Path(json.load(sys.stdin)['root'])
+print(json.dumps(owned_peer_udp(r)))`, { root: remoteRoot }));
       lifecycle.disabledControllerUDPSockets = udpSockets;
       expect(udpSockets).toEqual([]);
       expect((await directory()).servers).toEqual([migrated]);
@@ -507,6 +681,7 @@ print(json.dumps(owned))`, { root: remoteRoot }));
     await expect.poll(async () => { try { return (await api(`/servers/${enrolled.id}/sessions`)).status; } catch { return 0; } },
       { timeout: 20_000 }).toBe(200);
     expect((await directory()).servers).toEqual([enrolled]);
+    await requireMacFixtureIsolation('manual-fallback-controller-restart');
     await unavailableDiscovery('controller-restart');
     fallbackEvidence.controllerRestartRetainedIdentity = true;
     passed('controller restart retains the manually configured peer while discovery remains unavailable');
@@ -527,7 +702,7 @@ print(json.dumps(owned))`, { root: remoteRoot }));
   if(browser)try{await browser.contexts()[0]?.pages()[0]?.screenshot({path:path.join(output,'failure.png'),fullPage:true});}catch{receipt.failureScreenshotUnavailable=true;}
   throw error;
 } finally {
-  const cleanup=await Promise.allSettled([browser?.close(),stop(localProcess),stopRemote(),...(duplicateHost ? [stop(duplicateProcess)] : [])]);
+  const cleanup=await Promise.allSettled([browser?.close(),stop(localProcess),stopRemote(),...(duplicateHost ? [stop(duplicateProcess)] : []),...(spoofedAnnouncement ? [stop(spoofedProcess)] : [])]);
   receipt.cleanup=cleanup.map(r=>r.status==='fulfilled'?'completed':String(r.reason));
   await stop(tunnel);
   if(remoteRoot)try{fs.writeFileSync(path.join(output,'controller.log'),remote(`import pathlib,sys,json;print((pathlib.Path(json.load(sys.stdin)['root'])/'server.log').read_text())`,{root:remoteRoot}));}catch{receipt.remoteLogUnavailable=true;}

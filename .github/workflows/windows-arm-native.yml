@@ -9,12 +9,18 @@ on:
 permissions:
   contents: read
 
+# Supersede ordinary PR updates, while keeping explicit reruns and non-PR
+# qualifications independent. A rerun of an old commit must not cancel a new one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+
 jobs:
   native-arm64:
     name: Windows ARM64 server and ConPTY
     runs-on: windows-11-arm
-    # Keep every renderer case and assertion deadline. The renderer step uses
-    # two isolated workers so setup plus the full suite fits this same budget.
+    # Ordinary Windows CI owns portable renderer cases. Here compare every
+    # actual ARM64 ConPTY capture; retain native Go tests and assertion deadlines.
     timeout-minutes: 60
     steps:
       - name: Verify native OS and worker headroom
@@ -40,7 +46,7 @@ jobs:
           go-version-file: webmux/server/go.mod
           architecture: arm64
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           architecture: arm64
@@ -55,6 +61,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 tool admission failed' }
           git rev-parse HEAD | Set-Content -Encoding utf8 "$env:WEBMUX_ARM_RECEIPTS/source-head.txt"
       - name: Test native ARM64 server
+        id: native_server_target
+        env:
+          # Match standard CI: timings contain no Git arguments, paths or values.
+          WEBMUX_SOURCE_TIMINGS: '1'
         shell: pwsh
         working-directory: webmux/server
         run: |
@@ -114,7 +124,7 @@ jobs:
         working-directory: webmux
         env:
           WEBMUX_SCREEN_REPLAY_ONLY: '1'
-        run: npm run test:e2e -- screen-replay.spec.ts --workers=2 --fully-parallel
+        run: npm run test:e2e -- screen-replay.spec.ts --grep "Go screen snapshot matches xterm conpty-" --workers=2 --fully-parallel
       - name: Verify headroom before the application build
         shell: pwsh
         run: |
@@ -128,6 +138,8 @@ jobs:
       - name: Build application frontend
         working-directory: webmux
         run: npm run build --workspace=frontend
+      - name: Audit actual ARM64 native TypeScript executable
+        run: node webmux/scripts/audit-native-typescript.mts
       - name: Qualify native ARM64 local application connection and Stop
         shell: pwsh
         run: |
@@ -156,3 +168,18 @@ jobs:
             ${{ runner.temp }}/webmux-arm64-native
             webmux/test-results
             test-results
+      - name: Record post-target Windows Git image inventory
+        if: always() && (steps.native_server_target.outcome == 'success' || steps.native_server_target.outcome == 'failure')
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $machine = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          node scripts/windows-git-inventory.mts --output "$env:RUNNER_TEMP/webmux-arm64-git-inventory/inventory.json" --native-machine $machine
+          if ($LASTEXITCODE -ne 0) { throw 'Post-target Git image inventory failed; original server outcome remains separate' }
+      - name: Preserve Windows Git image inventory
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-arm64-git-inventory
+          path: ${{ runner.temp }}/webmux-arm64-git-inventory
+          if-no-files-found: warn

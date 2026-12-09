@@ -1,0 +1,70 @@
+{
+  "exit_code": 0,
+  "go_children": [
+    {
+      "args": [
+        "version"
+      ],
+      "debug": "panicnil=1,http2client=1,http2client=1"
+    },
+    {
+      "args": [
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-tags=noembed",
+        "-ldflags=-X=github.com/microsoft/typescript-go/internal/core.version=7.0.2+webmux.1",
+        "-o",
+        "<repo>/.build/typescript/stage-I2EL2q/tsc",
+        "github.com/microsoft/typescript-go/cmd/tsgo"
+      ],
+      "debug": "panicnil=1,http2client=0"
+    },
+    {
+      "args": [
+        "list",
+        "-mod=readonly",
+        "-m",
+        "-json",
+        "github.com/microsoft/typescript-go"
+      ],
+      "debug": "panicnil=1,http2client=0"
+    }
+  ],
+  "parent_debug_unchanged": true,
+  "locked_manifests_unchanged": true,
+  "log_sha256": "dae3db3a4089a8d1d42068830cac1d6e1215bba6e18eb49c45663530a064461f",
+  "original_cold_linux_also_passed": true,
+  "original_native_macos_failure_retained": true,
+  "compiler": {
+    "compiler": ".build/typescript/18157220e6dca1b57f4a62a8e645b8a7fe9664157d02d3129ff857b94687e9eb/tsc",
+    "sha256": "b230bcd056ed4c8e284313d5efa6b9b5e368a39f8be934fda1c38f542949157b",
+    "version": "Version 7.0.2+webmux.1",
+    "parentEnvironmentUnchanged": true
+  },
+  "original_cold_linux": {
+    "source_head": "1c6a9de43509dc3f297d49e93a2f482b97da3840",
+    "started_at": "2026-12-04T21:25:51.595734+00:00",
+    "scope": "Unmodified native compiler entry, private cold module cache, original build flags, real Go1.27.4/pinned sources; existing30-minute Packaging budget",
+    "original_manifests_sha256": [
+      "b0470658fa0e126715b36e259f9974835f6d3160e061a5f8b2ab5396847a78bc",
+      "336c99c930d9f8deb0c9fd3daab3de6cffbb872eeebd9c76d5ffe2a975670511"
+    ],
+    "exit_code": 0,
+    "finished_at": "2026-12-04T21:25:59.529395+00:00",
+    "log_sha256": "7b373f8e20c868083795cd032fbe2cd1ba46c8ae9dd0c3df0d74ad9bd2dfcf7b",
+    "manifests_unchanged": true
+  },
+  "observed_native_failure": {
+    "run": 47426755244,
+    "job": 145369165427,
+    "failed_step": "Package combined native bundle",
+    "module": "golang.org/x/text@v0.41.0",
+    "observed_error": "HTTP/2 stream17 INTERNAL_ERROR received from peer",
+    "original_homebrew_cause_identified": false
+  },
+  "integrity_control_log_sha256": "81ec05900e2ab9b98b2ebcdeae1f4761a60d24a80c6c57d06432b9896263337c",
+  "native_failure_log_sha256": "3ed92af3eab7421eae8ea4a3af8a819a9ed360d09006fbb3b553c77e361afe20",
+  "full_native_original_acceptance": false
+}

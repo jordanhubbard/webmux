@@ -1,0 +1,34 @@
+{
+  "issue": 1102,
+  "native_version": "2.1.339",
+  "native_protocol": 1,
+  "native_sha256": "d75a18d2410ad9e4975803acf90135def745fa25a676baf84387265e82254bfe",
+  "qualification": {
+    "print_policy": {
+      "accept": true,
+      "hold": true,
+      "refuse": true
+    },
+    "print_go_sender_and_native_receipt": true,
+    "interactive_go_sender_and_native_receipt": true,
+    "interactive_policy_and_controller": {
+      "interactive-hold": true,
+      "interactive-refuse": true,
+      "interactive-controller": true
+    },
+    "linux_clauderuntime_suite": true,
+    "idle_and_shell_refused_before_native_write": true,
+    "go_vet_clauderuntime_httpapi": true,
+    "real_provider_calls": 0,
+    "original_worker_executable_preserved": true
+  },
+  "artifacts_sha256": {
+    "policy-results.jsonl": "5716aa0703a790765dc6284ecd1c9ff40667446b8578d2ee381547752078bf10",
+    "go-native.json": "0f5f9ea55284468d289a063ea01406d86f0e955f7c25e1e3af9906216662a487",
+    "go-results.jsonl": "25fce3ad6083d742ff61460ece690ac51ee4f1955ac2f32f380cced7f7510e20",
+    "controller-results.jsonl": "bf1d9ec033bb97ec6c0ad4b2777fcdb93e04c292030c2d493dade361e04e3b10",
+    "native.test": "67f3d4c91870cd89cd0898c713b809c41d9beca512c46bab15ebddb6d775b038",
+    "controller.test": "1fc6f648a4a4ddca85f17a1a9180ef2fcb95e5ca382bb7f96551ab075b7a6374"
+  },
+  "scope": "Isolated official binary transport/controller qualification, no active worker restart or live input. Production fleet activation is separate."
+}

@@ -1,0 +1,25 @@
+{
+  "native-steering-followup.trace": {
+    "sha256": "931540577d65ac08e3f489a3479409e7322d26247630d51d5087f1965435794a",
+    "bytes": 25478622
+  },
+  "native-steering-cpu.pprof": {
+    "sha256": "f721881f0d7258eda805c41bc7b9e7b88d9d9cd7adabd0f3ed33f72a68641a87",
+    "bytes": 17423
+  },
+  "native-steering-after-cpu.pprof": {
+    "sha256": "15c911595a8f7aff12bc17cbe4454d42e48ca713b4d29a7fdb854994ae3d679b",
+    "bytes": 12449
+  },
+  "before": {
+    "profile_duration_seconds": 5.03,
+    "cpu_sample_seconds": 3.1,
+    "go_test_seconds": 6.08
+  },
+  "after": {
+    "profile_duration_seconds": 2.62,
+    "cpu_sample_seconds": 1.24,
+    "go_test_seconds": 3.659
+  },
+  "scope": "One local macOS race-instrumented fixture before/after; not a controlled fleet performance benchmark or completed production deployment."
+}

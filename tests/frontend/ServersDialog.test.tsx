@@ -16,6 +16,39 @@ beforeEach(() => {
 });
 
 describe('server management', () => {
+  it('keeps assignment coordination separate from summary and reservation permissions', async () => {
+    render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add incoming grant' }));
+    const work = screen.getByLabelText('Allow incoming assignment coordination');
+    expect(work).not.toBeChecked();
+    expect(work).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Allow project coordination summaries'));
+    expect(work).toBeEnabled();
+    expect(work).not.toBeChecked();
+    fireEvent.click(work);
+    expect(screen.getByLabelText('Allow incoming shared worker reservations')).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'assignment-source' } });
+    fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'w'.repeat(40) } });
+    fireEvent.change(screen.getByLabelText('Sending node ID'), { target: { value: 'a'.repeat(32) } });
+    fireEvent.change(screen.getByLabelText('Sending account'), { target: { value: 'source-owner' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('assignment-source', expect.objectContaining({ coordination: true, coordination_work: true, coordination_messages: false, coordination_reservations: false, source_node_id: 'a'.repeat(32), source_owner: 'source-owner' })));
+  });
+  it('requires a verified mapped peer for outgoing assignment coordination', async () => {
+    mocks.directory.mockResolvedValue({ servers: [{ ...peer, coordination_owner: 'owner', identity: { node_id: 'b'.repeat(32), owner: 'destination', tls_key_sha256: 'c'.repeat(64) } }], grants: [] });
+    render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Builder' }));
+    const work = screen.getByLabelText('Allow assignment coordination with this peer');
+    expect(work).not.toBeChecked();
+    fireEvent.click(work);
+    fireEvent.change(screen.getByLabelText('Coordination account on this server'), { target: { value: '' } });
+    expect(work).toBeDisabled();
+    expect(work).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText('Coordination account on this server'), { target: { value: 'owner' } });
+    fireEvent.click(work);
+    fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('remote', expect.objectContaining({ coordination_work: true, coordination_reservations: false, coordination_owner: 'owner' })));
+  });
   it('adds the first peer and discards its transient credential after saving', async () => {
     mocks.directory.mockResolvedValue({ servers: [], grants: [] });
     const changed = vi.fn().mockResolvedValue(undefined);
@@ -26,7 +59,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Server URL'), { target: { value: 'https://new' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'a'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('new', { saved_connections: false, name: 'New host', url: 'https://new', allow_http: false, coordination_owner: '', coordination_messages: false, coordination_work: false, coordination_handoff: false, coordination_reservations: false, token_env: '', credential: 'a'.repeat(40) }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(screen.queryByDisplayValue('a'.repeat(40))).not.toBeInTheDocument();
   });
@@ -54,7 +87,7 @@ describe('server management', () => {
     fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'controller' } });
     fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'c'.repeat(40) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
-    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith('controller', { kind: 'server', native_bridge: false, saved_connections: false, owner: 'owner', credential_sharing: false, coordination: false, coordination_messages: false, coordination_work: false, coordination_handoff: false, coordination_reservations: false, source_node_id: '', source_owner: '', credential: 'c'.repeat(40), token_env: '' }));
   });
 });
 
@@ -93,6 +126,7 @@ it.each([
   ['https://all', 'all-2', 'all'],
   ['https://_builder', 'builder', '_builder'],
   ['https://[::1]:8443', '1-8443', '[::1]:8443'],
+  ['https://[fe80::100%25wctl]:8443', 'fe80-100-25wctl-8443', '[fe80::100%25wctl]:8443'],
   ['https://controller', 'controller-2', 'controller'],
   [`https://${'a'.repeat(63)}.example.net`, 'a'.repeat(56), `${'a'.repeat(63)}.example.net`],
 ])('derives a unique ID and default name from %s', async (url, id, name) => {
@@ -200,4 +234,91 @@ it('binds worker permission separately from inbox messages', async () => {
  fireEvent.change(screen.getByLabelText('Sending account'),{target:{value:'source-owner'}});
  fireEvent.click(screen.getByRole('button',{name:'Save grant'}));
  await waitFor(()=>expect(mocks.grant).toHaveBeenCalledWith('incoming',expect.objectContaining({coordination:true,coordination_reservations:true,coordination_messages:false,source_node_id:'a'.repeat(32),source_owner:'source-owner'})));
+});
+
+
+it('creates an explicitly scoped native bridge grant with expiry and default-off saved SSH access', async () => {
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add incoming grant' }));
+  fireEvent.change(screen.getByLabelText('Grant name'), { target: { value: 'omni-phone' } });
+  fireEvent.change(screen.getByLabelText('Grant purpose'), { target: { value: 'native-bridge' } });
+  expect(screen.queryByLabelText('Allow project coordination summaries')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Enable this native bridge grant')).toBeChecked();
+  const saved=screen.getByLabelText('Allow saved SSH host/key selection and connection creation');
+  expect(saved).not.toBeChecked();
+  fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 'owned-native-fixture-'.repeat(3) } });
+  fireEvent.change(screen.getByLabelText('Expiry (ISO 8601)'), { target: { value: '2026-12-28T00:00:00.000Z' } });
+  fireEvent.click(saved);
+  fireEvent.click(screen.getByRole('button', { name: 'Save grant' }));
+  await waitFor(()=>expect(mocks.grant).toHaveBeenCalledWith('omni-phone', expect.objectContaining({
+    kind:'native-bridge',native_bridge:true,owner:'owner',saved_connections:true,expires_at:'2026-12-28T00:00:00.000Z',
+    coordination:false,coordination_messages:false,coordination_reservations:false,source_node_id:'',source_owner:''
+  })));
+});
+it('requires renewed saved SSH consent when a peer destination or credential changes', async () => {
+  mocks.directory.mockResolvedValue({servers:[{...peer,saved_connections:true}],grants:[]});
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button',{name:'Edit Builder'}));
+  const saved=screen.getByLabelText('Allow saved SSH host/key selection and connection creation');
+  expect(saved).toBeChecked();
+  fireEvent.change(screen.getByLabelText('Server URL'),{target:{value:'https://replacement.example'}});
+  expect(saved).not.toBeChecked();
+  fireEvent.click(saved);expect(saved).toBeChecked();
+  fireEvent.change(screen.getByLabelText('Replacement credential'),{target:{value:'replacement-fixture-'.repeat(3)}});
+  expect(saved).not.toBeChecked();
+});
+it('keeps a native grant purpose and owner immutable while allowing revocation', async () => {
+  mocks.directory.mockResolvedValue({servers:[],grants:[{id:'omni-phone',owner:'owner',kind:'native-bridge',native_bridge:true,expires_at:'2026-12-28T00:00:00.000Z',saved_connections:true,credential_ready:true,token_env:''}]});
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button',{name:'Edit grant omni-phone'}));
+  expect(screen.getByLabelText('Grant purpose')).toBeDisabled();expect(screen.getByLabelText('Session owner')).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Enable this native bridge grant'));
+  fireEvent.click(screen.getByRole('button',{name:'Save grant'}));
+  await waitFor(()=>expect(mocks.grant).toHaveBeenCalledWith('omni-phone',expect.objectContaining({native_bridge:false,kind:'native-bridge',owner:'owner'})));
+});
+
+it.each([false, true])('retains a selected HTTPS identity until the URL is edited: %s', async changeURL => {
+  const expected = 'a'.repeat(32);
+  mocks.directory.mockResolvedValue({ servers: [], grants: [] });
+  mocks.discovery.mockResolvedValue({ started: true, error: '', policy: { browse: true }, candidates: [
+    { instance: 'selected', claimed_id: expected, host: 'selected.local', address: '192.0.2.10', port: 8443, tls: true },
+  ] });
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Configure connection to selected.local' }));
+  expect(screen.getByText(expected)).toBeVisible();
+  expect(mocks.save).not.toHaveBeenCalled();
+  if (changeURL) fireEvent.change(screen.getByLabelText('Server URL'), { target: { value: 'https://manual.local:8443' } });
+  fireEvent.change(screen.getByLabelText('Credential', { exact: true }), { target: { value: 's'.repeat(40) } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ expected_node_id: changeURL ? '' : expected, url: changeURL ? 'https://manual.local:8443' : 'https://selected.local:8443' })));
+});
+
+it('preserves a saved discovery expectation when editing only its name', async () => {
+  const expected = 'b'.repeat(32);
+  mocks.directory.mockResolvedValue({ servers: [{ ...peer, expected_node_id: expected }], grants: [] });
+  render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn()} currentUser="owner" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Builder' }));
+  fireEvent.change(screen.getByLabelText('Name (optional)'), { target: { value: 'Renamed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('remote', expect.objectContaining({ name: 'Renamed', expected_node_id: expected })));
+});
+
+it('keeps native session rotation explicit while changing a fleet credential', async () => {
+ mocks.directory.mockResolvedValue({ servers: [{ ...peer, session_owner: 'owner', session_credential_ready: true }], grants: [] });
+ render(<ServersDialog onClose={vi.fn()} onChanged={vi.fn().mockResolvedValue(undefined)} currentUser="owner" />);
+ fireEvent.click(await screen.findByRole('button', {name:'Edit Builder'}));
+ expect(screen.getByText(/Native session access keeps its own credential/)).toBeVisible();
+ const native=screen.getByLabelText('Replacement native session credential');
+ expect(native).toHaveAttribute('type','password');
+ expect(native).toHaveValue('');
+ fireEvent.change(screen.getByLabelText('Replacement credential',{exact:true}),{target:{value:'fleet'.repeat(8)}});
+ fireEvent.click(screen.getByRole('button',{name:'Save server'}));
+ await waitFor(()=>expect(mocks.save).toHaveBeenCalledWith('remote',expect.objectContaining({credential:'fleet'.repeat(8)})));
+ expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('session_credential');
+ await screen.findByRole('button',{name:'Edit Builder'});
+ fireEvent.click(screen.getByRole('button',{name:'Edit Builder'}));
+ fireEvent.change(screen.getByLabelText('Replacement native session credential'),{target:{value:'native'.repeat(8)}});
+ fireEvent.click(screen.getByRole('button',{name:'Save server'}));
+ await waitFor(()=>expect(mocks.save).toHaveBeenLastCalledWith('remote',expect.objectContaining({session_credential:'native'.repeat(8),credential:''})));
+ await waitFor(()=>expect(screen.queryByDisplayValue('native'.repeat(8))).not.toBeInTheDocument());
 });

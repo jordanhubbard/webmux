@@ -15,9 +15,9 @@ if (-not $WebMuxHome) {
   else { $WebMuxHome = Join-Path $env:USERPROFILE '.config\webmux' }
 }
 $ServiceName = 'WebMux'
-$WinSWVersion = '2.12.0'
-$WinSWHash = 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F'
-$WinSWUrl = "https://github.com/winsw/winsw/releases/download/v$WinSWVersion/WinSW.NET461.exe"
+$WinSWVersion = '2.14.2'
+$WinSWHash = '362B15AF2F8914E56F79B47F464B3ED3B51E11C7ABA13A3D33CB536E7E0CDB69'
+$WinSWUrl = "https://github.com/winsw/winsw/releases/download/v$WinSWVersion/WinSW.NET462.exe"
 $ServiceDirectory = Join-Path $env:ProgramData 'WebMux'
 $WrapperPath = Join-Path $ServiceDirectory 'WebMux.exe'
 $ConfigPath = Join-Path $ServiceDirectory 'WebMux.xml'
@@ -73,27 +73,125 @@ $ServiceAccountXml</service>
   Set-Content -LiteralPath $ConfigPath -Value $xml -Encoding UTF8
 }
 
+function Save-VerifiedWinSW([string]$Destination) {
+  $downloadPath = "$Destination.download"
+  $downloadClock = [Diagnostics.Stopwatch]::StartNew()
+  $downloadUri = [Uri]$WinSWUrl
+  try {
+    Add-Type -AssemblyName System.Net.Http
+    Write-Host "Downloading WinSW $WinSWVersion..."
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+      $remaining = [Math]::Min(30, 60 - $downloadClock.Elapsed.TotalSeconds)
+      if ($remaining -le 0) { throw 'WinSW download time budget exhausted.' }
+      $handler = [Net.Http.HttpClientHandler]::new()
+      $handler.AllowAutoRedirect = $false
+      $client = [Net.Http.HttpClient]::new($handler)
+      $client.Timeout = [TimeSpan]::FromSeconds($remaining)
+      $client.MaxResponseContentBufferSize = 4MB
+      $client.DefaultRequestHeaders.CacheControl = [Net.Http.Headers.CacheControlHeaderValue]::new()
+      $client.DefaultRequestHeaders.CacheControl.NoCache = $true
+      $client.DefaultRequestHeaders.Pragma.ParseAdd('no-cache')
+      $client.DefaultRequestHeaders.UserAgent.ParseAdd("WebMux-WinSW/$WinSWVersion")
+      $requestDeadline = [Threading.CancellationTokenSource]::new()
+      $requestDeadline.CancelAfter([TimeSpan]::FromSeconds($remaining))
+      $response = $null
+      try {
+        # ResponseContentRead and one shared token bound all redirects and
+        # the whole body. No certificate, proxy authentication or hash bypass.
+        $nextUri = $downloadUri
+        for ($redirect = 0; $redirect -le 5; $redirect++) {
+          try {
+            $response = $client.GetAsync($nextUri, $requestDeadline.Token).GetAwaiter().GetResult()
+          } catch {
+            # Exception messages can contain a signed redirect URL. Retain only
+            # the exception type; never print the raw URL, headers or body.
+            $failureType = $_.Exception.GetBaseException().GetType().Name
+            Write-Host ("WinSW download transport failure: " + $failureType)
+            throw 'WinSW download failed before a complete response (transport or timeout).'
+          }
+          if ([int]$response.StatusCode -notin @(301, 302, 303, 307, 308)) { break }
+          if ($redirect -eq 5 -or $null -eq $response.Headers.Location) {
+            throw 'WinSW download redirect limit or location is invalid.'
+          }
+          try { $nextUri = [Uri]::new($nextUri, $response.Headers.Location) }
+          catch { throw 'WinSW download redirect location is invalid.' }
+          $originalAuthority = $nextUri.DnsSafeHost -eq $downloadUri.DnsSafeHost -and $nextUri.Port -eq $downloadUri.Port
+          $officialAsset = $nextUri.DnsSafeHost -eq 'release-assets.githubusercontent.com' -and $nextUri.IsDefaultPort
+          if ($nextUri.Scheme -ne $downloadUri.Scheme -or $nextUri.UserInfo -or (-not $originalAuthority -and -not $officialAsset)) {
+            throw 'WinSW download redirect authority is not allowed.'
+          }
+          $response.Dispose()
+          $response = $null
+        }
+        $status = [int]$response.StatusCode
+        $diagnostic = [ordered]@{
+          component = 'WinSW'; attempt = $attempt; status = $status
+          downloadHost = $response.RequestMessage.RequestUri.DnsSafeHost
+          elapsedMs = $downloadClock.ElapsedMilliseconds
+        }
+        if ($response.Headers.Date) {
+          $diagnostic.serverDateUTC = $response.Headers.Date.ToUniversalTime().ToString('o')
+        }
+        # Public release-asset authorization may expire before delivery. These
+        # numeric claims help diagnose that boundary without retaining tokens.
+        $finalQuery = $response.RequestMessage.RequestUri.Query
+        if ($finalQuery -match '(?:[?&])jwt=([^&]{1,8192})(?:&|$)') {
+          try {
+            $parts = [Uri]::UnescapeDataString($Matches[1]).Split('.')
+            if ($parts.Length -eq 3) {
+              $encoded = $parts[1].Replace('-', '+').Replace('_', '/')
+              $encoded += '=' * ((4 - $encoded.Length % 4) % 4)
+              $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded)) | ConvertFrom-Json
+              foreach ($claimName in @('nbf', 'exp')) {
+                $seconds = [long]0
+                if ([long]::TryParse([string]$claims.$claimName, [ref]$seconds)) {
+                  $diagnostic["jwt_$claimName"] = $seconds
+                }
+              }
+            }
+          } catch { <# Optional untrusted metadata must not alter admission. #> }
+        }
+        Write-Host ('WinSW download response: ' + ($diagnostic | ConvertTo-Json -Compress))
+        if ($status -eq 618 -and $attempt -eq 1) {
+          # Request a fresh authorization from the same pinned official URL,
+          # rather than replaying a possibly expired signed asset redirect.
+          $fresh = [UriBuilder]::new($WinSWUrl)
+          $query = $fresh.Query.TrimStart('?')
+          if ($query) { $query += '&' }
+          $fresh.Query = $query + 'webmux_download=' + [Guid]::NewGuid().ToString('N')
+          $downloadUri = $fresh.Uri
+          continue
+        }
+        if (-not $response.IsSuccessStatusCode) {
+          throw "WinSW download failed (HTTP $status); no wrapper was installed."
+        }
+        [IO.File]::WriteAllBytes($downloadPath, $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
+        $actualHash = (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash
+        if ($actualHash -ne $WinSWHash) {
+          throw "WinSW checksum verification failed: expected $WinSWHash, received $actualHash"
+        }
+        Move-Item -LiteralPath $downloadPath -Destination $Destination
+        return
+      } finally {
+        if ($null -ne $response) { $response.Dispose() }
+        $requestDeadline.Dispose()
+        $client.Dispose()
+      }
+    }
+  } finally {
+    if (Test-Path -LiteralPath $downloadPath) {
+      Remove-Item -LiteralPath $downloadPath -Force
+    }
+  }
+}
+
 function Install-WinSW {
   if (Test-Path -LiteralPath $WrapperPath) {
     $actualHash = (Get-FileHash -LiteralPath $WrapperPath -Algorithm SHA256).Hash
     if ($actualHash -eq $WinSWHash) { return }
     throw "Unexpected checksum for $WrapperPath. Remove it before retrying the install."
   }
-
-  $downloadPath = "$WrapperPath.download"
-  try {
-    Write-Host "Downloading WinSW $WinSWVersion..."
-    Invoke-WebRequest -UseBasicParsing -Uri $WinSWUrl -OutFile $downloadPath
-    $actualHash = (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash
-    if ($actualHash -ne $WinSWHash) {
-      throw "WinSW checksum verification failed: expected $WinSWHash, received $actualHash"
-    }
-    Move-Item -LiteralPath $downloadPath -Destination $WrapperPath
-  } finally {
-    if (Test-Path -LiteralPath $downloadPath) {
-      Remove-Item -LiteralPath $downloadPath -Force
-    }
-  }
+  Save-VerifiedWinSW $WrapperPath
 }
 
 function Install-WebMuxService {
@@ -154,11 +252,21 @@ function Uninstall-WebMuxService {
     Stop-Service -Name $ServiceName
     $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
   }
-  if (-not (Test-Path -LiteralPath $WrapperPath)) {
-    throw "The service wrapper is missing at $WrapperPath; remove the service manually with sc.exe delete $ServiceName."
-  }
-  & $WrapperPath uninstall
-  if ($LASTEXITCODE -ne 0) { throw "WinSW service removal failed with exit code $LASTEXITCODE." }
+  # WinSW opens its configured log before processing "uninstall". Those logs
+  # belong to the service account, and an operator need not have data access.
+  # Use the SCM control plane directly; preserve all private runtime state.
+  $service.Dispose()
+  & (Join-Path $env:SystemRoot 'System32/sc.exe') delete $ServiceName
+  if ($LASTEXITCODE -ne 0) { throw "SCM service removal failed with exit code $LASTEXITCODE." }
+  $deadline = [DateTime]::UtcNow.AddSeconds(30)
+  do {
+    $remaining = Get-WebMuxService
+    if (-not $remaining) { break }
+    $remaining.Dispose()
+    if ([DateTime]::UtcNow -ge $deadline) { throw 'Service deletion remains pending; close other service controllers before retrying. Runtime and wrapper files were preserved.' }
+    Start-Sleep -Milliseconds 100
+  } while ($true)
+
   Remove-Item -LiteralPath $ConfigPath -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $WrapperPath -Force -ErrorAction SilentlyContinue
   if ((Test-Path -LiteralPath $ServiceDirectory) -and
@@ -188,14 +296,39 @@ function Reconfigure-WebMuxService {
   $roots[0].SetAttribute('value', $ApplicationDirectory)
   $wasRunning = $service.Status -eq 'Running'
   if ($service.Status -ne 'Stopped' -and -not $wasRunning) { throw "Wait for the service's pending transition before reconfiguring: $($service.Status)" }
+  $installedWrapperHash = (Get-FileHash -LiteralPath $WrapperPath -Algorithm SHA256).Hash
+  $upgradeWrapper = $installedWrapperHash -ne $WinSWHash
+  if ($upgradeWrapper) {
+    # Only the previously shipped, verified wrapper may migrate. Unknown bytes
+    # require owner inspection; do not replace an arbitrary service executable.
+    if ($installedWrapperHash -ne 'B5066B7BBDFBA1293E5D15CDA3CAAEA88FBEAB35BD5B38C41C913D492AADFC4F') {
+      throw 'Unrecognized installed WinSW wrapper; reconfigure did not change the service.'
+    }
+    if ($service.Status -ne 'Stopped') {
+      throw 'Stop the legacy WinSW service before reconfiguring its wrapper. No configuration or executable was changed.'
+    }
+  }
   $temporary = Join-Path $ServiceDirectory "WebMux-$([Guid]::NewGuid()).xml.tmp"
+  $wrapperStage = Join-Path $ServiceDirectory "WebMux-$([Guid]::NewGuid()).exe.tmp"
+  $wrapperBackup = Join-Path $ServiceDirectory "WebMux-$([Guid]::NewGuid()).exe.rollback"
   $replaced = $false
+  $wrapperReplaced = $false
+  $completed = $false
   try {
     # Serialize and validate the new runtime before stopping the current service.
     $definition.Save($temporary)
+    if ($upgradeWrapper) { Save-VerifiedWinSW $wrapperStage }
     if ($wasRunning) {
       Stop-Service -Name $ServiceName
       $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
+    }
+    if ($upgradeWrapper) {
+      if ((Get-WebMuxService).Status -ne 'Stopped' -or
+          (Get-FileHash -LiteralPath $WrapperPath -Algorithm SHA256).Hash -ne $installedWrapperHash) {
+        throw 'The stopped legacy wrapper changed during preparation; reconfigure did not replace it.'
+      }
+      [IO.File]::Replace($wrapperStage, $WrapperPath, $wrapperBackup)
+      $wrapperReplaced = $true
     }
     # PowerShell coerces $null to an empty string for this .NET string parameter.
     [IO.File]::Replace($temporary, $ConfigPath, [System.Management.Automation.Language.NullString]::Value)
@@ -204,16 +337,23 @@ function Reconfigure-WebMuxService {
       Start-Service -Name $ServiceName
       (Get-Service -Name $ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
     }
+    $completed = $true
   } catch {
     $failure = $_
-    if ($replaced) {
+    if ($replaced -or $wrapperReplaced) {
       $current = Get-WebMuxService
       if ($current.Status -ne 'Stopped') {
         Stop-Service -Name $ServiceName
         $current.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
       }
-      [IO.File]::WriteAllBytes($temporary, $original)
-      [IO.File]::Replace($temporary, $ConfigPath, [System.Management.Automation.Language.NullString]::Value)
+      if ($replaced) {
+        [IO.File]::WriteAllBytes($temporary, $original)
+        [IO.File]::Replace($temporary, $ConfigPath, [System.Management.Automation.Language.NullString]::Value)
+      }
+      if ($wrapperReplaced) {
+        [IO.File]::Replace($wrapperBackup, $WrapperPath, [System.Management.Automation.Language.NullString]::Value)
+        $wrapperReplaced = $false
+      }
     }
     if ($wasRunning -and (Get-WebMuxService).Status -eq 'Stopped') {
       Start-Service -Name $ServiceName
@@ -222,6 +362,9 @@ function Reconfigure-WebMuxService {
     throw $failure
   } finally {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+    if (Test-Path -LiteralPath $wrapperStage) { Remove-Item -LiteralPath $wrapperStage -Force }
+    # A failed rollback retains its only original executable for recovery.
+    if ($completed -and (Test-Path -LiteralPath $wrapperBackup)) { Remove-Item -LiteralPath $wrapperBackup -Force }
   }
   Write-Host "WebMux service runtime reconfigured to $($runtime.Backend). Existing account and environment were preserved."
 }

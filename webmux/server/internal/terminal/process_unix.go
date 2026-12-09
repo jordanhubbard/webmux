@@ -44,6 +44,8 @@ func startNative(spec Command) (nativeProcess, error) {
 	return &unixProcess{os.NewFile(uintptr(fd), "terminal-master"), command}, nil
 }
 
+func (p *unixProcess) PID() int { return p.command.Process.Pid }
+
 func (p *unixProcess) Read(data []byte) (int, error) {
 	n, err := p.file.Read(data)
 	// Linux reports EIO when the final slave descriptor closes; BSD returns EOF.

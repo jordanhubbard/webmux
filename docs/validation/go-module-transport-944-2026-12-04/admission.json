@@ -1,0 +1,42 @@
+{
+  "actualGoModuleDownload": true,
+  "globalGoConfigurationChanged": false,
+  "goSum": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+  "http1AcquisitionPassed": true,
+  "http1Archives": 2,
+  "http2Resets": 1,
+  "module": "golang.org/x/sys",
+  "originalArchiveSHA256": "cdac013ddced0262926ec29ffcda645da39670e61c7e5b761e572b6b1809bb1b",
+  "originalHTTP2FailureReproduced": true,
+  "originalUpstreamCauseEstablished": false,
+  "permanentProxyRefusalPreserved": true,
+  "pinsUnchanged": true,
+  "tamperedArchiveRejectedByGo": true,
+  "tlsVerificationEnabled": true,
+  "untrustedCertificateRejectedByGo": true,
+  "version": "v0.47.0",
+  "schema": "webmux-go-module-transport-control/v1",
+  "scope": "Actual pinned Go module acquisition against an owned TLS proxy on Linux amd64; not original macOS job or upstream proxy diagnosis.",
+  "goVersion": "go version go1.27.4 linux/amd64",
+  "sourceFilesSHA256": {
+    "scripts/prefetch-go-modules.mts": "dcc8635bfdd6f6434f233df5c66e7afbbbebd0dad7a104e86438fb32d12c9934",
+    "scripts/prefetch-go-modules.test.mts": "8cfa2fbbeff22c563dc72b063c2964aa0caa079aee745b78d2ead035ee1d6db3",
+    "tests/fixtures/go-module-transport.go": "bfe1dac02f64a588d85260fc2e03ef44d02839843e3a7eedcf9cb70a7cdff1f2"
+  },
+  "originalNativeFailure": {
+    "sourceHead": "75f9ff0c9db38c3c3aa6bc475d4c1d166c46e626",
+    "run": 47345795421,
+    "job": 145085023358,
+    "jobName": "Go Server (macos-arm64)",
+    "module": "golang.org/x/sys",
+    "version": "v0.47.0",
+    "operation": "retained Ultraviolet Go module test dependency acquisition",
+    "observedFailure": "proxy.golang.org HTTP/2 INTERNAL_ERROR stream reset received from peer",
+    "logSHA256": "3b0111f3811bfa12810df2e7456df90045a211c7e1b23acb4ece8173ab007c84",
+    "underlyingProxyOrRouteCauseEstablished": false,
+    "productTestsReachedForAffectedPackages": false
+  },
+  "allThreeLockedGraphsPrefetchedWithoutManifestChanges": true,
+  "scriptControlCasesPassed": 7,
+  "nativeMacOSCorrectedJobPassed": false
+}

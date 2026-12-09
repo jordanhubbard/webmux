@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test.use({ trace: 'retain-on-failure' });
 
@@ -26,7 +27,7 @@ for (const scenario of ['broadcast', 'restart', 'selection'] as const) {
     });
     async function create(mode: string) {
       const fixture = path.resolve(__dirname, 'mouse-terminal-fixture.mts');
-      const marker = path.resolve(__dirname, '.test-home', `mouse-${randomUUID()}`);
+      const marker = path.join(browserTestHome(__dirname), `mouse-${randomUUID()}`);
       const response = await request.post('/api/sessions', { data: {
         hostname: 'localhost', username: 'mouse-test', transport: 'exec',
         exec_command: `"${process.execPath}" "${fixture}" "${mode}" "${marker}"`,

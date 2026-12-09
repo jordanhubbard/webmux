@@ -5,8 +5,331 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.6] - 2026-12-09
+
+### Other
+- Record OpenCode V2 task checkpoints and unresolved tool effects (#1149)
+- Keep observing Codex during native recovery startup (#1144)
+- Keep self-hosted Go module caches outside the checkout (#1150) (#1151)
+- Honor mDNS interface selection on Windows (#1141)
+- Restore exact OpenCode V2 conversations (#1148)
+- Fetch Guacamole verification metadata from Apache CDN #1145 (#1146)
+- Resolve macOS DNS-SD listener records without address records (#1142) (#1143)
+- Allow scoped IPv6 URLs in the server manager (#631) (#1140)
+
+## [1.9.5] - 2026-12-09
+
+### Other
+- Keep recovery previews bound to the current host observation (#1139)
+- Update @vitejs/plugin-react to 6.3.1 (#1061)
+- Distinguish native Windows Codex ownership probe failures (#1138)
+- Update tuios.dev/progstatus to 0.1.1 (#1056)
+- Update golang.org/x/net to 0.63.0 (#1058)
+- Isolate Windows browser fixture homes per invocation (#1136)
+- Update modernc.org/sqlite to 1.64.0 (#1055)
+- Update github.com/chromedp/cdproto to 0.161.1 (#1059)
+- Support scoped IPv6 link-local discovery listeners (#1134)
+- Exclude the exited process inventory helper from native state observation (#1133)
+- Clean up private OpenCode backends when their wrapper exits (#1132)
+- Verify terminal clipboard after reconnect and resize (#1130)
+- Bound Ubuntu package mirror selection for native USB CI (#1071)
+- Select the pinned Go toolchain for native TypeScript (#1131)
+- build(deps): bump github.com/chromedp/chromedp in /webmux/server (#1057)
+- build(deps-dev): bump @playwright/test from 1.65.0 to 1.65.2 in /webmux (#1062)
+- build(deps-dev): bump globals from 17.14.0 to 17.15.0 in /webmux (#1063)
+- build(deps-dev): bump @typescript-eslint/parser in /webmux (#1064)
+- build(deps-dev): bump ws from 8.23.0 to 8.23.1 in /webmux (#1065)
+- build(deps): bump actions/setup-node from 7.1.0 to 7.2.0 (#1054)
+
+## [1.9.4] - 2026-12-08
+
+### Fixed
+- Allow reviewer guidance during an already-running Codex turn whose persistent goal remains blocked, without resuming that goal or changing its scope, usage or limits. Work placement, result notification and migration retain their active-goal requirement (#1126).
+- Admit native Claude conversation advice in qualified idle and background-shell states on official versions 2.1.337/2.1.339. Preserve receiver policy, same-session identity and phase checks, one-attempt dispatch and independent native delivery receipts (#1126).
+- Keep an uncertain Claude advisory as its own bounded, durable message record so it cannot permanently block different guidance for new findings. Preserve late receipt reconciliation across service restoration, refuse duplicate input and retain execution and migration fences (#1128).
+
+## [1.9.3] - 2026-12-08
+
+### Fixed
+- Isolate native activity long-polls from short status and control requests. Watching four local or remote hosts no longer exhausts the client’s request slots and prevents steering; activity subscriptions retain bounded admission and release their slots on cancellation (#1123).
+
+## [1.9.2] - 2026-12-08
+
+### Added
+- A floating cluster statistics page with host-wide CPU, memory, network receive/transmit and disk read/write graphs. Each server persists measurements in embedded Prometheus TSDB across restart, with day/week/month line charts and live stacked bars, without requiring a model connection; authenticated cluster reads preserve existing HTTPS node identity and fleet observation grants (#1112).
+
+### Changed
+- Put Resources and Steering behind explicit icon-and-label toolbar toggle buttons in modeless floating panels, preserving the session grid dimensions and reviewer draft while hidden. Move optional MAC/Hermes status under More (#1112).
+
+### Fixed
+- Allow native CI jobs to finish integration checks and cache cleanup within a 45-minute job budget; retain all individual test deadlines (#1115).
+- Restore minimized sessions using the visibility state currently rendered by the session menu, avoiding a race with delayed effect refs (#1113).
+
+## [1.9.1] - 2026-12-08
+
+### Fixed
+- Preserve native-session credentials independently when fleet coordination enrollment changes a peer credential. Explicit native credential rotation is checked against the receiving account and enrolled runtime audiences before saving; failed checks leave both grants unchanged (#1108).
+- Distinguish peer authorization, missing enrollment, unavailable runtimes and transport failures without exposing private receiver responses (#1108).
+- Explain migration preflight failures for missing project authority pins, private worker paths, unavailable execution managers and retained identity conflicts. Authenticated API errors and Settings status provide bounded repair hints before source execution is paused (#1109).
+
+### Changed
+- Groom the complete open backlog: retire obsolete Codex-fork qualification and the superseded blanket release campaign; close scoped fixes already shipped while retaining current defects and unfinished feature work. The full disposition inventory is in `docs/backlog-2026-12-08.md` (#1110).
+
+## [1.9.0] - 2026-12-08
+
+### Added
+- Move supported already-running managed Codex jobs between Linux hosts while retaining the original goal, history, scope and cumulative accounting. Native input drain, sealed checkpoints, independently verified source stop and destination readiness precede continuation; the original authority validates and accepts the result once (#1049).
+- Configure separate sending, receiving and automatic migration permissions, approved peers, local managed workers and scope-bound validation from Settings or the administrator API. Migration defaults off and requires pinned HTTPS peer grants.
+- Start an explicit new managed job through Settings/API and open the official Codex TUI in the session grid. Reconnect and controller-crash recovery retain the original owned worker rather than launching a replacement.
+- Review and steer an admitted continuation under its original task authority, including paused-goal resumption and retained acknowledgements after lost replies.
+
+### Fixed
+- Allow enrolled native workflow steering outside Git using a local native-session namespace. This grants no repository, file-claim, work-placement or migration authority; repository-bound tasks cannot escape their original authority by losing Git metadata (#1105).
+- Separate immutable execution custody from later reviewer lease generations, reconcile uncertain native outcomes without repeating input, and avoid receipt-audit deadlock while an operating-mode change waits.
+- Retain managed worker activity notifications across subscription startup and refresh races, preserving prompt discovery of newly registered work (#1107).
+
+Supported migration requires Linux managed execution and self-contained workspace metadata. Existing unmanaged/remote work and linked Git worktrees are refused; controller SIGKILL qualification does not imply host-reboot recovery.
+
+## [1.8.1] - 2026-12-08
+
+### Fixed
+- Allow native workflow advice for the independently qualified official Claude Code 2.1.339 on Linux, preserving existing workers, native permission controls and strict delivery receipts (#1102).
+- Extend the isolated native qualification tool to exercise the actual interactive CLI as well as print mode.
+
+## [1.8.0] - 2026-12-08
+
+### Added
+- Independent server-side review with persistent provider URL/key/model configuration, editable steering guidance, visible decisions and native advice receipts. Terminal mode remains independent of model configuration; Coordinator mode enables fleet observations and steering.
+- Resource-aware independent work assignments with owner/task bindings, capacity reservations, local worker interfaces and reviewer-requested work proposals. Existing running work is not migrated without verified checkpoint/stop support.
+- Native steering integrations for official Codex, Claude, Pi and OpenCode, including durable delivery/readback and native paused-goal resumption where the runtime supports it. No coding CLI fork is required.
+- Optional session-log discovery/read APIs and timestamped host resource telemetry for authorized coordination.
+- Scoped native loaded-session and goal activity subscriptions, with owner-fenced snapshots, content-free invalidations and peer forwarding (#995).
+
+### Changed
+- Reviewer visibility is controlled from the menu bar; the session menu selects and navigates directly to a grid window.
+- Login token lifetime is configurable independently of browser idle sign-out.
+- Native TypeScript 7 source builds and strict source-inventory checks, rebuilt from pinned upstream source with the fixed Go runtime/text dependency; ESLint retains its supported TypeScript 6 compatibility API (#264, #948).
+- Release admission has a complete historical gate inventory. Duplicate builds/test passes and the blanket sixteen-item backlog checklist are removed; investigation workflows are manual-only. Publication promotes verified exact-main artifacts instead of rebuilding them.
+
+### Fixed
+- Preserve native task bindings, advice receipts, model budgets and steering cooldowns across server restarts and large output pages.
+- Ignore background sampling and tmux clock repaints when assessing task progress, and retain capacity ownership while native background commands run.
+
+
+## [1.7.1] - 2026-12-03
+
+### Fixed
+- Signing in again after an idle sign-out no longer signs the browser straight back out: the stored last-activity time is now cleared on sign-out (#926, #940)
+
+## [1.7.0] - 2026-12-03
+
+### Added
+- Idle session timeout setting (Settings, `app.ui.idle_timeout_minutes`): sign a browser out after N whole minutes (1-10080) of keyboard, mouse, touch or wheel inactivity; `0`/blank means Never (the default). Browser sign-out only: terminals, agent sessions and recovery checkpoints keep running and the login token lifetime is unchanged. Activity is shared across same-owner tabs, the deadline uses wall-clock time, and malformed values are rejected with HTTP 400 (#926, #938)
+
+## [1.6.0] - 2026-12-02
+
+### Added
+- Owner messages are addressed by (host, session) and need no project binding: `session send` / `POST /api/session-coordination/messages` now reaches sessions without a verified project, and a target on another node is forwarded over the peer's `coordination_messages` grant via the new `POST /api/federation/coordination/owner-messages` (synchronous, idempotent on `request_id`) (#929, #936)
+
+### Other
+- test(cli): pin Windows local-session terminate refusal (#934) (#935)
+
+## [1.5.1] - 2026-12-02
+
+### Added
+- session create/terminate/input and cross-server arrival events (#932)
+
+## [1.5.0] - 2026-12-02
+
+### Added
+- owner messages to sessions, coordination events and 'session send' CLI
+- catalog-derived OpenAPI, /api/help and /llms.txt with route drift test (WM-R01)
+- read-only headless session list/inspect/wait and events client (WM-R02)
+- owner-scoped resumable SSE event feed at GET /api/events (WM-R03)
+- surface OSC 7501 program status as live reported session state (WM-R04)
+- show program-reported status in terminal tile header
+- resume sessions after an unclean webmux exit
+- share scoped credentials through native WebMux hubs (#804)
+- enforce FIFO admission at the fenced worker authority (#790)
+
+### Fixed
+- bump minimatch to 11.0.10 for high-severity advisories
+- allow program states on WebSocketMessage and narrow connection states
+- allocate a globally unclaimed closed-port fixture (refs #921, #816)
+- retain readiness at final query budget exhaustion (refs #916)
+- update cross-spawn to patched 7.1.2 (refs #91, #816)
+- verify and refresh legacy WinSW fixture downloads for #915
+- preserve Go telemetry routing across private fixtures for #919
+- handle queued startup interruption before #916 browser admission
+- query private keyring through an owned initialized client for #916
+- wait for owned encrypted collection within #916 startup budget
+- drain startup frames within the existing byte budget (#110)
+- retain input until local tmux configures its PTY (#110)
+- refresh expired WinSW authorization within verified download bounds (#915)
+- retain readiness at final query budget exhaustion (refs #916)
+- update cross-spawn to patched 7.1.2 (refs #91, #816)
+- verify and refresh legacy WinSW fixture downloads for #915
+- preserve Go telemetry routing across private fixtures for #919
+- handle queued startup interruption before #916 browser admission
+- query private keyring through an owned initialized client for #916
+- wait for owned encrypted collection within #916 startup budget
+- refresh expired WinSW authorization within verified download bounds (#915)
+- drain startup frames within the existing byte budget (#110)
+- retain input until local tmux configures its PTY (#110)
+- join the USB relay cancellation closer before release (refs #900, #816)
+- isolate parallel native screen fixture outputs (#857)
+- observe remote MAC hubs from worker hosts (#848)
+- keep TCP owners reachable throughout port probing (#839)
+- preserve saved Make listener ports across restart (#839)
+- retain compiled Go cache across browser credential fixtures (#828)
+- migrate stopped legacy service wrappers with rollback (#832)
+- preserve installed Playwright cache in private keyring fixtures (#828)
+- adopt WinSW process-lifetime stop fix for qualification (#832)
+- validate legacy tmux reattachment before restoring viewers (Closes #821, Refs #816)
+- remove retired coordinators from installation guidance (#819)
+- include private daemon qualifier in strict TypeScript coverage (Refs #264, #816)
+- normalize VNC fixture data with updated Node types (#369)
+- keep macOS privacy grants on a stable WebMux.app signature
+- stop mDNS advertisements from claiming the hostname
+- advertise explicit bound discovery addresses [skip ci]
+
+### Other
+- docs: record R01 disposition
+- docs: architectural review and disposition matrix for WM-R01..R14
+- docs: retain admission timing checks with current input fixes (refs #844)
+- docs: retain admission timing checks with current input fixes (refs #844)
+- test(qualification): resolve WinSW fixture defaults after legacy binding for #915
+- test(qualification): use platform-native expected path for #919
+- diagnose(test): retain private keyring exit classification for #916
+- test(windows): load interpreter utility module for #915 controls
+- test(windows): resolve first Node executable for #915 controls
+- ci: qualify stacked pull requests with original source and packaging gates (#915)
+- test(terminal): verify startup input order and stale epoch isolation (#110)
+- diagnostics: distinguish coordination admission waits (refs #844, #816)
+- test(qualification): resolve WinSW fixture defaults after legacy binding for #915
+- test(qualification): use platform-native expected path for #919
+- diagnose(test): retain private keyring exit classification for #916
+- test(windows): load interpreter utility module for #915 controls
+- test(windows): resolve first Node executable for #915 controls
+- ci: qualify stacked pull requests with original source and packaging gates (#915)
+- test(terminal): verify startup input order and stale epoch isolation (#110)
+- docs: retain Node24 build compatibility acceptance (refs #905, #816)
+- build: align Node24 minimum with jsdom31 (refs #905, #894, #816)
+- build(deps-dev): bump jsdom from 24.1.3 to 31.0.1 in /webmux
+- test: retain authentication handoff phases and failure artifacts (refs #110, #816)
+- docs: retain exact-window presentation acceptance (refs #902, #816)
+- docs: reconcile recovery source and retain USB shutdown acceptance (refs #895, #900, #816)
+- build(deps-dev): bump @vitejs/plugin-react in /webmux
+- docs: retain any-host cluster continuity acceptance (refs #898, #816)
+- docs: retain task-aware restart acceptance in release scope (refs #895, #816)
+- build(deps-dev): bump @testing-library/jest-dom in /webmux
+- build(deps): bump github.com/chromedp/chromedp in /webmux/server
+- build(deps-dev): bump vite from 8.3.5 to 8.4.0 in /webmux
+- build(deps): bump github.com/chromedp/cdproto in /webmux/server
+- build(deps): bump github.com/charmbracelet/x/ansi in /webmux/server
+- build(deps): bump github.com/modelcontextprotocol/go-sdk
+- build(deps-dev): bump the vitest group in /webmux with 2 updates
+- build(deps): bump golang.org/x/crypto in /webmux/server
+- build(deps): bump actions/setup-go from 7.0.0 to 7.1.0
+- docs: retain Core timeout and native policy-close failure (#816, #880, #881)
+- docs: preserve new native feature-discovery failures (#816, #877, #878)
+- docs: retain complete GNU proof and additional acceptance criteria (#816)
+- Verify Linux ARM64 archives and preserve complete acceptance inventory (#870)
+- docs: retain native timer failure and current qualification boundaries (#867)
+- ci: use native ARM64 runner on existing Linux baseline (#870)
+- ci: preserve per-release libc floors and ARM64 receipts (#870)
+- ci: add Linux ARM64 native packaging gates (#870)
+- docs: retain native timer failure and current qualification boundaries (#867)
+- docs: preserve recovered native qualification evidence for #816
+- docs: retain new native findings and integration boundaries for #816
+- Scope native fixture privilege changes to explicit child modes (Refs #863)
+- Attribute installed Homebrew tools and separate SBOM declarations (Refs #91)
+- Retain native ARM64 witness phases under full package concurrency (#855)
+- Remove inherited debug bypass from native permission fixture (#837)
+- Check Windows descendant ownership before requesting duplicate rights (#837)
+- Archive the remaining obsolete producer report without altering its evidence (#846)
+- ci: repeat the native Windows owned-journal inventory (#837)
+- diagnostics: retain native repository witness phases (#855)
+- Record composed source admission and preserve all 91 acceptance sources (#816)
+- diagnostics: identify refused Windows ownership scan operations (#837)
+- Retain label correction controls and new native acceptance findings (#816)
+- test: isolate coordination clients from inherited sessions (#847)
+- Describe unverified saved attachments without claiming a live tmux process (#846)
+- Record integrated cleanup checks and retained failure controls (#846)
+- Preserve reviewed socket pinning with current attachment bindings (#846)
+- Archive merged historical receipts and reconcile all release sources (#846)
+- Remove retired coordinators and retain private saved-session data (#846)
+- Isolate coordination client fixtures from live session identity (#847)
+- Trace bounded coordination request phases for native timeout diagnosis (Refs #844)
+- Reject unsupported APT config paths before writing output (Closes #842)
+- Bind native and Make receipts to the final port-ownership repair (#839)
+- Retain TCP ownership regression and final Make receipts (#839)
+- Record native listener and public Make acceptance (#839)
+- test: make private keyring path assertions portable (#828)
+- test: retain combined qualification and bounded native failure phases (#816)
+- docs: retain full current merge and defect acceptance scope (#816)
+- test: retain reservation reply barrier phases on failure (#834)
+- docs: retain native encrypted-keyring qualification and original failures (#828)
+- docs: reconcile partial branch custody and retired host guidance (#816)
+- test: isolate Linux browser fixtures in encrypted keyrings (#828)
+- Isolate upload gate deadline from closed-service assertion (#813)
+- Archive historical browser driver as evidence text (#464)
+- Require owner-reviewed native tmux bindings before replacing external viewers (#464)
+- Queue legacy tmux input until native PTY setup completes (#826)
+- Retain phase and native output on legacy restore timeout (#826)
+- Retain native reused-socket restore failure under #464 and #816
+- docs: freeze release acceptance sources and branch custody for #816
+- Show Hermes sessions when a local mac is discovered (#815)
+- Restore verified CWD for reattached local providers (#808)
+- test: distinguish terminal soft wraps from application hard breaks (#801)
+- test: qualify duplicate-host discovery isolation [skip ci]
+- docs: reconcile Make workflow acceptance for #762 [skip ci] (#798)
+- docs: reconcile browser storage and relocation acceptance [skip ci]
+- docs: reconcile discovery evidence and active coordination tracker [skip ci]
+- docs: retain native unavailable-discovery qualification [skip ci]
+- test: qualify manual peers with unavailable discovery [skip ci]
+- docs: bind browser preflight gates to current main integration
+- docs: retain native IPv6 endpoint qualification and original failure [skip ci]
+- test: admit explicit native IPv6 discovery qualification [skip ci]
+- docs: reconcile completed USB acceptance guidance (#120) (#792)
+- docs: bind corrected application preflight scope and regression proof
+- test: keep browser-free Playwright invocations independent
+- test: preserve same-actor queue ticket across fresh request IDs (#790)
+- Read canonical MAC project registrations through scoped bindings (#789)
+- test: qualify native Linux discovered-peer application lifecycle (#794) [skip ci]
+- test: preflight Linux companion sandbox before E2E (#784)
+- Qualify Linux native baseline and reproduce owner config drift (#788)
+- Update Homebrew to WebMux 1.4.7 (#786)
+- docs: qualify full native Windows core target (#760) [skip ci]
+- docs: record installed backend handoff compatibility (#707) [skip ci]
+- docs: record native Windows MCP cohort comparison (#760) [skip ci]
+- docs: record scoped four-session continuity proof (#752) [skip ci]
+- test: check model availability before coding proof (Refs #736, #752) [skip ci]
+- test: isolate qualification SSH host trust (Refs #736, #752) [skip ci]
+- test: qualify controller image cutovers (Refs #736, #752) [skip ci]
+- docs: describe backward daemon compatibility qualification (Refs #752) [skip ci]
+- test: qualify private native daemon upgrades (Refs #752) [skip ci]
+- build(deps): bump actions/setup-go from 7.0.0 to 7.1.0
+- build(deps): bump actions/cache from 5.1.0 to 6.1.0
+- build(deps): bump golang.org/x/text in /webmux/server
+- build(deps): bump github.com/charmbracelet/x/ansi in /webmux/server
+- diagnostics: preserve reserve control UTF-8 bytes on Windows (#450)
+- diagnostics: compare pinned Windows exception reserve for #450
+- build(deps-dev): bump ws from 8.22.1 to 8.23.0 in /webmux
+- build(deps-dev): bump @typescript-eslint/parser in /webmux
+- build(deps): bump github.com/chromedp/cdproto in /webmux/server
+- build(deps): bump golang.org/x/sys in /webmux/server
+- build(deps): bump golang.org/x/term in /webmux/server
+- build(deps-dev): bump argon2 from 0.45.1 to 0.45.2 in /webmux
+- build(deps-dev): bump @typescript-eslint/eslint-plugin in /webmux
+- build(deps-dev): bump @types/node from 24.19.2 to 26.6.6 in /webmux
+
+### Changed
+- Source UI/tooling builds require Node.js 24.x >= 24.15.0 for jsdom31 compatibility. `make` selects its existing private, checksum-verified 24.22.3 toolchain for older default runtimes; explicit incompatible overrides fail. Direct npm installs enforce the same build policy. Installed Go-only applications gain no Node dependency (#905).
+
 ### Removed
-- Agent Deck and OpenRig are no longer launched. Saved configuration that names them still loads, and those providers are ignored. Existing tmux sessions are left running. A saved local `tmux attach-session` viewer is reattached; Agent Deck and SSH Rig viewers stay disconnected. `make install-agent-deck`, the v1.16.39 pin, `/api/openrig/*`, and the Agent Deck and Rig coordination routes are gone. CI no longer installs `@openrig/cli` or compiles tmux 3.4 for Rig.
+- External coordination integration code, options and historical setup documentation; WebMux is the sole coordinator (#846). Unrecognized saved session metadata remains private and cannot become an ordinary automatic launch.
+
 
 ### Fixed
 - On macOS, Homebrew's service starts `WebMux.app` directly so a GUI LaunchAgent can hold TCC grants for local PTYs and tmux servers it starts. Terminal, SSH, and ad-hoc rebuilds do not keep those grants. `make check-macos-signature` fails when the app is unsigned or ad-hoc and does not re-sign it (#152).
@@ -64,9 +387,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.4.5] - 2026-11-06
 
 ### Changed
-- Open empty terminal slots directly with local tmux first, saved remote hosts
-  next, and coordination set to None. Show provider launch settings only after
-  selecting Agent Deck or Rig; retain saved and one-time remote connections (#297).
 - Offer local-only, selected-server-only and all-connected-server terminal views
   in a shared matrix, with owning-server badges and stable colors (#256).
 - Update the Chrome DevTools protocol dependency.
@@ -162,18 +482,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.4.1] - 2026-10-31
 
 ### Changed
-- Keep WebMux as the built-in foundation and default launch owner. Enable Agent
-  Deck and Rig independently, including both together (#245).
-- Separate the All/WebMux/Agent Deck/Rig inventory filter from launch ownership
-  and integration enablement. Preserve provider-qualified identity and route
-  each action to its original owner, including overlapping IDs (#245).
-- Supervise Rig whenever its integration is enabled, independently of the
-  launch default or selected view. Discover enabled integrations concurrently
-  and isolate their failures (#245).
 - Migrate legacy coordinator selections to independent preferences. Existing
   agents and terminal viewers keep their owners and continue running (#245).
-- Make Agent Deck optional in source installs; explicit `make install-agent-deck`
-  and `make install-server INSTALL_AGENT_DECK=yes` remain available (#242).
+
 
 ### Fixed
 - Attribute integration activity at the adapter boundary so omitted CLI provider
@@ -188,9 +499,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Choose This server, a selected server or All servers. Show server and durable
   project/session labels, interact with remote terminals, and hide or reconnect
   viewers without duplicating or stopping providers (#238).
-- Send a message to an explicit server/session without requiring Rig or Agent
-  Deck. Report terminal-input queue admission separately from agent processing
-  and retain authenticated source/target audit metadata (#238).
+
 
 ### Fixed
 - Distinguish provider state from viewer transport, retain stale-state warnings
@@ -226,21 +535,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   selecting the same folder again (#232).
 
 ### Documentation
-- Explain Agent Deck's supported pane-style setting for inheriting WebMux's
-  terminal colors instead of using a desktop-dependent fixed background. This
-  setting must be applied to an existing Agent Deck configuration explicitly
-  (#233).
+
 
 ## [1.3.28] - 2026-10-28
 
 ### Fixed
-- Surface the active coordinator in a toolbar menu with Agent Deck, Rig, and
-  None; expose the same choices directly in the Coordination dialog (#227).
-- Use Agent Deck by default when upgrading a configuration without a saved
-  coordination provider; preserve explicit provider selections (#227).
-- Label disconnected Rig diagnostic sessions accurately, offer explicit
-  reconnection after server restarts, and show Rig diagnostics only for the Rig
-  coordination provider (#227).
 - Retry macOS service registration while launchd finishes unloading the previous
   job, avoiding intermittent bootstrap error 5 during source upgrades (#225).
 - Build the replacement server before interrupting the installed service, so a
@@ -253,43 +552,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.3.27] - 2026-10-27
 
 ### Other
-- Trust Agent Deck tap in package installs (#221)
-- Install Agent Deck with WebMux (#221)
-- Complete Agent Deck coordination messaging (#221)
+
 
 ### Added
-- Make Agent Deck a complete multi-host coordination path: show conductor and
-  worker relationships, waiting/completed/failed attention, safely queue or send
-  instructions, follow delivery outcomes, and collect durable remote completion
-  records into a selected local conductor (#221).
-- Install the qualified Agent Deck release by default with source server
-  installs, make it a Homebrew dependency, put its binary directory on the
-  service PATH, and document installation on every execution host (#221).
+
 
 ### Changed
-- Treat Agent Deck as the recommended session conductor and Rig as the optional
-  topology-centric provider without mixing identities or silently falling back
-  between them (#221).
+
 
 ### Fixed
-- Accept Agent Deck's successful human-readable empty-profile and empty-remote
-  responses as empty inventories so a fresh installation opens Coordination
-  without a JSON error (#221).
+
 
 ## [1.3.26] - 2026-10-26
 
 ### Added
-- Replace the fixed Rig project form with a canonical project/session browser,
-  explicit workspace picker for local and SSH hosts, active/stopped/history
-  state, and direct creation in an existing Rig pod or a new topology (#209).
-- Add a versioned coordinator-provider contract and optional Agent Deck adapter
-  that inventories local and registered-remote sessions with host-qualified and
-  native Codex/Claude identities, then launches or attaches on the owning host
-  (#209).
-- Make Agent Deck the default coordination experience for new installations,
-  add a persistent provider selector in Settings, and let users temporarily
-  switch providers in Coordination without silently falling back. Upgrades
-  without a saved preference receive a one-time choice (#209).
+
 
 ### Fixed
 - Resolve `.local` WebMux server names through mDNS in static Linux
@@ -309,32 +586,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Require all three archive variants and their checksums in the native release gate (#204).
 
 ### Limitations
-- The managed-host channel currently reports host facts. Remote Rig project and seat observation remains follow-up work (#200). The user starts and pairs each client; installation alone does not enroll a host (#199).
+
 
 ## [1.3.24] - 2026-10-24
 
 ### Added
-- Make Rig seats part of the 2D terminal workflow: choose a seat or host from an empty cell, place a seat in that cell, and use a persistent project and seat navigator to reopen viewers (#194).
-- Show Type to All recipients and allow selection of all terminals, one Rig project, individual terminals, or none (#194).
+
 
 ### Changed
-- Distinguish opening a Rig viewer from restarting its provider, identify viewer-only reconnect and detach controls, and report unverified provider activity as unknown (#194).
-- Keep Rig controls out of non-admin workspaces and explain how the optional tmux-only Agents pane relates to Rig seats (#194).
+
 
 ### Fixed
-- Make Rig's Open terminal, reconnect and create actions reveal and focus the requested terminal, including offscreen and minimized views. Restore minimized views into a free grid cell without duplicating the agent or its viewer (#191).
-- Let wheel scrolling move each managed Rig terminal's tmux history without moving the whole grid, for local and remote seats (#193).
+
 
 ### Limitations
-- Rig seats created outside WebMux still need canonical discovery and adoption; safe stop controls across local and remote providers remain open (#194).
+
 
 ## [1.3.23] - 2026-10-22
 
 ### Added
-- Add a Rig coordination modal and managed agent terminals in the ordinary grid, with one supervised OpenRig coordinator and SSH execution hosts sharing project identity and messaging. Retain the raw text dashboard as optional diagnostics (#172, #181).
-- Show project-worker hierarchy and explicit Rig identity on managed terminal tiles (#178).
 - Record and independently verify a live Claude Code/Codex challenge-response-ACK exchange, plus a production Codex coding/review workload against Trickle with WebMux restart persistence (#172, #174).
-- Run published-Rig browser coverage for enrollment, attributed messaging, reconnect, grid refresh and tile close/reopen (#174).
+
 
 ### Changed
 - Integrate the pending xterm 6, Vite 8 / React plugin 6, and chromedp 0.21 / CDP 0.158.1 upgrades together (#170).
@@ -343,17 +615,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - Keep browser-test tmux cleanup outside Playwright's web-server process group. Treat absent or refused private sockets as already stopped while retaining failures for listening endpoints and unexpected cleanup errors (#156, #186).
 - Scroll near workspace edges during tile drags, and cancel safely on Escape or focus loss (#180).
-- Verify remote Codex relay identity with the qualified OpenRig fork (#176).
-- Require tmux 3.4 or newer before using Rig coordination, avoiding tmux 3.2a's server crash when probing a stopped seat; pin and verify the qualified CI binary (#184).
-- Preserve service PATH precedence for managed Rig launches and reconnect by exact enrolled session ID (#174).
 - Send the current terminal size when a viewer connects so text dashboards render correctly on their first frame (#172).
 - Require Go 1.27.3 to address the standard-library certificate-trust advisory reported by the dependency audit (#170).
 - Update terminal selection fixtures to xterm 6's interactive surface while retaining clipboard-byte and mouse-routing assertions (#170).
 - Migrate remote browser actions and screenshot capture to the typed CDP API, and preserve terminal/browser vendor chunks with Rolldown's supported grouping (#170).
 
 ### Limitations
-- Coordination requires OpenRig, tmux and supported Node runtimes on the Linux/macOS WebMux server, authenticated provider CLIs, and a Rig client on execution hosts. Remote hosts use OpenSSH and loopback reverse forwarding; no remote daemon is required. Existing independent CLI sessions need explicit adoption. Native Windows coordination hosting is unsupported (#172).
-- Positive remote relay identity requires the qualified OpenRig fork; published OpenRig alone does not establish that acceptance (#176).
 - macOS production notarization and Windows Authenticode signing remain pending; physical USB/iPhone/Xcode qualification remains open (#152, #63, #120).
 
 ## [1.3.22] - 2026-10-17

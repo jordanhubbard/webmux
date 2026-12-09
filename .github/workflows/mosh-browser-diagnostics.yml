@@ -1,14 +1,8 @@
 name: Native Mosh cleanup diagnostics
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
-  push:
-    branches: ['diagnostics/mosh-cleanup-468']
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/mosh-browser-diagnostics.yml'
-      - 'tests/e2e/mosh-browser.spec.ts'
-      - 'webmux/scripts/private-test-tmux.mts'
 
 permissions:
   contents: read
@@ -36,7 +30,7 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: npm
@@ -50,7 +44,7 @@ jobs:
           # provisioning output even when npm/browser/test setup never starts.
           exec > >(tee webmux/test-results/mosh-provisioning/install.log) 2>&1
           sudo -n apt-get update
-          sudo -n apt-get install -y openssh-server mosh tmux libevent-dev libncurses-dev
+          sudo -n apt-get install -y openssh-server mosh tmux libevent-dev libncurses-dev dbus gnome-keyring systemd
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/tmux-3.4.tar.gz" https://github.com/tmux/tmux/releases/download/3.4/tmux-3.4.tar.gz
           echo "551ab8dea0bf505c0ad6b7bb35ef567cdde0ccb84357df142c254f35a23e19aa  $RUNNER_TEMP/tmux-3.4.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/tmux-3.4.tar.gz" -C "$RUNNER_TEMP"

@@ -1,0 +1,20 @@
+{
+  "observedUTC": "2026-12-01T03:43:07.815486+00:00",
+  "componentPR": 918,
+  "targetPR": 914,
+  "checkedHead": "4fdf17075662246d4ea9a74460e3ae3263e861de",
+  "mergedTargetHead": "fbc105661731a39238c9a8ca11124b12904e40e1",
+  "mergeUTC": "2026-12-01T03:42:26Z",
+  "mergedTree": "2083f6439434f6fdcda653ac9e7a30d220a7f642",
+  "testedTree": "2083f6439434f6fdcda653ac9e7a30d220a7f642",
+  "exactTreeMatch": true,
+  "successfulChecks": 20,
+  "expectedSkippedChecks": [
+    "Attach release bundles"
+  ],
+  "allApplicableChecksPassed": true,
+  "requestedChangesReviews": 0,
+  "mergedToMain": false,
+  "issueClosed": false,
+  "full816Acceptance": false
+}

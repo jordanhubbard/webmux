@@ -250,7 +250,7 @@ func TestLocalStopRejectsOtherLifecycleOwnersAndPrivateMetadata(t *testing.T) {
 	if strings.Contains(string(data), "private-owner-endpoint") || strings.Contains(string(data), "owner_creation") || strings.Contains(string(data), "recovery_key") {
 		t.Fatal("private owner metadata escaped")
 	}
-	for _, edit := range []func(*Session){func(v *Session) { v.Rig = &RigIdentity{} }, func(v *Session) { v.AgentID = "partial-manager" }, func(v *Session) { v.Transport = "ssh" }, func(v *Session) { v.Companion = "openrig" }} {
+	for _, edit := range []func(*Session){func(v *Session) { v.SavedFields = map[string]any{"source": map[string]any{}} }, func(v *Session) { v.AgentID = "partial-manager" }, func(v *Session) { v.Transport = "ssh" }, func(v *Session) { v.SavedFields = map[string]any{"unknown_attachment": "unsupported"} }} {
 		b.mu.Lock()
 		old := b.entries[s.ID].value
 		edit(&b.entries[s.ID].value)

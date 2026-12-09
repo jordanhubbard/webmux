@@ -23,6 +23,9 @@ type Command struct {
 	Dir        string
 	Env        []string
 	Cols, Rows int
+	// InputAfterOutput holds early input until the provider has configured its
+	// PTY and emitted terminal output. Silent commands must leave this false.
+	InputAfterOutput bool
 	// ShellCommand is a raw cmd.exe command on Windows. It is unused on Unix,
 	// where shell commands are passed as a single -c argument.
 	ShellCommand string
@@ -45,21 +48,32 @@ type nativeProcess interface {
 // emits a final display frame during shutdown. Close cancels blocked I/O and
 // discards remaining output; Wait alone preserves output for the reader.
 type Process struct {
-	controlPath  string
-	controlClose func() // Closes only this session's private SSH master.
-	recovery     func(context.Context, recovery.RPCRequest) recovery.RPCResponse
-	browserLocal bool
-	native       nativeProcess
-	done         chan struct{}
-	exit         Exit
-	writeMu      sync.Mutex
-	controlMu    sync.Mutex
-	closed       bool
-	closeOnce    sync.Once
-	closeErr     error
+	controlPath      string
+	controlClose     func() // Closes only this session's private SSH master.
+	recovery         func(context.Context, recovery.RPCRequest) recovery.RPCResponse
+	browserLocal     bool
+	inputAfterOutput bool
+	native           nativeProcess
+	done             chan struct{}
+	exit             Exit
+	writeMu          sync.Mutex
+	controlMu        sync.Mutex
+	closed           bool
+	closeOnce        sync.Once
+	closeErr         error
+}
+
+// PID identifies only this directly launched native child, never its provider.
+func (p *Process) PID() int {
+	if source, ok := p.native.(interface{ PID() int }); ok {
+		return source.PID()
+	}
+	return 0
 }
 
 func (p *Process) SSHControlPath() string { return p.controlPath }
+
+func (p *Process) InputAfterOutput() bool { return p.inputAfterOutput }
 
 func (p *Process) RecoveryRPC(ctx context.Context, request recovery.RPCRequest) recovery.RPCResponse {
 	if p.recovery == nil {
@@ -92,7 +106,9 @@ func Start(command Command) (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newProcess(native), nil
+	process := newProcess(native)
+	process.inputAfterOutput = command.InputAfterOutput
+	return process, nil
 }
 
 func newProcess(native nativeProcess) *Process {

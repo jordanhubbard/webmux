@@ -47,6 +47,23 @@ end-to-end test of that installed Codex session. The inspected source checkout
 is separate from that installed executable. No Codex source, owner profile,
 credentials or running session was modified.
 
+## Follow-up on native Codex and terminal resize
+
+An official Codex 0.174.0 inline TUI on macOS ARM64 ran in a disposable
+profile against a loopback fixture. At 52 columns, two logical code-block
+lines produced five display rows separated by four literal CRLF pairs.
+Sending `/raw on` made the same TUI redraw the existing response with exactly
+one CRLF between the two original logical lines. The redraw did not issue a
+model request. This establishes the application boundary directly from PTY
+bytes. The fixture used `--no-daemon` and a synthetic response.
+
+The browser regression now reconnects the live PTY, reduces its width via
+Display settings, checks the width echoed by the PTY, and verifies clipboard
+contents across the reflowed rows. It exercises automatic, keyboard and
+toolbar copy. A partial selection starts mid-line and ends after the first
+four characters of the next line, retaining the intentional break. The
+original owner conversation is separate from these controlled reproductions.
+
 ## Copy commands from their source
 
 In the source Codex session, use `/copy` and choose the relevant code block or

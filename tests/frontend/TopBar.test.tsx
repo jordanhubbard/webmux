@@ -1,3 +1,4 @@
+import { CoordinatorModeFixture } from './operatingModeFixture';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TopBar } from '@frontend/components/TopBar';
@@ -17,7 +18,7 @@ beforeEach(() => {
 });
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <WorkspacePaneProvider availablePanes={['terminals', 'desktops', 'coordination']}><InputBroadcastProvider>{children}</InputBroadcastProvider></WorkspacePaneProvider>
+  <CoordinatorModeFixture><WorkspacePaneProvider availablePanes={['terminals', 'desktops', 'coordination']}><InputBroadcastProvider>{children}</InputBroadcastProvider></WorkspacePaneProvider></CoordinatorModeFixture>
 );
 
 function makeAuth(overrides: Partial<AuthState> = {}): AuthState {

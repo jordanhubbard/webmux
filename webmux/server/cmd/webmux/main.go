@@ -12,6 +12,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -24,16 +25,19 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/authhandoff"
 	"github.com/jordanhubbard/webmux/server/internal/browser"
 	"github.com/jordanhubbard/webmux/server/internal/browseropen"
+	"github.com/jordanhubbard/webmux/server/internal/cli"
 	appconfig "github.com/jordanhubbard/webmux/server/internal/config"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationmcp"
 	"github.com/jordanhubbard/webmux/server/internal/httpapi"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
+	"github.com/jordanhubbard/webmux/server/internal/manualcontrol"
 	"github.com/jordanhubbard/webmux/server/internal/nativeobserve"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 	"github.com/jordanhubbard/webmux/server/internal/usbforward"
+	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
 
 func main() {
@@ -58,6 +62,22 @@ func main() {
 }
 
 func run() (resultErr error) {
+	manualEnabled := os.Getenv("WEBMUX_MANUAL_CONTROL") == "1"
+	_ = os.Unsetenv("WEBMUX_MANUAL_CONTROL")
+	var manual *manualcontrol.Owner
+	// Register first so completion is published only after every server,
+	// session and temporary asset has finished its existing cleanup.
+	defer func() { resultErr = errors.Join(resultErr, manual.Close()) }()
+	// Let source Make finish first-execution preparation before its bounded
+	// startup observation. This mode opens no home, listener or user session.
+	if len(os.Args) == 2 && os.Args[1] == "--manual-control-prepare" {
+		return nil
+	}
+	if len(os.Args) >= 2 && os.Args[1] == workersupervisor.Helper {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return workersupervisor.Run(ctx, os.Args[2:])
+	}
 	if len(os.Args) == 3 && os.Args[1] == "coordinate" && os.Args[2] == "mcp" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -65,6 +85,16 @@ func run() (resultErr error) {
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "coordinate" {
 		return coordinationclient.Run(os.Args[2:], os.Stdin, os.Stdout)
+	}
+	if len(os.Args) >= 2 && (os.Args[1] == "session" || os.Args[1] == "events") && recovery.CLIName(filepath.Base(os.Args[0])) == "" {
+		// Read-only headless client; exits with its own documented codes.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := cli.Run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+		stop()
+		if code != 0 {
+			os.Exit(code)
+		}
+		return nil
 	}
 	if len(os.Args) == 2 && os.Args[1] == recovery.CodexFilesHelper {
 		return recovery.RunCodexFilesHelper()
@@ -111,6 +141,9 @@ func run() (resultErr error) {
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "--browser-open" {
 		return browseropen.Open(os.Args[2:])
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--recovery-opencode-backend" {
+		return recovery.RunOpenCodeBackend(os.Args[2])
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-event" {
 		return recovery.ShellEvent(os.Args[2:], os.Stdout)
@@ -195,6 +228,12 @@ func run() (resultErr error) {
 	if err != nil {
 		return err
 	}
+	if manualEnabled {
+		manual, err = manualcontrol.Begin(store.Home)
+		if err != nil {
+			return fmt.Errorf("initialize manual process ownership: %w", err)
+		}
+	}
 	var config struct {
 		App struct {
 			Name       string `yaml:"name"`
@@ -270,7 +309,16 @@ func run() (resultErr error) {
 			if certificate != nil {
 				tlsPort = listeners[1].Addr().(*net.TCPAddr).Port
 			}
-			api.StartNodeDiscovery(host, httpListener.Addr().(*net.TCPAddr).Port, tlsPort, httpListener.Addr().(*net.TCPAddr).IP.String())
+			bound := httpListener.Addr().(*net.TCPAddr).AddrPort()
+			discoveryAddress := bound.Addr()
+			if discoveryAddress.IsLinkLocalUnicast() && discoveryAddress.Zone() == "" {
+				// Linux may omit the zone in getsockname. The successful bind
+				// proves the configured scope for this exact address.
+				if configured, err := netip.ParseAddr(config.App.ListenHost); err == nil && configured.WithZone("") == discoveryAddress {
+					discoveryAddress = configured
+				}
+			}
+			api.StartNodeDiscovery(host, int(bound.Port()), tlsPort, discoveryAddress.String())
 		}
 	}
 	// mac browse is receive-only. A missing mac, or no multicast, leaves mac
@@ -285,11 +333,18 @@ func run() (resultErr error) {
 	var agentServer *http.Server
 	agentListener, agentErr := net.Listen("tcp", "127.0.0.1:0")
 	if agentErr != nil {
+		if manual != nil {
+			return fmt.Errorf("manual process control listener: %w", agentErr)
+		}
 		slog.Warn("local session coordination interface unavailable", "error", agentErr)
 	} else {
 		defer agentListener.Close()
-		api.EnableSessionCoordination("http://" + agentListener.Addr().String())
-		agentServer = &http.Server{Handler: api.CoordinationAgentHandler(), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+		endpoint := "http://" + agentListener.Addr().String()
+		if err := manual.Publish(endpoint, stop); err != nil {
+			return fmt.Errorf("publish manual process ownership: %w", err)
+		}
+		api.EnableSessionCoordination(endpoint)
+		agentServer = &http.Server{Handler: manual.Wrap(api.CoordinationAgentHandler()), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 		defer agentServer.Close()
 	}
 	// Serve before restoration: an ordinary child may use its interface as soon
@@ -305,7 +360,7 @@ func run() (resultErr error) {
 	if err := api.RestoreSessions(); err != nil {
 		return fmt.Errorf("restore sessions: %w", err)
 	}
-	api.StartSessionCoordination()
+	api.StartOperatingModes()
 	if slaveHost != "" {
 		if err := api.StartSlave(slaveHost, slavePort); err != nil {
 			return fmt.Errorf("initialize slave session: %w", err)

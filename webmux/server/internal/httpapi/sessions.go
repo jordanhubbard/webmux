@@ -19,7 +19,7 @@ func (s *Server) sessionError(w http.ResponseWriter, err error, message string) 
 		writeError(w, access.Status, access.Message)
 	case errors.Is(err, session.ErrNotFound):
 		writeError(w, 404, "Session not found")
-	case errors.Is(err, session.ErrRecoveryConflict), errors.Is(err, session.ErrLocalStopRequired):
+	case errors.Is(err, session.ErrRecoveryConflict), errors.Is(err, session.ErrLocalStopRequired), errors.Is(err, session.ErrExternalTmuxReview):
 		writeError(w, 409, err.Error())
 	case errors.As(err, &validation):
 		writeError(w, 400, validation.Error())
@@ -80,8 +80,9 @@ func (s *Server) recoverSession(w http.ResponseWriter, r *http.Request, owner st
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	if input.Kind == "managed" || input.Kind == "native-rig" {
-		writeError(w, http.StatusConflict, "Agent Deck and OpenRig are no longer launched by WebMux. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped.")
+
+	if input.Kind != "native" && input.Kind != "native-picker" && input.Kind != "shell" && input.Kind != "replay" && input.Kind != "restart" {
+		writeError(w, http.StatusConflict, "Unsupported recovery action. Review this session and use an available WebMux recovery action.")
 		return
 	}
 	value, err := s.sessions.Recover(owner, r.PathValue("id"), input)
@@ -177,22 +178,51 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 		return
 	}
 	var input struct {
-		Password string `json:"password"`
+		Password          string `json:"password"`
+		ExternalSelection string `json:"externalSelection"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	if value.Rig != nil && !session.ExternalTmuxAttach(value.ExecArgv) {
-		writeError(w, http.StatusConflict, "This viewer was attached through Agent Deck or OpenRig, which WebMux no longer launches. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped.")
+	if value.ManagedThread != "" {
+		if input.Password != "" || input.ExternalSelection != "" {
+			writeError(w, 400, "Managed attachments do not accept SSH credentials or external selections")
+			return
+		}
+		s.attachManagedThreadResponse(w, r, owner, value.ManagedThread)
 		return
 	}
-	s.handoffs.End(owner, value.ID)
-	value, err = s.sessions.Reconnect(owner, value.ID, input.Password)
+
+	if value.HasSavedFields() && !session.ExternalTmuxAttach(value.ExecArgv) {
+		writeError(w, http.StatusConflict, "This saved attachment is not supported. Its current process and protocol have not been verified. Review its destination before attaching manually. Nothing was launched or stopped.")
+		return
+	}
+	if len(input.ExternalSelection) > 64 || (input.ExternalSelection != "" && !value.HasSavedFields()) {
+		writeError(w, http.StatusBadRequest, "Unexpected external attachment selection")
+		return
+	}
+	if !value.HasSavedFields() {
+		s.handoffs.End(owner, value.ID)
+	}
+	value, err = s.sessions.Reconnect(owner, value.ID, input.Password, input.ExternalSelection)
 	if err != nil {
 		s.sessionError(w, err, "Failed to reconnect session")
 		return
 	}
+	if value.HasSavedFields() {
+		s.handoffs.End(owner, value.ID)
+	}
 	writeJSON(w, 200, value)
+}
+
+func (s *Server) externalAttachmentPreview(w http.ResponseWriter, r *http.Request, owner string) {
+	w.Header().Set("Cache-Control", "no-store")
+	value, err := s.sessions.ExternalTmuxPreview(r.Context(), owner, r.PathValue("id"))
+	if err != nil {
+		s.sessionError(w, err, "Could not inspect the external attachment")
+		return
+	}
+	writeJSON(w, http.StatusOK, value)
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request, owner string) {

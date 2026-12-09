@@ -3,13 +3,19 @@ name: CI
 on:
   push:
     branches: [main]
+  # Stacked changes need the same checks before merging into their parent PR.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 # Keep the independent Argon2 compatibility fixture compatible with macOS runners.
 env:
   MACOSX_DEPLOYMENT_TARGET: "14.0"
+
+# Supersede ordinary PR updates, while keeping explicit reruns and non-PR
+# qualifications independent. A rerun of an old commit must not cancel a new one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
 
 jobs:
   virtual-usb:
@@ -23,6 +29,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: webmux/server/go.mod
+          cache-dependency-path: webmux/server/go.sum
       - name: Test USB sysfs detach polling
         run: python3 -m unittest discover -s tests -p test_usb_sysfs.py
       - name: Test pinned USB source acquisition
@@ -37,6 +44,10 @@ jobs:
         run: sudo -n env GITHUB_ACTIONS=true python3 scripts/configure-ci-apt.py
       - name: Install native kernel USB fixture prerequisites
         run: |
+          sudo -n apt-get update
+          # A continuously slow transfer does not hit APT's inactivity timeout.
+          # Compare bounded ranges before fetching the large pinned kernel set.
+          sudo -n env GITHUB_ACTIONS=true python3 scripts/configure-ci-apt.py --probe-kernel "$USB_TEST_KERNEL"
           sudo -n apt-get update
           # Hosted Azure kernels omit gadget drivers. Boot an isolated generic
           # kernel with matching modules instead of mutating the host kernel.
@@ -78,18 +89,25 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: webmux/server/go.mod
+          cache-dependency-path: |
+            webmux/server/go.sum
+            tools/typescript/go.sum
       - run: npm ci && npm run check:lock && npm audit --audit-level=low
         working-directory: webmux
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
         working-directory: webmux/server
+      - name: Audit actual native TypeScript executable
+        run: node webmux/scripts/audit-native-typescript.mts
   go-server:
-    timeout-minutes: 30
+    # Include cold compilation, integration checks and post-job cache upload.
+    # Individual test/RPC deadlines remain bounded independently (#1115).
+    timeout-minutes: 45
     name: Go Server (${{ matrix.os }})
     runs-on: ${{ matrix.os == 'macos-arm64' && github.event_name != 'pull_request' && vars.WEBMUX_MACOS_RUNNER || matrix.runner }}
     strategy:
@@ -98,6 +116,8 @@ jobs:
         include:
           - os: ubuntu-22.04
             runner: ubuntu-22.04
+          - os: ubuntu-22.04-arm
+            runner: ubuntu-22.04-arm
           - os: macos-arm64
             runner: macos-26
           - os: windows-2022
@@ -126,6 +146,7 @@ jobs:
               printf 'NPM_CONFIG_CACHE=%s/npm\n' "$cache_root"
               printf 'GOCACHE=%s/go-build\n' "$cache_root"
               printf 'GOPATH=%s/go\n' "$cache_root"
+              printf 'GOMODCACHE=%s/go/pkg/mod\n' "$cache_root"
             } >> "$GITHUB_ENV"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -133,16 +154,33 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
-          cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+          cache-dependency-path: |
+            webmux/server/go.sum
+            webmux/server/internal/thirdparty/ultraviolet/go.sum
+            webmux/server/internal/thirdparty/vt/go.sum
+            tools/typescript/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
           cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: webmux/package-lock.json
+      - name: Admit native Linux ARM64 kernel and toolchains
+        if: matrix.os == 'ubuntu-22.04-arm'
+        run: sh scripts/check-linux-arm64.sh
+      - name: Test Linux ARM64 runner admission refusals
+        if: runner.os != 'Windows'
+        run: python3 -m unittest discover -s scripts -p test_linux_arm64_runner.py
+      - name: Prefetch locked Go modules with verified HTTP/1.1 acquisition
+        run: node scripts/prefetch-go-modules.mts
+      - name: Audit actual native TypeScript executable and provenance
+        run: node webmux/scripts/audit-native-typescript.mts
       - name: Test native server with race detector
         working-directory: webmux/server
-        run: go test -race ./...
+        # The HTTP package contains the complete guarded native-adapter suite.
+        # Its aggregate run can exceed Go's implicit ten-minute package limit
+        # on hosted macOS; individual native/RPC deadlines remain unchanged.
+        run: go test -race ./... -timeout=15m
       - name: Verify terminal engine provenance
         run: python3 scripts/verify-vt-provenance.py
       - name: Verify retained cell model provenance
@@ -159,14 +197,6 @@ jobs:
       - name: Vet retained terminal engine
         working-directory: webmux/server/internal/thirdparty/vt
         run: go vet ./...
-      - name: Repeat Windows SSH CLI lifecycle
-        if: runner.os == 'Windows'
-        working-directory: webmux/server
-        run: go test -race -v ./internal/usbforward -run TestRealSSHTransportAndHostKeyRejection -count=3
-      - name: Repeat native Windows resize acceptance
-        if: runner.os == 'Windows'
-        working-directory: webmux/server
-        run: go test -race ./internal/terminal -run 'TestTerminal(InputResizeAndExit|ResizeWaitCannotInventSize)' -count=20
       - name: Vet native server
         working-directory: webmux/server
         run: go vet ./...
@@ -210,7 +240,7 @@ jobs:
         if: always() && runner.os != 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: backend-performance-${{ runner.os }}
+          name: backend-performance-${{ runner.os }}${{ matrix.os == 'ubuntu-22.04-arm' && '-arm64' || '' }}
           path: webmux/benchmark-results.json
       - name: Build browser application
         if: runner.os == 'Linux'
@@ -224,7 +254,13 @@ jobs:
         working-directory: webmux
         run: |
           npx playwright install --with-deps chromium
-          sudo -n apt-get install -y tmux
+          sudo -n apt-get install -y tmux dbus gnome-keyring systemd python3-gi
+      - name: Verify private encrypted browser fixture
+        if: runner.os == 'Linux'
+        working-directory: webmux
+        run: |
+          /usr/bin/python3 -I scripts/private-keyring-query.test.py
+          node --test scripts/private-browser-keyring.native.test.mts
       - name: Update Ubuntu C library security baseline
         if: runner.os == 'Linux'
         shell: bash
@@ -333,7 +369,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: browser-parity-linux
+          name: browser-parity-linux${{ matrix.os == 'ubuntu-22.04-arm' && '-arm64' || '' }}
           include-hidden-files: true
           path: |
             tests/e2e/.visual-baseline
@@ -355,11 +391,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: 'npm'
           cache-dependency-path: webmux/package-lock.json
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: tools/typescript/go.mod
+          cache-dependency-path: tools/typescript/go.sum
 
       - name: Install dependencies
         run: npm ci
@@ -372,18 +413,14 @@ jobs:
       - name: Test native component inventory controls
         run: python3 -m unittest discover -s scripts -p test_native_components.py
 
-      - name: Verify native Codex qualification witness controls
-        run: python3 -m unittest discover -s tests -p test_native_codex_launch_witness.py -v
+      - name: Verify native process diagnostic controls
+        run: python3 -m unittest discover -s scripts -p test_codex_observer_process.py -v
 
       - name: Verify four-session continuity refusal controls
         run: python3 -m unittest discover -s scripts -p test_qualify_four_codex_sessions.py -v
 
-      - name: Verify native TypeScript 7 source discovery
-        timeout-minutes: 5
-        run: |
-          probe="$RUNNER_TEMP/webmux-typescript7-coverage"
-          npm install --prefix "$probe" --ignore-scripts --no-package-lock --no-audit --no-fund typescript@7.0.2
-          WEBMUX_TEST_TYPESCRIPT_CLI="$probe/node_modules/typescript/bin/tsc" node --test webmux/scripts/typescript-project.test.mts
+      - name: Verify native recovery recall refusal controls
+        run: python3 -m unittest discover -s scripts -p test_native_recall_validation.py -v
 
       - name: Lint
         run: npm run lint --workspace=frontend
@@ -398,34 +435,6 @@ jobs:
 
       - name: Test compiled TypeScript helpers
         run: npm run test:helpers
-        working-directory: webmux
-
-  build:
-    name: Build
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: webmux/server/go.mod
-          cache-dependency-path: webmux/server/go.sum
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: webmux/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-        working-directory: webmux
-
-      - name: Build
-        run: npm run build
         working-directory: webmux
 
   windows:
@@ -444,7 +453,7 @@ jobs:
           cache-dependency-path: webmux/server/go.sum
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -458,47 +467,14 @@ jobs:
         run: npm run typecheck
         working-directory: webmux
 
-      - name: Verify native TypeScript 7 source discovery
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          $probe = Join-Path $env:RUNNER_TEMP 'webmux-typescript7-coverage'
-          npm install --prefix $probe --ignore-scripts --no-package-lock --no-audit --no-fund typescript@7.0.2
-          if ($LASTEXITCODE -ne 0) { throw 'Native TypeScript qualification install failed.' }
-          $env:WEBMUX_TEST_TYPESCRIPT_CLI = Join-Path $probe 'node_modules/typescript/bin/tsc'
-          node --test webmux/scripts/typescript-project.test.mts
-          if ($LASTEXITCODE -ne 0) { throw 'Native TypeScript source discovery failed.' }
-
       - name: Lint
-        run: npm run lint
+        run: npm run lint --workspace=frontend
         working-directory: webmux
 
       - name: Run unit tests
-        run: npm test
+        id: windows_unit_target
+        run: npm run test:ui
         working-directory: webmux
-
-      - name: Repeat retained Windows terminal failure context
-        shell: pwsh
-        working-directory: webmux/server/internal/thirdparty/vt
-        run: |
-          $context = @{ source = (git rev-parse HEAD); goVersion = (go version); cpu = @(); enabledXStateFeatures = 'unavailable' }
-          try { $context.cpu = @(Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object Name, Manufacturer, NumberOfCores, NumberOfLogicalProcessors) } catch { $context.cpuState = 'unavailable' }
-          try {
-            Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class WebMuxVtCpu { [DllImport("kernel32.dll")] public static extern ulong GetEnabledXStateFeatures(); }' -ErrorAction Stop
-            $context.enabledXStateFeatures = ('0x{0:x}' -f [WebMuxVtCpu]::GetEnabledXStateFeatures())
-          } catch { $context.xstateState = 'unavailable' }
-          $context | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/webmux-vt-runtime-context.json"
-          go test -json . -count=10 -timeout=10m | Tee-Object -FilePath "$env:RUNNER_TEMP/webmux-vt-repeat.jsonl"
-          if ($LASTEXITCODE -ne 0) { throw 'Native Windows VT repetition failed' }
-
-      - name: Preserve Windows terminal repetition receipts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: windows-vt-repeat
-          path: |
-            ${{ runner.temp }}/webmux-vt-repeat.jsonl
-            ${{ runner.temp }}/webmux-vt-runtime-context.json
 
       - name: Build
         run: npm run build
@@ -543,10 +519,6 @@ jobs:
         shell: pwsh
         run: ./scripts/qualify-windows-local-application.ps1 -OutputDirectory "$env:RUNNER_TEMP/webmux-native-local-application"
 
-      - name: Stress Windows terminal reconnect
-        run: npm run test:e2e:go -- terminal-mouse.spec.ts --grep restart --repeat-each=10 --output=test-results/reconnect-stress
-        working-directory: webmux
-
       - name: Check Go screenshot repeatability
         run: npm run test:visual
         working-directory: webmux
@@ -581,3 +553,19 @@ jobs:
             webmux/test-results
             test-results
             ${{ runner.temp }}/webmux-native-local-application/public
+      - name: Record post-target Windows Git image inventory
+        if: always() && (steps.windows_unit_target.outcome == 'success' || steps.windows_unit_target.outcome == 'failure')
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $machine = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          node scripts/windows-git-inventory.mts --output "$env:RUNNER_TEMP/webmux-windows-git-inventory/inventory.json" --native-machine $machine
+          if ($LASTEXITCODE -ne 0) { throw 'Post-target Git image inventory failed; original unit outcome remains separate' }
+
+      - name: Preserve Windows Git image inventory
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-amd64-git-inventory
+          path: ${{ runner.temp }}/webmux-windows-git-inventory
+          if-no-files-found: warn

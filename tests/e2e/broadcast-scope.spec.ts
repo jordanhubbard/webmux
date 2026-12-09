@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test('explicit recipients survive new registration and deliver bytes only after selection', async ({ page, request }, info) => {
   test.setTimeout(60_000);
@@ -18,7 +19,7 @@ test('explicit recipients survive new registration and deliver bytes only after 
     });
   });
   const create = async (label: string, row: number, col: number) => {
-    const file = path.resolve(__dirname, '.test-home', `broadcast-${randomUUID()}.bin`);
+    const file = path.join(browserTestHome(__dirname), `broadcast-${randomUUID()}.bin`);
     writeFileSync(file, Buffer.alloc(0), { flag: 'wx', mode: 0o600 });
     const fixture = path.resolve(__dirname, 'broadcast-terminal-fixture.mts');
     const response = await request.post('/api/sessions', { data: {
@@ -92,69 +93,61 @@ test('explicit recipients survive new registration and deliver bytes only after 
   }
 });
 
-// Synthetic canonical metadata isolates frontend selection. The terminals and
-// byte receipts are actual owned Go/PTY children; no remote/Rig coding is claimed.
-test('project selection separates same-named destinations and stays frozen across metadata refresh', async ({ page, request }, info) => {
+// Actual Go/PTY children record byte receipts; selection uses WebMux session IDs.
+test('explicit selection separates same-named windows and stays frozen across label refresh', async ({ page, request }, info) => {
   test.setTimeout(60_000);
   const ids: string[] = [];
   const files = new Map<string, string>();
-  const metadata = new Map<string, { project_id: string; project: string; name: string; host: string; target: string; runtime: string; provider?: string; manager_profile?: string }>();
-  const create = async (label: string, row: number, col: number, host: string, provider = 'rig') => {
-    const file = path.resolve(__dirname, '.test-home', `broadcast-project-${randomUUID()}.bin`);
+  const create = async (label: string, row: number, col: number) => {
+    const file = path.join(browserTestHome(__dirname), `broadcast-selection-${randomUUID()}.bin`);
     writeFileSync(file, Buffer.alloc(0), { flag: 'wx', mode: 0o600 });
     const fixture = path.resolve(__dirname, 'broadcast-terminal-fixture.mts');
-    const response = await request.post('/api/sessions', { data: { transport: 'exec', hostname: 'localhost', username: `project-${label}`, row, col,
+    const response = await request.post('/api/sessions', { data: { transport: 'exec', hostname: 'localhost', username: `selected-${label}`, row, col,
       exec_command: `"${process.execPath}" "${fixture}" "${file}"` } });
     expect(response.ok()).toBe(true);
     const { id } = await response.json() as { id: string };
     ids.push(id); files.set(id, file);
-    metadata.set(id, { project_id: provider === 'rig' ? `rig-${host}` : 'local:lab', project: 'lab', name: label === 'D' ? 'new worker' : 'worker', host, target: label, runtime: 'terminal', provider, ...(provider === 'agent-deck' ? { manager_profile: 'deck' } : {}) });
+    expect((await request.patch(`/api/sessions/${id}`, { data: { title: 'worker' } })).ok()).toBe(true);
+    expect((await request.patch(`/api/sessions/${id}`, { data: { project_label: 'lab' } })).ok()).toBe(true);
     return id;
   };
   const bytes = (id: string) => readFileSync(files.get(id)!).toString('utf8');
   const tile = (id: string) => page.getByTestId(`tile-cell-${id}`);
   try {
-    const a = await create('A', 0, 0, 'foo');
-    const b = await create('B', 0, 1, 'bar');
-    const c = await create('C', 1, 0, 'foo', 'agent-deck');
-    await page.route('**/api/sessions', async route => {
-      if (route.request().method() !== 'GET') return route.continue();
-      const response = await route.fetch();
-      const rows = await response.json() as { id: string }[];
-      await route.fulfill({ response, json: rows.map(row => metadata.has(row.id) ? { ...row, rig: metadata.get(row.id) } : row) });
-    });
+    const a = await create('A', 0, 0);
+    const b = await create('B', 0, 1);
+    const c = await create('C', 1, 0);
     await page.setViewportSize({ width: 1440, height: 1100 });
     await page.goto('/');
     for (const id of ids) await expect(tile(id).locator('.xterm-rows')).toContainText('BROADCAST READY');
     await page.getByRole('button', { name: 'Type to All', exact: true }).click();
     const recipients = page.getByRole('group', { name: 'Type to All recipients', exact: true });
-    await recipients.getByRole('button', { name: 'Project: lab · External tmux · foo', exact: true }).click();
-    await expect(recipients.getByRole('checkbox', { name: 'lab/worker · External tmux · foo', exact: true })).toBeChecked();
-    await expect(recipients.getByRole('checkbox', { name: 'lab/worker · External tmux · bar', exact: true })).not.toBeChecked();
-    await expect(recipients.getByRole('checkbox', { name: 'lab/worker · External tmux (deck) · foo', exact: true })).not.toBeChecked();
+    await recipients.getByRole('button', { name: 'None', exact: true }).click();
+    await recipients.getByRole('checkbox', { name: `worker · viewer ${a}`, exact: true }).check();
+    await expect(recipients.getByRole('checkbox', { name: `worker · viewer ${b}`, exact: true })).not.toBeChecked();
+    await expect(recipients.getByRole('checkbox', { name: `worker · viewer ${c}`, exact: true })).not.toBeChecked();
     await tile(a).locator('.xterm-helper-textarea').focus(); await page.keyboard.type('x');
     await expect.poll(() => bytes(a)).toBe('x');
-    metadata.set(a, { ...metadata.get(a)!, project: 'renamed' });
-    const d = await create('D', 1, 1, 'foo');
+    expect((await request.patch(`/api/sessions/${a}`, { data: { title: 'renamed worker' } })).ok()).toBe(true);
+    const d = await create('D', 1, 1);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('webmux-sessions-changed')));
     await expect(tile(d).locator('.xterm-rows')).toContainText('BROADCAST READY');
-    await expect(recipients.getByRole('checkbox', { name: 'renamed/worker · External tmux · foo', exact: true })).toBeChecked();
-    await expect(recipients.getByRole('checkbox', { name: 'lab/new worker · External tmux · foo', exact: true })).not.toBeChecked();
+    await expect(recipients.getByRole('checkbox', { name: 'renamed worker', exact: true })).toBeChecked();
+    await expect(recipients.getByRole('checkbox', { name: `worker · viewer ${d}`, exact: true })).not.toBeChecked();
     await tile(a).locator('.xterm-helper-textarea').focus(); await page.keyboard.type('y');
     await expect.poll(() => bytes(a)).toBe('xy');
     await page.getByRole('button', { name: 'Type to All: ON', exact: true }).click();
     for (const [id, value] of [[b, 'b'], [c, 'c'], [d, 'd']]) {
       await tile(id).locator('.xterm-helper-textarea').focus(); await page.keyboard.type(value);
-      // Each positive child write orders its earlier empty-stream assertion.
       await expect.poll(() => bytes(id)).toBe(value);
     }
     expect(bytes(a)).toBe('xy');
   } finally {
     mkdirSync(info.outputDir, { recursive: true });
-    const receipt = info.outputPath('native-project-broadcast-receipts.json');
-    writeFileSync(receipt, JSON.stringify({ source: 'Actual Go/PTY append-only files; canonical metadata is an explicit browser fixture',
-      received: ids.map(id => ({ id, destination: metadata.get(id), hex: readFileSync(files.get(id)!).toString('hex') })) }, null, 2) + '\n');
-    try { await info.attach('project broadcast byte receipts', { path: receipt, contentType: 'application/json' }); }
+    const receipt = info.outputPath('native-selection-broadcast-receipts.json');
+    writeFileSync(receipt, JSON.stringify({ source: 'Actual Go/PTY append-only files and saved WebMux labels',
+      received: ids.map(id => ({ id, hex: readFileSync(files.get(id)!).toString('hex') })) }, null, 2) + '\n');
+    try { await info.attach('broadcast byte receipts', { path: receipt, contentType: 'application/json' }); }
     finally { for (const id of ids) await request.delete(`/api/sessions/${id}`); }
   }
 });

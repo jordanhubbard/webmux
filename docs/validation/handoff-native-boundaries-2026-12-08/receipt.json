@@ -1,0 +1,90 @@
+{
+  "issue": 1049,
+  "platform": "darwin-arm64",
+  "qualifier_sha256": "ab23489525b4e4edbe02770474a8c115580fd873d4df56cf81da872d2b32aee2",
+  "results": {
+    "tracked": {
+      "receipt": {
+        "version": "codex-cli 0.174.0",
+        "binary_sha256": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+        "mode": "tracked",
+        "real_provider_calls": 0,
+        "production_sessions_modified": false,
+        "scope": "Native stop and copied-rollout boundary probes, not complete migration acceptance.",
+        "stop": {
+          "registered_before": 1,
+          "registered_after_interrupt": 1,
+          "terminations": [
+            {
+              "terminated": true
+            }
+          ],
+          "native_terminal_list_empty": true,
+          "registered_work_stopped": true,
+          "unmanaged_child_survived": false
+        },
+        "passed": true
+      },
+      "private_receipt_sha256": "3413a0548848cc3ee01c09943a91ae34f5d080c213397420c225ca6c9bd65208"
+    },
+    "detached": {
+      "receipt": {
+        "version": "codex-cli 0.174.0",
+        "binary_sha256": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+        "mode": "detached",
+        "real_provider_calls": 0,
+        "production_sessions_modified": false,
+        "scope": "Native stop and copied-rollout boundary probes, not complete migration acceptance.",
+        "stop": {
+          "registered_before": 1,
+          "registered_after_interrupt": 1,
+          "terminations": [
+            {
+              "terminated": true
+            }
+          ],
+          "native_terminal_list_empty": true,
+          "registered_work_stopped": true,
+          "unmanaged_child_survived": true
+        },
+        "passed": true
+      },
+      "private_receipt_sha256": "06e4cd383e71ede567dbcf328fe22cb673717a16e8b54a5dccd99f2f0ea2ce84"
+    },
+    "restore": {
+      "receipt": {
+        "version": "codex-cli 0.174.0",
+        "binary_sha256": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+        "mode": "restore",
+        "real_provider_calls": 0,
+        "production_sessions_modified": false,
+        "scope": "Native stop and copied-rollout boundary probes, not complete migration acceptance.",
+        "stop": {
+          "registered_before": 1,
+          "registered_after_interrupt": 1,
+          "terminations": [
+            {
+              "terminated": true
+            }
+          ],
+          "native_terminal_list_empty": true,
+          "registered_work_stopped": true,
+          "unmanaged_child_survived": false
+        },
+        "restore": {
+          "thread_id_preserved": true,
+          "thread_created_at_preserved": true,
+          "destination_cwd_applied": true,
+          "imported_goal_absent": true,
+          "original_input_in_native_request": true,
+          "source_bytes_preserved": true,
+          "checkpoint_sha256": "9b73f1aac179e5e955e8f464b3dc456fca59b8a0992d1d837f9636f48afa87e3",
+          "synthetic_provider_requests": 1
+        },
+        "passed": true
+      },
+      "private_receipt_sha256": "2bcec83b985e388bb9bd50aa2b36d9ce8cb62c749a534cc17bac491209680a30"
+    }
+  },
+  "scope": "Real official CLI boundary qualification only. No durable controller, execution-domain stop proof, multi-host transfer or production migration is established."
+}

@@ -16,6 +16,16 @@ func projectID(member Member) string {
 	}
 	return member.Project.ID
 }
+
+// visibleToMember reports whether a message belongs in the member's inbox or
+// outbox: same non-empty project, or an owner-API message addressed to or from
+// this exact session.
+func visibleToMember(message Message, self Member) bool {
+	if message.Project != "" && message.Project == projectID(self) {
+		return true
+	}
+	return message.Project == "" && message.From.Session == ExternalSessionID && message.To == self.Ref
+}
 func sameProject(a, b Member) bool {
 	return a.Ref.Owner == b.Ref.Owner && projectID(a) != "" && projectID(a) == projectID(b)
 }
@@ -40,6 +50,7 @@ func updateMembers(tx *bolt.Tx, node string, inputs []MemberInput, now time.Time
 		return err
 	}
 	for _, input := range inputs {
+		input.BrokerRun = 0
 		key := input.Ref.Key()
 		member, exists, err := get[Member](bucket(tx, "members"), key)
 		if err != nil {
@@ -185,7 +196,7 @@ func provisionCapability(tx *bolt.Tx, node string, input MemberInput, pendingLau
 	return capability(tx, member.Ref), nil
 }
 func (s *Service) SetEnabled(node string, value bool) error {
-	db, err := s.database()
+	db, err := s.openDatabase()
 	if err != nil {
 		return err
 	}
@@ -208,6 +219,27 @@ func (s *Service) Enabled(node string) (bool, error) {
 		return false, err
 	}
 	var value bool
+	current := false
+	// Availability is a committed-state hint, never admission authority. Current
+	// schemas need no migration: do not enqueue a read behind durable writers.
+	// AgentView/Execute still revalidate enabled inside their serialized write.
+	err = db.View(func(tx *bolt.Tx) error {
+		meta := bucket(tx, "meta")
+		if meta == nil || string(meta.Get([]byte("version"))) == "1" || string(meta.Get([]byte("version"))) == "2" {
+			return nil
+		}
+		current = true
+		if err := initialize(tx, node, s.Now()); err != nil {
+			return err
+		}
+		value = enabled(tx)
+		return nil
+	})
+	if err != nil || current {
+		return value, err
+	}
+	// Cold stores and historical schemas retain their atomic initialization and
+	// migration. Invalid current metadata never falls back to reinitialization.
 	err = db.Update(func(tx *bolt.Tx) error {
 		if err := initialize(tx, node, s.Now()); err != nil {
 			return err
@@ -325,7 +357,7 @@ func buildView(tx *bolt.Tx, owner string, self *Member, after uint64, now time.T
 					return view, fmt.Errorf("invalid inbox reference")
 				}
 				view.NextCursor = message.Index
-				if message.Project == projectID(*self) && message.Project != "" {
+				if visibleToMember(message, *self) {
 					view.Inbox = append(view.Inbox, message)
 					count++
 				}
@@ -343,7 +375,7 @@ func buildView(tx *bolt.Tx, owner string, self *Member, after uint64, now time.T
 				if err != nil || !exists {
 					return view, fmt.Errorf("invalid outbox reference")
 				}
-				if message.Project == projectID(*self) && message.Project != "" {
+				if visibleToMember(message, *self) {
 					view.Outbox = append(view.Outbox, message)
 				}
 			}

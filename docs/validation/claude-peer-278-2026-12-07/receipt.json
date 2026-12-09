@@ -1,0 +1,75 @@
+{
+  "results": [
+    {
+      "case": "claude-278-accept",
+      "version": "2.1.278",
+      "protocol": 1,
+      "provider_calls": 2,
+      "native_provider_saw_input": true,
+      "passed": true
+    },
+    {
+      "case": "claude-278-hold",
+      "version": "2.1.278",
+      "protocol": 1,
+      "provider_calls": 1,
+      "native_provider_saw_input": false,
+      "passed": true
+    },
+    {
+      "case": "claude-278-refuse",
+      "version": "2.1.278",
+      "protocol": 1,
+      "provider_calls": 1,
+      "native_provider_saw_input": false,
+      "passed": true
+    },
+    {
+      "case": "claude-278-go-accept",
+      "version": "2.1.278",
+      "protocol": 1,
+      "provider_calls": 2,
+      "native_provider_saw_input": true,
+      "client_returncode": 0,
+      "passed": true
+    },
+    {
+      "case": "claude-337-go-regression",
+      "version": "2.1.337",
+      "protocol": 1,
+      "provider_calls": 2,
+      "native_provider_saw_input": true,
+      "client_returncode": 0,
+      "passed": true
+    },
+    {
+      "case": "claude-278-controller",
+      "version": "2.1.278",
+      "protocol": 1,
+      "provider_calls": 2,
+      "native_provider_saw_input": true,
+      "client_returncode": 0,
+      "passed": true
+    },
+    {
+      "case": "claude-337-controller-regression",
+      "version": "2.1.337",
+      "protocol": 1,
+      "provider_calls": 2,
+      "native_provider_saw_input": true,
+      "client_returncode": 0,
+      "passed": true
+    }
+  ],
+  "retained_binary_sha256": "5c4735937844e84f8a93306e841a5b0e12252909b07870f789b190468da147ab",
+  "original_worker_still_present": true,
+  "captured_at": "2026-12-07T17:05:11.773873+00:00",
+  "source_sha256": {
+    "webmux/server/internal/clauderuntime/peer_linux.go": "568460caa7f884d04afe5b3f7dc3aed47067398e81d18376b8a92efda91f07ef",
+    "webmux/server/internal/clauderuntime/peer_linux_test.go": "9c368d7148135de31a79e72d0d08bc80f2a8d8e56ded75ba1594fdeed032bdda",
+    "webmux/server/internal/clauderuntime/peer_live_linux_test.go": "21f018768afcbd70194987efec862e5fa4f2a633f30a1e7ebc6a78e86567f9ef",
+    "webmux/server/internal/httpapi/coordinator_claude_live_linux_test.go": "5caf69c56a25eccbcb20f69bbe33df9dcf8a62ceb2b8f3038ec15496b65e8845",
+    "scripts/qualify-claude-peer.py": "456354927c9b143bde435db00f624c9fc6938865690a38206166d973faa0309e"
+  },
+  "qualification_scope": "Linux isolated native protocol and in-process controller restoration; synthetic providers only. Production enrollment, process restart, execution transfer, and fleet speedup are not established."
+}

@@ -93,50 +93,27 @@ describe('Workspace', () => {
 
   const defaultProps = { fontSize: 14, termCols: 80, termRows: 24, globalAutoScroll: true, globalAutoScrollVersion: 0, onGlobalAutoScrollChange: vi.fn(), globalLock: false, globalLockVersion: 0, onGlobalLockChange: vi.fn() };
 
-  it('selects a canonical project destination without including same-named projects or later viewers', async () => {
+  it('keeps explicit recipients separate despite shared labels, renames and later viewers', async () => {
     const { api } = await import('@frontend/utils/api');
-    const rig = { project: 'lab', name: 'worker', runtime: 'codex', host: 'foo', target: 'worker-a', project_id: 'rig-a' };
-    const a = { ...mockSessions[0], id: 'a', rig };
-    const b = { ...mockSessions[0], id: 'b', rig: { ...rig, host: 'bar', target: 'worker-b', project_id: 'rig-b' } };
-    const c = { ...mockSessions[0], id: 'c', rig: { ...rig, provider: 'agent-deck', manager_profile: 'work', target: 'local:worker-c', project_id: 'local:lab' } };
-    const personal = { ...c, id: 'personal', rig: { ...c.rig, manager_profile: 'personal', target: 'local:worker-personal' } };
-    vi.mocked(api.getSessions).mockResolvedValue([a, b, c, personal]);
+    const a = { ...mockSessions[0], id: 'a', title: 'worker', project_label: 'lab' };
+    const b = { ...a, id: 'b', external_attachment: true };
+    vi.mocked(api.getSessions).mockResolvedValue([a, b]);
     function Enable() { const context = useInputBroadcast(); return <button onClick={() => context.setBroadcastMode(true)}>Enable broadcast for test</button>; }
     render(<><Enable /><Workspace {...defaultProps} /></>, { wrapper });
     await screen.findByTestId('terminal-a');
     fireEvent.click(screen.getByRole('button', { name: 'Enable broadcast for test' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Project: lab · External tmux · foo' }));
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · foo' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · bar' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux (work) · foo' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux (personal) · foo' })).not.toBeChecked();
-    const d = { ...a, id: 'd', rig: { ...rig, name: 'new worker', target: 'worker-d' } };
-    vi.mocked(api.getSessions).mockResolvedValue([{ ...a, rig: { ...rig, project: 'renamed' } }, b, c, personal, d]);
+    fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'worker · viewer a' }));
+    expect(screen.getByRole('checkbox', { name: 'worker · viewer a' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'worker · viewer b' })).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: /^Project:/ })).toBeNull();
+    const later = { ...a, id: 'later' };
+    vi.mocked(api.getSessions).mockResolvedValue([{ ...a, title: 'renamed worker' }, b, later]);
     fireEvent(window, new CustomEvent('webmux-sessions-changed'));
-    await screen.findByTestId('terminal-d');
-    expect(screen.getByRole('checkbox', { name: 'renamed/worker · External tmux · foo' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/new worker · External tmux · foo' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · bar' })).not.toBeChecked();
-  });
-
-  it('distinguishes same-host canonical projects and leaves legacy identity ungrouped', async () => {
-    const { api } = await import('@frontend/utils/api');
-    const rig = { project: 'lab', name: 'worker', runtime: 'codex', host: 'foo', target: 'a', project_id: 'project-one' };
-    const a = { ...mockSessions[0], id: 'a', rig };
-    const b = { ...a, id: 'b', rig: { ...rig, target: 'b', project_id: 'project-two' } };
-    const legacy = { ...a, id: 'legacy', rig: { ...rig, target: 'legacy', project_id: undefined, host: '' } };
-    vi.mocked(api.getSessions).mockResolvedValue([a, b, legacy]);
-    function Enable() { const context = useInputBroadcast(); return <button onClick={() => context.setBroadcastMode(true)}>Enable broadcast for test</button>; }
-    render(<><Enable /><Workspace {...defaultProps} /></>, { wrapper });
-    await screen.findByTestId('terminal-a');
-    fireEvent.click(screen.getByRole('button', { name: 'Enable broadcast for test' }));
-    const one = screen.getByRole('button', { name: 'Project: lab · External tmux · foo · project-one' });
-    expect(screen.getByRole('button', { name: 'Project: lab · External tmux · foo · project-two' })).toBeInTheDocument();
-    fireEvent.click(one);
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · foo · viewer a' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · foo · viewer b' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'lab/worker · External tmux · Unknown execution host' })).not.toBeChecked();
-    expect(screen.getByText(/Project identity or destination unavailable/)).toBeInTheDocument();
+    await screen.findByTestId('terminal-later');
+    expect(screen.getByRole('checkbox', { name: 'renamed worker' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'worker · viewer later' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'worker · viewer b' })).not.toBeChecked();
   });
 
   it('does not query removed coordinators from the terminal grid', async () => {
@@ -147,7 +124,7 @@ describe('Workspace', () => {
     expect(api.getCoordination).not.toHaveBeenCalled();
   });
 
-  it('hides a retained local terminal immediately and restores it from the dock without remounting', async () => {
+  it('hides a retained local terminal immediately and restores it from the session menu without remounting', async () => {
     const { api } = await import('@frontend/utils/api');
     let local = { ...mockSessions[0], transport: 'local' as const, local_lifecycle: {
       contract: 'webmux-local-provider-lifecycle/v1' as const, state: 'running' as const, selection: 'a'.repeat(64),
@@ -165,7 +142,7 @@ describe('Workspace', () => {
     expect(screen.getByTestId('terminal-s1')).toBe(terminal);
     expect(api.stopLocalSession).not.toHaveBeenCalled();
     expect(api.deleteSession).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('dock-s1'));
+    fireEvent.click(screen.getByTestId('session-option-s1'));
     await waitFor(() => expect(api.setMinimized).toHaveBeenLastCalledWith('s1', false));
     expect(screen.getByTestId('tile-cell-s1')).not.toHaveStyle({ visibility: 'hidden' });
     expect(screen.getByTestId('terminal-s1')).toBe(terminal);
@@ -265,7 +242,7 @@ describe('Workspace', () => {
     render(<Workspace {...defaultProps} />, { wrapper });
     fireEvent.click(await screen.findByRole('button', { name: 'Pack' }));
     expect(screen.getByRole('button', { name: 'Packing…' })).toBeDisabled();
-    expect(screen.getByTestId('dock-s1')).toBeDisabled();
+    expect(screen.getByTestId('session-option-s1')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Packing…' }));
     fireEvent.click(screen.getByTestId('add-cell-2-1'));
     expect(screen.queryByText('Connect to Host')).toBeNull();
@@ -334,6 +311,33 @@ describe('Workspace', () => {
     });
   });
 
+  it('selects and reselects an off-screen session without minimizing or moving it', async () => {
+    const {api}=await import('@frontend/utils/api');
+    vi.mocked(api.getSessions).mockResolvedValue([mockSessions[0],{...mockSessions[0],id:'far',title:'Distant worker',row:8,col:7}]);
+    render(<Workspace {...defaultProps} />, {wrapper});await screen.findByTestId('terminal-far');
+    const workspace=screen.getByTestId('workspace-scroll');const pane=screen.getByTestId('tile-cell-far');
+    Object.defineProperty(workspace,'clientWidth',{configurable:true,value:100});Object.defineProperty(workspace,'clientHeight',{configurable:true,value:100});
+    const rootRect=vi.spyOn(workspace,'getBoundingClientRect').mockReturnValue(rect(0,0,100,100));
+    const paneRect=vi.spyOn(pane,'getBoundingClientRect').mockImplementation(()=>rect(700-workspace.scrollLeft,800-workspace.scrollTop,800-workspace.scrollLeft,900-workspace.scrollTop));
+    for(let i=0;i<2;i++){
+      workspace.scrollLeft=0;workspace.scrollTop=0;
+      fireEvent.click(screen.getByRole('button',{name:'Go to session'}));fireEvent.click(screen.getByTestId('session-option-far'));
+      await waitFor(()=>{expect(workspace.scrollLeft).toBe(700);expect(workspace.scrollTop).toBe(800)});
+      expect(pane).toHaveStyle({gridColumn:'8',gridRow:'9'});
+    }
+    expect(terminalFocusFns.get('far')).toHaveBeenCalled();expect(api.setMinimized).not.toHaveBeenCalled();expect(api.moveSession).not.toHaveBeenCalled();
+    rootRect.mockRestore();paneRect.mockRestore();
+  });
+
+  it('restores a minimized session at its saved cell when selected', async()=>{
+    const {api}=await import('@frontend/utils/api');const saved={...mockSessions[0],id:'hidden',row:9,col:8,minimized:true};
+    vi.mocked(api.getSessions).mockResolvedValue([mockSessions[0],saved]);vi.mocked(api.setMinimized).mockResolvedValue({...saved,minimized:false});
+    render(<Workspace {...defaultProps}/>,{wrapper});await screen.findByTestId('terminal-hidden');
+    fireEvent.click(screen.getByRole('button',{name:'Go to session'}));fireEvent.click(screen.getByTestId('session-option-hidden'));
+    await waitFor(()=>expect(screen.getByTestId('tile-cell-hidden')).toHaveStyle({gridColumn:'9',gridRow:'10'}));
+    expect(api.setMinimized).toHaveBeenCalledWith('hidden',false);expect(api.moveSession).not.toHaveBeenCalled();
+  });
+
   it('scrolls the focused terminal tile fully into view', async () => {
     const { api } = await import('@frontend/utils/api');
     const sessions = [
@@ -373,7 +377,7 @@ describe('Workspace', () => {
     tileRect.mockRestore();
   });
 
-  it('highlights the dock icon for the focused terminal', async () => {
+  it('highlights the session menu entry for the focused terminal', async () => {
     const { api } = await import('@frontend/utils/api');
     const sessions = [
       { ...mockSessions[0], id: 's1', title: 'one', row: 0, col: 0 },
@@ -383,26 +387,26 @@ describe('Workspace', () => {
 
     render(<Workspace {...defaultProps} />, { wrapper });
     await waitFor(() => {
-      expect(screen.getByTestId('dock-s1')).toBeDefined();
-      expect(screen.getByTestId('dock-s2')).toBeDefined();
+      expect(screen.getByTestId('session-option-s1')).toBeDefined();
+      expect(screen.getByTestId('session-option-s2')).toBeDefined();
     });
 
-    expect(screen.getByTestId('dock-s1').getAttribute('data-focused')).toBe('false');
-    expect(screen.getByTestId('dock-s2').getAttribute('data-focused')).toBe('false');
+    expect(screen.getByTestId('session-option-s1').getAttribute('data-focused')).toBe('false');
+    expect(screen.getByTestId('session-option-s2').getAttribute('data-focused')).toBe('false');
 
     fireEvent.mouseDown(screen.getByTestId('terminal-s2'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('dock-s2').getAttribute('data-focused')).toBe('true');
+      expect(screen.getByTestId('session-option-s2').getAttribute('data-focused')).toBe('true');
     });
-    expect(screen.getByTestId('dock-s1').getAttribute('data-focused')).toBe('false');
+    expect(screen.getByTestId('session-option-s1').getAttribute('data-focused')).toBe('false');
 
     fireEvent.mouseDown(screen.getByTestId('terminal-s1'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('dock-s1').getAttribute('data-focused')).toBe('true');
+      expect(screen.getByTestId('session-option-s1').getAttribute('data-focused')).toBe('true');
     });
-    expect(screen.getByTestId('dock-s2').getAttribute('data-focused')).toBe('false');
+    expect(screen.getByTestId('session-option-s2').getAttribute('data-focused')).toBe('false');
   });
 
   it('does not scroll when the focused terminal tile is already fully visible', async () => {
@@ -453,7 +457,7 @@ describe('Workspace', () => {
     }
     expect(terminalFocusFns.get('s1')).not.toHaveBeenCalled();
     fireEvent.mouseDown(terminal);
-    expect(screen.getByTestId('dock-s1')).toHaveAttribute('data-focused', 'true');
+    expect(screen.getByTestId('session-option-s1')).toHaveAttribute('data-focused', 'true');
   });
 });
 

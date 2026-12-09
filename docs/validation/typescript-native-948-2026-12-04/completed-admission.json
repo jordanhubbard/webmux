@@ -1,0 +1,145 @@
+{
+  "schema": "webmux.typescript.native.completed-component.v1",
+  "compiler_head": "fae5edd12f90c4d6df406e0f6092df338390244d",
+  "merged_main": "df77fb7703fc79e9c191e23a0d6abb163a25e10b",
+  "tree": "6ecf099b6344e34fbdd9a9f0b253158ac62a306f",
+  "reviewed_head_and_actual_main_tree_identical": true,
+  "actual_native_artifacts": [
+    {
+      "job": 145230825992,
+      "artifact": {
+        "compiler": "7.0.2+webmux.1",
+        "platform": "darwin",
+        "arch": "arm64",
+        "bytes": 33531106,
+        "sha256": "830721e93a06887a58e26729f64827644e73e661b0afbd7de96ef946592cae88"
+      },
+      "log_sha256": "5a0db4c64aace4015f8473f52ed6feb632fc7dcbfefc85d249d59c0061235bae",
+      "go_version": "go1.27.4",
+      "binary_scanner_report": "No vulnerabilities found.",
+      "job_url": "https://github.com/jordanhubbard/webmux/actions/runs/47387263664/job/145230825992"
+    },
+    {
+      "job": 145230825941,
+      "artifact": {
+        "compiler": "7.0.2+webmux.1",
+        "platform": "win32",
+        "arch": "x64",
+        "bytes": 34337280,
+        "sha256": "6fd4f74b1afe8a1f9f829aa6d779208b7c5423148a985d328868afe3811a21c1"
+      },
+      "log_sha256": "5d1d57f7ab9086d0d9291befc2c3b578dac0cf618d1ab1da7e70e78ffb1f77bb",
+      "go_version": "go1.27.4",
+      "binary_scanner_report": "No vulnerabilities found.",
+      "job_url": "https://github.com/jordanhubbard/webmux/actions/runs/47387263664/job/145230825941"
+    },
+    {
+      "job": 145230826013,
+      "artifact": {
+        "compiler": "7.0.2+webmux.1",
+        "platform": "linux",
+        "arch": "arm64",
+        "bytes": 32506155,
+        "sha256": "848ef69216db59c639cee56d0530795115825442c7f61997ee4b9e950d8473c9"
+      },
+      "log_sha256": "0ea90838dd76882245ff80bfd16e519d9e64ea0c4f84ffc7f700bd89522d06a1",
+      "go_version": "go1.27.4",
+      "binary_scanner_report": "No vulnerabilities found.",
+      "job_url": "https://github.com/jordanhubbard/webmux/actions/runs/47387263664/job/145230826013"
+    },
+    {
+      "job": 145230826067,
+      "artifact": {
+        "compiler": "7.0.2+webmux.1",
+        "platform": "linux",
+        "arch": "x64",
+        "bytes": 34248220,
+        "sha256": "b230bcd056ed4c8e284313d5efa6b9b5e368a39f8be934fda1c38f542949157b"
+      },
+      "log_sha256": "bc5b149fb413fcb021f6d9c1bb98db41206003be52d241582bd3515bfb09b486",
+      "go_version": "go1.27.4",
+      "binary_scanner_report": "No vulnerabilities found.",
+      "job_url": "https://github.com/jordanhubbard/webmux/actions/runs/47387263664/job/145230826067"
+    },
+    {
+      "job": 145230826244,
+      "artifact": {
+        "compiler": "7.0.2+webmux.1",
+        "platform": "win32",
+        "arch": "arm64",
+        "bytes": 32222720,
+        "sha256": "a49a2940859cf6b2ccf98ed10a9f1f36b4cf1b3cc24092a2ec98f4bb730b4ff7"
+      },
+      "log_sha256": "09ac1ee7953a79878ac296e1d0a54829150e544138c1aba9d029103f3e2f4945",
+      "go_version": "go1.27.4",
+      "binary_scanner_report": "No vulnerabilities found.",
+      "job_url": "https://github.com/jordanhubbard/webmux/actions/runs/47387264015/job/145230826244"
+    }
+  ],
+  "exact_main_workflows": [
+    {
+      "conclusion": "success",
+      "databaseId": 47397054674,
+      "headSha": "df77fb7703fc79e9c191e23a0d6abb163a25e10b",
+      "name": "Packaging",
+      "status": "completed",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47397054674"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 47397054524,
+      "headSha": "df77fb7703fc79e9c191e23a0d6abb163a25e10b",
+      "name": "Browser startup diagnostics",
+      "status": "completed",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47397054524"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 47397054550,
+      "headSha": "df77fb7703fc79e9c191e23a0d6abb163a25e10b",
+      "name": "Native Windows terminal closing controls",
+      "status": "completed",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47397054550"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 47397054753,
+      "headSha": "df77fb7703fc79e9c191e23a0d6abb163a25e10b",
+      "name": "CI",
+      "status": "completed",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47397054753"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 47397054525,
+      "headSha": "df77fb7703fc79e9c191e23a0d6abb163a25e10b",
+      "name": "Windows ARM64 native qualification",
+      "status": "completed",
+      "url": "https://github.com/jordanhubbard/webmux/actions/runs/47397054525"
+    }
+  ],
+  "exact_main_successful_checks": 22,
+  "optional_release_attachment_skips": 1,
+  "full_make": {
+    "source": "df77fb7703fc79e9c191e23a0d6abb163a25e10b",
+    "tree": "6ecf099b6344e34fbdd9a9f0b253158ac62a306f",
+    "command": "make test lint",
+    "exitCode": 0,
+    "browserPassed": 1419,
+    "browserOriginalOptionalSkipped": 13,
+    "frontendPassed": 466,
+    "helperPassed": 140,
+    "helperOriginalSkipped": 2,
+    "GoRacePlainVetBuildPassed": true,
+    "strictProjects": 5,
+    "normalNpmCi": true,
+    "sandboxDisabled": false,
+    "logSHA256": "70286e9d3585f3fa2069cc42112acdbc4a42dd945166d7697e87c1c0184ef00e",
+    "current_main_CI_pending": false,
+    "no_deployed_service_changes": true,
+    "releaseAccepted": false
+  },
+  "original_published_artifact_findings_retained": true,
+  "original_cold_build_and_Windows_publication_failures_retained": true,
+  "remaining": "Original broader91 component/license/deployment provenance,948 final requirement disposition and all816 native/fleet/release gates remain required. This is completed compiler/API/build evidence, not release or deployment acceptance."
+}

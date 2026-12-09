@@ -1,0 +1,24 @@
+{
+  "observedUTC": "2026-12-01T05:33:07.811415+00:00",
+  "scope": "Case-insensitive tracked-text search for both retired provider names, including whole-word matching for the short name. Does not prove config/session migration or lifecycle acceptance.",
+  "selectorSHA256": "b70a6a4a0db56cb7004915f87757fe00820051c1741cfe235dd0474e2e91372a",
+  "results": [
+    {
+      "sourceHead": "8430f9d32d2813fd2457f01f3d8c6cc88e28bd07",
+      "trackedTextMatchingFiles": 0,
+      "grepExitCode": 1
+    },
+    {
+      "sourceHead": "1479282f9c7822e58ae1ad15cecc6d7f0330925e",
+      "trackedTextMatchingFiles": 0,
+      "grepExitCode": 1
+    },
+    {
+      "sourceHead": "ce7ad688ca60d0920e399ff649c9e47879e9ce39",
+      "trackedTextMatchingFiles": 0,
+      "grepExitCode": 1
+    }
+  ],
+  "historyOrOwnerDataRemoved": false,
+  "full816Acceptance": false
+}

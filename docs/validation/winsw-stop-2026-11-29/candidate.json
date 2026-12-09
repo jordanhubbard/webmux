@@ -1,0 +1,19 @@
+{
+  "issue": 832,
+  "base": "49a82205704c1cc963cbfecbb4ce57ade65eefec",
+  "originalFailingSource": "68e9392732ed97e8ba6d1d044dc4a3e3be17912f",
+  "originalJob": "https://github.com/jordanhubbard/webmux/actions/runs/46321655327/job/141530918135",
+  "oldVersion": "2.12.0",
+  "oldAsset": "WinSW.NET461.exe",
+  "oldSHA256": "b5066b7bbdfba1293e5d15cda3caaea88fbeab35bd5b38c41c913d492aadfc4f",
+  "candidateVersion": "2.14.2",
+  "candidateAsset": "WinSW.NET462.exe",
+  "candidateSHA256": "362b15af2f8914e56f79b47f464b3ed3b51e11c7aba13a3d33cb536e7e0cdb69",
+  "upstreamSource": "bd2ec76b57cd0fbad9244b3e12e836789ddca570",
+  "upstreamFix": "https://github.com/winsw/winsw/pull/1544",
+  "candidateAssetDigestVerified": true,
+  "candidateAssetType": ".build/832/WinSW.NET462.exe: PE32 executable for MS Windows 4.00 (console), Intel i386 Mono/.Net assembly, 3 sections",
+  "nativeWindowsQualification": "pending",
+  "existingInstalledWrapperMigration": "not changed by this pin; remains required under #832/#816",
+  "scope": "Adopt official upstream process-exit callback lifetime fix matching the retained native GetProcessTimes/StartTime/GetChildren/DoStop failure. No native pass or final original #572 attribution is inferred."
+}

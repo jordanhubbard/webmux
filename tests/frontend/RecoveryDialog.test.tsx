@@ -21,27 +21,52 @@ function evidence(sessionId = 'one'): SessionRecovery {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('shows provider task completion without starting recovery and preserves the manual action', async () => {
+  const value = waitingEvidence();
+  value.state!.task = { provider: 'codex', native_session_id: 'native-id', task_id: 'turn-one', status: 'complete' };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByRole('region', { name: 'Provider task checkpoint' })).toHaveTextContent('Completed provider task');
+  expect(screen.getByRole('button', { name: 'Resume codex conversation' })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
+it('explains an uncertain OpenCode tool result and keeps recovery explicit', async () => {
+  const value = waitingEvidence();
+  value.state!.activity!.cli = 'opencode';
+  value.state!.task = { provider: 'opencode', native_session_id: 'native-id', task_id: 'turn-one',
+    status: 'blocked', reason: 'native-opencode-tool-outcome-uncertain' };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByText(/OpenCode has no confirmed outcome for a tool/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Resume opencode conversation' })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
+it.each(['saved-attachment', 'external-tmux'])('keeps %s history read-only even if stale flags offer native actions', async lifecycleOwner => {
+  const value = { ...waitingEvidence(), lifecycle_owner: lifecycleOwner, can_restart: true };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByLabelText('Previous terminal output')).toHaveTextContent(value.history);
+  expect(screen.queryByRole('button', { name: /Resume .* conversation|Run recorded command|Start a shell|Restart terminal/ })).toBeNull();
+  expect(recover).not.toHaveBeenCalled();
+});
+
+it('shows an unknown execution host without guessing from a retained viewer', async () => {
+  const value = { ...evidence(), hostname: '', lifecycle_owner: 'saved-attachment' };
+  value.state!.activity = undefined;
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByText('Unknown execution host · SSH')).toBeVisible();
+  expect(screen.getByText('Saved attachment', { exact: true })).toBeVisible();
+  expect(screen.getByText(/has not verified this saved attachment/)).toBeVisible();
+  expect(screen.queryByText(/left running|External tmux/)).toBeNull();
+});
+
 describe('recorded work preview', () => {
-  it('shows the saved managed destination and project when no shell command is known', async () => {
-    const value = evidence();
-    value.lifecycle_owner = 'agent-deck';
-    value.manager_target = 'agent-deck:remote:original-session';
-    value.manager_directory = '/remote/project';
-    value.manager_profile = 'work';
-    value.manager_native_session = 'recorded-native-id';
-    value.manager_native_state_file = '/native/conversation.jsonl';
-    value.manager_native_source = 'agent-deck-inventory';
-    value.state!.activity = undefined;
-    vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
-    render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
-    expect(await screen.findByText('agent-deck:remote:original-session')).toBeDefined();
-    expect(screen.getByText('/remote/project')).toBeDefined();
-    expect(screen.getByText('work')).toBeDefined();
-    expect(screen.getByText('recorded-native-id')).toBeDefined();
-    expect(screen.getByText('/native/conversation.jsonl')).toBeDefined();
-    expect(screen.getByText(/Later conversation changes have not been verified/)).toBeDefined();
-    expect(screen.queryByText('Last observed command')).toBeNull();
-  });
 
   it('loads only after an explicit click, including while disconnected, and renders history as text', async () => {
     const load = vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(evidence());
@@ -90,6 +115,32 @@ function waitingEvidence(): SessionRecovery {
 }
 
 describe('native conversation evidence', () => {
+  it.each([undefined, 0, 1])('keeps unbound configuration %s manual and explains the runtime uncertainty', async version => {
+    const value = waitingEvidence();
+    value.state!.activity!.configuration = version === undefined ? undefined : { version, roots: { HOME: '/original-home' } };
+    vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+    const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
+    const close = vi.fn();
+    render(<RecoveryDialog sessionId="one" onClose={close} />);
+    expect(await screen.findByText(/older session does not identify its original coding runtime/)).toBeVisible();
+    expect(recover).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume codex conversation' }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(recover).toHaveBeenCalledWith('one', expect.objectContaining({ kind: 'native', revision: 4, host_revision: 17, instance: 'waiting-worker', confirm: false }));
+    expect(recover.mock.calls[0][1]).not.toHaveProperty('context');
+  });
+
+  it('keeps a bound runtime eligible without the legacy warning or a preview-side recovery request', async () => {
+    const value = waitingEvidence();
+    value.state!.activity!.configuration = { version: 2, roots: { HOME: '/original-home' }, executable: { path: '/original/codex', sha256: 'a'.repeat(64) } };
+    vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+    const recover = vi.spyOn(api, 'recoverSession');
+    render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Resume codex conversation' })).toBeEnabled();
+    expect(screen.queryByText(/older session does not identify its original coding runtime/)).toBeNull();
+    expect(recover).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['launch-selector', /Selected at launch.*automatic resume is unavailable/],
     ['process-state', /Observed in the running CLI process/],
@@ -107,19 +158,6 @@ describe('native conversation evidence', () => {
 });
 
 describe('continuation approval', () => {
-  it('does not resume a removed Agent Deck or Rig manager', async () => {
-    const value: SessionRecovery = { ...evidence(), waiting: false, host_revision: 0, instance: 'managed-identity',
-      lifecycle_owner: 'agent-deck', can_resume_managed: true, manager_native_session: 'recorded-conversation',
-      manager_directory: '/project', manager_target: 'agent-deck:local:seat' };
-    value.state!.activity = undefined;
-    vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
-    const recover = vi.spyOn(api, 'recoverSession');
-    render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
-    expect(await screen.findByText(/left running/)).toBeDefined();
-    expect(screen.queryByRole('button', { name: /Resume through/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start a shell' })).toBeNull();
-    expect(recover).not.toHaveBeenCalled();
-  });
 
   it('resumes the selected native conversation without transmitting history by default', async () => {
     vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waitingEvidence());
@@ -170,52 +208,6 @@ describe('continuation approval', () => {
   });
 });
 
-
-it('shows a Rig checkpoint and manual destination without offering an unqualified launch', async () => {
-  const value = evidence();
-  value.lifecycle_owner = 'rig'; value.state!.activity = undefined;
-  value.manager_target = 'coder@project'; value.manager_profile = 'default';
-  value.manager_native_session = 'native-conversation'; value.manager_snapshot_id = 'rig-checkpoint';
-  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
-  const recover = vi.spyOn(api, 'recoverSession');
-  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
-  expect(await screen.findByText('rig-checkpoint')).toBeVisible();
-  expect(screen.getByText('native-conversation')).toBeVisible();
-  expect(screen.getByText(/left running/)).toBeVisible();
-  expect(screen.queryByRole('button', { name: /Resume through/ })).toBeNull();
-  expect(recover).not.toHaveBeenCalled();
-});
-
-it('does not ask Rig to resume a recorded checkpoint', async () => {
- const value: SessionRecovery = { ...evidence(), lifecycle_owner: 'rig', can_resume_managed: true, instance: 'rig-proof', host_revision: 0, manager_native_session: 'rig-native', manager_snapshot_id: 'rig-checkpoint', manager_directory: '/project' };
- value.state!.activity = undefined;
- vi.spyOn(api,'getSessionRecovery').mockResolvedValue(value);
- const recover=vi.spyOn(api,'recoverSession');
- render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
- expect(await screen.findByText('rig-checkpoint')).toBeVisible();
- expect(screen.queryByRole('button',{name:/Resume through/})).toBeNull();
- expect(recover).not.toHaveBeenCalled();
-});
-
-it('shows unknown execution host without substituting the local viewer transport', async () => {
- const value=evidence();value.hostname='';value.lifecycle_owner='rig';value.manager_target='external-seat';value.can_resume_managed=false;
- vi.spyOn(api,'getSessionRecovery').mockResolvedValue(value);
- render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
- expect(await screen.findByText('Unknown execution host')).toBeInTheDocument();
- expect(screen.queryByText(/I approve asking/)).toBeNull();
-});
-
-it('leaves a saved Rig recovery request unsent', async () => {
- const original={id:'9aa1753a-1d61-4420-af42-e6b6fa591c47',kind:'managed' as const,revision:4,host_revision:0,instance:'original-native-reference',confirm:true,inspect:true};
- const value:SessionRecovery={...evidence(),hostname:'localhost',lifecycle_owner:'rig',instance:original.instance,host_revision:0,can_resume_managed:false,managed_original_contract:true,managed_original_request:original,manager_target:'coder@project'};
- value.state!.activity = undefined;
- vi.spyOn(api,'getSessionRecovery').mockResolvedValue(value);const recover=vi.spyOn(api,'recoverSession');
- render(<RecoveryDialog sessionId="one" onClose={vi.fn()}/>);
- expect(await screen.findByText(/left running/)).toBeVisible();
- expect(screen.queryByRole('button',{name:/Resume through|complete original/i})).toBeNull();
- expect(recover).not.toHaveBeenCalled();
-});
-
 it('requires explicit confirmation to replace a live terminal and refreshes before offering resume', async () => {
   const live = { ...evidence(), transport: 'local', live: true, can_restart: true,
     restart_selection: 'a'.repeat(64), host_revision: 7, project_label: 'old-project', waiting: false };
@@ -236,4 +228,37 @@ it('requires explicit confirmation to replace a live terminal and refreshes befo
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   expect(close).not.toHaveBeenCalled();
   expect(await screen.findByRole('button', { name: 'Restart terminal' })).toBeDisabled();
+});
+
+it('offers the native picker when a saved Codex conversation has no recorded ID', async () => {
+  const value = waitingEvidence();
+  value.can_resume_cli = false;
+  value.can_choose_native = true;
+  value.state!.activity!.native_session_id = undefined;
+  value.message = 'Choose the saved conversation in Codex’s native picker.';
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
+  const close = vi.fn();
+  render(<RecoveryDialog sessionId="one" onClose={close} />);
+  expect(await screen.findByRole('button', { name: 'Choose saved Codex conversation' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Resume codex conversation' })).toBeNull();
+  expect(recover).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose saved Codex conversation' }));
+  await waitFor(() => expect(recover).toHaveBeenCalledOnce());
+  expect(recover.mock.calls[0][1]).toMatchObject({ kind: 'native-picker', confirm: true, revision: 4, host_revision: 17 });
+  expect(recover.mock.calls[0][1].context).toBeUndefined();
+  expect(recover.mock.calls[0][1].native_session_id).toBeUndefined();
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+
+it('recovers a managed view through checked attachment instead of replay', async () => {
+ vi.spyOn(api,'getSessionRecovery').mockResolvedValue({...evidence(),lifecycle_owner:'managed-native',can_resume_cli:false,can_replay:false,waiting:false});
+ const attach=vi.spyOn(api,'reconnectSession').mockResolvedValue({id:'one'} as Awaited<ReturnType<typeof api.reconnectSession>>);
+ const replay=vi.spyOn(api,'recoverSession');const close=vi.fn();
+ render(<RecoveryDialog sessionId="one" onClose={close} />);
+ fireEvent.click(await screen.findByRole('button',{name:'Reconnect to managed job'}));
+ await waitFor(() => expect(close).toHaveBeenCalledOnce());
+ expect(attach).toHaveBeenCalledExactlyOnceWith('one');
+ expect(replay).not.toHaveBeenCalled();
+ expect(screen.queryByRole('button',{name:'Start a shell'})).toBeNull();
 });

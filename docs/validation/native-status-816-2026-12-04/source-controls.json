@@ -1,0 +1,60 @@
+{
+  "schema": "webmux.retained.native.status.component.v1",
+  "retained_source": "2bff5184525c7ddbe5d6fc26feac9badcbc131f9",
+  "retained_parent": "ddadd505d274ee00843c5d4ca2ea2ea63f114a88",
+  "scope": "Port only the retained top status patch onto current code, preserving953 negotiated notification opt-out and all original metadata controls. The parent asynchronous reader remains separately retained and unreconciled.",
+  "source_sha256": {
+    "webmux/server/internal/codexruntime/metadata_unix.go": "b708954287fea71a5b5cedc965bebd70b0cd38080ded6738c562af932025f6c7",
+    "webmux/server/internal/codexruntime/metadata_unix_test.go": "f4712cb01da072f50af75d656e8ee17d33457d23959b9c267b6f0d804e587f0c",
+    "webmux/server/internal/codexruntime/idle_notifications_native_unix_test.go": "e0cfc5288b76464418b4407fa3dc895c81b72c41a42b8c64676937b344d737ac",
+    "webmux/server/internal/httpapi/session_access_codex.go": "43404ef1d7981e3664b1155ddf21b9c4cedb78255bfacd421043111cc18d555c",
+    "webmux/server/internal/httpapi/session_access_codex_unix.go": "2826dfb4b988e9bac92932c4c64a44e21c3ada328dc08d4feef3dc7f122456f9",
+    "webmux/server/internal/httpapi/session_access_codex_unix_test.go": "3dd8ac43e91a9232051fb943f09ba61723384bf67d24af8ef7ed7cf82c8c98e0"
+  },
+  "negative": {
+    "source_main": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+    "overlay_only": "candidate HTTP fixture and retained original feature assertions",
+    "expected_failure": "fresh daemon observation missing or network reachability invented",
+    "exit": 1,
+    "log_sha256": "2808902f454f500b05ef85e76e517266796c047c97122b82edb102eb2dac38f5",
+    "scope": "Point-in-time status feature absent from original main; not a security exploit or historical outage claim. Original source unchanged."
+  },
+  "raw_receipt_sha256": {
+    "native-status-targeted-race.log": "5f3f2d62c5b4c1cfa97a0b784d0b47249cac33abdd33c53f28c541471d52cae7",
+    "native-status-owned-linux-amd64.log": "a88fb6663de0c5bfe33e0fcca29db552d9f8c62a55192d3a1f0f28d6ddc9b5a6",
+    "native-status-owned-puck.json": "ba59d07fd54d911632e5f33fa0ccb98176f58b7217d8b9c5aacf9c12de3ee27e",
+    "native-status-owned-sparky.json": "117e85339f1fe9f6fd3bce91a3c61a0dfb504416d4f228a3ad7fd12bbe3d44ea",
+    "native-status-original-http-negative.log": "2808902f454f500b05ef85e76e517266796c047c97122b82edb102eb2dac38f5"
+  },
+  "actual_native_controls": [
+    {
+      "host": "puck",
+      "test_binary_sha256": "ed0b573ceaddaca95ff25dc859b6ed31eb4a6b8215c3ef19ee5c213524b2cc1d",
+      "codex_version": "codex-cli 0.174.0",
+      "codex_sha256": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+      "installed_service_pid_unchanged": true,
+      "exit": 0,
+      "stdout": "=== RUN   TestOwnedNativeIdleNotifications\n--- PASS: TestOwnedNativeIdleNotifications (0.94s)\nPASS\n",
+      "stderr": "",
+      "scope": "Actual native execution of madmax-crossbuilt control; empty owned Codex home/daemon/thread metadata, no authentication/model turn or user session/profile/service changes."
+    },
+    {
+      "host": "sparky",
+      "test_binary_sha256": "e0b474bb121e62e1bbc59d173420776f52fb74bbf0de9b3ccde787d04c7146a7",
+      "codex_version": "codex-cli 0.174.0",
+      "codex_sha256": "33a9518a5c8a23bb9e6706f57dae81db0dd48c2f7defd024edb3e060411806f7",
+      "installed_service_pid_unchanged": true,
+      "exit": 0,
+      "stdout": "=== RUN   TestOwnedNativeIdleNotifications\n--- PASS: TestOwnedNativeIdleNotifications (0.71s)\nPASS\n",
+      "stderr": "",
+      "scope": "Actual native execution of madmax-crossbuilt control; empty owned Codex home/daemon/thread metadata, no authentication/model turn or user session/profile/service changes."
+    }
+  ],
+  "linux_amd64": "Actual owned Codex0.174.0 and Go race; private never-run thread status recognized, original33 idle-update control and socket-incarnation checks pass.",
+  "limits": [
+    "Fixture HTTP projection and actual native metadata controls are distinct; full actual native enrolled common-API consumer acceptance remains required.",
+    "No transcript, model turn, personal daemon/configuration, authentication or installed service/profile changed.",
+    "Full current-head Make, hosted native, review/integration and retained803/895/816 acceptance remain required.",
+    "Initial remote orchestration had a Python interpolation SyntaxError before test execution; original stderr retained, literal config transport corrected; no source test or deadline changed."
+  ]
+}

@@ -70,6 +70,11 @@ func TestExistingConfigAndSymlinkSurvive(t *testing.T) {
 	if err := os.WriteFile(target, []byte("value: existing\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if runtime.GOOS == "windows" {
+		if err := PrivatePath(target, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	link := filepath.Join(home, "config", "auth.yaml")
 	if err := os.Symlink(target, link); err != nil {
 		t.Skipf("symlink privilege unavailable: %v", err)

@@ -102,7 +102,7 @@ func TestCoordinationMissingDirectoryRequiresCurrentLiveProvider(t *testing.T) {
 				case "inactive":
 					e.value.State = "disconnected"
 				case "provider":
-					e.value.Rig = &RigIdentity{Provider: "foreign-provider"}
+					e.value.SavedFields = map[string]any{"source": map[string]any{"provider": "foreign-provider"}}
 				case "closed":
 					b.closed = true
 				case "cancelled":

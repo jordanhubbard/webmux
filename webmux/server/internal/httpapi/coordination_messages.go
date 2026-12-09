@@ -29,6 +29,9 @@ type coordinationMessageExchange struct {
 }
 
 func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Request, owner string) {
+	if !s.requireCoordinator(w) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	grant, ok := r.Context().Value(federationContextKey{}).(serverGrant)
 	if !ok || !grant.Coordination || !grant.CoordinationMessages || r.TLS == nil || !plane.ValidSenderScope(grant.SourceNode, grant.SourceOwner) {
@@ -75,6 +78,12 @@ func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		s.coordinationError(w, err)
 		return
+	}
+	// A message arriving from a connected server is announced on the receiving
+	// owner's event feed, like a local one. Admission is idempotent, so a replayed
+	// admit may repeat the notice; clients dedupe by record_id. No text is published.
+	if input.Operation == "admit" && receipt.State == "admitted" {
+		s.publishCoordinationMessage(owner, input.Envelope.To.Session, "coordination.message", receipt.ID, receipt.State, input.Envelope.Kind)
 	}
 	writeJSON(w, 200, receipt)
 }
@@ -251,6 +260,9 @@ func (s *Server) runCoordinationMessages(ctx context.Context) {
 	}
 }
 func (s *Server) maintainCoordinationMessages(parent context.Context) error {
+	if !s.coordinatorEnabled() {
+		return nil
+	}
 	node, err := s.coordinationNode()
 	if err != nil {
 		return err

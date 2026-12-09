@@ -26,7 +26,7 @@ source checkout.
 
 - A currently supported macOS release
 - Make, tar, curl, and shasum
-- Go 1.27.4 or newer and Node.js 24.x (automatically provisioned by `make`
+- Go 1.27.4 or newer and Node.js 24.x (>= 24.15.0) (automatically provisioned by `make`
   on Intel/Apple Silicon when missing or incompatible)
 - Git
 - The built-in OpenSSH client

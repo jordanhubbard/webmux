@@ -1,48 +1,43 @@
-# Native bridge integration research
+# Native bridge integration boundaries
 
-- **Status:** research complete; connector implementation and qualification pending.
-- **Owner:** [#275](https://github.com/jordanhubbard/webmux/issues/275).
-- **Reviewed source:** [v1.4.2 main, `94e3861`](https://github.com/jordanhubbard/webmux/tree/94e3861e126937bc7807a506fba141cb5323f666).
-- **Requested consumer:** a first-class WebMux adapter in the Codex iOS host bridge.
+WebMux provides built-in terminal coordination. A native client must use the
+current server contract and the authenticated owner's supported capabilities.
+The broader versioned native bridge and actual mobile-consumer acceptance remain
+open under [#803](https://github.com/jordanhubbard/webmux/issues/803).
 
-WebMux supplies useful terminal and coordinator APIs today. It does not currently
-supply a Codex iOS connector or a runtime loader for arbitrary integration plugins.
-The bridge would be a client of WebMux, with its own reviewed adapter and consent
-boundary. Adding a new provider *inside* WebMux is a separate design choice.
+## Existing interfaces
 
-## Available contracts
-
-| Surface | Current behavior | Boundary for a bridge |
+| Interface | Current meaning | Boundary |
 | --- | --- | --- |
-| `GET /api/sessions` | Lists the authenticated owner's persisted sessions. | A terminal is not a Codex conversation, goal, job or readiness receipt. |
-| `GET /api/coordination` | Returns `webmux-coordination/v1`, provider descriptors, projects, seats, messages, errors and attention counts. Includes native terminals and independently enabled Agent Deck/Rig inventories. | Authenticated mode requires an administrator. Check enabled/available capabilities and per-provider failures; do not replace failures with an empty or healthy inventory. |
-| `POST /api/coordination/attach` | Opens an owned native terminal or a provider-qualified viewer. | Reopening a viewer and restarting a stopped provider are distinct operations. Do not launch merely to observe state. |
-| `POST /api/coordination/agents` and `/workspaces` | Explicit provider launch and execution-host workspace browsing. | These are privileged actions, not discovery prerequisites. A workspace is a registered association, not observed current working directory. |
-| `POST /api/coordination/messages`, `/send-status`, `/drain` | Provider-specific structured messaging where its adapter implements the corresponding capability. Agent Deck advertises queue/status/completion-inbox/drain capabilities. | Preserve the actual provider result. Native WebMux and Rig do not thereby acquire Agent Deck's completion semantics. |
-| `GET /api/federation/sessions` | A configured incoming bearer grant selects one existing local account and lists that owner's sessions. | A federation credential does not authenticate coordinator, account, configuration, key or desktop APIs. |
-| Federation session creation, reconnect, messages and terminal WebSocket | Fixed allowlisted terminal operations under that owner; no arbitrary-path proxying or redirect following. | The grant allows terminal interaction and restart/creation within its owner scope. It is not a read-only or per-capability grant. |
-| Connected-server directory and proxy | Administrator-controlled origin allowlist, separate peer credentials and server-scoped session identity. | No mesh discovery, copied credentials, shared home, synchronized checkout or automatic remote-Rig state is implied. |
+| `GET /api/sessions` | Lists the authenticated owner's saved terminals. | A terminal is not a coding conversation, goal, task or readiness receipt. |
+| `GET /api/coordination` | Lists built-in WebMux terminals grouped by saved display label. | Administrator access is required in authenticated mode. Labels do not establish repository or worker identity. |
+| `POST /api/coordination/attach` | Reopens an owned built-in terminal window. | Reopen is separate from process creation, recovery and reviewed native tmux attachment. |
+| Scoped `webmux coordinate` CLI/MCP | Session-bound peer context, claims, messages and reservations. | Preserve capabilities, original lease/fence, account/project scope and uncertain-delivery semantics. |
+| `GET /api/federation/sessions` and allowlisted federation terminal operations | A configured incoming grant selects an existing local account. | A terminal grant does not authorize settings, credential administration or arbitrary-path proxying. |
 
-The route and adapter authority is in
-[`server.go`](../webmux/server/internal/httpapi/server.go),
-[`openrig.go`](../webmux/server/internal/httpapi/openrig.go),
-[`coordination_providers.go`](../webmux/server/internal/httpapi/coordination_providers.go)
-and [`federation.go`](../webmux/server/internal/httpapi/federation.go).
-[Coordination setup](openrig.md) and [federation setup](server-federation.md)
-remain the operator-facing configuration contracts.
+The current route authorities are [server.go](../webmux/server/internal/httpapi/server.go),
+[coordination_inventory.go](../webmux/server/internal/httpapi/coordination_inventory.go)
+and [federation.go](../webmux/server/internal/httpapi/federation.go).
+See [session coordination](session-coordination.md) and [federation setup](server-federation.md).
 
-## What flexible integration means here
+## Remaining native contract
 
-The internal Go `coordinationProvider` interface defines descriptor, status,
-launch and attach methods, with separate optional messaging/drain interfaces.
-The server currently constructs Rig and Agent Deck adapters directly. Configuration
-accepts only `agent-deck` and `rig` as external enabled-provider IDs; native WebMux
-is always available. Rig and Agent Deck retain separate lifecycle owners even
-when both integrations are enabled.
+A native bridge must bind versioned operations to server, owner, target,
+capability and freshness. Saved SSH selections must remain server-side; export
+neither login state nor saved secrets. Handle partial-peer failure, reconnect,
+revocation, changed bindings and uncertain writes without duplicate dispatch.
+Actual supported native/mobile consumer acceptance is required. A synthetic
+client, private test credential or healthy endpoint is not that acceptance.
 
-Only Agent Deck currently implements the HTTP messaging/status/drain interfaces.
-Rig's `peer-messaging` descriptor refers to its coordinator capability, not a
-uniform delivery or completion receipt through those WebMux routes.
+Keep existing conversations and lifecycle owners intact. Credential sharing is
+separate from coordination and does not require MAC. The credential-hub work in
+[#802](https://github.com/jordanhubbard/webmux/issues/802) still requires actual
+supported consumers and three-host rotation/replay/revocation/offline controls.
+
+Historical source-bound bridge investigations are retained unchanged in Git tag
+`archive/pre-coordinator-removal-20261130`; [the history index](validation/history-index.json)
+provides exact evidence blobs. Current release acceptance remains in
+[#816](https://github.com/jordanhubbard/webmux/issues/816).
 
 A third-party URL, module, executable or manifest cannot register an arbitrary
 provider through the current API. A future Codex iOS bridge plugin can consume
@@ -110,27 +105,9 @@ current guards to make a prototype appear connected.
 
 ## Qualification before connector availability
 
-Current tests already cover important reusable contracts:
-
-- `TestEnabledIntegrationsDiscoveredTogetherWithIndependentFailures` and
-  `TestDisabledCoordinationDoesNotDiscoverMachineWideProviders` preserve
-  independent integration failure and explicit enablement.
-- `TestNativeCoordinationInventoryReopensOwnedViewerWithoutLaunching` and
-  `TestAgentDeckProviderDiscoversHostQualifiedNativeSessions` cover ownership,
-  provider-qualified identities and viewer reuse.
-- `TestOpenRigRequiresAdministratorAndReportsMissingInstallation` covers the coordination authorization
-  boundary; the federation suite covers owner isolation, TLS/redirect refusal,
-  missing/bad credentials, revocation and native terminal transport.
-- Provider tests use controlled CLI stand-ins except separately gated real-provider
-  qualification. Their success does not qualify an installed phone bridge.
-
-The reviewed source's targeted Go race suite passed **22 tests**, with zero
-failures and one explicit opt-in real-Agent-Deck qualification skip, on macOS
-ARM64. The command was `GOMAXPROCS=2 go test -p 2 -race -json
-./internal/httpapi ./internal/config -run 'Test.*(Coordination|Federation|AgentDeck|OpenRig)'
--count=1` from `webmux/server`. Relative source links and named test functions
-were checked. This verifies existing controlled contracts, not an installed
-connector, physical iPhone or newly admitted live-provider session.
+Historical controlled-integration measurements remain in the archived source
+referenced above. Current connector admission retains the native, account,
+federation, revocation and device requirements below.
 
 For the future connector, retain exact WebMux and bridge source/runtime identities
 and prove:
@@ -151,3 +128,120 @@ Do not reuse the old Host sessions client activation as current support. That
 client was removed in WebMux PR #163; the newer coordination/federation surface
 above is a different contract. Connector implementation and physical-device
 acceptance remain pending in the Codex iOS roadmap.
+
+
+## Native bridge implementation in progress (#803)
+
+The source candidate adds a deliberately separate saved-connection catalog.
+`GET /api/saved-connections` projects saved host and key selection metadata for
+an authenticated local account. Controller administrators can request a peer
+catalog through `GET /api/servers/SERVER_ID/saved-connections`; the fixed receiver
+route is `GET /api/federation/saved-connections`. Neither route exports private
+key paths, key bytes, passwords, passphrases or arbitrary catalog extensions.
+
+Both outgoing peers and incoming grants have an explicit `saved_connections`
+permission, defaulting off. Existing terminal grants acquire no metadata scope.
+Ordinary edits preserve a previously selected permission; changing an outgoing
+credential/endpoint without an explicit selection clears it, as does changing an
+incoming receiving owner. Catalog revisions are opaque, server-generation- and
+owner-bound HMACs over current stored selection metadata, not bearer capabilities.
+Pinned peer responses must retain the enrolled receiving account.
+
+This is an implementation increment for #803, not an available phone connector.
+The subsequent source candidate below adds saved-SSH creation, purpose-scoped
+native grants and fresh terminal bindings. Installed-fleet and physical-phone
+qualification remain unfinished. The existing terminal/account and credential-export boundaries remain
+in effect. No deployed service or actual credential configuration is changed by
+these source changes.
+
+
+### November 28 scoped native bridge candidate (issue803)
+
+The unpublished candidate adds an expiring `kind: native-bridge` grant linked to
+one existing administrator account. The Manage servers dialog creates, disables,
+and revokes these grants without returning stored credentials. The purpose and
+receiving account of an existing native grant are immutable. Ordinary incoming
+server grants cannot use native routes; native grants cannot borrow account,
+configuration, coordination, or legacy federation routes.
+
+The fixed `/api/native-bridge` namespace exposes the descriptor, configured server
+directory, per-server sessions and saved-connection metadata, saved SSH creation,
+and terminal attachment. Named targets require the opaque directory
+`X-WebMux-Target-Revision`; configuration, credential and controller-boot changes
+invalidate it. Successful HTTP and WebSocket responses identify the receiving
+controller account in `X-WebMux-Native-Account` (base64url UTF-8). This prevents
+a retained credential from silently selecting another account.
+
+Terminal handshakes use the scoped bearer header, with no account-ticket
+conversion or query bearer. Each input/output forwarding step rechecks authority.
+Native viewers accept only bounded input, resize and focus frames; they cannot
+toggle transcript logging or invoke arbitrary account APIs. Viewer count, frame
+size and writes are bounded. A terminal write is not an execution receipt, and
+uncertain input must never be replayed automatically.
+
+Saved SSH scope remains explicit and defaults off in outgoing peer entries,
+incoming peer grants and the native bridge grant. Enabling it permits selection
+and use, never key/password export. Creation accepts a saved catalog revision,
+host ID, optional stored key ID and terminal dimensions. It rejects address,
+password, command and other overrides. The owning server captures host fields
+and the selected key path from the validated snapshot for the first launch;
+the broker does not reread a changed host/key ID while dispatching that launch.
+Immediately before the first launch, the server revalidates both the incoming
+grant and the captured connection/key selection. Catalog revisions bind the
+coherent configuration snapshot and observed write history, so an in-process
+edit followed by restoration also requires a fresh selection. This does not
+claim to detect external edits wholly restored between observations.
+Pending or rejected scoped first launches cannot be replayed by controller
+restoration. An authorized ordinary SSH process gains normal persistence only
+when it is published; common original operations remain non-replaying.
+Creation may return `connecting` or `error`; it does not prove authentication.
+
+Native terminal inventory uses the `webmux-native-sessions/v1` envelope with
+100 rows per page and an explicit `next_cursor`. Cursors bind membership, grant,
+account and server boot; changed membership requires refresh. Each row and SSH
+creation receipt contains an opaque `session_revision`. Attach requires this
+value in `X-WebMux-Session-Revision` in addition to the controller target revision.
+The receiving broker checks the selected live run generation atomically for
+join, input, resize and focus. A restarted job cannot inherit an old viewer's
+input. These proofs are freshness checks, never independent bearer authority.
+
+At this component boundary, 561 race-enabled tests pass in the affected Go
+packages with the supported Node24 subprocess environment, and 26 server dialog
+tests pass. The production frontend build passes. A disposable two-server test
+using the production executable and real OpenSSH verifies saved-key
+authentication, terminal input and executed output, with no catalog credential
+export. It also verifies stale catalog refusal without creation, stale execution
+proof refusal, and receiving-grant revocation closing the viewer and rejecting
+further input. These checks do not establish native renderer compatibility, the
+configured fleet, actual phone access, or deployment. No existing grant was
+automatically upgraded and no running operator service was changed.
+
+## Local build79 integration with the deployed credential hub
+
+The native phone adapter is integrated with canonical main37493b3c, including the
+credential-hub implementation and the native-provider working-directory fix.
+Native terminal grants cannot enable credential-hub sharing; their purpose,
+account, expiry and terminal/saved-SSH permissions remain separate. Existing
+credential epochs, vault initialization, receiving grants and frontend hub controls
+are preserved. Ordinary terminal viewers retain main's peer-comparison semantics;
+native viewers additionally fence every selected peer configuration revision.
+
+The original integration branch records 655 backend race checks (nine existing gated skips),
+503 frontend tests, all five TypeScript projects, full repository lint and the
+production frontend build. These source checks do not establish production
+activation or physical-phone interaction. The original branch's recorded local deployment waiver retains its original
+scope. Current-main admission and actual device acceptance remain required.
+
+## Current-main reconciliation
+
+The integration candidate combines original bridge source
+`14dcd1fd389a5231d7d89d872e5d1a1b36444d7a` with main
+`61f739221b08486bbd2571a23bfea53fec423a00`. It preserves current opaque saved
+metadata and external tmux bindings, and adds original-admission provenance and
+scoped common/native bridge state. The current sole built-in coordination
+provider remains WebMux.
+
+Original branch measurements above retain their original source boundaries.
+The reconciled candidate still requires current-source tests, security and
+platform checks, and the original native/mobile consumer acceptance in #803.
+No installed runtime or active conversation is changed by preparing this source.

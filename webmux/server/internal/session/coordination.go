@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -125,7 +126,7 @@ func (b *Broker) ObserveCoordinationDirectory(ctx context.Context, snapshot Sess
 // be probed; an RPC response cannot overwrite routing learned in the meantime.
 func (b *Broker) coordinationDirectoryObservationCurrent(e *entry, snapshot Session) bool {
 	eligible := func(s Session) bool {
-		return s.Transport == "local" && s.Rig == nil && !s.Agent() && s.Companion == "" && s.OpenRigView == "" &&
+		return s.Transport == "local" && !s.HasSavedFields() && !s.Agent() &&
 			s.ExecCwd == "" && (s.CoordinationActivity == nil || s.CoordinationActivity.Directory == "")
 	}
 	if b.closed || e == nil || e.run == nil || !snapshot.CoordinationLive || snapshot.CoordinationRun == 0 ||
@@ -145,30 +146,55 @@ func (b *Broker) coordinationDirectoryObservationCurrent(e *entry, snapshot Sess
 // WaitCoordinationLaunch waits for this caller's provider, not another session.
 // Admission still rechecks the full incarnation in WithCoordinationSnapshot.
 func (b *Broker) WaitCoordinationLaunch(ctx context.Context, owner, id string) error {
+	_, err := b.WaitCoordinationLaunchReport(ctx, owner, id)
+	return err
+}
+
+// CoordinationLaunchWait separates broker contention from waiting for this
+// caller's unpublished provider. It contains timings and counts, not identities.
+// A wait may measure zero at the platform clock's resolution; counts record it.
+type CoordinationLaunchWait struct {
+	BrokerLock       time.Duration
+	Publication      time.Duration
+	LockAcquisitions int
+	PublicationWaits int
+}
+
+// WaitCoordinationLaunchReport has the same admission and cancellation behavior
+// as WaitCoordinationLaunch. Logging the returned report requires no broker lock.
+func (b *Broker) WaitCoordinationLaunchReport(ctx context.Context, owner, id string) (CoordinationLaunchWait, error) {
+	var report CoordinationLaunchWait
 	for {
+		locking := time.Now()
 		b.mu.Lock()
+		report.BrokerLock += time.Since(locking)
+		report.LockAcquisitions++
 		if b.closed {
 			b.mu.Unlock()
-			return ErrClosed
+			return report, ErrClosed
 		}
 		e, err := b.ownedLocked(owner, id)
 		if err != nil {
 			b.mu.Unlock()
-			return err
+			return report, err
 		}
 		done := e.launchDone
 		live := e.run != nil && (e.value.State == "connected" || e.value.State == "connecting")
 		b.mu.Unlock()
 		if done == nil {
 			if !live {
-				return ErrNotFound
+				return report, ErrNotFound
 			}
-			return nil
+			return report, nil
 		}
+		waiting := time.Now()
+		report.PublicationWaits++
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			report.Publication += time.Since(waiting)
+			return report, ctx.Err()
 		case <-done:
+			report.Publication += time.Since(waiting)
 		}
 	}
 }

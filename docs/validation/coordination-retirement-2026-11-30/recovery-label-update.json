@@ -1,0 +1,66 @@
+{
+  "schema": "webmux.saved-attachment-label-validation/v1",
+  "source_commit": "c76f377b31a984c4ea64dbf261d89ffc6ba74e8e",
+  "validatedAt": "2026-11-30T05:23:44.689959+00:00",
+  "scope": "Unverified saved records must not claim a tmux protocol or a currently running process. Read-only recovery is enforced for current and earlier lifecycle labels despite stale action flags. Production launch/stop/approval guards remain unchanged.",
+  "negative_controls": "New frontend/server assertions failed on previous source, then passed after generic saved-attachment classification and uncertainty copy. Original raw negative receipts retained.",
+  "positive_results": {
+    "strict_typescript_projects": 5,
+    "frontend_tests": 410,
+    "frontend_files": 43,
+    "frontend_lint": "pass",
+    "standalone_build": "pass",
+    "go_race_pass_events": 1281,
+    "go_race_explicit_skip_events": 29,
+    "go_vet": "pass",
+    "browser_native_agent_project_recovery": 3
+  },
+  "artifacts": [
+    {
+      "path": "recovery-label-negative-frontend.log.gz",
+      "raw_sha256": "2120e7df8d2edd46abe53ff975853bac899827a9b9807382a1d83899cc46eb4e",
+      "raw_bytes": 5014
+    },
+    {
+      "path": "recovery-label-negative-go.log.gz",
+      "raw_sha256": "6fb4b99f59447290d33b6dcbdce4c359f1f5a6443a33066b551816b52e64ea0f",
+      "raw_bytes": 700
+    },
+    {
+      "path": "recovery-label-types.log.gz",
+      "raw_sha256": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3",
+      "raw_bytes": 328
+    },
+    {
+      "path": "recovery-label-frontend.log.gz",
+      "raw_sha256": "be39828d2a4aa7d849370df8ee22e5eaf2bde86c8112a3839b643af960cd90f3",
+      "raw_bytes": 628
+    },
+    {
+      "path": "recovery-label-lint.log.gz",
+      "raw_sha256": "46ffdc951255a4220cc9c9f62f9030cce7c1f5a00de5ff91891fb7de63f7921f",
+      "raw_bytes": 59
+    },
+    {
+      "path": "recovery-label-build.log.gz",
+      "raw_sha256": "bf0debec1bf964e22c02301ae078e32a9f2299988ebafb3e6937d72f020b1a41",
+      "raw_bytes": 1149
+    },
+    {
+      "path": "recovery-label-go-race.jsonl.gz",
+      "raw_sha256": "e8935d988b2c259994735c86c167e5e51da240035508c55a20c55ec4054ae864",
+      "raw_bytes": 4564763
+    },
+    {
+      "path": "recovery-label-go-vet.log.gz",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "raw_bytes": 0
+    },
+    {
+      "path": "recovery-label-browser.log.gz",
+      "raw_sha256": "376ea60a9f13ee214ebb30887401d818eae9e9bdca331665b660207f4d737504",
+      "raw_bytes": 898
+    }
+  ],
+  "remaining": "Current-head applicable native/platform/security/artifact checks and reviewed merge; full #816 gates remain open."
+}

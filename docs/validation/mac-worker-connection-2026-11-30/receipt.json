@@ -1,0 +1,48 @@
+{
+  "schema": "webmux.validation.mac-worker-connection.v1",
+  "base_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+  "source_sha256": {
+    "tests/frontend/MacBridgePanel.test.tsx": "8fde5532b990db57d2e01e4edf930ff40f768710d0598ae76c25f37e8f60de18",
+    "webmux/frontend/src/utils/macSession.ts": "ab7b30b4ba0a2eb8f95832cad49fd150a6c3b26de9cfd7dadbc8ec61c67fd39d",
+    "webmux/server/internal/coordinationclient/client_test.go": "b445a1cedb187b3f801e038a507f5845e9117f98c060e38d7816cb188dc72b0f",
+    "webmux/server/internal/httpapi/mac_bridge.go": "6763949f5188ebb27f734caf83b921552322f36bb606c3dfd5de8a4953f8afce",
+    "webmux/server/internal/httpapi/mac_bridge_test.go": "b7154d34a7c20ed769b3cc5d4e1347c4111c707f7583d06abfe0f9015d7defb5",
+    "webmux/server/internal/macbridge/bridge.go": "55c8c8e5ad5cca84371ea1de48ce9073233f3d66c66e33ff7aa344eb22416c20",
+    "webmux/server/internal/macbridge/worker.go": "fc1990e0d3eefa781ca6f20d8d7d7f883abb1f4055537b9872553bc6d55cda30",
+    "webmux/server/internal/macbridge/worker_config_other.go": "88a913cc3eee6691d35c459dce9e2cb4e493c5ed7d2ee786cf4901a6f5b114df",
+    "webmux/server/internal/macbridge/worker_config_other_test.go": "f3b1fedf906daea55a5f52f60751cf7796f6e858ad33fd12d1e63fe812bf1519",
+    "webmux/server/internal/macbridge/worker_config_unix.go": "36954b622232f73f67cd26924a4526da45722a913538bd410fefe957b390e633",
+    "webmux/server/internal/macbridge/worker_test.go": "be6fb1dcdce9ae93afee2e3d3067b12d1e0f00f6486b62d79ddf26319159dce4",
+    "webmux/server/internal/maccoord/worker_status.go": "b235843d20ba9a05ef2f5dbd570fc23563c1b9c6f9bf84d1f7a78a43f84ff700",
+    "webmux/server/internal/maccoord/worker_status_test.go": "dec520ec9be9aa97623b48df3f88e7fa136d94335544acd7815b958f2e134870"
+  },
+  "checks": {
+    "linux_full_lint": "pass",
+    "strict_typescript_projects": 5,
+    "linux_full_unit": "pass",
+    "frontend_tests_passed": 417,
+    "helper_tests_passed": 111,
+    "helper_tests_skipped": 2,
+    "linux_server_race": "pass",
+    "frontend_production_build": "pass",
+    "darwin_arm64_macbridge_native": "pass",
+    "windows_arm64_macbridge_crosscompile": "pass",
+    "native_linux_worker_to_real_hub": "pass",
+    "dedicated_client_scopes": [
+      "read"
+    ],
+    "credential_revocation_control": "pass",
+    "temporary_credential_revoked": true,
+    "temporary_configuration_removed": true,
+    "temporary_transport_closed": true,
+    "production_services_restarted": false
+  },
+  "acceptance": {
+    "read_observation": "qualified_at_reported_scope",
+    "production_deployment": "pending",
+    "real_browser_acceptance": "pending",
+    "hermes_attachment": "unqualified",
+    "webmux_execution_principal": "unqualified",
+    "windows_native_execution": "not_run"
+  }
+}

@@ -6,6 +6,12 @@ import { api } from '@frontend/utils/api';
 vi.mock('@frontend/utils/api', () => ({
   api: {
     getConfig: vi.fn(),
+    getMigrationPolicy: vi.fn().mockResolvedValue({allow_source:false,allow_receive:false,automatic:false,peers:[],validation_policies:[],revision:'m1',managed_linux_supported:false,path:'config/handoff.yaml'}),
+    updateMigrationPolicy: vi.fn(),
+    getEvaluatorGuidance: vi.fn().mockResolvedValue({content:'# Skills',revision:'g1',path:'config/AGENTS.md',default_content:'# Starter skills'}),
+    updateEvaluatorGuidance: vi.fn(),
+    getClaudeCoordinatorConfig: vi.fn().mockResolvedValue({profile:{version:1,enabled:false,owner:'owner',native_uid:1000,config_directory:'',session_ids:[],allow_advice:false},supported:false,mode_active:false,scope:'conversation_advice',native_version:'2.1.337'}),
+ getEvaluatorConfig: vi.fn().mockResolvedValue({version:1,revision:"unconfigured",provider:"",base_url:"",model:"",key_configured:false,configured:false}),
     updateConfig: vi.fn(),
   },
 }));
@@ -52,6 +58,16 @@ describe('SettingsDialog', () => {
         ui: { ...config.app.ui, ...update.app.ui },
       },
     }));
+  });
+
+  it('loads and saves login lifetime independently of browser inactivity', async () => {
+    vi.mocked(api.getConfig).mockResolvedValue({ ...config, app: { ...config.app, login_lifetime_minutes: 1440 } });
+    render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={vi.fn()} />);
+    const lifetime = await screen.findByLabelText(/^Login lifetime \(minutes\)/);
+    expect((lifetime as HTMLInputElement).value).toBe('1440');
+    fireEvent.change(lifetime, { target: { value: '2880' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenCalledWith({ app: { login_lifetime_minutes: 2880 } }));
   });
 
   it('loads persisted settings and enables transcript logging', async () => {
@@ -116,11 +132,38 @@ describe('SettingsDialog', () => {
     expect(api.updateConfig).not.toHaveBeenCalled();
   });
 
-  it('explains that Agent Deck and OpenRig are no longer launched', async () => {
+  it('describes built-in WebMux coordination', async () => {
     render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={vi.fn()} />);
-    expect(await screen.findByText(/no longer launched by WebMux/)).toBeDefined();
+    expect(await screen.findByText(/WebMux provides built-in terminal coordination/)).toBeDefined();
     expect(screen.queryByLabelText('Default launch owner')).toBeNull();
-    expect(screen.queryByLabelText('Enable Agent Deck')).toBeNull();
+    expect(screen.queryByLabelText('External coordinator')).toBeNull();
+  });
+
+  it('saves an idle session timeout in whole minutes and clears it back to Never', async () => {
+    const onSaved = vi.fn();
+    render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={onSaved} />);
+    await screen.findByDisplayValue('WebMux');
+    const field = screen.getByLabelText(/Idle session timeout/) as HTMLInputElement;
+    expect(field.value).toBe('');
+    fireEvent.change(field, { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenCalledWith({ app: { ui: { idle_timeout_minutes: 45 } } }));
+    expect(await screen.findByText('Settings saved')).toBeDefined();
+    expect((screen.getByLabelText(/Idle session timeout/) as HTMLInputElement).value).toBe('45');
+    fireEvent.change(screen.getByLabelText(/Idle session timeout/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenLastCalledWith({ app: { ui: { idle_timeout_minutes: 0 } } }));
+  });
+
+  it('rejects a malformed idle session timeout before calling the API', async () => {
+    render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await screen.findByDisplayValue('WebMux');
+    for (const bad of ['abc', '1.5', '-3', '0', '10081']) {
+      fireEvent.change(screen.getByLabelText(/Idle session timeout/), { target: { value: bad } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+      expect(await screen.findByText(/Idle session timeout must be/)).toBeDefined();
+    }
+    expect(api.updateConfig).not.toHaveBeenCalled();
   });
 
   it('reports save errors without closing the dialog', async () => {
@@ -133,4 +176,17 @@ describe('SettingsDialog', () => {
     expect(await screen.findByText('Admin privileges required')).toBeDefined();
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeDefined();
   });
+  it('saves a custom idle timeout and explicitly restores Never', async () => {
+    render(<SettingsDialog workspaceOptions={workspaceOptions} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await screen.findByDisplayValue('WebMux');
+    expect((screen.getByLabelText(/Idle session timeout/) as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText(/Idle session timeout/), { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenCalledWith({ app: { ui: { idle_timeout_minutes: 45 } } }));
+    await screen.findByText('Settings saved');
+    fireEvent.change(screen.getByLabelText(/Idle session timeout/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenLastCalledWith({ app: { ui: { idle_timeout_minutes: 0 } } }));
+  });
+
 });

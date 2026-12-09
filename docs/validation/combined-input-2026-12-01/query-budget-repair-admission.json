@@ -1,0 +1,156 @@
+{
+  "observedUTC": "2026-12-01T05:26:09.316664+00:00",
+  "sourceHead": "1479282f9c7822e58ae1ad15cecc6d7f0330925e",
+  "sourceSHA256": {
+    "webmux/scripts/private-browser-keyring.mts": "203255a27817c0162321811c1133e7dcc46355b91537ba32d0bfeeaffeecde7e",
+    "webmux/scripts/private-browser-keyring.native.test.mts": "5a11599cea222ecde1044dcdeddb3a4334ea96f244480fd11871484d34f514e2",
+    "webmux/package-lock.json": "03c9320b797b64468678ba6e65453142f4e028b3a608cf2b092de9c101fc21b3"
+  },
+  "originalFailure": {
+    "head": "41aea2ff62677dc0ddc0fe8a2703fcac5585bd15",
+    "job": 142410950536,
+    "state": "invalid",
+    "elapsedMs": 8009,
+    "error": "spawnSync /usr/bin/python3 ETIMEDOUT",
+    "callbackAdmitted": false
+  },
+  "causalControl": {
+    "originalFixtureExit": 1,
+    "originalCause": "spawnSync /usr/bin/python3 ETIMEDOUT",
+    "lastDiagnosticLost": true,
+    "actualEncryptedOwnedCollectionBeforeInjection": true,
+    "actualPythonOneMillisecondTimeout": true,
+    "clockControlled": true,
+    "controlledElapsedMs": 7999,
+    "originalLog": {
+      "bytes": 1690,
+      "sha256": "4001d573e92f4c878a7e96e5a8d7a27a3a05e196ca56dc114013f430a300ae62"
+    }
+  },
+  "correctedNative": {
+    "exitCode": 0,
+    "tests": 6,
+    "fail": 0,
+    "skip": 0,
+    "controls": [
+      {
+        "readinessControl": "delayed",
+        "admitted": true,
+        "elapsedMs": 586,
+        "owners": 4,
+        "collections": 5,
+        "injected": 3
+      },
+      {
+        "readinessControl": "locked",
+        "admitted": false,
+        "elapsedMs": 8014,
+        "owners": 61,
+        "collections": 61,
+        "injected": 60
+      },
+      {
+        "readinessControl": "missing",
+        "admitted": false,
+        "elapsedMs": 8011,
+        "owners": 58,
+        "collections": 58,
+        "injected": 57
+      },
+      {
+        "readinessControl": "invalid",
+        "admitted": false,
+        "elapsedMs": 8009,
+        "owners": 57,
+        "collections": 57,
+        "injected": 56
+      },
+      {
+        "readinessControl": "foreign",
+        "admitted": false,
+        "elapsedMs": 104,
+        "owners": 1,
+        "collections": 0,
+        "injected": 0
+      },
+      {
+        "readinessControl": "exit",
+        "admitted": false,
+        "elapsedMs": 129,
+        "owners": 1,
+        "collections": 0,
+        "injected": 0
+      },
+      {
+        "readinessControl": "interrupt",
+        "admitted": false,
+        "elapsedMs": 121,
+        "owners": 1,
+        "collections": 0,
+        "injected": 0
+      },
+      {
+        "readinessControl": "interrupt-ready",
+        "admitted": false,
+        "elapsedMs": 151,
+        "owners": 1,
+        "collections": 1,
+        "injected": 0
+      },
+      {
+        "readinessControl": "final-query-budget",
+        "admitted": false,
+        "observedInvalid": true,
+        "timedOut": true,
+        "actualElapsedMs": 214,
+        "controlledElapsedMs": 7999
+      }
+    ],
+    "earlyFullBudgetTransportErrorPreserved": true,
+    "ownedProcessAndDirectoryCleanupAsserted": true,
+    "log": {
+      "bytes": 1749,
+      "sha256": "1126dd874ac824a9e066846ed239b7d071e73a7253c6309f0b3d3190839ce71e"
+    }
+  },
+  "types": {
+    "exitCode": 0,
+    "allMaintainedProjects": true,
+    "log": {
+      "bytes": 328,
+      "sha256": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3"
+    }
+  },
+  "unit": {
+    "exitCode": 0,
+    "log": {
+      "bytes": 561,
+      "sha256": "371dfc1494355c8b6b3bfa5cb84aef506fdf55d246a07415133e9fa90ab234a6"
+    }
+  },
+  "dependencyAudit": {
+    "advisory": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+    "oldCrossSpawn": "7.0.6",
+    "newCrossSpawn": "7.1.2",
+    "compatibleExistingRange": "^7.0.6",
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "installedIdentityCount": 238,
+    "npmCiExitCode": 0,
+    "auditLevel": "low",
+    "auditLog": {
+      "bytes": 364,
+      "sha256": "6c7c805d5b0aa958ab31affc064a1ce7120e86c97c093a9fc5c87a032d9cc7ce"
+    }
+  },
+  "originalEightReadinessModesUnchanged": true,
+  "startupBudgetMs": 8000,
+  "queryBudgetMs": 2000,
+  "full816Acceptance": false
+}

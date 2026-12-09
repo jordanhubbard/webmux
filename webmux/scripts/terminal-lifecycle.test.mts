@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { disposeFixtureTerminal, observeFixtureBrowser } from '../../tests/e2e/terminal-lifecycle.mts';
-import { prepareBrowserTestHome } from './browser-test-home.mts';
+import { browserTestHome, prepareBrowserTestHome, selectBrowserTestHome } from './browser-test-home.mts';
 
 const lifecycle = { contract: 'webmux-local-provider-lifecycle/v1', state: 'running', selection: 'a'.repeat(64) };
 function fixture(options: { state?: string; operation?: string; stop?: 'uncertain' | 'lost' | 'foreign'; legacy?: boolean } = {}) {
@@ -120,19 +120,32 @@ for (const available of [true, false]) test(`released browser cleanup respects c
   }
 });
 
-test('a new Windows fixture preserves the complete previous home and its recovery authority', () => {
+test('independent Windows fixture runs preserve previous homes and their recovery authority', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-browser-home-'));
   try {
-    const home = path.join(root, '.test-home'); fs.mkdirSync(path.join(home, 'data'), { recursive: true });
-    fs.writeFileSync(path.join(home, 'data', 'sessions.yaml'), 'synthetic-original-recovery-authority');
-    fs.writeFileSync(path.join(home, 'webmux.exe'), 'synthetic-original-image');
-    const retained = prepareBrowserTestHome(home, true)!;
-    assert.equal(fs.existsSync(home), false);
-    assert.equal(fs.readFileSync(path.join(retained, 'data', 'sessions.yaml'), 'utf8'), 'synthetic-original-recovery-authority');
-    assert.equal(fs.readFileSync(path.join(retained, 'webmux.exe'), 'utf8'), 'synthetic-original-image');
-    assert.equal(prepareBrowserTestHome(home, true), undefined);
-    fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'new-run'), 'new');
-    const next = prepareBrowserTestHome(home, true)!; assert.notEqual(next, retained);
-    assert.equal(fs.readFileSync(path.join(retained, 'webmux.exe'), 'utf8'), 'synthetic-original-image');
+    const legacyHome = path.join(root, '.test-home');
+    fs.mkdirSync(path.join(legacyHome, 'data'), { recursive: true });
+    fs.writeFileSync(path.join(legacyHome, 'data', 'sessions.yaml'), 'synthetic-original-recovery-authority');
+
+    const invocation: NodeJS.ProcessEnv = {};
+    const home = selectBrowserTestHome(root, true, invocation);
+    assert.equal(browserTestHome(root, { ...invocation }), home);
+    assert.equal(selectBrowserTestHome(root, true, { ...invocation }), home);
+    prepareBrowserTestHome(home, true);
+    const image = path.join(home, 'webmux.exe');
+    fs.writeFileSync(image, 'synthetic-original-image');
+
+    const descriptor = fs.openSync(image, 'r');
+    try {
+      const next = selectBrowserTestHome(root, true, {});
+      assert.notEqual(next, home);
+      prepareBrowserTestHome(next, true);
+      assert.deepEqual(fs.readdirSync(next), []);
+      assert.throws(() => prepareBrowserTestHome(home, true), { code: 'EEXIST' });
+      assert.equal(fs.readFileSync(image, 'utf8'), 'synthetic-original-image');
+      assert.equal(fs.readFileSync(path.join(legacyHome, 'data', 'sessions.yaml'), 'utf8'), 'synthetic-original-recovery-authority');
+    } finally {
+      fs.closeSync(descriptor);
+    }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

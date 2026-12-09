@@ -6,24 +6,33 @@ export type AgentSessionRole = 'attach' | 'scratch';
 export type AgentRuntimeStatus = 'waiting' | 'working' | 'unknown' | 'stale';
 export type AgentStatusSource = 'hook' | 'tmux' | 'webmux' | 'none';
 
-export interface RigIdentity {
-  project_id?: string; manager_profile?: string;
-  seat_id?: string; attachment_target?: string;
-  tmux_server_flag?: string; tmux_server_value?: string;
-  rig_host_id?: string;
-  provider?: string; target: string; project: string; name: string; host: string; runtime: string; workspace?: string;
+export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error';
+export type ProgramStatusKind = 'permission' | 'question' | 'auth';
+
+/** Program-reported status; untrusted terminal-emitted data, render as plain text only. */
+export interface ProgramStatus {
+  state: ProgramState;
+  kind?: ProgramStatusKind;
+  progress?: number;
+  app?: string;
+  title?: string;
+  message?: string;
+  source: 'reported';
+  updated_at: string;
+  stale: boolean;
+  records: number;
 }
 
 export interface Session {
+  managed_thread?: string;
+  program_status?: ProgramStatus;
 	local_lifecycle?: {
 	  contract: 'webmux-local-provider-lifecycle/v1';
 	  state: 'running' | 'unavailable' | 'requested' | 'uncertain' | 'stopped';
 	  selection?: string;
 	  operation_id?: string;
 	};
-  rig?: RigIdentity;
-  companion?: 'openrig';
-  openrig_view?: string;
+  external_attachment?: boolean;
   id: string;
   kind: 'terminal';
   owner: string;
@@ -59,25 +68,25 @@ export interface RecoveryActivity {
   replayable: boolean; cli?: string; cli_version?: string; native_session_id?: string;
   native_state_file?: string;
   native_evidence?: 'launch-selector' | 'process-state' | 'native-hook' | 'native-selection' | 'unavailable';
-  configuration?: { version?: number; roots: Record<string, string>; manual_reason?: string };
+  configuration?: { version?: number; roots: Record<string, string>; executable?: { path: string; sha256: string }; manual_reason?: string };
 }
 
 export interface SessionRecovery {
-  managed_original_contract?: boolean; managed_original_request?: RecoveryRequest;
-  manager_target?: string; manager_directory?: string; manager_profile?: string; manager_snapshot_id?: string;
-  manager_native_session?: string; manager_native_state_file?: string; manager_native_source?: string; manager_native_observed_at?: string;
   can_restart?: boolean; restart_selection?: string; project_label?: string; live?: boolean;
   waiting?: boolean; host_revision?: number; instance?: string; warning?: string;
   session_id: string; hostname: string; transport: string; lifecycle_owner: string;
   history: string; history_available: boolean; shell_ready: boolean; message: string;
-  can_resume_cli: boolean; can_replay: boolean; can_resume_managed?: boolean;
+  can_resume_cli: boolean; can_choose_native?: boolean; can_replay: boolean;
   state?: { revision: number; pending: boolean; disposition?: string; auto_resume: boolean; manager_message?: string;
-    activity?: RecoveryActivity; transcripts?: string[] };
+    activity?: RecoveryActivity; transcripts?: string[];
+    task?: { provider: string; native_session_id?: string; task_id?: string;
+      status: 'in-progress' | 'complete' | 'paused' | 'blocked' | 'unknown'; reason?: string } };
 }
 
 export interface RecoveryRequest {
-  id: string; kind: 'native' | 'replay' | 'shell' | 'managed' | 'restart'; revision: number; host_revision: number;
+  id: string; kind: 'native' | 'native-picker' | 'replay' | 'shell' | 'restart'; revision: number; host_revision: number;
   instance: string; confirm: boolean; context?: string; inspect?: boolean;
+  native_session_id?: string;
 }
 
 export interface TerminalTheme {
@@ -152,12 +161,12 @@ export interface AuthUserInfo {
 export interface WebSocketMessage {
   snapshot_profile?: string;
   snapshot_token?: string;
-  type: 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error';
+  type: 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error' | 'program_status';
   session_id?: string;
   data?: string;
   cols?: number;
   rows?: number;
-  state?: ConnectionState;
+  state?: ConnectionState | ProgramState;
   viewer_id?: string;
   viewer_count?: number;
   focus_owner?: string;
@@ -166,6 +175,15 @@ export interface WebSocketMessage {
   transcript_file?: string;
   url?: string;
   request_id?: string;
+  cleared?: boolean;
+  kind?: ProgramStatusKind;
+  progress?: number;
+  app?: string;
+  title?: string;
+  source?: 'reported';
+  updated_at?: string;
+  stale?: boolean;
+  records?: number;
 }
 
 export interface CreateSessionRequest {
@@ -247,6 +265,8 @@ export interface AppConfig {
   app: {
     name: string;
     http_port: number;
+    /** Signed login lifetime; browser idle sign-out is configured separately. */
+    login_lifetime_minutes?: number;
     https_port: number;
     secure_mode: boolean;
     trusted_http_allowed: boolean;
@@ -276,6 +296,8 @@ export interface AppConfig {
     };
     ui?: {
       default_pane?: WorkspaceName;
+      // Minutes of browser inactivity before sign-out; 0 or absent means Never.
+      idle_timeout_minutes?: number;
       host_switcher?: HostSwitcherConfig;
     };
     agents?: AgentsConfig;

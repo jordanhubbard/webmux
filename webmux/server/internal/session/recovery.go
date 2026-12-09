@@ -15,36 +15,26 @@ import (
 // RecoveryView is owner-scoped like the terminal itself. History is plain text;
 // browser/clipboard/shell protocol packets are never replayed from disk.
 type RecoveryView struct {
-	CanRestart              bool             `json:"can_restart"`
-	RestartSelection        string           `json:"restart_selection,omitempty"`
-	ProjectLabel            string           `json:"project_label,omitempty"`
-	Live                    bool             `json:"live"`
-	ManagedOriginalContract bool             `json:"managed_original_contract,omitempty"`
-	ManagedOriginalRequest  *RecoveryRequest `json:"managed_original_request,omitempty"`
-	ManagerSnapshotID       string           `json:"manager_snapshot_id,omitempty"`
-	CanResumeManaged        bool             `json:"can_resume_managed"`
-	ManagerProfile          string           `json:"manager_profile,omitempty"`
-	ManagerNativeSession    string           `json:"manager_native_session,omitempty"`
-	ManagerNativeStateFile  string           `json:"manager_native_state_file,omitempty"`
-	ManagerNativeSource     string           `json:"manager_native_source,omitempty"`
-	ManagerNativeObservedAt string           `json:"manager_native_observed_at,omitempty"`
-	ManagerTarget           string           `json:"manager_target,omitempty"`
-	ManagerDirectory        string           `json:"manager_directory,omitempty"`
-	Waiting                 bool             `json:"waiting"`
-	HostRevision            uint64           `json:"host_revision"`
-	Instance                string           `json:"instance"`
-	Warning                 string           `json:"warning,omitempty"`
-	CanResumeCLI            bool             `json:"can_resume_cli"`
-	CanReplay               bool             `json:"can_replay"`
-	SessionID               string           `json:"session_id"`
-	Hostname                string           `json:"hostname"`
-	Transport               string           `json:"transport"`
-	LifecycleOwner          string           `json:"lifecycle_owner"`
-	State                   *recovery.State  `json:"state,omitempty"`
-	History                 string           `json:"history"`
-	HistoryAvailable        bool             `json:"history_available"`
-	ShellReady              bool             `json:"shell_ready"`
-	Message                 string           `json:"message"`
+	CanChooseNative  bool            `json:"can_choose_native"`
+	CanRestart       bool            `json:"can_restart"`
+	RestartSelection string          `json:"restart_selection,omitempty"`
+	ProjectLabel     string          `json:"project_label,omitempty"`
+	Live             bool            `json:"live"`
+	Waiting          bool            `json:"waiting"`
+	HostRevision     uint64          `json:"host_revision"`
+	Instance         string          `json:"instance"`
+	Warning          string          `json:"warning,omitempty"`
+	CanResumeCLI     bool            `json:"can_resume_cli"`
+	CanReplay        bool            `json:"can_replay"`
+	SessionID        string          `json:"session_id"`
+	Hostname         string          `json:"hostname"`
+	Transport        string          `json:"transport"`
+	LifecycleOwner   string          `json:"lifecycle_owner"`
+	State            *recovery.State `json:"state,omitempty"`
+	History          string          `json:"history"`
+	HistoryAvailable bool            `json:"history_available"`
+	ShellReady       bool            `json:"shell_ready"`
+	Message          string          `json:"message"`
 }
 
 func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
@@ -63,6 +53,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	var hostReady bool
 	var warning string
 	live := e.run != nil
+	recording := live && e.run.log.active()
 	restarting := live && e.run.restarting.Load()
 	var restartController recoveryController
 	if live && ordinaryLocal(e.value) && !e.value.LocalOwnerManaged && e.value.LocalStop == nil {
@@ -73,11 +64,17 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 		hostReady = e.run.recoveryReady
 		warning = e.run.recoveryWarning
 		hostRevision, controlError = e.run.recoveryRevision, e.run.recoveryError
+		ready = ready && controlError == ""
 	}
 	b.mu.Unlock()
 	view := RecoveryView{SessionID: id, Hostname: s.Hostname, Transport: s.Transport, LifecycleOwner: "webmux", State: s.Recovery, ShellReady: ready, Message: "No recorded activity is available. Reconnect or recover this session manually."}
 	view.Live, view.ProjectLabel = live, s.ProjectLabel
-	if restartController != nil && !restarting && (control == nil || control.Mode == "active") {
+	if s.ManagedThread != "" {
+		view.LifecycleOwner = "managed-native"
+		view.Message = "This pane views an independently supervised coding job. Reconnect checks its current worker; closing the pane does not stop or restart the job."
+	}
+
+	if restartController != nil && !restarting && (control == nil || control.Mode == "active" || control.Mode == "waiting") {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		preview := restartController.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "restart-preview"})
 		cancel()
@@ -93,29 +90,26 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	if control != nil {
 		view.Waiting, view.Instance = control.Mode == "waiting" && hostReady, control.Instance
 	}
-	if s.Rig != nil {
-		view.CanResumeManaged = false
-		view.ManagerProfile = s.Rig.ManagerProfile
-		view.ManagerSnapshotID = s.Rig.ManagerSnapshotID
-		view.ManagerNativeSession, view.ManagerNativeStateFile = s.Rig.NativeSessionID, s.Rig.NativeStateFile
-		view.ManagerNativeSource, view.ManagerNativeObservedAt = s.Rig.NativeSource, s.Rig.NativeObservedAt
-		view.ManagerTarget, view.ManagerDirectory = s.Rig.Target, s.Rig.Workspace
-		view.Hostname = s.Rig.Host
-		view.LifecycleOwner = "external-tmux"
+	if s.HasSavedFields() {
+		view.LifecycleOwner = "saved-attachment"
 	}
 	if s.Agent() {
 		view.LifecycleOwner = "agent"
 	}
+	if live && view.LifecycleOwner == "webmux" && !recording {
+		view.Warning = strings.TrimSpace(view.Warning + " Automatic task recovery is unavailable while session recording is off. Enable session logging in Settings, or resume recording for this window, to capture future work.")
+	}
 	if s.Recovery != nil && s.Recovery.Activity != nil && view.Waiting && view.LifecycleOwner == "webmux" {
 		a := s.Recovery.Activity
 		view.CanResumeCLI = helper != "" && a.NativeRecoverable()
+		view.CanChooseNative = helper != "" && a.CLI == "codex" && !view.CanResumeCLI && (a.Configuration == nil || a.Configuration.ManualReason == "")
 		view.CanReplay = a.Replayable && (platform == "linux" || platform == "darwin")
 	}
 	if s.Recovery == nil {
 		if controlError != "" {
 			view.Message = controlError
 		}
-		if s.Rig != nil {
+		if s.HasSavedFields() {
 			view.Message = externalSessionMessage(s)
 		}
 		return view, nil
@@ -138,13 +132,16 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 		view.History = strings.ToValidUTF8(view.History[len(view.History)-recovery.MaxHistoryBytes:], "")
 	}
 	view.HistoryAvailable = view.History != ""
+	if s.ManagedThread != "" {
+		return view, nil
+	}
 	if s.Recovery.Activity != nil {
 		view.Message = "Review the recorded activity and available history before continuing."
 	} else if view.HistoryAvailable {
 		view.Message = "Previous terminal output is available; no reliable command was recorded."
 	}
 	if s.Recovery.Disposition == "reattached" {
-		view.Message = "Reattached to the surviving session. Its running work was preserved."
+		view.Message = "Reattached to the terminal provider. Reattachment alone does not establish that an interrupted task resumed."
 		if !live {
 			// The disposition records the last restore; the viewer can end later.
 			view.Message = "This session was reattached, but its terminal has since ended. Retained terminal history remains available; reconnect to check whether the original process is still running."
@@ -155,6 +152,12 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	}
 	if view.Waiting {
 		view.Message = "The previous provider was interrupted. Review the recorded work, then choose how to continue."
+		if view.CanChooseNative {
+			view.Message += " WebMux did not record a usable conversation ID. Choose the saved conversation in Codex's native picker; replaying the recorded command can open a fresh conversation."
+		}
+	}
+	if s.Recovery.Intent != nil && s.Recovery.Intent.Kind == "native-picker" && s.Recovery.Intent.Outcome == "consumed" && !view.Waiting {
+		view.Message = "Native conversation recovery was opened. Select or verify the saved conversation in the terminal; WebMux has not verified which conversation is selected."
 	}
 	if s.Recovery.Disposition == "execution-uncertain" {
 		view.Message = "The previous recovery request may have started before the connection was lost. Refresh the host state before choosing another action."
@@ -171,7 +174,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	if a := s.Recovery.Activity; a != nil && a.Configuration != nil && a.Configuration.ManualReason != "" {
 		view.Message += " " + a.Configuration.ManualReason
 	}
-	if s.Rig != nil {
+	if s.HasSavedFields() {
 		view.Message = externalSessionMessage(s)
 	}
 	return view, nil
@@ -179,9 +182,12 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 
 func externalSessionMessage(s Session) string {
 	if ExternalTmuxAttach(s.ExecArgv) {
-		return "This viewer reattaches with tmux and does not stop the external session."
+		if s.ExternalTmux == nil {
+			return "Review the current tmux destination before attaching this saved external window. Its original server cannot be verified from a socket/session name. Nothing was stopped."
+		}
+		return "This viewer uses an owner-reviewed tmux destination. Reconnect refuses a changed server/session and does not stop the external provider."
 	}
-	return "Agent Deck and OpenRig are no longer launched by WebMux. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped."
+	return "This saved attachment is not supported. Its current process and protocol have not been verified. Review its destination before attaching manually. Nothing was launched or stopped."
 }
 
 func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {

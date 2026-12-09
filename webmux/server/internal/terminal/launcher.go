@@ -25,12 +25,15 @@ import (
 type CoordinationAccess struct {
 	File string
 	CLI  string
+	// Local execution only; remote hosts resolve their own private cache root.
+	CacheHome string
 }
 
 // LaunchRequest carries internal session state; address fields are validated
 // again before constructing a terminal or companion SSH command.
 // Passwords are separate so they cannot accidentally enter persisted sessions.
 type LaunchRequest struct {
+	ResolvedKeyPath                      *string             `json:"-"`
 	controlPath                          string              // Private to this run, never serialized or persisted.
 	Coordination                         *CoordinationAccess `json:"-"`
 	RecoveryKey                          string              `json:"-"`
@@ -58,7 +61,9 @@ func (l Launcher) Launch(request LaunchRequest, password string) (*Process, erro
 		request.controlPath = SSHControlPath(l.ControlDir, request.SessionID+"/"+generation)
 	}
 	keyPath, moshServer := "", ""
-	if request.Transport != "exec" && request.Transport != "local" && request.KeyID != "" {
+	if request.ResolvedKeyPath != nil {
+		keyPath = *request.ResolvedKeyPath
+	} else if request.Transport != "exec" && request.Transport != "local" && request.KeyID != "" {
 		var document struct {
 			Keys []struct {
 				ID   string `yaml:"id"`
@@ -180,6 +185,9 @@ func (p planner) build(request LaunchRequest, password, keyPath, moshServer stri
 	command.Env = append(command.Env, "TERM=xterm-256color")
 	if request.Coordination != nil {
 		command.Env = append(command.Env, "WEBMUX_COORDINATION_FILE="+request.Coordination.File, "WEBMUX_COORDINATION_CLI="+request.Coordination.CLI)
+		if request.Coordination.CacheHome != "" && (request.Transport == "local" || request.Transport == "exec") {
+			command.Env = append(command.Env, "WEBMUX_COORDINATION_CACHE_HOME="+request.Coordination.CacheHome)
+		}
 	}
 	if request.RecoveryKey != "" {
 		command.Env = append(command.Env, "WEBMUX_RECOVERY_KEY="+request.RecoveryKey, "WEBMUX_RECOVERY_SESSION="+request.SessionID)
@@ -215,6 +223,9 @@ func (p planner) build(request LaunchRequest, password, keyPath, moshServer stri
 			command.Path, command.Args = p.browserShell, []string{"--browser-shell"}
 			break
 		}
+		// tmux may flush input while configuring its attaching PTY. The broker
+		// must retain early keystrokes until actual terminal output follows.
+		command.InputAfterOutput = true
 		command.Path, err = resolve("tmux")
 		if err != nil {
 			return Command{}, errors.New("Local terminals require tmux installed on the WebMux server and available on PATH")

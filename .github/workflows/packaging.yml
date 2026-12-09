@@ -1,8 +1,8 @@
 name: Packaging
 
 on:
+  # Stacked changes need the same checks before merging into their parent PR.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   release:
@@ -16,8 +16,15 @@ permissions:
 env:
   MACOSX_DEPLOYMENT_TARGET: "14.0"
 
+# Supersede ordinary PR updates, while keeping explicit reruns and non-PR
+# qualifications independent. A rerun of an old commit must not cancel a new one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+
 jobs:
   native-preview:
+    if: github.event_name != 'release'
     timeout-minutes: 30
     name: Native bundle (${{ matrix.os }})
     strategy:
@@ -28,6 +35,8 @@ jobs:
             runner: macos-26
           - os: ubuntu-22.04
             runner: ubuntu-22.04
+          - os: ubuntu-22.04-arm
+            runner: ubuntu-22.04-arm
           - os: windows-2022
             runner: windows-2022
           - os: windows-11-arm
@@ -55,6 +64,7 @@ jobs:
               printf 'NPM_CONFIG_CACHE=%s/npm\n' "$cache_root"
               printf 'GOCACHE=%s/go-build\n' "$cache_root"
               printf 'GOPATH=%s/go\n' "$cache_root"
+              printf 'GOMODCACHE=%s/go/pkg/mod\n' "$cache_root"
             } >> "$GITHUB_ENV"
             if brew list --formula --full-name | grep -Eq '(^|/)webmux$'; then
               echo 'Refusing to change an existing WebMux Homebrew installation.' >&2
@@ -71,12 +81,15 @@ jobs:
           go-version-file: webmux/server/go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
           cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: webmux/package-lock.json
+      - name: Admit native Linux ARM64 kernel and toolchains
+        if: matrix.os == 'ubuntu-22.04-arm'
+        run: sh scripts/check-linux-arm64.sh
       - name: Verify native release version
         if: github.event_name == 'release'
         env:
@@ -171,6 +184,14 @@ jobs:
           $roots = @(Get-ChildItem $extract -Directory)
           if ($roots.Count -ne 1) { throw 'Expected exactly one extracted installation.' }
           ./scripts/windows-service-runtime.test.ps1 -RuntimeModule (Join-Path $roots[0].FullName 'service/runtime.psm1')
+          . ./scripts/qualification-process.ps1
+          $downloadControls = Join-Path $env:RUNNER_TEMP 'winsw-download-controls'
+          Invoke-QualificationProcess -FilePath ([Environment]::ProcessPath) -Arguments @('-NoProfile', '-File', './scripts/windows-service-download.test.ps1', '-ServiceScript', (Join-Path $roots[0].FullName 'service/windows-service.ps1'), '-OutputDirectory', (Join-Path $downloadControls 'pwsh')) `
+            -TimeoutSeconds 120 -DiagnosticsDirectory $downloadControls -Phase 'verified-download-pwsh'
+          $windowsPowerShell = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          if (-not (Test-Path -LiteralPath $windowsPowerShell)) { throw 'Windows PowerShell download-control target is missing.' }
+          Invoke-QualificationProcess -FilePath $windowsPowerShell -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', './scripts/windows-service-download.test.ps1', '-ServiceScript', (Join-Path $roots[0].FullName 'service/windows-service.ps1'), '-OutputDirectory', (Join-Path $downloadControls 'windows-powershell')) `
+            -TimeoutSeconds 120 -DiagnosticsDirectory $downloadControls -Phase 'verified-download-windows-powershell'
           Push-Location webmux/server
           try {
             $race = @()
@@ -232,6 +253,10 @@ jobs:
             ${{ runner.temp }}/webmux-msi-diagnostics/**/progress.jsonl
             ${{ runner.temp }}/webmux-msi-diagnostics/**/*.log
             ${{ runner.temp }}/webmux-msi-diagnostics/**/service-status.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/private-log-access.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/cleanup-access.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/log-access.json
+            ${{ runner.temp }}/winsw-download-controls/**
       - name: Set up Homebrew for native installation
         if: runner.os != 'Windows' && runner.environment != 'self-hosted'
         uses: Homebrew/actions/setup-homebrew@3b81d438eda92ee13b5849940d993be027717ecf
@@ -239,7 +264,7 @@ jobs:
       # Node runtime before brew upgrades can break the runner's brewed Node.
       - name: Restore Node 24 after Homebrew PATH setup
         if: runner.os != 'Windows'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
@@ -260,6 +285,8 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          HOMEBREW_LOGS: ${{ runner.temp }}/webmux-homebrew-head-logs
+          HOMEBREW_FAIL_LOG_LINES: '1000'
         run: |
           brew tap-new --no-git webmux/native-test
           git clone --bare . "$RUNNER_TEMP/webmux-head.git"
@@ -274,8 +301,20 @@ jobs:
           node scripts/smoke-native-package.mts "$(brew --prefix webmux/native-test/webmux)/libexec"
           brew services info webmux/native-test/webmux --json > "$RUNNER_TEMP/webmux-service.json"
           node scripts/packaging-checks.mts service
+      - name: Retain native Homebrew HEAD build logs
+        if: always() && runner.os != 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: homebrew-head-build-logs-${{ matrix.os }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/webmux-homebrew-head-logs
+          if-no-files-found: warn
       - name: Verify native upload set and checksums
         run: node scripts/verify-native-artifacts.mts
+      - name: Verify Linux ARM64 archive binaries
+        if: matrix.os == 'ubuntu-22.04-arm'
+        run: |
+          python3 scripts/test_linux_arm64_archives.py
+          python3 scripts/verify_linux_arm64_archives.py dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-preview-${{ matrix.os }}
@@ -296,6 +335,7 @@ jobs:
           done
 
   package:
+    if: github.event_name != 'release'
     timeout-minutes: 30
     name: Package (${{ matrix.os }})
     strategy:
@@ -306,6 +346,8 @@ jobs:
             runner: macos-26
           - os: ubuntu-22.04
             runner: ubuntu-22.04
+          - os: ubuntu-22.04-arm
+            runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.os == 'macos-arm64' && github.event_name != 'pull_request' && vars.WEBMUX_MACOS_RUNNER || matrix.runner }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -329,6 +371,7 @@ jobs:
               printf 'NPM_CONFIG_CACHE=%s/npm\n' "$cache_root"
               printf 'GOCACHE=%s/go-build\n' "$cache_root"
               printf 'GOPATH=%s/go\n' "$cache_root"
+              printf 'GOMODCACHE=%s/go/pkg/mod\n' "$cache_root"
             } >> "$GITHUB_ENV"
             if brew list --formula --full-name | grep -Eq '(^|/)webmux$'; then
               echo 'Refusing to change an existing WebMux Homebrew installation.' >&2
@@ -345,29 +388,23 @@ jobs:
           go-version-file: webmux/server/go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
           cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: webmux/package-lock.json
+      - name: Admit native Linux ARM64 kernel and toolchains
+        if: matrix.os == 'ubuntu-22.04-arm'
+        run: sh scripts/check-linux-arm64.sh
       - name: Verify release version
         if: github.event_name == 'release'
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           node scripts/packaging-checks.mts release-version
-      - name: Build runtime bundle
-        run: make package
-      - name: Test extracted bundle
-        run: |
-          mkdir "$RUNNER_TEMP/webmux-bundle"
-          tar -xzf dist/webmux-*.tar.gz -C "$RUNNER_TEMP/webmux-bundle"
-          node scripts/smoke-native-package.mts "$RUNNER_TEMP"/webmux-bundle/webmux-*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: webmux-${{ matrix.os }}
-          path: dist/*
+      # Native bundle already builds and exercises these exact archives on
+      # every platform. This job owns the distinct source-formula install path.
       - name: Set up Homebrew
         if: runner.environment != 'self-hosted'
         uses: Homebrew/actions/setup-homebrew@3b81d438eda92ee13b5849940d993be027717ecf
@@ -375,7 +412,7 @@ jobs:
       # Node runtime before brew upgrades can break the runner's brewed Node.
       - name: Restore Node 24 after Homebrew PATH setup
         if: runner.os != 'Windows'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
@@ -434,40 +471,40 @@ jobs:
           done
           if brew tap | grep -Fxq jordanhubbard/webmux; then brew untap jordanhubbard/webmux; fi
 
-  verify-native-release:
-    name: Verify native release artifacts
-    needs: [native-preview]
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: native-preview-*
-          path: dist
-      - name: Verify complete native release set
-        run: node scripts/verify-native-artifacts.mts --release dist
-
   publish:
     name: Attach release bundles
     if: github.event_name == 'release'
-    needs: [verify-native-release, package]
+    timeout-minutes: 10
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
+      - name: Admit exact-main artifacts for this release
+        id: admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/packaging-checks.mts release-version
+          node scripts/release-readiness.mts "$GITHUB_SHA" --github-output
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: native-preview-*
           path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.admission.outputs.packaging_run_id }}
       - name: Verify complete native release set
         run: node scripts/verify-native-artifacts.mts --release dist
+      - name: Verify downloaded Linux ARM64 archive binaries
+        run: python3 scripts/verify_linux_arm64_archives.py dist/native-preview-ubuntu-22.04-arm
       - name: Upload verified bundles and checksums
         env:
           GH_TOKEN: ${{ github.token }}

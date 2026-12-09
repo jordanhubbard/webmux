@@ -4,6 +4,14 @@ Implementation checkpoint for [#631](https://github.com/jordanhubbard/webmux/iss
 Full native discovery and agent-workflow acceptance remain open. Authenticated
 HTTPS identity enrollment and address reconciliation are implemented.
 
+The [native forged-announcement follow-up](validation/discovery-spoofed-announcement-631-2026-12-05/README.md)
+qualifies an already enrolled peer against an actually discovered forged claim
+with a different TLS key, including a valid isolated certificate trust control,
+zero HTTP/credential delivery, unchanged saved identity and subsequent genuine
+port migration/restart on native Linux AMD64/ARM64 IPv4 and dual-stack IPv6.
+Other spoofing classes, platform/network and complete workflow requirements
+remain open.
+
 WebMux browses `_webmux-node._tcp.local` in the server process, independently of
 open browser tabs or optional agent providers. Eligible network listeners also
 advertise this service. Explicit `--listen` overrides and loopback-only listeners
@@ -27,6 +35,16 @@ receiving server proves possession of that peer's existing owner-grant credentia
 on a fresh, TLS-bound challenge. The controller pins the persistent node ID,
 receiving account and TLS public-key SHA-256 in `servers.yaml`. It refuses a second
 entry for the same verified node/account; separate accounts remain distinct.
+
+Choosing **Configure connection** for a discovered HTTPS node preserves its
+selected ID as an unverified `expected_node_id` in the saved connection. Explicit
+verification must prove that ID through direct hostname resolution or a discovery
+address hint. Saving the expectation grants no authority and does not create a
+verified pin. Selected connections require explicit verification before HTTP or
+WebSocket session access can send their credentials. Renaming a connection
+preserves the expectation; editing its URL
+clears it. Existing verified pins still apply. Manually entered URLs acquire no
+expectation from unsolicited announcements and retain normal TLS/grant enrollment.
 
 The proof request contains a domain-separated HMAC selector and challenge proof,
 never the bearer credential. The response HMAC binds a fresh nonce, node/account
@@ -107,15 +125,19 @@ collision. Startup waits up to three seconds for registration acknowledgments
 after submitting the requests; rejection or a later daemon/socket failure
 reports discovery unavailable. Cancellation releases only this server's
 registrations. The standalone build remains `CGO_ENABLED=0` using pinned
-PureGo bindings; no `dns-sd` helper process is launched. Browsing continues
-through Pion.
+PureGo bindings; no `dns-sd` helper process is launched. Node browsing uses the
+service-record transport described below; host-only listener lookup retains its
+existing platform resolver.
 
 On Linux and Windows, WebMux publishes DNS-SD PTR, SRV, and TXT records only.
 It does not register the host name and does not answer or announce A or AAAA
 records. Avahi, or the platform mDNS responder, remains the hostname authority.
-SRV targets still name that host. Browsers use an address record when the
-system responder supplies one, and otherwise the source address of the service
-response. Publishing an address record for the hostname is what made Avahi
+SRV targets still name that host. Generic listener lookup uses an address record
+when the system responder supplies one, and otherwise the service response source.
+The node browser on every platform keeps the service response source instead:
+a hostname A/AAAA record may describe another interface where an explicitly bound
+node listener is unavailable. Hostname-only traffic neither moves that node's
+endpoint nor refreshes a departed node. Publishing an address record for the hostname is what made Avahi
 treat the name as contested and rename the host, for example from
 `sparky.local` to `sparky-2.local`.
 
@@ -132,15 +154,61 @@ verify both HTTPS and HTTP refusal separately from exact per-instance discovery.
 
 ## Expiry and bounds
 
-The current Pion dependency reports additions/changes, deduplicates identical
-announcements, and has no departure callback. WebMux starts a fresh browse round
-every 30 seconds. Candidate records expire 90 seconds after their last complete
+Node browsing on all platforms assembles PTR/SRV/TXT records using the service
+packet source. It does not wait for hostname A/AAAA records or let unrelated
+hostname traffic replace the listener endpoint. macOS retains its one-second
+query cadence and native Bonjour publication; Linux/Windows issue idle queries
+every 30 seconds. After a configured,
+pinned peer fails its existing endpoint proof, reconciliation requests a fresh
+query and consumes new observations inside the existing eight-second round.
+Refresh requests coalesce to at most one extra query per second per browser;
+four peers per round and four candidate probes remain the limits. A discovered
+endpoint still needs the original TLS key, node and receiving-account proof
+before compare-and-swap persistence. Candidate records expire 90 seconds after their last complete
 observation; expiry is applied when receiving an observation or reading a
 snapshot. Departure therefore has a bounded delay rather than immediate goodbye
 handling. Manage servers rereads candidates every 15 seconds. The registry holds
 at most 256 address/instance records, rejects invalid protocol metadata, and
 preserves scoped IPv6 link-local addresses. It does not assert complete network
 inventory or protection against advertisement flooding/spoofing.
+
+For an explicit IPv6 link-local listener, include the interface zone in
+`app.listen_host`, for example `"fe80::1234%enp3s0"`. If discovery has an
+interface allowlist, it must include that interface. DNS-SD replies use the
+listener address on its bound interface. The controller uses its own receiving
+interface for the discovered address and still verifies the configured
+hostname, TLS key, node ID and receiving account before admitting peer access.
+
+## Explicit remote-controller platform
+
+The opt-in `webmux/scripts/qualify-discovered-application.mts` keeps Linux ARM64
+as its remote-controller default. Select `--peer-platform darwin-arm64` to run
+the actual controller on an authorized Mac ARM64 host, with the receiver and
+browser on the primary host. Both native OS and architecture are checked before
+building or launching a fixture. Run primary-side builds on Madmax under the
+fleet policy; no Go or frontend build runs on the remote controller.
+
+```sh
+node webmux/scripts/qualify-discovered-application.mts \
+  --output /absolute/fresh/private-output --peer AUTHORIZED_MAC_HOST \
+  --peer-platform darwin-arm64 \
+  --local-bind RECEIVER_LAN_IP --remote-bind CONTROLLER_LAN_IP \
+  --local-interface RECEIVER_INTERFACE --remote-interface CONTROLLER_INTERFACE \
+  --lifecycle
+```
+
+Use the pinned Go1.27.4 toolchain: its process-local `SSL_CERT_FILE` support also
+applies on macOS for this module's Go1.27 defaults. The fixture supplies only its
+owned CA file and keeps normal TLS/node/account verification. It changes no OS
+trust store or Keychain. The Mac controller gets an owned onboarding-skip config
+and an ephemeral HTTPS port so it does not claim an installed service's port.
+
+Before signalling or auditing a controller, Linux uses `/proc` executable
+identity; Darwin uses the kernel `proc_pidpath` API rather than argv. Darwin's
+per-process UDP audit uses bounded `lsof` output and refuses incomplete results.
+Both original zero-UDP assertions remain, as do the discovery, migration, refresh
+and expiry deadlines. A platform option is not a passing qualification receipt;
+retain each actual result, original failure, source identity and cleanup record.
 
 ## Validation and remaining acceptance
 
@@ -243,12 +311,9 @@ No installed WebMux service or active agent was restarted.
 
 The complete frontend suite passes (44 files, 476 tests), as do strict TypeScript
 checks, frontend lint/build, discovery/API race controls and targeted Go vet.
-An ambient Node 26 full Go run failed the existing native-create owner-directory
-fixture. A Node 24 run then failed the existing Rig child-start cancellation
-fixture; both pass individually with Node 24. A subsequent clean `go test -count=1 ./...` with Node 24 passes all packages.
-Original full-run failures remain in `_build/discovery631/go-test*.log`; the
-clean run does not establish the original child-start failure cause. Follow-up
-[#633](https://github.com/jordanhubbard/webmux/issues/633) tracks that failure.
+Historical full-suite observations retain their original toolchain, source and
+fixture boundaries in Git tag `archive/pre-coordinator-removal-20261130`.
+They do not qualify the current combined source or close its remaining gates.
 
 The native identity component additionally passes between a macOS ARM64 client
 and a Linux ARM64 receiver over a routed connection, using isolated real WebMux

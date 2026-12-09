@@ -1,0 +1,50 @@
+{
+  "schema": "webmux.parallel-screen-fixture-receipt/v1",
+  "issue": 857,
+  "failed_source": "7e3cc9604d784069ccf28858b1d6b6680f6e32f1",
+  "failed_native_run": "https://github.com/jordanhubbard/webmux/actions/runs/46363174938",
+  "original_native_artifact": {
+    "id": 15352503963,
+    "archive_sha256": "fbcee708ce304978f3c9df38e6f342c3f4cdc044b4c257b741816b2e92caab4f",
+    "native_captures_sha256": "ea4b42dcc7e9d6a8c4f025ad06eb3951ea48f0e85e9925fee6c3541541347974",
+    "native_test_log_sha256": "92bb14ed443ecac3222a7aac6e78be1b0c51046faa2d3788b4b51826247a40b8",
+    "native_case_count": 28
+  },
+  "repair_source_sha256": {
+    "tests/e2e/screen-replay.spec.ts": "a6beb97861a25f48a55827f6c40ade8fc2bb69fd9212c886757eb9a00f2d517f",
+    "webmux/scripts/screen-replay-fixtures.test.mts": "255d543a27f5dc673164d1387050e75938b1634357c4666c985a025fbd5888c4",
+    "webmux/package.json": "12a80ac44e1d636afa04c86549cbf512a6812dc4f89f407d5bcbb6c1b17ee117"
+  },
+  "regression": "Execute the actual fixture setup prefix with real files. At the current worker read, truncate the other worker target to force the overlapping write window. Original shared paths fail JSON parsing; current distinct paths preserve both capture and native log outputs. No replacement provider may launch.",
+  "strict_types": "All five maintained projects pass; new untracked source included by coverage check.",
+  "helpers": {
+    "events": 113,
+    "pass": 111,
+    "explicit_skips": 2,
+    "fail": 0
+  },
+  "original_inventory_and_guards": "1384 native screen comparisons,28 native captures,two fully parallel workers,all original pairing/no-skip/single-provider/profile/token/replay/renderer assertions and budgets retained.",
+  "remaining": "Original full current-head native Windows ARM64 job and all required checks must pass before merge. Any Linux replay is supplementary; no renderer, platform, authenticated recovery, MAC authority or release acceptance follows from the deterministic I/O regression.",
+  "logs": {
+    "native-arm64-original-failure.log.gz": {
+      "compressed_sha256": "b990439cec53467f6489d81470cb75a1c347a60ab3fa6bd278dd883c3041a727",
+      "raw_sha256": "6c2ee113fa58893459cf701db18c0138bebd0344165e18e4080176b1267e6a58"
+    },
+    "regression-before.log.gz": {
+      "compressed_sha256": "d79fcc5475ece314237fbf3fcde73ab4f264ad8ecfb12b9ae673e8a15f7e1fd8",
+      "raw_sha256": "3fd0f423536164aaf3176032a263c0fb22cfb40534aa60a6f12f86339ae67fe8"
+    },
+    "regression-after.log.gz": {
+      "compressed_sha256": "6b6491181eb28261120dba45696b1ed20a3ab9b7883f3256703fb5de14349b53",
+      "raw_sha256": "bfe7329472c08049a29aa8b0b71dc41d1636371f1f79c49d4486cdc02d3e2e67"
+    },
+    "strict-types.log.gz": {
+      "compressed_sha256": "9b4453005b1c6eec3e898c45e7eeb27baf4030b10e9f977567f18d4d0aca7b50",
+      "raw_sha256": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3"
+    },
+    "helpers.log.gz": {
+      "compressed_sha256": "9b6d83d28b3f3c82d5f590578f0ab8f61beb6ec69eccc77492aebdfddf357e7a",
+      "raw_sha256": "674de31d8ff9f4dc5ad56a4a062776536bb75d46b1d6d9a6a5f289fa1663d342"
+    }
+  }
+}

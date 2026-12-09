@@ -56,8 +56,27 @@ documents. Declared `License:` fields are recorded where present; these are
 package declarations, not a license determination. Package ownership does not
 prove the installed bytes match the distributor's archive. Custom source builds
 are marked unowned: retain their signed-source/build receipts separately.
-Without dpkg, package attribution is explicitly unsupported. Live process maps
-are Linux-only; macOS qualification here covers tool identities/version probes.
+Paths unowned by dpkg, or hosts without dpkg, also use Homebrew when available.
+The resolved executable must be inside the selected `brew --cellar`, and its
+exact formula/version must appear in the installed entries from
+[`brew info --json=v2`](https://docs.brew.sh/Querying-Brew). Auto-update and
+analytics are disabled for these queries; tools are never installed or upgraded.
+Missing, failed, truncated or mismatched metadata remains unavailable.
+
+Homebrew records distinguish the **current formula's** license declaration from
+the installed keg's `sbom.spdx.json`. The SBOM path must select that exact keg;
+the collector hashes the bounded, stable document and preserves each matching
+source-archive/bottle package by its unique SPDX identifier. Version comparisons
+with the keg name remain explicit, including revision suffix differences.
+`licenseDeclared` and `licenseConcluded` are distributor declarations, not legal
+approval or proof that current executable/library bytes match the SBOM. A
+missing/invalid SBOM is not replaced by the current formula's license. Neither
+metadata source establishes the currently loaded dependency set.
+
+Other package managers and Apple system-package attribution remain unsupported.
+Live process maps are Linux-only; macOS tool metadata does not inventory dyld's
+loaded libraries. These boundaries keep the complete deployment/security/license
+review open under #91.
 
 ## Review and qualification
 
@@ -78,7 +97,8 @@ and non-overwriting output. The opt-in live test loads a real guacd RDP plugin
 on loopback without credentials or an RDP target. It checks native library hashes,
 package metadata, executable/version identity, mismatched PATH refusal and owned
 listener/process cleanup. CI runs it against its verified private proxy and
-retains raw JSON/logs in `browser-parity-linux`.
+retains raw JSON/logs in `browser-parity-linux` (x64) and
+`browser-parity-linux-arm64` (ARM64).
 
 The Linux ARM64 live test passed with 79 mapped ELF files, 76 package records
 and the loaded RDP plugin. macOS tool observations recorded OpenSSH 10.5p1,

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { captureBoth } from './visual-capture';
+import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'dark', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -12,9 +13,20 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
   test.skip(process.env.WEBMUX_REAL_AGENTS !== '1', 'Requires an isolated Unix tmux fixture');
   test.setTimeout(60000);
   if (process.platform === 'win32') throw new Error('The real tmux fixture requires Unix');
+  if (process.env.WEBMUX_VISUAL_PARITY === '1') {
+    // Preserve the real reviewer response, including errors and configuration
+    // state. Its server-generated wall clock is unrelated to rendering parity.
+    await page.route('**/api/evaluator', async route => {
+      const response = await route.fetch();
+      if (!response.ok()) { await route.fulfill({ response }); return; }
+      const view = await response.json();
+      for (const entry of view.entries ?? []) entry.at = '2026-01-01T12:00:00Z';
+      await route.fulfill({ response, json: view });
+    });
+  }
   const directory = mkdtempSync(path.join(tmpdir(), 'wm-agent-'));
   const socket = path.join(directory, 'tmux');
-  const config = path.resolve(__dirname, '.test-home/config/app.yaml');
+  const config = path.join(browserTestHome(__dirname), 'config/app.yaml');
   const original = readFileSync(config, 'utf8');
   const replaceConfig = (text: string) => {
     writeFileSync(`${config}.agent-test`, text, { mode: 0o600 });
@@ -39,6 +51,9 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     expect(session.agent_id).toBe('fixture');
     return session;
   };
+  const previousModeResponse = await request.get('/api/operation-mode');
+  expect(previousModeResponse.status()).toBe(200);
+  const previousMode = await previousModeResponse.json() as { mode: 'terminal' | 'coordinator' };
   let failed = false;
   try {
     const agents = { enabled: true, combined_pane: true, disable_in_multi_user_mode: true,
@@ -47,9 +62,11 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     const section = /^  agents:\n(?: {4}.*\n)+/m;
     expect(original).toMatch(section);
     replaceConfig(original.replace(section, `  agents: ${JSON.stringify(agents)}\n`));
+    // Agent discovery/provisioning is optional; this fixture explicitly opts in.
+    expect((await request.put('/api/operation-mode', { data: { mode: 'coordinator' } })).status()).toBe(200);
     await page.goto('/');
     await page.getByRole('button', { name: 'Agents', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Session ownership and activity' })).toContainText('do not verify Rig ownership or readiness');
+    await expect(page.getByRole('region', { name: 'Session ownership and activity' })).toContainText('show terminal activity');
     await expect(page.getByText('No agent sessions', { exact: true })).toBeVisible();
     await expect(page.getByText('No session selected', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '+ Shell', exact: true })).toBeDisabled();
@@ -83,7 +100,7 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     await expect(rows).toContainText('input: agent-browser-input');
 
     // Navigation reveals the primary inventory/grid without recreating the
-    // observed provider or relabeling a configured tmux group as Rig ownership.
+    // observed provider or relabeling a configured tmux group as project authority.
     await page.getByRole('button', { name: 'Coordinated sessions', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Coordination', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Agents', exact: true }).click();
@@ -96,7 +113,7 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     expect(tmux('display-message', '-p', '-t', 'fixture-task', '#{session_attached}')).toBe('1');
     const identity = await (await request.get(`/api/sessions/${attached.id}`)).json();
     expect(identity.agent_role).toBe('attach');
-    expect(identity.rig).toBeUndefined();
+    expect(identity.external_attachment).toBeUndefined();
     await page.screenshot({ path: info.outputPath('observed-tmux-pane.png') });
     if (process.env.WEBMUX_VISUAL_PARITY === '1') {
       await page.mouse.move(0, 0);
@@ -130,7 +147,7 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
     expect(providerSessions).toEqual(['fixture-task']);
     const receipt = { platform: process.platform, node: process.version, browser: page.context().browser()?.version(), tmux: tmux('-V'), originalPID: providerPID,
       finalPID: tmux('display-message', '-p', '-t', 'fixture-task', '#{pane_pid}'), observedViewer: attached.id, viewerReusedAfterReload: true,
-      coordinationAndGridNavigation: true, noRigIdentityInferred: true, scratchClosed: true, providerSessions };
+      coordinationAndGridNavigation: true, noExternalIdentityInferred: true, scratchClosed: true, providerSessions };
     expect(receipt.finalPID).toBe(providerPID);
     const receiptPath = info.outputPath('observed-tmux-provenance.json');
     writeFileSync(receiptPath, JSON.stringify(receipt));
@@ -148,7 +165,10 @@ test('real tmux discovery, browser attachment, reload and scratch shell', async 
       try {
         if (!failed && observedPID) expect(tmux('display-message', '-p', '-t', 'fixture-task', '#{pane_pid}')).toBe(observedPID);
       } finally {
-        try { replaceConfig(original); }
+        try {
+          replaceConfig(original);
+          expect((await request.put('/api/operation-mode', { data: { mode: previousMode.mode } })).status()).toBe(200);
+        }
         finally {
           // The absolute socket is private to this fixture; never touch a default server.
           spawnSync('tmux', ['-S', socket, 'kill-server'], { timeout: 5000 });

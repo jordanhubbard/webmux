@@ -9,8 +9,8 @@ servers** from the toolbar even before any peers exist. The server selector appe
 Terminal connections are opened on demand. Authorized coordination summaries refresh in the server without a browser. [Network discovery](network-discovery.md)
 shows unverified candidate nodes in Manage servers; authenticated connections
 still require explicit configuration. There is no distributed mesh or shared
-home directory. Rig and Agent Deck remain optional for task assignment and
-provider lifecycle work.
+home directory. Built-in WebMux coordination retains separate session,
+project and lifecycle authority checks.
 
 ## Manage connections in the UI
 
@@ -193,6 +193,19 @@ the other direction, add a separate server entry and grant with a fresh
 credential. Each controller's server directory is its own allowlist.
 
 HTTPS verifies the peer's certificate with the operating system trust store.
+Private fleets can add CA certificates in
+`$WEBMUX_HOME/config/tls/peer-roots.pem` before starting WebMux. This optional,
+service-owned file must contain only CA certificate PEM blocks (at most 16,
+64 KiB total). Symlinks, leaf certificates, private keys and malformed bundles
+are refused at startup. Normal startup protection applies private file/ACL
+permissions. The bundle augments trust only for WebMux peer clients; it does not
+change OS trust or model-provider clients. Certificate validity, hostname
+verification and exact node/account/TLS-key enrollment still apply. An explicit
+embedded `Options.PeerRoots` takes precedence. With no bundle, existing OS trust
+behavior is unchanged. Restart the service after changing this file; no running
+coding CLI needs to restart. Bootstrap certificates and owner grants through an
+already authenticated administrative channel such as strict SSH, not discovery.
+
 Only origin URLs are allowed; userinfo, paths, query strings and fragments are
 rejected. For loopback development or an already secured private tunnel only,
 an explicit `allow_http: true` enables an HTTP origin. There is no option to
@@ -309,3 +322,35 @@ after a peer server restart. It retains a JSON report, screenshots and logs unde
 and leaves the installed services running. The peer needs Python 3 and tmux;
 the controller needs the normal build/browser dependencies. This verifies the
 secured-tunnel path; it does not qualify a deployment's HTTPS certificates.
+
+## Existing-task migration permission (draft)
+
+`coordination_handoff` is a separate, default-off flag on an outgoing server and
+its incoming grant. Manage servers exposes it as **Allow existing-task migration**.
+It requires the mapped account, a verified HTTPS node/account/TLS pin, and an
+incoming coordination grant bound to the sending node/account. Granting ordinary
+assignment coordination does not grant checkpoint access. Turning off incoming
+coordination clears migration permission too. Native bridge and session-client
+credentials cannot use it.
+
+The draft source endpoint, `POST /api/federation/coordination/handoff-source`,
+accepts `operation` (`status`, `capsule`, `ready`, `authorize` or `running`),
+`task_id`, `handoff_id`, `fence` and
+`checkpoint_sha256`. It serves only an already-retained handoff for its selected
+receiving node/account. Status returns the source-authority task and bounded
+checkpoint receipt; capsule returns its sealed tar with exact content length and
+`X-WebMux-Checkpoint-SHA256`. It accepts no file paths, stop proofs or native
+commands. The `ready`, `authorize` and `running` operations pull fresh receiver
+evidence over the source's previously pinned destination route before advancing
+the original ledger. Their requests cannot upload readiness or start proofs.
+`POST /api/federation/coordination/handoff-receiver` serves that projection only
+to the original source node/account, with fresh private native observations. The receiving server must reserve the original conversation before
+import and verify all capsule hashes; download success is not a start permit.
+
+This permission exposes the selected private workspace to a trusted peer, including
+ignored/untracked files. Native account credentials are not checkpointed. The
+receiver controller now performs preparation, retained custody/start permission
+and read-only restart reconciliation. Production activation remains disabled
+while result transport, policy-driven orchestration and multi-host acceptance
+are unfinished. See
+[the source transport qualification](validation/handoff-peer-source-2026-12-08/README.md).

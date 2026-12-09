@@ -1,0 +1,26 @@
+{
+  "baseline": "9ce13e727fc197ea6d2d432ff49e61469a66b500",
+  "proof": [
+    {
+      "file": "webmux/server/internal/httpapi/coordination_reservations.go",
+      "original_sha256": "f4b238cc6610e85767aad287b29d7061f428860f6f29475159820d4897871f01",
+      "removing_only_diagnostics_restores_original_bytes": true
+    },
+    {
+      "file": "webmux/server/internal/httpapi/session_coordination.go",
+      "original_sha256": "44d996db506179874229eb7cca0761ddb6372f55f19493674be9183ffeb254ef",
+      "removing_only_diagnostics_restores_original_bytes": true
+    },
+    {
+      "file": "webmux/server/internal/httpapi/coordination_reservations_test.go",
+      "original_sha256": "f0306b5bcfe92e7bc4831852623ac82f02d296ccc9ed15a17e7ee61be908b22a",
+      "byte_identical": true
+    },
+    {
+      "file": "webmux/server/internal/httpapi/coordination_inspection_trace_test.go",
+      "all_existing_diagnostic_identity_cancellation_privacy_assertions_byte_identical": true
+    }
+  ],
+  "causal_repair": false,
+  "unchanged_failed_job_rerun": false
+}

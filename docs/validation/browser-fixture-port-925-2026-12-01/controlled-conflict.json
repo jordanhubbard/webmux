@@ -1,0 +1,41 @@
+{
+  "scope": "Private occupied endpoint conflict control; an independent default fixture is left untouched. Original vanished listener is not attributed.",
+  "passed": true,
+  "source_parent": "41bf6a214f303be3ddbe415ff021b4f4d6922ab8",
+  "private_sentinel_port": 42677,
+  "preexisting_default_listener_observed": true,
+  "default_listener_seen_as_separate_checkout_fixture": true,
+  "other_fixture_control_issued": false,
+  "original_vanished_listener_owner_established": false,
+  "private_sentinel_unchanged": true,
+  "private_sentinel_stopped": true,
+  "sentinel_http_requests": 2,
+  "stages": [
+    {
+      "stage": "original-guard-refuses-occupied-endpoint",
+      "exit": 1,
+      "browserCasesExecuted": 0,
+      "logSHA256": "ac0e3d1c66b299e3c93dfd45b9ebbbf6b9b472c62da339ad0b3f33b1d0582df3"
+    },
+    {
+      "stage": "corrected-explicit-port-still-refuses",
+      "exit": 1,
+      "browserCasesExecuted": 0,
+      "logSHA256": "9fe49f2e3874ef9b75c220303ced4ee014d17adc9e364257414e646373dd1c97"
+    },
+    {
+      "stage": "corrected-default-uses-own-application-endpoint",
+      "exit": 0,
+      "browserCasesPassed": 1,
+      "selectedPort": 46065,
+      "defaultSentinelUnchanged": true,
+      "logSHA256": "586cc6370f1383f3f9d5710d502f531c673148a87efef34b8ccb5aa52f2e6b3d"
+    }
+  ],
+  "new_code_sha256": {
+    "webmux/scripts/run-playwright.mts": "547d7422111bc4842a3b808ce1b872699540f90dea8566c003411670f9715738",
+    "webmux/scripts/playwright-port.mts": "99d93bba30cf8eb54acc7902400022dbe491f6a5a1ff5484f0ce956a0d345f15",
+    "webmux/scripts/playwright-port.test.mts": "183d047c71729a0bbbc1521d3a126533d2dbc84e2acc909607ff47c727e5103a"
+  },
+  "owned_selected_endpoint_stopped": true
+}

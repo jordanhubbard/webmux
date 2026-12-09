@@ -26,6 +26,20 @@ describe('useAuth', () => {
     localStorage.removeItem('webmux_token');
   });
 
+  it('handles long login lifetimes without browser timer overflow', async () => {
+    mockApi.getAuthStatus.mockResolvedValue({ mode: 'local', bootstrap_required: false });
+    const expiry = Date.now() + 90 * 24 * 60 * 60 * 1000;
+    localStorage.setItem('webmux_token', tokenExpiringAt(expiry));
+    const timeout = vi.spyOn(window, 'setTimeout');
+    const { result, unmount } = renderHook(() => useAuth());
+    try {
+      await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
+      expect(timeout.mock.calls.some(([, delay]) => delay === 2_147_483_647)).toBe(true);
+      expect(timeout.mock.calls.every(([, delay]) => delay === undefined || delay <= 2_147_483_647)).toBe(true);
+      expect(result.current.sessionExpired).toBe(false);
+    } finally { unmount(); timeout.mockRestore(); }
+  });
+
   it('starts in loading state', () => {
     mockApi.getAuthStatus.mockReturnValue(new Promise(() => {})); // never resolves
     const { result } = renderHook(() => useAuth());

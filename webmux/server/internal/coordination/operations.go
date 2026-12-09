@@ -158,7 +158,7 @@ func apply(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result, error) 
 		actor.Task = r.Text
 		return Result{Status: "updated"}, put(bucket(tx, "members"), actor.Ref.Key(), actor)
 	}
-	if r.Action != "release-claim" && r.Action != "release-reservation" && r.Action != "cancel-reservation" && projectID(actor) == "" {
+	if r.Action != "release-claim" && r.Action != "release-reservation" && r.Action != "cancel-reservation" && r.Action != "delivered" && r.Action != "acknowledge" && r.Action != "complete" && projectID(actor) == "" {
 		return Result{Status: "project-unavailable"}, nil
 	}
 	switch r.Action {
@@ -228,7 +228,7 @@ func receiptMessage(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	if !exists || message.To != actor.Ref || message.Project != projectID(actor) {
+	if !exists || message.To != actor.Ref || !visibleToMember(message, actor) {
 		return Result{Status: "not-owned"}, nil
 	}
 	ranks := map[string]int{"admitted": 0, "delivered": 1, "acknowledged": 2, "completed": 3}

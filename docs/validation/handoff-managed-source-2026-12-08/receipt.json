@@ -1,0 +1,55 @@
+{
+  "contract": "webmux-managed-source-qualification/v1",
+  "production_migration_approved": true,
+  "production_migration_enabled": false,
+  "complete_handoff_accepted": false,
+  "qualifications": [
+    {
+      "host": "sparky",
+      "kind": "freeze",
+      "arch": "arm64",
+      "log_sha256": "b5cf1d05f83121af975d685a528aad50324cc24510ac12080f52b06b06105467",
+      "binary_sha256": "6e26c84fb6769910b309dfb200b53e5d22dbad5c0855523cf1e6d3bcb45351e4",
+      "passed": true,
+      "source_and_detached_child_checkpoint_unchanged_through_stop": true,
+      "unrelated_worker_continued": true,
+      "verification": "pinned-cgroup-removed-after-manager-stop"
+    },
+    {
+      "host": "madmax",
+      "kind": "freeze",
+      "arch": "amd64",
+      "log_sha256": "f2815d26cfd0cb00e48d2e3f2ef9a07965c9d04b1331a9944675e39ef0050df9",
+      "binary_sha256": "e7325a155a2fd8077f636947af4e8239dd18e35d64bc9260bb29838fafafa35d",
+      "passed": true,
+      "source_and_detached_child_checkpoint_unchanged_through_stop": true,
+      "unrelated_worker_continued": true,
+      "verification": "pinned-cgroup-removed-after-manager-stop"
+    },
+    {
+      "host": "meateater",
+      "kind": "native",
+      "arch": "amd64",
+      "log_sha256": "f5983af338d95de5fc4f7a4f8cd0f992fb8f053fb7fc17072f67b87cc9dcd077",
+      "binary_sha256": "780d26550c3a472bb4ed1e6d224a40aa22e2e4d66cf665b0d06679144b7d33af",
+      "passed": true,
+      "official_native_version": "codex-cli 0.174.0",
+      "official_binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+      "native_socket_is_symlink": true,
+      "kernel_peer_pid_birth_image_and_group_verified": true,
+      "paused_original_goal_observed": true,
+      "frozen_stop_verified": true,
+      "model_turn_started": false
+    }
+  ],
+  "source_sha256": {
+    "webmux/server/internal/codexruntime/managed_linux.go": "9ec1a45cb62ec3b426a91650947761b29dfc341be6eb426ba31b7a25df4ed1ee",
+    "webmux/server/internal/codexruntime/managed_linux_test.go": "4c20c9556725b2b7c0fba475bcd242a1358694900c9ce7f07141958776c36de4",
+    "webmux/server/internal/executiondomain/domain.go": "1d161c9c706e22d6c0b4766967d8db25edd0d8f4fcc9ff93926381754a7d24fc",
+    "webmux/server/internal/executiondomain/domain_linux.go": "dd7c43bbb0db22a2798bacfc62fb2993a0267f16471d870d52cb0585f22611d5",
+    "webmux/server/internal/executiondomain/domain_linux_test.go": "e4e8a906c69afcd7480f23af41ff25cda9de9859c56836dd59878b590fb66d38",
+    "webmux/server/internal/executiondomain/domain_other.go": "668b5db48ffc87ebb83bd9c165e00efbc30c0510aab9ea271c9a8f79449e8605",
+    "webmux/server/internal/coordination/task_handoff.go": "c52ff6940916708cf2b944fc73a1e926ca6e8b22a529d67094c62a36fe3f9236",
+    "webmux/server/internal/coordination/task_handoff_test.go": "813ed3927873df2e6fc5c9915a7c99c52da5cf5c25e81833ce4d954288e636f5"
+  }
+}

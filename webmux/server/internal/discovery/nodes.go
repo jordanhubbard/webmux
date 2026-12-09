@@ -27,7 +27,7 @@ const maxCandidates = 256
 // NodeOptions is server-wide startup policy. Empty Interfaces selects all
 // suitable multicast interfaces. Explicit names fail closed if unavailable.
 type NodeOptions struct {
-	ListenAddress string // Actual bound listener IP; wildcard addresses retain interface selection.
+	ListenAddress string // Actual listener address, including its zone for a link-local bind.
 	ID            string
 	Browse        bool
 	Advertise     bool
@@ -55,13 +55,16 @@ type NodeBrowser struct {
 	mu            sync.Mutex
 	candidates    map[string]Candidate
 	cancel        context.CancelFunc
-	conn          *mdns.Conn
+	transport     io.Closer
 	advertiser    io.Closer
 	err           error
 	done          chan struct{}
 	closeOnce     sync.Once
 	transportOnce sync.Once
 	closeErr      error
+	changes       chan struct{}
+	refresh       chan struct{}
+	lastRefresh   time.Time
 }
 
 func ValidNodeID(id string) bool {
@@ -102,25 +105,28 @@ func nodeService(o NodeOptions) (mdns.ServiceInstance, error) {
 
 // nodeListenAddress preserves automatic interface selection for wildcard
 // listeners and pins explicit bindings to the address actually served.
-func nodeListenAddress(value string) (net.IP, error) {
+func nodeListenAddress(value string) (netip.Addr, error) {
 	if value == "" {
-		return nil, nil
+		return netip.Addr{}, nil
 	}
 	address, err := netip.ParseAddr(value)
-	if err != nil || address.Zone() != "" || address.IsMulticast() || address.IsLoopback() || address.IsLinkLocalUnicast() {
-		return nil, errors.New("invalid explicit discovery listener address")
+	if err != nil || address.IsMulticast() || address.IsLoopback() || (address.Zone() != "") != address.IsLinkLocalUnicast() {
+		return netip.Addr{}, errors.New("invalid explicit discovery listener address")
 	}
 	address = address.Unmap()
 	if address.IsUnspecified() {
-		return nil, nil
+		return netip.Addr{}, nil
 	}
-	return net.IP(address.AsSlice()), nil
+	return address, nil
 }
 
-// StartNodes makes no HTTP requests and sends no credentials. Short browse
-// rounds compensate for library deduplication and absent departure events.
+// StartNodes makes no HTTP requests and sends no credentials. Node browsing
+// uses service packet sources without requiring system hostname address records.
 func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 	b := &NodeBrowser{candidates: make(map[string]Candidate), done: make(chan struct{})}
+	if o.Browse {
+		b.refresh = make(chan struct{}, 1)
+	}
 	ctx, cancel := context.WithCancel(parent)
 	b.cancel = cancel
 	if !o.Browse && !o.Advertise {
@@ -132,7 +138,8 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 		cancel()
 		return nil, err
 	}
-	if _, err := nodeListenAddress(o.ListenAddress); err != nil {
+	listenAddress, err := nodeListenAddress(o.ListenAddress)
+	if err != nil {
 		cancel()
 		return nil, err
 	}
@@ -162,45 +169,41 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 			}
 		}
 	}
-	// macOS hands the service to Bonjour and leaves the hostname alone. Other
-	// platforms publish PTR/SRV/TXT only, so Avahi is not asked to yield the host name.
-	if !nativeNodeAnnouncements {
+	// A scoped listener needs the service reply's source address and interface
+	// to match its binding. The packet writer can pin both for link-local IPv6.
+	useNativeAnnouncements := nativeNodeAnnouncements && listenAddress.Zone() == ""
+	if !useNativeAnnouncements || o.Browse {
 		var browse []string
 		if o.Browse {
 			browse = []string{NodeService}
 		}
-		b.advertiser, err = startServiceMDNS(ctx, services, interfaces, browse, 30*time.Second, func(e mdns.ServiceEvent) {
+		published := services
+		queryEvery := 30 * time.Second
+		if nativeNodeAnnouncements {
+			queryEvery = time.Second
+		}
+		if useNativeAnnouncements {
+			// Bonjour retains publication and hostname ownership. Browse with
+			// the same service-only assembler as other nodes.
+			published = nil
+		}
+		b.transport, err = startBoundServiceMDNS(ctx, published, interfaces, browse, queryEvery, func(e mdns.ServiceEvent) {
 			b.observe(e, o.ID, time.Now())
-		}, b.fail)
+		}, b.fail, listenAddress)
 		if err != nil {
 			cancel()
 			return nil, err
+		}
+		if o.Browse {
+			b.refresh = b.transport.(*serviceMDNS).refresh
 		}
 	}
-	if o.Browse && nativeNodeAnnouncements {
-		options := []mdns.ServerOption{mdns.WithCacheRefresh(false)}
-		if len(interfaces) > 0 {
-			options = append(options, mdns.WithInterfaces(interfaces...))
-		}
-		v4, v6, err := multicastSockets()
-		if err != nil {
-			cancel()
-			return nil, err
-		}
-		b.conn, err = mdns.NewServer(packet4(v4), packet6(v6), options...)
-		if err != nil {
-			cancel()
-			closeSockets(v4, v6)
-			return nil, err
-		}
-		b.conn.OnServiceDiscovered(func(e mdns.ServiceEvent) { b.observe(e, o.ID, time.Now()) })
-	}
-	if o.Advertise && nativeNodeAnnouncements {
+	if o.Advertise && useNativeAnnouncements {
 		b.advertiser, err = startNativeNodeAnnouncements(ctx, services, interfaces, b.fail)
 		if err != nil {
 			cancel()
-			if b.conn != nil {
-				_ = b.conn.Close()
+			if b.transport != nil {
+				_ = b.transport.Close()
 			}
 			return nil, err
 		}
@@ -208,22 +211,7 @@ func StartNodes(parent context.Context, o NodeOptions) (*NodeBrowser, error) {
 	go func() {
 		defer close(b.done)
 		defer b.closeTransports()
-		if !o.Browse || b.conn == nil {
-			<-ctx.Done()
-			return
-		}
-		for ctx.Err() == nil {
-			round, finish := context.WithTimeout(ctx, 30*time.Second)
-			if err := b.conn.Browse(round, NodeService); err != nil {
-				finish()
-				if ctx.Err() == nil {
-					b.fail(err)
-				}
-				return
-			}
-			<-round.Done()
-			finish()
-		}
+		<-ctx.Done()
 	}()
 	return b, nil
 }
@@ -239,8 +227,8 @@ func (b *NodeBrowser) Close() error {
 
 func (b *NodeBrowser) closeTransports() {
 	b.transportOnce.Do(func() {
-		if b.conn != nil {
-			b.closeErr = b.conn.Close()
+		if b.transport != nil {
+			b.closeErr = b.transport.Close()
 		}
 		if b.advertiser != nil {
 			b.closeErr = errors.Join(b.closeErr, b.advertiser.Close())
@@ -306,6 +294,10 @@ func (b *NodeBrowser) observe(e mdns.ServiceEvent, self string, now time.Time) {
 		return
 	}
 	b.candidates[key] = c
+	if b.changes != nil {
+		close(b.changes)
+		b.changes = nil
+	}
 }
 func (b *NodeBrowser) prune(now time.Time) {
 	for k, c := range b.candidates {
@@ -317,13 +309,52 @@ func (b *NodeBrowser) prune(now time.Time) {
 
 // Snapshot keeps addresses separate until authenticated identity reconciliation.
 func (b *NodeBrowser) Snapshot(now time.Time) []Candidate {
+	out, _ := b.SnapshotWithChanges(now)
+	return out
+}
+
+// SnapshotWithChanges subscribes atomically with the snapshot, so a caller can
+// wait for new observations without missing an answer to its refresh query.
+// A change is still untrusted input; it neither enrolls nor authenticates a peer.
+func (b *NodeBrowser) SnapshotWithChanges(now time.Time) ([]Candidate, <-chan struct{}) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.prune(now)
+	if b.changes == nil {
+		b.changes = make(chan struct{})
+	}
 	out := make([]Candidate, 0, len(b.candidates))
 	for _, c := range b.candidates {
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return candidateKey(out[i]) < candidateKey(out[j]) })
-	return out
+	return out, b.changes
+}
+
+// RequestRefresh asks the existing browser to query again after a configured
+// peer becomes unreachable. Requests coalesce globally to at most one extra
+// query per second; the idle thirty-second cadence and socket ownership stay
+// unchanged. No network input invokes this method or grants peer authority.
+func (b *NodeBrowser) RequestRefresh(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-b.done:
+		return false
+	default:
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.refresh == nil || b.err != nil {
+		return false
+	}
+	now := time.Now()
+	if now.Sub(b.lastRefresh) >= time.Second {
+		select {
+		case b.refresh <- struct{}{}:
+			b.lastRefresh = now
+		default:
+		}
+	}
+	return true
 }

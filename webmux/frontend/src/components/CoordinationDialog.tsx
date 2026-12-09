@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog';
-import './CoordinationDialog.css';
 import { api } from '../utils/api';
 
 export interface CoordinationSeat {
@@ -13,7 +12,7 @@ export interface CoordinationSeat {
 }
 
 export interface CoordinationProject {
-  provider: string;
+  provider: 'webmux';
   name: string;
   seats: CoordinationSeat[];
 }
@@ -23,7 +22,6 @@ export interface CoordinationStatus {
   defaultLaunchProvider: 'webmux';
   defaultView: 'all' | 'webmux';
   projects: CoordinationProject[];
-  removedProviders?: string[];
   message?: string;
 }
 
@@ -34,6 +32,10 @@ export function CoordinationDialog({ onClose, inline = false }: { onClose: () =>
   useEffect(() => {
     const controller = new AbortController();
     api.getCoordination(undefined, controller.signal).then(value => {
+      if (value.defaultLaunchProvider !== 'webmux' || !Array.isArray(value.projects)
+        || value.projects.some(project => !project || project.provider !== 'webmux' || !Array.isArray(project.seats))) {
+        throw new Error('The server does not support the built-in WebMux coordination inventory.');
+      }
       if (!controller.signal.aborted) setStatus(value);
     }).catch((cause: unknown) => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Cannot load coordination');
@@ -56,7 +58,7 @@ export function CoordinationDialog({ onClose, inline = false }: { onClose: () =>
   const body = (
     <div role="region" aria-label="Coordination">
       <h2>Coordination</h2>
-      <p>{status?.message || 'Agent Deck and OpenRig are no longer launched by WebMux. Existing tmux sessions were left running. Attach one from a WebMux terminal with tmux attach. WebMux does not stop them.'}</p>
+      <p>WebMux provides built-in terminal coordination and agent messaging. Attach existing tmux sessions from a WebMux terminal with tmux attach.</p>
       {error && <p role="alert">{error}</p>}
       {!status && !error && <p role="status">Loading terminals…</p>}
       {status?.projects.map(project => (

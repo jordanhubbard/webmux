@@ -1,7 +1,13 @@
+import { OperatingModeProvider, useOperatingMode } from './contexts/OperatingModeContext';
+import { FloatingPanel } from './components/FloatingPanel';
+import { StatisticsPanel } from './components/StatisticsPanel';
+import { EvaluatorPane } from './components/EvaluatorPane';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './hooks/useAuth';
+import { IDLE_NOTICE_KEY, useIdleSignOut } from './hooks/useIdleSignOut';
 import type { AuthState } from './hooks/useAuth';
 import { LoginPage } from './components/LoginPage';
+import { PresentationReceiver } from './components/PresentationReceiver';
 import { TopBar } from './components/TopBar';
 import { ServerWorkspace } from './components/ServerWorkspace';
 import { MacBridgePanel } from './components/MacBridgePanel';
@@ -74,8 +80,8 @@ const DEFAULT_HOST_SWITCHER: HostSwitcherConfig = {
   hosts: [],
 };
 
-function enabledAgentDefinitions(config: AgentsConfig): AgentDefinition[] {
-  return config.enabled ? config.definitions.filter(definition => definition.enabled) : [];
+function enabledAgentDefinitions(config: AgentsConfig, coordinator: boolean): AgentDefinition[] {
+  return config.enabled && coordinator ? config.definitions.filter(definition => definition.enabled) : [];
 }
 
 function AuthenticatedApp({
@@ -110,6 +116,19 @@ function AuthenticatedApp({
   hostSwitcher,
 }: AuthenticatedAppProps) {
   const { activePane, setActivePane } = useWorkspacePane();
+  const operating = useOperatingMode();
+  const [reviewerVisible, setReviewerVisible] = useState(() => {
+    try { return localStorage.getItem('webmux-reviewer-visible') === 'true'; }
+    catch { return false; }
+  });
+  const toggleReviewer = () => {
+    const next = !reviewerVisible;
+    setReviewerVisible(next);
+    if (next) { setStatisticsVisible(false); setIntegrationsVisible(false); }
+    try { localStorage.setItem('webmux-reviewer-visible', String(next)); } catch { /* Keep the control usable without browser storage. */ }
+  };
+  const [statisticsVisible, setStatisticsVisible] = useState(false);
+  const [integrationsVisible, setIntegrationsVisible] = useState(false);
   const [servers, setServers] = useState<ConnectedServer[]>([]);
   const [showServers, setShowServers] = useState<'add' | 'manage' | null>(null);
   const [serverDirectoryRevision, setServerDirectoryRevision] = useState(0);
@@ -133,7 +152,7 @@ function AuthenticatedApp({
     const timer = setInterval(() => { void refresh(); }, 15000);
     return () => { canceled = true; clearInterval(timer); };
   }, [canManageSettings]);
-  const agentDefinitions = useMemo(() => enabledAgentDefinitions(agentConfig), [agentConfig]);
+  const agentDefinitions = useMemo(() => enabledAgentDefinitions(agentConfig, operating.coordinator), [agentConfig, operating.coordinator]);
   const combinedAgentPane = agentConfig.combined_pane !== false;
   const agentWorkspacePanes = useMemo(
     () => new Set<WorkspacePane>(combinedAgentPane ? ['agents'] : agentDefinitions.map(definition => definition.workspace)),
@@ -155,6 +174,17 @@ function AuthenticatedApp({
     (pane: WorkspacePane) => activePane === pane || mountedAgentPanes.has(pane),
     [activePane, mountedAgentPanes],
   );
+
+  useEffect(() => {
+    const revealLocalSession = (event: Event) => {
+      if (typeof (event as CustomEvent<{ sessionId?: string }>).detail?.sessionId !== 'string') return;
+      setServerView('local');
+      try { sessionStorage.setItem('webmux-server-view', 'local'); } catch { /* Live navigation does not require storage. */ }
+      setActivePane('terminals');
+    };
+    window.addEventListener('webmux-sessions-changed', revealLocalSession);
+    return () => window.removeEventListener('webmux-sessions-changed', revealLocalSession);
+  }, [setActivePane]);
 
   const handleAgentAccessDenied = useCallback(() => {
     setActivePane('terminals');
@@ -188,6 +218,20 @@ function AuthenticatedApp({
         onManageServers={() => setShowServers('manage')}
         onAddServer={() => setShowServers('add')}
         onRefreshServers={refreshServerDirectory}
+        onShowIntegrations={() => {
+          setIntegrationsVisible(true);
+          setStatisticsVisible(false);
+          if (reviewerVisible) toggleReviewer();
+        }}
+        statisticsVisible={statisticsVisible}
+        onToggleStatistics={canManageSettings ? () => {
+          const next = !statisticsVisible;
+          setStatisticsVisible(next);
+          if (next) setIntegrationsVisible(false);
+          if (next && reviewerVisible) toggleReviewer();
+        } : undefined}
+        reviewerVisible={reviewerVisible}
+        onToggleReviewer={toggleReviewer}
         remoteServersActive={serverView !== 'local'}
         serverSelector={servers.length > 1 && <select aria-label="Server view" value={serverView} onChange={event => { setServerView(event.target.value); sessionStorage.setItem('webmux-server-view', event.target.value); setActivePane('terminals'); }} style={{ maxWidth: 300, background: '#1a1a3a', color: '#eee', border: '1px solid #333366', borderRadius: 4, padding: 4 }}>
           <option value="local">Show my windows only · {window.location.hostname}</option>
@@ -196,12 +240,22 @@ function AuthenticatedApp({
         </select>}
       />
 
+      {operating.coordinator && <FloatingPanel id="webmux-reviewer" title="Steering" visible={reviewerVisible} onClose={toggleReviewer}>
+        <EvaluatorPane onConfigure={canManageSettings ? onManageSettings : undefined} />
+      </FloatingPanel>}
+      {canManageSettings && <FloatingPanel id="webmux-statistics" title="Resources" visible={statisticsVisible} onClose={() => setStatisticsVisible(false)}>
+        {statisticsVisible && <StatisticsPanel />}
+      </FloatingPanel>}
+      <FloatingPanel id="webmux-integrations" title="MAC / Hermes" visible={integrationsVisible} onClose={() => setIntegrationsVisible(false)}>
+        <p style={{ padding: '0 12px', color: '#b9b9cf', fontSize: 13 }}>Optional MAC agent service and Hermes sessions. Terminals and steering work independently of this connection.</p>
+        <MacBridgePanel peers={servers.filter(server => server.id !== 'local')} />
+      </FloatingPanel>
+      {canManageSettings && <PresentationReceiver fontSize={fontSize} fontFamily={fontFamily} />}
       {showServers && <ServersDialog initiallyAddServer={showServers === 'add'} onClose={() => setShowServers(null)} onChanged={refreshServerDirectory} currentUser={currentUser} />}
       {serverDirectoryError && <p role="alert" style={{ margin: 0, padding: '4px 8px', color: '#ffb86c' }}>{serverDirectoryError}</p>}
       <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
         {canManageSettings && activePane === 'coordination' && <CoordinationDialog inline onClose={() => setActivePane('terminals')} />}
         <div style={{ display: activePane === 'terminals' ? 'flex' : 'none', height: '100%', flexDirection: 'column' }}>
-          <MacBridgePanel peers={servers.filter(server => server.id !== 'local')} />
           {serverView !== 'local' ? <InputBroadcastProvider><ServerWorkspace onManageServers={() => setShowServers('manage')} onRefreshDirectory={refreshServerDirectory} directoryRevision={serverDirectoryRevision} servers={servers} selected={serverView} fontSize={fontSize} fontFamily={fontFamily} themes={themes} globalTheme={globalTheme} /></InputBroadcastProvider> : <Workspace
             appName={appName}
             canManageHosts={auth.authStatus?.mode === 'local'}
@@ -285,8 +339,11 @@ function saveTermSettings(fs: number, cols: number, rows: number, fontFamily: st
   api.updateConfig({ app: { default_term: { font_size: fs, cols, rows, font_family: fontFamily } } }).catch(() => {});
 }
 
-export default function App() {
+export default function App() {return <OperatingModeProvider><AppContent /></OperatingModeProvider>;}
+function AppContent() {
   const auth = useAuth();
+  const operating = useOperatingMode();
+  useEffect(() => { void operating.refresh(); }, [auth.isAuthenticated, operating.refresh]);
   const [appName, setAppName] = useState('WebMux');
   const [fontSize, setFontSize] = useState(14);
   const [fontFamily, setFontFamily] = useState(DEFAULT_TERMINAL_FONT_FAMILY);
@@ -308,6 +365,7 @@ export default function App() {
   const [defaultPane, setDefaultPane] = useState<WorkspacePane>('terminals');
   const [agentConfig, setAgentConfig] = useState<AgentsConfig>(DEFAULT_AGENT_CONFIG);
   const [hostSwitcher, setHostSwitcher] = useState<HostSwitcherConfig>(DEFAULT_HOST_SWITCHER);
+  const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(0);
   const [fontFaces, setFontFaces] = useState<AppFontFaceConfig[]>([]);
 
   const currentUser = useMemo(
@@ -330,8 +388,22 @@ export default function App() {
     setDefaultPane(config.app.ui?.default_pane ?? 'terminals');
     setAgentConfig(config.app.agents ?? DEFAULT_AGENT_CONFIG);
     setHostSwitcher(config.app.ui?.host_switcher ?? DEFAULT_HOST_SWITCHER);
+    setIdleTimeoutMinutes(config.app.ui?.idle_timeout_minutes ?? 0);
     setFontFaces(config.app.font_faces ?? []);
   }, []);
+
+  // Idle sign-out drops only this browser's token: running terminals, agent
+  // sessions and recovery checkpoints stay on the server. Not used without auth.
+  const signOutIdle = useCallback(() => {
+    try { sessionStorage.setItem(IDLE_NOTICE_KEY, '1'); } catch { /* notice is best effort */ }
+    auth.logout();
+  }, [auth.logout]);
+  useIdleSignOut({
+    enabled: auth.isAuthenticated && auth.authStatus?.mode !== 'none',
+    minutes: idleTimeoutMinutes,
+    owner: auth.username,
+    onIdle: signOutIdle,
+  });
 
   useEffect(() => {
     if (auth.isLoading || !auth.isAuthenticated) return;
@@ -373,8 +445,8 @@ export default function App() {
   }, [canManageSettings, fontFamily, fontSize]);
 
   const availablePanes = useMemo<WorkspacePane[]>(() => {
-    const agentDefinitions = enabledAgentDefinitions(agentConfig);
-    const panes: WorkspacePane[] = ['terminals', 'desktops', ...(canManageSettings ? ['coordination'] : [])];
+    const agentDefinitions = enabledAgentDefinitions(agentConfig, operating.coordinator);
+    const panes: WorkspacePane[] = ['terminals', 'desktops', ...(canManageSettings && operating.coordinator ? ['coordination'] : [])];
     if (agentDefinitions.length > 0) {
       if (agentConfig.combined_pane !== false) {
         panes.push('agents');
@@ -383,7 +455,7 @@ export default function App() {
       }
     }
     return panes;
-  }, [agentConfig, canManageSettings]);
+  }, [agentConfig, canManageSettings, operating.coordinator]);
   const workspaceOptions = useMemo(() => availablePanes.map(pane => ({
     value: pane,
     label: pane === 'terminals' ? 'Terminals' : pane === 'desktops' ? 'Desktops' : pane === 'coordination' ? 'Coordination' : pane === 'agents'

@@ -1,0 +1,81 @@
+{
+  "schema": "webmux.composed-coordination-validation/v1",
+  "source_commit": "e19e8d56b0eb4903303fd768b8fd9c0b9896fc65",
+  "component_heads": [
+    "a04db9c7087c31e9e62a012c0aa5b742daf2f623",
+    "6d1e4084924e494807cb9eb019abc0beb6d02f14"
+  ],
+  "scope": "Complete local Linux server-module/maintained frontend/helper/build checks on the composed source; warm dependencies/cache. Disposable browser fixtures. No live service deployment, principal enrollment, dispatch/lease/Hermes authority or final native/release acceptance.",
+  "manual_code_conflict": {
+    "path": "webmux/server/internal/coordinationclient/client_test.go",
+    "resolution": "Retain private matching fixture identities and both Run/view foreign-session-output refusal and Load foreign/matching-session controls. Production client code unchanged.",
+    "sha256": "93c28704731110b6cb58ea4b449a99207fe7b56d2ca1a22f9571f8a7e675da8b"
+  },
+  "results": {
+    "go_race_pass_events": 1305,
+    "go_race_explicit_skip_events": 29,
+    "go_vet": "pass",
+    "strict_typescript_projects": 5,
+    "frontend_test_files": 43,
+    "frontend_tests": 415,
+    "frontend_lint": "pass",
+    "helper_pass": 110,
+    "helper_explicit_skip": 2,
+    "standalone_build": "pass",
+    "native_agent_project_recovery_browser": 3,
+    "explicit_broadcast_and_coordination_policy_browser": 3
+  },
+  "acceptance_inventory": {
+    "issues": 91,
+    "sha256": "2e497d36972d057c684f790cda53d4b232bd0190e489aa8eb54cfc5314dfa88b",
+    "scope": "Documentation intake after runtime checks; every prior issue record and original body hash retained. This is not completed clause/symbol/platform acceptance."
+  },
+  "artifacts": [
+    {
+      "path": "composed-849-852-go-race.jsonl.gz",
+      "raw_sha256": "2a528c37c7ed682653fb9ceebfaae744c6de842e806ca4bb0229cf7a6f4367b2",
+      "raw_bytes": 4568185
+    },
+    {
+      "path": "composed-849-852-go-vet.log.gz",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "raw_bytes": 0
+    },
+    {
+      "path": "composed-849-852-types.log.gz",
+      "raw_sha256": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3",
+      "raw_bytes": 328
+    },
+    {
+      "path": "composed-849-852-frontend.log.gz",
+      "raw_sha256": "094cbce2aff5c4ca5b24108dbd226a7a961114c45e73f29e9c21fe038f857bde",
+      "raw_bytes": 628
+    },
+    {
+      "path": "composed-849-852-lint.log.gz",
+      "raw_sha256": "46ffdc951255a4220cc9c9f62f9030cce7c1f5a00de5ff91891fb7de63f7921f",
+      "raw_bytes": 59
+    },
+    {
+      "path": "composed-849-852-helpers.log.gz",
+      "raw_sha256": "781cb4e359968b08984e2d3fd5a8509542aaabeffe38e2ad5c4a4e97d42e5150",
+      "raw_bytes": 11539
+    },
+    {
+      "path": "composed-849-852-build.log.gz",
+      "raw_sha256": "be0225dbad1227fa49e07306b15cca305e9ed182b7d35c8006f9208f13c7c344",
+      "raw_bytes": 1149
+    },
+    {
+      "path": "composed-849-852-browser-recovery.log.gz",
+      "raw_sha256": "1f76803b919fd33f89539fd5fd2fffe6a0c78f5058400d4016bb6a394e96d1fc",
+      "raw_bytes": 898
+    },
+    {
+      "path": "composed-849-852-browser-broadcast.log.gz",
+      "raw_sha256": "7f48407ff4d924fc24f54e48f6166ebe9dac827d8a33942e7d07b238df7a595c",
+      "raw_bytes": 882
+    }
+  ],
+  "remaining": "All applicable current-head native/platform/security/artifact checks before reviewed merge; #848 admitted-source deployment and Boris browser/API acceptance; original full #816 ordered gates."
+}

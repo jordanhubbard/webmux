@@ -11,7 +11,7 @@ import sys
 import tempfile
 import unittest
 
-SOURCE = Path(__file__).with_name('qualify-codex-observer-startup.py')
+SOURCE = Path(__file__).with_name('native-process-diagnostics.py')
 spec = importlib.util.spec_from_file_location('observer_startup_controls', SOURCE)
 controls = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(controls)
@@ -69,7 +69,7 @@ sys.stdin.buffer.read()
         self.assertIsNotNone(native.process.poll())
 
     def test_natural_failure_status_survives_cleanup(self):
-        diagnostic = {}
+        diagnostic = {'case': 'full-control', 'stage': 'account'}
         native = self.native('''import sys
 sys.stdin.buffer.readline()
 sys.stderr.write('fixture initialization failed\\n')
@@ -80,6 +80,7 @@ raise SystemExit(17)
             native.rpc('initialize', {})
         native.close()
         self.assertEqual(diagnostic['stderrTail'], 'fixture initialization failed\n')
+        self.assertEqual((diagnostic['case'], diagnostic['stage']), ('full-control', 'account'))
         self.assertEqual(diagnostic['exitBeforeCleanup'], 17)
         self.assertEqual(diagnostic['returnCodeAfterCleanup'], 17)
         self.assertFalse(diagnostic['processTerminationRequested'])
@@ -139,32 +140,6 @@ sys.stdin.buffer.read()
         self.assertEqual(native.stderr_tail, b'')
         self.assertIsNone(native.process.stderr)
 
-    def test_isolation_receipt_keeps_initialization_failure_case_and_stage(self):
-        codex = self.executable('fake-codex', '''import sys
-if '--version' in sys.argv:
- print('codex-cli 0.169.0');raise SystemExit(0)
-sys.stdin.buffer.readline()
-sys.stderr.write('controlled startup failure\\n');sys.stderr.flush()
-raise SystemExit(17)
-''')
-        node = self.executable('fake-node', 'import json\nprint(json.dumps(' + repr({'executable': str(codex), 'args': []}) + '))\n')
-        output = self.root / 'failure.json'
-        result = subprocess.run([sys.executable, str(SOURCE.with_name('qualify-codex-observation-isolation.py')),
-                                 '--codex', str(codex), '--node', str(node), '--helper', sys.executable,
-                                 '--output', str(output)], env={**os.environ, 'TMPDIR': str(self.root)},
-                                capture_output=True, text=True, timeout=15)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('native_stdout_closed', result.stderr)
-        receipt = json.loads(output.read_text())
-        self.assertFalse(receipt['passed'])
-        self.assertEqual(receipt['cases'], [{'mode': 'full', 'guarded': False}])
-        diagnostic, = receipt['nativeProcesses']
-        self.assertEqual((diagnostic['case'], diagnostic['stage']), ('full-control', 'account'))
-        self.assertEqual(diagnostic['exitBeforeCleanup'], 17)
-        self.assertEqual(diagnostic['stderrTail'], 'controlled startup failure\n')
-        self.assertTrue(diagnostic['stderrComplete'])
-        self.assertIn('nativeSHA256', receipt)
-        self.assertIn('moduleSHA256', receipt)
 
 
 if __name__ == '__main__':

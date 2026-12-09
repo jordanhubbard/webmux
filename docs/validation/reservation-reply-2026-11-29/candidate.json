@@ -1,0 +1,17 @@
+{
+  "issue": 834,
+  "base": "49a82205704c1cc963cbfecbb4ce57ade65eefec",
+  "originalSource": "1b5d15b4c2aec83072d796f5392db831b9ae048a",
+  "originalJob": "https://github.com/jordanhubbard/webmux/actions/runs/46322045848/job/141532152017",
+  "sourceFile": "webmux/server/internal/httpapi/coordination_reservations_test.go",
+  "sourceSHA256": "f0306b5bcfe92e7bc4831852623ac82f02d296ccc9ed15a17e7ee61be908b22a",
+  "productionChanged": false,
+  "originalDeadlineChanged": false,
+  "assertionsChanged": false,
+  "controls": {
+    "unchangedOriginalTarget": "3 Linux race subcases pass",
+    "failurePath": "private overlay removes only close(replyReady), original3-second wait fails and logs entered/returned/unfinished-response phases",
+    "nativeWindows": "pending; no reproduction or repair attribution from Linux control"
+  },
+  "scope": "Failure-only bounded native phase diagnostics; original Windows cause remains open."
+}

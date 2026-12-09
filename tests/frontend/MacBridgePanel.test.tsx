@@ -17,6 +17,13 @@ beforeEach(() => {
 });
 
 describe('mac bridge', () => {
+  it('explains reader authorization after successful service discovery', async () => {
+    mocks.local.mockResolvedValue({ ...absent, discovered: true, detail: 'mac discovered; a scoped reader connection is required' });
+    render(<MacBridgePanel />);
+    expect(await screen.findByRole('status')).toHaveTextContent('a scoped reader connection is required');
+    expect(screen.getByRole('button', { name: 'Open Hermes session' })).toBeDisabled();
+  });
+
   it('disables mac-only UI when mac is absent', async () => {
     render(<MacBridgePanel />);
     expect(await screen.findByRole('status')).toHaveTextContent('mac not discovered');
@@ -77,5 +84,19 @@ describe('mac bridge', () => {
     expect(window).toHaveTextContent('mac session · natasha');
     expect(window.querySelector('[data-testid="remote-terminal"]')).toHaveTextContent('@sparky/h-natasha');
     expect(mocks.peer).toHaveBeenCalledWith('sparky');
+  });
+});
+
+describe('local MAC availability', () => {
+  it.each([
+    ['local_service_missing', 'No MAC service was discovered on this host'],
+    ['local_service_ambiguous', 'Conflicting MAC services were discovered on this host'],
+    ['disabled', 'Local MAC discovery is disabled'],
+  ])('shows %s without contacting a peer MAC', async (connection, detail) => {
+    mocks.local.mockResolvedValue({ ...absent, connection, detail });
+    render(<MacBridgePanel peers={[{ id: 'peer', name: 'peer' }]} />);
+    expect(await screen.findByRole('status')).toHaveTextContent(detail);
+    expect(screen.getByRole('button', { name: 'Open Hermes session' })).toBeDisabled();
+    expect(mocks.peer).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,49 @@
+{
+  "observedUTC": "2026-12-01T08:09:24.937409+00:00",
+  "sourceHead": "d049bd0ee06f0c0c03ff4fbe0f5d6c633907061c",
+  "strictTypeScriptProjectsPass": 5,
+  "renamedHelperCoveredByCompilerInventory": true,
+  "sourceGateAndProjectConfigsUnchanged": true,
+  "noIgnoreOrCoverageExceptionAdded": true,
+  "localOldSourceFailureReproduced": true,
+  "helperTests": {
+    "tests": 118,
+    "pass": 116,
+    "fail": 0,
+    "skips": 2
+  },
+  "pythonRecallValidatorTestsPass": 5,
+  "pythonCompilePass": true,
+  "nodeSyntaxPass": true,
+  "retainedLocalRunnerFailure": {
+    "reason": "pinned Go absent from invocation PATH",
+    "failedHelperCases": 8,
+    "correctedBy": "repository-pinned Node and Go PATH; no test changes"
+  },
+  "productionSourceUnchanged": "050db1e892d257cdc975599e8acfa9583144b13b",
+  "logs": [
+    {
+      "name": "manual-helper-6a575108-old-typecheck.log",
+      "bytes": 666,
+      "sha256": "409ecd46d5d782964931a4ff1b6e3a216a2ffbd0b7ceefa658ce2a3ab57770b8"
+    },
+    {
+      "name": "manual-helper-typescript-five-projects.log",
+      "bytes": 328,
+      "sha256": "ceb954dc8a5dbf5cd8fa3319092613d0e576a89ddb7850cbd38e87dbac62cbd3"
+    },
+    {
+      "name": "manual-helper-typescript-helpers.log",
+      "bytes": 28784,
+      "sha256": "a7793210fd478c2d26fda1e26d702694d8708e25a07e2523bedbd4bf0d3fe763"
+    },
+    {
+      "name": "manual-helper-typescript-pinned-tools-helpers.log",
+      "bytes": 12146,
+      "sha256": "e0053226ba88f0ef3863a0c07b36be43e8e6d7a5fce8d30e842a0de2f8da0ed4"
+    }
+  ],
+  "sourceCriteria": 124,
+  "orderedGatesOpen": 16,
+  "full816Acceptance": false
+}

@@ -1,0 +1,10 @@
+=== RUN   TestCoordinationSharedReservationRevocationDuringRecovery
+=== RUN   TestCoordinationSharedReservationRevocationDuringRecovery/absent
+=== RUN   TestCoordinationSharedReservationRevocationDuringRecovery/known-grant
+=== RUN   TestCoordinationSharedReservationRevocationDuringRecovery/new-grant
+--- PASS: TestCoordinationSharedReservationRevocationDuringRecovery (0.80s)
+    --- PASS: TestCoordinationSharedReservationRevocationDuringRecovery/absent (0.28s)
+    --- PASS: TestCoordinationSharedReservationRevocationDuringRecovery/known-grant (0.27s)
+    --- PASS: TestCoordinationSharedReservationRevocationDuringRecovery/new-grant (0.26s)
+PASS
+ok  	github.com/jordanhubbard/webmux/server/internal/httpapi	1.816s

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -32,6 +33,9 @@ type process interface {
 	Resize(int, int) error
 	Wait() terminal.Exit
 }
+
+// Process is an owned native terminal process supplied by a trusted launcher.
+type Process = process
 type launchFunc func(terminal.LaunchRequest, string) (process, error)
 type terminalInput struct {
 	data  string
@@ -39,36 +43,40 @@ type terminalInput struct {
 }
 
 type run struct {
+	inputReady         chan struct{}
 	restartOldInstance string
 	inputEpoch         atomic.Uint64
 	restarting         atomic.Bool
 	inputGate          chan struct{}
 
-	recoveryPolling  bool
-	recoveryReady    bool
-	recoveryRevision uint64
-	recoveryControl  *recovery.Event
-	recoveryError    string
-	recoveryWarning  string
-	autoAttempted    string
-	recoveryDecoder  recovery.Decoder
-	clipboardDecoder terminalclipboard.Decoder
-	clipboardRead    *clipboardRead
-	browserDecoder   browseropen.Decoder
-	process          process
-	initial          string
-	timer            *time.Timer
-	first            bool
-	input            chan terminalInput
-	stopped          chan struct{}
-	stopOnce         sync.Once
-	inputBytes       atomic.Int64
-	generation       uint64
-	log              *transcriptLog
-	replayUntil      time.Time
-	moshOutput       string
-	moshScreen       bool
-	moshFailed       bool
+	recoveryPolling     bool
+	recoveryReady       bool
+	recoveryRevision    uint64
+	recoveryControl     *recovery.Event
+	recoveryError       string
+	recoveryWarning     string
+	autoAttempted       string
+	autoRefresh         *automaticRefresh
+	startupTaskRecovery bool
+	recoveryDecoder     recovery.Decoder
+	clipboardDecoder    terminalclipboard.Decoder
+	clipboardRead       *clipboardRead
+	browserDecoder      browseropen.Decoder
+	process             process
+	initial             string
+	timer               *time.Timer
+	first               bool
+	input               chan terminalInput
+	stopped             chan struct{}
+	stopOnce            sync.Once
+	inputBytes          atomic.Int64
+	generation          uint64
+	log                 *transcriptLog
+	replayUntil         time.Time
+	moshOutput          string
+	programStatus       programStatusTracker
+	moshScreen          bool
+	moshFailed          bool
 }
 
 func (r *run) stop() {
@@ -79,28 +87,30 @@ func (r *run) stop() {
 }
 
 type entry struct {
-	launchDone       chan struct{}
-	localStopBusy    bool
-	requiredRenderer string
-	rendererToken    string
-	shellHelper      string
-	shellPlatform    string
-	historyRestored  bool
-	shellReady       bool
-	shellInstance    string
-	replayScreen     replayScreen
-	browserRequest   Event
-	browserControlID string
-	browserExpires   time.Time
-	value            Session
-	run              *run
-	scrollback       string
-	scrollbackUnits  int
-	viewers          map[string]*Viewer
-	focus            string
-	generation       uint64
-	logOperation     sync.Mutex
-	lastTranscript   *transcriptLog
+	authorizeFirstLaunch func() error
+	initialKeyPath       *string
+	launchDone           chan struct{}
+	localStopBusy        bool
+	requiredRenderer     string
+	rendererToken        string
+	shellHelper          string
+	shellPlatform        string
+	historyRestored      bool
+	shellReady           bool
+	shellInstance        string
+	replayScreen         replayScreen
+	browserRequest       Event
+	browserControlID     string
+	browserExpires       time.Time
+	value                Session
+	run                  *run
+	scrollback           string
+	scrollbackUnits      int
+	viewers              map[string]*Viewer
+	focus                string
+	generation           uint64
+	logOperation         sync.Mutex
+	lastTranscript       *transcriptLog
 }
 
 // Broker owns sessions and PTYs. Viewers do not own process lifetime. All map,
@@ -108,6 +118,9 @@ type entry struct {
 // not hold it. A run pointer is a generation token: old output and exit events
 // can never mutate a reconnected or deleted session.
 type Broker struct {
+	managedMu          sync.Mutex
+	externalProbe      func(context.Context, Session) (externalTmuxSnapshot, error)
+	externalWait       func(context.Context, Session, externalTmuxSnapshot, process) error
 	provisionMu        sync.Mutex
 	coordinationLaunch func([]Session, Session) (*terminal.CoordinationAccess, error)
 	localOwners        bool
@@ -120,6 +133,7 @@ type Broker struct {
 	logger             *slog.Logger
 	launch             launchFunc
 	entries            map[string]*entry
+	events             *eventHub
 	order              []string
 	closed             bool
 	workers            sync.WaitGroup
@@ -177,11 +191,20 @@ func New(store *storage.Store, logger *slog.Logger) (*Broker, error) {
 	}
 	return broker, nil
 }
+
+// NewWithLauncher embeds the broker with a trusted native process provider.
+// The default New constructor retains its platform-specific execution setup.
+func NewWithLauncher(store *storage.Store, logger *slog.Logger, launch func(terminal.LaunchRequest, string) (Process, error)) (*Broker, error) {
+	if launch == nil {
+		return nil, errors.New("native terminal launcher required")
+	}
+	return newBroker(store, logger, launchFunc(launch))
+}
 func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*Broker, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	b := &Broker{store: store, logger: logger, launch: launch, entries: map[string]*entry{}, openLog: openTranscript, agents: agent.New(store, logger), policyStop: make(chan struct{}), processStarted: currentProcessStarted(), bootID: currentBootID()}
+	b := &Broker{store: store, logger: logger, launch: launch, entries: map[string]*entry{}, events: newEventHub(), openLog: openTranscript, agents: agent.New(store, logger), policyStop: make(chan struct{}), processStarted: currentProcessStarted(), bootID: currentBootID()}
 	var saved document
 	if err := store.ReadSessions(&saved); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("load terminal sessions: %w", err)
@@ -192,6 +215,12 @@ func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*B
 			return nil, errors.New("invalid or duplicate persisted session ID")
 		}
 		s = s.clone()
+		if s.OriginalAdmission != "" || s.ManagedThread != "" {
+			s.Persistent = false
+			if s.State == "connected" || s.State == "connecting" {
+				s.State = "disconnected"
+			}
+		}
 		if s.Recovery != nil && (s.Recovery.Activity != nil || len(s.Recovery.Transcripts) > 0) {
 			s.Recovery.Pending = true
 			if s.Recovery.Disposition == "requested" || s.Recovery.Disposition == "continuing" {
@@ -237,8 +266,11 @@ func (b *Broker) Restore() error {
 		if e.run != nil {
 			continue
 		}
-		if e.value.Persistent && e.value.Hostname != "" && !e.value.Agent() && (e.value.Rig == nil || ExternalTmuxAttach(e.value.ExecArgv)) {
+		if e.value.ManagedThread == "" && e.value.Persistent && e.value.Hostname != "" && !e.value.Agent() && (!e.value.HasSavedFields() || ExternalTmuxAttach(e.value.ExecArgv)) {
 			_ = b.startLocked(e, "", "")
+			if e.run != nil {
+				e.run.startupTaskRecovery = true
+			}
 		}
 	}
 	if len(b.order) > 0 {
@@ -258,7 +290,7 @@ func (b *Broker) ownerEntriesLocked(owner string) []*entry {
 	result := []*entry{}
 	for _, id := range b.order {
 		e := b.entries[id]
-		if e.value.Owner == owner && !e.value.Agent() && e.value.Companion == "" {
+		if e.value.Owner == owner && !e.value.Agent() {
 			result = append(result, e)
 		}
 	}
@@ -281,6 +313,32 @@ func (b *Broker) Get(owner, id string) (Session, error) {
 		return Session{}, err
 	}
 	return e.value.clone(), nil
+}
+
+// NativeSelection is an in-memory ownership/run observation, never persisted
+// authority. Callers seal it into an opaque, boot-bound freshness proof.
+type NativeSelection struct {
+	Session    Session
+	Generation uint64
+}
+
+func (b *Broker) NativeSelections(owner string) []NativeSelection {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	result := []NativeSelection{}
+	for _, e := range b.ownerEntriesLocked(owner) {
+		result = append(result, NativeSelection{Session: e.value.clone(), Generation: e.generation})
+	}
+	return result
+}
+func (b *Broker) NativeSelection(owner, id string) (NativeSelection, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e, err := b.ownedLocked(owner, id)
+	if err != nil {
+		return NativeSelection{}, err
+	}
+	return NativeSelection{Session: e.value.clone(), Generation: e.generation}, nil
 }
 func (b *Broker) Scrollback(owner, id string) (string, error) {
 	b.mu.Lock()
@@ -306,6 +364,20 @@ func uuid() (string, error) {
 func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.createLocked(owner, request, "", "")
+}
+
+type creationNotAdmitted struct{ error }
+
+func (e creationNotAdmitted) Unwrap() error { return e.error }
+
+func (b *Broker) createLocked(owner string, request CreateRequest, id, originalAdmission string) (created Session, createErr error) {
+	beforeAdmission := true
+	defer func() {
+		if originalAdmission != "" && beforeAdmission && createErr != nil {
+			createErr = creationNotAdmitted{createErr}
+		}
+	}()
 	if b.closed {
 		return Session{}, ErrClosed
 	}
@@ -318,9 +390,15 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	if request.Username == "" && request.Transport != "local" {
 		return Session{}, invalid("username is required")
 	}
-	id, err := uuid()
-	if err != nil {
-		return Session{}, err
+	if id == "" {
+		var err error
+		id, err = uuid()
+		if err != nil {
+			return Session{}, err
+		}
+	}
+	if b.entries[id] != nil {
+		return Session{}, ErrRecoveryConflict
 	}
 	if request.Port == 0 {
 		request.Port = 22
@@ -375,8 +453,9 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 	if request.Transport == "exec" {
 		title = fmt.Sprintf("%s:%d", request.Hostname, request.Port)
 	}
-	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: true}
-	e := &entry{value: s}
+	s := Session{ID: id, Kind: "terminal", Owner: owner, Transport: request.Transport, HostID: request.HostID, Hostname: request.Hostname, Port: request.Port, Username: request.Username, KeyID: request.KeyID, ExecCommand: request.ExecCommand, Cols: request.Cols, Rows: request.Rows, Row: row, Col: col, State: "connecting", CreatedAt: now(), UpdatedAt: now(), Title: title, Persistent: originalAdmission == "" && request.AuthorizeFirstLaunch == nil, OriginalAdmission: originalAdmission}
+	e := &entry{value: s, initialKeyPath: request.ResolvedKeyPath, authorizeFirstLaunch: request.AuthorizeFirstLaunch}
+	beforeAdmission = false
 	b.entries[id] = e
 	b.order = append(b.order, id)
 	initial := request.InitialCommand
@@ -433,6 +512,7 @@ func (b *Broker) Create(owner string, request CreateRequest) (Session, error) {
 		return Session{}, err
 	}
 	b.audit(map[string]any{"type": "session_created", "session_id": id, "hostname": s.Hostname, "username": s.Username})
+	b.emitLocked(e, "session.created", map[string]any{"state": e.value.State})
 	return e.value.clone(), nil
 }
 
@@ -441,8 +521,17 @@ func (b *Broker) startLocked(e *entry, password, initial string) error {
 }
 
 func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, transcript *transcriptLog) error {
+	if e.value.ManagedThread != "" {
+		if e.authorizeFirstLaunch == nil {
+			return ErrManagedAttachment
+		}
+		initial = ""
+	}
 	if e.launchDone != nil {
 		return ErrRecoveryConflict
+	}
+	if e.value.HasSavedFields() {
+		return b.startExternalTmuxLocked(e, password, "")
 	}
 	e.value.CoordinationActivity = nil
 	e.value.CoordinationChannel = ""
@@ -490,7 +579,11 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		// owner: the attempted launch may have discovered a replacement.
 		e.value.LocalOwner = nil
 	}
+	authorizeFirstLaunch := e.authorizeFirstLaunch
+	e.authorizeFirstLaunch = nil
 	request := e.value.launchRequest()
+	request.ResolvedKeyPath = e.initialKeyPath
+	e.initialKeyPath = nil
 	coordinationLaunch := b.coordinationLaunch
 	launch := b.launch
 	// Both coordination provisioning and native provider startup can perform
@@ -530,6 +623,22 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 	} else {
 		request.Coordination = access
 	}
+	if authorizeFirstLaunch != nil {
+		b.mu.Unlock()
+		denied := authorizeFirstLaunch()
+		b.mu.Lock()
+		if denied != nil {
+			e.value.State = "error"
+			e.value.UpdatedAt = now()
+			if e.value.ManagedThread != "" {
+				return ErrManagedAttachment
+			}
+			return invalid("saved SSH authority changed before launch")
+		}
+		if b.closed || b.entries[e.value.ID] != e || e.generation != generation {
+			return ErrRecoveryConflict
+		}
+	}
 	b.mu.Unlock()
 	p, err := launch(request, password)
 	b.mu.Lock()
@@ -563,6 +672,16 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		e.value.UpdatedAt = now()
 		return err
 	}
+	// A scoped first launch stays nonpersistent through preparation and approval,
+	// so a checkpoint or crash cannot replay an unconfirmed connection attempt.
+	if authorizeFirstLaunch != nil && e.value.OriginalAdmission == "" && e.value.ManagedThread == "" {
+		e.value.Persistent = true
+	}
+	b.installProcessLocked(e, p, request, initial, transcript)
+	return nil
+}
+
+func (b *Broker) installProcessLocked(e *entry, p process, request terminal.LaunchRequest, initial string, transcript *transcriptLog) {
 	if e.value.LocalOwnerManaged {
 		if source, ok := p.(interface {
 			LocalOwnerTarget() *terminal.LocalOwnerTarget
@@ -586,7 +705,16 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		e.value.BrowserLocal = source.BrowserOnServer()
 	}
 	r := &run{process: p, log: transcript, initial: initial, first: true, input: make(chan terminalInput, 256), inputGate: make(chan struct{}, 1), stopped: make(chan struct{}), generation: e.generation, replayUntil: time.Now().Add(1500 * time.Millisecond)}
+	inputProvider, _ := p.(interface{ InputAfterOutput() bool })
+	if e.value.HasSavedFields() || inputProvider != nil && inputProvider.InputAfterOutput() {
+		// Local and validated external tmux attach can discard input while
+		// configuring the PTY. Keep it in this run's bounded queue until actual
+		// terminal output, without replay on a later run. Other providers may
+		// legitimately wait for input silently.
+		r.inputReady = make(chan struct{})
+	}
 	e.run = r
+	b.resetProgramStatusLocked(e)
 	logging := b.loggingEnabledLocked()
 	if e.value.TranscriptEnabled != nil {
 		logging = *e.value.TranscriptEnabled
@@ -598,7 +726,6 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 	b.workers.Add(2)
 	go b.read(e.value.ID, r)
 	go b.writeInput(r)
-	return nil
 }
 
 // Fall back once per session: the persisted transport becomes SSH, so restore
@@ -634,7 +761,7 @@ func (b *Broker) fallbackLocked(e *entry, password, initial string) (bool, error
 	return true, err
 }
 
-func (b *Broker) Reconnect(owner, id, password string) (Session, error) {
+func (b *Broker) Reconnect(owner, id, password string, externalSelection ...string) (Session, error) {
 	b.agentMu.Lock()
 	defer b.agentMu.Unlock()
 	b.mu.Lock()
@@ -647,17 +774,23 @@ func (b *Broker) Reconnect(owner, id, password string) (Session, error) {
 		b.mu.Unlock()
 		return Session{}, err
 	}
+	if e.value.ManagedThread != "" {
+		b.mu.Unlock()
+		return Session{}, ErrManagedAttachment
+	}
 	if e.value.LocalStop != nil {
 		b.mu.Unlock()
 		return Session{}, ErrLocalStopRequired
 	}
-	// Saved Agent Deck and OpenRig viewers are not relaunched. A local tmux
-	// attach is the only external command WebMux runs again, and attach does
-	// not kill the session it joins. The previous viewer process is closed
-	// only after that check, so a rejected reconnect leaves the session alone.
-	if e.value.Rig != nil && !ExternalTmuxAttach(e.value.ExecArgv) {
+	if e.value.HasSavedFields() {
+		selection := ""
+		if len(externalSelection) == 1 {
+			selection = externalSelection[0]
+		}
+		err := b.startExternalTmuxLocked(e, password, selection)
+		value := e.value.clone()
 		b.mu.Unlock()
-		return Session{}, invalid("This viewer was attached through Agent Deck or OpenRig, which WebMux no longer launches. The external tmux session was left running. Attach it from a WebMux terminal with tmux attach. Nothing was stopped.")
+		return value, err
 	}
 	if e.value.Agent() {
 		if _, err := b.agents.Access(e.value.AgentID); err != nil {
@@ -730,9 +863,6 @@ func (b *Broker) Patch(owner, id string, patch Patch) (Session, error) {
 	case patch.Minimized != nil:
 		e.value.Minimized = *patch.Minimized
 	case patch.ProjectLabel != nil:
-		if e.value.Rig != nil {
-			return Session{}, invalid("Provider-managed projects are named by their coordinator")
-		}
 		label := strings.TrimSpace(*patch.ProjectLabel)
 		if !utf8.ValidString(label) || len(utf16.Encode([]rune(label))) > 128 || strings.ContainsFunc(label, unicode.IsControl) {
 			return Session{}, invalid("project label must be at most 128 characters without control characters")
@@ -790,7 +920,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 	oldPositions := map[*entry][2]int{}
 	delete(b.entries, id)
 	b.order = slices.DeleteFunc(b.order, func(value string) bool { return value == id })
-	if !e.value.Agent() && e.value.Companion == "" {
+	if !e.value.Agent() {
 		items := b.ownerEntriesLocked(owner)
 		for _, item := range items {
 			oldPositions[item] = [2]int{item.value.Row, item.value.Col}
@@ -812,6 +942,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 			b.closeViewersLocked(e, code, reason)
 			e.value.State = "disconnected"
 			e.value.UpdatedAt = now()
+			b.emitLocked(e, "session.disconnected", map[string]any{"state": "disconnected", "reason": "revoked"})
 			if r != nil {
 				r.stop()
 				r.log.stop("deleted")
@@ -833,6 +964,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 		r.log.stop("deleted")
 	}
 	b.audit(map[string]any{"type": "session_deleted", "session_id": id})
+	b.emitLocked(e, "session.deleted", map[string]any{})
 	b.mu.Unlock()
 	if r != nil {
 		_ = r.process.Close()
@@ -841,21 +973,27 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 }
 
 func (b *Broker) Input(owner, id, data string) error {
-	return b.input(owner, id, data, false)
+	return b.input(owner, id, data, false, nil)
 }
 
 // InputIfConnected reports stopped sessions rather than silently dropping a
 // message when the provider exits between discovery and queue admission.
 func (b *Broker) InputIfConnected(owner, id, data string) error {
-	return b.input(owner, id, data, true)
+	return b.input(owner, id, data, true, nil)
 }
-func (b *Broker) input(owner, id, data string, requireConnected bool) error {
+func (b *Broker) InputAtGeneration(owner, id, data string, generation uint64) error {
+	return b.input(owner, id, data, true, &generation)
+}
+func (b *Broker) input(owner, id, data string, requireConnected bool, expected *uint64) error {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
 		return ErrClosed
 	}
 	e, err := b.ownedLocked(owner, id)
+	if err == nil && expected != nil && e.generation != *expected {
+		err = ErrRecoveryConflict
+	}
 	if err == nil && e.value.LocalStop != nil {
 		err = ErrLocalStopRequired
 	}
@@ -913,6 +1051,36 @@ var ErrRecoveryWaiting = errors.New("This session is waiting for recovery. Open 
 
 func (b *Broker) writeInput(r *run) {
 	defer b.workers.Done()
+	if r.inputReady != nil {
+		// Drain the existing bounded channel while startup waits. A fast stream of
+		// single-character frames must not fill its slots before tmux is ready.
+		// These bytes stay charged to the same inputBytes budget until written.
+		var pending strings.Builder
+		var epoch uint64
+	waiting:
+		for {
+			select {
+			case <-r.stopped:
+				return
+			case data := <-r.input:
+				if data.epoch != r.inputEpoch.Load() {
+					r.inputBytes.Add(-int64(len(data.data)))
+					continue
+				}
+				if pending.Len() != 0 && epoch != data.epoch {
+					r.inputBytes.Add(-int64(pending.Len()))
+					pending.Reset()
+				}
+				epoch = data.epoch
+				pending.WriteString(data.data)
+			case <-r.inputReady:
+				if pending.Len() != 0 && !b.writeQueuedInput(r, terminalInput{data: pending.String(), epoch: epoch}) {
+					return
+				}
+				break waiting
+			}
+		}
+	}
 	for {
 		select {
 		case <-r.stopped:
@@ -923,24 +1091,34 @@ func (b *Broker) writeInput(r *run) {
 		case <-r.stopped:
 			return
 		case data := <-r.input:
-			r.inputBytes.Add(-int64(len(data.data)))
-			select {
-			case r.inputGate <- struct{}{}:
-			case <-r.stopped:
-				return
-			}
-			var err error
-			if !r.restarting.Load() && data.epoch == r.inputEpoch.Load() {
-				_, err = r.process.Write([]byte(data.data))
-			}
-			<-r.inputGate
-			if err != nil {
+			if !b.writeQueuedInput(r, data) {
 				return
 			}
 		}
 	}
 }
+
+func (b *Broker) writeQueuedInput(r *run, data terminalInput) bool {
+	r.inputBytes.Add(-int64(len(data.data)))
+	select {
+	case r.inputGate <- struct{}{}:
+	case <-r.stopped:
+		return false
+	}
+	var err error
+	if !r.restarting.Load() && data.epoch == r.inputEpoch.Load() {
+		_, err = r.process.Write([]byte(data.data))
+	}
+	<-r.inputGate
+	return err == nil
+}
 func (b *Broker) Resize(owner, id string, cols, rows int) error {
+	return b.resize(owner, id, cols, rows, nil)
+}
+func (b *Broker) ResizeAtGeneration(owner, id string, cols, rows int, generation uint64) error {
+	return b.resize(owner, id, cols, rows, &generation)
+}
+func (b *Broker) resize(owner, id string, cols, rows int, expected *uint64) error {
 	if cols < 1 || cols > 500 || rows < 1 || rows > 200 {
 		return invalid("invalid terminal size")
 	}
@@ -950,6 +1128,9 @@ func (b *Broker) Resize(owner, id string, cols, rows int) error {
 		return ErrClosed
 	}
 	e, err := b.ownedLocked(owner, id)
+	if err == nil && expected != nil && e.generation != *expected {
+		err = ErrRecoveryConflict
+	}
 	var p process
 	if err == nil {
 		e.value.Cols, e.value.Rows = cols, rows
@@ -999,6 +1180,7 @@ func (b *Broker) read(id string, r *run) {
 	e.run = nil
 	r.stop()
 	r.log.stop("process_exit")
+	b.resetProgramStatusLocked(e)
 	// Mosh's client enters the alternate screen before its UDP handshake.
 	// On timeout it prints this explicit failure after leaving that screen.
 	// Do not replace a successfully established session on logout or loss of
@@ -1018,6 +1200,7 @@ func (b *Broker) read(id string, r *run) {
 		b.logger.Error("save terminal exit", "error", err)
 	}
 	b.audit(map[string]any{"type": "session_exited", "session_id": id, "exit_code": exit.Code})
+	b.emitLocked(e, "session.exited", map[string]any{"state": "disconnected", "exit_code": exit.Code})
 }
 func (b *Broker) output(id string, r *run, data string) {
 	b.mu.Lock()
@@ -1083,6 +1266,16 @@ func (b *Broker) output(id string, r *run, data string) {
 			b.transcriptErrorLocked(id, r, r.log, err)
 		}
 	}
+	// A signed provider packet can arrive before tmux configures its PTY.
+	// Protocol-only output must not release the early-input queue.
+	if data != "" && r.inputReady != nil {
+		select {
+		case <-r.inputReady:
+		default:
+			close(r.inputReady)
+		}
+	}
+	b.programStatusLocked(e, r, data)
 	b.markConnectedLocked(id, e, r)
 	e.appendReplay(data)
 	b.broadcastLocked(e, Event{"type": "output", "session_id": id, "data": data})
@@ -1095,6 +1288,7 @@ func (b *Broker) markConnectedLocked(id string, e *entry, r *run) {
 		r.first = false
 		e.value.State = "connected"
 		e.value.UpdatedAt = now()
+		b.emitLocked(e, "session.connected", map[string]any{"state": "connected"})
 		status := Event{"type": "status", "session_id": id, "state": "connected"}
 		e.snapshotMetadata(status)
 		b.broadcastLocked(e, status)
@@ -1161,7 +1355,7 @@ func (b *Broker) persistLocked() error {
 	for _, id := range b.order {
 		s := b.entries[id].value
 		sessions = append(sessions, s)
-		if !s.Agent() && s.Companion == "" {
+		if !s.Agent() {
 			tiles = append(tiles, map[string]any{"session_id": s.ID, "row": s.Row, "col": s.Col})
 		}
 	}
@@ -1209,6 +1403,7 @@ func (b *Broker) Close() error {
 		return nil
 	}
 	b.closed = true
+	b.events.closeAll()
 	close(b.policyStop)
 	var processes []process
 	for _, e := range b.entries {

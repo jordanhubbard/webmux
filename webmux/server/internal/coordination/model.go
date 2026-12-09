@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
 	"path"
 	"strings"
 	"time"
@@ -67,6 +68,9 @@ func validBinding(p *Binding) bool {
 }
 
 type MemberInput struct {
+	// BrokerRun is a transient execution-host fence. It never travels in peer
+	// JSON and is stripped before retaining member records.
+	BrokerRun     uint64   `json:"-"`
 	Interface     string   `json:"interface"`
 	ProjectStatus string   `json:"project_status"`
 	Ref           Ref      `json:"ref"`
@@ -162,19 +166,20 @@ type Result struct {
 	Conflicts  []Claim            `json:"conflicts,omitempty"`
 }
 type View struct {
-	AuthorityTime time.Time      `json:"authority_time"`
-	HistoryEpoch  string         `json:"history_epoch,omitempty"`
-	Peers         []PeerView     `json:"peers,omitempty"`
-	Scope         string         `json:"scope"`
-	Contract      string         `json:"contract"`
-	Enabled       bool           `json:"enabled"`
-	Self          *Member        `json:"self,omitempty"`
-	Members       []Member       `json:"members"`
-	Claims        []Claim        `json:"claims"`
-	Inbox         []Message      `json:"inbox"`
-	Outbox        []Message      `json:"outbox"`
-	NextCursor    uint64         `json:"next_cursor"`
-	Resources     []ResourceView `json:"resources"`
+	Hardware      *hostmetrics.Snapshot `json:"hardware,omitempty"`
+	AuthorityTime time.Time             `json:"authority_time"`
+	HistoryEpoch  string                `json:"history_epoch,omitempty"`
+	Peers         []PeerView            `json:"peers,omitempty"`
+	Scope         string                `json:"scope"`
+	Contract      string                `json:"contract"`
+	Enabled       bool                  `json:"enabled"`
+	Self          *Member               `json:"self,omitempty"`
+	Members       []Member              `json:"members"`
+	Claims        []Claim               `json:"claims"`
+	Inbox         []Message             `json:"inbox"`
+	Outbox        []Message             `json:"outbox"`
+	NextCursor    uint64                `json:"next_cursor"`
+	Resources     []ResourceView        `json:"resources"`
 }
 type receipt struct {
 	Reservation *ReservationIntent `json:"reservation_intent,omitempty"`
