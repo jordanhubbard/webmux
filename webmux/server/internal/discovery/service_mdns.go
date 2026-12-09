@@ -628,7 +628,9 @@ func boundServiceWriter(conn *net.UDPConn, address netip.Addr, ifaces []net.Inte
 
 func prepareIPv4(p *ipv4.PacketConn, ifaces []net.Interface) error {
 	_ = p.SetTTL(255)
-	_ = p.SetControlMessage(ipv4.FlagInterface|ipv4.FlagTTL, true)
+	if err := prepareServiceIPv4Control(p); err != nil {
+		return err
+	}
 	_ = p.SetMulticastTTL(255)
 	_ = p.SetMulticastLoopback(true)
 	group := &net.UDPAddr{IP: net.ParseIP("224.0.0.251"), Port: mdnsPort}
@@ -652,7 +654,9 @@ func prepareIPv4(p *ipv4.PacketConn, ifaces []net.Interface) error {
 
 func prepareIPv6(p *ipv6.PacketConn, ifaces []net.Interface) error {
 	_ = p.SetHopLimit(255)
-	_ = p.SetControlMessage(ipv6.FlagInterface|ipv6.FlagHopLimit, true)
+	if err := prepareServiceIPv6Control(p); err != nil {
+		return err
+	}
 	_ = p.SetMulticastHopLimit(255)
 	_ = p.SetMulticastLoopback(true)
 	group := &net.UDPAddr{IP: net.ParseIP("ff02::fb"), Port: mdnsPort}
@@ -716,10 +720,10 @@ func queryLoop(ctx context.Context, p4 *ipv4.PacketConn, p6 *ipv6.PacketConn, if
 			}
 			for _, ifi := range ifaces {
 				if p4 != nil {
-					_, _ = p4.WriteTo(raw, &ipv4.ControlMessage{IfIndex: ifi.Index}, &net.UDPAddr{IP: net.ParseIP("224.0.0.251"), Port: mdnsPort})
+					writeServiceIPv4(p4, raw, ifi.Index, &net.UDPAddr{IP: net.ParseIP("224.0.0.251"), Port: mdnsPort})
 				}
 				if p6 != nil {
-					_, _ = p6.WriteTo(raw, &ipv6.ControlMessage{IfIndex: ifi.Index}, &net.UDPAddr{IP: net.ParseIP("ff02::fb"), Port: mdnsPort})
+					writeServiceIPv6(p6, raw, ifi.Index, &net.UDPAddr{IP: net.ParseIP("ff02::fb"), Port: mdnsPort})
 				}
 			}
 		}
@@ -752,13 +756,13 @@ func ptrQuery(name string) ([]byte, error) {
 func readIPv4(ctx context.Context, p *ipv4.PacketConn, allowed map[int]bool, services []mdns.ServiceInstance, assembler *serviceAssembler, onEvent func(mdns.ServiceEvent), failed func(error), write servicePacketWriter) {
 	if write == nil {
 		write = func(payload []byte, index int, dst *net.UDPAddr) {
-			_, _ = p.WriteTo(payload, &ipv4.ControlMessage{IfIndex: index}, dst)
+			writeServiceIPv4(p, payload, index, dst)
 		}
 	}
 	buf := make([]byte, 9000)
 	for ctx.Err() == nil {
 		_ = p.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-		n, cm, src, err := p.ReadFrom(buf)
+		n, cm, src, err := readServiceIPv4(p, buf)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -789,13 +793,13 @@ func readIPv4(ctx context.Context, p *ipv4.PacketConn, allowed map[int]bool, ser
 func readIPv6(ctx context.Context, p *ipv6.PacketConn, allowed map[int]bool, services []mdns.ServiceInstance, assembler *serviceAssembler, onEvent func(mdns.ServiceEvent), failed func(error), write servicePacketWriter) {
 	if write == nil {
 		write = func(payload []byte, index int, dst *net.UDPAddr) {
-			_, _ = p.WriteTo(payload, &ipv6.ControlMessage{IfIndex: index}, dst)
+			writeServiceIPv6(p, payload, index, dst)
 		}
 	}
 	buf := make([]byte, 9000)
 	for ctx.Err() == nil {
 		_ = p.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-		n, cm, src, err := p.ReadFrom(buf)
+		n, cm, src, err := readServiceIPv6(p, buf)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
