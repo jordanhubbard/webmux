@@ -1,5 +1,6 @@
 // Package clauderuntime reads and messages explicitly enrolled native Claude
-// conversations. It never starts, resumes, interrupts or stops a coding job.
+// conversations. Session-bound advice can continue a qualified idle conversation;
+// it never creates, interrupts or stops a coding process or resumes a native goal.
 package clauderuntime
 
 import (
@@ -32,6 +33,19 @@ type Snapshot struct {
 }
 
 func (s Snapshot) Directory() string { return s.cwd }
+
+// CanAdvise describes qualified native queue states, not execution authority.
+// Idle delivery is separately qualified against the exact installed binaries.
+func (s Snapshot) CanAdvise() bool {
+	switch s.Version {
+	case "2.1.278":
+		return s.Status == "busy"
+	case "2.1.337", "2.1.339":
+		return s.Status == "busy" || s.Status == "idle" || s.Status == "shell"
+	default:
+		return false
+	}
+}
 
 // Advice is conversation-scoped workflow guidance. Claude's peer protocol has
 // an atomic session-ID guard, but no expected-turn precondition. This type is

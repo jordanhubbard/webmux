@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,6 +65,26 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 		pin, _ := json.Marshal(map[string]any{"session_id": "claude:" + id, "authority_server_id": "local"})
 		requireStatus(t, request(h, "POST", "/api/coordinator/task-authorities", string(pin), admin), 200)
 	}
+	unresolved := 0
+	if os.Getenv("WEBMUX_NATIVE_PENDING_ADVICE") == "1" {
+		// Model the real crash window after durable begin-dispatch but before
+		// native I/O. Preserve its unknown outcome; only the later, independent
+		// reviewer action below uses the actual native transport.
+		source, err := s.claudeCoordinatorSource(ctx, "owner", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source.task.Steer = func(context.Context, string, string, func() error) (nativeSteeringReceipt, error) {
+			return nativeSteeringReceipt{Outcome: "uncertain"}, errors.New("fixture crash window before native I/O")
+		}
+		s.operation.effects.RLock()
+		_, err = s.dispatchObservedNativeSubject(ctx, "owner", source, "Preserve the previous retained job while it runs.", "fixture-unobserved-old-advice", "steer", "")
+		s.operation.effects.RUnlock()
+		if err == nil {
+			t.Fatal("Fixture did not retain the first unknown outcome")
+		}
+		unresolved = 1
+	}
 	const skills = "Use the original job identity; preserve this native conversation."
 	guide, _ := json.Marshal(map[string]string{"content": skills})
 	requireStatus(t, request(h, "PUT", "/api/evaluator/guidance", string(guide), admin), 200)
@@ -78,6 +99,9 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 		modelInput, _ := json.Marshal(input)
 		if !strings.Contains(string(modelInput), skills) {
 			t.Error("native controller model did not read saved steering skills")
+		}
+		if unresolved != 0 && !strings.Contains(string(modelInput), "advice_delivery_notice") {
+			t.Error("reviewer was not told to preserve the earlier unknown outcome")
 		}
 		decision, _ := json.Marshal(evaluator.Decision{Summary: "The disposable native job awaits its provider; preserve its scope.", Actions: []evaluator.Action{{Target: "claude:" + id, Intervention: "event_wait", Reason: finding}}})
 		w.Header().Set("Content-Type", "application/json")
@@ -109,7 +133,7 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 	}
 	node, _ := s.coordinationNode()
 	inventory, err := s.sessionCoord.service.TaskInventory(node, "owner", "", "", 100)
-	if err != nil || len(inventory.Tasks) != 1 || inventory.Tasks[0].Pending == nil || inventory.Tasks[0].Spec.ScopeKind != "conversation_advice" || inventory.Tasks[0].Pending.NativeTurn != "" || inventory.Tasks[0].Pending.NativeSenderPID != os.Getpid() {
+	if err != nil || len(inventory.Tasks) != 1 || inventory.Tasks[0].Pending == nil || len(inventory.Tasks[0].UnresolvedAdvice) != unresolved || inventory.Tasks[0].Spec.ScopeKind != "conversation_advice" || inventory.Tasks[0].Pending.NativeTurn != "" || inventory.Tasks[0].Pending.NativeSenderPID != os.Getpid() {
 		t.Fatal("advice admitted as exact-turn execution", inventory, err)
 	}
 	originalCustodian := inventory.Tasks[0].Custodian
@@ -143,7 +167,7 @@ func TestNativePeerIsolatedExecutable(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if len(inventory.Tasks) != 1 || inventory.Tasks[0].Pending != nil || inventory.Tasks[0].Custodian != originalCustodian || inventory.Tasks[0].ExecutionState != "conversation advice only; execution is not controlled" {
+	if len(inventory.Tasks) != 1 || inventory.Tasks[0].Pending != nil || len(inventory.Tasks[0].UnresolvedAdvice) != unresolved || inventory.Tasks[0].Custodian != originalCustodian || inventory.Tasks[0].ExecutionState != "conversation advice only; execution is not controlled" {
 		t.Fatal("native advice receipt/custody incorrect", inventory)
 	}
 	visible := false
