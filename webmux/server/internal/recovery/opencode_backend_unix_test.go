@@ -4,6 +4,7 @@ package recovery
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
 )
 
 func TestMain(m *testing.M) {
@@ -140,7 +143,8 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 	}
 }
 
-func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
+func officialOpenCodeOwner(t *testing.T) (*exec.Cmd, string) {
+	t.Helper()
 	if os.Getenv("WEBMUX_QUALIFY_OPENCODE") != "1" {
 		t.Skip("set WEBMUX_QUALIFY_OPENCODE=1 to qualify the installed runtime")
 	}
@@ -163,6 +167,26 @@ func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
 		"XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_DATA_HOME=" + filepath.Join(home, "data"),
 		"XDG_STATE_HOME=" + filepath.Join(home, "state"), "XDG_CACHE_HOME=" + filepath.Join(home, "cache"),
 		"OPENCODE_DISABLE_MODELS_FETCH=true", "OPENCODE_SERVER_PASSWORD=" + password}
+	return cmd, password
+}
+
+func probeOpenCodeBackend(address, password string) (int, error) {
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: time.Second}
+	request, err := http.NewRequest(http.MethodGet, address+"/api/session", nil)
+	if err != nil {
+		return 0, err
+	}
+	request.SetBasicAuth("opencode", password)
+	response, err := client.Do(request)
+	if err != nil {
+		return 0, err
+	}
+	_ = response.Body.Close()
+	return response.StatusCode, nil
+}
+
+func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
+	cmd, password := officialOpenCodeOwner(t)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()
 	if err != nil {
@@ -186,30 +210,104 @@ func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("owned official backend did not listen")
 	}
-	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: time.Second}
-	probe := func() (*http.Response, error) {
-		request, err := http.NewRequest(http.MethodGet, address+"/api/session", nil)
-		if err != nil {
-			return nil, err
-		}
-		request.SetBasicAuth("opencode", password)
-		return client.Do(request)
-	}
-	response, err := probe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("official backend response: %s", response.Status)
+	status, err := probeOpenCodeBackend(address, password)
+	if err != nil || status != http.StatusOK {
+		t.Fatalf("official backend response: %d %v", status, err)
 	}
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	_ = cmd.Wait()
-	response, err = probe()
-	if err == nil {
-		_ = response.Body.Close()
-		t.Fatalf("the private official listener survived wrapper termination: %s", response.Status)
+	if status, err = probeOpenCodeBackend(address, password); err == nil {
+		t.Fatalf("the private official listener survived wrapper termination: HTTP %d", status)
 	}
+}
+
+func TestOfficialOpenCodeBackendFollowsDurableTerminal(t *testing.T) {
+	owner, password := officialOpenCodeOwner(t)
+	tmux, err := exec.LookPath("tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep the socket short enough for native Unix-domain addressing.
+	root, err := os.MkdirTemp("/tmp", "wmoc-life-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	socket := filepath.Join(root, "tmux.sock")
+	command := func(args ...string) *exec.Cmd {
+		process := exec.Command(tmux, append([]string{"-S", socket, "-f", "/dev/null"}, args...)...)
+		process.Dir, process.Env = owner.Dir, owner.Env
+		return process
+	}
+	checked := func(args ...string) []byte {
+		t.Helper()
+		out, err := command(args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("tmux %s: %v: %s", args[0], err, out)
+		}
+		return out
+	}
+	const session = "webmux-opencode-fixture"
+	defer func() { _ = command("kill-server").Run() }()
+	checked(append([]string{"new-session", "-d", "-s", session, "-x", "120", "--"}, owner.Args...)...)
+
+	wait := func(label string, check func() bool) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		tick := time.NewTicker(40 * time.Millisecond)
+		defer tick.Stop()
+		for !check() {
+			select {
+			case <-ctx.Done():
+				t.Fatalf("%s: %v", label, ctx.Err())
+			case <-tick.C:
+			}
+		}
+	}
+	var address string
+	wait("owned official backend listening", func() bool {
+		pane := checked("capture-pane", "-p", "-t", session)
+		match := openCodeListening.FindSubmatch(pane)
+		if len(match) != 3 {
+			return false
+		}
+		address = string(match[1])
+		status, err := probeOpenCodeBackend(address, password)
+		return err == nil && status == http.StatusOK
+	})
+
+	viewer := command("attach-session", "-t", session)
+	viewer.Env = append(viewer.Env, "TERM=xterm")
+	tty, err := pty.Start(viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tty.Close()
+	viewerExited := make(chan error, 1)
+	go func() { _, _ = io.Copy(io.Discard, tty) }()
+	go func() { viewerExited <- viewer.Wait() }()
+	wait("durable terminal viewer attached", func() bool {
+		return len(checked("list-clients", "-t", session)) != 0
+	})
+	checked("detach-client", "-s", session)
+	select {
+	case err := <-viewerExited:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("tmux viewer did not detach")
+	}
+	if status, err := probeOpenCodeBackend(address, password); err != nil || status != http.StatusOK {
+		t.Fatalf("detaching ended the live backend: HTTP %d %v", status, err)
+	}
+
+	checked("kill-session", "-t", session)
+	wait("terminal teardown stopped the native listener", func() bool {
+		_, err := probeOpenCodeBackend(address, password)
+		return err != nil
+	})
 }
