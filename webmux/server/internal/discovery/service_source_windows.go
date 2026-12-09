@@ -112,13 +112,45 @@ func windowsServiceInterface(control []byte, level, kind int32) int {
 }
 
 func writeServiceIPv4(p *ipv4.PacketConn, payload []byte, index int, dst *net.UDPAddr) {
-	_, _, _ = p.PacketConn.(*net.UDPConn).WriteMsgUDP(payload, serviceSourceControl(net.IPv4zero, index), dst)
+	writeWindowsServicePacket(p.PacketConn.(*net.UDPConn), payload, index, dst)
 }
 
 func writeServiceIPv6(p *ipv6.PacketConn, payload []byte, index int, dst *net.UDPAddr) {
+	writeWindowsServicePacket(p.PacketConn.(*net.UDPConn), payload, index, dst)
+}
+
+func writeWindowsServicePacket(conn *net.UDPConn, payload []byte, index int, dst *net.UDPAddr) {
+	if index <= 0 {
+		return
+	}
+	iface := net.Interface{Index: index}
+	addresses, err := iface.Addrs()
+	if err != nil {
+		return
+	}
 	target := *dst
-	if target.Zone == "" && (target.IP.IsLinkLocalMulticast() || target.IP.IsLinkLocalUnicast()) {
+	ipv4 := target.IP.To4() != nil
+	linkLocal := target.IP.IsLinkLocalUnicast() || (!ipv4 && target.IP.IsLinkLocalMulticast())
+	if !ipv4 && linkLocal && target.Zone == "" {
 		target.Zone = zoneName(index)
 	}
-	_, _, _ = p.PacketConn.(*net.UDPConn).WriteMsgUDP(payload, serviceSourceControl(net.IPv6zero, index), &target)
+	// Winsock needs an assigned source address as well as the index to
+	// route multicast on the selected adapter.
+	var source net.IP
+	for _, address := range addresses {
+		network, ok := address.(*net.IPNet)
+		if !ok || network.IP.IsUnspecified() || (network.IP.To4() != nil) != ipv4 {
+			continue
+		}
+		if network.Contains(target.IP) && !target.IP.IsMulticast() {
+			source = network.IP
+			break
+		}
+		if source == nil && (ipv4 || network.IP.IsLinkLocalUnicast() == linkLocal) {
+			source = network.IP
+		}
+	}
+	if source != nil {
+		_, _, _ = conn.WriteMsgUDP(payload, serviceSourceControl(source, index), &target)
+	}
 }
