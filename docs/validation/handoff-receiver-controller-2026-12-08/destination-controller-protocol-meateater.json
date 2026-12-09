@@ -1,0 +1,19 @@
+{
+  "host": "meateater",
+  "results": [
+    {
+      "binary": "destination-controller-http-linux-amd64.test",
+      "binary_sha256": "50d2f29deaae9a31b0e81735999db865dfc3d723cbbc170a47f42107160ef446",
+      "exit_code": 0
+    },
+    {
+      "binary": "destination-controller-unit-linux-amd64.test",
+      "binary_sha256": "92941a4486796aaeec820f7887958ef04196e8b7feeac91be05e616c0a45a69b",
+      "exit_code": 0
+    }
+  ],
+  "log_sha256": "a6211e7dc8e2ffb8bba425639c3939f9b908b2bd5621326ef68b3e3041eb28fc",
+  "scope": "native Linux source-command/reverse-HTTPS and accounting-file tests with isolated receiver proofs; native lifecycle separately qualified",
+  "published_summary_sha256": "28807d62f804d29a6a90b244529db632461f6eabfd684de9ad1775bb8f32e46d",
+  "published_log_is_summary": true
+}

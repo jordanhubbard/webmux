@@ -1,13 +1,8 @@
 name: Native federation renderer contract
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'webmux/server/internal/httpapi/federation*'
-      - 'webmux/server/internal/httpapi/main_test.go'
-      - '.github/workflows/federation-renderer.yml'
-      - 'scripts/qualify-federation-renderer.ps1'
 
 permissions:
   contents: read

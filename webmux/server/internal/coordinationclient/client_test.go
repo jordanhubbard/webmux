@@ -242,3 +242,65 @@ func TestLoadRefusesForeignSessionBeforeHTTP(t *testing.T) {
 		t.Fatalf("matching fixture session refused: %v", err)
 	}
 }
+
+func TestAssignmentStartReceiptNeverTurnsReplayIntoExecution(t *testing.T) {
+	subject := coordination.Ref{Node: strings.Repeat("a", 32), Owner: "owner", Session: "worker", Incarnation: strings.Repeat("b", 32)}
+	request := coordination.WorkReport{Request: "start-one-time", Assignment: strings.Repeat("c", 64), Fence: 1, Action: "running"}
+	result := coordination.WorkReportResult{Assignment: coordination.WorkAssignment{Contract: coordination.AssignmentContract, ID: request.Assignment, Worker: &subject, Fence: 1, State: "start-claimed"}, Disposition: "start-once"}
+	if err := AssignmentReceiptError(subject, request, result); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*coordination.WorkReportResult){func(r *coordination.WorkReportResult) { r.Replayed = true }, func(r *coordination.WorkReportResult) { r.Disposition = "historical" }, func(r *coordination.WorkReportResult) { r.Assignment.Fence++ }, func(r *coordination.WorkReportResult) { r.Assignment.State = "completed" }, func(r *coordination.WorkReportResult) { r.Assignment.ID = strings.Repeat("d", 64) }} {
+		changed := result
+		change(&changed)
+		if err := AssignmentReceiptError(subject, request, changed); err == nil {
+			t.Fatal("replayed or changed receipt granted execution", changed)
+		}
+	}
+}
+
+func TestLocalAvailabilityAndAssignmentReportsForwardInvocationSelector(t *testing.T) {
+	instance := strings.Repeat("a", 32)
+	t.Setenv(WorkerInstanceEnv, instance)
+	subject := coordination.Ref{Node: strings.Repeat("a", 32), Owner: "owner", Session: "worker", Incarnation: strings.Repeat("b", 32)}
+	report := coordination.WorkReport{Request: "begin-assignment-once", Assignment: strings.Repeat("c", 64), Fence: 1, Action: "running"}
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(WorkerInstanceHeader) != instance || r.Header.Get("Authorization") != "Bearer wmc1.local.fixture" {
+			t.Error("lost invocation or capability scope")
+		}
+		if r.URL.Path == "/availability" {
+			_ = json.NewEncoder(w).Encode(coordination.WorkOffer{Worker: subject, Revision: 1, Available: true})
+			return
+		}
+		if r.URL.Path != "/assignments/report" || r.Method != "POST" {
+			t.Error("wrong assignment route")
+			w.WriteHeader(404)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(coordination.WorkReportResult{Assignment: coordination.WorkAssignment{Contract: coordination.AssignmentContract, ID: report.Assignment, Worker: &subject, Fence: 1, State: "start-claimed"}, Disposition: "start-once"})
+	}))
+	defer endpoint.Close()
+	name := filepath.Join(t.TempDir(), "access.json")
+	t.Setenv("WEBMUX_COORDINATION_FILE", name)
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "")
+	t.Setenv("WEBMUX_RECOVERY_SESSION", "")
+	t.Setenv("WEBMUX_RECOVERY_NATIVE_PARENT", "")
+	access := Access{Contract: coordination.Contract, Endpoint: endpoint.URL, Capability: "wmc1.local.fixture", Subject: subject}
+	if err := WriteAccess(name, access); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Run([]string{"availability"}, strings.NewReader(`{"available":true}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	body, _ := json.Marshal(report)
+	if err := Run([]string{"assignment-report"}, bytes.NewReader(body), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []struct{ method, path string }{{"GET", "/availability"}, {"POST", "/availability?after=1"}, {"GET", "/assignments/report"}, {"POST", "/assignments/report?other=1"}} {
+		if err := Request(context.Background(), access, route.method, route.path, strings.NewReader(`{}`), &out); err == nil {
+			t.Fatal("invalid assignment route accepted", route)
+		}
+	}
+}

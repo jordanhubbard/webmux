@@ -20,6 +20,9 @@ const recoveryWorkerTimeout = 25 * time.Second
 // RPCRequest travels through a local pipe or authenticated SSH stdin. Keys must
 // never appear in a URL, command-line argument, terminal input or transcript.
 type RPCRequest struct {
+	OpenCodeAction        *OpenCodeAdviceAction      `json:"opencode_action,omitempty"`
+	PiAction              *PiAdviceAction            `json:"pi_action,omitempty"`
+	WorkerInstance        string                     `json:"worker_instance,omitempty"`
 	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
 	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
@@ -58,20 +61,27 @@ type RecoveryAction struct {
 }
 
 type RPCResponse struct {
-	Retry                 string                `json:"retry,omitempty"`
-	RestartSelection      string                `json:"restart_selection,omitempty"`
-	CoordinationDirectory string                `json:"coordination_directory,omitempty"`
-	CoordinationPlatform  string                `json:"coordination_platform,omitempty"`
-	CoordinationSocket    string                `json:"coordination_socket,omitempty"`
-	CoordinationProject   *coordination.Binding `json:"coordination_project,omitempty"`
-	BrowserRequest        *BrowserRequest       `json:"browser_request,omitempty"`
-	BrowserObservedAt     int64                 `json:"browser_observed_at,omitempty"`
-	Protocol              int                   `json:"protocol"`
-	Revision              uint64                `json:"revision,omitempty"`
-	Recording             bool                  `json:"recording"`
-	Events                []Event               `json:"events,omitempty"`
-	Outcome               string                `json:"outcome,omitempty"`
-	Error                 string                `json:"error,omitempty"`
+	OpenCodeResult         *OpenCodeActionResult `json:"opencode_result,omitempty"`
+	OpenCodeSources        []WorkSourceSnapshot  `json:"opencode_sources,omitempty"`
+	OpenCodeSourcesPartial bool                  `json:"opencode_sources_partial,omitempty"`
+	PiResult               *PiActionResult       `json:"pi_result,omitempty"`
+	PiSources              []WorkSourceSnapshot  `json:"pi_sources,omitempty"`
+	PiSourcesPartial       bool                  `json:"pi_sources_partial,omitempty"`
+	WorkSource             *WorkSourceSnapshot   `json:"work_source,omitempty"`
+	Retry                  string                `json:"retry,omitempty"`
+	RestartSelection       string                `json:"restart_selection,omitempty"`
+	CoordinationDirectory  string                `json:"coordination_directory,omitempty"`
+	CoordinationPlatform   string                `json:"coordination_platform,omitempty"`
+	CoordinationSocket     string                `json:"coordination_socket,omitempty"`
+	CoordinationProject    *coordination.Binding `json:"coordination_project,omitempty"`
+	BrowserRequest         *BrowserRequest       `json:"browser_request,omitempty"`
+	BrowserObservedAt      int64                 `json:"browser_observed_at,omitempty"`
+	Protocol               int                   `json:"protocol"`
+	Revision               uint64                `json:"revision,omitempty"`
+	Recording              bool                  `json:"recording"`
+	Events                 []Event               `json:"events,omitempty"`
+	Outcome                string                `json:"outcome,omitempty"`
+	Error                  string                `json:"error,omitempty"`
 }
 
 func readRPC(input io.Reader, value any) error {
@@ -170,11 +180,92 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		return RPCResponse{}, err
 	}
 	switch request.Operation {
+	case "opencode-sources-v1":
+		out := RPCResponse{OpenCodeSources: []WorkSourceSnapshot{}}
+		for _, info := range state.WorkSources {
+			if info.CLI == "" {
+				out.OpenCodeSourcesPartial = true
+			}
+			if info.CLI != "opencode" {
+				continue
+			}
+			if ctx.Err() != nil {
+				out.OpenCodeSourcesPartial = true
+				break
+			}
+			source, e := readCLIWorkSource(ctx, request.SessionID, request.Key, &info)
+			if e != nil || source.OpenCode == nil {
+				out.OpenCodeSourcesPartial = true
+				continue
+			}
+			out.OpenCodeSources = append(out.OpenCodeSources, source)
+		}
+		return out, nil
+	case "opencode-advice-v1", "opencode-readback-v1":
+		info, exists := state.WorkSources[request.WorkerInstance]
+		if !exists || info.CLI != "opencode" || request.OpenCodeAction == nil || request.Operation == "opencode-advice-v1" && request.OpenCodeAction.Permit.Operation != "steer" || request.Operation == "opencode-readback-v1" && request.OpenCodeAction.Permit.Operation != "receipt" {
+			return RPCResponse{}, ErrOpenCodeNotDispatched
+		}
+		result, e := readOpenCodeSourceAction(ctx, request.SessionID, request.Key, info, *request.OpenCodeAction)
+		if e != nil {
+			return RPCResponse{}, e
+		}
+		return RPCResponse{OpenCodeResult: &result}, nil
+	case "pi-sources-v1":
+		out := RPCResponse{PiSources: []WorkSourceSnapshot{}}
+		for _, info := range state.WorkSources {
+			if info.CLI == "" {
+				out.PiSourcesPartial = true
+			}
+			if info.CLI != "pi" {
+				continue
+			}
+			if ctx.Err() != nil {
+				out.PiSourcesPartial = true
+				break
+			}
+			source, e := readCLIWorkSource(ctx, request.SessionID, request.Key, &info)
+			if e != nil || source.Pi == nil {
+				out.PiSourcesPartial = true
+				continue
+			}
+			out.PiSources = append(out.PiSources, source)
+		}
+		return out, nil
+	case "pi-advice-v1", "pi-readback-v1":
+		info, exists := state.WorkSources[request.WorkerInstance]
+		if !exists || info.CLI != "pi" || request.PiAction == nil || request.Operation == "pi-advice-v1" && request.PiAction.Permit.Operation != "steer" || request.Operation == "pi-readback-v1" && request.PiAction.Permit.Operation != "receipt" {
+			return RPCResponse{}, ErrPiNotDispatched
+		}
+		result, e := readPiSourceAction(ctx, request.SessionID, request.Key, info, *request.PiAction)
+		if e != nil {
+			return RPCResponse{}, e
+		}
+		return RPCResponse{PiResult: &result}, nil
 	case "restart-preview":
 		selection, err := liveRestartSelection(ctx, request.SessionID)
 		return RPCResponse{RestartSelection: selection}, err
 	case "restart":
 		return restartLiveProvider(ctx, request)
+	case "work-source":
+		info, exists := state.WorkSources[request.WorkerInstance]
+		if !exists || !sourceOpaque(request.WorkerInstance) {
+			return RPCResponse{}, errors.New("native worker source is unavailable")
+		}
+		source, e := readCLIWorkSource(ctx, request.SessionID, request.Key, &info)
+		if e != nil {
+			return RPCResponse{}, e
+		}
+		_, e = updateHostState(request.SessionID, request.Key, false, func(current *HostState) error {
+			if now, exists := current.WorkSources[request.WorkerInstance]; !exists || now != info {
+				return errors.New("native worker changed during observation")
+			}
+			return nil
+		})
+		if e != nil {
+			return RPCResponse{}, e
+		}
+		return RPCResponse{WorkSource: &source}, nil
 	case "coordination-observe":
 		directory, err := coordinationProviderDirectory(ctx, request.SessionID)
 		return RPCResponse{CoordinationDirectory: directory, CoordinationPlatform: runtime.GOOS}, err

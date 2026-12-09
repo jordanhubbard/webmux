@@ -13,17 +13,20 @@ const WorkerContract = "webmux-local-work/v1"
 // WorkerView is deliberately not a fleet view or an execution permit. Retained
 // tasks describe existing custody; messages and self-reports cannot create it.
 type WorkerView struct {
-	Contract           string        `json:"contract"`
-	AuthorityTime      time.Time     `json:"authority_time"`
-	HistoryEpoch       string        `json:"history_epoch"`
-	Self               Member        `json:"self"`
-	RetainedTasks      []WorkerTask  `json:"retained_tasks"`
-	TasksIncomplete    bool          `json:"tasks_incomplete"`
-	Inbox              []Message     `json:"inbox"`
-	NextCursor         uint64        `json:"next_cursor"`
-	LegacyClaims       []Claim       `json:"legacy_claims"`
-	LegacyReservations []Reservation `json:"legacy_reservations"`
-	ExecutionAdmission bool          `json:"execution_admission"`
+	Assignments           []WorkAssignment `json:"assignments,omitempty"`
+	AssignmentOffer       *WorkOffer       `json:"assignment_offer,omitempty"`
+	AssignmentsIncomplete bool             `json:"assignments_incomplete,omitempty"`
+	Contract              string           `json:"contract"`
+	AuthorityTime         time.Time        `json:"authority_time"`
+	HistoryEpoch          string           `json:"history_epoch"`
+	Self                  Member           `json:"self"`
+	RetainedTasks         []WorkerTask     `json:"retained_tasks"`
+	TasksIncomplete       bool             `json:"tasks_incomplete"`
+	Inbox                 []Message        `json:"inbox"`
+	NextCursor            uint64           `json:"next_cursor"`
+	LegacyClaims          []Claim          `json:"legacy_claims"`
+	LegacyReservations    []Reservation    `json:"legacy_reservations"`
+	ExecutionAdmission    bool             `json:"execution_admission"`
 }
 
 // No steering lease, native credential, dispatch body or other worker is exposed.
@@ -67,6 +70,11 @@ func (s *Service) LocalWork(node, token string, inputs []MemberInput, after uint
 		if err != nil {
 			admitted = err
 			return nil
+		}
+		var assignmentErr error
+		out.Assignments, out.AssignmentOffer, out.AssignmentsIncomplete, assignmentErr = localAssignments(tx, self)
+		if assignmentErr != nil {
+			return assignmentErr
 		}
 		out.Self, out.AuthorityTime = self, now
 		out.HistoryEpoch = string(bucket(tx, "meta").Get([]byte("history_epoch")))

@@ -1,5 +1,6 @@
 name: Native federation diagnostics
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
     inputs:
@@ -8,13 +9,6 @@ on:
         type: choice
         options: ['1', '10']
         default: '1'
-  pull_request:
-    paths:
-      - 'tests/e2e/*federation*'
-      - 'webmux/frontend/src/components/ServerWorkspace*'
-      - 'webmux/frontend/src/components/Terminal*'
-      - 'webmux/server/internal/httpapi/federation*'
-      - '.github/workflows/federation-native.yml'
 
 permissions:
   contents: read
@@ -32,7 +26,7 @@ jobs:
         with:
           go-version-file: webmux/server/go.mod
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: npm

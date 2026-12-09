@@ -207,6 +207,14 @@ func readYAML(name string, out any) error {
 }
 
 func writeYAML(name string, value any) error {
+	data, err := yaml.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return writeConfigBytes(name, data)
+}
+
+func writeConfigBytes(name string, data []byte) error {
 	// Updating a linked config updates its target instead of removing the link.
 	resolved, err := filepath.EvalSymlinks(name)
 	if errors.Is(err, os.ErrNotExist) {
@@ -220,10 +228,6 @@ func writeYAML(name string, value any) error {
 			resolved, err = filepath.Join(parent, filepath.Base(name)), nil
 		}
 	}
-	if err != nil {
-		return err
-	}
-	data, err := yaml.Marshal(value)
 	if err != nil {
 		return err
 	}

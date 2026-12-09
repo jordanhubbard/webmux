@@ -1,0 +1,45 @@
+{
+  "issue": 1049,
+  "native_completion": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "4c5ba1f950decfb366fee71bc8b46a4fd76714fc865d4878189a0c658a34dc80",
+    "log_sha256": "aaecc031101dc7d163886375d13fc6338efd74103d5a1da4c12a8fef57854661"
+  },
+  "independent_validation": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "d280769ad9b684494c7b68d0e76d83c4962e1b511b0ce7f4c746c739aecc98e0",
+    "log_sha256": "5d520031977c95732b53dec63c8f5f096ed38e0b0afb2dffc759a1ed207e0583"
+  },
+  "native_linux_race": {
+    "host": "madmax",
+    "exit_code": 0,
+    "source_bundle_sha256": "e1ecc29d8256b7879516c4b6bbea13795ab53bd324d90472f6ffc133ab507216",
+    "log_sha256": "7afb140ca4ee05069e72b1372a0181e2dd659ac3260e734ab7618b0c5ec41949"
+  },
+  "source_bundle": {
+    "sha256": "e1ecc29d8256b7879516c4b6bbea13795ab53bd324d90472f6ffc133ab507216",
+    "internal_packages": [
+      "github.com/jordanhubbard/webmux/server/internal/executiondomain",
+      "github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint",
+      "github.com/jordanhubbard/webmux/server/internal/sessionprotocol",
+      "github.com/jordanhubbard/webmux/server/internal/workerbinding",
+      "github.com/jordanhubbard/webmux/server/internal/workersupervisor",
+      "github.com/jordanhubbard/webmux/server/internal/codexruntime",
+      "github.com/jordanhubbard/webmux/server/internal/gitobserve",
+      "github.com/jordanhubbard/webmux/server/internal/hostmetrics",
+      "github.com/jordanhubbard/webmux/server/internal/coordination",
+      "github.com/jordanhubbard/webmux/server/internal/handoffresult"
+    ],
+    "modules": {
+      "golang.org/x/net": "v0.62.0",
+      "github.com/gorilla/websocket": "v1.5.4-0.20240701034025-d67f41855da4",
+      "golang.org/x/sys": "v0.50.0",
+      "go.etcd.io/bbolt": "v1.5.0"
+    }
+  },
+  "scope": "Actual official-native work, completion, sealed result, independent validation and original-task acceptance on ONE physical host. No multi-host transport or production activation.",
+  "complete_migration": false,
+  "deployed": false
+}

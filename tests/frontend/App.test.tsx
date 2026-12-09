@@ -24,9 +24,12 @@ vi.mock('@frontend/hooks/useAuth', () => ({
 
 vi.mock('@frontend/utils/api', () => ({
   api: {
+    getStatistics: vi.fn().mockResolvedValue({nodes:[],observed_at:new Date().toISOString()}),
+    getMigrationPolicy: vi.fn().mockResolvedValue({allow_source:false,allow_receive:false,automatic:false,peers:[],validation_policies:[],revision:'fixture-policy',managed_linux_supported:false,path:'config/handoff.yaml'}),
     getOperatingMode: vi.fn().mockResolvedValue({contract:'webmux-operation-mode/v1',mode:'coordinator',revision:'fixture',terminal_services:true,model_required:true,model_connection:'not_configured'}),
     getEvaluator: vi.fn().mockResolvedValue({mission:'fixed mission',status:'blocked',blocker_code:'not_configured',blocker:'Configure model connection in Settings',provider:'',model:'',entries:[],omitted:0,calls_this_hour:0}),
-    getEvaluatorConfig: vi.fn().mockResolvedValue({version:1,revision:'unconfigured',provider:'',base_url:'',model:'',configured:false,key_configured:false}),
+    getEvaluatorGuidance: vi.fn().mockResolvedValue({content:'# Fixture steering skills',revision:'fixture-guidance',path:'config/AGENTS.md',default_content:'# Fixture steering skills'}),
+    getEvaluatorConfig: vi.fn().mockResolvedValue({model_calls_per_hour:6,resume_paused_goals:false,version:1,revision:'unconfigured',provider:'',base_url:'',model:'',configured:false,key_configured:false}),
     getClaudeCoordinatorConfig: vi.fn().mockResolvedValue({profile:{version:1,enabled:false,owner:'owner',native_uid:1000,config_directory:'',session_ids:[],allow_advice:false},supported:false,mode_active:false,scope:'conversation_advice',native_version:'2.1.337'}),
     getServers: vi.fn().mockResolvedValue({ version: 1, servers: [{ id: 'local', name: 'WebMux' }] }),
     getMacBridge: vi.fn().mockResolvedValue({ contract: 'webmux.mac.bridge.v1', discovered: false, enabled: false, personalities: [] }),
@@ -94,6 +97,8 @@ const defaultConfig = {
 };
 
 const mockSession = {
+  kind: 'terminal' as const,
+  minimized: false,
   id: 's1',
   owner: 'u1',
   transport: 'ssh' as const,
@@ -161,26 +166,27 @@ describe('App', () => {
     mockAuth.isAuthenticated = true;
     mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
     const mounted = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Steering' }));
     const reviewer = await screen.findByRole('region', { name: 'Independent evaluator' });
     const question = screen.getByLabelText('Ask about the review');
     fireEvent.change(question, { target: { value: 'Explain the latest steering' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Hide reviewer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Steering' }));
     expect(reviewer).not.toBeVisible();
     expect(reviewer).toBeInTheDocument();
-    expect(document.getElementById('webmux-reviewer')).toHaveStyle({ display: 'none' });
+    expect(document.getElementById('webmux-reviewer')).toHaveAttribute('hidden');
     expect(localStorage.getItem('webmux-reviewer-visible')).toBe('false');
-    expect(screen.getByRole('button', { name: 'Show reviewer' })).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(screen.getByRole('button', { name: 'Show reviewer' }));
+    expect(screen.getByRole('button', { name: 'Steering' })).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Steering' }));
     expect(reviewer).toBeVisible();
     expect(screen.getByLabelText('Ask about the review')).toBe(question);
     expect(question).toHaveValue('Explain the latest steering');
     expect(api.updateConfig).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide reviewer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Steering' }));
     mounted.unmount();
     render(<App />);
-    await screen.findByRole('button', { name: 'Show reviewer' });
+    await screen.findByRole('button', { name: 'Steering' });
     expect(screen.queryByRole('region', { name: 'Independent evaluator' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show reviewer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Steering' }));
     expect(screen.getByRole('region', { name: 'Independent evaluator' })).toBeVisible();
   });
 
@@ -192,13 +198,65 @@ describe('App', () => {
     const mounted = render(<App />);
     try {
       await act(async () => {});
-      fireEvent.click(screen.getByRole('button', { name: 'Hide reviewer' }));
+      expect(screen.getByRole('button', { name: 'Steering' })).toHaveAttribute('aria-expanded', 'false');
       const calls = vi.mocked(api.getEvaluator).mock.calls.length;
       await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
       expect(vi.mocked(api.getEvaluator).mock.calls.length).toBeGreaterThan(calls);
       expect(screen.queryByRole('region', { name: 'Independent evaluator' })).toBeNull();
       expect(api.updateConfig).not.toHaveBeenCalled();
     } finally { mounted.unmount(); vi.useRealTimers(); }
+  });
+
+  it('toggles statistics from the menu without changing or replacing the grid', async () => {
+    mockAuth.isLoading = false;
+    mockAuth.isAuthenticated = true;
+    mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
+    let finishSessions!: (value: Awaited<ReturnType<typeof api.getSessions>>) => void;
+    vi.mocked(api.getSessions).mockImplementationOnce(() => new Promise(resolve => { finishSessions = resolve; }));
+    render(<App />);
+    const button = await screen.findByRole('button', { name: 'Resources' });
+    // The toolbar is available while the initial session list is still loading.
+    expect(screen.queryAllByText('Click to add a session')).toHaveLength(0);
+    await act(async () => { finishSessions([]); });
+    const grid = (await screen.findAllByText('Click to add a session'))[0];
+    expect(api.getStatistics).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Resources' })).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('dialog', { name: 'Resources' })).toBeVisible();
+    expect(grid).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Resources' }));
+    expect(screen.queryByRole('dialog', { name: 'Resources' })).toBeNull();
+    expect(grid).toBeVisible();
+    expect(api.updateConfig).not.toHaveBeenCalled();
+  });
+
+  it('keeps optional MAC/Hermes status out of the grid and opens it from More', async () => {
+    mockAuth.isLoading = false;
+    mockAuth.isAuthenticated = true;
+    mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
+    render(<App />);
+    await screen.findByRole('button', { name: 'More' });
+    expect(screen.queryByRole('region', { name: 'mac bridge' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('button', { name: 'MAC / Hermes' }));
+    expect(await screen.findByRole('dialog', { name: 'MAC / Hermes' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'mac bridge' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close mac / hermes panel' }));
+    expect(screen.queryByRole('region', { name: 'mac bridge' })).toBeNull();
+  });
+
+  it('reveals the local terminal grid for an explicitly opened managed session', async () => {
+    mockAuth.isLoading = false;
+    mockAuth.isAuthenticated = true;
+    mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
+    vi.mocked(api.getSessions).mockResolvedValue([mockSession]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Desktops' }));
+    expect(screen.getByText('GraphicsWorkspace Mock')).toBeVisible();
+    fireEvent(window, new CustomEvent('webmux-sessions-changed', { detail: { sessionId: 's1' } }));
+    await waitFor(() => expect(screen.getByText('GraphicsWorkspace Mock')).not.toBeVisible());
+    expect(screen.getByText('Terminal Mock')).toBeVisible();
+    expect(sessionStorage.getItem('webmux-server-view')).toBe('local');
   });
 
   it('opens coordination on demand and preserves the terminal grid between tabs', async () => {

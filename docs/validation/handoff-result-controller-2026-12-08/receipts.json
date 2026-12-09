@@ -1,0 +1,32 @@
+{
+  "native_one_host": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "1ecfa761bef82cd83926be329ea84d0de63acf1dd8fb748eedcf5ade6a94a603",
+    "log_sha256": "386439d29e7691c429f340827db04a747ce43064ed7b34982d03a03b58c9cd9c"
+  },
+  "native_test": "TestOfficialDestinationControllerReconcilesWithoutNativeReplay",
+  "native_seconds": 5.82,
+  "physical_hosts": 1,
+  "native_peer_transport_exercised": false,
+  "linux_focused_race": {
+    "host": "madmax",
+    "exit_code": 0,
+    "bundle_sha256": "02d576f47b3091b1d468e2cde497dfcfb6c4ce59ce7ba79fd187e54c2364e466",
+    "log_sha256": "7866e2d77d03e1a11ac7d2c1413e483b10e8d16e0d19744ac08d052483679f0d"
+  },
+  "mac_focused_race_log_sha256": "0b25c5c0060424c4e2f3e4ce9de86013489e9661b471608e55e095642574e0ec",
+  "mac_focused_race_seconds": {
+    "httpapi": 20.963,
+    "coordination": 16.357
+  },
+  "linux_vet_passed": true,
+  "windows_amd64_http_compile_passed": true,
+  "production_enabled": false,
+  "earlier_native_initial_task_refusal": {
+    "host": "meateater",
+    "exit_code": 1,
+    "binary_sha256": "0ec227b56dd7120133189eddd3d6febe801a47e717c9c49e8ea5ffa166161374",
+    "log_sha256": "51dbea259ddd5b2c5b41223d092c11c58a1bd4e6f334a9c2b02b415fe08240e2"
+  }
+}

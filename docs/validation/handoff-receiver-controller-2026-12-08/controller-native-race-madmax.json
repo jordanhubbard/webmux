@@ -1,0 +1,7 @@
+{
+  "host": "madmax",
+  "exit_code": 1,
+  "source_bundle_sha256": "701a7af8b163bb9b1ff72596d3b968781787d557002ac13c33788fc67a7be9ce",
+  "log_sha256": "a91cb1486e68be2796b5947638539e951e2f6001877896bac5b6f6cbed0b6af4",
+  "scope": "native Linux race tests, five changed backend packages; official native lifecycle fixture opt-in not enabled in this run"
+}

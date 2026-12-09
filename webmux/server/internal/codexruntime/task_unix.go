@@ -41,17 +41,18 @@ type TaskTurn struct {
 }
 
 type TaskSnapshot struct {
-	Thread         Thread    `json:"-"`
-	ThreadID       string    `json:"thread_id"`
-	TaskID         string    `json:"task_id"`
-	Revision       string    `json:"revision"`
-	NativeInstance string    `json:"native_instance"`
-	Kind           string    `json:"kind"`
-	Status         string    `json:"status"`
-	NativeStatus   string    `json:"native_status"`
-	Goal           *TaskGoal `json:"goal,omitempty"`
-	Turn           *TaskTurn `json:"turn,omitempty"`
-	ObservedAt     time.Time `json:"observed_at"`
+	Background     TaskBackground `json:"managed_background_terminals"`
+	Thread         Thread         `json:"-"`
+	ThreadID       string         `json:"thread_id"`
+	TaskID         string         `json:"task_id"`
+	Revision       string         `json:"revision"`
+	NativeInstance string         `json:"native_instance"`
+	Kind           string         `json:"kind"`
+	Status         string         `json:"status"`
+	NativeStatus   string         `json:"native_status"`
+	Goal           *TaskGoal      `json:"goal,omitempty"`
+	Turn           *TaskTurn      `json:"turn,omitempty"`
+	ObservedAt     time.Time      `json:"observed_at"`
 }
 
 func taskDigest(value any) string {
@@ -192,6 +193,7 @@ func (c *AuthorizedCatalog) Task(ctx context.Context, owner string, expected Thr
 	if err != nil {
 		return TaskSnapshot{}, err
 	}
+	background := c.client.taskBackground(ctx, before.ID, guard)
 	afterGoal, err := c.client.taskGoal(ctx, before.ID, guard)
 	if err != nil || !sameTaskGoal(goal, afterGoal) {
 		return TaskSnapshot{}, ErrTaskUnavailable
@@ -208,7 +210,7 @@ func (c *AuthorizedCatalog) Task(ctx context.Context, owner string, expected Thr
 		return TaskSnapshot{}, err
 	}
 
-	snapshot := TaskSnapshot{Thread: after, ThreadID: before.ID, NativeInstance: instance, Goal: goal, Turn: turn, NativeStatus: after.ObservedStatus(), ObservedAt: time.Now().UTC()}
+	snapshot := TaskSnapshot{Background: background, Thread: after, ThreadID: before.ID, NativeInstance: instance, Goal: goal, Turn: turn, NativeStatus: after.ObservedStatus(), ObservedAt: time.Now().UTC()}
 	if goal != nil {
 		snapshot.Kind = "goal"
 		snapshot.TaskID = fmt.Sprintf("goal:%d", goal.CreatedAt)
@@ -225,11 +227,22 @@ func (c *AuthorizedCatalog) Task(ctx context.Context, owner string, expected Thr
 	return snapshot, nil
 }
 
-// CanSteer requires a currently running turn and preserves blocked/paused goals.
+// CanSteer guides an already running turn. A blocked persistent goal can have
+// a new owner turn in progress; guiding that turn does not resume the goal.
 // This is task state only: owner/native message policy is checked separately.
 // Codex's expectedTurnId is still the final atomic precondition at dispatch.
 func (t TaskSnapshot) CanSteer() bool {
-	return t.NativeStatus == "active" && t.Turn != nil && t.Turn.Status == "inProgress" && (t.Goal == nil || t.Goal.Status == "active")
+	return t.NativeStatus == "active" && t.Turn != nil && t.Turn.Status == "inProgress" && (t.Goal == nil || t.Goal.Status == "active" || t.Goal.Status == "blocked")
+}
+
+// CompletedGoal requires positive native completion and quiescence. A stopped
+// CLI, an idle thread with an active/blocked goal, or an in-flight final turn
+// is insufficient. This describes native task state, not OS resource isolation.
+func (t TaskSnapshot) CompletedGoal() bool {
+	if t.Kind != "goal" || t.Goal == nil || t.Goal.Status != "complete" || t.NativeStatus != "idle" || t.Turn == nil {
+		return false
+	}
+	return t.Turn.Status == "completed" || t.Turn.Status == "failed" || t.Turn.Status == "interrupted"
 }
 
 type TaskSteeringReceipt struct {
@@ -251,7 +264,7 @@ func (c *AuthorizedCatalog) SteerTask(ctx context.Context, owner string, expecte
 	sum := sha256.Sum256([]byte(text))
 	result.InputSHA256 = hex.EncodeToString(sum[:])
 	fresh, err := c.Task(ctx, owner, expected.Thread, assert)
-	if err != nil || !fresh.CanSteer() || fresh.TaskID != expected.TaskID || fresh.Revision != expected.Revision || fresh.NativeInstance != expected.NativeInstance || fresh.Turn.ID != expected.Turn.ID {
+	if err != nil || !fresh.CanSteer() || fresh.Status != expected.Status || fresh.TaskID != expected.TaskID || fresh.Revision != expected.Revision || fresh.NativeInstance != expected.NativeInstance || fresh.Turn.ID != expected.Turn.ID {
 		return result, ErrNotDispatched
 	}
 	if err := c.client.reviews.track(fresh.Thread); err != nil {
@@ -463,4 +476,10 @@ func (c *AuthorizedCatalog) ReceiptContext(ctx context.Context, owner string, ex
 		return TaskSnapshot{}, err
 	}
 	return TaskSnapshot{Thread: thread, ThreadID: thread.ID, NativeInstance: instance, NativeStatus: thread.ObservedStatus(), ObservedAt: time.Now().UTC()}, nil
+}
+
+// CompletedManagedWork additionally requires a fresh, complete managed-terminal
+// inventory. This is still not an execution fence for detached or remote work.
+func (t TaskSnapshot) CompletedManagedWork() bool {
+	return t.CompletedGoal() && t.Background.Empty() && !t.Background.ObservedAt.IsZero() && !t.ObservedAt.Before(t.Background.ObservedAt) && t.ObservedAt.Sub(t.Background.ObservedAt) <= 5*time.Second
 }

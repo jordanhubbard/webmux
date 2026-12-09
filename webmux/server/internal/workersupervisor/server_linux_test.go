@@ -1,0 +1,271 @@
+//go:build linux
+
+package workersupervisor
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
+	"github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint"
+)
+
+type fakeLifetime struct {
+	id             executiondomain.Identity
+	frozen         bool
+	freezes, stops int
+	stopErr        error
+	events         *[]string
+}
+
+func (f *fakeLifetime) Identity() executiondomain.Identity { return f.id }
+func (f *fakeLifetime) Freeze(context.Context) error {
+	f.freezes++
+	f.frozen = true
+	*f.events = append(*f.events, "freeze")
+	return nil
+}
+func (f *fakeLifetime) CheckFrozen() error {
+	if !f.frozen {
+		return ErrRetained
+	}
+	return nil
+}
+func (f *fakeLifetime) Stop(context.Context) (executiondomain.StopReceipt, error) {
+	f.stops++
+	*f.events = append(*f.events, "stop")
+	if f.stopErr != nil {
+		return executiondomain.StopReceipt{}, f.stopErr
+	}
+	return executiondomain.StopReceipt{Source: f.id, VerifiedAt: time.Now().UTC(), Verification: "pinned-cgroup-removed-after-manager-stop", Frozen: f.frozen}, nil
+}
+func (*fakeLifetime) Close() error { return nil }
+
+func digest(raw []byte) string { value := sha256.Sum256(raw); return hex.EncodeToString(value[:]) }
+
+func supervisorFixture(t *testing.T) (*supervisor, *fakeLifetime, request, *[]string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "capsules"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Close() })
+	events := []string{}
+	unit := "webmux-work-" + strings.Repeat("a", 32) + ".service"
+	domain := &fakeLifetime{id: executiondomain.Identity{Unit: unit, Invocation: strings.Repeat("b", 32), Boot: "boot-one", Group: "/private/" + unit, Device: 30, Inode: 400}, events: &events}
+	binding := Binding{Handoff: "checkpoint-handoff", Task: strings.Repeat("c", 64), Scope: strings.Repeat("d", 64), NativeInstance: strings.Repeat("e", 64), Fence: 4}
+	accounting := []byte(`{"fixture":"goal/accounting bytes"}`)
+	manifest := handoffcheckpoint.Manifest{Contract: handoffcheckpoint.Contract, Binding: handoffcheckpoint.Binding{Task: binding.Task, ScopeSHA256: binding.Scope, NativeIncarnation: binding.NativeInstance}, AccountingSHA256: digest(accounting)}
+	metadata, _ := json.Marshal(manifest)
+	var capsule bytes.Buffer
+	writer := tar.NewWriter(&capsule)
+	for _, file := range []struct {
+		name string
+		raw  []byte
+	}{{"manifest.json", metadata}, {"context/accounting.json", accounting}} {
+		if err := writer.WriteHeader(&tar.Header{Name: file.name, Mode: 0600, Size: int64(len(file.raw)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Write(file.raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	in := request{Binding: binding, Checkpoint: digest(capsule.Bytes()), Accounting: digest(accounting)}
+	if err := os.WriteFile(filepath.Join(dir, "capsules", in.Checkpoint+".tar"), capsule.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := &supervisor{ctx: context.Background(), directory: dir, root: root, token: strings.Repeat("f", 64), domain: domain, state: State{Contract: Contract, ID: strings.Repeat("1", 32), Phase: "running", Domain: domain.id}, done: make(chan struct{})}
+	s.save = func(state State) error {
+		events = append(events, "persist:"+state.Phase)
+		return writeState(dir, state)
+	}
+	return s, domain, in, &events
+}
+
+func freezeAndSeal(t *testing.T, s *supervisor, in request) {
+	t.Helper()
+	if _, err := s.operation("freeze", request{Binding: in.Binding}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.operation("seal", in); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSupervisorPersistsBeforeEffectsAndDoesNotReplayStop(t *testing.T) {
+	s, domain, in, events := supervisorFixture(t)
+	if _, err := s.operation("stop", in); err == nil || domain.stops != 0 {
+		t.Fatal("stop preceded frozen sealed checkpoint", err)
+	}
+	freezeAndSeal(t, s, in)
+	state, err := s.operation("stop", in)
+	if err != nil || !state.stopped(Ticket{ID: s.state.ID}) || domain.stops != 1 {
+		t.Fatal(state, err, domain.stops)
+	}
+	first := state
+	state, err = s.operation("stop", in)
+	if err != nil || !reflect.DeepEqual(first, state) || domain.stops != 1 {
+		t.Fatal("lost response replayed native stop", state, err, domain.stops)
+	}
+	want := []string{"persist:freeze-pending", "freeze", "persist:frozen", "persist:sealed", "persist:stop-pending", "stop", "persist:stopped"}
+	if !reflect.DeepEqual(*events, want) {
+		t.Fatal("effect/journal ordering", *events)
+	}
+	client := &Client{ticket: Ticket{ID: state.ID, Directory: s.directory}}
+	root, err := os.OpenRoot(client.ticket.Directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var durable State
+	if readPrivate(root, "state.json", &durable) != nil || !reflect.DeepEqual(durable, first) {
+		t.Fatal("acknowledged stop was not retained", durable)
+	}
+}
+
+func TestSupervisorFailedIntentWritesAndAmbiguousStopNeverAdmitCompletion(t *testing.T) {
+	for _, kind := range []string{"freeze-intent", "stop-intent", "stop-unknown", "receipt-write"} {
+		t.Run(kind, func(t *testing.T) {
+			s, domain, in, _ := supervisorFixture(t)
+			original := s.save
+			if kind == "freeze-intent" {
+				s.save = func(State) error { return errors.New("disk full") }
+				if _, err := s.operation("freeze", request{Binding: in.Binding}); err == nil || domain.freezes != 0 {
+					t.Fatal("freeze crossed failed journal", err)
+				}
+				return
+			}
+			freezeAndSeal(t, s, in)
+			switch kind {
+			case "stop-intent":
+				s.save = func(State) error { return errors.New("disk full") }
+			case "stop-unknown":
+				domain.stopErr = context.DeadlineExceeded
+			case "receipt-write":
+				s.save = func(state State) error {
+					if state.Phase == "stopped" {
+						return errors.New("disk full")
+					}
+					return original(state)
+				}
+			}
+			if _, err := s.operation("stop", in); err == nil {
+				t.Fatal("uncertain operation returned verified receipt")
+			}
+			if kind == "stop-intent" && domain.stops != 0 {
+				t.Fatal("native stop preceded its durable intent")
+			}
+			if state, err := s.snapshot(); err == nil && state.stopped(Ticket{ID: state.ID}) {
+				t.Fatal("unpersisted/unknown stop became usable", state)
+			}
+			if kind == "stop-unknown" {
+				if _, err := s.operation("stop", in); err == nil || domain.stops != 1 {
+					t.Fatal("ambiguous native stop was resent", err, domain.stops)
+				}
+			}
+			if kind == "receipt-write" {
+				s.save = original
+				state, err := s.snapshot()
+				if err != nil || !state.stopped(Ticket{ID: state.ID}) || domain.stops != 1 {
+					t.Fatal("receipt persistence reconciliation resent stop", state, err, domain.stops)
+				}
+			}
+		})
+	}
+}
+
+func TestSupervisorRejectsDifferentBindingMissingAndChangedCheckpoint(t *testing.T) {
+	for _, kind := range []string{"task", "scope", "fence", "native", "missing", "changed", "accounting", "thawed"} {
+		t.Run(kind, func(t *testing.T) {
+			s, domain, in, _ := supervisorFixture(t)
+			if _, err := s.operation("freeze", request{Binding: in.Binding}); err != nil {
+				t.Fatal(err)
+			}
+			changed := in
+			switch kind {
+			case "task":
+				changed.Binding.Task = strings.Repeat("2", 64)
+			case "scope":
+				changed.Binding.Scope = strings.Repeat("2", 64)
+			case "fence":
+				changed.Binding.Fence++
+			case "native":
+				changed.Binding.NativeInstance = strings.Repeat("2", 64)
+			case "missing":
+				os.Remove(filepath.Join(s.directory, "capsules", in.Checkpoint+".tar"))
+			case "changed":
+				os.WriteFile(filepath.Join(s.directory, "capsules", in.Checkpoint+".tar"), []byte("changed"), 0600)
+			case "accounting":
+				changed.Accounting = strings.Repeat("2", 64)
+			case "thawed":
+				domain.frozen = false
+			}
+			if _, err := s.operation("seal", changed); err == nil || domain.stops != 0 {
+				t.Fatal("invalid seal admitted", kind, err)
+			}
+		})
+	}
+}
+
+func TestSupervisorRechecksCapsuleBeforeStopping(t *testing.T) {
+	s, domain, in, _ := supervisorFixture(t)
+	freezeAndSeal(t, s, in)
+	file := filepath.Join(s.directory, "capsules", in.Checkpoint+".tar")
+	if err := os.Chmod(file, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("storage changed after seal"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.operation("stop", in); err == nil || domain.stops != 0 {
+		t.Fatal("source stopped with a damaged checkpoint", err)
+	}
+}
+
+func TestSupervisorRequiresLocalUIDAndCapability(t *testing.T) {
+	s, domain, _, _ := supervisorFixture(t)
+	for _, kind := range []string{"missing", "wrong", "foreign-uid", "duplicate", "valid"} {
+		r := httptest.NewRequest("GET", "http://local-supervisor/v1/state", nil)
+		r = r.WithContext(context.WithValue(r.Context(), peerKey{}, kind != "foreign-uid"))
+		if kind != "missing" {
+			r.Header.Set("Authorization", "Bearer "+s.token)
+		}
+		if kind == "wrong" {
+			r.Header.Set("Authorization", "Bearer wrong")
+		}
+		if kind == "duplicate" {
+			r.Header.Add("Authorization", "Bearer "+s.token)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		want := 401
+		if kind == "valid" {
+			want = 200
+		}
+		if w.Code != want || strings.Contains(w.Body.String(), s.token) || domain.freezes != 0 || domain.stops != 0 {
+			t.Fatal("local capability boundary", kind, w.Code, w.Body.String())
+		}
+	}
+}

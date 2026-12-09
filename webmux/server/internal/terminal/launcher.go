@@ -25,6 +25,8 @@ import (
 type CoordinationAccess struct {
 	File string
 	CLI  string
+	// Local execution only; remote hosts resolve their own private cache root.
+	CacheHome string
 }
 
 // LaunchRequest carries internal session state; address fields are validated
@@ -183,6 +185,9 @@ func (p planner) build(request LaunchRequest, password, keyPath, moshServer stri
 	command.Env = append(command.Env, "TERM=xterm-256color")
 	if request.Coordination != nil {
 		command.Env = append(command.Env, "WEBMUX_COORDINATION_FILE="+request.Coordination.File, "WEBMUX_COORDINATION_CLI="+request.Coordination.CLI)
+		if request.Coordination.CacheHome != "" && (request.Transport == "local" || request.Transport == "exec") {
+			command.Env = append(command.Env, "WEBMUX_COORDINATION_CACHE_HOME="+request.Coordination.CacheHome)
+		}
 	}
 	if request.RecoveryKey != "" {
 		command.Env = append(command.Env, "WEBMUX_RECOVERY_KEY="+request.RecoveryKey, "WEBMUX_RECOVERY_SESSION="+request.SessionID)

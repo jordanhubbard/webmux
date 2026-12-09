@@ -66,6 +66,24 @@ func nativeQueueAdds(f *nativeCodexHTTPFixture) int {
 	return n
 }
 
+func TestCommonCodexMessageRemainsAvailableAtTerminalCapacity(t *testing.T) {
+	f := newNativeCodexHTTPFixture(t)
+	enableNativeCodexMessages(t, f, true)
+	op := nativeCodexMessage(t, f, "control-with-open-terminals", "Preserve the original task and required validation.")
+	d, _ := f.s.serverDirectory()
+	for i := 0; i < 4; i++ {
+		release, ok := f.s.reserveNativeTerminalStream(d.Grants[0].ID)
+		if !ok {
+			t.Fatal("terminal capacity unavailable before its limit")
+		}
+		defer release()
+	}
+	nativeCodexReceipt(t, postNativeCodexMessage(f, op), 202, "admitted")
+	if nativeQueueAdds(f) != 1 {
+		t.Fatal("native input was not dispatched exactly once")
+	}
+}
+
 func TestCommonCodexUnloadedMessageResumesOnceWithoutReplayingOriginal(t *testing.T) {
 	f := newNativeCodexHTTPFixture(t)
 	enableNativeCodexMessages(t, f, true)

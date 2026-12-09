@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 	"golang.org/x/term"
 )
 
@@ -95,12 +96,12 @@ func runCLI(name string, args []string, binary string) error {
 	}
 	instance := os.Getenv("WEBMUX_RECOVERY_INSTANCE")
 	if instance == "" || os.Getenv("WEBMUX_RECOVERY_NATIVE_PARENT") == instance || commandOnly(cli, args) {
-		return executeCLI(binary, args)
+		return executeCLI(cli, binary, args)
 	}
 	// Other products also install an executable named agent. Never inject
 	// Cursor's selectors into an unrelated CLI, even when its flags overlap.
 	if cli == "cursor" && !isCursorCLI(binary) {
-		return executeCLI(binary, args)
+		return executeCLI(cli, binary, args)
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -128,7 +129,7 @@ func runCLI(name string, args []string, binary string) error {
 			launchArgs = append([]string{"--resume", id}, launchArgs...)
 		}
 	}
-	if id == "" && cli == "opencode" && !hasSessionSelection(cli, args) {
+	if id == "" && cli == "opencode" && !strings.HasPrefix(version, "opencode v2.") && !hasSessionSelection(cli, args) {
 		if created, err := createOpenCodeSession(binary, cwd); err == nil {
 			id = created
 			launchArgs = append([]string{"--session", id}, launchArgs...)
@@ -155,13 +156,92 @@ func runCLI(name string, args []string, binary string) error {
 			observations = observer.observations
 		}
 	}
+	priorWorkerInstance, hadWorkerInstance := os.LookupEnv(coordinationclient.WorkerInstanceEnv)
+	_ = os.Unsetenv(coordinationclient.WorkerInstanceEnv)
+	defer func() {
+		if hadWorkerInstance {
+			_ = os.Setenv(coordinationclient.WorkerInstanceEnv, priorWorkerInstance)
+		} else {
+			_ = os.Unsetenv(coordinationclient.WorkerInstanceEnv)
+		}
+	}()
+	var workSource *cliWorkSource
+	if _, accessErr := coordinationclient.Load(); accessErr == nil {
+		workSource, _ = prepareCLIWorkSource(event)
+		defer workSource.close()
+		if workSource != nil {
+			_ = os.Setenv(coordinationclient.WorkerInstanceEnv, workSource.info.Instance)
+		}
+	}
+	// The path is an invocation-scoped adapter credential, never key bytes.
+	// Restore any caller environment when this wrapper returns.
+	priorBinding, hadBinding := os.LookupEnv(workerbinding.FileEnv)
+	_ = os.Unsetenv(workerbinding.FileEnv)
+	defer func() {
+		if hadBinding {
+			_ = os.Setenv(workerbinding.FileEnv, priorBinding)
+		} else {
+			_ = os.Unsetenv(workerbinding.FileEnv)
+		}
+	}()
+	if workSource != nil && workSource.bindingFile != "" {
+		_ = os.Setenv(workerbinding.FileEnv, workSource.bindingFile)
+	}
+	var codexNativeLaunches <-chan string
 	helper, _ := os.Executable()
-	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+	if cli == "codex" && version == "codex-cli "+workerbinding.CodexVersion {
+		event.Coordination = "mcp-shared-launch-unavailable"
+		if workSource != nil && workSource.bindingPublic != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+			prepared, prepareErr := coordinationclient.PrepareSharedCodexLaunch(ctx, binary, cwd, helper, workSource.bindingPublic, launchArgs, workSource.availableForBinding)
+			cancel()
+			if prepared.Close != nil {
+				defer prepared.Close()
+			}
+			launchArgs, event.Coordination = prepared.Args, prepared.Status
+			if prepareErr != nil {
+				return prepareErr
+			}
+			codexNativeLaunches = prepared.Native
+			workSource.setBindingServer(prepared.Server)
+		}
+	} else {
+		launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+	}
+	if event.Coordination != "mcp-configured" && event.Coordination != "mcp-shared-configured" {
+		workSource.disableBinding()
+		_ = os.Unsetenv(workerbinding.FileEnv)
+	}
+	var pi *piObserver
+	// Baseline terminals need no provider or extension. Attach the native Pi
+	// observer only while this invocation has coordinator credentials.
+	if cli == "pi" && workSource != nil {
+		pi = newPiObserver(version, args)
+		if pi != nil {
+			defer pi.close()
+			launchArgs = append([]string{"--extension", pi.extension}, launchArgs...)
+		}
+	}
+	var openCode *openCodeObserver
+	if cli == "opencode" && workSource != nil && openCodeCoordinatorReady() {
+		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance))
+		if err != nil {
+			return err
+		}
+		if openCode != nil {
+			defer openCode.close()
+			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
+			event.Configuration.ManualReason = "OpenCode V2 native advice is available; automatic recovery awaits qualified execution reconciliation. Restore this conversation manually."
+		}
+	}
 	cmd := exec.Command(binary, launchArgs...)
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground
 	// recovery identity. A new provider's distinct instance remains independent.
-	cmd.Env = append(cmd.Environ(), "WEBMUX_RECOVERY_NATIVE_PARENT="+instance)
+	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), instance)
+	if openCode != nil {
+		cmd.Env = openCodePrivateEnvironment(cmd.Env, openCode.password)
+	}
 	var codexSelection *codexSelectionObserver
 	var codexSelections <-chan codexSelectionObservation
 	if cli == "codex" {
@@ -176,6 +256,9 @@ func runCLI(name string, args []string, binary string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	workSource.setPiObserver(pi, cmd.Process.Pid)
+	workSource.setOpenCodeObserver(openCode)
+	workSource.activate()
 	if observer != nil {
 		observer.start(cmd.Process.Pid)
 	}
@@ -194,13 +277,28 @@ func runCLI(name string, args []string, binary string) error {
 		}
 	}
 	completed := make(chan error, 1)
-	go func() { completed <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		workSource.close()
+		completed <- err
+	}()
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, cliSignals()...)
 	defer signal.Stop(signals)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	observeNativeLaunch := func(nativeID string) {
+		// This is the initial launch, never ongoing pane focus.
+		if event.SessionID == "" && ValidNativeID("codex", nativeID) {
+			event.SessionID = nativeID
+			event.NativeEvidence = "launch-selector"
+			event.StateFile = codexStateFile(nativeID, cwd, "")
+		}
+	}
 	emit := func() {
+		if workSource != nil {
+			workSource.update(event)
+		}
 		_ = Emit(event, os.Stdout)
 	}
 	emit()
@@ -211,6 +309,8 @@ func runCLI(name string, args []string, binary string) error {
 			// already authenticated observations queued before completion.
 			for {
 				select {
+				case nativeID := <-codexNativeLaunches:
+					observeNativeLaunch(nativeID)
 				case selection := <-codexSelections:
 					observeCodexSelection(&event, selection, cwd)
 				case observation := <-observations:
@@ -221,6 +321,9 @@ func runCLI(name string, args []string, binary string) error {
 					return err
 				}
 			}
+		case nativeID := <-codexNativeLaunches:
+			observeNativeLaunch(nativeID)
+			emit()
 		case sig := <-signals:
 			// The terminal sends Ctrl-C to the complete foreground process group.
 			// Forwarding it again turns a single interrupt into a double interrupt.
@@ -236,6 +339,27 @@ func runCLI(name string, args []string, binary string) error {
 			claudeHookTranscript = observation.Transcript
 			emit()
 		case <-ticker.C:
+			if openCode != nil {
+				// The initial native conversation is only a routing hint here. Review
+				// authority always requires WorkSource's fresh authenticated API read;
+				// do not poll the private server twice on every shell metadata tick.
+				event.NativeEvidence = "native-api"
+				select {
+				case <-openCode.done:
+					event.NativeEvidence = "unavailable"
+				default:
+				}
+			}
+
+			if pi != nil {
+				status, err := pi.read(cmd.Process.Pid)
+				if err == nil && sameDirectory(status.Directory, cwd) {
+					event.SessionID, event.NativeEvidence = status.Session, "native-hook"
+					event.StateFile = piObservedStateFile(status, cwd)
+				} else {
+					event.NativeEvidence, event.StateFile = "unavailable", ""
+				}
+			}
 			if cli == "claude" && event.SessionID != "" {
 				if event.NativeEvidence == "native-hook" {
 					event.StateFile = claudeObservedStateFile(event.SessionID, cwd, claudeHookTranscript)
@@ -265,9 +389,22 @@ func runCLI(name string, args []string, binary string) error {
 	}
 }
 
-func executeCLI(binary string, args []string) error {
+// A CLI can autostart its native shared daemon even when explicit owner flags
+// bypass PrepareSharedCodexLaunch. Keep recovery and coordination authority in
+// this wrapper; the bridge supplies grants to individual MCP registrations.
+func cliProcessEnvironment(cli string, environment []string, instance string) []string {
+	if cli == "codex" {
+		return coordinationclient.CodexProcessEnvironment(environment)
+	}
+	if instance != "" {
+		return append(environment, "WEBMUX_RECOVERY_NATIVE_PARENT="+instance)
+	}
+	return environment
+}
+
+func executeCLI(cli, binary string, args []string) error {
 	cmd := exec.Command(binary, args...)
-	cmd.Env = os.Environ()
+	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), "")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }

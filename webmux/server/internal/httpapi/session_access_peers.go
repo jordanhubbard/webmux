@@ -14,6 +14,34 @@ import (
 )
 
 type commonPeerSelectionKey struct{}
+
+type peerDescriptionError struct{ status int }
+
+func (e peerDescriptionError) Error() string { return "peer description rejected" }
+
+// Never expose a receiver body (which may contain private runtime details).
+// Authorization failures are actionable and distinct from transport failure.
+func writePeerDescriptionError(w http.ResponseWriter, code int, err error) {
+	var rejected peerDescriptionError
+	if errors.As(err, &rejected) {
+		code, err = rejected.status, nil
+	}
+	if err == nil {
+		switch code {
+		case 401, 403:
+			writeError(w, 403, "peer_authorization_refused: verify the native session grant scopes and runtime audiences in Manage servers")
+			return
+		case 404, 501:
+			writeError(w, 501, "peer_session_api_unsupported")
+			return
+		case 503:
+			writeError(w, 503, "peer_runtime_unavailable")
+			return
+		}
+	}
+	writeError(w, 502, "peer_api_unavailable")
+}
+
 type commonPeerSelection struct {
 	peer     serverPeer
 	token    string
@@ -31,6 +59,10 @@ type commonPeerView struct {
 }
 
 func validSessionPeerAccess(p serverPeer) bool {
+	if (p.SessionTokenEnv != "" || p.SessionCredential != "") &&
+		(p.SessionOwner == "" || !validServerCredential(p.SessionTokenEnv, p.SessionCredential)) {
+		return false
+	}
 	empty := p.SessionOwner == "" && p.SessionPrincipal == (protocol.Principal{}) && p.SessionRuntimes == ""
 	if empty {
 		return true
@@ -57,10 +89,11 @@ func (s *Server) commonPeer(owner, id string, g serverGrant) (serverPeer, string
 	if !federationID.MatchString(id) || id == "all" {
 		return serverPeer{}, "", errors.New("peer_not_found")
 	}
-	p, token, err := s.peer(id)
-	if err != nil {
+	p, _, err := s.configuredPeer(id)
+	if err != nil && p.ID != id || p.ExpectedNodeID != "" && p.Identity == (nodeIdentity{}) {
 		return p, "", errors.New("peer_not_found")
 	}
+	token := sessionPeerCredential(p)
 	if p.SessionOwner != "" && p.SessionOwner != owner {
 		return serverPeer{}, "", errors.New("peer_not_found")
 	}
@@ -142,7 +175,7 @@ func (s *Server) commonPeers(w http.ResponseWriter, r *http.Request, owner strin
 		}
 		token := ""
 		if p.ID != "local" {
-			token = serverCredential(p.TokenEnv, p.Credential)
+			token = sessionPeerCredential(p)
 		}
 		revision, err := s.commonPeerRevision(g, p, token)
 		if err != nil {
@@ -234,7 +267,7 @@ func (s *Server) commonPeerDescribe(w http.ResponseWriter, r *http.Request, owne
 	}
 	code, raw, err := s.commonPeerRequest(r.Context(), selected, "GET", "/session-access/v1", "", nil)
 	if err != nil || code != 200 {
-		writeError(w, 502, "peer_api_unavailable")
+		writePeerDescriptionError(w, code, err)
 		return
 	}
 	result, err := decodeCommonPeerDescription(raw, selected)
@@ -351,7 +384,7 @@ func (s *Server) commonPeerRead(w http.ResponseWriter, r *http.Request, owner st
 	r = r.WithContext(ctx)
 	code, raw, err := s.commonPeerRequest(r.Context(), selected, "GET", "/session-access/v1", "", nil)
 	if err != nil || code != 200 {
-		writeError(w, 502, "peer_api_unavailable")
+		writePeerDescriptionError(w, code, err)
 		return
 	}
 	description, err := decodeCommonPeerDescription(raw, selected)

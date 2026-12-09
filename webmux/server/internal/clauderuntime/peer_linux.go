@@ -25,6 +25,12 @@ import (
 var nativeID = regexp.MustCompile(`^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$`)
 var adviceID = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 
+// Each exact version requires isolated native accept/hold/refuse and Go sender
+// receipt qualification. A protocol number alone does not establish compatibility.
+func qualifiedPeerVersion(version string) bool {
+	return version == "2.1.278" || version == "2.1.337" || version == "2.1.339"
+}
+
 type Catalog struct {
 	enrollment Enrollment
 	root       os.FileInfo
@@ -198,7 +204,7 @@ func (c *Catalog) Read(ctx context.Context, owner, id string, assert func() erro
 		if selected != nil {
 			return Snapshot{}, ErrUnavailable
 		}
-		if row.PID <= 1 || entry.Name() != strconv.Itoa(row.PID)+".json" || row.Process == "" || row.Process != processStart(row.PID) || row.Started <= 0 || row.Protocol != 1 || row.Version != "2.1.337" || !filepath.IsAbs(row.Cwd) || strings.ContainsAny(row.Cwd, "\x00\r\n") || row.Kind != "interactive" && row.Kind != "bg" || row.Entrypoint != "cli" && row.Entrypoint != "sdk-cli" {
+		if row.PID <= 1 || entry.Name() != strconv.Itoa(row.PID)+".json" || row.Process == "" || row.Process != processStart(row.PID) || row.Started <= 0 || row.Protocol != 1 || !qualifiedPeerVersion(row.Version) || !filepath.IsAbs(row.Cwd) || strings.ContainsAny(row.Cwd, "\x00\r\n") || row.Kind != "interactive" && row.Kind != "bg" || row.Entrypoint != "cli" && row.Entrypoint != "sdk-cli" {
 			return Snapshot{}, ErrUnavailable
 		}
 		selected = &row
@@ -223,7 +229,7 @@ func (c *Catalog) Read(ctx context.Context, owner, id string, assert func() erro
 		return Snapshot{}, ErrUnavailable
 	}
 	status := "unknown"
-	if row.Status == "busy" || row.Status == "idle" {
+	if row.Status == "busy" || row.Status == "idle" || row.Status == "shell" {
 		status = row.Status
 	}
 	if row.Process != processStart(row.PID) || !c.allowed(ctx, owner, id, assert) {
@@ -247,7 +253,7 @@ func (c *Catalog) SendAdvice(ctx context.Context, owner string, expected Snapsho
 		return result, ErrNotDispatched
 	}
 	fresh, err := c.Read(ctx, owner, expected.ID, permit)
-	if err != nil || fresh.Instance != expected.Instance || fresh.Status != "busy" {
+	if err != nil || fresh.Instance != expected.Instance || fresh.Status != expected.Status || !fresh.CanAdvise() {
 		return result, ErrNotDispatched
 	}
 	body := adviceBody(id, text)
@@ -297,7 +303,7 @@ func (c *Catalog) SendAdvice(ctx context.Context, owner string, expected Snapsho
 		return result, ErrNotDispatched
 	}
 	last, err := c.Read(ctx, owner, expected.ID, permit)
-	if err != nil || last.Instance != fresh.Instance || last.Status != "busy" || permit() != nil {
+	if err != nil || last.Instance != fresh.Instance || last.Status != fresh.Status || !last.CanAdvise() || permit() != nil {
 		return result, ErrNotDispatched
 	}
 	frame, _ := json.Marshal(map[string]any{"msgV": 1, "msg_id": result.MessageID, "type": "user", "session_id": fresh.ID, "priority": "next", "message": map[string]any{"role": "user", "content": body}})

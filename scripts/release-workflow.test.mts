@@ -118,9 +118,11 @@ process.exit(98);
   const initial = git('rev-parse', 'main');
   return {
     repo, initial, git, versions,
+    readiness: (extra: NodeJS.ProcessEnv = {}) => run(process.execPath, ['scripts/release-readiness.mts', git('rev-parse', 'HEAD'), '--github-output'], { ...extra, GITHUB_OUTPUT: path.join(directory, 'admission-output') }),
+    admissionOutput: () => fs.existsSync(path.join(directory, 'admission-output')) ? fs.readFileSync(path.join(directory, 'admission-output'), 'utf8') : null,
     release: (target: string, extra: NodeJS.ProcessEnv = {}) => run(make, ['--no-print-directory', target, `NODE=${process.execPath}`], extra),
     calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line) as string[]) : [],
-    tested: () => JSON.parse(fs.readFileSync(tested, 'utf8')) as { branch: string; version: string },
+    tested: () => fs.existsSync(tested),
     body: (kind: 'pr-body' | 'release-notes') => fs.readFileSync(calls + '.' + kind, 'utf8'),
     cleanup: () => fs.rmSync(directory, { recursive: true, force: true }),
   };
@@ -135,7 +137,8 @@ test('release Make targets prepare patch, minor and major PR branches without ch
       assert.equal(f.git('branch', '--show-current'), 'main');
       assert.equal(f.git('status', '--porcelain'), '');
       assert.equal(f.git('rev-parse', 'main'), f.initial);
-      assert.deepEqual(f.tested(), { branch: `release/v${version}`, version });
+      assert.equal(f.tested(), false, 'release preparation must not duplicate CI suites');
+      assert.match(f.body('pr-body'), /Pending release PR CI/);
       assert.equal(JSON.parse(f.git('show', `release/v${version}:webmux/package.json`)).version, version);
       assert(f.git('ls-remote', 'origin', `refs/heads/release/v${version}`));
       assert.match(f.body('pr-body'), new RegExp(`Release v${version.replaceAll('.', '\\.')}`));
@@ -146,20 +149,6 @@ test('release Make targets prepare patch, minor and major PR branches without ch
   }
 });
 
-test('failed release tests preserve the release branch and edits without pushing or opening a PR', unix, () => {
-  const f = fixture();
-  try {
-    const result = f.release('release', { WEBMUX_FIXTURE_TEST_EXIT: '7' });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stdout + result.stderr, /Tests failed/);
-    assert.equal(f.git('branch', '--show-current'), 'release/v1.2.4');
-    assert.equal(f.git('rev-parse', 'main'), f.initial);
-    assert.match(f.git('status', '--porcelain'), /CHANGELOG.md/);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(f.repo, 'webmux/package.json'), 'utf8')).version, '1.2.4');
-    assert.equal(f.git('ls-remote', 'origin', 'refs/heads/release/v1.2.4'), '');
-    assert(!f.calls().some(call => call[0] === 'pr' || call[0] === 'release'));
-  } finally { f.cleanup(); }
-});
 
 test('dirty and non-main preparation refuse before modifying refs or invoking tests', unix, () => {
   for (const dirty of [false, true]) {
@@ -226,4 +215,21 @@ test('publication refuses a main change after readiness instead of tagging an un
     assert.equal(f.git('ls-remote', 'origin', 'refs/tags/v1.2.4'), '');
     assert(!f.calls().some(call => call[0] === 'release'));
   } finally { f.cleanup(); }
+});
+
+
+test('artifact promotion exports the exact admitted Packaging run only after all main checks pass', unix, () => {
+  for (const fails of [false, true]) {
+    const f = fixture();
+    try {
+      const result = f.readiness(fails ? { WEBMUX_FIXTURE_RUN_MODE: 'windows-arm-native.yml:failure' } : {});
+      if (fails) {
+        assert.notEqual(result.status, 0);
+        assert.equal(f.admissionOutput(), null);
+      } else {
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.equal(f.admissionOutput(), 'packaging_run_id=100\n');
+      }
+    } finally { f.cleanup(); }
+  }
 });

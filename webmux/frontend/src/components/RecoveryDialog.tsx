@@ -56,6 +56,16 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
     } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Cannot continue this work'); refreshPreview(); }
     finally { setBusy(false); }
   };
+  const reconnectManaged = async () => {
+    setBusy(true); setActionError('');
+    try {
+      const pane = await api.reconnectSession(sessionId);
+      try { sessionStorage.setItem('webmux-focused-session', pane.id); } catch { /* Live navigation remains available. */ }
+      window.dispatchEvent(new CustomEvent('webmux-sessions-changed', { detail: { sessionId: pane.id } }));
+      onClose();
+    } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'This managed job is not available on this host'); }
+    finally { setBusy(false); }
+  };
   const setAutomatic = async (enabled: boolean) => {
     setBusy(true); setActionError('');
     try { await api.setAutoRecovery(sessionId, enabled); refreshPreview(); }
@@ -69,6 +79,8 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
       {!value && !error && <p role="status">Loading recorded work…</p>}
       {value && <>
         <p>{value.message}</p>
+        {value.lifecycle_owner === 'managed-native' && <button type="button" disabled={busy} onClick={() => { void reconnectManaged(); }}>Reconnect to managed job</button>}
+
         {value.warning && <p role="status">{value.warning}</p>}
         {task && <section aria-label="Provider task checkpoint">
           <p role="status">{taskLabels[task.status] ?? taskLabels.unknown}</p>
@@ -81,7 +93,7 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
         <dl className="recovery-details">
           <dt>Execution host</dt><dd>{executionHostLabel(value.hostname)}{` · ${value.transport.toUpperCase()}`}</dd>
           {value.project_label && <><dt>Window label</dt><dd>{value.project_label} (label only; see the observed working directory below)</dd></>}
-          <dt>Session manager</dt><dd>{value.lifecycle_owner === 'webmux' ? 'WebMux' : ['saved-attachment', 'external-tmux'].includes(value.lifecycle_owner) ? 'Saved attachment' : value.lifecycle_owner === 'agent' ? 'Agent workspace' : value.lifecycle_owner}</dd>
+          <dt>Session manager</dt><dd>{value.lifecycle_owner === 'webmux' ? 'WebMux' : ['saved-attachment', 'external-tmux'].includes(value.lifecycle_owner) ? 'Saved attachment' : value.lifecycle_owner === 'agent' ? 'Agent workspace' : value.lifecycle_owner === 'managed-native' ? 'Supervised coding job' : value.lifecycle_owner}</dd>
           {activity?.cwd && <><dt>Last observed working directory</dt><dd>{activity.cwd}</dd></>}
           {activity?.observed_at && <><dt>Last observation</dt><dd>{new Date(activity.observed_at).toLocaleString()}</dd></>}
           {activity && <><dt>Evidence</dt><dd>{activity.source === 'cli-native-state' ? 'Native coding CLI metadata' : 'Shell observation'}</dd></>}

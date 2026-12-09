@@ -1,0 +1,35 @@
+{
+  "issue": 1049,
+  "qualifications": {
+    "supervisor-madmax": {
+      "host": "madmax.local",
+      "exit_code": 0,
+      "binary_sha256": "fd2efa677680365166390a2a3073378230c59b18b0a45e35e47c9ad515cfd3b1",
+      "log_sha256": "463cc3b45031fdbdca7e70e9e7641935f0c4d282c191f43904e3536341063731"
+    },
+    "supervisor-sparky": {
+      "host": "sparky.local",
+      "exit_code": 0,
+      "binary_sha256": "ec6d699710b1dbafe42ebbd29d9adb527730c065672f08a66039a4c52efc0194",
+      "log_sha256": "8cb0a34e27be852fc0f960a2c304bb032d7143c2727608b023944e4f3d7d9c60"
+    },
+    "supervised-native-meateater": {
+      "host": "meateater.local",
+      "exit_code": 0,
+      "binary_sha256": "17684c97bf3c50935ed2ca1a752075fc4297c008df76ae9628b320102e189f32",
+      "log_sha256": "53418a5d37bd5cda9842ed58f2e4e8724136513bab68be8b5eaaa7703eb460aa"
+    },
+    "supervisor-native-race-madmax": {
+      "host": "madmax",
+      "exit_code": 0,
+      "log_sha256": "ef97a80aa3f1e8718ae056e3b26aec768d6272247cea83a9326c9e4a2a303397"
+    },
+    "supervisor-race-source": {
+      "source_tar_sha256": "830196394b9fdc8d72b9b42edbd061836c8acf9fffb2de9950079335c980b16b",
+      "go_toolchain_module": "golang.org/toolchain@v0.0.1-go1.27.4.linux-amd64",
+      "go_toolchain_sum": "h1:8Tl0rBb7KdISSdPkZBjlpZxsUBb+004GI/SM2XbmSqI="
+    }
+  },
+  "complete_migration": false,
+  "production_deployed": false
+}

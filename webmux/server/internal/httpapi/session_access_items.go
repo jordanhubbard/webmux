@@ -154,7 +154,7 @@ func (s *Server) commonPeerItems(w http.ResponseWriter, r *http.Request, owner s
 		return
 	}
 	if err != nil {
-		writeError(w, 502, "peer_api_unavailable")
+		writePeerDescriptionError(w, 0, err)
 		return
 	}
 	if !containsCapability(runtime.Capabilities, "session.items") {

@@ -1,0 +1,20 @@
+{
+  "issue": 1049,
+  "production_activated": false,
+  "complete_migration": false,
+  "official_binary_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+  "actual_native_test": {
+    "host": "meateater",
+    "exit_code": 0,
+    "binary_sha256": "5efe7aeceb9e491efa4ae10e7530d184fdcea39d8555e17dba6acf5a0a4835d4",
+    "log_sha256": "068743229dd257c53fb023226d597b44592e547f463a2a0de369ecc39b88d6c6"
+  },
+  "sources": {
+    "webmux/server/internal/codexruntime/checkpoint_pause_unix.go": "b26af857a6bc683c8dc3f5d48ea40ca86531cc6168b5f1f090f88db4086a3d17",
+    "webmux/server/internal/codexruntime/checkpoint_pause_unix_test.go": "b9d8cb10e25a9a0c24ef5cd1618c5f475072d180902137e368fd3d98c8cb574b",
+    "webmux/server/internal/codexruntime/managed_linux.go": "b22f739c9bbbac7e3ac154b343a338c1ddf1464ab36be6f36f9db80f6b1efa89",
+    "webmux/server/internal/codexruntime/managed_linux_test.go": "e1c6d0c3721bb4db5dc98f7ae121885627c19bb182608bffe43d847167889d23",
+    "webmux/server/internal/codexruntime/metadata_unix.go": "b3517fa0cc4225c0379fa217ad0e1d30c7688140dbd4a5e628af7a7520f967e2",
+    "webmux/server/internal/codexruntime/owner_transport_unix.go": "42fb4a9eaf7af3bd9c441e38572e0b9528b4a3158754882dfe9bc476d63b2aa8"
+  }
+}

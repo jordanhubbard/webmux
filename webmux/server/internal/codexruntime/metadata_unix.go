@@ -115,11 +115,19 @@ type Client struct {
 	writeMu        sync.Mutex
 	reviews        nativeReviews
 	ownerReviews   bool
-	ownerTransport bool // Immutable socket role; separate from fresh queue auto-start.
+	ownerTransport bool         // Immutable socket role; separate from fresh queue auto-start.
+	managedCheck   func() error // Set only after kernel peer/domain verification, before publication.
 	pending        *metadataRead
 	readErr        error
 	readerDone     chan struct{}
 	activityHints  chan struct{}
+	templateHome   string // Set only on the dedicated coordinator template connection.
+	templateHelper string
+	templateDir    string
+	nativeHome     string
+	nativeAgent    string
+	nativeFamily   string
+	nativeOS       string
 }
 
 func safeText(value string, limit int) bool {
@@ -187,6 +195,22 @@ func (c *Client) current() error {
 	return nil
 }
 
+// CheckLocalEndpoint pins a same-account private Unix endpoint for the CLI's
+// transparent transport. It grants no catalog enrollment or API authority.
+func CheckLocalEndpoint(path string) (func() error, error) {
+	real, info, err := endpoint(path)
+	if err != nil {
+		return nil, err
+	}
+	return func() error {
+		current, fresh, e := endpoint(path)
+		if e != nil || current != real || !os.SameFile(info, fresh) {
+			return ErrUnavailable
+		}
+		return nil
+	}, nil
+}
+
 // Dial accepts only a trusted operator-supplied absolute Unix socket path.
 // There is no TCP, proxy, URL, process-launch or daemon-start fallback.
 func Dial(ctx context.Context, path string) (*Client, error) {
@@ -234,6 +258,9 @@ func dialNative(ctx context.Context, path string, ownerReviews bool) (*Client, e
 	}
 	var initialized struct {
 		UserAgent string `json:"userAgent"`
+		Home      string `json:"codexHome"`
+		Family    string `json:"platformFamily"`
+		OS        string `json:"platformOs"`
 	}
 	capabilities := map[string]any{"experimentalApi": true, "optOutNotificationMethods": metadataNotificationOptOut}
 	if ownerReviews {
@@ -247,6 +274,7 @@ func dialNative(ctx context.Context, path string, ownerReviews bool) (*Client, e
 		c.Close()
 		return nil, err
 	}
+	c.nativeHome, c.nativeAgent, c.nativeFamily, c.nativeOS = initialized.Home, initialized.UserAgent, initialized.Family, initialized.OS
 	deadline := time.Now().Add(5 * time.Second)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
@@ -386,10 +414,14 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 	// This private allowlist cannot be widened by an HTTP caller. No resume,
 	// attachment, approvals, turn mutations or arbitrary RPC is supported.
 	// Queue operations require a synchronous fresh grant assertion at dispatch.
-	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" {
+	templateCall := c.validTemplateRPC(method, params)
+	if method != "initialize" && method != "thread/list" && method != "thread/read" && method != "thread/items/list" && method != "thread/loaded/list" && method != "thread/goal/get" && method != "thread/backgroundTerminals/list" && method != "thread/turns/list" && method != "thread/queue/add" && method != "thread/queue/list" && !templateCall {
 		return ErrProtocol
 	}
-	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/turns/list" || method == "thread/items/list" || method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {
+	if templateCall && (len(assertions) != 1 || assertions[0] == nil) {
+		return ErrProtocol
+	}
+	if len(assertions) > 1 || len(assertions) == 1 && assertions[0] == nil || (method == "thread/loaded/list" || method == "thread/goal/get" || method == "thread/backgroundTerminals/list" || method == "thread/turns/list" || method == "thread/items/list" || method == "thread/queue/add" || method == "thread/queue/list") && (len(assertions) != 1 || assertions[0] == nil) {
 		return ErrProtocol
 	}
 	if ctx.Err() != nil || c.current() != nil {
@@ -399,7 +431,8 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
 	defer func() {
-		if err != nil {
+		var rejection *NativeRPCError
+		if err != nil && !(method == "thread/backgroundTerminals/list" && errors.As(err, &rejection)) {
 			c.Close()
 		}
 	}()
@@ -448,6 +481,16 @@ func (c *Client) callMetadata(ctx context.Context, id uint64, method string, par
 			return ErrProtocol
 		}
 		if hasError {
+			// This optional read may be unavailable on an older backend. A complete,
+			// correlated native rejection does not invalidate the task transport.
+			if method == "thread/backgroundTerminals/list" {
+				var failure struct {
+					Code *int `json:"code"`
+				}
+				if json.Unmarshal(envelope["error"], &failure) == nil && failure.Code != nil {
+					return &NativeRPCError{Code: *failure.Code}
+				}
+			}
 			return ErrUnavailable
 		} // Do not expose private native error text.
 		if bytes.Equal(bytes.TrimSpace(envelope["result"]), []byte("null")) || json.Unmarshal(envelope["result"], result) != nil {

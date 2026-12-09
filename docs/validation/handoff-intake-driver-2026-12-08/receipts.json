@@ -1,0 +1,36 @@
+{
+  "linux_http": {
+    "host": "madmax",
+    "exit_code": 0,
+    "binary_sha256": "dfd7cf328e818622cf9165a857d25f15491275ecc6feeee259298f88d101b224",
+    "log_sha256": "defd5221b67981ae6644cf87b4e991ca94a55d2331148b8f9628c444c36b700a"
+  },
+  "linux_scoped_race": {
+    "host": "madmax",
+    "exit_code": 0,
+    "bundle_sha256": "8f8a23b68c4ab804ea684e70ffbbae5419c772c6f60c1b341a953c7fbb373b46",
+    "log_sha256": "3282116a6879f4be6a65d2e6bfdb75fb46fb72872b0408ef2593bf7fe534281f"
+  },
+  "mac_race_log_sha256": "930df715eb5e5bc4d2177cf50a9ab118c172f059371e8c00c8a4d238847b301d",
+  "mac_http_race_seconds": 11.961,
+  "mac_coordination_race_seconds": 1.923,
+  "mode_lifecycle_log_sha256": "8e440281dc4f47a20e89c3dbcb12aac1536dadbf1c8927f5a4ee102c91db01ec",
+  "mode_lifecycle_seconds": 5.067,
+  "frontend_focused_tests": 12,
+  "frontend_seconds": 1.27,
+  "strict_all_typescript": true,
+  "frontend_lint": true,
+  "linux_vet": true,
+  "windows_http_compilation": true,
+  "native_full_driver_integration_qualified": false,
+  "actual_two_host_native_acceptance": false,
+  "deployed": false,
+  "source_profile_revocation_guard_followup": "Qualified separately; see private intake-profile-http-madmax receipt.",
+  "source_profile_guard_followup": {
+    "host": "madmax",
+    "exit_code": 0,
+    "binary_sha256": "6b2e10af739c767072dd05388f68e2fd376d9ef31eb84695670a0a2b119f5eee",
+    "log_sha256": "5f5c896c7cfc33b3a1609dd1994929d9fac90019b077118bf51348c592690817"
+  },
+  "final_windows_http_compile": true
+}

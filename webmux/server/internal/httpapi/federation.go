@@ -25,11 +25,17 @@ import (
 // Federation configuration is administrator-managed. Read APIs never return
 // credentials. Each inbound credential selects exactly one local session owner.
 type serverPeer struct {
+	// Native session access may use a narrower grant than fleet coordination.
+	// Empty fields retain compatibility with a single shared credential.
+	SessionTokenEnv          string             `yaml:"session_token_env,omitempty" json:"-"`
+	SessionCredential        string             `yaml:"session_credential,omitempty" json:"-"`
 	SessionOwner             string             `yaml:"session_owner,omitempty" json:"session_owner,omitempty"`
 	SessionPrincipal         protocol.Principal `yaml:"session_principal,omitempty" json:"session_principal,omitempty"`
 	SessionRuntimes          sessionGrantSet    `yaml:"session_runtimes,omitempty" json:"session_runtimes,omitempty"`
 	SavedConnections         bool               `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
 	CredentialEpoch          string             `yaml:"credential_epoch,omitempty" json:"-"`
+	CoordinationHandoff      bool               `yaml:"coordination_handoff,omitempty" json:"coordination_handoff,omitempty"`
+	CoordinationWork         bool               `yaml:"coordination_work,omitempty" json:"coordination_work,omitempty"`
 	CoordinationReservations bool               `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool               `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
 	CoordinationOwner        string             `yaml:"coordination_owner,omitempty" json:"coordination_owner,omitempty"`
@@ -53,6 +59,8 @@ type serverGrant struct {
 	SavedConnections         bool                    `yaml:"saved_connections,omitempty" json:"saved_connections,omitempty"`
 	CredentialSharing        bool                    `yaml:"credential_sharing,omitempty" json:"credential_sharing,omitempty"`
 	CredentialEpoch          string                  `yaml:"credential_epoch,omitempty" json:"-"`
+	CoordinationHandoff      bool                    `yaml:"coordination_handoff,omitempty" json:"coordination_handoff,omitempty"`
+	CoordinationWork         bool                    `yaml:"coordination_work,omitempty" json:"coordination_work,omitempty"`
 	CoordinationReservations bool                    `yaml:"coordination_reservations,omitempty" json:"coordination_reservations,omitempty"`
 	CoordinationMessages     bool                    `yaml:"coordination_messages,omitempty" json:"coordination_messages,omitempty"`
 	SourceNode               string                  `yaml:"source_node_id,omitempty" json:"source_node_id,omitempty"`
@@ -100,7 +108,7 @@ func validateServerDirectory(d serverDirectory) error {
 		if !federationID.MatchString(p.ID) || seen[p.ID] || p.Name == "" || !validServerCredential(p.TokenEnv, p.Credential) || err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "https" && !(u.Scheme == "http" && p.AllowHTTP)) {
 			return errors.New("invalid server directory entry (unique ID, name, origin URL and credential or token_env required; HTTP requires allow_http)")
 		}
-		if (p.CoordinationMessages || p.CoordinationReservations) && p.CoordinationOwner == "" {
+		if (p.CoordinationMessages || p.CoordinationReservations || p.CoordinationWork || p.CoordinationHandoff) && p.CoordinationOwner == "" {
 			return errors.New("coordination messages require a local coordination account mapping")
 		}
 		if p.CoordinationOwner != "" && (len(p.CoordinationOwner) > 256 || strings.ContainsFunc(p.CoordinationOwner, unicode.IsControl) || p.Identity == (nodeIdentity{}) || u.Scheme != "https") {
@@ -138,7 +146,7 @@ func validateServerDirectory(d serverDirectory) error {
 			return errors.New("credential sharing requires a source node/account and independent enrollment generation")
 		}
 
-		if (g.CoordinationMessages || g.CoordinationReservations) && (!g.Coordination || !plane.ValidSenderScope(g.SourceNode, g.SourceOwner)) {
+		if (g.CoordinationMessages || g.CoordinationReservations || g.CoordinationWork || g.CoordinationHandoff) && (!g.Coordination || !plane.ValidSenderScope(g.SourceNode, g.SourceOwner)) {
 			return errors.New("coordination messages require summary permission and a source node/account binding")
 		}
 		token := serverCredential(g.TokenEnv, g.Credential)
@@ -382,6 +390,11 @@ func (s *Server) registerFederation(mux *router) {
 	mux.Handle("GET /api/federation/saved-connections", s.federationInbound(s.listSavedConnections))
 	mux.Handle("POST "+coordinationMessagesPath, s.federationInbound(s.exchangeCoordinationMessage))
 	mux.Handle("POST "+coordinationOwnerMessagesPath, s.federationInbound(s.exchangeOwnerMessage))
+	mux.Handle("POST "+coordinationWorkPath, s.federationInbound(s.exchangePeerWork))
+	mux.Handle("POST "+coordinationMigrationPath, s.federationInbound(s.receiveMigration))
+	mux.Handle("POST "+coordinationHandoffPath, s.federationInbound(s.exportHandoffSource))
+	mux.Handle("POST "+coordinationHandoffReceiverPath, s.federationInbound(s.exportHandoffReceiver))
+	mux.Handle("POST "+coordinationHandoffSteeringPath, s.federationInbound(s.exchangeHandoffSteering))
 	mux.Handle("POST "+coordinationReservationsPath, s.federationInbound(s.exchangeCoordinationReservation))
 	mux.Handle("POST "+coordinationSnapshotPath, s.federationInbound(s.exportCoordinationSnapshot))
 	mux.Handle("GET /api/servers", s.protected(false, s.listServers))

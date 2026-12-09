@@ -17,22 +17,23 @@ import (
 // HostState is scoped to an execution-host account and a stable WebMux session.
 // Control survives logging pause; activity capture is gated by Recording.
 type HostState struct {
-	BrowserControl bool            `json:"browser_control,omitempty"`
-	BrowserRequest *BrowserRequest `json:"browser_request,omitempty"`
-	KeyDigest      string          `json:"key_digest"`
-	Recording      bool            `json:"recording"`
-	Revision       uint64          `json:"revision"`
-	Command        *Event          `json:"command,omitempty"`
-	CLI            *Event          `json:"cli,omitempty"`
-	Task           *TaskCheckpoint `json:"task,omitempty"`
-	TaskCheckpoint *TaskCheckpoint `json:"task_checkpoint,omitempty"`
-	TaskHistory    *TaskCheckpoint `json:"task_history,omitempty"`
-	Complete       *Event          `json:"complete,omitempty"`
-	Shell          *Event          `json:"shell,omitempty"`
-	Provider       *Event          `json:"provider,omitempty"`
-	Control        *Event          `json:"control,omitempty"`
-	Consumed       []string        `json:"consumed,omitempty"`
-	Replay         *ReplayIntent   `json:"replay,omitempty"`
+	WorkSources    map[string]WorkSourceInfo `json:"work_sources,omitempty"`
+	BrowserControl bool                      `json:"browser_control,omitempty"`
+	BrowserRequest *BrowserRequest           `json:"browser_request,omitempty"`
+	KeyDigest      string                    `json:"key_digest"`
+	Recording      bool                      `json:"recording"`
+	Revision       uint64                    `json:"revision"`
+	Command        *Event                    `json:"command,omitempty"`
+	CLI            *Event                    `json:"cli,omitempty"`
+	Task           *TaskCheckpoint           `json:"task,omitempty"`
+	TaskCheckpoint *TaskCheckpoint           `json:"task_checkpoint,omitempty"`
+	TaskHistory    *TaskCheckpoint           `json:"task_history,omitempty"`
+	Complete       *Event                    `json:"complete,omitempty"`
+	Shell          *Event                    `json:"shell,omitempty"`
+	Provider       *Event                    `json:"provider,omitempty"`
+	Control        *Event                    `json:"control,omitempty"`
+	Consumed       []string                  `json:"consumed,omitempty"`
+	Replay         *ReplayIntent             `json:"replay,omitempty"`
 }
 
 type ReplayIntent struct {

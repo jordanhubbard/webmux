@@ -1,18 +1,8 @@
 name: Native Windows terminal closing controls
 
+# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/terminal-close-native.yml'
-      - 'scripts/qualify-terminal-close-native*'
-      - 'scripts/windows-native-architecture*'
-      - 'webmux/server/internal/httpapi/websocket.go'
-      - 'webmux/server/internal/httpapi/terminal_close*'
-      - 'webmux/server/internal/httpapi/session_access*'
-      - 'webmux/server/internal/httpapi/native_bridge_terminal*'
 
 permissions:
   contents: read
@@ -43,7 +33,7 @@ jobs:
           go-version-file: webmux/server/go.mod
           architecture: ${{ matrix.setup_arch }}
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           architecture: ${{ matrix.setup_arch }}

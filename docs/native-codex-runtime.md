@@ -515,3 +515,77 @@ partial coverage and unknown Codex execution/reachability. Test credentials,
 WebMux identities and configurations are disposable fixtures; this verifies
 actual daemon/HTTP composition, not production fleet routing, enrollment,
 control permissions or the physical phone. No native mutations were performed.
+
+## Shared CLI backend bootstrap and browser requests
+
+The Codex wrapper removes ambient WebMux bootstrap variables, native conversation
+selectors and tmux pane selectors at both tracked and fast exec boundaries. A
+shared backend can outlive its first CLI and serve several conversations. Its
+first pane's recovery key, coordination grant or controlling terminal cannot
+identify a later caller. Owner arguments, provider configuration, HOME,
+CODEX_HOME, PATH and explicit per-conversation MCP grants retain their existing
+semantics.
+
+The wrapper supplies one noncredential denial marker,
+`WEBMUX_BROWSER_UNBOUND=1`, after filtering. This is not a retained source grant:
+it prevents WebMux URL helpers from falling back to another pane's tmux or TTY.
+It is separate from `WEBMUX_BROWSER_CONTROL`, whose zero value is also used by
+ordinary terminal shells and must retain their existing browser handoff.
+An unbound browser request returns a visible instruction to open the printed
+sign-in link manually, without echoing the URL's private state. Ordinary non-URL
+file/application opening searches the owner's PATH while skipping WebMux's own
+shim, even when the source's original-PATH bootstrap variable is absent.
+
+An independently scoped terminal with its own authenticated browser context
+continues using the sealed browser-request path. Shared-backend automatic URL
+routing and nested recovery require a separately authenticated conversation
+context; this change does not provide that bridge or infer it from CWD, pane
+focus, a process name or a discovery result. Owner CLI flags are not rewritten to
+force embedded execution. Tracking #1051 and #1053 remains open for native
+multi-conversation, restart, revocation and baseline integration acceptance.
+
+### Scoped MCP catalog notifications in official Codex
+
+WebMux uses official releases of Codex, Cursor, Claude, OpenCode and Pi.
+Integrations must not require forks or patched coding CLI binaries.
+Official Codex 0.174.0 defaults `features.mcp_tool_list_changed` to false.
+With that default, an ordinary MCP server's `notifications/tools/list_changed`
+notification does not update the tools subsequently sent to the model.
+
+The managed Codex bridge enables this feature in the conversation's private
+`thread/start` or `thread/resume` configuration alongside its existing scoped
+MCP registration. It leaves the user and daemon configuration files unchanged.
+An explicit feature table or feature path in the native request is preserved,
+including an explicit false value. CLI restrictions that already disable the
+managed bridge retain their existing behavior. Sandbox, approval, model and
+prompt fields are unaffected, and the feature does not grant coordination
+access to another conversation or enable coordinator mode.
+
+This enables catalog notifications for newly configured conversations. It does
+not replace an already-loaded conversation's launch specification, enable a
+feature that the runtime ignores on a loaded resume, or restart any coding job.
+Those remaining cases stay tracked in #1048. The other coding CLIs use their
+own official interfaces; this Codex-specific feature is not applied to them.
+
+Install the repository's Node development dependencies before running the
+qualifier. For a worktree sharing an existing dependency tree,
+`WEBMUX_QUALIFICATION_PACKAGE` may name that checkout's `webmux/package.json`.
+Use a Node build with TypeScript stripping, or transpile the qualifier with the
+repository's TypeScript compiler and run the resulting JavaScript. Use the
+complete official Codex package: a bare executable cannot start its packaged
+daemon.
+
+The opt-in qualifier below uses an isolated native daemon and a local synthetic
+provider, with no production credentials or paid inference. Run both cases:
+
+```sh
+node --experimental-strip-types scripts/qualify-private-mcp-notifications.mts /absolute/path/to/official/codex off /new/private/control-output
+node --experimental-strip-types scripts/qualify-private-mcp-notifications.mts /absolute/path/to/official/codex scoped /new/private/scoped-output
+```
+
+Only conversation A receives the scoped feature flag. Both cases issue the same
+A-only notification while an A tool call is pending. The qualifier checks actual
+native model requests and tool calls, A's existing goal and pending-call
+continuity, B's unnotified catalog, an unrelated server, ungranted access,
+private credential separation, unchanged global configuration, and cleanup of
+only its disposable daemon and helper processes.

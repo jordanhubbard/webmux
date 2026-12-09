@@ -1,0 +1,55 @@
+{
+  "positive": {
+    "passed": true,
+    "binary_sha256": "ce3df090beb27d42ecf646edab22c9a01080676e93e3183d0cb0bf3674700d6f",
+    "source_host": "jkh@meateater.local",
+    "receiver_host": "jkh@madmax.local",
+    "original_task": "ffadfa2fa08f79bda38fc8c38c11ffd71299e0cd66275c0af70df41a532e544b",
+    "source_boot": "see original accepted receipt",
+    "receiver_state": "closed",
+    "exit_codes": {
+      "source": 0,
+      "receiver": 0
+    },
+    "log_sha256": {
+      "source": "51b3d8f6870273248cc2b681f3ff8683f0534291d2c4ef8842a0bfc50c33fb29",
+      "receiver": "3c6976ac535eafd789f799614f71dc6217180125d9ff4468dd9fbc6e9c7601dd"
+    }
+  },
+  "restart_and_lost_prepared": {
+    "passed": true,
+    "binary_sha256": "d2f5fba5d4d1ab1d5e6ec71db721a1219a815cbe8371f1f67b768daccaff8f14",
+    "exit_codes": {
+      "source": 0,
+      "receiver": 0
+    },
+    "log_sha256": {
+      "source": "935c6b218ea6efaa8ee0a5610943cd9b3173c7a50a460355bd9624cc4a495a85",
+      "receiver": "620571e738f1f43710ea5a01816efd9b158726f83ef9f20e1cb89a67a117df5f"
+    },
+    "report_projection_error": "Original summary used key 'boot' rather than 'boot_id'; fetched retained proof-bound accepted JSON and receiver journal over strict SSH, verified complete/closed and inactive source/destination units; no job replay or test rerun.",
+    "fault": "restart-and-lost-prepared",
+    "original_task": "e0d0957b6eacec96fca662e2c9b1028dbe67aef440a7ab108dd287b0fa656a97",
+    "execution_domains": {
+      "source": {
+        "unit": "webmux-work-ce9c4613cacdd33c03f0062ead544e4a.service",
+        "boot_id": "ca31436a-4e3a-4b8b-9b6f-6657c5dae166",
+        "is_active": "failed",
+        "exit_code": 3
+      },
+      "receiver": {
+        "unit": "webmux-work-6c398146f163d63d84bd55725ac152ce.service",
+        "boot_id": "f8ce4e6e-8b5a-4eb5-9f74-0b3c1afbb945",
+        "is_active": "failed",
+        "exit_code": 3
+      }
+    }
+  },
+  "accepted_json_sha256": "a18860e6401e879c8a90fec5ea628af49bd94699aa0853fdf8ece11a4f3673b3",
+  "receiver_json_sha256": "99c166ca70730467824ac2ade314161cd4a129d7ea4153917dba018352003654",
+  "same_original_acceptance_mirrored": true,
+  "official_cli": "codex-cli 0.174.0",
+  "official_cli_sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+  "os_reboot_tested": false,
+  "full_process_restart_tested": false
+}
