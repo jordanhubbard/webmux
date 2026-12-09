@@ -100,7 +100,9 @@ jobs:
       - name: Audit actual native TypeScript executable
         run: node webmux/scripts/audit-native-typescript.mts
   go-server:
-    timeout-minutes: 30
+    # Include cold compilation, integration checks and post-job cache upload.
+    # Individual test/RPC deadlines remain bounded independently (#1115).
+    timeout-minutes: 45
     name: Go Server (${{ matrix.os }})
     runs-on: ${{ matrix.os == 'macos-arm64' && github.event_name != 'pull_request' && vars.WEBMUX_MACOS_RUNNER || matrix.runner }}
     strategy:
