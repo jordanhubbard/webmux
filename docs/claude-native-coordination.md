@@ -26,8 +26,8 @@ It never impersonates the session's own child, claims permission bypass or chang
 inbound policy. The connected socket's kernel PID and UID must match the freshly
 selected native process. Revocation, conversation switches, unknown versions,
 changed process/socket identity and unqualified phases refuse advice before input.
-Version 2.1.278 admits busy conversations; 2.1.337 also admits idle conversations;
-2.1.339 additionally admits the native shell phase used for background Bash jobs.
+Version 2.1.278 admits busy conversations; 2.1.337 and 2.1.339 also admit idle
+conversations and the native shell phase used for background Bash jobs.
 The phase must remain unchanged between observation and the final dispatch check.
 Idle advice may start a follow-up turn in the existing conversation. Shell advice
 uses the same native next-message queue and does not interrupt the background job.
@@ -130,6 +130,15 @@ both the actual Go sender and independent native receipt. All other tools remain
 disabled; shell qualification enables only the bounded fixture command. The
 qualifier fails if the requested native phase is not reached. Receiver policy
 can still hold or deny production advice; these tests grant no permission override.
+
+For unattended advice, the native owner must configure `crossSessionInbound` as
+`accept` in a supported Claude settings source. With no explicit setting, a
+receiver running in bypass-permissions mode holds messages from peers that do
+not assert the same permission class. WebMux deliberately asserts no permission
+class and never changes receiver settings from an advisory message. Enabling
+WebMux's `allow_advice` alone does not override Claude's native inbound policy.
+An owner configuration change can release an already-held message; do not resend
+an uncertain dispatch or erase its pending receipt to demonstrate activity.
 
 The primary native behavior is described in Anthropic's
 [cross-session messaging documentation](https://code.claude.com/docs/en/cross-session-messaging).

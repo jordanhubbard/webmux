@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 - Allow reviewer guidance during an already-running Codex turn whose persistent goal remains blocked, without resuming that goal or changing its scope, usage or limits. Work placement, result notification and migration retain their active-goal requirement (#1126).
-- Admit native Claude conversation advice in qualified idle states on official versions 2.1.337/2.1.339 and the background-shell state on 2.1.339. Preserve receiver policy, same-session identity and phase checks, one-attempt dispatch and independent native delivery receipts (#1126).
+- Admit native Claude conversation advice in qualified idle and background-shell states on official versions 2.1.337/2.1.339. Preserve receiver policy, same-session identity and phase checks, one-attempt dispatch and independent native delivery receipts (#1126).
 
 ## [1.9.3] - 2026-12-08
 

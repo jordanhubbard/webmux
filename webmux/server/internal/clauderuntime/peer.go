@@ -40,9 +40,7 @@ func (s Snapshot) CanAdvise() bool {
 	switch s.Version {
 	case "2.1.278":
 		return s.Status == "busy"
-	case "2.1.337":
-		return s.Status == "busy" || s.Status == "idle"
-	case "2.1.339":
+	case "2.1.337", "2.1.339":
 		return s.Status == "busy" || s.Status == "idle" || s.Status == "shell"
 	default:
 		return false

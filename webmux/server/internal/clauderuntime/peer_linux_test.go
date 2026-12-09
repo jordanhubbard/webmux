@@ -368,7 +368,7 @@ func TestPeerRegistryRequiresQualifiedVersionAndProtocol(t *testing.T) {
 }
 
 func TestQualifiedConversationStatesAcceptOneSessionBoundAdvice(t *testing.T) {
-	for _, state := range []struct{ version, phase string }{{"2.1.337", "idle"}, {"2.1.339", "idle"}, {"2.1.339", "shell"}} {
+	for _, state := range []struct{ version, phase string }{{"2.1.337", "idle"}, {"2.1.337", "shell"}, {"2.1.339", "idle"}, {"2.1.339", "shell"}} {
 		t.Run(state.version+"/"+state.phase, func(t *testing.T) {
 			f := peerTestFixture(t)
 			f.row.Version, f.row.Status = state.version, state.phase
@@ -396,7 +396,7 @@ func TestQualifiedConversationStatesAcceptOneSessionBoundAdvice(t *testing.T) {
 }
 
 func TestUnqualifiedConversationStateNeverSendsAdvice(t *testing.T) {
-	for _, state := range []struct{ version, phase string }{{"2.1.278", "idle"}, {"2.1.278", "shell"}, {"2.1.337", "shell"}, {"2.1.339", "unknown"}} {
+	for _, state := range []struct{ version, phase string }{{"2.1.278", "idle"}, {"2.1.278", "shell"}, {"2.1.337", "unknown"}, {"2.1.339", "unknown"}} {
 		t.Run(state.version+"/"+state.phase, func(t *testing.T) {
 			f := peerTestFixture(t)
 			f.row.Version, f.row.Status = state.version, state.phase
