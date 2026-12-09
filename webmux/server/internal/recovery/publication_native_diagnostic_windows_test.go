@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"unsafe"
 
@@ -14,6 +15,70 @@ func TestWindowsPublicationDirectoryDiagnostic(t *testing.T) {
 	if os.Getenv("WEBMUX_TEST_WIN_PUBLICATION") != "1" {
 		t.Skip("requires the native Windows publication qualification")
 	}
+	t.Run("restricted-token", func(t *testing.T) {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		token := restrictedPublicationToken(t)
+		defer token.Close()
+		if err := windows.SetThreadToken(nil, token); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := windows.RevertToSelf(); err != nil {
+				t.Fatalf("revert fixture thread token: %v", err)
+			}
+		}()
+		effective := windows.GetCurrentThreadToken()
+		if effective.IsElevated() {
+			t.Fatal("the effective fixture token remains elevated")
+		}
+		groups, err := effective.GetTokenGroups()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, group := range groups.AllGroups() {
+			if group.Sid.IsWellKnown(windows.WinBuiltinAdministratorsSid) && group.Attributes&windows.SE_GROUP_ENABLED != 0 {
+				t.Fatal("administrators group remains enabled on the effective token")
+			}
+		}
+		runWindowsPublicationDiagnostic(t)
+	})
+}
+
+func restrictedPublicationToken(t *testing.T) windows.Token {
+	t.Helper()
+	var process windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY, &process); err != nil {
+		t.Fatal(err)
+	}
+	defer process.Close()
+	admin, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	denyOnly := windows.SIDAndAttributes{Sid: admin}
+	restrict := windows.NewLazySystemDLL("advapi32.dll").NewProc("CreateRestrictedToken")
+	if err := restrict.Find(); err != nil {
+		t.Fatal(err)
+	}
+	const disableMaxPrivilege = 1
+	const limitedUserAccount = 4
+	var primary windows.Token
+	success, _, status := restrict.Call(uintptr(process), disableMaxPrivilege|limitedUserAccount,
+		1, uintptr(unsafe.Pointer(&denyOnly)), 0, 0, 0, 0, uintptr(unsafe.Pointer(&primary)))
+	runtime.KeepAlive(admin)
+	if success == 0 {
+		t.Fatalf("create restricted fixture token: %v", status)
+	}
+	defer primary.Close()
+	var impersonation windows.Token
+	if err := windows.DuplicateTokenEx(primary, windows.TOKEN_IMPERSONATE|windows.TOKEN_QUERY, nil, windows.SecurityImpersonation, windows.TokenImpersonation, &impersonation); err != nil {
+		t.Fatal(err)
+	}
+	return impersonation
+}
+
+func runWindowsPublicationDiagnostic(t *testing.T) {
 	parent := t.TempDir()
 	root, err := os.OpenRoot(parent)
 	if err != nil {
@@ -49,7 +114,7 @@ func TestWindowsPublicationDirectoryDiagnostic(t *testing.T) {
 	if err != nil || string(state) != "replacement" {
 		t.Fatalf("rooted replacement readback failed: %v", err)
 	}
-	t.Logf("existing rooted rename and file flush passed; tokenElevated=%t", windows.GetCurrentProcessToken().IsElevated())
+	t.Logf("existing rooted rename and file flush passed; effectiveTokenElevated=%t", windows.GetCurrentThreadToken().IsElevated())
 	flush := windows.NewLazySystemDLL("ntdll.dll").NewProc("NtFlushBuffersFileEx")
 	if err := flush.Find(); err != nil {
 		t.Fatalf("resolve NtFlushBuffersFileEx: %v", err)
