@@ -72,7 +72,7 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	deterministicCoordinationGit(t)
 	s, h, _, records, _ := coordinationAPI(t)
 	if restartReadback {
-		h = captureNativePairHandoff(h, dir, secret)
+		h = captureNativePairRestartEvidence(h, dir, secret)
 	}
 	repository := records[0].ExecCwd
 	if err := os.WriteFile(filepath.Join(repository, "task.py"), []byte("def score(x):\n    return x + 7\n"), 0600); err != nil {

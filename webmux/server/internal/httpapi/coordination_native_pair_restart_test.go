@@ -20,71 +20,141 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
-func captureNativePairHandoff(next http.Handler, directory, secret string) http.Handler {
-	var saved sync.Once
+func captureNativePairRestartEvidence(next http.Handler, directory, secret string) http.Handler {
+	var handoff, reserve, release sync.Once
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == coordinationMessagesPath && r.Method == http.MethodPost &&
+		limit := coordinationMessageExchangeLimit
+		switch r.URL.Path {
+		case coordinationMessagesPath:
+		case coordinationReservationsPath:
+			limit = 32 << 10
+		default:
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == http.MethodPost &&
 			subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+secret)) == 1 {
-			data, err := io.ReadAll(io.LimitReader(r.Body, coordinationMessageExchangeLimit+1))
+			data, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
 			_ = r.Body.Close()
-			if err != nil || len(data) > coordinationMessageExchangeLimit {
+			if err != nil || len(data) > limit {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(data))
-			var input coordinationMessageExchange
-			if json.Unmarshal(data, &input) == nil && input.Operation == "admit" && input.Envelope.Kind == "handoff" {
-				saved.Do(func() {
-					_ = os.WriteFile(filepath.Join(directory, "handoff-wire.json"), data, 0600)
+			save := func(once *sync.Once, filename string) {
+				once.Do(func() {
+					_ = os.WriteFile(filepath.Join(directory, filename), data, 0600)
 				})
+			}
+			switch r.URL.Path {
+			case coordinationMessagesPath:
+				var input coordinationMessageExchange
+				if json.Unmarshal(data, &input) == nil && input.Operation == "admit" && input.Envelope.Kind == "handoff" {
+					save(&handoff, "handoff-wire.json")
+				}
+			case coordinationReservationsPath:
+				var input reservationExchange
+				if json.Unmarshal(data, &input) == nil && input.Operation == "admit" {
+					switch input.Envelope.Request.Action {
+					case "reserve":
+						save(&reserve, "reserve-wire.json")
+					case "release-reservation":
+						save(&release, "release-wire.json")
+					}
+				}
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func nativePairCompletedReceipt(t *testing.T, handler http.Handler, directory, secret string) plane.RemoteReceipt {
+func nativePairReadEvidence(t *testing.T, directory, filename string, output any) {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(directory, "handoff-wire.json"))
+	data, err := os.ReadFile(filepath.Join(directory, filename))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var input coordinationMessageExchange
-	if err := json.Unmarshal(data, &input); err != nil {
+	if err := json.Unmarshal(data, output); err != nil {
 		t.Fatal(err)
 	}
-	input.Operation = "status"
+}
+
+func nativePairStatus(t *testing.T, server *httptest.Server, route, node, owner, secret string, input, output any) {
+	t.Helper()
 	body, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewTLSServer(handler)
-	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+coordinationMessagesPath, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+route, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header = nodeScopeHeaders(serverPeer{Identity: nodeIdentity{NodeID: input.Envelope.To.Node, Owner: input.Envelope.To.Owner}}, secret)
+	req.Header = nodeScopeHeaders(serverPeer{Identity: nodeIdentity{NodeID: node, Owner: owner}}, secret)
 	req.Header.Set("Content-Type", "application/json")
 	response, err := server.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	var receipt plane.RemoteReceipt
-	if response.StatusCode != http.StatusOK || json.NewDecoder(response.Body).Decode(&receipt) != nil ||
-		!receipt.Valid(input.Envelope) || receipt.State != "completed" {
-		t.Fatalf("completed handoff receipt unavailable after authenticated read (HTTP %d, state %q)", response.StatusCode, receipt.State)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("authenticated status read of %s returned HTTP %d", route, response.StatusCode)
 	}
-	return receipt
+	if err := json.NewDecoder(response.Body).Decode(output); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type nativePairRestartReceipts struct {
+	Handoff plane.RemoteReceipt    `json:"handoff"`
+	Reserve plane.ReservationReply `json:"reserve"`
+	Release plane.ReservationReply `json:"release"`
+}
+
+func nativePairRestartStatus(t *testing.T, handler http.Handler, directory, secret string) nativePairRestartReceipts {
+	t.Helper()
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+
+	var handoff coordinationMessageExchange
+	nativePairReadEvidence(t, directory, "handoff-wire.json", &handoff)
+	handoff.Operation = "status"
+	var receipts nativePairRestartReceipts
+	nativePairStatus(t, server, coordinationMessagesPath, handoff.Envelope.To.Node, handoff.Envelope.To.Owner, secret, handoff, &receipts.Handoff)
+	if !receipts.Handoff.Valid(handoff.Envelope) || receipts.Handoff.State != "completed" {
+		t.Fatalf("completed handoff receipt unavailable (state %q)", receipts.Handoff.State)
+	}
+
+	for _, check := range []struct {
+		filename string
+		want     string
+		reply    *plane.ReservationReply
+	}{
+		{"reserve-wire.json", "reserved", &receipts.Reserve},
+		{"release-wire.json", "released", &receipts.Release},
+	} {
+		var input reservationExchange
+		nativePairReadEvidence(t, directory, check.filename, &input)
+		input.Operation = "status"
+		nativePairStatus(t, server, coordinationReservationsPath, input.Envelope.Node, input.Envelope.Owner, secret, input, check.reply)
+		if !check.reply.Valid(input.Envelope) || check.reply.Current || check.reply.Result == nil || check.reply.Result.Status != check.want {
+			t.Fatalf("%s did not return a valid historical %s result", check.filename, check.want)
+		}
+		// Authority time is a new observation on each request.
+		check.reply.Now = time.Time{}
+	}
+	if receipts.Reserve.Result.Record != receipts.Release.Result.Record || receipts.Reserve.Result.Fence != receipts.Release.Result.Fence {
+		t.Fatal("release did not retire the original worker lease")
+	}
+	return receipts
 }
 
 func verifyNativePairHandoffRestart(t *testing.T, s *Server, directory, secret string) {
 	t.Helper()
-	receipt := nativePairCompletedReceipt(t, s.Handler(), directory, secret)
-	nativePairWrite(t, filepath.Join(directory, "handoff-before-restart.json"), receipt)
+	receipts := nativePairRestartStatus(t, s.Handler(), directory, secret)
+	nativePairWrite(t, filepath.Join(directory, "handoff-before-restart.json"), receipts.Handoff)
+	nativePairWrite(t, filepath.Join(directory, "reservation-before-restart.json"), receipts)
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -121,17 +191,12 @@ func TestCoordinationNativePairRestartReadback(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	data, err := os.ReadFile(filepath.Join(directory, "handoff-before-restart.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var previous plane.RemoteReceipt
-	if err := json.Unmarshal(data, &previous); err != nil {
-		t.Fatal(err)
-	}
-	got := nativePairCompletedReceipt(t, s.Handler(), directory, nodeNetworkSecret(t, directory))
+	var previous nativePairRestartReceipts
+	nativePairReadEvidence(t, directory, "reservation-before-restart.json", &previous)
+	got := nativePairRestartStatus(t, s.Handler(), directory, nodeNetworkSecret(t, directory))
 	if !reflect.DeepEqual(got, previous) {
-		t.Fatal("receiver restart changed the original handoff receipt")
+		t.Fatal("receiver restart changed the completed handoff or historical worker lease")
 	}
-	nativePairWrite(t, filepath.Join(directory, "handoff-after-restart.json"), got)
+	nativePairWrite(t, filepath.Join(directory, "handoff-after-restart.json"), got.Handoff)
+	nativePairWrite(t, filepath.Join(directory, "reservation-after-restart.json"), got)
 }

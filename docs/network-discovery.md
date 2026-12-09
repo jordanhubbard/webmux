@@ -436,4 +436,9 @@ opens the same WebMux home and repeats the authenticated read. Collect
 `handoff-before-restart.json` and `handoff-after-restart.json` from the verifier.
 Both receipts must identify the same envelope, history epoch, and delivery,
 acknowledgment, and completion times. This checks persistence of a completed
-handoff across a clean WebMux process restart.
+handoff across a clean WebMux process restart. Also collect
+`reservation-before-restart.json` and `reservation-after-restart.json`. The
+verifier checks that the original remote reservation and release retain the same
+record, fence and history epoch over HTTPS, and that the released reservation
+remains historical after restart. Record comparison excludes the authority
+clock reading attached to each status reply.
