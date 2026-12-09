@@ -146,6 +146,22 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	if request.Protocol != 1 {
 		return RPCResponse{}, errors.New("unsupported recovery control protocol")
 	}
+	switch request.Operation {
+	case "coordination-observe", "coordination-project":
+		// These observations authenticate the execution session, then inspect
+		// its live provider or directory. They return no recovery snapshot.
+		if err := authenticateCoordinationObservation(request.SessionID, request.Key); err != nil {
+			return RPCResponse{}, err
+		}
+		if request.Operation == "coordination-observe" {
+			directory, err := coordinationProviderDirectory(ctx, request.SessionID)
+			return RPCResponse{CoordinationDirectory: directory, CoordinationPlatform: runtime.GOOS}, err
+		}
+		// The authenticated controller supplies the directory from its signed
+		// live shell observation. The agent API never accepts a path or Git command.
+		project, err := coordination.InspectRepository(ctx, request.CoordinationDirectory)
+		return RPCResponse{CoordinationProject: project}, err
+	}
 	// Provisioning is invoked only by the authenticated execution-host account.
 	// It can create a new identity, but cannot replace a differently keyed one.
 	if request.Operation == "ensure" {
@@ -272,9 +288,6 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 			return RPCResponse{}, e
 		}
 		return RPCResponse{WorkSource: &source}, nil
-	case "coordination-observe":
-		directory, err := coordinationProviderDirectory(ctx, request.SessionID)
-		return RPCResponse{CoordinationDirectory: directory, CoordinationPlatform: runtime.GOOS}, err
 	case "coordination-prepare":
 		name, err := coordinationclient.PrepareSocket(request.SessionID, request.Key, request.CoordinationChannel)
 		return RPCResponse{CoordinationSocket: name}, err
@@ -287,12 +300,6 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 			return RPCResponse{}, err
 		}
 		return RPCResponse{Outcome: "coordination-installed"}, nil
-	case "coordination-project":
-		// Only the authenticated controller chooses this directory, from its
-		// signed live shell observation. No agent-facing API accepts a path or
-		// Git command. Inspect on this execution host, never on the controller.
-		project, err := coordination.InspectRepository(ctx, request.CoordinationDirectory)
-		return RPCResponse{CoordinationProject: project}, err
 	case "snapshot":
 	case "policy":
 		if request.Recording == nil {

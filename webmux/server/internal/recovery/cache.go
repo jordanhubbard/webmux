@@ -90,6 +90,17 @@ func updateHostState(id, key string, create bool, change func(*HostState) error)
 }
 
 func updateHostStateWithDurability(id, key string, create, automatic bool, change func(*HostState) error) (HostState, error) {
+	return withAuthenticatedHostState(id, key, create, func(root *os.Root, cache string, state *HostState, missing bool) error {
+		return publishHostState(root, cache, id, state, missing, automatic, change)
+	})
+}
+
+func authenticateCoordinationObservation(id, key string) error {
+	_, err := withAuthenticatedHostState(id, key, false, nil)
+	return err
+}
+
+func withAuthenticatedHostState(id, key string, create bool, use func(*os.Root, string, *HostState, bool) error) (HostState, error) {
 	if len(key) != 32 {
 		return HostState{}, errors.New("missing recovery authentication key")
 	}
@@ -141,64 +152,70 @@ func updateHostStateWithDurability(id, key string, create, automatic bool, chang
 	if subtle.ConstantTimeCompare([]byte(state.KeyDigest), []byte(keyDigest(key))) != 1 {
 		return HostState{}, errors.New("recovery session authentication failed")
 	}
-	if automatic {
-		if err := requireAutomaticHostPublication(root); err != nil {
+	if use != nil {
+		if err := use(root, cache, &state, file == nil); err != nil {
 			return HostState{}, err
 		}
 	}
+	return state, nil
+}
+
+func publishHostState(root *os.Root, cache, id string, state *HostState, missing, automatic bool, change func(*HostState) error) error {
+	if automatic {
+		if err := requireAutomaticHostPublication(root); err != nil {
+			return err
+		}
+	}
 	before, _ := json.Marshal(state)
-	taskPublication := hasTaskPublicationEvidence(&state)
+	taskPublication := hasTaskPublicationEvidence(state)
 	if change != nil {
-		if err := change(&state); err != nil {
-			return HostState{}, err
+		if err := change(state); err != nil {
+			return err
 		}
 	}
 	after, err := json.Marshal(state)
 	if err != nil {
-		return HostState{}, err
+		return err
 	}
-	if !bytes.Equal(before, after) || file == nil && create {
+	if !bytes.Equal(before, after) || missing {
 		// On Windows retain the need for the namespace barrier even when
 		// a provider switch removes the last native checkpoint.
-		taskPublication = taskPublication || hasTaskPublicationEvidence(&state)
+		taskPublication = taskPublication || hasTaskPublicationEvidence(state)
 		if runtime.GOOS == "windows" && taskPublication {
 			state.TaskBarrier = true
 		}
 		state.Revision++
 		after, err = json.Marshal(state)
 		if err != nil {
-			return HostState{}, err
+			return err
 		}
 		if len(after) > 192<<10 {
-			return HostState{}, errors.New("execution-host recovery state exceeds its limit")
+			return errors.New("execution-host recovery state exceeds its limit")
 		}
 		name, err := NewInstance()
 		if err != nil {
-			return HostState{}, err
+			return err
 		}
 		name = "state-" + name + ".tmp"
 		temporary, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
-			return HostState{}, err
+			return err
 		}
 		defer root.Remove(name)
 		_, writeErr := temporary.Write(after)
 		syncErr := temporary.Sync()
 		closeErr := temporary.Close()
 		if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
-			return HostState{}, err
+			return err
 		}
 		if err := root.Rename(name, "state.json"); err != nil {
-			return HostState{}, err
+			return err
 		}
 	}
 	// Publication and its namespace must be stable before a checkpoint or a
 	// consumed intent can be acknowledged. Also repair a previous failed
 	// publication barrier before exposing an unchanged, already-visible state.
-	if err := syncHostPublication(root, cache, id, automatic || taskPublication); err != nil {
-		return HostState{}, err
-	}
-	return state, nil
+	return syncHostPublication(root, cache, id, automatic || taskPublication)
 }
 
 func hasTaskPublicationEvidence(state *HostState) bool {

@@ -3,9 +3,11 @@
 package recovery
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -76,6 +78,17 @@ func TestWindowsRecoveryPublicationRequiresFreshCacheAncestors(t *testing.T) {
 		state, err = updateHostState(testHostSession, testHostKey, false, nil)
 		if !errors.Is(err, windows.STATUS_ACCESS_DENIED) || state.Revision != 0 {
 			t.Fatalf("unchanged read ignored the failed clearing barrier: revision=%d err=%v", state.Revision, err)
+		}
+		request := RPCRequest{Protocol: 1, SessionID: testHostSession, Key: testHostKey,
+			Operation: "coordination-project", CoordinationDirectory: coordinationTestRepository(t)}
+		response := HostRPC(context.Background(), request)
+		if response.Error != "" || response.CoordinationProject == nil || len(response.Events) != 0 {
+			t.Fatalf("Git observation depended on recovery publication: %+v", response)
+		}
+		request.Key = strings.Repeat("a", 32)
+		response = HostRPC(context.Background(), request)
+		if response.Error == "" || response.CoordinationProject != nil {
+			t.Fatalf("foreign key observed the project: %+v", response)
 		}
 	})
 	state, err = updateHostState(testHostSession, testHostKey, false, nil)
