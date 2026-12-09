@@ -41,7 +41,13 @@ func QualifyViewerDaemon(ctx context.Context, socket, home string) error {
 		return err
 	}
 	defer client.Close()
-	if !client.qualifiedTemplateHome(home) {
+	return client.VerifyViewerDaemon(home)
+}
+
+// VerifyViewerDaemon verifies the configured local home and supported protocol
+// on a pinned native metadata connection.
+func (c *Client) VerifyViewerDaemon(home string) error {
+	if !c.qualifiedTemplateHome(home) {
 		return ErrProtocol
 	}
 	return nil
