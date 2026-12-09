@@ -38,7 +38,7 @@ func (s *Server) claudeCoordinatorSource(ctx context.Context, owner, id string) 
 	spec := plane.TaskSpec{ScopeKind: "conversation_advice", Key: "native:" + node + ":claude:" + taskID, Scope: scope, Original: plane.Ref{Node: node, Owner: owner, Session: "claude:" + id, Incarnation: snapshot.Instance[:32]}, ExecutionHost: node, Transport: "native-claude-advice", Runtime: "claude", NativeSession: id, NativeTask: taskID, NativeRevision: evaluatorDigest(scope + "\n" + snapshot.Instance), NativeIncarnation: snapshot.Instance, Requirements: []string{"runtime:claude", "scope:conversation_advice"}}
 	input := plane.NativeTaskInput{ScopeKind: spec.ScopeKind, Runtime: spec.Runtime, NativeSession: id, NativeTask: taskID, NativeRevision: spec.NativeRevision, NativeIncarnation: snapshot.Instance, MemberInput: plane.MemberInput{Ref: spec.Original, Active: true, Transport: spec.Transport, ExecutionHost: node, Project: project, ProjectStatus: project.Source, Interface: "native-peer-advice"}}
 	metadata, _ := json.Marshal(map[string]any{"session": snapshot, "scope_kind": "conversation_advice", "exact_turn_control": false, "identity_scope": project.Source})
-	task := nativeCoordinatorTask{ID: taskID, Revision: spec.NativeRevision, Instance: snapshot.Instance, Scope: scope, Metadata: metadata, CanSteer: snapshot.Status == "busy"}
+	task := nativeCoordinatorTask{ID: taskID, Revision: spec.NativeRevision, Instance: snapshot.Instance, Scope: scope, Metadata: metadata, CanSteer: snapshot.CanAdvise()}
 	task.Prepare = func(request, text string) (plane.TaskDispatch, error) {
 		intent, e := native.PrepareAdvice(request, text)
 		if e != nil {
@@ -108,7 +108,7 @@ func (s *Server) claudeEvaluatorObservations(parent context.Context, owner strin
 				canSteer = source.canMessage && source.task.CanSteer
 				reason = ""
 				if !canSteer {
-					reason = "Native conversation is idle or advice is disabled; no input will be sent."
+					reason = "Native conversation state is not qualified for advice, or advice is disabled; no input will be sent."
 				}
 			}
 			metadata := map[string]any{"scope_kind": "conversation_advice", "exact_turn_control": false, "instance": snapshot.Instance, "scope": source.spec.Scope, "identity_scope": source.input.Project.Source}

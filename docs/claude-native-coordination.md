@@ -25,7 +25,12 @@ The adapter authenticates as a native peer using the target's private peer key.
 It never impersonates the session's own child, claims permission bypass or changes
 inbound policy. The connected socket's kernel PID and UID must match the freshly
 selected native process. Revocation, conversation switches, unknown versions,
-changed process/socket identity and idle state refuse advice before input.
+changed process/socket identity and unqualified phases refuse advice before input.
+Version 2.1.278 admits busy conversations; 2.1.337 also admits idle conversations;
+2.1.339 additionally admits the native shell phase used for background Bash jobs.
+The phase must remain unchanged between observation and the final dispatch check.
+Idle advice may start a follow-up turn in the existing conversation. Shell advice
+uses the same native next-message queue and does not interrupt the background job.
 
 ## Advice is separate from task control
 
@@ -117,6 +122,14 @@ approves only its synthetic API key in the isolated startup dialog. The actual
 Go adapter must independently confirm the native receipt. Claude 2.1.339 produces
 an authenticated native user record in this interactive fixture; the separately
 qualified 2.1.337 attachment/context matcher remains unchanged.
+
+Use `--interactive --state idle` to qualify wake-up after the first synthetic
+response, or `--interactive --state shell` to establish a bounded background
+`sleep 4` Bash job before delivery. These cases can use `--client-binary` to prove
+both the actual Go sender and independent native receipt. All other tools remain
+disabled; shell qualification enables only the bounded fixture command. The
+qualifier fails if the requested native phase is not reached. Receiver policy
+can still hold or deny production advice; these tests grant no permission override.
 
 The primary native behavior is described in Anthropic's
 [cross-session messaging documentation](https://code.claude.com/docs/en/cross-session-messaging).

@@ -70,7 +70,7 @@ func (s *Server) maintainWorkResultNotices(parent context.Context) {
 
 func (s *Server) deliverWorkResultNotice(ctx context.Context, a plane.WorkAssignment, text, digest string) (string, error) {
 	source, err := s.nativeSourceForRuntime(ctx, a.Owner, a.ParentRuntime, a.ParentNativeSession, false)
-	if err != nil || !source.task.Goal || source.input.Project == nil || source.input.Project.ID != a.Project || source.input.Project.Worktree != a.SourceWorktree || source.task.Revision != a.ParentNativeRevision || source.task.Scope != a.ParentScope {
+	if err != nil || !source.task.Goal || !source.task.canSteerWork() || source.input.Project == nil || source.input.Project.ID != a.Project || source.input.Project.Worktree != a.SourceWorktree || source.task.Revision != a.ParentNativeRevision || source.task.Scope != a.ParentScope {
 		return "", evaluatorRefused("The original source goal or repository is unavailable or changed; result retained.")
 	}
 	if _, err = s.sessionCoord.service.RefreshNativeTaskRecord(source.node, a.Owner, source.input, source.spec); err != nil {

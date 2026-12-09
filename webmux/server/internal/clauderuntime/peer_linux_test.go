@@ -366,3 +366,51 @@ func TestPeerRegistryRequiresQualifiedVersionAndProtocol(t *testing.T) {
 		})
 	}
 }
+
+func TestQualifiedConversationStatesAcceptOneSessionBoundAdvice(t *testing.T) {
+	for _, state := range []struct{ version, phase string }{{"2.1.337", "idle"}, {"2.1.339", "idle"}, {"2.1.339", "shell"}} {
+		t.Run(state.version+"/"+state.phase, func(t *testing.T) {
+			f := peerTestFixture(t)
+			f.row.Version, f.row.Status = state.version, state.phase
+			f.write(t)
+			observed := f.snapshot(t)
+			if !observed.CanAdvise() {
+				t.Fatal("Qualified idle conversation is not steerable")
+			}
+			result, err := f.catalog.SendAdvice(context.Background(), "owner", observed, "idle-advice", "Continue the original unfinished task with its required validation.", func() error { return nil })
+			if err != nil || result.Outcome != "uncertain" {
+				t.Fatal(result, err)
+			}
+			for i := 0; i < 2; i++ {
+				select {
+				case frame := <-f.frames:
+					if frame["type"] == "user" && (frame["session_id"] != fixtureSession || frame["priority"] != "next") {
+						t.Fatal("Advice changed conversation or interruption policy", frame)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("Missing authenticated native frame")
+				}
+			}
+		})
+	}
+}
+
+func TestUnqualifiedConversationStateNeverSendsAdvice(t *testing.T) {
+	for _, state := range []struct{ version, phase string }{{"2.1.278", "idle"}, {"2.1.278", "shell"}, {"2.1.337", "shell"}, {"2.1.339", "unknown"}} {
+		t.Run(state.version+"/"+state.phase, func(t *testing.T) {
+			f := peerTestFixture(t)
+			f.row.Version, f.row.Status = state.version, state.phase
+			f.write(t)
+			observed := f.snapshot(t)
+			result, err := f.catalog.SendAdvice(context.Background(), "owner", observed, "unqualified", "Preserve original task.", func() error { return nil })
+			if observed.CanAdvise() || !errors.Is(err, ErrNotDispatched) || result.Outcome != "not_attempted" {
+				t.Fatal(observed, result, err)
+			}
+			select {
+			case <-f.frames:
+				t.Fatal("Unqualified advice crossed native write boundary")
+			default:
+			}
+		})
+	}
+}
