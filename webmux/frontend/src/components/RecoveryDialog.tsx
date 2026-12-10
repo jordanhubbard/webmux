@@ -87,10 +87,10 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
           {task.status === 'complete' && <p>{task.reason === 'native-journal-behind-checkpoint'
             ? 'The saved completion checkpoint is newer than the provider history. Manual recovery remains available.'
             : 'Manual recovery remains available.'}</p>}
-          {task.status === 'blocked' && task.reason === 'native-opencode-tool-outcome-uncertain' &&
-            <p>OpenCode has no confirmed outcome for a tool. Check its effects before continuing.</p>}
           {task.status === 'blocked' && task.reason === 'native-codex-tool-outcome-uncertain' &&
             <p>Codex has no recorded result for a tool. Check its effects before continuing.</p>}
+          {task.status === 'blocked' && task.reason === 'native-opencode-tool-outcome-uncertain' &&
+            <p>OpenCode has no confirmed outcome for a tool. Check its effects before continuing.</p>}
           {task.status === 'unknown' && <p>{task.reason === 'recording-paused'
             ? 'Task capture is paused.' : 'Task evidence is unavailable or has not been verified.'}</p>}
         </section>}
