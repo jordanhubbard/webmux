@@ -266,7 +266,19 @@ func Bootstrap(ctx context.Context, input io.Reader, output io.Writer) (startupE
 	if err := validate(c); err != nil {
 		return err
 	}
+	// Preserve the terminal's launch directory before moving the detached
+	// owner out of the controller's working directory. Otherwise its console
+	// host can hold an installation directory open after service shutdown.
+	if !filepath.IsAbs(c.Launch.Directory) {
+		phase = "bootstrap-owner-start"
+		directory, err := filepath.Abs(c.Launch.Directory)
+		if err != nil {
+			return err
+		}
+		c.Launch.Directory = directory
+	}
 	command := exec.Command(c.Executable, append(append([]string{}, c.DriverArgs...), "--native-provider-owner")...)
+	command.Dir = c.Root
 	var payload bytes.Buffer
 	if err := writeFrame(&payload, c); err != nil {
 		return err
