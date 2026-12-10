@@ -8,11 +8,13 @@ import subprocess
 import os
 import re
 import sys
+import tempfile
 from urllib.parse import urlsplit
 
 
 DEFAULT_MIRROR = "azure.archive.ubuntu.com"
 MIRRORS = (DEFAULT_MIRROR, "archive.ubuntu.com")
+USB_KERNEL = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-generic")
 
 
 def ubuntu_uri(value, mirror=DEFAULT_MIRROR):
@@ -148,7 +150,7 @@ def probe_mirror(host, filename):
 def select_mirror(kernel):
     # apt-cache reads metadata already authenticated by the preceding apt update.
     # Only this fixture's pinned kernel package may supply the probe filename.
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-generic", kernel):
+    if not USB_KERNEL.fullmatch(kernel):
         raise ValueError("Unsupported USB fixture kernel")
     result = subprocess.run(["apt-cache", "show", "--no-all-versions", "linux-modules-extra-" + kernel],
                             capture_output=True, text=True, timeout=10, check=True)
@@ -168,13 +170,60 @@ def select_mirror(kernel):
     return chosen
 
 
+def provision_usb_packages(root: Path, kernel: str) -> None:
+    if not USB_KERNEL.fullmatch(kernel):
+        raise ValueError("Unsupported USB fixture kernel")
+    update = ["timeout", "--kill-after=5s", "45s", "apt-get", "update"]
+    configured = DEFAULT_MIRROR
+    configure(root, configured)
+    subprocess.run(update, check=True)
+    preferred = select_mirror(kernel)
+    alternate = next(mirror for mirror in MIRRORS if mirror != preferred)
+    packages = [
+        "openssh-server", "qemu-system-x86", "qemu-utils", "busybox-static", "python3-venv", "build-essential",
+        f"linux-image-{kernel}", f"linux-modules-extra-{kernel}", f"linux-tools-{kernel}", f"linux-headers-{kernel}",
+    ]
+    for mirror, budget in ((preferred, "75s"), (alternate, "300s")):
+        if configured != mirror:
+            configure(root, mirror)
+            configured = mirror
+            refreshed = subprocess.run(update)
+            if refreshed.returncode != 0:
+                print(f"Ubuntu index refresh failed on {mirror} (exit {refreshed.returncode})", flush=True)
+                continue
+        # APT can accept a same-size cached archive without rehashing it. Use a
+        # fresh root-owned directory so it verifies every acquired archive.
+        with tempfile.TemporaryDirectory(prefix="webmux-usb-apt-", dir="/var/tmp") as archives:
+            os.chmod(archives, 0o755)  # Allow the APT sandbox to traverse to partial/.
+            apt = ["apt-get", "-o", f"Dir::Cache::archives={archives}"]
+            install = ["install", "-y", "--no-install-recommends", *packages]
+            print(f"Downloading and verifying USB fixture packages from {mirror} (budget {budget})", flush=True)
+            downloaded = subprocess.run(["timeout", "--kill-after=5s", budget, *apt, "--download-only", *install])
+            if downloaded.returncode != 0:
+                print(f"Ubuntu package acquisition failed on {mirror} (exit {downloaded.returncode})", flush=True)
+                continue
+            # Only acquisition may be retried. Running dpkg twice after a
+            # failed installation could conceal partial system changes.
+            subprocess.run([*apt, "--no-download", *install], check=True)
+            return
+    raise RuntimeError("USB fixture package acquisition failed on both official Ubuntu mirrors")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", type=Path, default=Path("/etc/apt"))
-    parser.add_argument("--probe-kernel", help="compare official AMD64 mirrors using an already authenticated package index")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--probe-kernel", help="compare official AMD64 mirrors using an already authenticated package index")
+    mode.add_argument("--provision-usb-kernel", help="acquire and install the pinned kernel and USB fixture dependencies")
     args = parser.parse_args()
     root = args.root
-    if (root.resolve() == Path("/etc/apt").resolve() or args.probe_kernel) and os.environ.get("GITHUB_ACTIONS") != "true":
+    system_apt = root.resolve() == Path("/etc/apt").resolve()
+    if (system_apt or args.probe_kernel or args.provision_usb_kernel) and os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("System APT configuration and mirror probes are restricted to ephemeral GitHub CI")
-    configure(root, select_mirror(args.probe_kernel) if args.probe_kernel else DEFAULT_MIRROR)
-    print("Selected signed Ubuntu HTTPS sources and bounded APT networking; original sources retained")
+    if args.provision_usb_kernel is not None:
+        if not system_apt:
+            parser.error("USB fixture provisioning requires the system APT configuration")
+        provision_usb_packages(root, args.provision_usb_kernel)
+    else:
+        configure(root, select_mirror(args.probe_kernel) if args.probe_kernel else DEFAULT_MIRROR)
+        print("Selected signed Ubuntu HTTPS sources and bounded APT networking; original sources retained")
