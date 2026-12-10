@@ -91,6 +91,10 @@ func TestMain(m *testing.M) {
 				data, _ := json.Marshal(codexWorkerPhase{stage, uint64(win32), uint32(status), operation})
 				_ = os.WriteFile(target, data, 0600)
 			}
+			var earlier *codexEarlierBirth
+			if errors.As(err, &earlier) {
+				recordCodexBirthRefusal(earlier)
+			}
 		}
 		trace("started", nil)
 		if err := RunCodexFilesHelper(); err != nil {
@@ -133,6 +137,11 @@ func TestMain(m *testing.M) {
 			child.Wait()
 			os.Exit(2)
 		}
+		if err := writeCodexFixtureBirth(child.Process.Pid); err != nil {
+			child.Process.Kill()
+			child.Wait()
+			os.Exit(2)
+		}
 		fmt.Println("ready")
 		io.Copy(io.Discard, os.Stdin)
 		stdin.Close()
@@ -165,6 +174,88 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+const codexFixtureBirthPath = "WEBMUX_TEST_CODEX_FIXTURE_BIRTH"
+const codexBirthRefusalPath = "WEBMUX_TEST_CODEX_BIRTH_REFUSAL"
+
+type codexFixtureBirth struct {
+	ChildPID      uint32
+	ChildCreated  uint64
+	ParentCreated uint64
+}
+
+type codexBirthRefusalReceipt struct {
+	WorkerChildKnown         bool
+	WorkerMatchedFixturePID  bool
+	WorkerMatchedChildBirth  bool
+	WorkerMatchedParentBirth bool
+	FixtureEarlier           bool
+	EarlierBy100NS           uint64
+}
+
+func writeCodexFixtureBirth(pid int) error {
+	target := os.Getenv(codexFixtureBirthPath)
+	if target == "" {
+		return nil
+	}
+	child, err := pinCodexProcess(pid)
+	if err != nil {
+		return err
+	}
+	defer child.Close()
+	parent, err := processCreated(windows.CurrentProcess())
+	if err != nil {
+		return err
+	}
+	value := codexFixtureBirth{
+		ChildPID: child.identity.PID, ChildCreated: child.identity.Created, ParentCreated: parent,
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(target, data, 0600)
+}
+
+func readCodexBirthReceipt(path string, value any) error {
+	input, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	decoder := json.NewDecoder(io.LimitReader(input, 1025))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return err
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return errors.New("invalid birth receipt")
+	}
+	return nil
+}
+
+func recordCodexBirthRefusal(earlier *codexEarlierBirth) {
+	target := os.Getenv(codexBirthRefusalPath)
+	if target == "" {
+		return
+	}
+	var fixture codexFixtureBirth
+	if err := readCodexBirthReceipt(os.Getenv(codexFixtureBirthPath), &fixture); err != nil {
+		return
+	}
+	receipt := codexBirthRefusalReceipt{
+		WorkerChildKnown:         earlier.pid != 0,
+		WorkerMatchedFixturePID:  earlier.pid == fixture.ChildPID,
+		WorkerMatchedChildBirth:  earlier.created == fixture.ChildCreated,
+		WorkerMatchedParentBirth: earlier.parentCreated == fixture.ParentCreated,
+		FixtureEarlier:           fixture.ChildCreated < fixture.ParentCreated,
+		EarlierBy100NS:           earlier.parentCreated - earlier.created,
+	}
+	data, err := json.Marshal(receipt)
+	if err == nil {
+		_ = os.WriteFile(target, data, 0600)
+	}
 }
 
 type codexWorkerPhase struct {
@@ -388,8 +479,18 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 	id := "01a1c268-92c8-7393-bfc3-e387e33d52b9"
 	file := codexFixture(t, root, project, id)
 	t.Run("descendant", func(t *testing.T) {
+		receipts := t.TempDir()
+		birthFile := filepath.Join(receipts, "fixture-birth.json")
+		refusalFile := filepath.Join(receipts, "birth-refusal.json")
+		t.Setenv(codexFixtureBirthPath, birthFile)
+		t.Setenv(codexBirthRefusalPath, refusalFile)
 		cmd, _ := codexHolderMode(t, "--codex-file-tree", file)
-		traceFile := filepath.Join(t.TempDir(), "worker-phase.json")
+		var fixture codexFixtureBirth
+		if err := readCodexBirthReceipt(birthFile, &fixture); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("fixture child birth precedes root birth: %t", fixture.ChildCreated < fixture.ParentCreated)
+		traceFile := filepath.Join(receipts, "worker-phase.json")
 		t.Setenv("WEBMUX_TEST_CODEX_WORKER_TRACE", traceFile)
 		observe, closer := newCodexProcessObserver(cmd.Process.Pid)
 		if closer == nil {
@@ -425,6 +526,10 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 				alive = processAlive(pinned.handle)
 				created, err := processCreated(pinned.handle)
 				sameCreation = err == nil && created == pinned.identity.Created
+			}
+			var birthRefusal codexBirthRefusalReceipt
+			if err := readCodexBirthReceipt(refusalFile, &birthRefusal); err == nil {
+				t.Logf("descendant birth refusal: %+v", birthRefusal)
 			}
 			t.Fatalf("descendant ownership unavailable: candidatePresent=%t rootAlive=%t rootCreationMatches=%t worker=%s operation=%s win32=%d ntstatus=%#x",
 				got != "", alive, sameCreation, phase.Stage, phase.Operation, phase.Win32, phase.NTStatus)

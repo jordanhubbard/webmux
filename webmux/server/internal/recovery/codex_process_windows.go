@@ -76,6 +76,17 @@ func processAlive(h windows.Handle) bool {
 	return err == nil && result == uint32(windows.WAIT_TIMEOUT)
 }
 
+// codexEarlierBirth carries diagnostic evidence without admitting a process or
+// changing the existing error text and ownership checks.
+type codexEarlierBirth struct {
+	pid           uint32
+	created       uint64
+	parentCreated uint64
+}
+
+func (*codexEarlierBirth) Error() string { return errCodexObservation.Error() }
+func (*codexEarlierBirth) Unwrap() error { return errCodexObservation }
+
 func queryCodexProcessBirth(h windows.Handle, scope string, parentCreated uint64, root bool) (uint64, error) {
 	created, err := processCreated(h)
 	if err != nil {
@@ -90,7 +101,10 @@ func queryCodexProcessBirth(h windows.Handle, scope string, parentCreated uint64
 	case status != uint32(windows.WAIT_TIMEOUT):
 		return 0, codexObservationFailure(scope+"-query-wait", nil)
 	case created < parentCreated:
-		return 0, codexObservationFailure(scope+"-query-earlier-birth", nil)
+		pid, _ := windows.GetProcessId(h)
+		return 0, codexObservationFailure(scope+"-query-earlier-birth", &codexEarlierBirth{
+			pid: pid, created: created, parentCreated: parentCreated,
+		})
 	case root && created != parentCreated:
 		return 0, codexObservationFailure(scope+"-query-changed-birth", nil)
 	}
