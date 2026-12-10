@@ -175,17 +175,21 @@ The source installer gives `webmux.service` 30 seconds to stop. WebMux can use
 up to ten seconds to drain HTTP before recording the clean exit and finishing
 cleanup. During a host shutdown, the system manager also applies the enclosing
 user-manager deadline. A shorter enclosing deadline can cause SIGKILL while
-WebMux is still draining even if the WebMux unit has time left. The enclosing
-deadline must cover the user manager's complete stop, including the WebMux unit
-and its other user services. [systemd user manager](https://www.freedesktop.org/software/systemd/man/latest/user%40.service.html) · [systemd service timeouts](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#TimeoutStopSec=)
+WebMux is still draining even if the WebMux unit has time left. If it is too
+short, the administrator can configure `TimeoutStopSec` in a per-user
+`user@UID.service` drop-in during planned maintenance. Size the enclosing
+deadline for the manager's complete stop, including WebMux and its other user
+services. [systemd user manager](https://www.freedesktop.org/software/systemd/man/latest/user%40.service.html) · [systemd service timeouts](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#TimeoutStopSec=)
 
-In a private v1.9.9 test, a five-second cutoff interrupted an in-flight HTTP
-request and the next start reported an unclean exit. The original persistent
-session record was still present. A 15-second cutoff let the controller record
-its exit after the HTTP drain deadline. This was a simulated cutoff and
-does not establish a sufficient systemd budget for every host. A retained
-session alone does not establish that the provider can automatically continue
-the original task. [Shutdown test results](https://github.com/jordanhubbard/webmux/issues/1234#issuecomment-7599409775)
+In two disposable Ubuntu ARM64 guest reboots using the v1.9.9 preview, the
+WebMux unit stayed at 30 seconds while the enclosing manager's deadline
+changed. With an incomplete HTTP request in both cases, the five-second
+deadline caused SIGKILL and an unclean-exit warning after reboot. With a
+30-second enclosing deadline, the manager let WebMux record a clean exit
+before reboot. The next controller returned the original session ID in
+both cases. Automatic provider continuation still requires a fresh,
+authenticated task checkpoint.
+[Shutdown test results](https://github.com/jordanhubbard/webmux/issues/1257#issuecomment-7599783969)
 
 ### When windows reconnect but work does not resume
 
