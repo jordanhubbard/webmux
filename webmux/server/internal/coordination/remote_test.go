@@ -74,6 +74,69 @@ func (r *remoteHarness) queue(t *testing.T, id string) (Request, Result, WireMes
 	t.Fatal("missing durable outbox")
 	return Request{}, Result{}, WireMessage{}
 }
+
+func TestOrdinaryHandoffWaitsForOriginalRepositoryProof(t *testing.T) {
+	for _, outcome := range []string{"verified-again", "different-project", "sender-removed", "expired"} {
+		t.Run(outcome, func(t *testing.T) {
+			r := remoteFixture(t)
+			_, _, wire := r.queue(t, "handoff-proof")
+			proof := r.source.inputs[0]
+			r.source.inputs[0].Project = nil
+			r.source.inputs[0].ProjectStatus = "repository-unverified"
+			wantDeadline := r.source.now.Add(30 * time.Second)
+			assertWaiting := func() {
+				t.Helper()
+				allowed, err := r.source.s.BeginRemoteAttempt(testNode, wire.ID, r.source.inputs)
+				if err != nil || allowed {
+					t.Fatalf("unverified sender allowed delivery: %t %v", allowed, err)
+				}
+				records, err := r.source.s.RemoteRecords(testNode)
+				if err != nil || len(records) != 1 || records[0].Envelope.Hash() != wire.Hash() ||
+					records[0].Attempted || records[0].Admitted || records[0].Transport != "sender-project-unavailable" {
+					t.Fatalf("original unsent handoff was not retained: %+v %v", records, err)
+				}
+			}
+			assertWaiting()
+			if err := r.source.s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			r.source.s = New(r.source.home)
+			r.source.s.Now = func() time.Time { return r.source.now }
+			r.source.now = wantDeadline.Add(-time.Second)
+			assertWaiting()
+			r.source.inputs[0] = proof
+			switch outcome {
+			case "different-project":
+				other := *proof.Project
+				other.ID = "different-project"
+				r.source.inputs[0].Project = &other
+			case "sender-removed":
+				r.source.inputs = r.source.inputs[1:]
+			case "expired":
+				r.source.now = wantDeadline
+			}
+			allowed, err := r.source.s.BeginRemoteAttempt(testNode, wire.ID, r.source.inputs)
+			if err != nil || allowed != (outcome == "verified-again") {
+				t.Fatalf("unexpected admission permission for original handoff: %t %v", allowed, err)
+			}
+			records, err := r.source.s.RemoteRecords(testNode)
+			if !allowed {
+				if err != nil || len(records) != 0 {
+					t.Fatalf("terminal refusal left an active handoff: %+v %v", records, err)
+				}
+				return
+			}
+			if err != nil || len(records) != 1 || !records[0].Attempted || records[0].Envelope.Hash() != wire.Hash() {
+				t.Fatalf("fresh proof changed the original dispatch: %+v %v", records, err)
+			}
+			receipt, err := r.receiver.Exchange(r.node, r.scope, r.inputs, "admit", wire)
+			if err != nil || receipt.State != "admitted" || !receipt.Valid(wire) {
+				t.Fatalf("receiver did not admit the original handoff: %+v %v", receipt, err)
+			}
+		})
+	}
+}
+
 func TestRemoteMessageLostReplyReopenAndExplicitReceipts(t *testing.T) {
 	r := remoteFixture(t)
 	request, result, w := r.queue(t, "handoff-remote")
