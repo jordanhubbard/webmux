@@ -26,6 +26,9 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	if key == "" || !filepath.IsAbs(cwd) {
 		return "", ErrOpenCodeNotDispatched
 	}
+	if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+		return "", err
+	}
 	configRoot := os.Getenv("OPENCODE_CONFIG_DIR")
 	if configRoot == "" {
 		xdg := os.Getenv("XDG_CONFIG_HOME")

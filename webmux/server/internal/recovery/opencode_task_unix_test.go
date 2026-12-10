@@ -161,6 +161,15 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	if !inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
 		t.Fatal("the original supervised OpenCode task could not recover on the same host")
 	}
+	t.Run("loader override before preflight", func(t *testing.T) {
+		t.Setenv("LD_LIBRARY_PATH", cwd)
+		_, err := prepareNativeResumeContext(t.Context(), NativeResume{
+			Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,
+		})
+		if !errors.Is(err, errOpenCodeAutomaticLoader) {
+			t.Fatalf("preflight with an external loader search path: %v", err)
+		}
+	})
 	foreign := &Event{Mode: "waiting", ExecutionBoot: hashExecutionBoot("different-host", "after")}
 	if inProgress.AllowsAutomaticNativeOnHost(&activity, foreign) {
 		t.Fatal("a different execution host gained native continuation authority")

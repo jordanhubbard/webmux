@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +20,27 @@ import (
 var errOpenCodeAutomaticMCP = errors.New("automatic continuation cannot verify an enabled OpenCode MCP server")
 var errOpenCodeAutomaticPlugin = errors.New("automatic continuation cannot verify the active OpenCode plugins")
 var errOpenCodeAutomaticProvider = errors.New("automatic continuation cannot verify an external OpenCode provider package")
+var errOpenCodeAutomaticLoader = errors.New("automatic continuation cannot verify OpenCode dynamic loader overrides")
+
+func verifyOpenCodeLoaderEnvironment() error {
+	var names []string
+	switch runtime.GOOS {
+	case "linux":
+		names = []string{"LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH"}
+	case "darwin":
+		names = []string{
+			"LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_ROOT_PATH",
+			"DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_VERSIONED_LIBRARY_PATH",
+			"DYLD_FRAMEWORK_PATH", "DYLD_FALLBACK_FRAMEWORK_PATH", "DYLD_VERSIONED_FRAMEWORK_PATH",
+		}
+	}
+	for _, name := range names {
+		if os.Getenv(name) != "" {
+			return errOpenCodeAutomaticLoader
+		}
+	}
+	return nil
+}
 
 func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
 	if key == "" {

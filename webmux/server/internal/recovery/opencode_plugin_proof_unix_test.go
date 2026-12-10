@@ -3,11 +3,31 @@
 package recovery
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestOpenCodeAutomaticLaunchDoesNotProbeWithLoaderOverrides(t *testing.T) {
+	cwd := t.TempDir()
+	binary := filepath.Join(cwd, "opencode")
+	marker := filepath.Join(cwd, "version-probed")
+	if err := os.WriteFile(binary, []byte(fmt.Sprintf("#!/bin/sh\ntouch %q\n", marker)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LD_LIBRARY_PATH", cwd)
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); !errors.Is(err, errOpenCodeAutomaticLoader) {
+		t.Fatalf("startup proof with an external loader search path: %v", err)
+	}
+	if err := runNativeCLI("opencode", nil, binary, true, &openCodeContinuation{}); !errors.Is(err, errOpenCodeAutomaticLoader) {
+		t.Fatalf("automatic launch with an external loader search path: %v", err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("automatic launch probed an unverified runtime: %v", err)
+	}
+}
 
 func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) {
 	cwd := t.TempDir()

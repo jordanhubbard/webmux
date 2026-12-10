@@ -137,6 +137,11 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	if continuation != nil && (!recoverOpenCode || command) {
 		return errors.New("invalid OpenCode task continuation")
 	}
+	if continuation != nil {
+		if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+			return err
+		}
+	}
 	if (bypass && !recoverOpenCode) || command {
 		return executeCLI(cli, binary, args)
 	}

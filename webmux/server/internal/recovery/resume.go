@@ -79,6 +79,12 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if request.Task != nil && (request.Context != "" || !request.Task.AllowsAutomaticNativeOnHost(&a, &Event{Mode: "waiting", ExecutionBoot: request.WaitingBoot})) {
 		return nil, errors.New("invalid native task continuation")
 	}
+	if request.Task != nil && a.CLI == "opencode" {
+		// The OS runs injected libraries even for a version or help probe.
+		if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+			return nil, err
+		}
+	}
 	args, err := ResumeArgv(a.CLI, a.NativeSessionID)
 	if request.Picker {
 		args, err = []string{"codex", "resume"}, nil
