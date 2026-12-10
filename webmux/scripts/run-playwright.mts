@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { selectBrowserCompanion, preflightBrowserCompanion, needsCompanionPreflight } from './browser-companion-preflight.mts';
 import { runWithPrivateTmux } from './private-test-tmux.mts';
 import { withPrivateBrowserKeyring } from './private-browser-keyring.mts';
-import { isolatedPlaywrightRuns, withPlaywrightOutput } from './playwright-runs.mts';
+import { canIsolatePlaywrightFiles, isolatedPlaywrightRuns, withPlaywrightOutput } from './playwright-runs.mts';
 import { selectPlaywrightPort } from './playwright-port.mts';
 
 const require = createRequire(import.meta.url);
@@ -42,8 +42,8 @@ if (needsCompanionPreflight(args, webmuxDir) && childEnv.WEBMUX_SCREEN_REPLAY_ON
 // earlier per-file receipts before CI uploads them. Explicit --output wins.
 const outputRoot = path.join('test-results', `run-${randomUUID()}`);
 let runs = [withPlaywrightOutput(args, outputRoot)];
-if (!args.length) {
-  const discovery = spawnSync(process.execPath, [playwrightCli, 'test', '--list', '--reporter=json'], {
+if (canIsolatePlaywrightFiles(args)) {
+  const discovery = spawnSync(process.execPath, [playwrightCli, 'test', '--list', '--reporter=json', ...args], {
     cwd: webmuxDir, env: childEnv, encoding: 'utf8', timeout: 60_000, maxBuffer: 8 << 20,
   });
   if (discovery.error) throw discovery.error;
