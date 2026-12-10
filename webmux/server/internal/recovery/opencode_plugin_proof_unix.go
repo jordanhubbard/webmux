@@ -46,11 +46,11 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v10\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v11\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
-	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_FLAGS"} {
+	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_TUI_CHANNEL", "OPENCODE_FLAGS"} {
 		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
 			return "", err
 		}
@@ -101,6 +101,13 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	if err := inputs.addProjectIdentity(cwd); err != nil {
 		return "", err
 	}
+	tuiRoots, err := inputs.addTUIConfiguration(configRoot, cwd)
+	if err != nil {
+		return "", err
+	}
+	configured = append(slices.Clone(configured), tuiRoots...)
+	slices.Sort(configured)
+	configured = slices.Compact(configured)
 	if err := inputs.addPersonalProjectOverlays(filepath.Join(configRoot, "project")); err != nil {
 		return "", err
 	}

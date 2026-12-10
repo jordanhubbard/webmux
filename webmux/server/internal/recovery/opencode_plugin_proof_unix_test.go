@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -222,6 +223,47 @@ func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
 	t.Setenv("OPENCODE_MODELS_PATH", "")
 	if proof() == original {
 		t.Fatal("removing the override kept the original catalog proof")
+	}
+}
+
+func TestOpenCodeStartupProofBindsTUIPlugins(t *testing.T) {
+	cwd, configRoot := t.TempDir(), t.TempDir()
+	t.Setenv("OPENCODE_CONFIG_DIR", configRoot)
+	t.Setenv("OPENCODE_CLI_CONFIG_CONTENT", "")
+	config, plugin := filepath.Join(configRoot, "cli.json"), filepath.Join(cwd, "tui-only")
+	if err := os.Mkdir(plugin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	proof := func() string {
+		t.Helper()
+		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		if err != nil || !validBootDigest(got) {
+			t.Fatalf("TUI startup proof: %v", err)
+		}
+		return got
+	}
+	write(config, `{}`)
+	original := proof()
+	write(config, fmt.Sprintf("{ // native CLI configuration\n\"plugins\":[%q,],\n}", plugin))
+	module := filepath.Join(plugin, "tui.ts")
+	write(module, `export const witness = "original";`)
+	withPlugin := proof()
+	if withPlugin == original || proof() != withPlugin {
+		t.Fatal("the configuration failed to bind a stable TUI selector")
+	}
+	write(module, `export const witness = "changed";`)
+	if proof() == withPlugin {
+		t.Fatal("changed bytes of the same TUI plugin were accepted")
+	}
+	t.Setenv("OPENCODE_CLI_CONFIG_CONTENT", `{"plugins":["external-npm-plugin"]}`)
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+		t.Fatal("an unverified inline TUI package obtained a proof")
 	}
 }
 
