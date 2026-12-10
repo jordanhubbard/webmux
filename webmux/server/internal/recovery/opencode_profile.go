@@ -21,11 +21,11 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		return "", ErrOpenCodeNotDispatched
 	}
 	proof := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(proof, "webmux-opencode-profile/v3\n")
+	_, _ = io.WriteString(proof, "webmux-opencode-profile/v4\n")
 	withoutExtraDenials := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v3\n")
+	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v4\n")
 	extraDenials := false
-	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin"} {
+	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin", "/api/provider", "/api/model"} {
 		// Keep list order and canonicalize object keys before hashing. The
 		// config includes native substitutions, which can contain credentials
 		// and must never be saved.
@@ -35,8 +35,9 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 				return "", err
 			}
 		}
-		if path != "/api/config" && err == nil && len(entries) == 0 {
+		if path != "/api/config" && path != "/api/provider" && err == nil && len(entries) == 0 {
 			// The native backend can answer before it loads its catalogs.
+			// An empty available-provider list is valid for built-in free models.
 			readyContext, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 			for err == nil && len(entries) == 0 {
 				select {
@@ -138,10 +139,15 @@ func (o *openCodeObserver) readProfileRoute(ctx context.Context, path string) (a
 	if err != nil {
 		return nil, nil, err
 	}
-	const limit = 128 << 10
+	limit := int64(128 << 10)
+	if path == "/api/provider" || path == "/api/model" {
+		// Effective routes can come from the bundled, cached or fetched catalog
+		// even when the configuration documents and selected model ID are unchanged.
+		limit = 16 << 20
+	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	_ = response.Body.Close()
-	if err != nil || response.StatusCode != http.StatusOK || len(raw) > limit {
+	if err != nil || response.StatusCode != http.StatusOK || int64(len(raw)) > limit {
 		return nil, nil, ErrOpenCodeDeliveryUnknown
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -164,8 +170,22 @@ func (o *openCodeObserver) readProfileRoute(ctx context.Context, path string) (a
 		return nil, nil, ErrOpenCodeDeliveryUnknown
 	}
 	for _, entry := range entries {
-		if _, ok := entry.(map[string]any); !ok {
+		row, ok := entry.(map[string]any)
+		if !ok {
 			return nil, nil, ErrOpenCodeDeliveryUnknown
+		}
+		if path == "/api/provider" || path == "/api/model" {
+			id, _ := row["id"].(string)
+			if id == "" {
+				return nil, nil, ErrOpenCodeNotDispatched
+			}
+		}
+		if path == "/api/model" {
+			model, _ := row["modelID"].(string)
+			provider, _ := row["providerID"].(string)
+			if model == "" || provider == "" {
+				return nil, nil, ErrOpenCodeNotDispatched
+			}
 		}
 	}
 	return payload, entries, nil

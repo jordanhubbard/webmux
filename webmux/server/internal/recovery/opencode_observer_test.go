@@ -85,6 +85,10 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 				response := plugins
 				firstPluginRequest.Do(func() { response = `{"data":[]}` })
 				_, _ = io.WriteString(w, response)
+			case "/api/provider":
+				_, _ = io.WriteString(w, `{"data":[]}`)
+			case "/api/model":
+				_, _ = io.WriteString(w, `{"data":[{"id":"coder","modelID":"coder","providerID":"fixture"}]}`)
 			default:
 				http.NotFound(w, r)
 			}
@@ -128,6 +132,48 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 	const failed = `{"data":[{"id":"builtin","state":{"status":"active"}},{"state":{"status":"failed","error":"missing import"}}]}`
 	if _, err := readProfile(config, agent, failed, "fixture-key", witness); !errors.Is(err, errOpenCodeAutomaticPlugin) {
 		t.Fatalf("a failed plugin returned %v", err)
+	}
+}
+
+func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
+	const provider = `{"data":[{"id":"fixture","settings":{"baseURL":"https://original.invalid"}}]}`
+	const model = `{"data":[{"id":"coder","modelID":"coder","providerID":"fixture","settings":{"temperature":0.5}}]}`
+	witness := func(t *testing.T, providers, models string) (string, error) {
+		t.Helper()
+		responses := map[string]string{
+			"/api/config":   `[]`,
+			"/api/agent":    `{"data":[{"id":"build"}]}`,
+			"/api/plugin":   `{"data":[{"id":"builtin","state":{"status":"active"}}]}`,
+			"/api/provider": providers,
+			"/api/model":    models,
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, responses[r.URL.Path])
+		}))
+		defer server.Close()
+		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
+		return observer.profile(t.Context(), "fixture-key", "")
+	}
+	original, err := witness(t, provider, model)
+	if err != nil || !validBootDigest(original) {
+		t.Fatalf("original model profile unavailable: %v", err)
+	}
+	if same, err := witness(t, provider, model); err != nil || same != original {
+		t.Fatalf("the same native catalog changed the proof: %v", err)
+	}
+	for _, sample := range []struct{ name, providers, models string }{
+		{"endpoint", strings.ReplaceAll(provider, "original.invalid", "changed.invalid"), model},
+		{"routing ID", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"other"`)},
+		{"model settings", provider, strings.ReplaceAll(model, "0.5", "0.9")},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			if changed, err := witness(t, sample.providers, sample.models); err != nil || changed == original {
+				t.Fatalf("effective catalog change was not bound: %v", err)
+			}
+		})
+	}
+	if _, err := witness(t, provider, `{"data":[{"id":"coder"}]}`); err == nil {
+		t.Fatal("catalog with an unverified native model route obtained a proof")
 	}
 }
 
