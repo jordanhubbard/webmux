@@ -1,0 +1,102 @@
+//go:build darwin || linux
+
+package recovery
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
+
+var openCodeEnvironmentReference = regexp.MustCompile(`\{env:[^}]+\}`)
+var openCodeFileReference = regexp.MustCompile(`\{file:[^}]+\}`)
+
+// OpenCode expands environment references before resolving file references.
+// Match both the raw and JSON-escaped forms it can use, without running its
+// config loader. Only the session-keyed proof leaves this process.
+func (p *openCodeInputProof) addConfigReferences(directory, text string) error {
+	values := map[string]string{}
+	escapedValues := map[string]string{}
+	rawBytes, escapedBytes := len(text), len(text)
+	tokens := openCodeEnvironmentReference.FindAllString(text, 257)
+	if len(tokens) > 256 {
+		return ErrOpenCodeNotDispatched
+	}
+	for _, token := range tokens {
+		value, seen := values[token]
+		if !seen {
+			name := token[len("{env:") : len(token)-1]
+			value = os.Getenv(name)
+			p.entries++
+			p.bytes += int64(len(value))
+			if p.entries > 256 || p.bytes > maxOpenCodeProofBytes || !utf8.ValidString(value) {
+				return ErrOpenCodeNotDispatched
+			}
+			_ = p.encoder.Encode(token)
+			_ = p.encoder.Encode(value)
+			values[token] = value
+			escapedValues[token] = openCodeJSONStringContents(value)
+		}
+		rawBytes += len(value) - len(token)
+		escapedBytes += len(escapedValues[token]) - len(token)
+		if rawBytes > maxOpenCodeProofBytes || escapedBytes > maxOpenCodeProofBytes {
+			return ErrOpenCodeNotDispatched
+		}
+	}
+	raw := openCodeEnvironmentReference.ReplaceAllStringFunc(text, func(token string) string { return values[token] })
+	escaped := openCodeEnvironmentReference.ReplaceAllStringFunc(text, func(token string) string {
+		return escapedValues[token]
+	})
+	files := map[string]bool{}
+	for _, candidate := range []string{raw, escaped} {
+		references := openCodeFileReference.FindAllStringIndex(candidate, 257)
+		if len(references) > 256 {
+			return ErrOpenCodeNotDispatched
+		}
+		for _, match := range references {
+			line := strings.LastIndexByte(candidate[:match[0]], '\n') + 1
+			if strings.HasPrefix(strings.TrimSpace(candidate[line:match[0]]), "//") {
+				continue
+			}
+			path := candidate[match[0]+len("{file:") : match[1]-1]
+			if relative, ok := strings.CutPrefix(path, "~/"); ok {
+				home, err := os.UserHomeDir()
+				if err != nil {
+					return err
+				}
+				path = filepath.Join(home, relative)
+			}
+			if !filepath.IsAbs(path) {
+				path = filepath.Join(directory, path)
+			}
+			path = filepath.Clean(path)
+			if files[path] {
+				continue
+			}
+			files[path] = true
+			if err := p.addStandaloneFile(path, nil); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// JSON.stringify preserves Unicode characters and escapes JSON control
+// characters, quotation marks and backslashes.
+func openCodeJSONStringContents(value string) string {
+	var out strings.Builder
+	out.Grow(len(value))
+	for _, ch := range value {
+		if ch < ' ' || ch == '"' || ch == '\\' {
+			encoded, _ := json.Marshal(string(ch))
+			out.Write(encoded[1 : len(encoded)-1])
+		} else {
+			out.WriteRune(ch)
+		}
+	}
+	return out.String()
+}

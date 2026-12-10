@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -42,7 +43,7 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v2\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v3\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
 	configDirs := []string{configRoot, systemRoot}
 	pluginDirs := make([]string, 0, len(configDirs))
@@ -57,7 +58,7 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	}
 	for _, dir := range configDirs {
 		for _, name := range []string{"opencode.json", "opencode.jsonc"} {
-			if err := inputs.add(filepath.Join(dir, name), false, false); err != nil {
+			if err := inputs.addConfig(filepath.Join(dir, name)); err != nil {
 				return "", err
 			}
 		}
@@ -66,13 +67,13 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		if !filepath.IsAbs(explicit) {
 			explicit = filepath.Join(cwd, explicit)
 		}
-		if err := inputs.add(explicit, false, false); err != nil {
+		if err := inputs.addConfig(explicit); err != nil {
 			return "", err
 		}
 	}
 	for _, dir := range pluginDirs {
 		for _, name := range []string{"plugin", "plugins"} {
-			if err := inputs.add(filepath.Join(dir, name), true, false); err != nil {
+			if err := inputs.addTree(filepath.Join(dir, name), false); err != nil {
 				return "", err
 			}
 		}
@@ -90,7 +91,7 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 			if err != nil || root != filepath.Join(base, path) {
 				return "", ErrOpenCodeNotDispatched
 			}
-			if err := inputs.add(root, true, true); err != nil {
+			if err := inputs.addTree(root, true); err != nil {
 				return "", err
 			}
 		}
@@ -105,7 +106,35 @@ type openCodeInputProof struct {
 	bytes   int64
 }
 
-func (p *openCodeInputProof) add(path string, directory, required bool) error {
+func (p *openCodeInputProof) addConfig(path string) error {
+	var text bytes.Buffer
+	if err := p.addStandaloneFile(path, &text); err != nil {
+		return err
+	}
+	return p.addConfigReferences(filepath.Dir(path), text.String())
+}
+
+func (p *openCodeInputProof) addStandaloneFile(path string, content io.Writer) error {
+	_ = p.encoder.Encode(path)
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return p.encoder.Encode(nil)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return ErrOpenCodeNotDispatched
+	}
+	parent, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	return p.addFile(parent, filepath.Base(path), content)
+}
+
+func (p *openCodeInputProof) addTree(path string, required bool) error {
 	_ = p.encoder.Encode(path)
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) && !required {
@@ -113,17 +142,6 @@ func (p *openCodeInputProof) add(path string, directory, required bool) error {
 	}
 	if err != nil {
 		return err
-	}
-	if !directory {
-		if !info.Mode().IsRegular() {
-			return ErrOpenCodeNotDispatched
-		}
-		parent, err := os.OpenRoot(filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		defer parent.Close()
-		return p.addFile(parent, filepath.Base(path))
 	}
 	if !info.IsDir() {
 		return ErrOpenCodeNotDispatched
@@ -148,11 +166,13 @@ func (p *openCodeInputProof) add(path string, directory, required bool) error {
 		if !entry.Type().IsRegular() {
 			return ErrOpenCodeNotDispatched
 		}
-		return p.addFile(root, path)
+		return p.addFile(root, path, nil)
 	})
 }
 
-func (p *openCodeInputProof) addFile(root *os.Root, path string) error {
+const maxOpenCodeProofBytes = 16 << 20
+
+func (p *openCodeInputProof) addFile(root *os.Root, path string, content io.Writer) error {
 	p.entries++
 	if p.entries > 256 {
 		return ErrOpenCodeNotDispatched
@@ -164,12 +184,15 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string) error {
 	}
 	defer file.Close()
 	current, err := file.Stat()
-	const maxBytes = 16 << 20
-	if err != nil || !current.Mode().IsRegular() || current.Size() > maxBytes-p.bytes {
+	if err != nil || !current.Mode().IsRegular() || current.Size() > maxOpenCodeProofBytes-p.bytes {
 		return ErrOpenCodeNotDispatched
 	}
 	_ = p.encoder.Encode(current.Size())
-	n, err := io.Copy(p.digest, io.LimitReader(file, current.Size()+1))
+	writer := io.Writer(p.digest)
+	if content != nil {
+		writer = io.MultiWriter(writer, content)
+	}
+	n, err := io.Copy(writer, io.LimitReader(file, current.Size()+1))
 	if err != nil || n != current.Size() {
 		return ErrOpenCodeNotDispatched
 	}

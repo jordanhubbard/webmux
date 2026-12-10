@@ -69,3 +69,39 @@ func TestOpenCodeConfiguredPluginRootsStayInOriginalWorkspace(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenCodeStartupProofBindsConfigSubstitutions(t *testing.T) {
+	cwd := t.TempDir()
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("WEBMUX_FIXTURE_INPUT", "{file:selector}")
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(cwd, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("opencode.jsonc", "// {file:ignored}\n{\"plugins\":[\"{env:WEBMUX_FIXTURE_INPUT}\"]}")
+	write("selector", "./original\n")
+	proof := func() string {
+		t.Helper()
+		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	original := proof()
+	write("ignored", "comments have no file expansion")
+	if proof() != original {
+		t.Fatal("a file mentioned only in a config comment changed the proof")
+	}
+	write("selector", "./replacement\n")
+	if proof() == original {
+		t.Fatal("changed contents selected by a file reference retained the proof")
+	}
+	write("selector", "./original\n")
+	t.Setenv("WEBMUX_FIXTURE_INPUT", "./new-selector")
+	if proof() == original {
+		t.Fatal("changed environment expansion retained the proof")
+	}
+}
