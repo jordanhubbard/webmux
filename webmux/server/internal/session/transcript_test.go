@@ -182,8 +182,9 @@ func TestTranscriptBackpressureIsBounded(t *testing.T) {
 	b.openLog = func(string, string, bool) (transcriptSink, error) { return &testLogSink{release: release}, nil }
 	s := create(t, b, "owner")
 	p := <-launched
-	for range 300 {
-		p.output(t, "output\n")
+	chunk := strings.Repeat("x", 32<<10)
+	for range 129 {
+		p.output(t, chunk)
 	}
 	eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.entries[s.ID].run.log.failureReported })
 	if value, _ := b.Get("owner", s.ID); value.State != "connected" {
@@ -192,6 +193,42 @@ func TestTranscriptBackpressureIsBounded(t *testing.T) {
 	unblock()
 	if err := b.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTranscriptRetainsSmallTerminalReadsDuringSlowWrite(t *testing.T) {
+	b, store, launched := fixture(t)
+	enableLogging(t, store)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+	sink := &testLogSink{release: release}
+	b.openLog = func(string, string, bool) (transcriptSink, error) { return sink, nil }
+	s := create(t, b, "owner")
+	p := <-launched
+	const fragment = "abc"
+	want := strings.Repeat(fragment, 300) + "transcript burst end"
+	for range 300 {
+		p.output(t, fragment)
+	}
+	p.output(t, "transcript burst end")
+	eventually(t, func() bool {
+		scrollback, _ := b.Scrollback("owner", s.ID)
+		return strings.Contains(scrollback, "transcript burst end")
+	})
+	b.mu.Lock()
+	active := b.entries[s.ID].run.log.active()
+	b.mu.Unlock()
+	if !active {
+		t.Fatal("small output burst paused recording below the byte limit")
+	}
+	unblock()
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sink.buffer.String(), want) {
+		t.Fatal("transcript did not retain the complete burst in order")
 	}
 }
 
