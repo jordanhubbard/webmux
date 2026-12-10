@@ -23,6 +23,51 @@ import (
 // Set only by the explicitly tagged disposable native permission fixture.
 var codexForeignFixtureHook func() int
 
+func TestWindowsCodexRescansOnlyAClosedMetadataHandle(t *testing.T) {
+	closedHandle := codexObservationFailure("duplicate-file-metadata", windows.ERROR_INVALID_HANDLE)
+	deniedHandle := codexObservationFailure("duplicate-file-metadata", windows.ERROR_ACCESS_DENIED)
+	incompleteScan := codexObservationFailure("descendant-handle-table", windows.ERROR_INVALID_HANDLE)
+	root := codexProcessIdentity{PID: 123, Created: 456}
+	for _, tc := range []struct {
+		name      string
+		first     error
+		second    error
+		wantError error
+		wantScans int
+	}{
+		{"complete replacement snapshot", closedHandle, nil, nil, 2},
+		{"second handle race still refuses", closedHandle, closedHandle, closedHandle, 2},
+		{"access denied still refuses", deniedHandle, nil, deniedHandle, 1},
+		{"unrelated invalid handle still refuses", incompleteScan, nil, incompleteScan, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scans := 0
+			files, err := scanCodexFiles(root, func(identity codexProcessIdentity) ([]string, error) {
+				if identity != root {
+					t.Fatalf("scan changed root process identity: %+v", identity)
+				}
+				scans++
+				if scans == 1 {
+					return nil, tc.first
+				}
+				if tc.second != nil {
+					return nil, tc.second
+				}
+				return []string{"replacement.jsonl"}, nil
+			})
+			if !errors.Is(err, tc.wantError) || scans != tc.wantScans {
+				t.Fatalf("got %d scans with %v, want %d scans with %v", scans, err, tc.wantScans, tc.wantError)
+			}
+			if tc.wantError == nil && (len(files) != 1 || files[0] != "replacement.jsonl") {
+				t.Fatalf("did not return complete replacement snapshot: %v", files)
+			}
+			if tc.wantError != nil && len(files) != 0 {
+				t.Fatalf("refused scan returned paths: %v", files)
+			}
+		})
+	}
+}
+
 func TestMain(m *testing.M) {
 	if codexForeignFixtureHook != nil {
 		if code := codexForeignFixtureHook(); code >= 0 {
