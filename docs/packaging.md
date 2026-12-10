@@ -276,8 +276,8 @@ executable directly. The `webmux` command on `PATH` remains a foreground
 wrapper; starting it from Terminal or SSH does not give the session WebMux's
 TCC grants. Development builds use ad-hoc signing unless
 `WEBMUX_MACOS_SIGN_IDENTITY` is set to a Developer ID Application certificate.
-`make check-macos-signature` fails when the app is missing, unsigned, or
-ad-hoc, and it only displays the signature. CI does not have the Developer ID
+`make check-macos-signature` verifies the installed Developer ID app without
+modifying it. CI does not have the Developer ID
 private key (team `ULQA4V44V5`) or the `webmux` notarytool profile. Store the
 app at a stable location and verify permissions after a signature change.
 A service starting successfully does not prove access to protected folders.
@@ -285,8 +285,7 @@ A service starting successfully does not prove access to protected folders.
 Setting `WEBMUX_MACOS_REQUIRE_STABLE_SIGN=1` selects distribution signature
 checks during assembly. Setting `WEBMUX_MACOS_NOTARY_PROFILE` applies the same
 checks before submission. The app must have an Apple Developer ID Application
-signature, hardened runtime, and a secure timestamp. The read-only
-`make check-macos-signature` still checks local signing identity stability.
+signature, hardened runtime, and a secure timestamp.
 
 Enable `requireNotarization` in `packaging/macos/release-policy.json` once the
 owner's release runner has signing and notarization access. Set the repository

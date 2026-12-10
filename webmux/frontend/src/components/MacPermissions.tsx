@@ -128,7 +128,7 @@ export function MacPermissions({ compact = false }: { compact?: boolean }) {
         <p>Open <strong>System Settings → Privacy &amp; Security → Full Disk Access</strong>. Click <strong>+</strong>, select the WebMux item below, and enable its switch. Full Disk Access also covers other protected files accessible to your account.</p>
         <p style={{ overflowWrap: 'anywhere', userSelect: 'all' }}><code>{status.permission_target}</code></p>
         <p>In the file picker, press <strong>⌘⇧G</strong> and paste that path. “Show WebMux in Finder” reveals the item to select.</p>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{openButton('privacy', 'Open Privacy settings')}{openButton('reveal', 'Show WebMux in Finder')}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{openButton('privacy', 'Open Full Disk Access settings')}{openButton('reveal', 'Show WebMux in Finder')}
           <button disabled={!!busy || status.local.state === 'waiting'} onClick={() => { void action('check', 'local'); }}>{busy === 'local' || status.local.state === 'waiting' ? 'Checking…' : 'Check local access'}</button></div>
         <Result result={status.local} />
         <h3>2. Allow SSH access, if you use SSH to this Mac</h3>
