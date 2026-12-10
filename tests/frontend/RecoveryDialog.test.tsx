@@ -35,6 +35,7 @@ it('shows provider task completion without starting recovery and preserves the m
 it.each([
   { provider: 'opencode', reason: 'native-opencode-tool-outcome-uncertain', message: /OpenCode has no confirmed outcome for a tool/ },
   { provider: 'codex', reason: 'native-codex-tool-outcome-uncertain', message: /Codex has no recorded result for a tool/ },
+  { provider: 'codex', reason: 'native-codex-shell-exit-unverified', message: /Codex reported that a shell process was still running/ },
 ])('explains an uncertain $provider tool result and keeps recovery explicit', async ({ provider, reason, message }) => {
   const value = waitingEvidence();
   value.state!.activity!.cli = provider;

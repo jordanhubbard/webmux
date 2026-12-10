@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -225,7 +226,12 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	var hintTurn, lastTurn, turnTrigger string
 	var turnOffset int64
 	type toolResult struct{ kind, id string }
-	var pendingTools map[toolResult]struct{}
+	type shellCall struct {
+		startsSession bool
+		pollsSession  uint64
+	}
+	var pendingTools map[toolResult]shellCall
+	var runningShells map[uint64]struct{}
 	var unidentifiedTool bool
 	for {
 		line, committed, readErr := taskRecord(ctx, reader)
@@ -254,13 +260,14 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 					TurnID  string `json:"turn_id"`
 					Trigger string `json:"turn_trigger"`
 				} `json:"turn_attribution"`
-				Type     string          `json:"type"`
-				CallID   string          `json:"call_id"`
-				Output   codexToolOutput `json:"output"`
-				TurnID   string          `json:"turn_id"`
-				Error    json.RawMessage `json:"error"`
-				ThreadID string          `json:"threadId"`
-				Goal     struct {
+				Type      string          `json:"type"`
+				CallID    string          `json:"call_id"`
+				Arguments json.RawMessage `json:"arguments"`
+				Output    codexToolOutput `json:"output"`
+				TurnID    string          `json:"turn_id"`
+				Error     json.RawMessage `json:"error"`
+				ThreadID  string          `json:"threadId"`
+				Goal      struct {
 					ThreadID  string `json:"threadId"`
 					CreatedAt int64  `json:"createdAt"`
 					Status    string `json:"status"`
@@ -280,12 +287,30 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 						unidentifiedTool = true
 					} else {
 						if pendingTools == nil {
-							pendingTools = make(map[toolResult]struct{})
+							pendingTools = make(map[toolResult]shellCall)
 						}
-						pendingTools[toolResult{resultKind, id}] = struct{}{}
+						var call shellCall
+						if kind == "function_call" && record.Payload.Namespace == "" {
+							call.startsSession = record.Payload.Name == "exec_command"
+							if record.Payload.Name == "write_stdin" {
+								call.pollsSession = codexShellPollSession(record.Payload.Arguments)
+							}
+						}
+						pendingTools[toolResult{resultKind, id}] = call
 					}
-				} else if record.Payload.Output {
-					delete(pendingTools, toolResult{kind, id})
+				} else if output := record.Payload.Output; output.present {
+					key := toolResult{kind, id}
+					call := pendingTools[key]
+					delete(pendingTools, key)
+					if output.runningSession != 0 && (call.startsSession || call.pollsSession == output.runningSession) {
+						if runningShells == nil {
+							runningShells = make(map[uint64]struct{})
+						}
+						runningShells[output.runningSession] = struct{}{}
+					}
+					if output.exited && call.pollsSession != 0 {
+						delete(runningShells, call.pollsSession)
+					}
 				}
 			}
 			if record.Type == "response_item" && record.Payload.Type == "function_call_output" && record.Payload.Name == "goal_objective" && record.Payload.Namespace == "agent" && validTaskID(lastTurn) && record.Payload.Metadata.TurnID == lastTurn {
@@ -340,6 +365,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 				checkpoint.Status = "in-progress"
 				if record.Payload.TurnID != lastTurn {
 					clear(pendingTools)
+					if !goalCanContinue {
+						clear(runningShells)
+					}
 					unidentifiedTool = false
 				}
 				lastTurn, turnTrigger = record.Payload.TurnID, ""
@@ -397,6 +425,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		// The tool may have changed external state before Codex recorded its result.
 		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-tool-outcome-uncertain"
 	}
+	if checkpoint.Status == "in-progress" && len(runningShells) != 0 {
+		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-shell-exit-unverified"
+	}
 	if publish && taskHistoryAnchor(checkpoint) && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		if err := syncNativeJournal(ctx, directory, relative, file, before); err != nil {
 			return unknownTask(a, "native-journal-durability-unavailable")
@@ -405,13 +436,35 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	return checkpoint
 }
 
-// The observer uses only the presence of the result. Tool output stays in the
-// provider journal and is never retained in the checkpoint.
-type codexToolOutput bool
+// Stock Codex 0.174 emits these headers before any shell output. Match the
+// JSON string envelope through its Output delimiter, never the command body.
+var codexExecHeader = regexp.MustCompile(`^"(?:Chunk ID: [0-9a-f]+\\n)?Wall time: [0-9]+\.[0-9]{4} seconds\\n(?:(Process exited with code -?[0-9]+)\\n)?(?:Process running with session ID ([0-9]{1,20})\\n)?(?:Original token count: [0-9]+\\n)?Output:\\n`)
 
-func (present *codexToolOutput) UnmarshalJSON(value []byte) error {
-	*present = codexToolOutput(!bytes.Equal(value, []byte("null")))
+type codexToolOutput struct {
+	runningSession  uint64
+	present, exited bool
+}
+
+func (output *codexToolOutput) UnmarshalJSON(value []byte) error {
+	output.present = !bytes.Equal(value, []byte("null"))
+	if header := codexExecHeader.FindSubmatch(value); header != nil {
+		if session, err := strconv.ParseUint(string(header[2]), 10, 64); err == nil {
+			output.runningSession = session
+		}
+		output.exited = len(header[1]) != 0 && len(header[2]) == 0
+	}
 	return nil
+}
+
+func codexShellPollSession(value json.RawMessage) uint64 {
+	var arguments string
+	var poll struct {
+		SessionID uint64 `json:"session_id"`
+	}
+	if json.Unmarshal(value, &arguments) != nil || json.Unmarshal([]byte(arguments), &poll) != nil {
+		return 0
+	}
+	return poll.SessionID
 }
 
 func codexToolResultKind(callKind string) string {
