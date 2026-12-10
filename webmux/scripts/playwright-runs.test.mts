@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
-import { isolatedPlaywrightRuns, withPlaywrightOutput } from './playwright-runs.mts';
+import { canIsolatePlaywrightFiles, isolatedPlaywrightRuns, withPlaywrightOutput } from './playwright-runs.mts';
 import { checkBrowser } from './check-browser.mts';
 import type { BrowserType } from 'playwright-core';
 
@@ -40,6 +40,20 @@ test('explicit unusable E2E browser refuses before provisioning or starting a su
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /Explicit E2E browser cannot render and reopen/);
   assert.doesNotMatch(result.stderr, /Provisioning Playwright/);
+});
+
+test('full suites and explicit spec lists use isolated fixtures', () => {
+  assert(canIsolatePlaywrightFiles([]));
+  assert(canIsolatePlaywrightFiles(['terminal-replay.spec.ts', 'nested/terminal-wrap-copy.spec.ts']));
+  for (const args of [
+    ['terminal-replay.spec.ts'],
+    ['terminal-replay.spec.ts:5', 'terminal-wrap-copy.spec.ts'],
+    ['terminal-.*.spec.ts', 'terminal-wrap-copy.spec.ts'],
+    ['--output=chosen', 'terminal-replay.spec.ts', 'terminal-wrap-copy.spec.ts'],
+    ['--config', 'playwright.native-windows.config.ts'],
+  ]) {
+    assert(!canIsolatePlaywrightFiles(args));
+  }
 });
 
 test('every discovered file gets an exact invocation and separate output', () => {
