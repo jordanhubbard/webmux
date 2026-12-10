@@ -5,6 +5,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.9] - 2026-12-10
+
+### Other
+- Discard stale alternate scrollback on full redraw (#1249)
+- Scroll terminal output without sending shell history keys (#1249)
+- Qualify hosted Ubuntu package fallback with cold and warm controls (#1243)
+- Separate original launch and durable receipt deadlines in the regression (#1239)
+- Bound full Ubuntu USB fixture package downloads (#1243)
+- Retain Windows MSI qualification progress before installer phases (#572)
+- Overlap source commit and ref observations (#855)
+- Distinguish original creation lock and receipt timeouts (#1239)
+- Qualify supervisor freeze through its native input fence (#523)
+- Bind promoted macOS archives to notarization evidence (#152)
+- Bind macOS notarization to exact-main release admission (#152)
+- Require Developer ID signature before macOS distribution (#152)
+- Guide macOS users through Local Network discovery permission (#1165)
+- Make OpenCode task evidence durable before publication (#1230)
+- Prove work context rejects a configured repository filter (#855)
+- Keep one supervised owner per selected OpenCode conversation (#1225)
+- Reject false OpenCode completion after an aborted model result (#1225)
+- Qualify ordinary handoffs across a canceled Git witness (#1223)
+- Retain handoffs during temporary repository proof loss (#1223)
+- Report verified OpenCode advice as queued
+
 ## [1.9.8] - 2026-12-10
 
 ### Fixed
