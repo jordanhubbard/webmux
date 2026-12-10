@@ -7,7 +7,7 @@ export function macOSNotarizationProof(directory: string, version: string, head:
   assert(/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version), 'Invalid macOS artifact version');
   assert(/^[a-f0-9]{40}$/.test(head), 'Invalid signed source revision');
   assert(/^[1-9]\d*$/.test(packagingRun), 'Invalid signing Packaging run');
-  const archives = Object.fromEntries(['webmux', 'webmux-server'].map(prefix => {
+  const archives = Object.fromEntries(['webmux', 'webmux-server', 'webmux-client'].map(prefix => {
     const name = `${prefix}-${version}-darwin-arm64-native.tar.gz`;
     const file = path.join(directory, name);
     const info = fs.lstatSync(file);

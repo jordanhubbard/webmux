@@ -10,10 +10,12 @@ import {
   assertDistributionSignature,
   assertReleaseSignature,
   classifyMacSignature,
+  codesignExecutableArgs,
   codesignSignArgs,
   entitlementsPath,
   infoPlist,
   missingStableSignatureCredential,
+  macOSSigningConfig,
   replacementIdentity,
   signatureDisplayArgs,
 } from './macos-app.mts';
@@ -110,6 +112,31 @@ test('entitlements do not weaken the hardened runtime', () => {
   const plist = fs.readFileSync(entitlementsPath, 'utf8');
   assert.match(plist, /<plist version="1.0">/);
   assert.doesNotMatch(plist, /get-task-allow|disable-library-validation|keychain-access-groups/);
+});
+
+test('standalone macOS release roles have stable identifiers and require credentials', () => {
+  assert.equal(macOSSigningConfig({}).identity, '-');
+  assert.throws(() => macOSSigningConfig({ WEBMUX_MACOS_REQUIRE_STABLE_SIGN: '1' }), /Missing credential/);
+  assert.throws(() => macOSSigningConfig({ WEBMUX_MACOS_NOTARY_PROFILE: 'webmux' }), /Missing credential/);
+  for (const role of ['server', 'client'] as const) {
+    const filename = role === 'client' ? 'webmux-client' : 'webmux';
+    assert.deepEqual(codesignExecutableArgs(filename, 'Developer ID Application: Example', role), [
+      '--force', '--options', 'runtime', '--timestamp', '--identifier', `com.webmux.cli.${role}`,
+      '--sign', 'Developer ID Application: Example', filename,
+    ]);
+  }
+});
+
+test('client-only macOS distribution fails before building without credentials', { skip: process.platform !== 'darwin' }, () => {
+  const script = path.join(import.meta.dirname, 'package-native.mts');
+  const result = spawnSync(process.execPath, [script], {
+    env: { ...process.env, WEBMUX_NATIVE_COMPONENT: 'client', WEBMUX_MACOS_REQUIRE_STABLE_SIGN: '1',
+      WEBMUX_MACOS_SIGN_IDENTITY: '', WEBMUX_MACOS_NOTARY_PROFILE: '' },
+    encoding: 'utf8', timeout: 10_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Missing credential/);
 });
 
 test('the launch path and signature check do not sign', () => {
