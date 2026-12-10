@@ -136,6 +136,34 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 	}
 }
 
+func TestOpenCodeStartupProofBindsInheritedTransportRouting(t *testing.T) {
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	cwd := t.TempDir()
+	proof := func() string {
+		t.Helper()
+		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		if err != nil || got == "" {
+			t.Fatal("missing startup proof:", err)
+		}
+		return got
+	}
+	for _, name := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy",
+		"ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "first.webmux.invalid")
+			before := proof()
+			t.Setenv(name, "second.webmux.invalid")
+			if proof() == before {
+				t.Fatal("transport change retained its original startup proof")
+			}
+			t.Setenv(name, "first.webmux.invalid")
+			if proof() != before {
+				t.Fatal("identical transport did not restore the original startup proof")
+			}
+		})
+	}
+}
+
 func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 	cwd, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

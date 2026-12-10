@@ -46,11 +46,22 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v6\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v7\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
 	// Native feature flags use the channel as a default and can be overridden
 	// independently of the files that declare them.
 	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_FLAGS"} {
+		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
+			return "", err
+		}
+	}
+	// OpenCode's native HTTP client can route a model request through an
+	// inherited proxy that does not appear in /api/config. Bind the transport
+	// inputs without persisting endpoints, credentials, or exclusion lists.
+	for _, name := range []string{
+		"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy",
+		"ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
+	} {
 		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
 			return "", err
 		}
