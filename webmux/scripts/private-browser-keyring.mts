@@ -57,8 +57,11 @@ export async function withPrivateBrowserKeyring<T>(
   env: NodeJS.ProcessEnv,
   run: (privateEnv: NodeJS.ProcessEnv) => Promise<T>,
 ): Promise<T> {
-  // Deliberately short: native D-Bus sockets have a small pathname limit.
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-keyring-'));
+  // Allow room for Chromium's singleton socket beneath the private TMPDIR.
+  // Linux reserves one of the 108 pathname bytes for the terminator.
+  const prefix = path.join(path.resolve(os.tmpdir()), 'wm-keyring-');
+  const browserSocket = path.join(prefix + 'XXXXXX', 'tmp', 'com.google.Chrome.XXXXXX', 'SingletonSocket');
+  const directory = fs.mkdtempSync(Buffer.byteLength(browserSocket) < 108 ? prefix : '/tmp/wm-keyring-');
   fs.chmodSync(directory, 0o700);
   let bus: ChildProcess | undefined, keyring: ChildProcess | undefined;
   let admitted = false;

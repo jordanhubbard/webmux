@@ -26,7 +26,7 @@ type codexBridge struct {
 	socket, upstream, directory string
 	registration                sharedCodexRegistration
 	permit                      func() error
-	upstreamPin                 func() error
+	qualifyUpstream             func(context.Context) error
 	native                      chan CodexViewerSelection
 	server                      *http.Server
 	once                        sync.Once
@@ -35,7 +35,7 @@ type codexBridge struct {
 	connections                 map[*websocket.Conn]bool
 }
 
-func newCodexBridge(upstream, directory string, p sharedCodexRegistration, permit, upstreamPin func() error) (*codexBridge, error) {
+func newCodexBridge(upstream, directory string, p sharedCodexRegistration, permit func() error, qualifyUpstream func(context.Context) error) (*codexBridge, error) {
 	dir, err := os.MkdirTemp("/tmp", "wmb-")
 	if err != nil {
 		return nil, err
@@ -51,7 +51,7 @@ func newCodexBridge(upstream, directory string, p sharedCodexRegistration, permi
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	b := &codexBridge{socket: socket, upstream: upstream, directory: directory, registration: p, permit: permit, upstreamPin: upstreamPin, native: make(chan CodexViewerSelection, 1), connections: map[*websocket.Conn]bool{}}
+	b := &codexBridge{socket: socket, upstream: upstream, directory: directory, registration: p, permit: permit, qualifyUpstream: qualifyUpstream, native: make(chan CodexViewerSelection, 1), connections: map[*websocket.Conn]bool{}}
 	b.server = &http.Server{Handler: http.HandlerFunc(b.serve), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = b.server.Serve(listener) }()
 	return b, nil
@@ -89,8 +89,8 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		if b.upstreamPin != nil {
-			if err := b.upstreamPin(); err != nil {
+		if b.qualifyUpstream != nil {
+			if err := b.qualifyUpstream(ctx); err != nil {
 				return nil, err
 			}
 		}

@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -430,6 +431,41 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 	if nativeCalls.Load() != 3 || reviews.Load() != 1 || !platformLauncher && adviceCalls.Load() != 1 {
 		t.Fatal("native advice or model decision replayed")
 	}
+
+	var idleSource coordinatorNativeSource
+	wait(func() bool {
+		rows, _ := s.openCodeSources(ctx, "owner")
+		if len(rows) != 1 || rows[0].Native.NativeSession != sid || rows[0].Native.OpenCode.Phase != "idle" {
+			return false
+		}
+		source, err := s.openCodeSource(ctx, "owner", rows[0])
+		if err != nil {
+			t.Fatal("could not bind the idle native conversation", err)
+		}
+		idleSource = source
+		return true
+	})
+	const idleRequest = "refuse-idle-opencode-advice"
+	_, err = s.steerNativeCoordinatorSubject(ctx, "owner", "opencode", sid, "Do not start another turn.", idleRequest)
+	var refused *evaluator.SteeringRefused
+	if !errors.As(err, &refused) || refused.Reason != "Native message policy or current task state forbids steering; observation continues." {
+		t.Fatal("idle native advice did not reach the current-state refusal", err)
+	}
+	current, retained, err := s.sessionCoord.service.NativeTaskRecord(node, "owner", initial.Project, idleSource.spec, idleRequest)
+	if err != nil || current.ID != initial.ID || current.Custodian != initial.Custodian || current.Pending != nil || retained != nil {
+		t.Fatal("idle advice created a dispatch or changed task custody", current.ID, retained, err)
+	}
+	select {
+	case <-requests:
+		t.Fatal("idle advice started another native model request")
+	case <-ctx.Done():
+		t.Fatal("native fixture deadline during idle observation")
+	case <-time.After(500 * time.Millisecond):
+	}
+	if nativeCalls.Load() != 3 || !platformLauncher && adviceCalls.Load() != 1 {
+		t.Fatal("idle advice reached the native worker or provider")
+	}
+
 	requireStatus(t, request(h, "PUT", "/api/operation-mode", `{"mode":"terminal"}`, admin), 200)
 	requireStatus(t, request(h, "GET", "/api/coordinator/opencode/sessions", "", admin), 409)
 	if _, err = s.openCodeCoordinatorSource(ctx, "owner", sid); err == nil {
@@ -458,5 +494,5 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 		return e == nil && len(rows) == 0
 	})
 
-	t.Logf("official OpenCode controller: one review, one retained advice, native next-request, visible TUI advice and receipt proof, no replay, original custody/UI retained")
+	t.Logf("official OpenCode controller: one review, one retained advice, native next-request, visible TUI advice and receipt proof, no replay or idle intervention, original custody/UI retained")
 }

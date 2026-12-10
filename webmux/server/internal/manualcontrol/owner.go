@@ -155,11 +155,12 @@ func (o *Owner) Publish(endpoint string, stop func()) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "http" || u.User != nil || u.Hostname() != "127.0.0.1" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return ErrOwner
 	}
+	host := u.Hostname()
 	port, err := strconv.Atoi(u.Port())
-	if err != nil || port < 1 || port > 65535 || u.Host != net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) {
+	if (host != "127.0.0.1" && host != "::1") || err != nil || port < 1 || port > 65535 || u.Host != net.JoinHostPort(host, strconv.Itoa(port)) {
 		return ErrOwner
 	}
 	if o.closing || o.stop != nil || stop == nil || !o.currentLocked() {

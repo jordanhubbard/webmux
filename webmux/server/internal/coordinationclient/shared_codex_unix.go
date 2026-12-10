@@ -183,7 +183,16 @@ func ObserveSharedCodexLaunch(ctx context.Context, binary, directory string, arg
 	if err != nil || native.QualifyViewerDaemon(ctx, socket, home) != nil || pin() != nil {
 		return out
 	}
-	bridge, err := newCodexBridge(socket, directory, sharedCodexRegistration{}, nil, pin)
+	qualify := func(ctx context.Context) error {
+		if pin() == nil {
+			return nil
+		}
+		// The viewer can reconnect to a new daemon in the same home. Check its
+		// native identity before opening the forwarded connection. The bridge
+		// pins this replacement across qualification and the dial.
+		return native.QualifyViewerDaemon(ctx, socket, home)
+	}
+	bridge, err := newCodexBridge(socket, directory, sharedCodexRegistration{}, nil, qualify)
 	if err != nil {
 		return out
 	}
