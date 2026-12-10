@@ -128,6 +128,48 @@ func TestRecoveryExplainsDisabledRecordingWithoutClaimingTaskResumption(t *testi
 	}
 }
 
+func TestRecoveryReadinessRequiresUnixPromptAfterCommandCompletion(t *testing.T) {
+	for _, platform := range []string{"linux", "darwin", "windows"} {
+		t.Run(platform, func(t *testing.T) {
+			b, store, launched := fixture(t)
+			enableLogging(t, store)
+			s := create(t, b, "owner")
+			p := <-launched
+			view := func() RecoveryView {
+				result, err := b.Recovery("owner", s.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return result
+			}
+			const instance = "fixture-shell"
+			if platform != "windows" {
+				sendRecovery(t, b, s.ID, p, recovery.Event{Kind: "complete", Instance: instance, Platform: platform})
+				p.output(t, "first-prompt-started\n")
+				eventually(t, func() bool { return strings.Contains(view().History, "first-prompt-started") })
+				if view().ShellReady {
+					t.Fatal("the first prompt reported ready before the shell event")
+				}
+			}
+			shell := recovery.Event{Kind: "shell", Instance: instance, Platform: platform}
+			sendRecovery(t, b, s.ID, p, shell)
+			eventually(t, func() bool { return view().ShellReady })
+			sendRecovery(t, b, s.ID, p, recovery.Event{Kind: "command", Instance: instance, Platform: platform, Command: "echo fixture"})
+			eventually(t, func() bool {
+				state := view().State
+				return state != nil && state.Activity != nil && state.Activity.Running
+			})
+			sendRecovery(t, b, s.ID, p, recovery.Event{Kind: "complete", Instance: instance})
+			eventually(t, func() bool { return !view().State.Activity.Running })
+			if ready := view().ShellReady; ready != (platform == "windows") {
+				t.Fatalf("readiness before another shell event = %v", ready)
+			}
+			sendRecovery(t, b, s.ID, p, shell)
+			eventually(t, func() bool { return view().ShellReady })
+		})
+	}
+}
+
 func TestPausedLoggingDoesNotCaptureCommandsAndNewShellCannotCompleteOldActivity(t *testing.T) {
 	b, store, launched := fixture(t)
 	enableLogging(t, store)

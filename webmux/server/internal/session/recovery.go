@@ -283,7 +283,11 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 	case "command", "cli":
 		e.shellReady = false
 	case "complete":
-		e.shellReady = true
+		// Unix prompt hooks report command completion before the shell is
+		// ready for input. Windows cmd emits a shell event at launch only.
+		if e.shellPlatform == "windows" {
+			e.shellReady = true
+		}
 	}
 	// Honor both global defaults and the per-session pause switch. Applications
 	// cannot enable recording simply by printing a metadata packet.
@@ -322,7 +326,6 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 			a.Command = strings.Join(event.Argv, " ")
 		}
 	case "complete":
-		e.shellReady = true
 		if state.Activity != nil && state.Activity.ShellInstance != event.Instance {
 			return
 		}
