@@ -318,6 +318,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		}
 		backendEnv := cliProcessEnvironment(cli, os.Environ(), instance)
 		if continuation != nil {
+			if err := verifyOpenCodeAutomaticStartup(context.Background(), continuation.activity); err != nil {
+				return err
+			}
 			// Automatic continuation verifies the cached, bundled or local
 			// catalog the replacement loads. A background download must not
 			// change those routes between verification and the native wake.

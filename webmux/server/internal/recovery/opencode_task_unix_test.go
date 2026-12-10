@@ -96,7 +96,8 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	execute(`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_suspended INTEGER, idle_outcome TEXT);
 		CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER);
 		CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, seq INTEGER, type TEXT, data TEXT);
-		CREATE TABLE session_part (message_id TEXT, session_id TEXT, type TEXT, data TEXT);`)
+		CREATE TABLE session_part (message_id TEXT, session_id TEXT, type TEXT, data TEXT);
+		CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
 	execute(`INSERT INTO session_v2 VALUES (?, ?, NULL, 'succeeded')`, id, cwd)
 	execute(`INSERT INTO event_sequence VALUES (?, 10)`, id)
 	execute(`INSERT INTO session_message VALUES ('msg_completed_turn', ?, 4, 'user', '{}'),
@@ -168,6 +169,31 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		})
 		if !errors.Is(err, errOpenCodeAutomaticLoader) {
 			t.Fatalf("preflight with an external loader search path: %v", err)
+		}
+	})
+	t.Run("remote startup configuration before preflight", func(t *testing.T) {
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
+			t.Fatalf("default store: %v", err)
+		}
+		execute(`INSERT INTO kv VALUES ('wellknown:sources', ?)`, "[]")
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
+			t.Fatalf("empty inventory: %v", err)
+		}
+		for _, value := range []string{`["https://fixture.invalid"]`, "null", "invalid"} {
+			execute(`UPDATE kv SET value = ? WHERE key = 'wellknown:sources'`, value)
+			_, err := prepareNativeResumeContext(t.Context(), NativeResume{
+				Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,
+			})
+			if !errors.Is(err, errOpenCodeAutomaticRemote) {
+				t.Fatalf("inventory %q reached native probes: %v", value, err)
+			}
+			if err := validateOpenCodeV2State(t.Context(), activity); err != nil {
+				t.Fatalf("inventory %q prevented exact manual recovery: %v", value, err)
+			}
+		}
+		execute(`DROP TABLE kv`)
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); !errors.Is(err, errOpenCodeStoreUnavailable) {
+			t.Fatalf("unverifiable inventory: %v", err)
 		}
 	})
 	foreign := &Event{Mode: "waiting", ExecutionBoot: hashExecutionBoot("different-host", "after")}

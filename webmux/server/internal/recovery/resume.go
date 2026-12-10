@@ -80,8 +80,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 		return nil, errors.New("invalid native task continuation")
 	}
 	if request.Task != nil && a.CLI == "opencode" {
-		// The OS runs injected libraries even for a version or help probe.
-		if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+		if err := verifyOpenCodeAutomaticStartup(ctx, a); err != nil {
 			return nil, err
 		}
 	}
@@ -154,8 +153,10 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 			if !openCodeObserverEligible(version, args[1:]) {
 				return nil, errors.New("this OpenCode V2 version or invocation is unavailable for exact recovery")
 			}
-			if err := validateOpenCodeV2State(ctx, a); err != nil {
-				return nil, err
+			if request.Task == nil {
+				if err := validateOpenCodeV2State(ctx, a); err != nil {
+					return nil, err
+				}
 			}
 		} else if _, err := openCodeSessionContext(ctx, binary, a.Cwd, a.NativeSessionID); err != nil {
 			return nil, err

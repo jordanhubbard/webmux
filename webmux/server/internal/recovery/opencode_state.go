@@ -57,6 +57,33 @@ func validateOpenCodeV2State(parent context.Context, activity Activity) error {
 
 var errOpenCodeStoreUnavailable = errors.New("the original OpenCode V2 conversation or project could not be verified")
 var errOpenCodeStorePublication = errors.New("the OpenCode V2 store could not be made durable")
+var errOpenCodeAutomaticRemote = errors.New("OpenCode continuation needs manual review: the original store has remote startup configuration")
+
+func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {
+	// The OS runs injected libraries even for a version or help probe.
+	if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+		return err
+	}
+	if activity.NativeEvidence != "native-api" || openCodeV2Store(activity.Configuration) == "" {
+		return errOpenCodeStoreUnavailable
+	}
+	var noRemoteSources bool
+	err := readOpenCodeV2Store(ctx, activity, false, func(ctx context.Context, tx *sql.Tx) error {
+		// OpenCode fetches registered well-known sources during server startup.
+		// Only read whether the native JSON inventory is empty.
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(
+			(SELECT COALESCE(value = '[]', 0) FROM kv WHERE key = 'wellknown:sources'), 1)
+			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`).
+			Scan(&noRemoteSources)
+	})
+	if err != nil {
+		return err
+	}
+	if !noRemoteSources {
+		return errOpenCodeAutomaticRemote
+	}
+	return nil
+}
 
 // On Unix, closing any descriptor for a SQLite database can release the
 // process's advisory locks on that file. Keep our publication descriptors
