@@ -41,8 +41,9 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	if os.PathSeparator == '\\' {
 		null = "NUL"
 	}
-	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+null, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
-	run := func(phase string, args ...string) (string, error) {
+	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+null, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
+		"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
+	start := func(phase string, args ...string) func() (string, error) {
 		fixed := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-C", directory}
 		fixed = append(fixed, args...)
 		preparedAt := time.Now()
@@ -52,14 +53,17 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 		var out bytes.Buffer
 		command.Stdout = &limitedRepositoryOutput{buffer: &out}
 		command.Stderr = &bytes.Buffer{}
-		if err := gitobserve.Run(ctx, phase, preparedAt, command, preparation); err != nil {
-			return "", ErrRepository
+		wait := gitobserve.Start(ctx, phase, preparedAt, command, preparation)
+		return func() (string, error) {
+			if err := wait(); err != nil {
+				return "", ErrRepository
+			}
+			return strings.TrimSpace(out.String()), nil
 		}
-		return strings.TrimSpace(out.String()), nil
 	}
-	// Read the same six witnesses with three processes. Keep all preparation and
-	// Git work inside the existing shared two-second budget.
-	layout, err := run("repository.layout", "rev-parse", "--is-shallow-repository", "--show-toplevel", "--abbrev-ref", "HEAD")
+	// Validate the layout before reading config and history. All three reads
+	// share the same deadline, including executable resolution.
+	layout, err := start("repository.layout", "rev-parse", "--is-shallow-repository", "--show-toplevel", "--abbrev-ref", "HEAD")()
 	if err != nil {
 		return nil, ErrRepository
 	}
@@ -74,23 +78,20 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	if branch == "HEAD" {
 		branch = "(detached)"
 	}
-	config, err := run("repository.config", "config", "--local", "--null", "--get-regexp", `^(remote\.origin\.url|core\.ignorecase)$`)
-	if err != nil {
+	// The local config and history reads are independent after layout. A slow
+	// config lookup should not consume the budget for starting the history walk.
+	waitHistory := start("repository.roots", "rev-list", "--max-parents=0", "--max-count=33", "HEAD")
+	config, err := start("repository.config", "config", "--local", "--null", "--get-regexp", `^(remote\.origin\.url|core\.ignorecase)$`)()
+	remote, folded, configOK := repositoryConfigValues(config)
+	canonical, remoteOK := canonicalRepositoryRemote(remote)
+	if err != nil || !configOK || !remoteOK {
+		cancel()
+	}
+	history, err := waitHistory()
+	if err != nil || ctx.Err() != nil {
 		return nil, ErrRepository
 	}
-	remote, folded, ok := repositoryConfigValues(config)
-	if !ok {
-		return nil, ErrRepository
-	}
-	canonical, ok := canonicalRepositoryRemote(remote)
-	if !ok {
-		return nil, ErrRepository
-	}
-	roots, err := run("repository.roots", "rev-list", "--max-parents=0", "--max-count=33", "HEAD")
-	if err != nil {
-		return nil, ErrRepository
-	}
-	witnesses := strings.Fields(roots)
+	witnesses := strings.Fields(history)
 	if len(witnesses) == 0 || len(witnesses) > 32 {
 		return nil, ErrRepository
 	}

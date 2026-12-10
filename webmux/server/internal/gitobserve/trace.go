@@ -54,9 +54,22 @@ func WithAdditionalTrace(ctx context.Context, observe func(Event)) context.Conte
 // Capture preparedAt immediately before exec.CommandContext, which may look up
 // the Git executable synchronously before process creation starts.
 func Run(ctx context.Context, phase string, preparedAt time.Time, command *exec.Cmd, preparation ...Preparation) error {
+	return Start(ctx, phase, preparedAt, command, preparation...)()
+}
+
+// Start launches a command on the caller's thread. The returned function must
+// be called once to reap it and publish its observation on the waiting thread.
+// Wait includes time spent running another command before joining this one.
+func Start(ctx context.Context, phase string, preparedAt time.Time, command *exec.Cmd, preparation ...Preparation) func() error {
 	observe, _ := ctx.Value(traceKey{}).(func(Event))
 	if observe == nil {
-		return command.Run()
+		err := command.Start()
+		return func() error {
+			if err != nil {
+				return err
+			}
+			return command.Wait()
+		}
 	}
 	event := Event{Phase: phase, Prepare: time.Since(preparedAt), ExitCode: -1}
 	if len(preparation) != 0 {
@@ -69,26 +82,28 @@ func Run(ctx context.Context, phase string, preparedAt time.Time, command *exec.
 	started := time.Now()
 	err := command.Start()
 	event.Start = time.Since(started)
-	if err == nil {
-		started = time.Now()
-		err = command.Wait()
-		event.Wait = time.Since(started)
+	waiting := time.Now()
+	return func() error {
+		if err == nil {
+			err = command.Wait()
+			event.Wait = time.Since(waiting)
+		}
+		if command.ProcessState != nil {
+			event.ExitCode = command.ProcessState.ExitCode()
+		}
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			event.Outcome = "deadline"
+		case errors.Is(ctx.Err(), context.Canceled):
+			event.Outcome = "canceled"
+		case err == nil:
+			event.Outcome = "ok"
+		case command.Process == nil:
+			event.Outcome = "start-error"
+		default:
+			event.Outcome = "command-error"
+		}
+		observe(event)
+		return err
 	}
-	if command.ProcessState != nil {
-		event.ExitCode = command.ProcessState.ExitCode()
-	}
-	switch {
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		event.Outcome = "deadline"
-	case errors.Is(ctx.Err(), context.Canceled):
-		event.Outcome = "canceled"
-	case err == nil:
-		event.Outcome = "ok"
-	case command.Process == nil:
-		event.Outcome = "start-error"
-	default:
-		event.Outcome = "command-error"
-	}
-	observe(event)
-	return err
 }
