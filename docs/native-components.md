@@ -22,6 +22,28 @@ Tool, mapped-library and copyright-document reads require regular files. FIFOs,
 devices and other special files are reported unavailable without reading them;
 a path replaced with a FIFO during admission is refused on POSIX.
 
+## Running SSH, Mosh and tmux executables on Linux
+
+For a session you administer, identify the live tool PID and supply it
+explicitly. Repeat `--tool-pid` to observe several running processes.
+
+```sh
+python3 scripts/native-components.py --tool-pid "ssh=$SSH_PID" \
+  --tool-pid "tmux=$TMUX_PID" --output native-runtime.json
+```
+
+Supported executable names are `ssh`, `mosh-client`, `mosh-server` and
+`tmux`. The collector compares each own-account process's executable
+device and inode with the file being hashed. It rechecks the PID start time
+and executable after package attribution. A deleted or replaced image,
+inaccessible process, or mismatched tool name causes the process report to
+fail without writing a successful inventory.
+
+The `runtimeProcesses` entries record matching on-disk files. A version
+probe is included only if the separately selected tool matches that file.
+The command reads no process arguments or environment. Use the launcher or
+service's own records to establish which WebMux session owns the supplied PID.
+
 ## Loaded guacd plugins and libraries on Linux
 
 Choose an active guacd connection process owned by your current account, after
