@@ -12,11 +12,17 @@ import (
 type openCodeContinuation struct {
 	activity   Activity
 	checkpoint *TaskCheckpoint
+	actionID   string
+	outcome    string
+	confirm    func() error
 }
+
+// OpenCodeContinuationEvent is a signed host observation tied to a consumed action ID.
+const OpenCodeContinuationEvent = "opencode-continuation"
 
 const openCodeRecoveryInstruction = "Continue the interrupted task in this native conversation from its latest durable state. Verify work already completed before acting. Do not repeat side effects that may already have succeeded; if their outcome is uncertain, stop and report it. Do not start a different task."
 
-func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continuation openCodeContinuation) error {
+func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continuation *openCodeContinuation) error {
 	a, checkpoint := continuation.activity, continuation.checkpoint
 	if a.Configuration == nil || checkpoint == nil || checkpoint.NativeOpenCode == nil || checkpoint.NativeSessionID != o.session ||
 		a.NativeSessionID != o.session || !sameDirectory(a.Cwd, o.directory) {
@@ -50,6 +56,10 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	if err := verifyProfile(); err != nil {
 		return err
 	}
+	// From this point an existing native continuation or a lost stage/wake
+	// response is possible. Keep the user's review path distinct from a
+	// refusal before touching the native continuation.
+	continuation.outcome = "uncertain"
 	entry := openCodeMessageID("webmux-recovery/v1:" + o.session + ":" + checkpoint.TaskID)
 	path := "/api/session/" + url.PathEscape(o.session)
 	pending, err := o.openCodeRecoveryPending(ctx, path, entry)
@@ -90,6 +100,7 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	if status, err := o.request(ctx, http.MethodPatch, path+"/inbox/"+entry, map[string]string{"delivery": "steer"}, nil); err != nil || status != http.StatusNoContent {
 		return ErrOpenCodeDeliveryUnknown
 	}
+	continuation.outcome = "confirmed"
 	return nil
 }
 

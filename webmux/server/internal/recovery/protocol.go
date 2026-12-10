@@ -73,6 +73,15 @@ func (e Event) Validate() error {
 	}
 	switch e.Kind {
 	case "shell", "command", "complete", "cli", "provider", "control", "coordination", "task":
+	case OpenCodeContinuationEvent:
+		if !nativeUUID.MatchString(e.Instance) {
+			return errors.New("invalid OpenCode continuation action identity")
+		}
+		switch e.Mode {
+		case "claimed", "refused", "uncertain", "confirmed":
+		default:
+			return errors.New("invalid OpenCode continuation outcome")
+		}
 	default:
 		return errors.New("unknown recovery event")
 	}

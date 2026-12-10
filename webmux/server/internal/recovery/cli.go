@@ -347,10 +347,15 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			return errors.New("the original OpenCode recovery backend is unavailable")
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		err := openCode.continueInterruptedTask(ctx, *continuation)
+		err := openCode.continueInterruptedTask(ctx, continuation)
 		cancel()
 		if err != nil {
 			return fmt.Errorf("OpenCode continuation needs manual review: %w", err)
+		}
+		if err := continuation.confirm(); err != nil {
+			// Delivery was acknowledged. A receipt write failure must never
+			// rearm automatic recovery or invite duplicate input.
+			fmt.Fprintln(os.Stderr, "\r\n[WebMux] Could not record OpenCode recovery acknowledgement:", err)
 		}
 	}
 	cmd := exec.Command(binary, launchArgs...)

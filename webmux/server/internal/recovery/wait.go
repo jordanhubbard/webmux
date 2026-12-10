@@ -190,6 +190,9 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if err := valid(&state); err != nil {
 		return preparedAction{}, err
 	}
+	if action.Task != nil && state.OpenCodeContinuation != nil && state.OpenCodeContinuation.Mode == "refused" {
+		return preparedAction{}, errors.New("the original OpenCode continuation requires manual review")
+	}
 	if _, err := freshAutomaticTask(ctx, state, action, key, false); err != nil {
 		return preparedAction{}, err
 	}
@@ -240,6 +243,10 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 			state.Consumed = state.Consumed[len(state.Consumed)-64:]
 		}
 		state.Control = &Event{Kind: "control", Platform: runtime.GOOS, Mode: "consumed", Instance: instance}
+		state.OpenCodeContinuation = nil
+		if fresh != nil && fresh.NativeOpenCode != nil {
+			state.OpenCodeContinuation = &Event{Kind: OpenCodeContinuationEvent, Instance: action.ID, Mode: "claimed"}
+		}
 		if prepared.Kind == "replay" {
 			state.Replay = &ReplayIntent{Instance: instance, Cwd: prepared.Cwd, Command: prepared.Command}
 		}
@@ -249,7 +256,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 		return nil
 	})
 	if err == nil && fresh != nil && fresh.NativeOpenCode != nil {
-		prepared.OpenCode = &openCodeContinuation{activity: cachedActivity(current), checkpoint: fresh}
+		prepared.OpenCode = &openCodeContinuation{activity: cachedActivity(current), checkpoint: fresh, actionID: action.ID, outcome: "refused"}
 	}
 	return prepared, err
 }

@@ -304,6 +304,21 @@ func runConfiguredCLI(args []string, cli string, configuration *NativeConfigurat
 	if configuration.ManualReason != "" {
 		return errors.New(configuration.ManualReason)
 	}
+	if continuation != nil {
+		// A pre-dispatch refusal can return this execution helper to its
+		// waiting loop. Restore the worker's environment for explicit choices.
+		names := append(configuration.rootNames(cli), "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION")
+		for _, name := range names {
+			value, exists := os.LookupEnv(name)
+			defer func() {
+				if exists {
+					_ = os.Setenv(name, value)
+				} else {
+					_ = os.Unsetenv(name)
+				}
+			}()
+		}
+	}
 	for _, name := range configuration.rootNames(cli) {
 		var err error
 		if value, exists := configuration.Roots[name]; exists {

@@ -36,6 +36,7 @@ type HostState struct {
 	Provider                *Event                    `json:"provider,omitempty"`
 	Control                 *Event                    `json:"control,omitempty"`
 	Consumed                []string                  `json:"consumed,omitempty"`
+	OpenCodeContinuation    *Event                    `json:"opencode_continuation,omitempty"`
 	Replay                  *ReplayIntent             `json:"replay,omitempty"`
 }
 
@@ -359,7 +360,7 @@ func RecordHostEvent(event Event) error {
 
 func SignedHostEvents(state HostState, key string) ([]Event, error) {
 	var result []Event
-	events := []*Event{state.Provider, state.Command, state.CLI, state.Complete, state.Shell, state.Control}
+	events := []*Event{state.Provider, state.Command, state.CLI, state.Complete, state.Shell, state.Control, state.OpenCodeContinuation}
 	if state.Task != nil {
 		events = append(events, &Event{Kind: "task", Task: state.Task.Clone()})
 	}
