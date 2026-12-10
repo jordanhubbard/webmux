@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"bufio"
 	"errors"
 	"io"
 	"os"
@@ -15,35 +16,42 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer) (*os.File, <-chan struct{}, error) {
+func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer) (*os.File, *os.File, <-chan struct{}, error) {
 	helper, err := os.Executable()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	reader, owner, err := os.Pipe()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer reader.Close()
+	ready, readyWriter, err := os.Pipe()
+	if err != nil {
+		_ = owner.Close()
+		return nil, nil, nil, err
+	}
+	defer readyWriter.Close()
 
 	cmd := exec.Command(helper, "--recovery-opencode-backend", binary)
 	// The installed launcher can also be entered through a provider alias.
 	cmd.Args[0] = "webmux"
 	cmd.Dir, cmd.Env = cwd, env
 	cmd.Stdout, cmd.Stderr = output, output
-	cmd.ExtraFiles = []*os.File{reader}
+	cmd.ExtraFiles = []*os.File{reader, readyWriter}
 	cmd.WaitDelay = time.Second
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		_ = owner.Close()
-		return nil, nil, err
+		_ = ready.Close()
+		return nil, nil, nil, err
 	}
 	done := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
 		close(done)
 	}()
-	return owner, done, nil
+	return owner, ready, done, nil
 }
 
 // RunOpenCodeBackend supervises one private official backend. The kernel closes
@@ -64,14 +72,21 @@ func RunOpenCodeBackend(binary string) error {
 	if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
 		return errors.New("OpenCode backend requires an owner pipe")
 	}
+	ready := os.NewFile(4, "opencode-owner-ready")
+	if ready == nil {
+		return errors.New("OpenCode backend requires an ownership acknowledgement pipe")
+	}
+	defer ready.Close()
+	info, err = ready.Stat()
+	if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+		return errors.New("OpenCode backend requires an ownership acknowledgement pipe")
+	}
 	syscall.CloseOnExec(int(owner.Fd()))
+	syscall.CloseOnExec(int(ready.Fd()))
 	ownerExited := make(chan struct{})
-	go func() {
-		// The wrapper holds the write end open and never writes to it.
-		var unexpected [1]byte
-		_, _ = owner.Read(unexpected[:])
-		close(ownerExited)
-	}()
+	release := make(chan struct{})
+	defer close(release)
+	go superviseOpenCodeOwner(owner, ready, ownerExited, release)
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, cliSignals()...)
@@ -102,4 +117,85 @@ func RunOpenCodeBackend(binary string) error {
 	_ = syscall.Kill(-group, syscall.SIGINT)
 	time.Sleep(time.Second)
 	return syscall.Kill(-group, syscall.SIGKILL)
+}
+
+func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, release <-chan struct{}) {
+	reader := bufio.NewReaderSize(owner, 160)
+	line, err := reader.ReadSlice('\n')
+	if err != nil {
+		close(exited)
+		return
+	}
+	lock, err := claimOpenCodeSession(string(line[:len(line)-1]))
+	if err != nil {
+		_, _ = ready.Write([]byte{0})
+		close(exited)
+		return
+	}
+	if lock != nil {
+		defer lock.Close()
+	}
+	if _, err := ready.Write([]byte{1}); err == nil {
+		_, _ = reader.ReadByte()
+	}
+	close(exited)
+	// Keep the claim while the guardian tears down the original process group.
+	<-release
+}
+
+func claimOpenCodeSession(id string) (*os.File, error) {
+	if !ValidNativeID("opencode", id) {
+		return nil, errors.New("invalid OpenCode ownership identity")
+	}
+	// Explicit alternate databases already fall outside verified recovery.
+	if _, overridden := os.LookupEnv("OPENCODE_DB"); overridden {
+		return nil, nil
+	}
+	data := os.Getenv("XDG_DATA_HOME")
+	if data == "" {
+		data = filepath.Join(os.Getenv("HOME"), ".local", "share")
+	}
+	if !filepath.IsAbs(data) {
+		return nil, errors.New("invalid OpenCode data directory")
+	}
+	store, err := os.OpenRoot(filepath.Join(data, "opencode"))
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	const leaseDirectory = ".webmux-owners"
+	if err := store.Mkdir(leaseDirectory, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return nil, err
+	}
+	info, err := store.Lstat(leaseDirectory)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("OpenCode ownership directory is unavailable or not private")
+	}
+	owner, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || owner.Uid != uint32(os.Geteuid()) {
+		return nil, errors.New("OpenCode ownership directory belongs to another account")
+	}
+	leases, err := store.OpenRoot(leaseDirectory)
+	if err != nil {
+		return nil, err
+	}
+	defer leases.Close()
+	pinned, err := leases.Stat(".")
+	if err != nil || !os.SameFile(info, pinned) {
+		return nil, errors.New("OpenCode ownership directory changed before admission")
+	}
+	lock, err := leases.OpenFile(id, os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0600)
+	if err != nil {
+		return nil, err
+	}
+	identity, err := lock.Stat()
+	if err != nil || !identity.Mode().IsRegular() || identity.Mode().Perm()&0077 != 0 {
+		_ = lock.Close()
+		return nil, errors.New("OpenCode ownership file is unavailable or not private")
+	}
+	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return lock, nil
 }

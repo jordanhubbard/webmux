@@ -10,8 +10,8 @@ import (
 
 var errOpenCodeBackendUnavailable = errors.New("private OpenCode backend is unavailable on this platform")
 
-func launchOpenCodeBackend(string, string, []string, io.Writer) (*os.File, <-chan struct{}, error) {
-	return nil, nil, errOpenCodeBackendUnavailable
+func launchOpenCodeBackend(string, string, []string, io.Writer) (*os.File, *os.File, <-chan struct{}, error) {
+	return nil, nil, nil, errOpenCodeBackendUnavailable
 }
 
 func RunOpenCodeBackend(string) error { return errOpenCodeBackendUnavailable }
