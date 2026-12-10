@@ -190,6 +190,9 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
 			t.Fatalf("native snapshot: %v", err)
 		}
+		if err := verifyOpenCodeSnapshotConfig(t.Context(), filepath.Dir(path), true); err != nil {
+			t.Fatalf("publish native snapshot config: %v", err)
+		}
 		write("config", config+"\n[core]\n\tfsmonitor = /fixture/hook\n")
 		_, err := prepareNativeResumeContext(t.Context(), NativeResume{
 			Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,

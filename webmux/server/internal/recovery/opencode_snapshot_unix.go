@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -25,12 +26,14 @@ var openCodeSnapshotConfig = regexp.MustCompile(
 		`worktree = (?:/[^"\\\r\n]*|"/(?:[^"\\\r\n]|\\["\\tnb])*"))\n)+` +
 		`(?:\[extensions\]\n\tobjectformat = sha256\n)?\n\[include\]\n\tpath = opencode\.gitconfig\n$`)
 
-func verifyOpenCodeSnapshotConfig(data string) error {
-	if count := os.Getenv("GIT_CONFIG_COUNT"); count != "" && count != "0" {
-		return errOpenCodeSnapshotConfig
-	}
-	if os.Getenv("GIT_CONFIG_PARAMETERS") != "" {
-		return errOpenCodeSnapshotConfig
+func verifyOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool) error {
+	if !publish {
+		if count := os.Getenv("GIT_CONFIG_COUNT"); count != "" && count != "0" {
+			return errOpenCodeSnapshotConfig
+		}
+		if os.Getenv("GIT_CONFIG_PARAMETERS") != "" {
+			return errOpenCodeSnapshotConfig
+		}
 	}
 	root, err := os.OpenRoot(data)
 	if err != nil {
@@ -46,25 +49,50 @@ func verifyOpenCodeSnapshotConfig(data string) error {
 		return errOpenCodeSnapshotConfig
 	}
 	for _, project := range projects {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		parent := filepath.Join("snapshot", project.Name())
 		repositories, err := openCodeSnapshotDirectories(root, parent, &remaining)
 		if err != nil {
 			return errOpenCodeSnapshotConfig
 		}
 		for _, repository := range repositories {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			path := filepath.Join(parent, repository.Name())
-			config, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "config"))
-			if err != nil || !openCodeSnapshotConfig.Match(config) {
+			if err := checkOpenCodeSnapshotFile(root, filepath.Join(path, "config"), publish, openCodeSnapshotConfig.Match); err != nil {
 				return errOpenCodeSnapshotConfig
 			}
-			settings, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "opencode.gitconfig"))
-			digest := sha256.Sum256(settings)
-			if err != nil || hex.EncodeToString(digest[:]) != openCodeSnapshotSettingsSHA {
+			if err := checkOpenCodeSnapshotFile(root, filepath.Join(path, "opencode.gitconfig"), publish, validOpenCodeSnapshotSettings); err != nil {
+				return errOpenCodeSnapshotConfig
+			}
+			if publish && syncOpenCodeSnapshotDirectory(root, path) != nil {
 				return errOpenCodeSnapshotConfig
 			}
 		}
+		if publish && syncOpenCodeSnapshotDirectory(root, parent) != nil {
+			return errOpenCodeSnapshotConfig
+		}
 	}
-	return nil
+	if publish && syncOpenCodeSnapshotDirectory(root, "snapshot") != nil {
+		return errOpenCodeSnapshotConfig
+	}
+	return ctx.Err()
+}
+
+func validOpenCodeSnapshotSettings(settings []byte) bool {
+	digest := sha256.Sum256(settings)
+	return hex.EncodeToString(digest[:]) == openCodeSnapshotSettingsSHA
+}
+
+func syncOpenCodeSnapshotDirectory(root *os.Root, path string) error {
+	dir, err := root.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	return syncDirectoryFile(dir)
 }
 
 func openCodeSnapshotDirectories(root *os.Root, path string, remaining *int) ([]os.DirEntry, error) {
@@ -86,24 +114,32 @@ func openCodeSnapshotDirectories(root *os.Root, path string, remaining *int) ([]
 	return entries, nil
 }
 
-func readOpenCodeSnapshotFile(root *os.Root, path string) ([]byte, error) {
+func checkOpenCodeSnapshotFile(root *os.Root, path string, publish bool, valid func([]byte) bool) error {
 	file, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer file.Close()
 	const limit = 4096
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, errOpenCodeSnapshotConfig
+		return errOpenCodeSnapshotConfig
 	}
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil || int64(len(data)) != info.Size() {
-		return nil, errOpenCodeSnapshotConfig
+	if err != nil || int64(len(data)) != info.Size() || !valid(data) {
+		return errOpenCodeSnapshotConfig
+	}
+	if publish {
+		if err := file.Sync(); err != nil {
+			return err
+		}
+		if err := syncPublicationFileDevice(file); err != nil {
+			return err
+		}
 	}
 	after, err := root.Lstat(path)
 	if err != nil || !os.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
-		return nil, errOpenCodeSnapshotConfig
+		return errOpenCodeSnapshotConfig
 	}
-	return data, nil
+	return nil
 }

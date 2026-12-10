@@ -131,5 +131,15 @@ func inspectOpenCodeTask(parent context.Context, a Activity, previous *TaskCheck
 			return unknownTask(a, "native-opencode-history-conflict")
 		}
 	}
+	// Snapshot config can be created just before the first model request. The
+	// SQLite barrier protects the task but does not flush those Git files.
+	if publish && checkpoint.Status == "in-progress" && a.ExecutionBoot != nil {
+		boot := currentExecutionBoot()
+		if boot != nil && *boot == *a.ExecutionBoot {
+			if err := verifyOpenCodeSnapshotConfig(parent, filepath.Dir(a.NativeStateFile), true); err != nil {
+				return unknownTask(a, "native-opencode-snapshot-durability-unavailable")
+			}
+		}
+	}
 	return checkpoint
 }

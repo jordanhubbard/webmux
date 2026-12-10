@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -22,4 +23,6 @@ func openCodePluginProof(string, string, []string) (string, error) {
 	return "", errOpenCodeBackendUnavailable
 }
 
-func verifyOpenCodeSnapshotConfig(string) error { return errOpenCodeBackendUnavailable }
+func verifyOpenCodeSnapshotConfig(context.Context, string, bool) error {
+	return errOpenCodeBackendUnavailable
+}

@@ -83,7 +83,7 @@ func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) erro
 	if !noRemoteSources {
 		return errOpenCodeAutomaticRemote
 	}
-	return verifyOpenCodeSnapshotConfig(filepath.Dir(store))
+	return verifyOpenCodeSnapshotConfig(ctx, filepath.Dir(store), false)
 }
 
 // On Unix, closing any descriptor for a SQLite database can release the
