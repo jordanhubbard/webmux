@@ -280,6 +280,25 @@ retain each actual result, original failure, source identity and cleanup record.
 
 ## Validation and remaining acceptance
 
+Recent native results:
+
+| Scenario | Result and scope |
+| --- | --- |
+| Installed Windows AMD64 receiver and Linux controller | A sandboxed Chromium viewer enrolled the discovered Windows WinSW service over IPv4 and IPv6. The open viewer reconnected to the same ordinary terminal after the HTTPS port moved. A new controller retained the pinned peer. An IPv4 control also read the existing peer with browsing and advertising disabled. [IPv4 receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7573055639) · [IPv6 receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7571859285) |
+| IPv6-only Linux transport | v1.9.7 discovered and authenticated a peer, refused a wrong grant without pinning it, and migrated the verified peer to a new HTTPS port. The two native Linux AMD64 endpoints ran in private namespaces on one physical host, including a control with no IPv4 loopback. A separate Linux ARM64 qualifier enrolled the correct peer on two isolated IPv6 links that reused the same link-local address. [IPv6-only receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7575295964) · [Scoped link-local receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7547560621) |
+| Forged advertisement | Native Linux AMD64 and ARM64 peers observed an advertisement claiming the enrolled node's identity and attempted TLS with its wrong-key endpoint. The endpoint received zero HTTP requests and zero credentials. The original pin remained usable through migration and controller restart. [Native receipts](validation/discovery-spoofed-announcement-631-2026-12-05/) |
+| Discovered ordinary agents on physical hosts | macOS ARM64 and Linux AMD64 discovered and explicitly enrolled each other over TLS. Stock Claude Code 2.1.327 in each ordinary shell used scoped MCP with a private loopback model endpoint. The verifier observed an overlapping claim and a busy worker, acknowledged and completed the handoff, and ran a guarded job under the next fence. [Native workflow audit](https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7567323942) |
+
+Installed macOS validation still requires an operator to grant Local Network
+access to the packaged app's identity, then verify independent discovery,
+authenticated enrollment and a port move with the installed LaunchAgent.
+The packaged usage description and Bonjour service declarations have already
+been verified. Windows ARM64 installed-service coverage and the managed-session
+and MAC workflows also remain open. See the [installed macOS issue](https://github.com/jordanhubbard/webmux/issues/1165)
+and [automatic coordination requirements](https://github.com/jordanhubbard/webmux/issues/664).
+
+### Earlier component and application qualification
+
 The [native Bonjour adapter qualification](validation/discovery-bonjour-2026-11-22/README.md)
 adds production-component discovery in both directions and simultaneously between
 macOS ARM64 and Linux ARM64. The browsers also find each fresh peer's exact legacy
@@ -396,13 +415,11 @@ the Mac, installed-package/host reboot, or real coding-agent coordination.
 The opt-in harness is `node_identity_network_test.go`; private raw logs and exact
 binary digests are retained under `_build/node-identity631/`.
 
-Before closing #631, qualify the complete discovered/enrolled two-host workflow,
-supported Windows/Linux/macOS boundaries, policy/interface changes, isolated
-multicast, departure and address changes, duplicate/spoofed announcements and
-background reconciliation with actual discovery events. Automatic session
-participation and agent-aware delivery are separate unfinished requirements
-under [#664](https://github.com/jordanhubbard/webmux/issues/664), which retains the
-historical requirements from closed #630.
+[#631](https://github.com/jordanhubbard/webmux/issues/631) tracks the remaining
+platform and network coverage for discovery, enrollment and reconnect. Follow
+[#664](https://github.com/jordanhubbard/webmux/issues/664) for automatic session
+participation, managed agents and the complete restart and failure controls.
+#664 retains the historical requirements from closed #630.
 
 ### Discovered native agent pair
 
