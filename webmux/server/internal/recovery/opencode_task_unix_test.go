@@ -171,6 +171,39 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			t.Fatalf("preflight with an external loader search path: %v", err)
 		}
 	})
+	t.Run("snapshot Git configuration before preflight", func(t *testing.T) {
+		dir := filepath.Join(filepath.Dir(path), "snapshot", "fixture", "worktree")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		write := func(name, contents string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(contents), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const config = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tworktree = /fixture/worktree\n\n[include]\n\tpath = opencode.gitconfig\n"
+		const settings = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tsymlinks = true\n\tfsmonitor = false\n\tuntrackedCache = true\n" +
+			"\t# A split index cannot name its shared file once manyFiles skips index checksums.\n\tsplitIndex = false\n[feature]\n\tmanyFiles = true\n[index]\n\tversion = 4\n\tthreads = true\n"
+		write("config", config)
+		write("opencode.gitconfig", settings)
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
+			t.Fatalf("native snapshot: %v", err)
+		}
+		write("config", config+"\n[core]\n\tfsmonitor = /fixture/hook\n")
+		_, err := prepareNativeResumeContext(t.Context(), NativeResume{
+			Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,
+		})
+		if !errors.Is(err, errOpenCodeSnapshotConfig) {
+			t.Fatalf("a snapshot with a configured hook reached native probes: %v", err)
+		}
+		write("config", config)
+		write("opencode.gitconfig", settings+"\n")
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); !errors.Is(err, errOpenCodeSnapshotConfig) {
+			t.Fatalf("changed native settings: %v", err)
+		}
+		write("opencode.gitconfig", settings)
+	})
 	t.Run("remote startup configuration before preflight", func(t *testing.T) {
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
 			t.Fatalf("default store: %v", err)

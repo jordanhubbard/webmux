@@ -21,3 +21,5 @@ func reserveOpenCodeWake(Activity, string) error { return errOpenCodeBackendUnav
 func openCodePluginProof(string, string, []string) (string, error) {
 	return "", errOpenCodeBackendUnavailable
 }
+
+func verifyOpenCodeSnapshotConfig(string) error { return errOpenCodeBackendUnavailable }

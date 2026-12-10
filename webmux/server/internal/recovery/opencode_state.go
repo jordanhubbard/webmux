@@ -64,7 +64,8 @@ func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) erro
 	if err := verifyOpenCodeLoaderEnvironment(); err != nil {
 		return err
 	}
-	if activity.NativeEvidence != "native-api" || openCodeV2Store(activity.Configuration) == "" {
+	store := openCodeV2Store(activity.Configuration)
+	if activity.NativeEvidence != "native-api" || store == "" {
 		return errOpenCodeStoreUnavailable
 	}
 	var noRemoteSources bool
@@ -82,7 +83,7 @@ func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) erro
 	if !noRemoteSources {
 		return errOpenCodeAutomaticRemote
 	}
-	return nil
+	return verifyOpenCodeSnapshotConfig(filepath.Dir(store))
 }
 
 // On Unix, closing any descriptor for a SQLite database can release the
