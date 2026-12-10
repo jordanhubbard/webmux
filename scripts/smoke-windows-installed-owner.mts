@@ -22,15 +22,24 @@ if (fixtureWrapper) {
 }
 const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 function powershell(script: string): string {
-  const source = Buffer.from("$ErrorActionPreference = 'Stop'; " + script, 'utf16le').toString('base64');
+  const source = Buffer.from(`
+    $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'
+    Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
+    ${script}
+  `, 'utf16le').toString('base64');
+  // The caller can be PowerShell 7. Windows PowerShell needs its own default
+  // module paths so the stock installer can resolve Get-FileHash.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PSMODULEPATH'));
   const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned',
-    '-EncodedCommand', source], { encoding: 'utf8', timeout: 110_000 });
+    '-EncodedCommand', source], { env, encoding: 'utf8', timeout: 110_000 });
   assert.ifError(result.error);
-  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
   return result.stdout.trim();
 }
 
 powershell(`
+  Get-Command Get-FileHash | Out-Null
   $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
   if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'An elevated fixture account is required.' }
   if ((Get-Service -Name WebMux -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath ${quote(serviceDir)})) {
@@ -83,12 +92,28 @@ function service(action: 'install' | 'restart' | 'uninstall', directory: string)
   const definition = path.join(serviceDir, 'WebMux.xml');
   const executable = path.join(directory, 'bin', 'webmux.exe');
   powershell(`
-    if (Get-Service WebMux -ErrorAction SilentlyContinue) {
-      [xml]$definition = Get-Content -LiteralPath ${quote(definition)} -Raw
+    $path = ${quote(definition)}
+    if (Test-Path -LiteralPath $path) {
+      [xml]$definition = Get-Content -LiteralPath $path -Raw
       if ([string]$definition.service.executable -ine ${quote(executable)}) { throw 'The service belongs to a different installation.' }
+    }
+    if (Get-Service WebMux -ErrorAction SilentlyContinue) {
+      if (!(Test-Path -LiteralPath $path)) { throw 'The registered service has no fixture definition.' }
       & ${quote(installer)} ${action} -WebMuxHome ${quote(home)}
     }
-    ${action === 'uninstall' ? "if (Get-Service WebMux -ErrorAction SilentlyContinue) { throw 'Service survived uninstall.' }" : ''}
+    ${action === 'uninstall' ? `
+      if (Get-Service WebMux -ErrorAction SilentlyContinue) { throw 'Service survived uninstall.' }
+      if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+      $ownedWrapper = ${quote(wrapper)}
+      if (Test-Path -LiteralPath $ownedWrapper) {
+        if ((Get-FileHash -LiteralPath $ownedWrapper).Hash -ine ${quote(expectedWrapperHash)}) { throw 'Unexpected wrapper in fixture directory.' }
+        Remove-Item -LiteralPath $ownedWrapper -Force
+      }
+      $directory = ${quote(serviceDir)}
+      if ((Test-Path -LiteralPath $directory) -and !(Get-ChildItem -LiteralPath $directory -Force)) {
+        Remove-Item -LiteralPath $directory
+      }
+    ` : ''}
   `);
   if (action === 'uninstall') installed = '';
 }
