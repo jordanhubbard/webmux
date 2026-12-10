@@ -139,6 +139,36 @@ func TestNativeTaskRequiresExitOfYieldedCodexShell(t *testing.T) {
 	}
 }
 
+func TestNativeTaskRequiresVerifiedCodexCodeModeEffects(t *testing.T) {
+	const execCell = `{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"code-a"}}` + "\n"
+	const cellResult = `{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"code-a","output":"Script completed\nWall time 1.2 seconds\nOutput:\n"}}` + "\n"
+	const reportedExit = `{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"code-a","output":"Script completed\nOutput:\nProcess exited with code 0"}}` + "\n"
+	complete := taskBoundary("task_complete", "turn-a")
+	next := taskBoundary("task_started", "turn-b")
+	goal := `{"type":"event_msg","payload":{"type":"thread_goal_updated","threadId":"` + taskNativeID + `","goal":{"threadId":"` + taskNativeID + `","createdAt":1,"status":"active"}}}` + "\n"
+	goalComplete := strings.Replace(goal, `"active"`, `"complete"`, 1)
+	for _, tc := range []struct {
+		name, records, status, reason string
+	}{
+		{"cell completion leaves nested execution unverified", execCell + cellResult, "blocked", "native-codex-code-mode-effects-unverified"},
+		{"cell output cannot establish shell exit", execCell + reportedExit, "blocked", "native-codex-code-mode-effects-unverified"},
+		{"unpaired cell preserves missing result reason", execCell, "blocked", "native-codex-tool-outcome-uncertain"},
+		{"completed turn stays idle", execCell + cellResult + complete, "complete", ""},
+		{"separate later turn starts independently", execCell + cellResult + complete + next, "in-progress", ""},
+		{"persistent goal retains uncertainty across turns", goal + execCell + cellResult + complete + next, "blocked", "native-codex-code-mode-effects-unverified"},
+		{"completed goal stays idle", goal + execCell + cellResult + complete + goalComplete, "complete", "provider-goal-complete"},
+		{"namespaced exec keeps ordinary tool handling", strings.Replace(execCell, `"name":"exec"`, `"name":"exec","namespace":"foreign"`, 1) + cellResult, "in-progress", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			activity, _ := taskJournalFixture(t, taskBoundary("task_started", "turn-a"), tc.records)
+			checkpoint := observeNativeTask(t.Context(), activity, nil)
+			if checkpoint.Status != tc.status || checkpoint.Reason != tc.reason || checkpoint.AllowsAutomaticNative(&activity) != (tc.status == "in-progress") {
+				t.Fatalf("unexpected recovery status=%s reason=%s", checkpoint.Status, checkpoint.Reason)
+			}
+		})
+	}
+}
+
 func TestNativeTaskJournalBoundaries(t *testing.T) {
 	start, complete := taskBoundary("task_started", "turn-a"), taskBoundary("task_complete", "turn-a")
 	noise := "{\"type\":\"event_msg\",\"payload\":{\"type\":\"exec_command_end\",\"output\":\"task_started task_complete secret-tool-output\"}}\n"

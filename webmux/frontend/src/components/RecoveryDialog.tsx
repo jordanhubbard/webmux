@@ -91,6 +91,8 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
             <p>Codex has no recorded result for a tool. Check its effects before continuing.</p>}
           {task.status === 'blocked' && task.reason === 'native-codex-shell-exit-unverified' &&
             <p>Codex reported that a shell process was still running. Check its effects before continuing.</p>}
+          {task.status === 'blocked' && task.reason === 'native-codex-code-mode-effects-unverified' &&
+            <p>Codex Code Mode has no recorded confirmation that its nested tools finished. Check their effects before continuing.</p>}
           {task.status === 'blocked' && task.reason === 'native-opencode-tool-outcome-uncertain' &&
             <p>OpenCode has no confirmed outcome for a tool. Check its effects before continuing.</p>}
           {task.status === 'unknown' && <p>{task.reason === 'recording-paused'
