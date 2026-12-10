@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -61,6 +62,7 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	dir, bind, helper := os.Getenv("WEBMUX_NATIVE_PAIR_DIR"), os.Getenv("WEBMUX_NATIVE_PAIR_BIND"), os.Getenv("WEBMUX_NATIVE_PAIR_HELPER")
 	iface := os.Getenv("WEBMUX_NATIVE_PAIR_DISCOVERY_INTERFACE")
 	enrollmentOnly := os.Getenv("WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY") == "1"
+	restartReadback := role == "verifier" && os.Getenv("WEBMUX_NATIVE_PAIR_RESTART_READBACK") == "1"
 	address := net.ParseIP(bind)
 	if !filepath.IsAbs(dir) || address == nil || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() ||
 		(!enrollmentOnly && !filepath.IsAbs(helper)) || (enrollmentOnly && iface == "") {
@@ -69,6 +71,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	secret := nodeNetworkSecret(t, dir)
 	deterministicCoordinationGit(t)
 	s, h, _, records, _ := coordinationAPI(t)
+	if restartReadback {
+		h = captureNativePairRestartEvidence(h, dir, secret)
+	}
 	repository := records[0].ExecCwd
 	if err := os.WriteFile(filepath.Join(repository, "task.py"), []byte("def score(x):\n    return x + 7\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -197,12 +202,56 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	if role == "verifier" {
 		prompt = nativePairVerifierTask
 	}
-	command := "cd " + nativePairQuote(repository) + " && exec /usr/bin/env SHELL=/bin/bash WEBMUX_RECOVERY_CACHE_HOME=" + nativePairQuote(t.TempDir()) + " WEBMUX_NATIVE_PAIR_HELPER=" + nativePairQuote(helper) + " WEBMUX_NATIVE_PAIR_JOB_EVIDENCE=" + nativePairQuote(filepath.Join(dir, "job.json")) + " " + nativePairQuote(helper) + " --browser-shell"
-	created, err := s.sessions.Create("owner", session.CreateRequest{Hostname: "localhost", Username: "owner", Transport: "exec", Cols: 140, Rows: 50, ExecCommand: command})
+	tmux, err := exec.LookPath("tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	socketRoot, err := os.MkdirTemp("/tmp", "wm-pair-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMUX_TMPDIR", socketRoot)
+	t.Setenv("SHELL", "/bin/bash")
+	// The launcher drops inherited recovery overrides. Both the controller
+	// and its provider must derive the same private native cache location.
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	// Keep the fixture's selected stock runtime even if /etc/profile changes
+	// PATH. The production shell still prepends its own invocation aliases.
+	if err := os.WriteFile(filepath.Join(home, ".bash_profile"), []byte("export PATH="+nativePairQuote(os.Getenv("PATH"))+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEBMUX_NATIVE_PAIR_JOB_EVIDENCE", filepath.Join(dir, "job.json"))
+	t.Cleanup(func() {
+		_ = s.sessions.Close()
+		kill := exec.Command(tmux, "kill-server")
+		kill.Env = append(os.Environ(), "TMUX=", "TMUX_TMPDIR="+socketRoot)
+		_ = kill.Run() // Only this fixture's private tmux server.
+		_ = os.RemoveAll(socketRoot)
+	})
+	created, err := s.sessions.Create("owner", session.CreateRequest{Hostname: "localhost", Transport: "local", Cols: 140, Rows: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ready := time.Now().Add(15 * time.Second)
+	for {
+		view, err := s.sessions.Recovery("owner", created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.ShellReady && view.HostRevision > 0 {
+			break
+		}
+		if time.Now().After(ready) {
+			t.Fatalf("ordinary local launcher did not establish authenticated recovery state (live=%t ready=%t revision=%d): %s", view.Live, view.ShellReady, view.HostRevision, view.Message)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err = s.sessions.Input("owner", created.ID, "cd "+nativePairQuote(repository)+"\r"); err != nil {
+		t.Fatal(err)
+	}
 	for {
 		current, err := s.sessions.Get("owner", created.ID)
 		if err != nil {
@@ -217,6 +266,33 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	ref := coordinationRef(node, created)
+	if os.Getenv("WEBMUX_NATIVE_PAIR_BOOTSTRAP_ONLY") == "1" {
+		viewFile := filepath.Join(dir, "shell-view.json")
+		command := `"$WEBMUX_COORDINATION_CLI" coordinate view > ` + nativePairQuote(viewFile+".tmp") + " && mv -f " + nativePairQuote(viewFile+".tmp") + " " + nativePairQuote(viewFile)
+		if err = s.sessions.Input("owner", created.ID, command+"\r"); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			if data, err := os.ReadFile(viewFile); err == nil {
+				var view plane.View
+				if json.Unmarshal(data, &view) != nil || view.Self == nil || view.Self.Ref != ref || view.Self.Project == nil {
+					t.Fatal("ordinary local shell did not receive its exact scoped project view")
+				}
+				break
+			}
+			if time.Now().After(ready) {
+				t.Fatal("ordinary local shell did not return a scoped view")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		nativePairWrite(t, filepath.Join(dir, "shell-ready.json"), map[string]any{"role": role, "session": ref, "transport": created.Transport})
+		select {
+		case <-done:
+			return
+		case <-time.After(90 * time.Second):
+			t.Fatal("bootstrap-only control did not receive the fixture stop request")
+		}
+	}
 	hash := sha256.Sum256([]byte(ref.Key()))
 	mcpName := "mcp__webmux_" + hex.EncodeToString(hash[:6]) + "__"
 	args := []string{cli, "--print", "--output-format", "stream-json", "--verbose", "--max-turns", "60", "--allowedTools", mcpName + "webmux_coordination_view", mcpName + "webmux_coordination_act"}
@@ -229,7 +305,13 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		words[i] = nativePairQuote(arg)
 	}
 	nativePairWrite(t, filepath.Join(dir, "started.json"), map[string]any{"role": role, "session": coordinationRef(node, created), "cli": cli, "task": label, "job_driver_sha256": hex.EncodeToString(jobHash[:])})
-	if err = s.sessions.Input("owner", created.ID, strings.Join(words, " ")+"; exit\r"); err != nil {
+	stdout := nativePairQuote(filepath.Join(dir, "native-output.log"))
+	stderr := nativePairQuote(filepath.Join(dir, "native-stderr.log"))
+	statusFile := filepath.Join(dir, "native-exit.txt")
+	// Keep the native JSONL intact independently of tmux redraw and wrapping.
+	line := strings.Join(words, " ") + " > " + stdout + " 2> " + stderr +
+		`; status=$?; printf '%s\n' "$status" > ` + nativePairQuote(statusFile) + "; exit \"$status\"\r"
+	if err = s.sessions.Input("owner", created.ID, line); err != nil {
 		t.Fatal(err)
 	}
 	deadline = time.Now().Add(360 * time.Second)
@@ -247,9 +329,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		var complete bool
 		retainedOutput, complete = retainNativeOutput(retainedOutput, output)
 		if !complete {
-			t.Fatal("native output exceeded capture overlap; retain the selected native transcript before acceptance")
+			t.Fatal("terminal output exceeded capture overlap; retain the selected native transcript before acceptance")
 		}
-		if err = os.WriteFile(filepath.Join(dir, "native-output.log"), []byte(retainedOutput), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(dir, "terminal-output.log"), []byte(retainedOutput), 0600); err != nil {
 			t.Fatal(err)
 		}
 		var view plane.View
@@ -275,6 +357,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	if !exited {
 		t.Fatal("native task did not finish within bounded qualification")
 	}
+	if status, err := os.ReadFile(statusFile); err != nil || strings.TrimSpace(string(status)) != "0" {
+		t.Fatalf("native CLI did not exit successfully (status %q, read error %v)", status, err)
+	}
 	actual, err := os.ReadFile(jobPath)
 	if err != nil {
 		t.Fatal(err)
@@ -291,6 +376,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(90 * time.Second):
+	}
+	if restartReadback {
+		verifyNativePairHandoffRestart(t, s, dir, secret)
 	}
 	t.Log("native host task exited; audit peer/claim/handoff/job artifacts before claiming cross-host acceptance")
 }

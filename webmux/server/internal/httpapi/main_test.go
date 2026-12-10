@@ -24,13 +24,22 @@ func TestMain(m *testing.M) {
 	// Native coding-CLI opt-in fixtures use the normal terminal launcher. Delegate its
 	// child entry points to the separately built real server, since a Go test
 	// executable does not implement the server's command-line modes.
-	if (os.Getenv("WEBMUX_TEST_NATIVE_PI") == "1" && os.Getenv("WEBMUX_PI_PLATFORM_LAUNCHER") == "1" || os.Getenv("WEBMUX_TEST_NATIVE_OPENCODE") == "1" && os.Getenv("WEBMUX_OPENCODE_PLATFORM_LAUNCHER") == "1") && len(os.Args) > 1 {
+	helperVariable := ""
+	switch {
+	case os.Getenv("WEBMUX_TEST_NATIVE_OPENCODE") == "1" && os.Getenv("WEBMUX_OPENCODE_PLATFORM_LAUNCHER") == "1":
+		helperVariable = "WEBMUX_OPENCODE_HELPER_BINARY"
+	case os.Getenv("WEBMUX_TEST_NATIVE_PI") == "1" && os.Getenv("WEBMUX_PI_PLATFORM_LAUNCHER") == "1":
+		helperVariable = "WEBMUX_PI_HELPER_BINARY"
+		if os.Getenv("WEBMUX_TEST_NATIVE_OPENCODE") == "1" {
+			helperVariable = "WEBMUX_OPENCODE_HELPER_BINARY"
+		}
+	case os.Getenv("WEBMUX_NATIVE_PAIR_ROLE") != "" && os.Getenv("WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY") != "1":
+		helperVariable = "WEBMUX_NATIVE_PAIR_HELPER"
+	}
+	if helperVariable != "" && len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "--session-shell", "--session-attach", "--browser-shell", "--recovery-rpc":
-			helper := os.Getenv("WEBMUX_PI_HELPER_BINARY")
-			if os.Getenv("WEBMUX_TEST_NATIVE_OPENCODE") == "1" {
-				helper = os.Getenv("WEBMUX_OPENCODE_HELPER_BINARY")
-			}
+			helper := os.Getenv(helperVariable)
 			if !filepath.IsAbs(helper) {
 				os.Exit(2)
 			}
