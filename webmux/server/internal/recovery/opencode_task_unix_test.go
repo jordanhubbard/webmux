@@ -112,7 +112,16 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 
 	execute(`UPDATE session_v2 SET time_suspended = NULL WHERE id = ?`, id)
 	execute(`UPDATE event_sequence SET seq = 21 WHERE aggregate_id = ?`, id)
+	execute(`UPDATE session_message SET data = ? WHERE id = 'msg_later_assistant'`,
+		`{"content":[],"finish":"error","error":{"type":"aborted","message":"`+private+`"}}`)
 	execute(`INSERT INTO session_message VALUES ('msg_later_idle', ?, 21, 'idle', '{}')`, id)
+	if got := refresh("unknown", "msg_later_turn"); got.Reason != "native-opencode-assistant-result-failed" {
+		t.Fatalf("an aborted assistant result was hidden by the succeeded idle boundary: %s", got.Reason)
+	}
+
+	execute(`UPDATE event_sequence SET seq = 25 WHERE aggregate_id = ?`, id)
+	execute(`INSERT INTO session_message VALUES ('msg_retry_assistant', ?, 23, 'assistant', '{"content":[],"finish":"stop"}'),
+		('msg_retry_idle', ?, 25, 'idle', '{}')`, id, id)
 	refresh("complete", "msg_later_turn")
 
 	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey, TaskEvidence: true}

@@ -51,7 +51,7 @@ func observeOpenCodeTask(parent context.Context, a Activity, previous *TaskCheck
 	checkpoint.Scope, checkpoint.SourceFile = "turn", a.NativeStateFile
 	boundary := &OpenCodeTaskBoundary{}
 	id := a.NativeSessionID
-	var outcome string
+	var completedIdle, assistantFailed bool
 	err := readOpenCodeV2Store(parent, a, func(ctx context.Context, tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT id,seq FROM session_message
 			WHERE session_id = ? AND type = 'user' ORDER BY seq DESC LIMIT 1`, id).
@@ -63,10 +63,25 @@ func observeOpenCodeTask(parent context.Context, a Activity, previous *TaskCheck
 			Scan(&boundary.LastMessage, &boundary.LastIdle); err != nil {
 			return err
 		}
+		var outcome string
 		if err := tx.QueryRowContext(ctx, `SELECT e.seq, COALESCE(s.time_suspended, 0), COALESCE(s.idle_outcome, '')
 			FROM session_v2 s JOIN event_sequence e ON e.aggregate_id = s.id WHERE s.id = ?`, id).
 			Scan(&boundary.Revision, &boundary.SuspendedAt, &outcome); err != nil {
 			return err
+		}
+		completedIdle = boundary.SuspendedAt == 0 && boundary.LastIdle > checkpoint.Sequence &&
+			boundary.LastIdle == boundary.LastMessage && outcome == "succeeded"
+		if completedIdle {
+			// Resubmitting an existing continuation can yield a succeeded idle
+			// event even when the latest model step was aborted.
+			if err := tx.QueryRowContext(ctx, `SELECT COALESCE((
+				SELECT COALESCE(json_extract(data, '$.finish') = 'error', 0)
+					OR COALESCE(json_type(data, '$.error') <> 'null', 0)
+				FROM session_message WHERE session_id = ? AND type = 'assistant'
+					AND seq > ? AND seq < ? ORDER BY seq DESC LIMIT 1), 0)`,
+				id, checkpoint.Sequence, boundary.LastIdle).Scan(&assistantFailed); err != nil {
+				return err
+			}
 		}
 		// V2 can use normalized part rows, inline assistant content, or both.
 		// Only the tool status is read back. Missing, malformed and non-completed
@@ -92,7 +107,9 @@ func observeOpenCodeTask(parent context.Context, a Activity, previous *TaskCheck
 		checkpoint.Status, checkpoint.Reason = "blocked", "native-opencode-tool-outcome-uncertain"
 	case boundary.SuspendedAt > 0 && boundary.LastIdle < checkpoint.Sequence:
 		checkpoint.Status, checkpoint.Reason = "in-progress", "native-opencode-suspended-turn"
-	case boundary.SuspendedAt == 0 && boundary.LastIdle > checkpoint.Sequence && boundary.LastIdle == boundary.LastMessage && outcome == "succeeded":
+	case completedIdle && assistantFailed:
+		checkpoint.Reason = "native-opencode-assistant-result-failed"
+	case completedIdle:
 		checkpoint.Status, checkpoint.Reason = "complete", "native-opencode-turn-succeeded"
 	}
 	if checkpoint.Validate() != nil {
