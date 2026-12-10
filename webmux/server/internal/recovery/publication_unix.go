@@ -18,11 +18,11 @@ func requireAutomaticHostPublication(*os.Root) error {
 	return nil
 }
 
-func syncHostPublication(root *os.Root, _, _ string, _ bool) error {
+func syncHostPublication(root *os.Root, _, _ string, _ bool) (func() error, error) {
 	if err := syncRecoveryDirectories(root); err != nil {
-		return err
+		return nil, err
 	}
-	return syncPublicationDevice(root)
+	return nil, syncPublicationDevice(root)
 }
 
 func syncRecoveryDirectories(root *os.Root) error {

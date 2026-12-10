@@ -90,7 +90,7 @@ func updateHostState(id, key string, create bool, change func(*HostState) error)
 }
 
 func updateHostStateWithDurability(id, key string, create, automatic bool, change func(*HostState) error) (HostState, error) {
-	return withAuthenticatedHostState(id, key, create, func(root *os.Root, cache string, state *HostState, missing bool) error {
+	return withAuthenticatedHostState(id, key, create, func(root *os.Root, cache string, state *HostState, missing bool) (func() error, error) {
 		return publishHostState(root, cache, id, state, missing, automatic, change, false)
 	})
 }
@@ -100,7 +100,9 @@ func authenticateCoordinationObservation(id, key string) error {
 	return err
 }
 
-func withAuthenticatedHostState(id, key string, create bool, use func(*os.Root, string, *HostState, bool) error) (HostState, error) {
+type hostStateUpdate func(*os.Root, string, *HostState, bool) (func() error, error)
+
+func withAuthenticatedHostState(id, key string, create bool, use hostStateUpdate) (HostState, error) {
 	if len(key) != 32 {
 		return HostState{}, errors.New("missing recovery authentication key")
 	}
@@ -116,66 +118,80 @@ func withAuthenticatedHostState(id, key string, create bool, use func(*os.Root, 
 		return HostState{}, err
 	}
 	defer root.Close()
-	if info, err := root.Lstat("state.lock"); err == nil && !info.Mode().IsRegular() {
-		return HostState{}, errors.New("recovery lock is not a regular file")
-	}
-	lock, err := root.OpenFile("state.lock", os.O_CREATE|os.O_RDWR, 0600)
+	var state HostState
+	complete, err := withHostStateLock(root, cache, key, create, &state, use)
 	if err != nil {
 		return HostState{}, err
 	}
-	defer lock.Close()
-	if err := lockStateFile(lock); err != nil {
-		return HostState{}, err
-	}
-	defer unlockStateFile(lock)
-	var state HostState
-	if info, err := root.Lstat("state.json"); err == nil && !info.Mode().IsRegular() {
-		return HostState{}, errors.New("recovery state is not a regular file")
-	}
-	file, err := root.Open("state.json")
-	if err == nil {
-		info, statErr := file.Stat()
-		if statErr != nil || !info.Mode().IsRegular() || info.Size() > 192<<10 {
-			_ = file.Close()
-			return HostState{}, errors.New("invalid execution-host recovery state")
-		}
-		err = json.NewDecoder(io.LimitReader(file, 192<<10)).Decode(&state)
-		_ = file.Close()
-		if err != nil {
-			return HostState{}, err
-		}
-	} else if errors.Is(err, os.ErrNotExist) && create {
-		state.KeyDigest = keyDigest(key)
-	} else {
-		return HostState{}, err
-	}
-	if subtle.ConstantTimeCompare([]byte(state.KeyDigest), []byte(keyDigest(key))) != 1 {
-		return HostState{}, errors.New("recovery session authentication failed")
-	}
-	if use != nil {
-		if err := use(root, cache, &state, file == nil); err != nil {
+	// The Windows parent namespace can be persisted after releasing the state
+	// lock. No checkpoint or consumed action is acknowledged until it succeeds,
+	// and the directory root stays pinned until verification completes.
+	if complete != nil {
+		if err := complete(); err != nil {
 			return HostState{}, err
 		}
 	}
 	return state, nil
 }
 
-func publishHostState(root *os.Root, cache, id string, state *HostState, missing, automatic bool, change func(*HostState) error, deferUnchangedBarrier bool) error {
+func withHostStateLock(root *os.Root, cache, key string, create bool, state *HostState, use hostStateUpdate) (func() error, error) {
+	if info, err := root.Lstat("state.lock"); err == nil && !info.Mode().IsRegular() {
+		return nil, errors.New("recovery lock is not a regular file")
+	}
+	lock, err := root.OpenFile("state.lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Close()
+	if err := lockStateFile(lock); err != nil {
+		return nil, err
+	}
+	defer unlockStateFile(lock)
+	if info, err := root.Lstat("state.json"); err == nil && !info.Mode().IsRegular() {
+		return nil, errors.New("recovery state is not a regular file")
+	}
+	file, err := root.Open("state.json")
+	if err == nil {
+		info, statErr := file.Stat()
+		if statErr != nil || !info.Mode().IsRegular() || info.Size() > 192<<10 {
+			_ = file.Close()
+			return nil, errors.New("invalid execution-host recovery state")
+		}
+		err = json.NewDecoder(io.LimitReader(file, 192<<10)).Decode(state)
+		_ = file.Close()
+		if err != nil {
+			return nil, err
+		}
+	} else if errors.Is(err, os.ErrNotExist) && create {
+		state.KeyDigest = keyDigest(key)
+	} else {
+		return nil, err
+	}
+	if subtle.ConstantTimeCompare([]byte(state.KeyDigest), []byte(keyDigest(key))) != 1 {
+		return nil, errors.New("recovery session authentication failed")
+	}
+	if use != nil {
+		return use(root, cache, state, file == nil)
+	}
+	return nil, nil
+}
+
+func publishHostState(root *os.Root, cache, id string, state *HostState, missing, automatic bool, change func(*HostState) error, deferUnchangedBarrier bool) (func() error, error) {
 	if automatic {
 		if err := requireAutomaticHostPublication(root); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	before, _ := json.Marshal(state)
 	taskPublication := hasTaskPublicationEvidence(state)
 	if change != nil {
 		if err := change(state); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	after, err := json.Marshal(state)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !bytes.Equal(before, after) || missing {
 		// On Windows retain the need for the namespace barrier even when
@@ -187,32 +203,32 @@ func publishHostState(root *os.Root, cache, id string, state *HostState, missing
 		state.Revision++
 		after, err = json.Marshal(state)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(after) > 192<<10 {
-			return errors.New("execution-host recovery state exceeds its limit")
+			return nil, errors.New("execution-host recovery state exceeds its limit")
 		}
 		name, err := NewInstance()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		name = "state-" + name + ".tmp"
 		temporary, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer root.Remove(name)
 		_, writeErr := temporary.Write(after)
 		syncErr := temporary.Sync()
 		closeErr := temporary.Close()
 		if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
-			return err
+			return nil, err
 		}
 		if err := root.Rename(name, "state.json"); err != nil {
-			return err
+			return nil, err
 		}
 	} else if deferUnchangedBarrier {
-		return nil
+		return nil, nil
 	}
 	// Publication and its namespace must be stable before a checkpoint or a
 	// consumed intent can be acknowledged. Also repair a previous failed
