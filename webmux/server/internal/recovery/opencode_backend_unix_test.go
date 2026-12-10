@@ -58,10 +58,17 @@ func TestMain(m *testing.M) {
 		if len(os.Args) == 3 {
 			binary = os.Args[2]
 		}
-		owner, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout)
+		owner, ready, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout)
 		if err != nil {
 			panic(err)
 		}
+		if id := os.Getenv("WEBMUX_TEST_OPENCODE_CLAIM"); id != "" {
+			if err := assignOpenCodeConversation(owner, ready, id); err != nil {
+				panic(err)
+			}
+			fmt.Println("owned OpenCode conversation ready")
+		}
+		_ = ready.Close()
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		_ = owner.Close()
 		<-done
@@ -99,12 +106,22 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 			label = "wrapper killed"
 		}
 		t.Run(label, func(t *testing.T) {
+			const session = "ses_owned_process_fixture"
+			data := t.TempDir()
+			if err := os.Mkdir(filepath.Join(data, "opencode"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("XDG_DATA_HOME", data)
+			t.Setenv("OPENCODE_DB", "")
+			if err := os.Unsetenv("OPENCODE_DB"); err != nil {
+				t.Fatal(err)
+			}
 			binary, err := os.Executable()
 			if err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(binary, "--test-opencode-owner")
-			cmd.Env = append(os.Environ(), "WEBMUX_TEST_OPENCODE_BACKEND=1")
+			cmd.Env = append(os.Environ(), "WEBMUX_TEST_OPENCODE_BACKEND=1", "WEBMUX_TEST_OPENCODE_CLAIM="+session)
 			cmd.Stderr = os.Stderr
 			input, err := cmd.StdinPipe()
 			if err != nil {
@@ -123,22 +140,32 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 				_ = cmd.Wait()
 			}()
 
-			ready := make(chan string, 1)
+			ready := make(chan map[string]bool, 1)
 			ended := make(chan error, 1)
 			go func() {
 				reader := bufio.NewReader(output)
-				line, _ := reader.ReadString('\n')
-				ready <- line
+				seen := make(map[string]bool)
+				for range 2 {
+					line, _ := reader.ReadString('\n')
+					seen[strings.TrimSpace(line)] = true
+				}
+				ready <- seen
 				_, err := io.Copy(io.Discard, reader)
 				ended <- err
 			}()
 			select {
-			case line := <-ready:
-				if strings.TrimSpace(line) != "owned descendant ready" {
-					t.Fatalf("OpenCode descendant did not start: %q", line)
+			case seen := <-ready:
+				if !seen["owned descendant ready"] || !seen["owned OpenCode conversation ready"] {
+					t.Fatalf("OpenCode descendant did not acquire ownership: %v", seen)
 				}
 			case <-time.After(5 * time.Second):
 				t.Fatal("OpenCode fixture did not start")
+			}
+			if duplicate, err := claimOpenCodeSession(session); err == nil {
+				if duplicate != nil {
+					_ = duplicate.Close()
+				}
+				t.Fatal("another backend acquired the live owner's conversation")
 			}
 
 			if abrupt {
@@ -158,6 +185,18 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 			}
 			if err := cmd.Wait(); (err != nil) != abrupt {
 				t.Fatalf("wrapper exit: %v", err)
+			}
+			deadline := time.Now().Add(2 * time.Second)
+			for {
+				replacement, err := claimOpenCodeSession(session)
+				if err == nil && replacement != nil {
+					_ = replacement.Close()
+					break
+				}
+				if !time.Now().Before(deadline) {
+					t.Fatalf("the former owner's lease remained held after process cleanup: %v", err)
+				}
+				time.Sleep(10 * time.Millisecond)
 			}
 		})
 	}

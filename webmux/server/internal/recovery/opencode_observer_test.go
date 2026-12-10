@@ -3,6 +3,7 @@ package recovery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -162,6 +163,16 @@ func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 	if err != nil || active.Phase != "active" {
 		t.Fatalf("active state: %v %v", active, err)
 	}
+	other, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", o.session}, env)
+	if other != nil {
+		other.close()
+	}
+	if other != nil || !errors.Is(err, errOpenCodeConversationOwner) {
+		t.Fatalf("a second backend obtained the active conversation: %v", err)
+	}
+	if current, err := o.read(ctx); err != nil || current != active {
+		t.Fatalf("refusing the second owner disturbed the active backend: %v %v", current, err)
+	}
 	text := "WEBMUX_NATIVE_GO_STEER_FIXTURE"
 	receipt, err := o.sendAdvice(ctx, active, "native-control", text, func() error { return nil })
 	if err != nil || receipt.Outcome != "queued" || !VerifyOpenCodeAdviceReceipt(receipt, active, "native-control", text) {
@@ -196,5 +207,14 @@ func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 	}
 	if _, err = o.sendAdvice(ctx, active, "revoked", "must not send", func() error { return ErrOpenCodeNotDispatched }); err != ErrOpenCodeNotDispatched {
 		t.Fatalf("revoked advice: %v", err)
+	}
+	o.close()
+	reopened, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", active.Session}, env)
+	if err != nil {
+		t.Fatalf("the original conversation remained claimed after backend exit: %v", err)
+	}
+	defer reopened.close()
+	if reopened.session != active.Session {
+		t.Fatal("the replacement backend opened a different conversation")
 	}
 }
