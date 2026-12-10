@@ -1,11 +1,10 @@
 name: Native Windows source observation diagnostics
 
-# Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
     inputs:
       samples:
-        description: 'Original full-suite samples in one invocation; any failure fails qualification'
+        description: 'Native Windows diagnostic control'
         type: choice
         options: ['1', '2']
         default: '1'
@@ -14,116 +13,107 @@ permissions:
   contents: read
 
 jobs:
-  source:
-    name: Native Windows Git phase timings (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: windows-2022
-            arch: amd64
-            setup_arch: x64
-          - runner: windows-11-arm
-            arch: arm64
-            setup_arch: arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    env:
-      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-      EXPECTED_ARCH: ${{ matrix.arch }}
+  compare:
+    name: Compare original peer claims on one ARM64 worker
+    runs-on: windows-11-arm
+    timeout-minutes: 28
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: webmux/server/go.mod
-          architecture: ${{ matrix.setup_arch }}
+          architecture: arm64
           cache-dependency-path: webmux/server/go.sum
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: '24'
-          architecture: ${{ matrix.setup_arch }}
-      - name: Record native worker and exact source
+      - name: Build both exact native packages
         shell: pwsh
         run: |
-          if (-not [Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
-            throw 'Requires native Windows.'
+          $ErrorActionPreference = 'Stop'
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'Arm64' -or (go env GOARCH).Trim() -ne 'arm64') {
+            throw 'This diagnostic needs a native Windows ARM64 toolchain.'
           }
-          $source = (git rev-parse HEAD).Trim()
-          if ($LASTEXITCODE -ne 0 -or $source -ne $env:EXPECTED_HEAD) { throw 'Source mismatch.' }
-          $native = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
-          $expected = if ($env:EXPECTED_ARCH -eq 'amd64') { 'x64' } else { 'arm64' }
-          $nodeExpected = if ($env:EXPECTED_ARCH -eq 'amd64') { 'x64' } else { 'arm64' }
-          if ($native -ne $expected -or (go env GOOS).Trim() -ne 'windows' -or (go env GOARCH).Trim() -ne $env:EXPECTED_ARCH -or (node -p 'process.arch').Trim() -ne $nodeExpected) { throw 'Native architecture mismatch.' }
-          $receipts = Join-Path $env:RUNNER_TEMP 'webmux-source-observation'
-          New-Item -ItemType Directory -Path $receipts -ErrorAction Stop | Out-Null
-          "SOURCE_RECEIPTS=$receipts" >> $env:GITHUB_ENV
+          $stage = Join-Path $env:RUNNER_TEMP 'httpapi-1194'
+          $output = Join-Path $stage 'receipts'
+          New-Item -ItemType Directory -Path $output | Out-Null
+          "HTTPAPI_QUALIFICATION=$stage" >> $env:GITHUB_ENV
           @{
-            source = $source
-            architecture = $native
-            race = ($env:EXPECTED_ARCH -eq 'amd64')
-            head = '${{ github.event.pull_request.head.sha || github.sha }}'
-            run = $env:GITHUB_RUN_ID
+            worker = $env:RUNNER_NAME
             go = (go version)
             git = (git --version)
+            version = [Environment]::OSVersion.VersionString
             cpus = [Environment]::ProcessorCount
-            os = Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, FreePhysicalMemory, TotalVisibleMemorySize
-            disk = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, Size, FreeSpace
-          } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$receipts/worker.json"
-          Get-FileHash webmux/server/internal/coordination/repository.go, webmux/server/internal/coordination/repository_test.go, webmux/server/internal/maccoord/source.go, webmux/server/internal/maccoord/source_test.go, webmux/server/internal/gitobserve/trace.go -Algorithm SHA256 |
-            Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$receipts/source-files.json"
-      - name: Observe original tests under full native package concurrency
+            memory = (Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize
+          } | ConvertTo-Json | Set-Content (Join-Path $output 'worker.json')
+          $sources = [ordered]@{
+            baseline = '7825ca07dce900981a2bc2db92204cb1a875f637'
+            candidate = '7e9c5948bbfdba57ab7c05a3d74e59351c7e8b28'
+          }
+          foreach ($source in $sources.GetEnumerator()) {
+            $root = Join-Path $stage $source.Key
+            $zip = "$root.zip"
+            $binary = "$root.exe"
+            git fetch --no-tags --depth=1 origin $source.Value
+            if ($LASTEXITCODE -ne 0) { throw "Could not fetch $($source.Key)" }
+            git archive --format=zip "--output=$zip" $source.Value
+            if ($LASTEXITCODE -ne 0) { throw "Could not archive $($source.Key)" }
+            Expand-Archive -LiteralPath $zip -DestinationPath $root
+            Push-Location (Join-Path $root 'webmux/server')
+            try {
+              go test -c -o $binary ./internal/httpapi
+              if ($LASTEXITCODE -ne 0) { throw "Could not compile $($source.Key)" }
+            } finally { Pop-Location }
+            @{
+              source = $source.Value
+              binarySHA256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $binary).Hash.ToLowerInvariant()
+            } | ConvertTo-Json | Set-Content (Join-Path $output "$($source.Key)-build.json")
+          }
+      - name: Preserve original assertions and profile both orders
         shell: pwsh
-        working-directory: webmux/server
-        env:
-          WEBMUX_SOURCE_TIMINGS: '1'
-          SOURCE_SAMPLE_COUNT: ${{ inputs.samples || '1' }}
         run: |
-          $sampleCount = [int]$env:SOURCE_SAMPLE_COUNT
-          if ($sampleCount -notin @(1, 2)) { throw 'Unsupported qualification sample count.' }
-          # One invocation, original per-observation deadlines and package concurrency.
-          # This is diagnostic sampling, never an automatic retry after a failure.
-          $arguments = @('test', "-count=$sampleCount", '-json', './...')
-          if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
-          go @arguments | Tee-Object -FilePath "$env:SOURCE_RECEIPTS/tests.jsonl"
-          $testExit = $LASTEXITCODE
-          $timings = @()
-          $passes = @{
-            TestRepositoryIdentityUsesMetadataAndRootsAcrossWorktrees = 0
-            TestSourceExactCommitDirtyAndDetached = 0
-            TestSourceUsesActualRepositoryAndAccount = 0
-            TestSourceDoesNotFollowInheritedGitRouting = 0
-          }
-          Get-Content "$env:SOURCE_RECEIPTS/tests.jsonl" | ForEach-Object {
-            $event = $_ | ConvertFrom-Json
-            if ($event.Output -match '(?:SOURCE|REPOSITORY)_GIT_TIMING (\{.*\})') {
-              $timing = $Matches[1] | ConvertFrom-Json
-              $timings += @{ test = $event.Test; timing = $timing }
+          $ErrorActionPreference = 'Stop'
+          $stage = $env:HTTPAPI_QUALIFICATION
+          $output = Join-Path $stage 'receipts'
+          $cases = '^TestCoordinationPeerClaimImmediateConflictAndDurableNotices$|^TestCoordinationPeerClaimsConcurrentBeforeRefreshReconcileAutomatically$|^TestCoordinationPeerClaimsReportIncompleteAndLegacyContext$'
+          $variants = @('baseline', 'candidate', 'candidate', 'baseline')
+          $receipts = @()
+          for ($index = 0; $index -lt $variants.Count; $index++) {
+            $variant = $variants[$index]
+            $sample = "$($index+1)-$variant"
+            $trace = Join-Path $output "$sample.trace"
+            $jsonl = Join-Path $output "$sample.jsonl"
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            Push-Location (Join-Path $stage "$variant/webmux/server/internal/httpapi")
+            try {
+              go tool test2json -p httpapi -t (Join-Path $stage "$variant.exe") "-test.run=$cases" -test.v=test2json -test.timeout=8m "-test.trace=$trace" |
+                Tee-Object -FilePath $jsonl
+              $exitCode = $LASTEXITCODE
+            } finally { Pop-Location }
+            $watch.Stop()
+            $tests = @()
+            Get-Content -LiteralPath $jsonl | ForEach-Object {
+              $event = $_ | ConvertFrom-Json
+              if ($event.Test -match $cases -and $event.Action -in @('pass', 'fail')) {
+                $tests += @{name=$event.Test; result=$event.Action; seconds=$event.Elapsed}
+              }
             }
-            if ($event.Action -eq 'pass' -and $null -ne $event.Test -and $passes.ContainsKey([string]$event.Test)) {
-              $passes[[string]$event.Test]++
+            $receipts += @{variant=$variant; exitCode=$exitCode; seconds=$watch.Elapsed.TotalSeconds; tests=$tests}
+            $receipts | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $output 'samples.json')
+            if (Test-Path -LiteralPath $trace) {
+              foreach ($profile in @('net','sync','syscall','sched')) {
+                $compressed = Join-Path $output "$sample-$profile.pb.gz"
+                python -c "import subprocess,sys; subprocess.run(['go','tool','trace','-pprof='+sys.argv[1],sys.argv[2]],check=True,stdout=open(sys.argv[3],'wb'))" $profile $trace $compressed
+                if ($LASTEXITCODE -eq 0) {
+                  go tool pprof -top $compressed | Set-Content (Join-Path $output "$sample-$profile.txt")
+                }
+              }
             }
           }
-          @{ testExit = $testExit; sampleCount = $sampleCount; originalTestPassCounts = $passes; timings = $timings } |
-            ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$env:SOURCE_RECEIPTS/phases.json"
-          # All four original tests construct and validate real repositories.
-          # Require all three batched witness commands, including independent roots.
-          foreach ($test in $passes.Keys) {
-            $phases = @($timings | Where-Object { $_.test -eq $test } | ForEach-Object { $_.timing.phase })
-            foreach ($phase in @('repository.layout', 'repository.config', 'repository.roots')) {
-              if ($phase -notin $phases) { throw "Missing witness phase $phase for $test; original trace retained." }
-            }
+          if (@($receipts | Where-Object { $_.exitCode -ne 0 -or $_.tests.Count -ne 3 }).Count -gt 0) {
+            throw 'An original test failed or produced no terminal event. See the attached timings.'
           }
-          $reused = @($timings | Where-Object { $_.timing.executable_resolution -eq 'reused' })
-          if ($reused.Count -eq 0) { throw 'Missing executable reuse evidence; original trace retained.' }
-          if ($testExit -ne 0) { throw 'Native test failure retained; no automatic retry.' }
-          if ($timings.Count -eq 0 -or $passes.Values.Where({ $_ -ne $sampleCount }).Count -ne 0) {
-            throw 'Missing original test samples or phase evidence.'
-          }
-      - name: Preserve original native evidence
+      - name: Preserve comparative evidence
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: windows-source-observation-${{ matrix.arch }}
-          path: ${{ runner.temp }}/webmux-source-observation
+          name: windows-arm64-httpapi-order-control
+          path: ${{ runner.temp }}/httpapi-1194/receipts
+          if-no-files-found: error
