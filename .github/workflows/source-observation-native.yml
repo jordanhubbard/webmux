@@ -81,9 +81,10 @@ jobs:
             $trace = Join-Path $output "$sample.trace"
             $jsonl = Join-Path $output "$sample.jsonl"
             $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $testArguments = @("-test.run=$cases", '-test.v=test2json', '-test.timeout=8m', "-test.trace=$trace")
             Push-Location (Join-Path $stage "$variant/webmux/server/internal/httpapi")
             try {
-              go tool test2json -p httpapi -t (Join-Path $stage "$variant.exe") "-test.run=$cases" -test.v=test2json -test.timeout=8m "-test.trace=$trace" |
+              go tool test2json -p httpapi -t (Join-Path $stage "$variant.exe") @testArguments |
                 Tee-Object -FilePath $jsonl
               $exitCode = $LASTEXITCODE
             } finally { Pop-Location }
