@@ -159,6 +159,34 @@ next start treats a leftover `running` marker as an unclean exit when that
 process is gone, its start time was reused, or the boot id changed. A process
 that is still alive is not treated as killed.
 
+### Linux service shutdown deadlines
+
+When WebMux runs as a systemd user service, inspect the WebMux unit and its
+enclosing user manager from the account that runs WebMux. These commands only
+read the current settings. Use the actual user-unit name for a Homebrew or
+custom installation.
+
+```bash
+systemctl --user show webmux.service -p TimeoutStopUSec -p NRestarts
+systemctl show "user@$(id -u).service" -p TimeoutStopUSec
+```
+
+The source installer gives `webmux.service` 30 seconds to stop. WebMux can use
+up to ten seconds to drain HTTP before recording the clean exit and finishing
+cleanup. During a host shutdown, the system manager also applies the enclosing
+user-manager deadline. A shorter enclosing deadline can cause SIGKILL while
+WebMux is still draining even if the WebMux unit has time left. The enclosing
+deadline must cover the user manager's complete stop, including the WebMux unit
+and its other user services. [systemd user manager](https://www.freedesktop.org/software/systemd/man/latest/user%40.service.html) · [systemd service timeouts](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#TimeoutStopSec=)
+
+In a private v1.9.9 test, a five-second cutoff interrupted an in-flight HTTP
+request and the next start reported an unclean exit. The original persistent
+session record was still present. A 15-second cutoff let the controller record
+its exit after the HTTP drain deadline. This was a simulated cutoff and
+does not establish a sufficient systemd budget for every host. A retained
+session alone does not establish that the provider can automatically continue
+the original task. [Shutdown test results](https://github.com/jordanhubbard/webmux/issues/1234#issuecomment-7599409775)
+
 ### When windows reconnect but work does not resume
 
 Open the **Settings** gear directly in the top toolbar and check **Log terminal
