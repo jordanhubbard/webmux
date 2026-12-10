@@ -311,7 +311,14 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		if openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {
 			startupProof, _ = openCodePluginProof(cwd, key, nil)
 		}
-		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance), restoreOpenCodeV2)
+		backendEnv := cliProcessEnvironment(cli, os.Environ(), instance)
+		if continuation != nil {
+			// Automatic continuation verifies the cached, bundled or local
+			// catalog the replacement loads. A background download must not
+			// change those routes between verification and the native wake.
+			backendEnv = append(backendEnv, "OPENCODE_DISABLE_MODELS_FETCH=true")
+		}
+		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, backendEnv, restoreOpenCodeV2)
 		if err != nil {
 			return err
 		}
