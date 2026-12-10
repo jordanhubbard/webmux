@@ -2,7 +2,10 @@ package session
 
 import (
 	"context"
+	"log/slog"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -39,10 +42,17 @@ func (p *taskControlProcess) RecoveryRPC(ctx context.Context, request recovery.R
 func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
 	for _, status := range []string{"complete", "paused", "blocked", "unknown", "in-progress"} {
 		t.Run(status, func(t *testing.T) {
+			log, err := os.CreateTemp(t.TempDir(), "recovery-*.log")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = log.Close() })
 			b, store, _ := fixture(t)
+			b.logger = slog.New(slog.NewTextHandler(log, nil))
 			enableLogging(t, store)
 			p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t)}
 			checkpoint := &recovery.TaskCheckpoint{Provider: "codex", NativeSessionID: "cadc08a9-0d73-4b44-af10-084a60b44f5b", TaskID: "turn-one", Status: status,
+				Reason:     "private checkpoint detail",
 				SourceFile: filepath.Join(t.TempDir(), "owned.jsonl"), SourceBytes: 1, BoundaryOffset: 1, Sequence: 2, SourceDigest: strings.Repeat("0", 64)}
 			wrapped := &taskControlProcess{controlProcess: p, task: checkpoint}
 			b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
@@ -59,6 +69,7 @@ func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
 			e := b.entries[s.ID]
 			r := e.run
 			b.uncleanExit = true
+			r.startupTaskRecovery = true
 			b.mu.Unlock()
 			b.syncRecovery(e, r)
 			b.syncRecovery(e, r)
@@ -75,6 +86,17 @@ func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
 			}
 			if actions != want {
 				t.Fatalf("%s task caused %d native recovery actions; want %d", status, actions, want)
+			}
+			output, err := os.ReadFile(log.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := string(output)
+			if strings.Count(lines, "automatic startup recovery evaluated") != 1 ||
+				!strings.Contains(lines, "checkpoint_status="+status) ||
+				!strings.Contains(lines, "request_prepared="+strconv.FormatBool(want == 1)) ||
+				strings.Contains(lines, checkpoint.Reason) {
+				t.Fatalf("unexpected startup diagnostic: %s", output)
 			}
 			view, err := b.Recovery("owner", s.ID)
 			if err != nil || view.State.Task == nil || view.State.Task.Status != status {
