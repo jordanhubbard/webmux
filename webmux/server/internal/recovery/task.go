@@ -233,6 +233,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	var pendingTools map[toolResult]shellCall
 	var runningShells map[uint64]struct{}
 	var unidentifiedTool bool
+	var codeModeEffectsUnverified bool
 	for {
 		line, committed, readErr := taskRecord(ctx, reader)
 		if len(line) == 0 && readErr == io.EOF {
@@ -282,6 +283,10 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		if record.Type != "event_msg" {
 			if record.Type == "response_item" && lastTurn != "" {
 				kind, id := record.Payload.Type, record.Payload.CallID
+				if kind == "custom_tool_call" && record.Payload.Namespace == "" && record.Payload.Name == "exec" {
+					// The native cell result can report completion while a nested shell still runs.
+					codeModeEffectsUnverified = true
+				}
 				if resultKind := codexToolResultKind(kind); resultKind != "" {
 					if !validTaskID(id) {
 						unidentifiedTool = true
@@ -367,6 +372,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 					clear(pendingTools)
 					if !goalCanContinue {
 						clear(runningShells)
+						codeModeEffectsUnverified = false
 					}
 					unidentifiedTool = false
 				}
@@ -427,6 +433,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	}
 	if checkpoint.Status == "in-progress" && len(runningShells) != 0 {
 		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-shell-exit-unverified"
+	}
+	if checkpoint.Status == "in-progress" && codeModeEffectsUnverified {
+		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-code-mode-effects-unverified"
 	}
 	if publish && taskHistoryAnchor(checkpoint) && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		if err := syncNativeJournal(ctx, directory, relative, file, before); err != nil {
