@@ -2,7 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	"maps"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -119,7 +123,30 @@ func TestCoordinationPeerClaimsConcurrentBeforeRefreshReconcileAutomatically(t *
 	coordinationMessageWait(t, p, outgoing.ID, "admitted", "remote-admitted")
 }
 func TestCoordinationPeerClaimsReportIncompleteAndLegacyContext(t *testing.T) {
-	p := peerPair(t)
+	var legacy atomic.Bool
+	p := peerPairHook(t, "owner", func(real http.Handler, w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != coordinationSnapshotPath || !legacy.Load() {
+			real.ServeHTTP(w, r)
+			return
+		}
+		captured := httptest.NewRecorder()
+		real.ServeHTTP(captured, r)
+		maps.Copy(w.Header(), captured.Header())
+		if captured.Code != http.StatusOK {
+			w.WriteHeader(captured.Code)
+			_, _ = w.Write(captured.Body.Bytes())
+			return
+		}
+		var snapshot map[string]json.RawMessage
+		if err := json.Unmarshal(captured.Body.Bytes(), &snapshot); err != nil {
+			t.Error("decode legacy fixture snapshot:", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		delete(snapshot, "authority_time")
+		w.Header().Del("Content-Length")
+		writeJSON(w, http.StatusOK, snapshot)
+	})
 	p.mapOwner(t, "owner")
 	result := peerClaimAct(t, p, false, 0, "pending-peer-claim", "file", "main.go")
 	if len(result.PeerClaims) != 1 || result.PeerClaims[0].State == "current" {
@@ -131,19 +158,19 @@ func TestCoordinationPeerClaimsReportIncompleteAndLegacyContext(t *testing.T) {
 	if len(result.PeerClaims) != 1 || result.PeerClaims[0].State != "current" {
 		t.Fatal(result)
 	}
-	// A legacy summary has no source authority clock. Preserve ordinary discovery,
-	// but refuse to claim a complete cross-node ownership check.
-	cache := &p.a.sessionCoord.peers
-	cache.mu.Lock()
-	for key, view := range cache.values {
-		if view.Snapshot != nil {
-			copy := *view.Snapshot
-			copy.AuthorityTime = time.Time{}
-			view.Snapshot = &copy
-			cache.values[key] = view
-		}
+	// Recreate the mapping so a modern response already in flight cannot enter
+	// the scope receiving legacy replies. Later refreshes also receive legacy data.
+	p.mapOwner(t, "")
+	legacy.Store(true)
+	p.mapOwner(t, "owner")
+	member := p.view(t, 0).Self.MemberInput
+	if err := p.a.refreshCoordinationPeers(t.Context(), []plane.MemberInput{member}); err != nil {
+		t.Fatal(err)
 	}
-	cache.mu.Unlock()
+	peers := p.view(t, 0).Peers
+	if len(peers) != 1 || peers[0].State != "current" || peers[0].Snapshot == nil || !peers[0].Snapshot.AuthorityTime.IsZero() {
+		t.Fatal("legacy peer should remain visible without an authority clock", peers)
+	}
 	result = peerClaimAct(t, p, false, 0, "legacy-peer-claim", "file", "main.go")
 	if len(result.PeerClaims) != 1 || result.PeerClaims[0].State != "unavailable" {
 		t.Fatal(result)

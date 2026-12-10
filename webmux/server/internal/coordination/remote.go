@@ -330,7 +330,10 @@ func (s *Service) BeginRemoteAttempt(node, id string, inputs []MemberInput) (boo
 		if err != nil {
 			return err
 		}
-		if !exists || actor.Revoked != nil || !actor.Present || projectID(actor) != record.Envelope.Project {
+		// The original claim bounds how long an overlap notice can wait for fresh
+		// project evidence. A live sender without that evidence cannot send.
+		waitingForProject := record.Envelope.Overlap != nil && actor.Active && actor.Project == nil
+		if !exists || actor.Revoked != nil || !actor.Present || (!waitingForProject && projectID(actor) != record.Envelope.Project) {
 			record.Terminal = true
 			record.Transport = "sender-revoked"
 		} else if record.Envelope.Overlap != nil {
@@ -341,6 +344,8 @@ func (s *Service) BeginRemoteAttempt(node, id string, inputs []MemberInput) (boo
 			if !exists || !now.Before(claim.Expires) || !record.Envelope.Overlap.Sender.matches(claim) {
 				record.Terminal = true
 				record.Transport = "claim-expired"
+			} else if waitingForProject {
+				record.Transport = "sender-project-unavailable"
 			} else if !actor.Active {
 				record.Transport = "sender-inactive"
 			} else {
