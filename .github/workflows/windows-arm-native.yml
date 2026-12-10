@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   compare:
-    name: Compare #1147 and its merge base on the same native worker
+    name: Profile the current #1147 head and its merge base on one native worker
     runs-on: windows-11-arm
     timeout-minutes: 40
     steps:
@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: 003fc0cb9d83ff75786b43f5b43c08ca9d4a200f
+          ref: 2ef343e606f0da0a8c84b41bb5eb066370c7fdca
           path: candidate
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -57,7 +57,7 @@ jobs:
           $summary = [System.Collections.Generic.List[object]]::new()
           $expected = @{
             baseline = 'fe762c5f7ef0fc0ce631c6f2513d17ea4fcac3e6'
-            candidate = '003fc0cb9d83ff75786b43f5b43c08ca9d4a200f'
+            candidate = '2ef343e606f0da0a8c84b41bb5eb066370c7fdca'
           }
           $order = switch ($env:WEBMUX_COMPARISON_ORDER) {
             'baseline-first' { 'baseline', 'candidate' }
@@ -73,6 +73,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Publication measurement patch did not match the source' }
             git -C $tree apply --unidiff-zero $patch
             if ($LASTEXITCODE -ne 0) { throw 'Publication measurement patch could not be applied' }
+            $profile = Join-Path $result "$tree-publication-phases"
+            New-Item -ItemType Directory -Path $profile | Out-Null
+            $env:WEBMUX_PUBLICATION_PROFILE_DIRECTORY = $profile
             Push-Location "$tree/webmux/server"
             try {
               $ram = Get-CimInstance Win32_OperatingSystem
@@ -84,7 +87,9 @@ jobs:
               $timer = [System.Diagnostics.Stopwatch]::StartNew()
               go test -json ./... -timeout=8m -count=1 | Tee-Object -FilePath (Join-Path $result "$tree-tests.jsonl")
               $status = $LASTEXITCODE
+              $phaseFiles = @(Get-ChildItem -LiteralPath $profile -File -Filter '*.json' | Select-Object -ExpandProperty Name)
               $summary.Add(@{
+                profileFiles = $phaseFiles
                 side = $tree
                 order = $env:WEBMUX_COMPARISON_ORDER
                 head = $head
@@ -99,6 +104,7 @@ jobs:
               })
               ConvertTo-Json -InputObject $summary -Depth 4 | Set-Content -Encoding utf8 (Join-Path $result 'comparison.json')
             } finally {
+              Remove-Item Env:WEBMUX_PUBLICATION_PROFILE_DIRECTORY -ErrorAction SilentlyContinue
               Pop-Location
             }
           }

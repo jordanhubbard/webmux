@@ -3,64 +3,127 @@
 @@ -14,0 +15 @@
 +	"time"
 @@ -86,0 +88 @@
-+	defer publicationPhase("state-transaction.total", time.Now())
++	defer recordPublicationTime("state-transaction.total", time.Now())
+@@ -110 +112 @@
+-	if err := lockStateFile(lock); err != nil {
++	if err := measurePublication("state-lock.acquire", func() error { return lockStateFile(lock) }); err != nil {
 @@ -148 +150,2 @@
 -	if !bytes.Equal(before, after) || file == nil && create {
 +	changed := !bytes.Equal(before, after) || file == nil && create
 +	if changed {
 @@ -168 +171 @@
 -		syncErr := temporary.Sync()
-+		syncErr := timedPublicationPhase("temporary-file.Sync", temporary.Sync)
++		syncErr := measurePublication("temporary-file.Sync", temporary.Sync)
 @@ -179,0 +183,5 @@
++	stage := "unchanged-state-publication.total"
 +	if changed {
-+		defer publicationPhase("changed-state-publication.total", time.Now())
-+	} else {
-+		defer publicationPhase("unchanged-state-publication.total", time.Now())
++		stage = "changed-state-publication.total"
 +	}
++	defer recordPublicationTime(stage, time.Now())
 --- a/webmux/server/internal/recovery/publication_windows.go
 +++ b/webmux/server/internal/recovery/publication_windows.go
-@@ -6,0 +7,4 @@
-+	"fmt"
+@@ -20 +20 @@
+-	return errors.Join(file.Sync(), file.Close())
++	return errors.Join(measurePublication("published-file.Sync", file.Sync), file.Close())
+--- /dev/null
++++ b/webmux/server/internal/recovery/publication_measurements.go
+@@ -0,0 +1,54 @@
++package recovery
++
++import (
 +	"encoding/json"
++	"os"
++	"path/filepath"
++	"strconv"
 +	"sync"
 +	"time"
-@@ -20 +24 @@
--	return errors.Join(file.Sync(), file.Close())
-+	return errors.Join(timedPublicationPhase("published-file.Sync", file.Sync), file.Close())
-@@ -21,0 +26,29 @@
++)
 +
-+type publicationPhaseSummary struct {
-+	Count int64
++type publicationMeasurement struct {
++	Count   int64
 +	TotalNS int64
-+	MaxNS int64
++	MaxNS   int64
 +}
-+var diagnosticPublicationPhases = struct{
-+	sync.Mutex
-+	Stats map[string]publicationPhaseSummary
-+}{Stats: make(map[string]publicationPhaseSummary)}
 +
-+func publicationPhase(stage string, started time.Time) {
-+	ns := time.Since(started).Nanoseconds()
-+	diagnosticPublicationPhases.Lock()
-+	defer diagnosticPublicationPhases.Unlock()
-+	row := diagnosticPublicationPhases.Stats[stage]
++var publicationMeasurements = struct {
++	sync.Mutex
++	Stages map[string]publicationMeasurement
++}{Stages: make(map[string]publicationMeasurement)}
++
++func recordPublicationTime(stage string, started time.Time) {
++	elapsed := time.Since(started).Nanoseconds()
++	publicationMeasurements.Lock()
++	defer publicationMeasurements.Unlock()
++	row := publicationMeasurements.Stages[stage]
 +	row.Count++
-+	row.TotalNS += ns
-+	row.MaxNS = max(row.MaxNS, ns)
-+	diagnosticPublicationPhases.Stats[stage] = row
++	row.TotalNS += elapsed
++	row.MaxNS = max(row.MaxNS, elapsed)
++	publicationMeasurements.Stages[stage] = row
 +}
-+func timedPublicationPhase(stage string, operation func() error) error {
-+	defer publicationPhase(stage, time.Now())
++
++func measurePublication(stage string, operation func() error) error {
++	defer recordPublicationTime(stage, time.Now())
 +	return operation()
 +}
-+func emitPublicationPhaseSummary() {
-+	data, _ := json.Marshal(diagnosticPublicationPhases.Stats)
-+	fmt.Printf("WEBMUX_PUBLICATION_PHASES %s\n", data)
++
++// WritePublicationProfile is used only by the composed diagnostic test binaries.
++// A single write after the original test invocation keeps helper stdout untouched
++// and keeps measurement output out of timed recovery operations.
++func WritePublicationProfile(name string) error {
++	directory := os.Getenv("WEBMUX_PUBLICATION_PROFILE_DIRECTORY")
++	if directory == "" {
++		return nil
++	}
++	publicationMeasurements.Lock()
++	data, err := json.Marshal(publicationMeasurements.Stages)
++	publicationMeasurements.Unlock()
++	if err != nil {
++		return err
++	}
++	return os.WriteFile(filepath.Join(directory, name+"-"+strconv.Itoa(os.Getpid())+".json"), data, 0600)
 +}
 --- a/webmux/server/internal/recovery/codex_process_windows_test.go
 +++ b/webmux/server/internal/recovery/codex_process_windows_test.go
-@@ -122 +122,3 @@
+@@ -122 +122,6 @@
 -	os.Exit(m.Run())
 +	code := m.Run()
-+	emitPublicationPhaseSummary()
++	if err := WritePublicationProfile("recovery"); err != nil {
++		fmt.Fprintln(os.Stderr, err)
++		os.Exit(1)
++	}
++	os.Exit(code)
+--- /dev/null
++++ b/webmux/server/internal/session/publication_profile_windows_test.go
+@@ -0,0 +1,20 @@
++//go:build windows
++
++package session
++
++import (
++	"fmt"
++	"os"
++	"testing"
++
++	"github.com/jordanhubbard/webmux/server/internal/recovery"
++)
++
++func TestMain(m *testing.M) {
++	code := m.Run()
++	if err := recovery.WritePublicationProfile("session"); err != nil {
++		fmt.Fprintln(os.Stderr, err)
++		os.Exit(1)
++	}
++	os.Exit(code)
++}
+--- a/webmux/server/internal/httpapi/main_test.go
++++ b/webmux/server/internal/httpapi/main_test.go
+@@ -11,0 +12 @@
++	"github.com/jordanhubbard/webmux/server/internal/recovery"
+@@ -60 +61,6 @@
+-	os.Exit(m.Run())
++	code := m.Run()
++	if err := recovery.WritePublicationProfile("httpapi"); err != nil {
++		fmt.Fprintln(os.Stderr, err)
++		os.Exit(1)
++	}
 +	os.Exit(code)
