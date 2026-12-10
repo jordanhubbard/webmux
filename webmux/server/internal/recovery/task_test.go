@@ -50,6 +50,50 @@ func taskBoundary(kind, id string) string {
 	return string(data) + "\n"
 }
 
+func TestNativeTaskRequiresRecordedToolResultForAutomaticRecovery(t *testing.T) {
+	start := taskBoundary("task_started", "turn-a")
+	item := func(kind, id string) string {
+		payload := map[string]string{"type": kind, "call_id": id}
+		if strings.HasSuffix(kind, "_output") {
+			payload["output"] = "private tool result"
+		}
+		raw, _ := json.Marshal(map[string]any{"type": "response_item", "payload": payload})
+		return string(raw) + "\n"
+	}
+	call := item("function_call", "call-a")
+	result := item("function_call_output", "call-a")
+	for _, tc := range []struct {
+		name, records, status string
+	}{
+		{"pending effect", call, "blocked"},
+		{"paired result", call + result, "in-progress"},
+		{"unrelated result", call + item("function_call_output", "call-b"), "blocked"},
+		{"missing output payload", call + `{"type":"response_item","payload":{"type":"function_call_output","call_id":"call-a"}}` + "\n", "blocked"},
+		{"parallel tool still pending", call + item("function_call", "call-b") + result, "blocked"},
+		{"start alias does not clear pending result", call + taskBoundary("turn_started", "turn-a"), "blocked"},
+		{"later turn has its own evidence", call + taskBoundary("turn_aborted", "turn-a") + taskBoundary("task_started", "turn-b"), "in-progress"},
+		{"completed turn stays idle", call + taskBoundary("task_complete", "turn-a"), "complete"},
+		{"missing call identity", item("function_call", ""), "blocked"},
+		{"custom call needs custom result", item("custom_tool_call", "call-a") + result, "blocked"},
+		{"custom result", item("custom_tool_call", "call-a") + item("custom_tool_call_output", "call-a"), "in-progress"},
+		{"local shell result", item("local_shell_call", "call-a") + result, "in-progress"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			activity, _ := taskJournalFixture(t, start, tc.records)
+			checkpoint := observeNativeTask(t.Context(), activity, nil)
+			if checkpoint.Status != tc.status || checkpoint.AllowsAutomaticNative(&activity) != (tc.status == "in-progress") {
+				t.Fatalf("unexpected task recovery eligibility: status=%s reason=%s", checkpoint.Status, checkpoint.Reason)
+			}
+			if tc.status == "blocked" && checkpoint.Reason != "native-codex-tool-outcome-uncertain" {
+				t.Fatalf("unexpected block reason: %s", checkpoint.Reason)
+			}
+			if err := checkpoint.Validate(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestNativeTaskJournalBoundaries(t *testing.T) {
 	start, complete := taskBoundary("task_started", "turn-a"), taskBoundary("task_complete", "turn-a")
 	noise := "{\"type\":\"event_msg\",\"payload\":{\"type\":\"exec_command_end\",\"output\":\"task_started task_complete secret-tool-output\"}}\n"
