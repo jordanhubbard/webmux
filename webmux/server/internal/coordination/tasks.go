@@ -254,6 +254,21 @@ func retainTaskBackendProject(tx *bolt.Tx, task CoordinatorTask, project *Bindin
 	return put(b, task.ID, *project)
 }
 
+func retainedTaskBackendProject(tx *bolt.Tx, task CoordinatorTask) (*Binding, error) {
+	b := bucket(tx, taskBackendProjects)
+	if b == nil {
+		return nil, nil
+	}
+	project, found, err := get[Binding](b, task.ID)
+	if err != nil || !found {
+		return nil, err
+	}
+	if project.ID != task.Project || !validBinding(&project) {
+		return nil, ErrTaskConflict
+	}
+	return &project, nil
+}
+
 func (s *Service) admitTaskBackend(tx *bolt.Tx, task CoordinatorTask, observed *Binding, action string) error {
 	if s.AdmissionGate == nil {
 		return nil
@@ -274,19 +289,11 @@ func (s *Service) admitTaskBackend(tx *bolt.Tx, task CoordinatorTask, observed *
 		}
 		return s.admit(task.Owner, member.Project, action)
 	}
-	if b := bucket(tx, taskBackendProjects); b != nil {
-		project, found, err := get[Binding](b, task.ID)
-		if err != nil {
-			return err
-		}
-		if found {
-			if project.ID != task.Project || !validBinding(&project) {
-				return ErrTaskConflict
-			}
-			return s.admit(task.Owner, &project, action)
-		}
+	project, err := retainedTaskBackendProject(tx, task)
+	if err != nil {
+		return err
 	}
-	return s.admit(task.Owner, nil, action)
+	return s.admit(task.Owner, project, action)
 }
 
 func (s *Service) admitTaskCommand(tx *bolt.Tx, node, owner string, native *NativeTaskInput, continued bool, c TaskCommand) error {
