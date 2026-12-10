@@ -46,7 +46,7 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v9\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v10\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
@@ -72,6 +72,30 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	} {
 		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
 			return "", err
+		}
+	}
+	// The native catalog can supply a provider endpoint without changing the
+	// project config or selected model name. Refuse an override that would
+	// fall back to a different catalog because the file cannot be read.
+	if catalogPath := os.Getenv("OPENCODE_MODELS_PATH"); catalogPath != "" {
+		if err := inputs.addEnvironment("OPENCODE_MODELS_PATH", catalogPath); err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(catalogPath) {
+			// Resolve symlinks before cleaning a relative parent component.
+			catalogPath = cwd + string(filepath.Separator) + catalogPath
+		}
+		resolved, err := filepath.EvalSymlinks(catalogPath)
+		if err != nil {
+			return "", err
+		}
+		var catalog bytes.Buffer
+		if err := inputs.addStandaloneFile(resolved, &catalog); err != nil {
+			return "", err
+		}
+		data := bytes.TrimLeft(catalog.Bytes(), " \t\r\n")
+		if len(data) == 0 || data[0] != '{' || !json.Valid(data) {
+			return "", ErrOpenCodeNotDispatched
 		}
 	}
 	if err := inputs.addProjectIdentity(cwd); err != nil {

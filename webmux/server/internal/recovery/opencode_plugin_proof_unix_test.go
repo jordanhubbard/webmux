@@ -181,6 +181,50 @@ func TestOpenCodeStartupProofBindsInheritedTransportRouting(t *testing.T) {
 	}
 }
 
+func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
+	cwd := t.TempDir()
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("OPENCODE_MODELS_PATH", "catalog.json")
+	path := filepath.Join(cwd, "catalog.json")
+	write := func(contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	proof := func() string {
+		t.Helper()
+		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		if err != nil || len(got) != 64 {
+			t.Fatalf("invalid startup proof: %v", err)
+		}
+		return got
+	}
+	write(`{"fixture":{"models":{"coder":{"api":{"chat-completions":{"base_url":"https://original.invalid"}}}}}}`)
+	original := proof()
+	if proof() != original {
+		t.Fatal("unchanged native catalog did not reproduce its proof")
+	}
+	write(`{"fixture":{"models":{"coder":{"api":{"chat-completions":{"base_url":"https://other.invalid"}}}}}}`)
+	if proof() == original {
+		t.Fatal("a catalog endpoint changed without invalidating the proof")
+	}
+	write(`{"fixture":`)
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+		t.Fatal("malformed override catalog was accepted")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+		t.Fatal("missing override catalog was accepted")
+	}
+	t.Setenv("OPENCODE_MODELS_PATH", "")
+	if proof() == original {
+		t.Fatal("removing the override kept the original catalog proof")
+	}
+}
+
 func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 	cwd, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
