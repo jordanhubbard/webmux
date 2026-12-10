@@ -91,3 +91,65 @@ for (const stage of ['live', 'reconnected', 'reconnected-resized', 'prewrapped']
     } finally { await request.delete(`/api/sessions/${id}`); }
   });
 }
+
+test('mouse selection follows words and complete logical lines across wraps', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const fixture = path.resolve(__dirname, 'terminal-wrap-fixture.mts');
+  const result = await request.post('/api/sessions', { data: {
+    transport: 'exec', hostname: 'localhost', username: 'wrap-selection',
+    exec_command: `"${process.execPath}" "${fixture}" --selection-lines`,
+  } });
+  expect(result.ok()).toBe(true);
+  const { id } = await result.json();
+  try {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    const tile = page.getByTestId(`tile-cell-${id}`);
+    const rows = tile.locator('.xterm-rows');
+    await expect(rows).toContainText('WRAP_COPY_READY');
+    await tile.locator('.xterm-helper-textarea').focus();
+    await page.keyboard.press('Control+g');
+    await expect(rows).toContainText('REAL_NEWLINE');
+
+    const bounds = await rows.evaluate(element => {
+      const lines = [...element.children];
+      const first = lines.findIndex(row => row.textContent?.startsWith('WRAP_BEGIN'));
+      const second = lines.findIndex(row => row.textContent?.startsWith('SECOND_LINE'));
+      const end = lines.findIndex(row => row.textContent?.startsWith('REAL_NEWLINE'));
+      if (first < 0 || second <= first + 1 || end <= second + 2) throw new Error('Expected two wrapped logical lines');
+      const box = lines[first].getBoundingClientRect();
+      const center = (row: number) => lines[row].getBoundingClientRect().y + box.height / 2;
+      return { x: box.x, cellWidth: box.width / lines[first].textContent!.length,
+        first: center(first), firstWrap: center(first + 1), secondWrap: center(second + 1) };
+    });
+    const readClipboard = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'));
+    const resetClipboard = () => page.evaluate(() => navigator.clipboard.writeText('selection sentinel'));
+    const x = (column: number) => bounds.x + bounds.cellWidth * column + 1;
+    const word = 'b'.repeat(280);
+    const whole = logical + '\nSECOND_LINE ' + word + ' TAIL';
+
+    async function drag(fromX: number, fromY: number, toX: number, toY: number, clickCount: number) {
+      await resetClipboard();
+      if (clickCount === 3) await page.mouse.click(fromX, fromY, { clickCount: 2 });
+      await page.mouse.move(fromX, fromY);
+      await page.mouse.down({ clickCount });
+      await page.mouse.move(toX, toY, { steps: 12 });
+      await page.mouse.up({ clickCount });
+    }
+
+    await drag(x(0), bounds.first, x(4), bounds.first, 1);
+    await expect.poll(readClipboard).toBe('WRAP');
+    await resetClipboard();
+    await page.mouse.dblclick(x(3), bounds.secondWrap);
+    await expect.poll(readClipboard).toBe(word);
+    await resetClipboard();
+    await page.mouse.click(x(3), bounds.firstWrap, { clickCount: 3 });
+    await expect.poll(readClipboard).toBe(logical);
+    await drag(x(3), bounds.firstWrap, x(3), bounds.secondWrap, 3);
+    await expect.poll(readClipboard).toBe(whole);
+    await drag(x(3), bounds.secondWrap, x(3), bounds.firstWrap, 3);
+    await expect.poll(readClipboard).toBe(whole);
+  } finally {
+    expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true);
+  }
+});
