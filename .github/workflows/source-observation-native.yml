@@ -266,10 +266,11 @@ jobs:
           $stage = $env:HTTPAPI_QUALIFICATION
           $output = Join-Path $stage 'receipts'
           Set-Location (Join-Path $stage 'candidate/webmux/server')
-          $packages = @(go list ./...)
+          # The exact source is an archive. Inventory does not need repository metadata.
+          $packages = @(go list -buildvcs=false ./...)
           if ($LASTEXITCODE -ne 0 -or $packages.Count -eq 0) { throw 'Could not enumerate the candidate server packages.' }
           $packages | Set-Content (Join-Path $output 'schedule-packages.txt')
-          $recovery = @(go list ./internal/recovery)
+          $recovery = @(go list -buildvcs=false ./internal/recovery)
           if ($LASTEXITCODE -ne 0 -or $recovery.Count -ne 1 -or $recovery[0] -notin $packages) {
             throw 'The recovery package is missing from the candidate inventory.'
           }
