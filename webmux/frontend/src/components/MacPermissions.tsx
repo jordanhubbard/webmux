@@ -137,6 +137,9 @@ export function MacPermissions({ compact = false }: { compact?: boolean }) {
           <button disabled={!!busy} onClick={() => { void action('check', 'ssh'); }}>{busy === 'ssh' ? 'Checking…' : 'Check localhost SSH access'}</button></div>
         <p><small>The automated SSH check uses your Mac account and default SSH identity on localhost:22. Other accounts, keys, or ports must be checked in their own SSH terminal.</small></p>
         <Result result={status.ssh} />
+        <h3>Local Network discovery</h3>
+        <p>If you use LAN discovery, open <strong>System Settings → Privacy &amp; Security → Local Network</strong> and enable access for the installed WebMux app. From a peer on the same LAN, open <strong>Manage servers</strong> to check whether it discovers this Mac.</p>
+        {openButton('local-network', 'Open Privacy & Security')}
         <h3>3. Restart and retest</h3>
         <p>After changing permissions, restart WebMux, run the checks again, and retry in a fresh local or SSH terminal. Existing tmux shells stay running; this does not kill the tmux server.</p>
         <button disabled={!!busy} onClick={() => { void action('restart'); }}>{restart ? 'Restarting WebMux…' : 'Restart WebMux and reconnect'}</button>
