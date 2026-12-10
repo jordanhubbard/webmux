@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       samples:
-        description: '1 isolates peer claims; 2 compares full suites; 3 varies concurrent recovery load'
+        description: '1 isolates peer claims; 2 compares full suites; 3 varies recovery source; 4 varies fixture reads'
         type: choice
-        options: ['1', '2', '3']
+        options: ['1', '2', '3', '4']
         default: '1'
       first_full_variant:
         description: 'Source revision to run first in the full server comparison'
@@ -25,7 +25,7 @@ jobs:
   compare:
     name: Compare original peer claims on one ARM64 worker
     runs-on: windows-11-arm
-    timeout-minutes: ${{ inputs.samples == '3' && 45 || 35 }}
+    timeout-minutes: ${{ (inputs.samples == '3' || inputs.samples == '4') && 45 || 35 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
@@ -78,7 +78,20 @@ jobs:
             try {
               go test -c -o $binary ./internal/httpapi
               if ($LASTEXITCODE -ne 0) { throw "Could not compile $($source.Key)" }
-              if ($env:QUALIFICATION_SAMPLE -eq '3') {
+              if ($env:QUALIFICATION_SAMPLE -eq '4' -and $source.Key -eq 'candidate') {
+                $overlay = Join-Path $env:GITHUB_WORKSPACE 'scripts/diagnose-windows-recovery-fixture.py'
+                python $overlay 'internal/recovery'
+                if ($LASTEXITCODE -ne 0) { throw 'Could not apply the recovery test fixture comparison.' }
+                @{
+                  overlaySHA256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $overlay).Hash.ToLowerInvariant()
+                  files = @(Get-FileHash -Algorithm SHA256 -Path @(
+                    'internal/recovery/cache_test.go',
+                    'internal/recovery/publication_test.go',
+                    'internal/recovery/publication_linux_test.go'
+                  ) | Select-Object Path, Hash)
+                } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $output 'fixture-overlay.json')
+              }
+              if ($env:QUALIFICATION_SAMPLE -eq '3' -or ($env:QUALIFICATION_SAMPLE -eq '4' -and $source.Key -eq 'candidate')) {
                 go test -c -o "$root-recovery.exe" ./internal/recovery
                 if ($LASTEXITCODE -ne 0) { throw "Could not compile $($source.Key) recovery" }
               }
@@ -165,11 +178,12 @@ jobs:
             throw 'An original full server run failed. Both source receipts are attached.'
           }
       - name: Isolate concurrent recovery load from the HTTP API revision
-        if: inputs.samples == '3'
+        if: inputs.samples == '3' || inputs.samples == '4'
         shell: pwsh
         env:
           WEBMUX_SOURCE_TIMINGS: '1'
           TRACE_RECOVERY: ${{ inputs.trace_recovery }}
+          QUALIFICATION_SAMPLE: ${{ inputs.samples }}
         run: |
           $ErrorActionPreference = 'Stop'
           $stage = $env:HTTPAPI_QUALIFICATION
@@ -179,21 +193,27 @@ jobs:
           $samples = @()
           $traces = @()
           $index = 0
-          foreach ($load in @('baseline', 'candidate', 'candidate', 'baseline')) {
+          $fixtureComparison = $env:QUALIFICATION_SAMPLE -eq '4'
+          $loads = if ($fixtureComparison) { @('published', 'inspection', 'inspection', 'published') } else { @('baseline', 'candidate', 'candidate', 'baseline') }
+          foreach ($load in $loads) {
             $index++
             $label = "$index-$load"
             $peerOutput = Join-Path $output "$label-httpapi.stdout"
             $recoveryOutput = Join-Path $output "$label-recovery.stdout"
-            $recoveryBinary = Join-Path $stage "$load-recovery.exe"
+            $recoverySource = if ($fixtureComparison) { 'candidate' } else { $load }
+            $recoveryBinary = Join-Path $stage "$recoverySource-recovery.exe"
             $recoveryArgs = @('-test.v', '-test.timeout=8m')
             if ($env:TRACE_RECOVERY -eq 'true') {
               $trace = Join-Path $output "$label-recovery.trace"
               $recoveryArgs += "-test.trace=$trace"
               $traces += $trace
             }
-            $recovery = Start-Process -FilePath $recoveryBinary -ArgumentList $recoveryArgs `
-              -WorkingDirectory (Join-Path $stage "$load/webmux/server/internal/recovery") -NoNewWindow -PassThru `
-              -RedirectStandardOutput $recoveryOutput -RedirectStandardError "$recoveryOutput.stderr"
+            $env:WEBMUX_TEST_PUBLICATION_FIXTURE_READS = if ($load -eq 'inspection') { '1' } else { '0' }
+            try {
+              $recovery = Start-Process -FilePath $recoveryBinary -ArgumentList $recoveryArgs `
+                -WorkingDirectory (Join-Path $stage "$recoverySource/webmux/server/internal/recovery") -NoNewWindow -PassThru `
+                -RedirectStandardOutput $recoveryOutput -RedirectStandardError "$recoveryOutput.stderr"
+            } finally { Remove-Item Env:WEBMUX_TEST_PUBLICATION_FIXTURE_READS }
             $peer = Start-Process -FilePath (Join-Path $stage 'candidate.exe') -ArgumentList $peerArgs `
               -WorkingDirectory (Join-Path $stage 'candidate/webmux/server/internal/httpapi') -NoNewWindow -Wait -PassThru `
               -RedirectStandardOutput $peerOutput -RedirectStandardError "$peerOutput.stderr"
@@ -202,7 +222,8 @@ jobs:
             $overlapStart = [Math]::Max($recovery.StartTime.Ticks, $peer.StartTime.Ticks)
             $samples += @{
               sample = $index
-              recoverySource = $load
+              recoverySource = $recoverySource
+              load = $load
               recoverySHA256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $recoveryBinary).Hash.ToLowerInvariant()
               recoveryExit = $recovery.ExitCode
               recoveryStart = $recovery.StartTime.ToUniversalTime().ToString('o')
