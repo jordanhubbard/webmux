@@ -356,6 +356,10 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, cliSignals()...)
 	defer signal.Stop(signals)
+	var codexProcessBoot *ExecutionBoot
+	if runtime.GOOS == "windows" && observeCodex != nil {
+		codexProcessBoot = currentExecutionBoot()
+	}
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	codexBindingPolls := 8
@@ -475,6 +479,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			if observeCodex != nil {
 				currentID, currentFile := observeCodex(cwd)
 				observeProcessState(&event, currentID, currentFile)
+				if event.NativeEvidence == "process-state" {
+					event.ExecutionBoot = codexProcessBoot
+				}
 			}
 			// Keep the fast polls briefly while the verified selection or
 			// the original exact resume is waiting for its journal.

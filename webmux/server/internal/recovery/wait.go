@@ -56,6 +56,15 @@ func cachedActivity(state HostState) Activity {
 	return activity
 }
 
+func checkpointActivity(state HostState, key string) Activity {
+	if state.WindowsRebootCheckpoint != nil && state.CLI != nil && state.CLI.NativeEvidence == "unavailable" && state.Control != nil && state.Control.Mode == "waiting" {
+		if verified := state.rebootCheckpointCLI(key, currentExecutionBoot()); verified != nil {
+			state.CLI = verified
+		}
+	}
+	return cachedActivity(state)
+}
+
 func preflightAction(state HostState, action RecoveryAction) (preparedAction, error) {
 	activity := cachedActivity(state)
 	if action.NativeSessionID != "" && action.Kind != NativeSelectAction {
@@ -84,7 +93,7 @@ func preflightAction(state HostState, action RecoveryAction) (preparedAction, er
 			return preparedAction{}, errors.New("transcript handoff requires explicit confirmation")
 		}
 		resume := NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone()}
-		if action.Task != nil && state.Control != nil && activity.NativeEvidence == "native-selection" {
+		if action.Task != nil && state.Control != nil && (activity.NativeEvidence == "native-selection" || activity.NativeEvidence == rebootCheckpointEvidence) {
 			resume.WaitingBoot = state.Control.ExecutionBoot
 		}
 		args, err := prepareNativeResume(resume)
@@ -183,7 +192,13 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if _, err := freshAutomaticTask(ctx, state, action, key, false); err != nil {
 		return preparedAction{}, err
 	}
-	prepared, err := prepare(state, action)
+	preparedState := state
+	if action.Task != nil && state.WindowsRebootCheckpoint != nil {
+		if verified := state.rebootCheckpointCLI(key, currentExecutionBoot()); verified != nil {
+			preparedState.CLI = verified
+		}
+	}
+	prepared, err := prepare(preparedState, action)
 	if err != nil {
 		return preparedAction{}, err
 	}
@@ -287,7 +302,7 @@ func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAct
 	if action.Task == nil {
 		return nil, nil
 	}
-	activity := cachedActivity(state)
+	activity := checkpointActivity(state, key)
 	proof := action.Task
 	if !state.Recording || proof.Validate() != nil || !authenticTaskCheckpoint(proof, key) || !proof.AllowsAutomaticNativeOnHost(&activity, state.Control) {
 		return nil, errors.New("unfinished task continuation evidence is unavailable")

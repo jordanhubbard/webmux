@@ -25,6 +25,7 @@ type RPCRequest struct {
 	PiAction              *PiAdviceAction            `json:"pi_action,omitempty"`
 	WorkerInstance        string                     `json:"worker_instance,omitempty"`
 	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
+	WindowsRebootEvidence bool                       `json:"windows_reboot_evidence,omitempty"`
 	ExecutionBootEvidence bool                       `json:"execution_boot_evidence,omitempty"`
 	OpenCodeTaskEvidence  bool                       `json:"opencode_task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
@@ -326,6 +327,9 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		}
 		state, err = readRecoveryRPCState(request, func(state *HostState) error {
 			state.Recording = *request.Recording
+			if !state.Recording {
+				state.WindowsRebootCheckpoint = nil
+			}
 			if pending := state.BrowserRequest; pending != nil && (pending.ID == request.BrowserAck || pending.Expires <= time.Now().UnixMilli()) {
 				state.BrowserRequest = nil
 			}
@@ -358,7 +362,12 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		}
 	}
 	wireState := state
-	if !request.ExecutionBootEvidence {
+	if request.TaskEvidence && request.ExecutionBootEvidence && request.WindowsRebootEvidence && state.WindowsRebootCheckpoint != nil && state.Control != nil && state.Control.Mode == "waiting" {
+		if verified := state.rebootCheckpointCLI(request.Key, currentExecutionBoot()); verified != nil {
+			wireState.CLI = verified
+		}
+	}
+	if !request.ExecutionBootEvidence || !request.WindowsRebootEvidence && wireState.CLI != nil && wireState.CLI.Platform == "windows" {
 		// Older clients verify the original signed event shape. Strip this
 		// optional field from the copy before signing their response.
 		wireState.CLI = withoutExecutionBoot(wireState.CLI)
