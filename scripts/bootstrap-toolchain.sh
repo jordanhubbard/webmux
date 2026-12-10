@@ -1,14 +1,14 @@
 #!/bin/sh
 # Provision missing source-build tools without sudo or changes to the user's PATH.
 # Pinned digests: https://nodejs.org/dist/v24.22.3/SHASUMS256.txt
-# and https://go.dev/dl/?mode=json&include=all (go1.27.4).
+# and https://go.dev/dl/?mode=json&include=all (go1.27.5).
 set -eu
 tool=$1
 command=$2
 root=$3
 case "$tool" in
   node) version=24.22.3; minimum=24.15.0 ;;
-  go) version=1.27.4; minimum=$(awk '$1 == "go" { print $2; exit }' "$4") ;;
+  go) version=1.27.5; minimum=$(awk '$1 == "go" { print $2; exit }' "$4") ;;
   *) echo "Unknown build tool: $tool" >&2; exit 1 ;;
 esac
 required_tool="$tool >= $minimum"
@@ -63,10 +63,10 @@ else
   url=https://go.dev/dl/$archive
   top=go
   case "$os-$arch" in
-    linux-x64) sha=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;;
-    linux-arm64) sha=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;;
-    darwin-x64) sha=2b799377704ef12db39bd254995d5c348c9cc8d86562ca817724390e56c38f43 ;;
-    darwin-arm64) sha=91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4 ;;
+    linux-x64) sha=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
+    linux-arm64) sha=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
+    darwin-x64) sha=830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597 ;;
+    darwin-arm64) sha=fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0 ;;
   esac
 fi
 mkdir -p "$root"
