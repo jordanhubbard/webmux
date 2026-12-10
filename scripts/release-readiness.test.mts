@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { releaseWorkflows, requireWorkflowSuccess } from './release-readiness.mts';
+import { macOSNotarizationStep, releaseWorkflows, requireMacOSNotarizationSuccess, requireWorkflowSuccess } from './release-readiness.mts';
 
 const head = 'a'.repeat(40);
 const run = (values: Record<string, unknown> = {}) => ({
@@ -44,4 +44,16 @@ test('release promotion cannot qualify itself or obscure the original main valid
   assert.equal(requireWorkflowSuccess([promotion, run()], head, 'CI'), 2);
   assert.throws(() => requireWorkflowSuccess([promotion], head, 'CI'), /no exact-main validation/);
   assert.throws(() => requireWorkflowSuccess([promotion, run({ conclusion: 'failure' })], head, 'CI'), /successful completion/);
+});
+
+test('notarization admission requires the successful archive check in the exact macOS job', () => {
+  const step = { name: macOSNotarizationStep, status: 'completed', conclusion: 'success' };
+  const job = { name: 'Native bundle (macos-arm64)', status: 'completed', conclusion: 'success', steps: [step] };
+  requireMacOSNotarizationSuccess({ headSha: head, jobs: [job] }, head, 102);
+  for (const bad of [null, { headSha: 'b'.repeat(40), jobs: [job] }, { headSha: head, jobs: [] },
+    { headSha: head, jobs: [job, job] }, { headSha: head, jobs: [{ ...job, steps: [] }] },
+    { headSha: head, jobs: [{ ...job, steps: [{ ...step, conclusion: 'skipped' }] }] },
+    { headSha: head, jobs: [{ ...job, steps: [{ ...step, conclusion: 'failure' }] }] }]) {
+    assert.throws(() => requireMacOSNotarizationSuccess(bad, head, 102), /Packaging run 102/);
+  }
 });

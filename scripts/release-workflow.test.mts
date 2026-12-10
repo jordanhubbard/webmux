@@ -41,7 +41,7 @@ function fixture() {
   const make = spawnSync('/bin/sh', ['-c', 'command -v make'], { encoding: 'utf8' }).stdout.trim();
   assert(make);
   for (const filename of ['Makefile', 'scripts/release.sh', 'scripts/release-metadata.mts',
-    'scripts/release-readiness.mts', 'scripts/bootstrap-toolchain.sh']) {
+    'scripts/release-readiness.mts', 'scripts/bootstrap-toolchain.sh', 'packaging/macos/release-policy.json']) {
     const destination = path.join(repo, filename);
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.copyFileSync(path.join(source, filename), destination);
@@ -92,6 +92,14 @@ if (args[0] === 'run' && args[1] === 'list') {
   if (mode === 'stale') { run.headSha = '0'.repeat(40); run.conclusion = 'success'; }
   if (mode === 'pending') { run.status = 'in_progress'; run.conclusion = null; }
   console.log(JSON.stringify(mode === 'missing' ? [] : [run])); process.exit(0);
+}
+if (args[0] === 'run' && args[1] === 'view') {
+  const cp = require('node:child_process');
+  if (args[2] !== '100') process.exit(96);
+  const headSha = cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+  const steps = [{name:'Verify notarized macOS release archives',status:'completed',conclusion:process.env.WEBMUX_FIXTURE_NOTARY || 'skipped'}];
+  console.log(JSON.stringify({headSha,jobs:[{name:'Native bundle (macos-arm64)',status:'completed',conclusion:'success',steps}]}));
+  process.exit(0);
 }
 if (args[0] === 'repo') { console.log('https://example.test/fixture'); process.exit(0); }
 if (args[0] === 'pr' && args[1] === 'create') {
@@ -147,6 +155,22 @@ test('release Make targets prepare patch, minor and major PR branches without ch
       assert.equal(f.git('tag', '--list'), 'v1.2.3');
     } finally { f.cleanup(); }
   }
+});
+
+test('required macOS notarization gates artifact promotion on the admitted Packaging run', unix, () => {
+  const f = fixture();
+  try {
+    fs.writeFileSync(path.join(f.repo, 'packaging/macos/release-policy.json'), '{"requireNotarization":true}\n');
+    f.git('add', 'packaging/macos/release-policy.json');
+    f.git('commit', '-m', 'Require notarization in fixture');
+    const skipped = f.readiness();
+    assert.notEqual(skipped.status, 0);
+    assert.match(skipped.stderr, /notarized macOS archive verification must pass/);
+    assert.equal(f.admissionOutput(), null);
+    const success = f.readiness({ WEBMUX_FIXTURE_NOTARY: 'success' });
+    assert.equal(success.status, 0, success.stderr);
+    assert.equal(f.admissionOutput(), 'packaging_run_id=100\n');
+  } finally { f.cleanup(); }
 });
 
 

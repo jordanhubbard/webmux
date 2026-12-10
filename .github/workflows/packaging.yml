@@ -95,12 +95,38 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: node scripts/packaging-checks.mts release-version
+      - name: Read the main macOS release policy
+        id: macos_release_policy
+        if: runner.os == 'macOS' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          required=$(node --input-type=module -e 'import { requiresMacOSNotarization } from "./scripts/release-readiness.mts"; console.log(requiresMacOSNotarization())')
+          printf 'notarization=%s\n' "$required" >> "$GITHUB_OUTPUT"
       - name: Package combined native bundle
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.macos_release_policy.outputs.notarization != 'true'
         run: make package
       - name: Package separate native client and server archives
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.macos_release_policy.outputs.notarization != 'true'
         run: |
+          make package-client
+          make package-server
+      - name: Package notarized macOS release archives
+        if: steps.macos_release_policy.outputs.notarization == 'true'
+        shell: bash
+        env:
+          WEBMUX_MACOS_SIGN_IDENTITY: ${{ vars.WEBMUX_MACOS_SIGN_IDENTITY }}
+          WEBMUX_MACOS_NOTARY_PROFILE: ${{ vars.WEBMUX_MACOS_NOTARY_PROFILE }}
+          WEBMUX_MACOS_REQUIRE_STABLE_SIGN: '1'
+        run: |
+          test "$RUNNER_ENVIRONMENT" = self-hosted || {
+            echo 'Notarized macOS main packaging requires the configured signing runner.' >&2
+            exit 1
+          }
+          test -n "$WEBMUX_MACOS_SIGN_IDENTITY" && test -n "$WEBMUX_MACOS_NOTARY_PROFILE" || {
+            echo 'Configure the Developer ID identity and the notarytool profile on the signing runner.' >&2
+            exit 1
+          }
+          make package
           make package-client
           make package-server
       - name: Install tmux for Unix source and service qualification
@@ -291,6 +317,21 @@ jobs:
           if-no-files-found: warn
       - name: Verify native upload set and checksums
         run: node scripts/verify-native-artifacts.mts
+      - name: Verify notarized macOS release archives
+        if: steps.macos_release_policy.outputs.notarization == 'true'
+        shell: bash
+        run: |
+          version=$(node scripts/release-metadata.mts validate)
+          scratch=$(mktemp -d "$RUNNER_TEMP/webmux-notarized.XXXXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          for prefix in webmux webmux-server; do
+            bundle="$prefix-$version-darwin-arm64-native"
+            tar -xzf "dist/$bundle.tar.gz" -C "$scratch" "$bundle/WebMux.app"
+            app="$scratch/$bundle/WebMux.app"
+            codesign --verify --deep --strict "$app"
+            xcrun stapler validate "$app"
+            spctl --assess --type execute "$app"
+          done
       - name: Verify Linux ARM64 archive binaries
         if: matrix.os == 'ubuntu-22.04-arm'
         run: |

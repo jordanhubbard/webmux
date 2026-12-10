@@ -288,6 +288,19 @@ checks before submission. The app must have an Apple Developer ID Application
 signature, hardened runtime, and a secure timestamp. The read-only
 `make check-macos-signature` still checks local signing identity stability.
 
+Enable `requireNotarization` in `packaging/macos/release-policy.json` once the
+owner's release runner has signing and notarization access. Set the repository
+variables `WEBMUX_MACOS_RUNNER` to that runner's label, `WEBMUX_MACOS_SIGN_IDENTITY`
+to the installed Developer ID identity, and `WEBMUX_MACOS_NOTARY_PROFILE` to the
+runner's keychain profile name. These variables name credentials already on the
+runner. Keep the signing key and notary credentials in its keychain.
+
+With the policy enabled, main's macOS Packaging job signs and notarizes the app
+in both the combined and server archives. It validates each extracted signature,
+stapled ticket, and Gatekeeper assessment before uploading. Release admission
+requires that verification from the exact Packaging run it selects. Pull request
+and ordinary development builds retain their existing signing path.
+
 ### Windows MSI smoke deadlines and diagnostics
 
 The native Windows packaging jobs retain the real clean-install, Node-to-native
