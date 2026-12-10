@@ -168,14 +168,14 @@ func TestOriginalCreationConcurrentWaitDoesNotHoldBrokerLockAcrossLaunch(t *test
 	b, store, _ := originalBrokerFixture(t)
 	entered := make(chan struct{})
 	release := make(chan struct{})
-	launchReturning := make(chan time.Time, 1)
+	launchReturning := make(chan struct{})
 	var once sync.Once
 	defer once.Do(func() { close(release) })
 	b.launch = func(terminal.LaunchRequest, string) (process, error) {
 		close(entered)
 		<-release
 		process := fake()
-		launchReturning <- time.Now()
+		close(launchReturning)
 		return process, nil
 	}
 	type result struct {
@@ -212,6 +212,20 @@ func TestOriginalCreationConcurrentWaitDoesNotHoldBrokerLockAcrossLaunch(t *test
 		t.Error("broker lock unavailable while the competing admission waited on the journal")
 	}
 	once.Do(func() { close(release) })
+	failTimeout := func(phase string) {
+		t.Helper()
+		stack := make([]byte, 24<<10)
+		n := runtime.Stack(stack, true)
+		t.Fatalf("%s timed out (stack sample %d bytes)\n%s", phase, n, stack[:n])
+	}
+	select {
+	case <-launchReturning:
+	case <-time.After(time.Second):
+		failTimeout("native launch return after fixture release")
+	}
+	// The lock assertion is made above while the journal is busy. Once the
+	// launcher returns, waiting for an admitted receipt also includes storage
+	// barriers such as CloseHandle on Windows before journal replacement.
 	var receipt storage.OriginalAdmission
 	select {
 	case outcome := <-done:
@@ -219,21 +233,16 @@ func TestOriginalCreationConcurrentWaitDoesNotHoldBrokerLockAcrossLaunch(t *test
 			t.Fatalf("original admission outcome = %q, error = %v", outcome.receipt.Disposition, outcome.err)
 		}
 		receipt = outcome.receipt
-	case <-time.After(time.Second):
-		stack := make([]byte, 24<<10)
-		n := runtime.Stack(stack, true)
-		select {
-		case returning := <-launchReturning:
-			t.Logf("native launch began returning %v before the receipt timeout", time.Since(returning))
-		default:
-			t.Log("native launch had yet to return at the receipt timeout")
-		}
-		t.Fatalf("original admission did not return its durable receipt after launch release (stack sample %d bytes)\n%s", n, stack[:n])
+	case <-time.After(10 * time.Second):
+		failTimeout("durable original receipt publication after launch returned")
 	}
 	reopened := &storage.Store{Home: store.Home}
 	persisted, err := reopened.ReadOriginal(t.Context(), receipt.Scope, original.RequestID)
 	if err != nil || persisted != receipt {
 		t.Fatalf("original receipt did not survive a fresh store read: disposition = %q, error = %v", persisted.Disposition, err)
+	}
+	if _, err = reopened.ReadOriginal(t.Context(), receipt.Scope, input.RequestID); !errors.Is(err, storage.ErrOriginalNotFound) {
+		t.Fatalf("timed-out competing admission left an original receipt: %v", err)
 	}
 }
 func TestOriginalCreationLostOutcomeReconcilesOnlyExactDurableNativeIdentity(t *testing.T) {
