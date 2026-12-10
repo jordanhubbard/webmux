@@ -159,6 +159,38 @@ next start treats a leftover `running` marker as an unclean exit when that
 process is gone, its start time was reused, or the boot id changed. A process
 that is still alive is not treated as killed.
 
+### Linux service shutdown deadlines
+
+When WebMux runs as a systemd user service, inspect the WebMux unit and its
+enclosing user manager from the account that runs WebMux. These commands only
+read the current settings. Use the actual user-unit name for a Homebrew or
+custom installation.
+
+```bash
+systemctl --user show webmux.service -p TimeoutStopUSec -p NRestarts
+systemctl show "user@$(id -u).service" -p TimeoutStopUSec
+```
+
+The source installer gives `webmux.service` 30 seconds to stop. WebMux can use
+up to ten seconds to drain HTTP before recording the clean exit and finishing
+cleanup. During a host shutdown, the system manager also applies the enclosing
+user-manager deadline. A shorter enclosing deadline can cause SIGKILL while
+WebMux is still draining even if the WebMux unit has time left. If it is too
+short, the administrator can configure `TimeoutStopSec` in a per-user
+`user@UID.service` drop-in during planned maintenance. Size the enclosing
+deadline for the manager's complete stop, including WebMux and its other user
+services. [systemd user manager](https://www.freedesktop.org/software/systemd/man/latest/user%40.service.html) · [systemd service timeouts](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#TimeoutStopSec=)
+
+In two disposable Ubuntu ARM64 guest reboots using the v1.9.9 preview, the
+WebMux unit stayed at 30 seconds while the enclosing manager's deadline
+changed. With an incomplete HTTP request in both cases, the five-second
+deadline caused SIGKILL and an unclean-exit warning after reboot. With a
+30-second enclosing deadline, the manager let WebMux record a clean exit
+before reboot. The next controller returned the original session ID in
+both cases. Automatic provider continuation still requires a fresh,
+authenticated task checkpoint.
+[Shutdown test results](https://github.com/jordanhubbard/webmux/issues/1257#issuecomment-7599783969)
+
 ### When windows reconnect but work does not resume
 
 Open the **Settings** gear directly in the top toolbar and check **Log terminal

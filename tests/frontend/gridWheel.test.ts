@@ -5,6 +5,7 @@ const cleanups: Array<() => void> = [];
 afterEach(() => { cleanups.splice(0).forEach(cleanup => cleanup()); document.body.innerHTML = ''; });
 function fixture() {
   const root = document.createElement('div');
+  Object.defineProperties(root, { scrollWidth: { value: 500 }, scrollHeight: { value: 500 } });
   root.innerHTML = '<div data-terminal-session="one"><div class="xterm-screen"></div></div><div data-terminal-session="two"><div class="xterm-screen"></div></div><button>Control</button>';
   document.body.append(root);
   const screens = Array.from(root.querySelectorAll<HTMLElement>('.xterm-screen'));
@@ -60,6 +61,24 @@ describe('grid wheel ownership', () => {
     expect(event.defaultPrevented).toBe(true);
     f.wheel(f.root.querySelector('button')!, { shiftKey: true, deltaMode: 1 });
     expect([f.root.scrollLeft, f.root.scrollTop]).toEqual([136, 408]);
+  });
+  it('carries fractional Shift panning through pixel rounding and drops overflow at an edge', () => {
+    const f = fixture();
+    for (const axis of ['scrollLeft', 'scrollTop'] as const) {
+      let position = 0;
+      Object.defineProperty(f.root, axis, {
+        get: () => position,
+        set: (value: number) => { position = Math.round(value); },
+      });
+    }
+    const pan = (deltaX: number, deltaY: number) =>
+      f.wheel(f.root, { shiftKey: true, deltaX, deltaY });
+    for (let step = 0; step < 16; step++) pan(.25, 1.75);
+    expect([f.root.scrollLeft, f.root.scrollTop]).toEqual([4, 28]);
+    f.root.scrollLeft = 500;
+    for (let step = 0; step < 8; step++) pan(.25, 0);
+    for (let step = 0; step < 4; step++) pan(-.25, 0);
+    expect(f.root.scrollLeft).toBe(499);
   });
   it('uses the selected window from a grid gap and follows selection changes', () => {
     const f = fixture(); f.select('two'); f.wheel(f.root);

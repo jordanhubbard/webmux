@@ -8,6 +8,7 @@ vi.mock('@frontend/utils/api', () => ({ api: { browserAction: fixture.action, ge
 
 it('routes portalled Shift gestures only to the owning grid and disposes its native listener', async () => {
  const grids = [document.createElement('div'), document.createElement('div')];
+ for (const grid of grids) Object.defineProperties(grid, { scrollWidth: { value: 500 }, scrollHeight: { value: 500 } });
  const routes = grids.map(grid => vi.fn((event: WheelEvent) => panGridWheel(grid, event)));
  const frame = { protocol: 3, control: { owned: true, available: false }, image: 'fixture', width: 800, height: 600, url: 'about:blank', tabs: [], target: 'one' };
  fixture.action.mockReset().mockResolvedValue(frame);

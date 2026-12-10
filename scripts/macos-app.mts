@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 
 const bundleID = 'com.webmux.server';
-const developerIDApplicationRequirement = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
+export const developerIDApplicationRequirement = 'identifier "com.webmux.server" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
 export const entitlementsPath = path.join(import.meta.dirname, '..', 'packaging', 'macos', 'WebMux.entitlements');
 export const missingStableSignatureCredential = [
   'Missing credential: a Developer ID Application certificate for team ULQA4V44V5,',
@@ -121,6 +120,23 @@ function signatureDisplay(target: string): string {
   return `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
 }
 
+function designatedRequirement(target: string): string {
+  const result = spawnSync('/usr/bin/codesign', ['--display', '--requirements', '-', target], { encoding: 'utf8' });
+  const requirement = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.match(/^designated => (.+)$/m)?.[1];
+  if (result.status !== 0 || !requirement) throw new Error(`Could not read the designated requirement of ${target}.`);
+  return requirement;
+}
+
+export function verifyCompatibleUpgrade(previous: string, next: string): void {
+  try {
+    for (const [target, reference] of [[next, previous], [previous, next]]) {
+      execFileSync('/usr/bin/codesign', ['--verify', '--strict', `-R=${designatedRequirement(reference)}`, target], { stdio: 'pipe' });
+    }
+  } catch {
+    throw new Error('The apps do not satisfy each other’s designated requirements. Use the original signing identity to retain macOS privacy grants.');
+  }
+}
+
 export function assembleApp(binary: string, destination: string, version: string): void {
   if (process.platform !== 'darwin') throw new Error('App assembly requires macOS');
   if (path.basename(destination) !== 'WebMux.app') throw new Error('Destination must be named WebMux.app');
@@ -156,6 +172,7 @@ export function assembleApp(binary: string, destination: string, version: string
       verify.push(`-R=${developerIDApplicationRequirement}`);
     }
     execFileSync('/usr/bin/codesign', [...verify, staged], { stdio: 'inherit' });
+    if (existingDisplay && classifyMacSignature(existingDisplay) === 'stable') verifyCompatibleUpgrade(destination, staged);
     if (profile) {
       const archive = path.join(temporary, 'WebMux.zip');
       execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', staged, archive]);
@@ -179,7 +196,7 @@ export function assembleApp(binary: string, destination: string, version: string
     console.log(`Installed ${destination}`);
   } finally { if (!retainBackup) fs.rmSync(temporary, { recursive: true, force: true }); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (import.meta.main) {
   const repo = path.resolve(import.meta.dirname, '..');
   const { version } = JSON.parse(fs.readFileSync(path.join(repo, 'webmux/package.json'), 'utf8')) as { version: string };
   assembleApp(path.resolve(process.argv[2] ?? path.join(repo, 'webmux/bin/webmux')),

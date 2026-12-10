@@ -41,7 +41,8 @@ function fixture() {
   const make = spawnSync('/bin/sh', ['-c', 'command -v make'], { encoding: 'utf8' }).stdout.trim();
   assert(make);
   for (const filename of ['Makefile', 'scripts/release.sh', 'scripts/release-metadata.mts',
-    'scripts/release-readiness.mts', 'scripts/bootstrap-toolchain.sh', 'packaging/macos/release-policy.json']) {
+    'scripts/release-readiness.mts', 'scripts/bootstrap-toolchain.sh', 'packaging/macos/release-policy.json',
+    'webmux/server/go.mod']) {
     const destination = path.join(repo, filename);
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.copyFileSync(path.join(source, filename), destination);
@@ -126,7 +127,8 @@ process.exit(98);
   const initial = git('rev-parse', 'main');
   return {
     repo, initial, git, versions,
-    readiness: (extra: NodeJS.ProcessEnv = {}) => run(process.execPath, ['scripts/release-readiness.mts', git('rev-parse', 'HEAD'), '--github-output'], { ...extra, GITHUB_OUTPUT: path.join(directory, 'admission-output') }),
+    readiness: (extra: NodeJS.ProcessEnv = {}, script = 'scripts/release-readiness.mts') =>
+      run(process.execPath, [script, git('rev-parse', 'HEAD'), '--github-output'], { ...extra, GITHUB_OUTPUT: path.join(directory, 'admission-output') }),
     admissionOutput: () => fs.existsSync(path.join(directory, 'admission-output')) ? fs.readFileSync(path.join(directory, 'admission-output'), 'utf8') : null,
     release: (target: string, extra: NodeJS.ProcessEnv = {}) => run(make, ['--no-print-directory', target, `NODE=${process.execPath}`], extra),
     calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line) as string[]) : [],
@@ -155,6 +157,22 @@ test('release Make targets prepare patch, minor and major PR branches without ch
       assert.equal(f.git('tag', '--list'), 'v1.2.3');
     } finally { f.cleanup(); }
   }
+});
+
+test('release admission executes through a filesystem alias', unix, () => {
+  const f = fixture();
+  try {
+    const script = path.join(path.dirname(f.repo), 'readiness.mts');
+    fs.symlinkSync(path.join(f.repo, 'scripts', 'release-readiness.mts'), script);
+    const rejected = f.readiness({ WEBMUX_FIXTURE_RUN_MODE: 'ci.yml:pending' }, script);
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /in_progress/);
+    assert.equal(f.admissionOutput(), null);
+
+    const accepted = f.readiness({}, script);
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.equal(f.admissionOutput(), 'packaging_run_id=100\n');
+  } finally { f.cleanup(); }
 });
 
 test('required macOS notarization gates artifact promotion on the admitted Packaging run', unix, () => {

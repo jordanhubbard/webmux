@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 export function macOSNotarizationProof(directory: string, version: string, head: string, packagingRun: string) {
   assert(/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version), 'Invalid macOS artifact version');
@@ -23,7 +22,7 @@ export function verifyMacOSNotarizationProof(proof: unknown, directory: string, 
   assert.deepEqual(proof, expected, 'macOS release archives differ from the notarization proof for this Packaging run');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [action, directory, proofFile, head, packagingRun, ...extra] = process.argv.slice(2);
   assert((action === 'write' || action === 'verify') && directory && proofFile && head && packagingRun && !extra.length,
     'Usage: macos-notarization-proof.mts <write|verify> <archive directory> <proof.json> <head SHA> <Packaging run ID>');
