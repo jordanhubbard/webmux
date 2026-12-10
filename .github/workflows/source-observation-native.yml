@@ -8,6 +8,11 @@ on:
         type: choice
         options: ['1', '2']
         default: '1'
+      first_full_variant:
+        description: 'Source revision to run first in the full server comparison'
+        type: choice
+        options: [baseline, candidate]
+        default: baseline
 
 permissions:
   contents: read
@@ -124,12 +129,17 @@ jobs:
         shell: pwsh
         env:
           WEBMUX_SOURCE_TIMINGS: '1'
+          FIRST_FULL_VARIANT: ${{ inputs.first_full_variant }}
         run: |
           $ErrorActionPreference = 'Stop'
           $stage = $env:HTTPAPI_QUALIFICATION
           $output = Join-Path $stage 'receipts'
           $receipts = @()
-          foreach ($variant in @('baseline', 'candidate')) {
+          $variants = @('baseline', 'candidate')
+          if ($env:FIRST_FULL_VARIANT -eq 'candidate') {
+            [Array]::Reverse($variants)
+          }
+          foreach ($variant in $variants) {
             Push-Location (Join-Path $stage "$variant/webmux/server")
             try {
               $watch = [Diagnostics.Stopwatch]::StartNew()
