@@ -14,6 +14,7 @@ import { TERMINAL_FONTS_LOADED_EVENT, loadTerminalFontFamily, normalizeTerminalF
 import { installTerminalSnapshotProfile, XTERM_UNDERLINE_SNAPSHOT_PROFILE, isTerminalSnapshotProfile, type TerminalSnapshotProfile } from '../utils/terminalSnapshotProfile';
 import { retainActiveTerminalHyperlink } from '../utils/terminalHyperlinks';
 import { scrollTerminalPages } from '../utils/terminalScroll';
+import { installTerminalSelection } from '../utils/terminalSelection';
 
 export const DEFAULT_TERMINAL_THEME: TerminalTheme = {
   background: '#0d0d1a',
@@ -431,7 +432,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     }, () => stateRef.current === 'connected', setInputError);
     // xterm reports completed mouse selections on mouseup, retaining the
     // browser user gesture. Empty selections must leave the clipboard intact.
-    const selectionListener = term.onSelectionChange(() => {
+    const removeSelection = installTerminalSelection(term, () => {
       const text = term.getSelection();
       if (!text || !document.hasFocus() || !containerRef.current?.contains(document.activeElement)) return;
       void copyDesktopText(text).then(copied => {
@@ -508,7 +509,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     return () => {
       cancelClipboardRead();
       removePaste();
-      selectionListener.dispose();
+      removeSelection();
       dataListener.dispose();
       resizeListener.dispose();
       bellListener.dispose();
