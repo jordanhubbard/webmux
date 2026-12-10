@@ -52,17 +52,31 @@ func validateOpenCodeV2State(parent context.Context, activity Activity) error {
 	if activity.NativeEvidence != "native-api" || openCodeV2Store(activity.Configuration) == "" {
 		return errOpenCodeStoreUnavailable
 	}
-	return readOpenCodeV2Store(parent, activity, nil)
+	return readOpenCodeV2Store(parent, activity, false, nil)
 }
 
 var errOpenCodeStoreUnavailable = errors.New("the original OpenCode V2 conversation or project could not be verified")
+var errOpenCodeStorePublication = errors.New("the OpenCode V2 store could not be made durable")
+
+// On Unix, closing any descriptor for a SQLite database can release the
+// process's advisory locks on that file. Keep our publication descriptors
+// scoped to one OpenCode reader at a time, and close the SQLite reader first.
+var openCodeStoreAccess = make(chan struct{}, 1)
 
 // The identity check and optional metadata queries use the same read snapshot.
-func readOpenCodeV2Store(parent context.Context, activity Activity, inspect func(context.Context, *sql.Tx) error) error {
+func readOpenCodeV2Store(parent context.Context, activity Activity, publish bool, inspect func(context.Context, *sql.Tx) error) error {
 	store := recordedOpenCodeV2Store(activity.Configuration)
 	if activity.CLIVersion != openCodeV2Version ||
 		!ValidNativeID("opencode", activity.NativeSessionID) || store == "" || store != activity.NativeStateFile {
 		return errOpenCodeStoreUnavailable
+	}
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	select {
+	case openCodeStoreAccess <- struct{}{}:
+		defer func() { <-openCodeStoreAccess }()
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 	before, err := os.Lstat(store)
 	if err != nil || !before.Mode().IsRegular() {
@@ -83,8 +97,14 @@ func readOpenCodeV2Store(parent context.Context, activity Activity, inspect func
 	if walPresent && !sharedMemoryPresent {
 		return errOpenCodeStoreUnavailable
 	}
-	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
-	defer cancel()
+	var barrier *openCodePublication
+	if publish {
+		barrier, err = openOpenCodePublication(store, before, walPresent)
+		if err != nil {
+			return errOpenCodeStorePublication
+		}
+		defer barrier.close()
+	}
 	query := url.Values{"mode": {"ro"}, "_pragma": {"query_only(1)", "busy_timeout(100)", "trusted_schema(0)"}}
 	uri := url.URL{Scheme: "file", Path: store, RawQuery: query.Encode()}
 	db, err := sql.Open("sqlite", uri.String())
@@ -110,6 +130,9 @@ func readOpenCodeV2Store(parent context.Context, activity Activity, inspect func
 	after, err := os.Lstat(store)
 	if err != nil || !os.SameFile(before, after) {
 		return errOpenCodeStoreUnavailable
+	}
+	if barrier != nil && barrier.sync(ctx) != nil {
+		return errOpenCodeStorePublication
 	}
 	return nil
 }
