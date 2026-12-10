@@ -339,6 +339,10 @@ sender rechecks its live session/project and original unexpired claim before new
 transmission; the receiver rechecks its active recipient and matching unexpired
 claim before first admission. Release or a different claim cycle refuses stale
 notifications. A request cannot forge the internal `overlap` kind through `/act`.
+When a live sender temporarily lacks verified project identity, its queued notice
+reports `sender-project-unavailable`. The outbox can admit the original notice
+only after the same sender re-verifies the original project while the claim
+remains valid.
 These envelopes use the durable message worker, history epoch, status-before-replay
 and explicit receipt protocol above. A summary permission never grants sending.
 `notification_policy: allowed` describes available permission, not delivery.

@@ -64,7 +64,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
-		TaskEvidence: true, OpenCodeTaskEvidence: true,
+		TaskEvidence: true, OpenCodeTaskEvidence: true, ExecutionBootEvidence: true,
 	})
 	cancel()
 	b.mu.Lock()
@@ -85,7 +85,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			optIn := state != nil && state.AutoResume
 			// CLI liveness and a clean/unclean marker cannot establish unfinished
 			// work. Missing, completed, paused and unknown task evidence stays manual.
-			resumable := state != nil && state.Activity.CanAutoResumeNative() && state.Task.AllowsAutomaticNative(state.Activity)
+			resumable := state != nil && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control)
 			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
 			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
@@ -187,6 +187,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			a.CLI, a.CLIVersion, a.NativeSessionID, a.NativeStateFile = native.CLI, native.Version, native.SessionID, native.StateFile
 			a.Coordination = native.Coordination
 			a.NativeEvidence = native.NativeEvidence
+			a.ExecutionBoot = native.ExecutionBoot
 			a.Configuration = native.Configuration.Clone()
 			a.Cwd, a.ShellInstance, a.Platform = native.Cwd, native.Instance, native.Platform
 			a.Argv, a.Source = append([]string(nil), native.Argv...), "cli-native-state"
@@ -322,7 +323,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		}
 	}
 	if input.automaticTask != nil && (state == nil || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
-		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNative(state.Activity)) {
+		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNativeOnHost(state.Activity, r.recoveryControl)) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}

@@ -73,6 +73,28 @@ func TestNativeControlCommandsDoNotAllocateConversations(t *testing.T) {
 	}
 }
 
+func TestLocalCodexExecKeepsOtherLaunchScopes(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"exec", "--json", "work here"}, true},
+		{[]string{"exec", "--", "resume"}, true},
+		{[]string{"--no-alt-screen", "work here"}, false},
+		{[]string{"exec", "--json", "resume", "--last"}, false},
+		{[]string{"exec", "fork", "--last"}, false},
+		{[]string{"exec", "review"}, false},
+		{[]string{"exec", "--remote=wss://example.test"}, false},
+		{[]string{"exec", "--worktree"}, false},
+		{[]string{"exec", "--cd", "/other"}, false},
+		{[]string{"exec", "-C/other"}, false},
+	} {
+		if got := localCodexExec(tc.args); got != tc.want {
+			t.Errorf("localCodexExec(%q) = %t, want %t", tc.args, got, tc.want)
+		}
+	}
+}
+
 func TestForkedConversationDoesNotRetainTheSourceNativeIdentity(t *testing.T) {
 	id := "12345678-1234-4123-a123-123456789abc"
 	for _, tc := range []struct {
@@ -168,6 +190,27 @@ printf 'n/owned/rollout.jsonl\n'
 	if !reflect.DeepEqual(files, []string{"/owned/rollout.jsonl"}) {
 		t.Fatalf("observer failed to list the retained owner and real descendant: %v", files)
 	}
+
+	t.Run("process limit", func(t *testing.T) {
+		write("ps", `i=900000
+while [ "$i" -lt 900031 ]; do
+  printf '%s %s\n' "$i" "$WEBMUX_TEST_OBSERVED_PID"
+  i=$((i+1))
+done
+if [ "$WEBMUX_TEST_EXTRA_DESCENDANT" = 1 ]; then
+  printf '900031 900030\n'
+fi
+`)
+		write("lsof", `printf 'n/owned/rollout.jsonl\n'`)
+		t.Setenv("WEBMUX_TEST_EXTRA_DESCENDANT", "0")
+		if files := processTreeOpenFiles(os.Getpid(), func(string) bool { return true }); len(files) != 1 {
+			t.Fatalf("observer did not inspect a complete process tree at its limit: %v", files)
+		}
+		t.Setenv("WEBMUX_TEST_EXTRA_DESCENDANT", "1")
+		if files := processTreeOpenFiles(os.Getpid(), func(string) bool { return true }); len(files) != 0 {
+			t.Fatalf("observer accepted files from an incomplete process tree: %v", files)
+		}
+	})
 }
 
 func TestCodexIdentityComesFromTheOwningProcessAndMatchingProject(t *testing.T) {

@@ -320,6 +320,39 @@ func expectInput(t *testing.T, out *capture, want string) {
 	}
 }
 
+// The controller's working directory stands in for a WinSW installation.
+// A detached owner and its console must leave that directory removable while
+// the original terminal remains live in its separate project directory.
+func TestDetachedProviderDoesNotHoldControllerDirectory(t *testing.T) {
+	permitBreakaway(t)
+	c, counter := config(t)
+	install := t.TempDir()
+	originalDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(install)
+	identity := ensure(t, c)
+	cleanupOwner(t, c, identity)
+	if err := os.Chdir(originalDir); err != nil {
+		t.Fatal(err)
+	}
+
+	viewer, output := attach(t, c, identity)
+	expect(t, output, "JOB_READY:")
+	if err := os.Remove(install); err != nil {
+		t.Fatalf("detached provider holds the controller directory: %v", err)
+	}
+	const input = "directory-removed"
+	if _, err := viewer.Write([]byte(input)); err != nil {
+		t.Fatal(err)
+	}
+	expectInput(t, output, input)
+	if got := starts(t, counter); got != 1 {
+		t.Fatalf("terminal started %d times, want 1", got)
+	}
+}
+
 func TestStopAcknowledgementDoesNotConfirmOwnerExit(t *testing.T) {
 	listener, err := net.Listen("unix", filepath.Join(t.TempDir(), "s"))
 	if err != nil {

@@ -34,6 +34,13 @@ func (e *NativeExecutable) validate() error {
 }
 
 func readNativeExecutable(ctx context.Context, path string) (*NativeExecutable, error) {
+	// A cold read of a stock Windows Codex executable can exceed two seconds.
+	// Bound the full digest read and honor any earlier caller deadline.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -81,6 +88,9 @@ func readNativeExecutable(ctx context.Context, path string) (*NativeExecutable, 
 	if err != nil || pathErr != nil || !os.SameFile(before, current) || before.Size() != total || before.Size() != after.Size() || before.ModTime() != after.ModTime() || before.Mode() != after.Mode() {
 		return nil, errors.New("native executable changed while being observed")
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	identity := &NativeExecutable{Path: path, SHA256: hex.EncodeToString(hash.Sum(nil))}
 	if err := identity.validate(); err != nil {
 		return nil, err
@@ -89,9 +99,7 @@ func readNativeExecutable(ctx context.Context, path string) (*NativeExecutable, 
 }
 
 func bindNativeExecutable(c *NativeConfiguration, binary string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	identity, err := readNativeExecutable(ctx, binary)
+	identity, err := readNativeExecutable(context.Background(), binary)
 	if err != nil {
 		if c.ManualReason == "" {
 			c.ManualReason = "The original coding CLI executable could not be verified. Restore this invocation manually."

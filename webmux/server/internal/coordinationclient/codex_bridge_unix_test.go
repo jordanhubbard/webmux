@@ -149,7 +149,7 @@ func TestCodexBridgePreservesExplicitToolRefreshPolicy(t *testing.T) {
 }
 
 func TestCodexBridgePrivateSocketRejectsBrowserRequestsAndCloses(t *testing.T) {
-	b, err := newCodexBridge("/missing-native.sock", "/original", sharedCodexRegistration{}, func() error { return nil })
+	b, err := newCodexBridge("/missing-native.sock", "/original", sharedCodexRegistration{}, func() error { return nil }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestCodexBridgeReconnectForwardsOnlyNewFrontendInput(t *testing.T) {
 	}
 	server, listener := start()
 	defer func() { server.Close(); listener.Close() }()
-	b, err := newCodexBridge(socket, "/original", sharedCodexRegistration{}, func() error { return nil })
+	b, err := newCodexBridge(socket, "/original", sharedCodexRegistration{}, func() error { return nil }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

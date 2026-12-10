@@ -42,6 +42,17 @@ test('app identity is stable across upgrades and explains protected folder acces
   assert.throws(() => infoPlist('1.0.0</string>'), /Invalid/);
 });
 
+test('the macOS app explains local network access and declares its Bonjour services', () => {
+  const plist = infoPlist('1.9.7');
+  assert.match(plist, /<key>NSLocalNetworkUsageDescription<\/key><string>[^<]+<\/string>/);
+  const services = plist.match(/<key>NSBonjourServices<\/key>\s*<array>([^]*?)<\/array>/)?.[1];
+  assert(services, 'missing Bonjour services array');
+  assert.deepEqual(
+    [...services.matchAll(/<string>([^<]+)<\/string>/g)].map((entry) => entry[1]),
+    ['_webmux-node._tcp', '_webmux._tcp', '_webmuxs._tcp', '_mac._tcp'],
+  );
+});
+
 test('release signature rejects unsigned and ad-hoc identities', () => {
   assert.equal(classifyMacSignature(stable), 'stable');
   assert.equal(classifyMacSignature(adhoc), 'adhoc');

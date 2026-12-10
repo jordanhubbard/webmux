@@ -93,6 +93,36 @@ func runCLI(name string, args []string, binary string) error {
 	return runNativeCLI(name, args, binary, false)
 }
 
+func localCodexExec(args []string) bool {
+	if len(args) == 0 || args[0] != "exec" {
+		return false
+	}
+	for _, arg := range args[1:] {
+		if arg == "--" {
+			break
+		}
+		key, _, _ := strings.Cut(arg, "=")
+		switch key {
+		case "resume", "fork", "review", "help", "--cd", "--worktree", "--remote", "--remote-auth-token-env":
+			return false
+		}
+		if strings.HasPrefix(key, "-C") {
+			return false
+		}
+	}
+	return true
+}
+
+func codexExecCoordinationAvailable() bool {
+	access, err := coordinationclient.Load()
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return coordinationclient.Request(ctx, access, "GET", "/view", nil, io.Discard) == nil
+}
+
 func runNativeCLI(name string, args []string, binary string, recovering bool) error {
 	cli := CLIName(name)
 	if cli == "" {
@@ -197,11 +227,20 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	if workSource != nil && workSource.bindingFile != "" {
 		_ = os.Setenv(workerbinding.FileEnv, workSource.bindingFile)
 	}
-	var codexNativeLaunches <-chan string
+	var codexNativeLaunches <-chan coordinationclient.CodexViewerSelection
 	helper, _ := os.Executable()
 	if cli == "codex" && version == "codex-cli "+workerbinding.CodexVersion {
 		event.Coordination = "mcp-shared-launch-unavailable"
-		if workSource != nil && workSource.bindingPublic != "" {
+		if localCodexExec(args) {
+			event.Coordination = "mcp-interface-unavailable"
+			if workSource.availableForBinding() == nil && codexExecCoordinationAvailable() {
+				// A one-shot worker uses its own scoped stdio registration.
+				// It cannot attest ownership of a shared viewer's conversation.
+				workSource.disableBinding()
+				_ = os.Unsetenv(workerbinding.FileEnv)
+				launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+			}
+		} else if workSource != nil && workSource.bindingPublic != "" {
 			ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 			prepared, prepareErr := coordinationclient.PrepareSharedCodexLaunch(ctx, binary, cwd, helper, workSource.bindingPublic, launchArgs, workSource.availableForBinding)
 			cancel()
@@ -214,6 +253,15 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			}
 			codexNativeLaunches = prepared.Native
 			workSource.setBindingServer(prepared.Server)
+		}
+		if codexNativeLaunches == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			observed := coordinationclient.ObserveSharedCodexLaunch(ctx, binary, cwd, launchArgs)
+			cancel()
+			launchArgs, codexNativeLaunches = observed.Args, observed.Native
+			if observed.Close != nil {
+				defer observed.Close()
+			}
 		}
 	} else {
 		launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
@@ -265,7 +313,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	}
 	var codexSelection *codexSelectionObserver
 	var codexSelections <-chan codexSelectionObservation
-	if cli == "codex" {
+	if cli == "codex" && codexNativeLaunches == nil {
 		codexSelection = newCodexSelectionObserver(binary, cwd, args)
 		if codexSelection != nil {
 			defer codexSelection.close()
@@ -290,7 +338,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	}
 	var latestCodexSelection codexSelectionObservation
 	var observeCodex func(string) (string, string)
-	if cli == "codex" && codexSelection == nil {
+	if cli == "codex" && codexSelection == nil && codexNativeLaunches == nil {
 		// Pin the launched process before Wait can release its OS handle. A
 		// later process reusing this PID must never own this conversation.
 		var closer io.Closer
@@ -311,12 +359,26 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	codexBindingPolls := 8
-	observeNativeLaunch := func(nativeID string) {
-		// This is the initial launch, never ongoing pane focus.
-		if event.SessionID == "" && ValidNativeID("codex", nativeID) {
-			event.SessionID = nativeID
-			event.NativeEvidence = "launch-selector"
-			event.StateFile = codexStateFile(nativeID, cwd, "")
+	var latestViewer coordinationclient.CodexViewerSelection
+	var viewerBoot *ExecutionBoot
+	if codexNativeLaunches != nil {
+		viewerBoot = currentExecutionBoot()
+	}
+	observeNativeLaunch := func(viewer coordinationclient.CodexViewerSelection) {
+		if latestViewer.ThreadID != viewer.ThreadID ||
+			latestViewer.Disconnected != viewer.Disconnected {
+			codexBindingPolls = 8
+			ticker.Reset(500 * time.Millisecond)
+		}
+		latestViewer = viewer
+		event.NativeEvidence = "unavailable"
+		event.ExecutionBoot = nil
+		if ValidNativeID("codex", viewer.ThreadID) {
+			file := codexStateFile(viewer.ThreadID, cwd, viewer.Path)
+			if file != "" {
+				event.SessionID, event.StateFile, event.NativeEvidence = viewer.ThreadID, file, "native-selection"
+				event.ExecutionBoot = viewerBoot
+			}
 		}
 	}
 	emit := func() {
@@ -407,19 +469,21 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			if cli == "codex" && codexSelection != nil {
 				observeCodexSelection(&event, latestCodexSelection, cwd)
 			}
-			if cli == "codex" && codexSelection == nil {
+			if codexNativeLaunches != nil {
+				observeNativeLaunch(latestViewer)
+			}
+			if observeCodex != nil {
 				currentID, currentFile := observeCodex(cwd)
 				observeProcessState(&event, currentID, currentFile)
 			}
-			// An exact resume can name the journal before the new Codex
-			// process opens it. Keep the fast startup polls for up to four
-			// seconds while that selector is still the only evidence.
-			if event.StateFile != "" {
-				if cli == "codex" && codexSelection == nil && event.NativeEvidence == "launch-selector" && codexBindingPolls > 0 {
-					codexBindingPolls--
-				} else {
-					ticker.Reset(5 * time.Second)
-				}
+			// Keep the fast polls briefly while the verified selection or
+			// the original exact resume is waiting for its journal.
+			bindingCodex := cli == "codex" && codexSelection == nil &&
+				(event.NativeEvidence == "launch-selector" || latestViewer.ThreadID != "" && event.NativeEvidence == "unavailable")
+			if bindingCodex && codexBindingPolls > 0 {
+				codexBindingPolls--
+			} else if event.StateFile != "" || latestViewer.ThreadID != "" {
+				ticker.Reset(5 * time.Second)
 			}
 			emit()
 		}

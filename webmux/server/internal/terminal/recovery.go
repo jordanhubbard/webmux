@@ -113,6 +113,37 @@ func recoveryLaunchEvidence() (*recovery.Activity, error) {
 	return &activity, nil
 }
 
+func probeRemoteRecovery(args []string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, "ssh", args...)
+	command.Stderr = io.Discard
+	output, err := command.Output()
+	if err == nil {
+		if strings.TrimSpace(string(output)) != "1" {
+			return errors.New("unexpected capability reply from the remote helper")
+		}
+		return nil
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return errors.New("probe exceeded the three-second deadline")
+	}
+	// SSH may report private configuration or arbitrary remote output. Expose
+	// only the failure category and exit status in the terminal transcript.
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return errors.New("could not run the local SSH client")
+	}
+	switch exit.ExitCode() {
+	case 127:
+		return errors.New("remote helper command unavailable (exit 127)")
+	case 255:
+		return errors.New("SSH connection or authentication failed (exit 255)")
+	default:
+		return fmt.Errorf("SSH probe failed (exit %d)", exit.ExitCode())
+	}
+}
+
 func prepareRemoteRecovery(value *browserConnect) bool {
 	key := os.Getenv("WEBMUX_RECOVERY_KEY")
 	if key == "" {
@@ -136,10 +167,8 @@ func prepareRemoteRecovery(value *browserConnect) bool {
 	probeArgs := append([]string(nil), args...)
 	probeArgs = recoveryBootstrapTrust(value.Args, probeArgs)
 	probeArgs[len(probeArgs)-1] = remoteHelperCommand("--recovery-capabilities")
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	output, err := exec.CommandContext(ctx, "ssh", probeArgs...).Output()
-	cancel()
-	if err != nil || strings.TrimSpace(string(output)) != "1" {
+	if err := probeRemoteRecovery(probeArgs); err != nil {
+		fmt.Fprintln(os.Stderr, "[WebMux] SSH recovery capability check:", err)
 		return false
 	}
 	coordinationConfigured, coordinationError := prepareRemoteCoordination(value, args)
@@ -151,7 +180,7 @@ func prepareRemoteRecovery(value *browserConnect) bool {
 		return false
 	}
 	recording := false
-	ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	response := remoteRecoveryRPC(ctx, args, recovery.RPCRequest{Protocol: 1, SessionID: value.Request.SessionID, Key: key, Operation: "ensure", Recording: &recording, Seed: seed, BrowserControl: value.Request.Transport == "mosh"})
 	cancel()
 	if response.Error != "" {

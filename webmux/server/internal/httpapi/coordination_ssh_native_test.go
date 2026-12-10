@@ -556,5 +556,9 @@ def git(*args):subprocess.run(['git','-c','core.hooksPath=/dev/null','-C',str(re
 git('init');git('-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','--allow-empty','-m','SSH coordination fixture');git('remote','add','origin','https://example.test/team/native-ssh-channel.git')
 values={'HOME':str(root/'home'),'SHELL':'/bin/bash','WEBMUX_RECOVERY_CACHE_HOME':str(root/'cache'),'WEBMUX_COORDINATION_CACHE_HOME':socket_cache,'PATH':str(root/'bin')+':'+os.environ['PATH']}
 if i.get('native'):values['CLAUDE_CONFIG_DIR']=os.environ.get('CLAUDE_CONFIG_DIR',str(pathlib.Path.home()/'.claude'))
+if i.get('restart_fixture'):
+ base=pathlib.Path(i['restart_fixture']);assert base.parent==pathlib.Path('/tmp') and base.name.startswith('wm-ssh-crash.')
+ endpoint=(base/'model.url').read_text().strip();import re;assert re.fullmatch(r'http://127[.]0[.]0[.]1:[0-9]+',endpoint)
+ values.update(PATH=str(root/'bin')+':'+str(base)+':'+os.environ['PATH'],CLAUDE_CONFIG_DIR=str(base/'profile'),ANTHROPIC_BASE_URL=endpoint,ANTHROPIC_API_KEY='webmux-fixture-provider',ENABLE_TOOL_SEARCH='false',DISABLE_AUTOUPDATER='1',ENABLE_CLAUDEAI_MCP_SERVERS='false')
 prefix='env '+' '.join(shlex.quote(k+'='+v) for k,v in values.items())+' '+shlex.quote(i['helper'])
 print(json.dumps({'prefix':prefix,'tmux':tmux,'name':name,'socket_cache':socket_cache,'project':str(repo)}))`

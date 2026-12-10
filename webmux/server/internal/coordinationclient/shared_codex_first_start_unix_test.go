@@ -279,13 +279,19 @@ ignore_default_excludes = true
 				t.Fatal("explicit model lost managed steering", launch.Status, err)
 			}
 			defer launch.Close()
-			qualifyNativeCLIModel(t, binary, root, launch.Args, "gpt-6.1-sol")
 			var thread string
-			select {
-			case thread = <-launch.Native:
-			case <-time.After(5 * time.Second):
-				t.Fatal("explicit-model conversation lost its scoped bridge identity")
-			}
+			qualifyNativeCLIModel(t, binary, root, launch.Args, "gpt-6.1-sol", func() {
+				timer := time.NewTimer(5 * time.Second)
+				defer timer.Stop()
+				for thread == "" {
+					select {
+					case selection := <-launch.Native:
+						thread = selection.ThreadID
+					case <-timer.C:
+						t.Fatal("explicit-model conversation lost its scoped bridge identity")
+					}
+				}
+			})
 			raw, err := rpc(bare, "mcpServer/tool/call", map[string]any{"threadId": thread, "server": server, "tool": workerbinding.Tool, "arguments": map[string]string{"nonce": nonce}})
 			var proof struct {
 				Proof   workerbinding.Proof `json:"structuredContent"`
@@ -298,7 +304,11 @@ ignore_default_excludes = true
 		})
 	}
 
-	raw, err = rpc(bare, "command/exec", map[string]any{"command": []string{os.Args[0], "-test.run=^TestSharedCodexDaemonEnvironmentChild$"}, "cwd": root, "timeoutMs": 8000, "outputBytesCap": 4096, "env": map[string]string{"GO_WANT_SHARED_DAEMON_ENV_CHILD": "1", "GO_SHARED_DAEMON_NATIVE_PROBE": "1"}})
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err = rpc(bare, "command/exec", map[string]any{"command": []string{executable, "-test.run=^TestSharedCodexDaemonEnvironmentChild$"}, "cwd": root, "timeoutMs": 8000, "outputBytesCap": 4096, "env": map[string]string{"GO_WANT_SHARED_DAEMON_ENV_CHILD": "1", "GO_SHARED_DAEMON_NATIVE_PROBE": "1"}})
 	var output struct {
 		ExitCode int    `json:"exitCode"`
 		Stdout   string `json:"stdout"`
@@ -312,7 +322,7 @@ ignore_default_excludes = true
 
 // qualifyNativeCLIModel observes the real frontend's request and the real
 // daemon's accepted response through a transparent fixture-only proxy.
-func qualifyNativeCLIModel(t *testing.T, binary, directory string, args []string, model string) {
+func qualifyNativeCLIModel(t *testing.T, binary, directory string, args []string, model string, whileConnected func()) {
 	t.Helper()
 	type observed struct {
 		method, requested, accepted string
@@ -436,6 +446,7 @@ func qualifyNativeCLIModel(t *testing.T, binary, directory string, args []string
 			t.Fatalf("model selection changed: %+v; native error: %v", got, got.err)
 		}
 		t.Logf("actual TUI %s requested and native daemon accepted %s", got.method, model)
+		whileConnected()
 	case err := <-exited:
 		exited <- err
 		<-drained
