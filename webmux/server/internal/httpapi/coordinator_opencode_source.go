@@ -133,6 +133,9 @@ func (s *Server) openCodeSource(ctx context.Context, owner string, observed sess
 		if errors.Is(e, recovery.ErrOpenCodeNotDispatched) {
 			e = errCodexNotDispatched
 		}
+		if e == nil && r.Outcome == "queued" {
+			return nativeSteeringReceipt{Outcome: "queued", ClientID: request, Digest: r.Digest}, nil
+		}
 		return nativeSteeringReceipt{Outcome: "uncertain", ClientID: request, Digest: r.Digest}, e
 	}
 	task.Readback = func(ctx context.Context, d plane.TaskDispatch, _ string) (nativeSteeringReadback, error) {

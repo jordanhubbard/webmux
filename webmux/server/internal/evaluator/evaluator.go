@@ -41,6 +41,9 @@ type SteeringRefused struct{ Reason string }
 
 func (e *SteeringRefused) Error() string { return e.Reason }
 
+// ErrSteeringQueued confirms native inbox admission while readback is pending.
+var ErrSteeringQueued = errors.New("Native inbox accepted the advice. Waiting for transcript confirmation.")
+
 type Observation struct {
 	// CanProposeWork permits proposal advice only; intake rechecks the local caller.
 	CanProposeWork        bool   `json:"can_propose_work,omitempty"`
@@ -573,7 +576,10 @@ func (e *Engine) Tick(ctx context.Context) {
 		if dispatchErr != nil {
 			detail := receipt
 			var refused *SteeringRefused
-			if errors.As(dispatchErr, &refused) {
+			if errors.Is(dispatchErr, ErrSteeringQueued) {
+				kind = "steering_queued"
+				receipt = dispatchErr.Error()
+			} else if errors.As(dispatchErr, &refused) {
 				kind = "steering_refused"
 				receipt = "No steering input accepted: " + refused.Reason
 				e.mu.Lock()
