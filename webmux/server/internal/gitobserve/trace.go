@@ -11,18 +11,26 @@ import (
 
 // Event deliberately contains no argv, paths, environment, output or error text.
 // Prepare includes executable lookup and command setup. Start includes OS
-// process creation; Wait includes Git work and scheduling.
-// These timings alone cannot distinguish CPU scheduling from Git execution.
+// process creation; Wait includes Git work, scheduling, and command I/O cleanup.
 type Event struct {
-	ExecutableResolution string        `json:"executable_resolution,omitempty"`
-	Prepare              time.Duration `json:"prepare_ns"`
-	Phase                string        `json:"phase"`
-	Start                time.Duration `json:"start_ns"`
-	Wait                 time.Duration `json:"wait_ns"`
-	Remaining            time.Duration `json:"remaining_ns"`
-	HasDeadline          bool          `json:"has_deadline"`
-	Outcome              string        `json:"outcome"`
-	ExitCode             int           `json:"exit_code"`
+	ExecutableResolution string         `json:"executable_resolution,omitempty"`
+	Prepare              time.Duration  `json:"prepare_ns"`
+	Phase                string         `json:"phase"`
+	Start                time.Duration  `json:"start_ns"`
+	Wait                 time.Duration  `json:"wait_ns"`
+	Remaining            time.Duration  `json:"remaining_ns"`
+	HasDeadline          bool           `json:"has_deadline"`
+	Outcome              string         `json:"outcome"`
+	ExitCode             int            `json:"exit_code"`
+	ProcessCPU           *ProcessCPU    `json:"process_cpu,omitempty"`
+	WaitAfterProcessExit *time.Duration `json:"wait_after_process_exit_ns,omitempty"`
+}
+
+// ProcessCPU uses the operating system's accounting for the command that
+// was reaped. Windows reports the direct process's CPU time.
+type ProcessCPU struct {
+	User   time.Duration `json:"user_ns"`
+	System time.Duration `json:"system_ns"`
 }
 
 type traceKey struct{}
@@ -70,12 +78,15 @@ func Run(ctx context.Context, phase string, preparedAt time.Time, command *exec.
 	err := command.Start()
 	event.Start = time.Since(started)
 	if err == nil {
-		started = time.Now()
+		waitStarted := time.Now()
 		err = command.Wait()
-		event.Wait = time.Since(started)
-	}
-	if command.ProcessState != nil {
-		event.ExitCode = command.ProcessState.ExitCode()
+		waitReturned := time.Now()
+		event.Wait = waitReturned.Sub(waitStarted)
+		if state := command.ProcessState; state != nil {
+			event.ExitCode = state.ExitCode()
+			event.ProcessCPU = &ProcessCPU{User: state.UserTime(), System: state.SystemTime()}
+			event.WaitAfterProcessExit = waitAfterProcessExit(state, started, waitReturned)
+		}
 	}
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):

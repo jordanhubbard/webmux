@@ -23,6 +23,16 @@ func TestCommandFixture(t *testing.T) {
 	case "wait":
 		time.Sleep(time.Minute)
 		os.Exit(0)
+	case "launch-output-holder":
+		child := exec.Command(os.Args[0], "-test.run=^TestCommandFixture$", "--", "hold-output")
+		child.Stdout = os.Stdout
+		if child.Start() != nil {
+			os.Exit(8)
+		}
+		os.Exit(0)
+	case "hold-output":
+		time.Sleep(750 * time.Millisecond)
+		os.Exit(0)
 	}
 	os.Exit(8)
 }
@@ -49,6 +59,10 @@ func TestTracePreservesCommandsAndCancellation(t *testing.T) {
 				t.Fatal(events)
 			}
 			e := events[0]
+			exited := mode == "ok" || mode == "exit"
+			if (e.ProcessCPU != nil) != exited || (e.ProcessCPU != nil && (e.ProcessCPU.User < 0 || e.ProcessCPU.System < 0)) {
+				t.Fatal("unexpected accounting for command", mode, e.ProcessCPU)
+			}
 			switch mode {
 			case "ok":
 				if err != nil || e.Outcome != "ok" || e.ExitCode != 0 || output.String() != "private-output" {
