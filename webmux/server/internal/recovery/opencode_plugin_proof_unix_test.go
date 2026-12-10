@@ -66,6 +66,16 @@ func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) 
 	if proof() == present {
 		t.Fatal("replacing code at the same path, size, and mtime retained the proof")
 	}
+	tuiOnly := filepath.Join(plugins, "tui-only")
+	if err := os.Mkdir(tuiOnly, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+		t.Fatalf("a discovered TUI-only extension obtained a proof: %v", err)
+	}
+	if err := os.Remove(tuiOnly); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(path, filepath.Join(plugins, "linked.js")); err != nil {
 		t.Fatal(err)
 	}
@@ -270,16 +280,17 @@ func TestOpenCodeStartupProofBindsTUIPlugins(t *testing.T) {
 	}
 	write(config, `{}`)
 	original := proof()
-	write(config, fmt.Sprintf("{ // native CLI configuration\n\"plugins\":[%q,],\n}", plugin))
-	module := filepath.Join(plugin, "tui.ts")
-	write(module, `export const witness = "original";`)
-	withPlugin := proof()
-	if withPlugin == original || proof() != withPlugin {
-		t.Fatal("the configuration failed to bind a stable TUI selector")
+	write(config, `{"plugins":["-opencode.*"]}`)
+	if proof() == original {
+		t.Fatal("the configuration failed to bind the built-in TUI selector")
 	}
-	write(module, `export const witness = "changed";`)
-	if proof() == withPlugin {
-		t.Fatal("changed bytes of the same TUI plugin were accepted")
+	write(config, fmt.Sprintf("{ // native CLI configuration\n\"plugins\":[%q,],\n}", plugin))
+	write(filepath.Join(plugin, "tui.ts"), `export const witness = "original";`)
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+		t.Fatalf("a configured TUI extension obtained a proof: %v", err)
+	}
+	if _, err := openCodePluginProof(cwd, "fixture-key", []string{"server-plugin"}); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+		t.Fatalf("a configured server extension obtained a proof: %v", err)
 	}
 	t.Setenv("OPENCODE_CLI_CONFIG_CONTENT", `{"plugins":["external-npm-plugin"]}`)
 	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {

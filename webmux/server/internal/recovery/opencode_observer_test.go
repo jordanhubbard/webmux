@@ -97,7 +97,7 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
 		return observer.profile(t.Context(), key, expected)
 	}
-	const plugins = `{"data":[{"id":"builtin","state":{"status":"active"}},{"id":"local","state":{"status":"active"}}]}`
+	const plugins = `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}},{"id":"other","state":{"status":"active"},"source":{"type":"builtin"}}]}`
 	profile := func(config, agents, key, expected string) string {
 		t.Helper()
 		proof, err := readProfile(config, agents, plugins, key, expected)
@@ -125,13 +125,17 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 	if strict == profile(config, agent, "fixture-key", strict) {
 		t.Fatal("losing the browser denials widened the original profile")
 	}
-	const missing = `{"data":[{"id":"builtin","state":{"status":"active"}}]}`
+	const missing = `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`
 	if changed, err := readProfile(config, agent, missing, "fixture-key", witness); err != nil || changed == witness {
 		t.Fatalf("the profile did not detect a missing plugin: %v", err)
 	}
-	const failed = `{"data":[{"id":"builtin","state":{"status":"active"}},{"state":{"status":"failed","error":"missing import"}}]}`
+	const failed = `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}},{"state":{"status":"failed","error":"missing import"}}]}`
 	if _, err := readProfile(config, agent, failed, "fixture-key", witness); !errors.Is(err, errOpenCodeAutomaticPlugin) {
 		t.Fatalf("a failed plugin returned %v", err)
+	}
+	external := strings.ReplaceAll(plugins, `"type":"builtin"`, `"type":"local","path":"/fixture/plugin.js"`)
+	if _, err := readProfile(config, agent, external, "fixture-key", ""); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+		t.Fatalf("an unattested active plugin returned %v", err)
 	}
 }
 
@@ -143,7 +147,7 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		responses := map[string]string{
 			"/api/config":   `[]`,
 			"/api/agent":    `{"data":[{"id":"build"}]}`,
-			"/api/plugin":   `{"data":[{"id":"builtin","state":{"status":"active"}}]}`,
+			"/api/plugin":   `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`,
 			"/api/provider": providers,
 			"/api/model":    models,
 		}

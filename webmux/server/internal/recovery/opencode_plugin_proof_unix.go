@@ -20,14 +20,17 @@ import (
 	"syscall"
 )
 
-// openCodePluginProof covers conventional startup files, discovered plugin
-// trees and the original workspace-local configured plugin directories.
+// openCodePluginProof covers conventional startup files and discovery inputs.
+// External plugin code and its dependency graph are not attested by them.
 func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	if key == "" || !filepath.IsAbs(cwd) {
 		return "", ErrOpenCodeNotDispatched
 	}
 	if err := verifyOpenCodeLoaderEnvironment(); err != nil {
 		return "", err
+	}
+	if len(configured) != 0 {
+		return "", errOpenCodeAutomaticPlugin
 	}
 	configRoot := os.Getenv("OPENCODE_CONFIG_DIR")
 	if configRoot == "" {
@@ -49,7 +52,8 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v11\n")
+	// Earlier receipts could authorize a launch with unattested extensions.
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v12\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
@@ -108,9 +112,9 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	configured = append(slices.Clone(configured), tuiRoots...)
-	slices.Sort(configured)
-	configured = slices.Compact(configured)
+	if len(tuiRoots) != 0 {
+		return "", errOpenCodeAutomaticPlugin
+	}
 	if err := inputs.addPersonalProjectOverlays(filepath.Join(configRoot, "project")); err != nil {
 		return "", err
 	}
@@ -155,25 +159,7 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	}
 	for _, dir := range pluginDirs {
 		for _, name := range []string{"plugin", "plugins"} {
-			if err := inputs.addTree(filepath.Join(dir, name), false); err != nil {
-				return "", err
-			}
-		}
-	}
-	if len(configured) != 0 {
-		base, err := filepath.EvalSymlinks(cwd)
-		if err != nil {
-			return "", err
-		}
-		for _, path := range configured {
-			if !validOpenCodePluginRoot(path) {
-				return "", ErrOpenCodeNotDispatched
-			}
-			root, err := filepath.EvalSymlinks(filepath.Join(base, path))
-			if err != nil || root != filepath.Join(base, path) {
-				return "", ErrOpenCodeNotDispatched
-			}
-			if err := inputs.addTree(root, true); err != nil {
+			if err := inputs.addTree(filepath.Join(dir, name), name == "plugins" && dir != systemRoot); err != nil {
 				return "", err
 			}
 		}
@@ -351,10 +337,10 @@ func (p *openCodeInputProof) addStandaloneFile(path string, content io.Writer) e
 	return p.addFile(parent, filepath.Base(path), content)
 }
 
-func (p *openCodeInputProof) addTree(path string, required bool) error {
+func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 	_ = p.encoder.Encode(path)
 	info, err := os.Lstat(path)
-	if os.IsNotExist(err) && !required {
+	if os.IsNotExist(err) {
 		return p.encoder.Encode(nil)
 	}
 	if err != nil {
@@ -373,6 +359,11 @@ func (p *openCodeInputProof) addTree(path string, required bool) error {
 			return err
 		}
 		if entry.IsDir() {
+			// A directory here can supply a TUI-only plugin that is
+			// invisible to the backend's authenticated plugin inventory.
+			if discoversTUI && path != "." {
+				return errOpenCodeAutomaticPlugin
+			}
 			p.entries++
 			if p.entries > 256 {
 				return ErrOpenCodeNotDispatched

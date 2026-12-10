@@ -88,7 +88,10 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 				entry := row.(map[string]any)
 				state, _ := entry["state"].(map[string]any)
 				id, _ := entry["id"].(string)
-				if state["status"] != "active" || id == "" {
+				source, _ := entry["source"].(map[string]any)
+				// The inventory proves a plugin loaded, but does not attest
+				// external code or its dependencies before the next launch.
+				if state["status"] != "active" || id == "" || source["type"] != "builtin" {
 					return "", errOpenCodeAutomaticPlugin
 				}
 			}
