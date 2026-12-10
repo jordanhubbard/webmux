@@ -1,4 +1,9 @@
 const otherModifier = (event: WheelEvent) => event.ctrlKey || event.metaKey || event.altKey;
+const wheelRemainder = new WeakMap<HTMLElement, { x: number; y: number }>();
+
+function gridPosition(requested: number, content: number, viewport: number): number {
+  return Math.max(0, Math.min(requested, content - viewport));
+}
 
 // Shared by the grid and its portalled browser panes. The caller supplies the
 // owning grid; a document-wide lookup could pan another server's workspace.
@@ -8,8 +13,14 @@ export function panGridWheel(root: HTMLElement, event: WheelEvent): boolean {
   event.stopImmediatePropagation();
   const x = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientWidth : 1;
   const y = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1;
-  root.scrollLeft += event.deltaX * x;
-  root.scrollTop += event.deltaY * y;
+  const remainder = wheelRemainder.get(root) ?? { x: 0, y: 0 };
+  // Scroll properties can round to device pixels. Carry that rounding error
+  // across events, and discard movement beyond the scrollable range.
+  const left = gridPosition(root.scrollLeft + event.deltaX * x + remainder.x, root.scrollWidth, root.clientWidth);
+  const top = gridPosition(root.scrollTop + event.deltaY * y + remainder.y, root.scrollHeight, root.clientHeight);
+  root.scrollLeft = left;
+  root.scrollTop = top;
+  wheelRemainder.set(root, { x: left - root.scrollLeft, y: top - root.scrollTop });
   return true;
 }
 
