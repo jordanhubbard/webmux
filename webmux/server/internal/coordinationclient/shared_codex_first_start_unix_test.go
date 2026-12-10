@@ -304,7 +304,11 @@ ignore_default_excludes = true
 		})
 	}
 
-	raw, err = rpc(bare, "command/exec", map[string]any{"command": []string{os.Args[0], "-test.run=^TestSharedCodexDaemonEnvironmentChild$"}, "cwd": root, "timeoutMs": 8000, "outputBytesCap": 4096, "env": map[string]string{"GO_WANT_SHARED_DAEMON_ENV_CHILD": "1", "GO_SHARED_DAEMON_NATIVE_PROBE": "1"}})
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err = rpc(bare, "command/exec", map[string]any{"command": []string{executable, "-test.run=^TestSharedCodexDaemonEnvironmentChild$"}, "cwd": root, "timeoutMs": 8000, "outputBytesCap": 4096, "env": map[string]string{"GO_WANT_SHARED_DAEMON_ENV_CHILD": "1", "GO_SHARED_DAEMON_NATIVE_PROBE": "1"}})
 	var output struct {
 		ExitCode int    `json:"exitCode"`
 		Stdout   string `json:"stdout"`

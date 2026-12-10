@@ -75,3 +75,35 @@ or uncertain delivery, message/receipt and reservation continuity across the ful
 native lifecycle, unexpected tunnel loss, managed/existing-agent onboarding,
 password SSH, Mosh, Windows or the discovered/enrolled complete two-host workflow.
 Those roadmap requirements remain open; no checkbox is completed here.
+
+## Abrupt controller restart
+
+Set `WEBMUX_SSH_COORD_TEST_SIGKILL=1` to kill the original controller after
+the first successful native turn. The test requires a signal exit and opens
+the same WebMux home with a second controller process. It reads the scoped
+MCP registration from the expected subject and the worker instance of the
+owned MCP process. The worker instance is checked alongside the Claude, MCP,
+launcher and tmux identities before and after the second turn.
+
+For a disposable loopback model, set
+`WEBMUX_SSH_COORD_DISPOSABLE_FIXTURE` to a private directory under
+`/tmp/wm-ssh-crash.*` on the SSH host. Stage the stock `claude` executable
+there and put the loopback provider URL in `model.url`. Put the test
+Claude configuration and scoped tool permissions in `profile`. The worker
+uses this fixture profile with a fixture-only key. The installed Claude
+profile and credentials are outside the test.
+
+A physical macOS ARM64 controller and Linux AMD64 worker qualified the
+same-process and same-claim behavior across SIGKILL with stock Claude
+2.1.327. Separate timing controls also held a native model response across
+the crash and withheld a committed claim reply before the crash. The
+native conversation completed the held response, and the identical claim
+retry returned the original record and expiry without a duplicate. These
+tests kept the execution host running and used a private WebMux home.
+[Controller crash evidence][controller-crash].
+[In-flight model request evidence][inflight-model].
+[Committed claim reply evidence][claim-reply].
+
+[controller-crash]: https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7568217940
+[inflight-model]: https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7568266514
+[claim-reply]: https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7568333523

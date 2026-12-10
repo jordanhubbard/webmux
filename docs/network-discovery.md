@@ -181,6 +181,16 @@ that executable, interface, and test peer let macOS discover the exact Windows
 node with its advertised HTTPS port. See the [LAN test evidence][windows-lan]
 and Microsoft's [Windows Firewall filter documentation][windows-firewall].
 
+For reciprocal enrollment, also allow inbound TCP to the WebMux HTTPS listener
+from authorized peers. In the Windows 11 AMD64 and macOS ARM64 IPv4 follow-up,
+both nodes discovered each other, and Windows could enroll the Mac. The Mac's
+connection to the Windows HTTPS listener timed out while a local health probe
+succeeded. A temporary rule scoped to the Windows fixture executable, Ethernet
+interface, exact HTTPS port and Mac address let both hosts enroll, pin the peer
+identity and read session inventory. The rule was removed after the test.
+See the [mutual enrollment evidence][windows-enrollment].
+
+[windows-enrollment]: https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7567650365
 [windows-lan]: https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7558165133
 [windows-firewall]: https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/filter-origin-documentation#query-user-default
 
@@ -385,8 +395,11 @@ Run the opt-in `TestCoordinationNativePairHost` fixture on separate authorized
 hosts with isolated WebMux homes. Build the native HTTP API test binary and
 production WebMux helper for each host. Put the same temporary grant in a file
 named `credential` in each private evidence directory. Use a concrete listener
-address, its multicast-capable interface, and an installed native Claude CLI
-with the credentials and permissions of the fixture account.
+address, its multicast-capable interface, and `tmux` on each host's `PATH`.
+For the coding exercise, use an installed native Claude CLI with the credentials
+and permissions of a disposable fixture profile. If it needs a custom
+`CLAUDE_CONFIG_DIR`, pass that profile explicitly. The launched shell derives
+recovery paths from its private home and cache.
 
 ```sh
 WEBMUX_NATIVE_PAIR_ROLE=reviewer \
@@ -407,8 +420,35 @@ coding session. Audit both sets of native events with
 `scripts/audit-coordination-native-pair.py`.
 
 Set `WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY=1` on both hosts to run just the
-enrollment control. It verifies authenticated session inventory access and
-waits at the fixture stop endpoint. After collecting both receipts, send
+enrollment control. It verifies authenticated session inventory access. Set
+`WEBMUX_NATIVE_PAIR_BOOTSTRAP_ONLY=1` instead to continue through the ordinary
+local shell launcher without launching Claude. Each shell confirms authenticated
+recovery state and reads its own scoped project through the coordination CLI.
+Collect `shell-ready.json` from both hosts. After collecting the receipts, send
 `POST /_qualification/stop` to each TLS listener using its manifest certificate
 and temporary bearer grant. The native event audit covers the subsequent
 coordination and handoff.
+
+Set `WEBMUX_NATIVE_PAIR_RESTART_READBACK=1` on the verifier for a full coding
+run. After both agents finish and the verifier receives the authenticated stop
+request, it reads the completed handoff through the peer API. A new process
+opens the same WebMux home and repeats the authenticated read. Collect
+`handoff-before-restart.json` and `handoff-after-restart.json` from the verifier.
+Both receipts must identify the same envelope, history epoch, and delivery,
+acknowledgment, and completion times. This checks persistence of a completed
+handoff across a clean WebMux process restart. Also collect
+`reservation-before-restart.json` and `reservation-after-restart.json`. The
+verifier checks that the original remote reservation and release retain the same
+record, fence and history epoch over HTTPS, and that the released reservation
+remains historical after restart. Record comparison excludes the authority
+clock reading attached to each status reply.
+
+For the active-lease control, also set `WEBMUX_NATIVE_PAIR_ACTIVE_RESTART=1`
+on the verifier. After the guarded job, the reviewer must use the scoped
+coordination interface to acquire one more lease on the verifier's heavy
+worker with request ID `pair-reviewer-active-restart-reserve`. Keep the
+verifier available through that grant and leave the lease held in the isolated
+fixture. Before and after the verifier process restarts,
+its HTTPS status must report the same current grant, record, fence and expiry.
+The earlier released grant must still be historical. Both coding processes
+finish before restart, so this check covers the lease and its authority state.
