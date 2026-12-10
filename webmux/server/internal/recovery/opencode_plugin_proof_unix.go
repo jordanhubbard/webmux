@@ -46,14 +46,22 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v8\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v9\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
-	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_FLAGS", "OPENCODE_DISABLE_PROJECT_CONFIG"} {
+	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_FLAGS"} {
 		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
 			return "", err
 		}
+	}
+	// OpenCode 2.4.1 gives the newer name precedence even when it is empty.
+	projectDisable, set := os.LookupEnv("OPENCODE_CONFIG_PROJECT_DISABLE")
+	if !set {
+		projectDisable = os.Getenv("OPENCODE_DISABLE_PROJECT_CONFIG")
+	}
+	if err := inputs.encoder.Encode(projectDisable == "1" || strings.EqualFold(projectDisable, "true")); err != nil {
+		return "", err
 	}
 	// OpenCode's native HTTP client can route a model request through an
 	// inherited proxy that does not appear in /api/config. Bind the transport

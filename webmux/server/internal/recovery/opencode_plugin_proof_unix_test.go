@@ -113,6 +113,10 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 	t.Setenv("OPENCODE_FLAGS", "")
 	t.Setenv("OPENCODE_CHANNEL", "")
 	t.Setenv("OPENCODE_DISABLE_PROJECT_CONFIG", "")
+	t.Setenv("OPENCODE_CONFIG_PROJECT_DISABLE", "")
+	if err := os.Unsetenv("OPENCODE_CONFIG_PROJECT_DISABLE"); err != nil {
+		t.Fatal(err)
+	}
 	proof := func() string {
 		t.Helper()
 		got, err := openCodePluginProof(cwd, "fixture-key", nil)
@@ -135,6 +139,17 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 		if proof() != original {
 			t.Fatalf("restoring %s did not restore the original proof", selector.name)
 		}
+	}
+	t.Setenv("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
+	disabled := proof()
+	t.Setenv("OPENCODE_CONFIG_PROJECT_DISABLE", "")
+	if proof() != original {
+		t.Fatal("an empty primary setting must override a disabled legacy setting")
+	}
+	t.Setenv("OPENCODE_CONFIG_PROJECT_DISABLE", "TrUe")
+	t.Setenv("OPENCODE_DISABLE_PROJECT_CONFIG", "")
+	if proof() != disabled {
+		t.Fatal("equivalent project discovery settings produced different proofs")
 	}
 }
 
