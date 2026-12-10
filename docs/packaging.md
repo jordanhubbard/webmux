@@ -282,6 +282,26 @@ private key (team `ULQA4V44V5`) or the `webmux` notarytool profile. Store the
 app at a stable location and verify permissions after a signature change.
 A service starting successfully does not prove access to protected folders.
 
+Setting `WEBMUX_MACOS_REQUIRE_STABLE_SIGN=1` selects distribution signature
+checks during assembly. Setting `WEBMUX_MACOS_NOTARY_PROFILE` applies the same
+checks before submission. The app must have an Apple Developer ID Application
+signature, hardened runtime, and a secure timestamp. The read-only
+`make check-macos-signature` still checks local signing identity stability.
+
+Enable `requireNotarization` in `packaging/macos/release-policy.json` once the
+owner's release runner has signing and notarization access. Set the repository
+variables `WEBMUX_MACOS_RUNNER` to that runner's label, `WEBMUX_MACOS_SIGN_IDENTITY`
+to the installed Developer ID identity, and `WEBMUX_MACOS_NOTARY_PROFILE` to the
+runner's keychain profile name. These variables name credentials already on the
+runner. Keep the signing key and notary credentials in its keychain.
+
+With the policy enabled, main's macOS Packaging job signs and notarizes the app
+in both the combined and server archives. It validates each extracted signature,
+stapled ticket, and Gatekeeper assessment before uploading. Release admission
+requires that verification from the exact Packaging run it selects. Promotion
+also matches both archive hashes against the proof recorded on that run. Pull
+request and ordinary development builds retain their existing signing path.
+
 ### Windows MSI smoke deadlines and diagnostics
 
 The native Windows packaging jobs retain the real clean-install, Node-to-native

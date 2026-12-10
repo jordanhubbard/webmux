@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   assertCDHashUnchanged,
   assertDisplayArgsAreReadOnly,
+  assertDistributionSignature,
   assertReleaseSignature,
   classifyMacSignature,
   codesignSignArgs,
@@ -16,10 +17,12 @@ import {
 } from './macos-app.mts';
 
 const stable = [
+  'CodeDirectory v=20500 size=485266 flags=0x10000(runtime) hashes=15157+7 location=embedded',
   'Authority=Developer ID Application: Example (ULQA4V44V5)',
   'Authority=Developer ID Certification Authority',
   'Authority=Apple Root CA',
   'TeamIdentifier=ULQA4V44V5',
+  'Timestamp=Oct 23, 2026 at 1:23:45 PM',
   'CDHash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   'CDHash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
 ].join('\n');
@@ -73,6 +76,15 @@ test('a stable app is not replaced by an ad-hoc signature', () => {
   assert.equal(replacementIdentity(adhoc, undefined), '-');
   assert.equal(replacementIdentity(unsigned, ''), '-');
   assert.equal(replacementIdentity(null, 'Developer ID Application: Example (ULQA4V44V5)'), 'Developer ID Application: Example (ULQA4V44V5)');
+});
+
+test('distribution requires Developer ID, hardened runtime and a secure timestamp', () => {
+  assert.doesNotThrow(() => assertDistributionSignature(stable));
+  const development = stable.replace('Developer ID Application: Example', 'Apple Development: Example');
+  assert.doesNotThrow(() => assertReleaseSignature(development));
+  assert.throws(() => assertDistributionSignature(development), /Developer ID Application/);
+  assert.throws(() => assertDistributionSignature(stable.replace('flags=0x10000(runtime)', 'flags=0x0(none)')), /hardened runtime/);
+  assert.throws(() => assertDistributionSignature(stable.replace('Timestamp=', 'Signed Time=')), /secure timestamp/);
 });
 
 test('signature checks are read-only and notice a re-sign', () => {
