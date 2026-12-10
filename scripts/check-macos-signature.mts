@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Read-only release gate. Displays WebMux.app twice and never signs it.
+// Verify the installed app and optionally compare it with a previous version.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   assertCDHashUnchanged,
   assertDisplayArgsAreReadOnly,
-  assertReleaseSignature,
+  assertDistributionSignature,
+  developerIDApplicationRequirement,
   missingStableSignatureCredential,
   signatureDisplayArgs,
+  verifyCompatibleUpgrade,
 } from './macos-app.mts';
 
 function display(target: string): string {
@@ -28,18 +29,21 @@ function fail(message: string): never {
 
 function main(): void {
   if (process.platform !== 'darwin') {
-    fail(`macOS signature check cannot succeed on ${process.platform}. Run it on macOS against WebMux.app. It only displays the signature and does not sign.`);
+    fail(`macOS signature check cannot succeed on ${process.platform}. Run it on macOS against WebMux.app.`);
   }
   const target = path.resolve(process.argv[2] ?? path.join(os.homedir(), 'Applications', 'WebMux.app'));
   if (!fs.existsSync(target)) fail(`No WebMux.app at ${target}.`);
   try {
     const first = display(target);
-    assertReleaseSignature(first);
+    assertDistributionSignature(first);
+    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', `-R=${developerIDApplicationRequirement}`, target], { stdio: 'pipe' });
+    if (process.argv[3]) verifyCompatibleUpgrade(path.resolve(process.argv[3]), target);
     assertCDHashUnchanged(first, display(target));
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
   }
-  console.log(`Stable signature at ${target}. CDHash unchanged across two read-only checks.`);
+  console.log(`Verified Developer ID signature at ${target}. CDHash unchanged across two read-only checks.`);
+  if (process.argv[3]) console.log('Both apps satisfy the same macOS code identity checks.');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main();
+main();

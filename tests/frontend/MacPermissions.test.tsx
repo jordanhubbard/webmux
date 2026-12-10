@@ -15,7 +15,7 @@ it('guides first run on the server Mac without automatically requesting access',
   render(<MacPermissions />);
   expect(await screen.findByRole('dialog', { name: 'Mac permissions' })).toBeDefined();
   expect(screen.getByText('/Applications/WebMux.app')).toBeDefined();
-  expect(screen.getByRole('button', { name: 'Open Privacy settings' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Open Full Disk Access settings' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Open Privacy & Security' })).toBeDisabled();
   expect(api.macSetupAction).not.toHaveBeenCalled();
 });
@@ -64,7 +64,7 @@ it('shows errors and retains the wizard for retry', async () => {
   vi.mocked(api.macSetupAction).mockRejectedValue(new Error('Could not open the Mac desktop.'));
   setup.status.can_open_settings = true;
   render(<MacPermissions />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Open Privacy settings' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Full Disk Access settings' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not open the Mac desktop.');
   expect(screen.getByRole('button', { name: 'Check local access' })).toBeEnabled();
 });
