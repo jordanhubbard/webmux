@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import {
   assertCDHashUnchanged,
   assertDisplayArgsAreReadOnly,
@@ -47,4 +46,4 @@ function main(): void {
   if (process.argv[3]) console.log('Both apps satisfy the same macOS code identity checks.');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main();
+main();

@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 
 const bundleID = 'com.webmux.server';
 export const developerIDApplicationRequirement = 'identifier "com.webmux.server" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
@@ -197,7 +196,7 @@ export function assembleApp(binary: string, destination: string, version: string
     console.log(`Installed ${destination}`);
   } finally { if (!retainBackup) fs.rmSync(temporary, { recursive: true, force: true }); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (import.meta.main) {
   const repo = path.resolve(import.meta.dirname, '..');
   const { version } = JSON.parse(fs.readFileSync(path.join(repo, 'webmux/package.json'), 'utf8')) as { version: string };
   assembleApp(path.resolve(process.argv[2] ?? path.join(repo, 'webmux/bin/webmux')),
