@@ -16,7 +16,17 @@ it('guides first run on the server Mac without automatically requesting access',
   expect(await screen.findByRole('dialog', { name: 'Mac permissions' })).toBeDefined();
   expect(screen.getByText('/Applications/WebMux.app')).toBeDefined();
   expect(screen.getByRole('button', { name: 'Open Privacy settings' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Open Privacy & Security' })).toBeDisabled();
   expect(api.macSetupAction).not.toHaveBeenCalled();
+});
+it('opens Local Network setup only when requested from the server Mac', async () => {
+  setup.status.can_open_settings = true;
+  render(<MacPermissions />);
+  expect(await screen.findByRole('heading', { name: 'Local Network discovery' })).toBeDefined();
+  expect(api.macSetupAction).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Open Privacy & Security' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Open Privacy & Security' })).toBeEnabled());
+  expect(api.macSetupAction).toHaveBeenCalledExactlyOnceWith('local-network', undefined);
 });
 it('keeps separate local and SSH results and explains a timed-out permission request', async () => {
   render(<MacPermissions />);

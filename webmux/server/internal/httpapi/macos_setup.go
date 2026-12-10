@@ -97,7 +97,7 @@ func (s *Server) macSetupAction(w http.ResponseWriter, r *http.Request, actor st
 			return
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})
-	case "privacy", "sharing", "reveal":
+	case "privacy", "local-network", "sharing", "reveal":
 		if !loopbackRequest(r) {
 			writeError(w, 403, "Open System Settings on the Mac running WebMux; this browser is connected remotely")
 			return
