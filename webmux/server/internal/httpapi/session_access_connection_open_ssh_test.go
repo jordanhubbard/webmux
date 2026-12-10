@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
@@ -293,6 +294,114 @@ func TestCommonConnectionOpenProductionSSHAuthenticationAndOriginalAcrossRestart
 	for _, mode := range []string{"reference", "native-defaults"} {
 		t.Run(mode, func(t *testing.T) { commonProductionSSHAuthentication(t, fixture, mode) })
 	}
+}
+
+func TestCommonProductionSSHInputScopeRevocationPreservesOriginalShell(t *testing.T) {
+	fixture := loadCommonOwnedSSHFixture(t)
+	commonProductionSSHAuthentication(t, fixture, "reference", func(t *testing.T, s *Server, address, key, id string, peer *commonLoopbackSSH) {
+		path := "/session-access/v1/runtimes/webmux/sessions/" + id
+		selection := func() commonSession {
+			t.Helper()
+			status, body := commonFixtureHTTP(t, "GET", address, path, key, nil)
+			var current struct{ Session commonSession }
+			if status != http.StatusOK || json.Unmarshal(body, &current) != nil || current.Session.ID != id || current.Session.Selection.Validate() != nil {
+				t.Fatalf("original native SSH selection unavailable: status %d", status)
+			}
+			return current.Session
+		}
+		dial := func(selected protocol.Selection) (*websocket.Conn, *http.Response, error) {
+			raw, _ := json.Marshal(selected)
+			return websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(address, "http")+path+"/terminal", http.Header{
+				"Authorization": {"Bearer " + key}, "X-Session-Selection": {string(raw)},
+			})
+		}
+		attach := func(selected protocol.Selection) *websocket.Conn {
+			t.Helper()
+			stream, response, err := dial(selected)
+			if err != nil {
+				if response != nil {
+					response.Body.Close()
+					t.Fatalf("native SSH stream refused: status %d", response.StatusCode)
+				}
+				t.Fatal("native SSH stream unavailable", err)
+			}
+			t.Cleanup(func() { _ = stream.Close() })
+			stream.SetReadLimit(1 << 20)
+			_ = stream.SetReadDeadline(time.Now().Add(5 * time.Second))
+			for {
+				var event struct{ Type, State string }
+				if err := stream.ReadJSON(&event); err != nil {
+					t.Fatal("native SSH stream did not report connected", err)
+				}
+				if event.Type == "status" && event.State == "connected" {
+					return stream
+				}
+			}
+		}
+		send := func(stream *websocket.Conn, input string) {
+			t.Helper()
+			want := peer.InputBytes.Load() + int64(len(input))
+			if err := stream.WriteJSON(map[string]string{"type": "input", "data": input}); err != nil {
+				t.Fatal("authorized native input was refused", err)
+			}
+			for deadline := time.Now().Add(5 * time.Second); peer.InputBytes.Load() < want && time.Now().Before(deadline); {
+				time.Sleep(10 * time.Millisecond)
+			}
+			if peer.InputBytes.Load() != want {
+				t.Fatal("unexpected number of bytes delivered to the native SSH shell")
+			}
+		}
+
+		original := selection().Selection
+		stream := attach(original)
+		send(stream, "owned-control-before-revocation")
+		inputs, authentications := peer.InputBytes.Load(), peer.Authenticated.Load()
+		directory, err := s.serverDirectory()
+		if err != nil || len(directory.Grants) != 1 {
+			t.Fatal("owned grant unavailable", err)
+		}
+		grant := &directory.Grants[0]
+		originalScopes := grant.Scopes
+		var remaining []string
+		for _, scope := range originalScopes.values() {
+			if scope != "terminal.input" {
+				remaining = append(remaining, scope)
+			}
+		}
+		grant.Scopes = fixtureSessionSet(t, remaining...)
+		federationConfig(t, s, directory)
+		observed := selection()
+		if observed.Selection.AuthorityEpoch == original.AuthorityEpoch || observed.Selection.SessionIncarnation != original.SessionIncarnation ||
+			containsCapability(observed.Capabilities, "terminal.input") || !containsCapability(observed.Capabilities, "terminal.observe") {
+			t.Fatal("input revocation did not publish the original shell with observation-only authority")
+		}
+		_ = stream.WriteJSON(map[string]string{"type": "input", "data": "must-not-reach-shell"})
+		requirePeerPolicyClose(t, stream)
+		if peer.InputBytes.Load() != inputs {
+			t.Fatal("revoked input reached the SSH peer")
+		}
+		stale, response, err := dial(original)
+		if stale != nil {
+			stale.Close()
+		}
+		if response != nil {
+			defer response.Body.Close()
+		}
+		if err == nil || response == nil || response.StatusCode != http.StatusConflict {
+			t.Fatal("a stale write-authorized selection did not conflict after revocation")
+		}
+		attach(observed.Selection).Close()
+		grant.Scopes = originalScopes
+		federationConfig(t, s, directory)
+		fresh := selection().Selection
+		if fresh.SessionIncarnation != original.SessionIncarnation {
+			t.Fatal("restoring scope selected a replacement terminal")
+		}
+		send(attach(fresh), "owned-control-after-revocation")
+		if peer.InputBytes.Load() != inputs+int64(len("owned-control-after-revocation")) || peer.Shells.Load() != 1 || peer.Authenticated.Load() != authentications {
+			t.Fatal("grant changes caused late input, new SSH authentication or shell replacement")
+		}
+	})
 }
 
 type commonSSHContinuation func(*testing.T, *Server, string, string, string, *commonLoopbackSSH)
