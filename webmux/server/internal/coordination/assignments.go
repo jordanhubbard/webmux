@@ -221,7 +221,7 @@ func holdsCapacity(a WorkAssignment) bool {
 // Resolve the policy subject from the ledger rather than an offer, assignment
 // or peer payload. Configured owners with missing repository evidence must
 // reach the same policy decision as other standalone admission entry points.
-func (s *Service) admitAssignmentMember(tx *bolt.Tx, owner, project string, ref Ref, action string) error {
+func (s *Service) admitMemberProject(tx *bolt.Tx, owner, project string, ref Ref, action string) error {
 	if s.AdmissionGate == nil {
 		return nil
 	}
@@ -315,7 +315,7 @@ func (s *Service) proposeWork(node, owner string, spec WorkSpec, native *NativeT
 		if sourceWorktree == "" {
 			return ErrAssignmentConflict
 		}
-		if err = s.admitAssignmentMember(tx, owner, parent.Project, parent.Custodian, "work-propose"); err != nil {
+		if err = s.admitMemberProject(tx, owner, parent.Project, parent.Custodian, "work-propose"); err != nil {
 			return err
 		}
 		id := workID(owner, parent.Project, spec.Parent, spec.Key)
@@ -465,7 +465,7 @@ func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision ui
 		if a.PeerOrigin != nil || a.PeerExecution != nil {
 			return ErrAssignmentConflict
 		}
-		if err = s.admitAssignmentMember(tx, owner, a.Project, worker, "work-admit"); err != nil {
+		if err = s.admitMemberProject(tx, owner, a.Project, worker, "work-admit"); err != nil {
 			return err
 		}
 		if a.State != "proposed" {

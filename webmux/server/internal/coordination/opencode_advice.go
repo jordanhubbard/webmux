@@ -59,6 +59,9 @@ func (s *Service) CheckOpenCodeDispatchPermit(node, owner string, p OpenCodeDisp
 		if p.Operation == "steer" && (!liveTaskLease(task, p.Command, string(bucket(tx, "meta").Get([]byte("history_epoch"))), now) || task.Revision != p.Command.Revision) {
 			return ErrTaskFence
 		}
+		if p.Operation == "steer" {
+			return s.admitTaskBackend(tx, task, nil, "task-dispatch")
+		}
 		return nil
 	})
 }

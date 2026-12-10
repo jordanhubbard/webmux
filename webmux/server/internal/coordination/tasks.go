@@ -237,6 +237,84 @@ func checkTaskAuthority(tx *bolt.Tx, node, owner, project string) error {
 	}
 	return nil
 }
+
+const taskBackendProjects = "task_backend_projects"
+
+// Native tasks may have no broker member. Retain the verified project used
+// for admission privately so the send fence can check policy without calling
+// back into a provider that is waiting for the permit.
+func retainTaskBackendProject(tx *bolt.Tx, task CoordinatorTask, project *Binding) error {
+	if project == nil || project.ID != task.Project || !validBinding(project) {
+		return nil
+	}
+	b, err := tx.CreateBucketIfNotExists([]byte(taskBackendProjects))
+	if err != nil {
+		return err
+	}
+	return put(b, task.ID, *project)
+}
+
+func (s *Service) admitTaskBackend(tx *bolt.Tx, task CoordinatorTask, observed *Binding, action string) error {
+	if s.AdmissionGate == nil {
+		return nil
+	}
+	if observed != nil {
+		if observed.ID != task.Project || !validBinding(observed) {
+			return ErrUnauthorized
+		}
+		return s.admit(task.Owner, observed, action)
+	}
+	member, current, err := get[Member](bucket(tx, "members"), task.Spec.Original.Key())
+	if err != nil {
+		return err
+	}
+	if current && member.Present && member.Revoked == nil {
+		if member.Ref != task.Spec.Original || projectID(member) != task.Project {
+			return s.admit(task.Owner, nil, action)
+		}
+		return s.admit(task.Owner, member.Project, action)
+	}
+	if b := bucket(tx, taskBackendProjects); b != nil {
+		project, found, err := get[Binding](b, task.ID)
+		if err != nil {
+			return err
+		}
+		if found {
+			if project.ID != task.Project || !validBinding(&project) {
+				return ErrTaskConflict
+			}
+			return s.admit(task.Owner, &project, action)
+		}
+	}
+	return s.admit(task.Owner, nil, action)
+}
+
+func (s *Service) admitTaskCommand(tx *bolt.Tx, node, owner string, native *NativeTaskInput, continued bool, c TaskCommand) error {
+	if s.AdmissionGate == nil {
+		return nil
+	}
+	var observed *Binding
+	if native != nil && !continued {
+		observed = native.Project
+	}
+	task := CoordinatorTask{Owner: owner, Project: c.Project}
+	if c.Spec != nil {
+		task.Spec = *c.Spec
+		task.ID = taskID(owner, c.Project, c.Spec.Key)
+	} else {
+		var found bool
+		var err error
+		task, found, err = get[CoordinatorTask](bucket(tx, "tasks"), c.Task)
+		if err != nil {
+			return err
+		}
+		if !found || task.Authority != node || task.Owner != owner || task.Project != c.Project {
+			return ErrUnauthorized
+		}
+	}
+	return s.admitTaskBackend(tx, task, observed, "task-"+c.Action)
+}
+
 func validTaskSpec(spec TaskSpec) bool {
 	if spec.ScopeKind != "" && spec.ScopeKind != "conversation_advice" {
 		return false
@@ -357,6 +435,9 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				}
 			}
 		}
+		if err := s.admitTaskCommand(tx, node, owner, native, continuation != nil, c); err != nil {
+			return err
+		}
 		receiptKey := digest([]byte(owner + "\n" + c.ID))
 		raw, _ := json.Marshal(c)
 		hash := digest(raw)
@@ -399,6 +480,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 		transitionErr := func() error {
 			tasks := bucket(tx, "tasks")
 			var task CoordinatorTask
+			var project *Binding
 			if c.Action == "register" {
 				spec := *c.Spec
 				if native != nil {
@@ -419,6 +501,7 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				if native != nil && !nativeTaskSubject(*native, spec, owner, subjectNode, c.Project) {
 					return ErrUnauthorized
 				}
+				project = member.Project
 				id := taskID(owner, c.Project, spec.Key)
 				originKey := digest([]byte(owner + "\n" + c.Project + "\n" + spec.Original.Node + "\n" + spec.Runtime + "\n" + spec.NativeSession + "\n" + spec.NativeTask))
 				origins := bucket(tx, "task_origins")
@@ -477,6 +560,9 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				}
 				if !present || !custodian.Present || !custodian.Active || custodian.Revoked != nil || custodian.Ref != task.Custodian || projectID(custodian) != task.Project {
 					return ErrUnauthorized
+				}
+				if continuation == nil {
+					project = custodian.Project
 				}
 				epoch := string(bucket(tx, "meta").Get([]byte("history_epoch")))
 				switch c.Action {
@@ -598,6 +684,11 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 				task.Revision++
 				task.Updated = now
 			}
+			if s.AdmissionGate != nil {
+				if err = retainTaskBackendProject(tx, task, project); err != nil {
+					return err
+				}
+			}
 			if task.Pending != nil {
 				if err = put(bucket(tx, "task_dispatches"), task.ID+":"+task.Pending.ID, *task.Pending); err != nil {
 					return err
@@ -664,7 +755,7 @@ func (s *Service) CheckTaskDispatch(node, owner, taskID string, c TaskCommand) (
 		if task.Pending == nil || task.Pending.State != "uncertain" || task.Pending.Fence != c.Fence || task.Revision != c.Revision || task.Pending.ID != c.Record || task.Pending.BeginRequest != c.ID {
 			return ErrTaskConflict
 		}
-		return nil
+		return s.admitTaskBackend(tx, task, nil, "task-dispatch")
 	})
 	return task, err
 }

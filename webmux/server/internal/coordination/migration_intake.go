@@ -100,6 +100,9 @@ func (s *Service) ProposeNativeMigration(node, owner, taskID string, observed Na
 		if err = checkTaskAuthority(tx, node, owner, task.Project); err != nil {
 			return err
 		}
+		if err = s.admitTaskBackend(tx, task, observed.Project, "task-migrate"); err != nil {
+			return err
+		}
 		if err = checkHandoffAssignments(tx, task); err != nil {
 			return err
 		}

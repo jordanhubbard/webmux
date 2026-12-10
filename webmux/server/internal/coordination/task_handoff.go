@@ -102,6 +102,9 @@ func (s *Service) BeginNativeHandoff(node, owner string, observed NativeTaskInpu
 			result = TaskResult{Status: "handoff-retained", Task: task}
 			return nil
 		}
+		if err = s.admitTaskBackend(tx, task, observed.Project, "task-handoff"); err != nil {
+			return err
+		}
 		if task.Revision != c.Revision || task.Custodian != task.Spec.Original {
 			return ErrTaskConflict
 		}

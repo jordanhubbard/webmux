@@ -120,7 +120,7 @@ func (s *Service) PrepareWorkDelivery(node, owner, id string, fence uint64, nati
 		if a.Worker == nil || a.State != "admitted" || a.Fence != fence || !sameWorkNative(a.Native, &native) {
 			return ErrAssignmentConflict
 		}
-		if err = s.admitAssignmentMember(tx, owner, a.Project, *a.Worker, "work-deliver"); err != nil {
+		if err = s.admitMemberProject(tx, owner, a.Project, *a.Worker, "work-deliver"); err != nil {
 			return err
 		}
 		if a.DeliveryInput != "" {

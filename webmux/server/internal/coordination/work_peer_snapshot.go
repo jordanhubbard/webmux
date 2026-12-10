@@ -76,7 +76,7 @@ func (s *Service) PeerWorkOffers(node, owner, project string, inputs []MemberInp
 				}
 				return err
 			}
-			if err = s.admitAssignmentMember(tx, owner, project, offer.Worker, "work-offer"); err != nil {
+			if err = s.admitMemberProject(tx, owner, project, offer.Worker, "work-offer"); err != nil {
 				if errors.Is(err, ErrExternalAuthority) {
 					continue
 				}
