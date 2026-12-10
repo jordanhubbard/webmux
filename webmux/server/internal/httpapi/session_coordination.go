@@ -26,7 +26,8 @@ type sessionCoordination struct {
 	messagesCursor         int // Owned only by the message delivery worker.
 	messagesWake           chan struct{}
 	peers                  coordinationPeerCache
-	bindingCursor          int // Owned only by the maintenance goroutine.
+	bindingRefreshMu       sync.Mutex // Serializes binding refreshes and their cursor updates.
+	bindingCursor          int
 	receiptCursor          int // Rotates native readback fairly across the bounded ledger.
 	workResultCursor       int // Completed results rotate independently of model admission.
 	workPeerCursor         int // Peer receipt readback rotates without model calls.
@@ -449,15 +450,17 @@ func (s *Server) maintainSessionCoordination(parent context.Context) error {
 		})
 	}
 	s.pruneCoordinationBindings(snapshots)
-	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
 	if len(snapshots) > 0 {
+		s.sessionCoord.bindingRefreshMu.Lock()
+		ctx, cancel := context.WithTimeout(parent, 4*time.Second)
 		offset := s.sessionCoord.bindingCursor % len(snapshots)
 		rotated := append([]session.Session(nil), snapshots[offset:]...)
 		rotated = append(rotated, snapshots[:offset]...)
 		processed := s.refreshCoordinationBindings(ctx, rotated)
 		s.sessionCoord.bindingCursor = (offset + max(1, processed)) % len(snapshots)
+		cancel()
+		s.sessionCoord.bindingRefreshMu.Unlock()
 	}
-	cancel()
 	enabled = false
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
 		if err := s.sessionCoord.service.Sync(node, s.coordinationInputs(node, all)); err != nil {
