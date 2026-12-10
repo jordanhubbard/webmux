@@ -56,6 +56,7 @@ await new Promise<void>((resolve, reject) => reserve.close(error => error ? reje
 const base = `http://127.0.0.1:${port}`;
 const root = fs.mkdtempSync(path.join(process.env.ProgramData!, 'webmux-owner-smoke-'));
 const original = path.join(root, 'original');
+const replacement = path.join(root, 'replacement');
 const home = path.join(root, 'home');
 const password = randomBytes(24).toString('hex');
 const account = { username: 'owner-fixture', password };
@@ -69,6 +70,60 @@ let viewer: WebSocket | undefined;
 const negative = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
   cwd: root, windowsHide: true, stdio: 'ignore',
 });
+
+function stageApplication(directory: string): void {
+  fs.mkdirSync(path.join(directory, 'bin'), { recursive: true });
+  fs.copyFileSync(path.join(bundle, 'bin', 'webmux.exe'), path.join(directory, 'bin', 'webmux.exe'));
+  fs.cpSync(path.join(bundle, 'service'), path.join(directory, 'service'), { recursive: true });
+}
+
+function installAsLocalSystem(installer: string): void {
+  // WebMux protects its runtime files for the installed service identity.
+  // Reuse that identity for installation over the preserved home.
+  const script = path.join(root, 'install-replacement.ps1');
+  const receipt = path.join(root, 'install-replacement.json');
+  const task = path.basename(root) + '-replacement';
+  fs.rmSync(receipt, { force: true });
+  fs.writeFileSync(script, `
+    $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+      if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne 'S-1-5-18') { throw 'Expected the installed service identity.' }
+      Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
+      & ${quote(installer)} install -WebMuxHome ${quote(home)} -LocalSystem
+      @{ok=$true} | ConvertTo-Json -Compress | Set-Content -LiteralPath ${quote(receipt)}
+    } catch {
+      @{ok=$false; error=$_.Exception.Message} | ConvertTo-Json -Compress | Set-Content -LiteralPath ${quote(receipt)}
+      exit 1
+    }
+  `);
+  powershell(`
+    $name = ${quote(task)}
+    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { throw 'Replacement fixture task already exists.' }
+    $arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + ${quote(script)} + '"'
+    $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument $arguments
+    $principal = New-ScheduledTaskPrincipal -UserId SYSTEM -LogonType ServiceAccount -RunLevel Highest
+    Register-ScheduledTask -TaskName $name -Action $action -Principal $principal | Out-Null
+    try {
+      Start-ScheduledTask -TaskName $name
+      $deadline = [DateTime]::UtcNow.AddSeconds(95)
+      do {
+        if ((Get-ScheduledTask -TaskName $name).State -eq 'Ready' -and (Test-Path -LiteralPath ${quote(receipt)})) {
+          $result = Get-Content -LiteralPath ${quote(receipt)} -Raw | ConvertFrom-Json
+          if (!$result.ok) { throw $result.error }
+          if ((Get-ScheduledTaskInfo -TaskName $name).LastTaskResult -ne 0) { throw 'Replacement installer task failed.' }
+          return
+        }
+        Start-Sleep -Milliseconds 200
+      } while ([DateTime]::UtcNow -lt $deadline)
+      throw 'Replacement installer task produced no receipt.'
+    } finally {
+      if ((Get-ScheduledTask -TaskName $name).State -eq 'Running') { Stop-ScheduledTask -TaskName $name }
+      Unregister-ScheduledTask -TaskName $name -Confirm:$false
+    }
+  `);
+}
+
 function service(action: 'install' | 'restart' | 'uninstall', directory: string): void {
   const installer = path.join(directory, 'service', 'windows-service.ps1');
   if (action === 'install') {
@@ -83,7 +138,8 @@ function service(action: 'install' | 'restart' | 'uninstall', directory: string)
       fs.mkdirSync(serviceDir);
       fs.copyFileSync(fixtureWrapper, wrapper, fs.constants.COPYFILE_EXCL);
     }
-    powershell(`& ${quote(installer)} install -WebMuxHome ${quote(home)} -LocalSystem`);
+    if (directory === replacement) installAsLocalSystem(installer);
+    else powershell(`& ${quote(installer)} install -WebMuxHome ${quote(home)} -LocalSystem`);
     if (!fixtureWrapper) {
       fixtureWrapper = path.join(root, 'verified-winsw.exe');
       fs.copyFileSync(wrapper, fixtureWrapper, fs.constants.COPYFILE_EXCL);
@@ -219,9 +275,8 @@ async function stopOriginal(): Promise<void> {
 
 try {
   await once(negative, 'spawn');
-  fs.mkdirSync(path.join(original, 'bin'), { recursive: true });
-  fs.copyFileSync(path.join(bundle, 'bin', 'webmux.exe'), path.join(original, 'bin', 'webmux.exe'));
-  fs.cpSync(path.join(bundle, 'service'), path.join(original, 'service'), { recursive: true });
+  stageApplication(original);
+  stageApplication(replacement);
   fs.mkdirSync(path.join(home, 'config'), { recursive: true });
   fs.writeFileSync(path.join(home, 'config', 'auth.yaml'), 'auth:\n  mode: local\n  users: []\n');
   fs.writeFileSync(path.join(home, 'config', 'app.yaml'), JSON.stringify({ app: {
@@ -252,7 +307,7 @@ try {
   fs.rmSync(original, { recursive: true });
   assert(!fs.existsSync(original));
   phase = 'installing the replacement service';
-  service('install', bundle);
+  service('install', replacement);
   await login();
   phase = 'reattaching after uninstall';
   await attach('echo retained-%WEBMUX_OWNER_SMOKE%', `retained-${marker}`);
@@ -270,7 +325,7 @@ try {
   try {
     if (id) {
       phase = 'recovering the fixture for cleanup';
-      if (!installed) service('install', bundle);
+      if (!installed) service('install', replacement);
       await login();
       await stopOriginal();
     }
