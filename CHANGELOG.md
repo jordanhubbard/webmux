@@ -5,7 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [1.9.8] - 2026-12-09
+## [1.9.8] - 2026-12-10
+
+### Fixed
+
+- Resume verified Codex work after a Windows reboot even when shutdown interrupts the live process observation. Completed tasks stay idle, and missing or damaged journals require review. [#1217](https://github.com/jordanhubbard/webmux/pull/1217)
+- Keep terminal recording active through bursts of small reads within the existing four MiB queue limit. [#1215](https://github.com/jordanhubbard/webmux/pull/1215)
+- Preserve Windows Codex recovery checkpoints by flushing the verified journal and its directory hierarchy before publishing the checkpoint. [#1161](https://github.com/jordanhubbard/webmux/pull/1161)
+- Keep recovery available for manual review when Codex tool outcomes cannot be verified. Recover Work explains when checkpoint evidence is missing. [#1203](https://github.com/jordanhubbard/webmux/pull/1203) · [#1204](https://github.com/jordanhubbard/webmux/pull/1204) · [#1209](https://github.com/jordanhubbard/webmux/pull/1209) · [#1213](https://github.com/jordanhubbard/webmux/pull/1213)
+- Start local coordination on IPv6-only hosts and keep private browser sockets within Linux path limits. [#1198](https://github.com/jordanhubbard/webmux/pull/1198) · [#1196](https://github.com/jordanhubbard/webmux/pull/1196)
+- Declare Local Network usage and Bonjour service types in the macOS server bundle. [#1183](https://github.com/jordanhubbard/webmux/pull/1183)
+- Wait for sender project verification before delivering overlap notifications. [#1191](https://github.com/jordanhubbard/webmux/pull/1191)
+- Keep surviving Windows console owners outside the application directory so the installer can remove it. [#1185](https://github.com/jordanhubbard/webmux/pull/1185)
+
+### Added
+
+- Log each startup recovery decision so an operator can see whether a task was eligible and whether WebMux prepared a continuation. [#1199](https://github.com/jordanhubbard/webmux/pull/1199)
+
+### Verified
+
+- Input revocation on a live SSH stream and native OpenCode dispatch fencing. [#1210](https://github.com/jordanhubbard/webmux/pull/1210) · [#1207](https://github.com/jordanhubbard/webmux/pull/1207)
 
 ### Other
 - Hold automatic recovery when Codex Code Mode effects are unverified
@@ -22,15 +41,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Keep private browser sockets within the Linux path budget (#916)
 - Qualify idle OpenCode advice refusal with the native coordinator (#1094)
 - Requalify replaced Codex observer endpoints (#1192)
-- Keep the manual endpoint fixture private under a shared umask (#1197)
 - Exercise restrictive Windows provider bootstrap jobs (#1013)
 - Bind native tool provenance to live Linux process images (#91)
 - Record current native discovery acceptance (#631)
 - Report per-session startup recovery decisions (#895)
-- Use IPv6 loopback for local coordination when IPv4 is unavailable (#1197)
-- Keep private browser sockets within the Linux path budget (#916)
-- Qualify idle OpenCode advice refusal with the native coordinator (#1094)
-- Requalify replaced Codex observer endpoints (#1192)
 - Document overlap notices waiting for sender project verification (#1190)
 - Defer overlap delivery while the sender project is unverified (#1190)
 - Exercise legacy peer claim context over authenticated HTTPS (#1188)
