@@ -13,6 +13,10 @@ on:
         type: choice
         options: [baseline, candidate]
         default: baseline
+      trace_recovery:
+        description: 'Collect recovery syscall traces during the concurrent-load comparison'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -165,14 +169,15 @@ jobs:
         shell: pwsh
         env:
           WEBMUX_SOURCE_TIMINGS: '1'
+          TRACE_RECOVERY: ${{ inputs.trace_recovery }}
         run: |
           $ErrorActionPreference = 'Stop'
           $stage = $env:HTTPAPI_QUALIFICATION
           $output = Join-Path $stage 'receipts'
           $tests = '^(TestCoordinationPeerClaimImmediateConflictAndDurableNotices|TestCoordinationPeerClaimsConcurrentBeforeRefreshReconcileAutomatically|TestCoordinationPeerClaimsReportIncompleteAndLegacyContext)$'
           $peerArgs = @("-test.run=$tests", '-test.v', '-test.timeout=8m')
-          $recoveryArgs = @('-test.v', '-test.timeout=8m')
           $samples = @()
+          $traces = @()
           $index = 0
           foreach ($load in @('baseline', 'candidate', 'candidate', 'baseline')) {
             $index++
@@ -180,6 +185,12 @@ jobs:
             $peerOutput = Join-Path $output "$label-httpapi.stdout"
             $recoveryOutput = Join-Path $output "$label-recovery.stdout"
             $recoveryBinary = Join-Path $stage "$load-recovery.exe"
+            $recoveryArgs = @('-test.v', '-test.timeout=8m')
+            if ($env:TRACE_RECOVERY -eq 'true') {
+              $trace = Join-Path $output "$label-recovery.trace"
+              $recoveryArgs += "-test.trace=$trace"
+              $traces += $trace
+            }
             $recovery = Start-Process -FilePath $recoveryBinary -ArgumentList $recoveryArgs `
               -WorkingDirectory (Join-Path $stage "$load/webmux/server/internal/recovery") -NoNewWindow -PassThru `
               -RedirectStandardOutput $recoveryOutput -RedirectStandardError "$recoveryOutput.stderr"
@@ -203,6 +214,16 @@ jobs:
               processOverlapSeconds = ($overlapEnd - $overlapStart) / [TimeSpan]::TicksPerSecond
             }
             $samples | ConvertTo-Json -Depth 4 -AsArray | Set-Content (Join-Path $output 'load-samples.json')
+          }
+          # Render profiles after all samples so processing cannot affect the load.
+          foreach ($trace in $traces) {
+            $profile = "$trace-syscall.pb.gz"
+            python -c "import subprocess,sys; subprocess.run(['go','tool','trace','-pprof=syscall',sys.argv[1]],check=True,stdout=open(sys.argv[2],'wb'))" $trace $profile
+            if ($LASTEXITCODE -ne 0) { throw "Could not export the recovery syscall profile." }
+            go tool pprof -top -cum -nodecount=45 $profile | Set-Content "$trace-syscall.txt"
+            if ($LASTEXITCODE -ne 0) { throw "Could not render the recovery syscall profile." }
+            go tool pprof -tree -nodecount=100 $profile | Set-Content "$trace-tree.txt"
+            if ($LASTEXITCODE -ne 0) { throw "Could not render the recovery syscall call paths." }
           }
           if (@($samples | Where-Object { $_.recoveryExit -ne 0 -or $_.httpapiExit -ne 0 -or $_.httpapiPasses -ne 3 -or $_.processOverlapSeconds -le 0 }).Count -gt 0) {
             throw 'A native test failed or the required test coverage or process overlap was absent. See both process receipts.'
