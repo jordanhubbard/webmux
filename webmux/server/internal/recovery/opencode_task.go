@@ -44,6 +44,10 @@ func (t *TaskCheckpoint) validateOpenCodeBoundary() error {
 }
 
 func observeOpenCodeTask(parent context.Context, a Activity, previous *TaskCheckpoint) *TaskCheckpoint {
+	return inspectOpenCodeTask(parent, a, previous, false)
+}
+
+func inspectOpenCodeTask(parent context.Context, a Activity, previous *TaskCheckpoint, publish bool) *TaskCheckpoint {
 	if a.NativeEvidence != "native-api" {
 		return unknownTask(a, "native-opencode-identity-unavailable")
 	}
@@ -52,7 +56,7 @@ func observeOpenCodeTask(parent context.Context, a Activity, previous *TaskCheck
 	boundary := &OpenCodeTaskBoundary{}
 	id := a.NativeSessionID
 	var completedIdle, assistantFailed bool
-	err := readOpenCodeV2Store(parent, a, func(ctx context.Context, tx *sql.Tx) error {
+	err := readOpenCodeV2Store(parent, a, publish, func(ctx context.Context, tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT id,seq FROM session_message
 			WHERE session_id = ? AND type = 'user' ORDER BY seq DESC LIMIT 1`, id).
 			Scan(&checkpoint.TaskID, &checkpoint.Sequence); err != nil {
@@ -98,6 +102,9 @@ func observeOpenCodeTask(parent context.Context, a Activity, previous *TaskCheck
 				AND COALESCE(json_extract(p.value, '$.state.status'), '') <> 'completed'
 		)`, id, checkpoint.Sequence).Scan(&boundary.UnresolvedTool)
 	})
+	if errors.Is(err, errOpenCodeStorePublication) {
+		return unknownTask(a, "native-opencode-store-durability-unavailable")
+	}
 	if err != nil {
 		return unknownTask(a, "native-opencode-store-unavailable")
 	}
