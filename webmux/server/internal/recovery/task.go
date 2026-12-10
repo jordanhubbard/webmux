@@ -85,7 +85,9 @@ func (t *TaskCheckpoint) AllowsAutomaticNativeOnHost(a *Activity, control *Event
 	// identify which runtime an unattended continuation would execute.
 	sharedRestart := a != nil && a.NativeEvidence == "native-selection" && control != nil &&
 		control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
-	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart) &&
+	windowsRestart := a != nil && a.Platform == "windows" && a.NativeEvidence == rebootCheckpointEvidence &&
+		control != nil && control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
+	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart || windowsRestart) &&
 		a.Configuration != nil && a.Configuration.Version == 2 && a.Configuration.Validate(a.CLI) == nil &&
 		t.Status == "in-progress" && t.Validate() == nil && t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
 }
@@ -151,7 +153,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	// A short-lived exact-ID resume can exit before the process observer samples
 	// its descriptor. Read its previously authenticated exact journal, but never
 	// promote the selector into automatic execution confidence.
-	continuity := a.NativeEvidence == "launch-selector" && previous != nil && previous.Provider == a.CLI && previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
+	continuity := (a.NativeEvidence == "launch-selector" || a.NativeEvidence == rebootCheckpointEvidence) && previous != nil && previous.Provider == a.CLI && previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
 	if !ValidNativeID(a.CLI, a.NativeSessionID) || !trustedIdentity && !continuity {
 		return unknownTask(a, "native-identity-unavailable")
 	}
@@ -546,7 +548,7 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 	if observed.CLI == nil {
 		return observed, nil
 	}
-	a := cachedActivity(observed)
+	a := checkpointActivity(observed, key)
 	checkpoint := unknownTask(a, "recording-paused")
 	if observed.Recording {
 		previous := observed.TaskCheckpoint
@@ -566,14 +568,21 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 }
 
 func commitHostTaskObservation(id, key string, observed HostState, checkpoint *TaskCheckpoint) (HostState, error) {
+	var boot *ExecutionBoot
+	if observed.CLI != nil && observed.CLI.Platform == "windows" && taskHistoryAnchor(checkpoint) {
+		boot = currentExecutionBoot()
+	}
 	return updateHostState(id, key, false, func(current *HostState) error {
 		// A concurrent provider switch, pause or newer task observation invalidates
 		// this result. An older reader cannot roll a completion back to running.
 		if current.Recording == observed.Recording && reflect.DeepEqual(current.CLI, observed.CLI) &&
 			reflect.DeepEqual(current.Task, observed.Task) && reflect.DeepEqual(current.TaskCheckpoint, observed.TaskCheckpoint) &&
-			reflect.DeepEqual(current.TaskHistory, observed.TaskHistory) {
+			reflect.DeepEqual(current.TaskHistory, observed.TaskHistory) &&
+			reflect.DeepEqual(current.Control, observed.Control) &&
+			reflect.DeepEqual(current.WindowsRebootCheckpoint, observed.WindowsRebootCheckpoint) {
 			current.Task = sealTaskCheckpoint(checkpoint, key)
 			if taskHistoryAnchor(checkpoint) {
+				current.WindowsRebootCheckpoint = current.bindWindowsRebootCheckpoint(key, boot, current.Task)
 				current.TaskHistory = current.Task.Clone()
 			}
 			if checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
