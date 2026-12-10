@@ -25,15 +25,17 @@ test('wheel stays with the selected terminal; Shift pans both grid axes without 
     const earlyBox = (await peer.locator('.xterm-screen').boundingBox())!;
     await page.mouse.move(earlyBox.x + 30, earlyBox.y + 30);
     await page.keyboard.down('Shift');
-    try { await page.mouse.wheel(40, 40); } finally { await page.keyboard.up('Shift'); }
-    await expect.poll(() => grid.evaluate(el => el.scrollLeft > 0 && el.scrollTop > 0)).toBe(true);
+    try {
+      for (let step = 0; step < 16; step++) await page.mouse.wheel(.25, 1.75);
+    } finally { await page.keyboard.up('Shift'); }
+    await expect.poll(() => grid.evaluate(el => [el.scrollLeft, el.scrollTop])).toEqual([4, 28]);
     await source.locator('.xterm-helper-textarea').focus();
     await grid.evaluate(el => { el.scrollTop = 0; el.scrollLeft = 0; });
     const position = () => grid.evaluate(el => [el.scrollLeft, el.scrollTop]);
     const initial = await position(); const before = await sourceRows.innerText(); const peerBefore = await peerRows.innerText();
     const peerBox = (await peer.locator('.xterm-screen').boundingBox())!;
     await page.mouse.move(peerBox.x + 30, peerBox.y + 30);
-    await page.mouse.wheel(0, -240);
+    for (let step = 0; step < 30; step++) await page.mouse.wheel(.25, -3.25);
     await expect.poll(() => sourceRows.innerText()).not.toBe(before);
     expect(await peerRows.innerText()).toBe(peerBefore);
     expect(await position()).toEqual(initial);
