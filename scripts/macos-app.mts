@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const bundleID = 'com.webmux.server';
+const developerIDApplicationRequirement = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
 export const entitlementsPath = path.join(import.meta.dirname, '..', 'packaging', 'macos', 'WebMux.entitlements');
 export const missingStableSignatureCredential = [
   'Missing credential: a Developer ID Application certificate for team ULQA4V44V5,',
@@ -46,6 +47,20 @@ export function assertCDHashUnchanged(first: string, second: string): void {
 export function assertReleaseSignature(display: string): void {
   const kind = classifyMacSignature(display);
   if (kind !== 'stable') throw new Error(`WebMux.app signature is ${kind}. ${missingStableSignatureCredential}`);
+}
+
+export function assertDistributionSignature(display: string): void {
+  assertReleaseSignature(display);
+  if (!/^Authority=Developer ID Application: /m.test(display)) {
+    throw new Error('macOS distribution requires a Developer ID Application signature.');
+  }
+  const flags = display.match(/^CodeDirectory .*\bflags=0x[\da-f]+\(([^)]*)\)/mi)?.[1];
+  if (!flags?.split(',').includes('runtime')) {
+    throw new Error('macOS distribution requires the hardened runtime.');
+  }
+  if (!/^Timestamp=\S/m.test(display)) {
+    throw new Error('macOS distribution requires a secure timestamp.');
+  }
 }
 
 // Blank means the development identity "-". Never downgrade a certificate-backed app to it.
@@ -121,6 +136,9 @@ export function assembleApp(binary: string, destination: string, version: string
     existingDisplay = signatureDisplay(destination);
   }
   const identity = replacementIdentity(existingDisplay, process.env.WEBMUX_MACOS_SIGN_IDENTITY);
+  const profile = process.env.WEBMUX_MACOS_NOTARY_PROFILE;
+  const distribution = Boolean(profile) || process.env.WEBMUX_MACOS_REQUIRE_STABLE_SIGN === '1';
+  if (distribution && identity === '-') throw new Error(missingStableSignatureCredential);
   const temporary = fs.mkdtempSync(path.join(parent, '.webmux-app-'));
   const staged = path.join(temporary, 'WebMux.app');
   const old = path.join(temporary, 'previous.app');
@@ -131,18 +149,20 @@ export function assembleApp(binary: string, destination: string, version: string
     fs.chmodSync(path.join(staged, 'Contents/MacOS/webmux'), 0o755);
     fs.writeFileSync(path.join(staged, 'Contents/Info.plist'), plist);
     execFileSync('/usr/bin/codesign', codesignSignArgs(staged, identity, entitlementsPath), { stdio: 'inherit', timeout: 60000 });
-    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', staged], { stdio: 'inherit' });
-    const profile = process.env.WEBMUX_MACOS_NOTARY_PROFILE;
+    const signed = signatureDisplay(staged);
+    const verify = ['--verify', '--deep', '--strict'];
+    if (distribution) {
+      assertDistributionSignature(signed);
+      verify.push(`-R=${developerIDApplicationRequirement}`);
+    }
+    execFileSync('/usr/bin/codesign', [...verify, staged], { stdio: 'inherit' });
     if (profile) {
-      if (identity === '-') throw new Error('Notarization requires WEBMUX_MACOS_SIGN_IDENTITY');
       const archive = path.join(temporary, 'WebMux.zip');
       execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', staged, archive]);
       execFileSync('/usr/bin/xcrun', ['notarytool', 'submit', archive, '--keychain-profile', profile, '--wait', '--timeout', '10m'], { stdio: 'inherit', timeout: 660000 });
       execFileSync('/usr/bin/xcrun', ['stapler', 'staple', staged], { stdio: 'inherit', timeout: 60000 });
       execFileSync('/usr/sbin/spctl', ['--assess', '--type', 'execute', staged], { stdio: 'inherit' });
     }
-    const signed = signatureDisplay(staged);
-    if (process.env.WEBMUX_MACOS_REQUIRE_STABLE_SIGN === '1') assertReleaseSignature(signed);
     // Packaging signs once. A second display must see the same CDHash.
     assertCDHashUnchanged(signed, signatureDisplay(staged));
     if (fs.existsSync(destination)) fs.renameSync(destination, old);

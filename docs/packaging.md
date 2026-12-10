@@ -282,6 +282,12 @@ private key (team `ULQA4V44V5`) or the `webmux` notarytool profile. Store the
 app at a stable location and verify permissions after a signature change.
 A service starting successfully does not prove access to protected folders.
 
+Setting `WEBMUX_MACOS_REQUIRE_STABLE_SIGN=1` selects distribution signature
+checks during assembly. Setting `WEBMUX_MACOS_NOTARY_PROFILE` applies the same
+checks before submission. The app must have an Apple Developer ID Application
+signature, hardened runtime, and a secure timestamp. The read-only
+`make check-macos-signature` still checks local signing identity stability.
+
 ### Windows MSI smoke deadlines and diagnostics
 
 The native Windows packaging jobs retain the real clean-install, Node-to-native
