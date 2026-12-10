@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// The compiler build acquires its own locked dependencies as needed.
 export const moduleDirectories = [
-  'tools/typescript',
   'webmux/server',
   'webmux/server/internal/thirdparty/ultraviolet',
   'webmux/server/internal/thirdparty/vt',
