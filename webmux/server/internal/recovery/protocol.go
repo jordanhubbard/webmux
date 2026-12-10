@@ -44,8 +44,10 @@ type Event struct {
 }
 
 func (e Event) Validate() error {
+	bootEvidence := e.NativeEvidence == "native-selection" || e.Platform == "windows" &&
+		(e.NativeEvidence == "process-state" || e.NativeEvidence == "unavailable" || e.NativeEvidence == rebootCheckpointEvidence)
 	if e.ExecutionBoot != nil && (!e.ExecutionBoot.valid() ||
-		!(e.Kind == "control" && e.Mode == "waiting" || e.Kind == "cli" && e.CLI == "codex" && e.NativeEvidence == "native-selection")) {
+		!(e.Kind == "control" && e.Mode == "waiting" || e.Kind == "cli" && e.CLI == "codex" && bootEvidence)) {
 		return errors.New("invalid recovery execution boot evidence")
 	}
 	switch e.Coordination {
@@ -54,6 +56,10 @@ func (e Event) Validate() error {
 		return errors.New("unknown coordination interface evidence")
 	}
 	switch e.NativeEvidence {
+	case rebootCheckpointEvidence:
+		if e.Kind != "cli" || e.CLI != "codex" || e.Platform != "windows" {
+			return errors.New("invalid reboot checkpoint evidence")
+		}
 	case "", "launch-selector", "process-state", "native-hook", "native-selection", "native-api", "unavailable":
 	default:
 		return errors.New("unknown native identity evidence")
