@@ -24,6 +24,10 @@ jobs:
           go-version-file: webmux/server/go.mod
           architecture: arm64
           cache-dependency-path: webmux/server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          architecture: arm64
       - name: Build both exact native packages
         shell: pwsh
         run: |
@@ -38,11 +42,14 @@ jobs:
           @{
             worker = $env:RUNNER_NAME
             go = (go version)
+            node = (node -p 'process.version + " " + process.arch')
             git = (git --version)
             version = [Environment]::OSVersion.VersionString
             cpus = [Environment]::ProcessorCount
             memory = (Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize
           } | ConvertTo-Json | Set-Content (Join-Path $output 'worker.json')
+          node scripts/windows-native-architecture.mts --output (Join-Path $output 'tool-architecture.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 tool admission failed.' }
           $sources = [ordered]@{
             baseline = '7825ca07dce900981a2bc2db92204cb1a875f637'
             candidate = '7e9c5948bbfdba57ab7c05a3d74e59351c7e8b28'
