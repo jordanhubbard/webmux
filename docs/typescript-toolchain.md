@@ -4,7 +4,7 @@ Source builds use TypeScript 7's native compiler. Both the emitted terminal
 helpers and the frontend build invoke `webmux/scripts/run-typescript.mts`;
 strict source-inventory checks select the same compiler. The build compiles the
 pinned `microsoft/typescript-go` module in `tools/typescript/go.mod` with Go
-1.27.4, and identifies the result as `7.0.2+webmux.1`. The upstream compiler
+1.27.5, and identifies the result as `7.0.2+webmux.1`. The upstream compiler
 source is unchanged; the build uses the fixed Go runtime and `x/text` 0.41.0.
 Upstream's `noembed` build mode retains real standard-library paths for source
 inventory checks. Library declarations, LICENSE and NOTICE.txt come from the

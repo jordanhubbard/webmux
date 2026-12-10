@@ -265,7 +265,7 @@ node webmux/scripts/qualify-discovered-application.mts \
   --lifecycle
 ```
 
-Use the pinned Go1.27.4 toolchain: its process-local `SSL_CERT_FILE` support also
+Use the pinned Go1.27.5 toolchain: its process-local `SSL_CERT_FILE` support also
 applies on macOS for this module's Go1.27 defaults. The fixture supplies only its
 owned CA file and keeps normal TLS/node/account verification. It changes no OS
 trust store or Keychain. The Mac controller gets an owned onboarding-skip config
