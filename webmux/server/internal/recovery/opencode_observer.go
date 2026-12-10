@@ -276,6 +276,9 @@ func (o *openCodeObserver) request(parent context.Context, method, path string, 
 		return 0, ErrOpenCodeDeliveryUnknown
 	}
 	defer response.Body.Close()
+	if output == nil && response.StatusCode == http.StatusNoContent {
+		return response.StatusCode, nil
+	}
 	if response.StatusCode != 200 {
 		return response.StatusCode, ErrOpenCodeNotDispatched
 	}

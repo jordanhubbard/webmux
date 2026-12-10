@@ -72,7 +72,7 @@ func WaitForRecovery(ctx context.Context) error {
 		if err := os.Chdir(prepared.Cwd); err != nil {
 			return err
 		}
-		if err := RunConfiguredCLI(prepared.Argv, prepared.CLI, prepared.Configuration); err != nil {
+		if err := runConfiguredCLI(prepared.Argv, prepared.CLI, prepared.Configuration, prepared.OpenCode); err != nil {
 			fmt.Fprintln(os.Stderr, "\r\n[WebMux] Native recovery exited:", err)
 		}
 	}

@@ -163,6 +163,28 @@ func claimOpenCodeSession(id string) (*os.File, error) {
 		return nil, err
 	}
 	defer store.Close()
+	leases, err := openCodeOwnershipDirectory(store)
+	if err != nil {
+		return nil, err
+	}
+	defer leases.Close()
+	lock, err := leases.OpenFile(id, os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0600)
+	if err != nil {
+		return nil, err
+	}
+	identity, err := lock.Stat()
+	if err != nil || !identity.Mode().IsRegular() || identity.Mode().Perm()&0077 != 0 {
+		_ = lock.Close()
+		return nil, errors.New("OpenCode ownership file is unavailable or not private")
+	}
+	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
+func openCodeOwnershipDirectory(store *os.Root) (*os.Root, error) {
 	const leaseDirectory = ".webmux-owners"
 	if err := store.Mkdir(leaseDirectory, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, err
@@ -179,23 +201,52 @@ func claimOpenCodeSession(id string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer leases.Close()
 	pinned, err := leases.Stat(".")
 	if err != nil || !os.SameFile(info, pinned) {
+		_ = leases.Close()
 		return nil, errors.New("OpenCode ownership directory changed before admission")
 	}
-	lock, err := leases.OpenFile(id, os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0600)
+	return leases, nil
+}
+
+func reserveOpenCodeWake(activity Activity, entry string) error {
+	storePath := openCodeV2Store(activity.Configuration)
+	if storePath == "" || storePath != activity.NativeStateFile {
+		return errors.New("the original OpenCode store is unavailable")
+	}
+	store, err := os.OpenRoot(filepath.Dir(storePath))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	identity, err := lock.Stat()
-	if err != nil || !identity.Mode().IsRegular() || identity.Mode().Perm()&0077 != 0 {
-		_ = lock.Close()
-		return nil, errors.New("OpenCode ownership file is unavailable or not private")
+	defer store.Close()
+	leases, err := openCodeOwnershipDirectory(store)
+	if err != nil {
+		return err
 	}
-	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		_ = lock.Close()
-		return nil, err
+	defer leases.Close()
+	// Preserve this one-attempt marker even when a request or its reply is lost.
+	marker, err := leases.OpenFile("wake-"+entry, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if errors.Is(err, os.ErrExist) {
+		return errors.New("OpenCode continuation was already attempted")
 	}
-	return lock, nil
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(marker.Sync(), marker.Close()); err != nil {
+		return err
+	}
+	child, err := leases.Open(".")
+	if err != nil {
+		return err
+	}
+	defer child.Close()
+	if err := syncDirectoryFile(child); err != nil {
+		return err
+	}
+	parent, err := store.Open(".")
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	return syncDirectoryFile(parent)
 }

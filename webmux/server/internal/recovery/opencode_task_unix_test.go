@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -89,7 +90,28 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	execute(`UPDATE session_v2 SET time_suspended = 1000 WHERE id = ?`, id)
 	execute(`UPDATE event_sequence SET seq = 13 WHERE aggregate_id = ?`, id)
 	execute(`INSERT INTO session_message VALUES ('msg_later_turn', ?, 13, 'user', '{}')`, id)
-	refresh("in-progress", "msg_later_turn")
+	inProgress := refresh("in-progress", "msg_later_turn")
+	activity := cachedActivity(state)
+	activity.Platform = runtime.GOOS
+	waiting := &Event{Mode: "waiting", ExecutionBoot: hashExecutionBoot("fixture-host", "after")}
+	if inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
+		t.Fatal("a legacy OpenCode checkpoint without supervised ownership gained automatic recovery")
+	}
+	activity.ExecutionBoot = hashExecutionBoot("fixture-host", "before")
+	if !inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
+		t.Fatal("the original supervised OpenCode task could not recover on the same host")
+	}
+	foreign := &Event{Mode: "waiting", ExecutionBoot: hashExecutionBoot("different-host", "after")}
+	if inProgress.AllowsAutomaticNativeOnHost(&activity, foreign) {
+		t.Fatal("a different execution host gained native continuation authority")
+	}
+	entry := openCodeMessageID("webmux-recovery/v1:" + id + ":" + inProgress.TaskID)
+	if err := reserveOpenCodeWake(activity, entry); err != nil {
+		t.Fatal(err)
+	}
+	if err := reserveOpenCodeWake(activity, entry); err == nil {
+		t.Fatal("a replacement worker acquired an already consumed native wake")
+	}
 
 	execute(`UPDATE event_sequence SET seq = 16 WHERE aggregate_id = ?`, id)
 	execute(`INSERT INTO session_message VALUES ('msg_later_assistant', ?, 16, 'assistant', '{"content":[]}')`, id)

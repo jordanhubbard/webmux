@@ -266,10 +266,17 @@ func ServeNativePreflightContext(ctx context.Context, input io.Reader, output io
 // the controller and parent login shell are separate processes. Keeping RunCLI
 // in this process also preserves its terminal/signal ownership.
 func RunConfiguredCLI(args []string, cli string, configuration *NativeConfiguration) error {
+	return runConfiguredCLI(args, cli, configuration, nil)
+}
+
+func runConfiguredCLI(args []string, cli string, configuration *NativeConfiguration, continuation *openCodeContinuation) error {
 	if len(args) == 0 {
 		return errors.New("native continuation is missing")
 	}
 	if configuration == nil {
+		if continuation != nil {
+			return errors.New("the original OpenCode configuration is unavailable")
+		}
 		return RunCLI(args[0], args[1:])
 	}
 	if err := configuration.Validate(cli); err != nil {
@@ -297,5 +304,5 @@ func RunConfiguredCLI(args []string, cli string, configuration *NativeConfigurat
 	if err != nil {
 		return err
 	}
-	return runNativeCLI(args[0], args[1:], binary, true)
+	return runNativeCLI(args[0], args[1:], binary, true, continuation)
 }

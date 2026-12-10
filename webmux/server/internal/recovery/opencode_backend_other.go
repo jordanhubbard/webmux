@@ -15,3 +15,5 @@ func launchOpenCodeBackend(string, string, []string, io.Writer) (*os.File, *os.F
 }
 
 func RunOpenCodeBackend(string) error { return errOpenCodeBackendUnavailable }
+
+func reserveOpenCodeWake(Activity, string) error { return errOpenCodeBackendUnavailable }

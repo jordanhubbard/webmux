@@ -155,7 +155,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 			return nil, err
 		}
 	}
-	if request.Task != nil && request.Task.Scope != "goal" {
+	if request.Task != nil && request.Task.Scope != "goal" && a.CLI != "opencode" {
 		// This is a new provider-native continuation turn in the exact conversation,
 		// not a transcript replay or terminal injection. Goal runtimes own their own
 		// continuation; avoid submitting an extra turn to an already active goal.

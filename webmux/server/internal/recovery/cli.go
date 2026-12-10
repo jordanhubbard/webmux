@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -90,7 +91,7 @@ func RunCLI(name string, args []string) error {
 }
 
 func runCLI(name string, args []string, binary string) error {
-	return runNativeCLI(name, args, binary, false)
+	return runNativeCLI(name, args, binary, false, nil)
 }
 
 func localCodexExec(args []string) bool {
@@ -123,7 +124,7 @@ func codexExecCoordinationAvailable() bool {
 	return coordinationclient.Request(ctx, access, "GET", "/view", nil, io.Discard) == nil
 }
 
-func runNativeCLI(name string, args []string, binary string, recovering bool) error {
+func runNativeCLI(name string, args []string, binary string, recovering bool, continuation *openCodeContinuation) error {
 	cli := CLIName(name)
 	if cli == "" {
 		return errors.New("unknown coding CLI")
@@ -131,7 +132,11 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	instance := os.Getenv("WEBMUX_RECOVERY_INSTANCE")
 	recoverOpenCode := recovering && cli == "opencode"
 	bypass := instance == "" || os.Getenv("WEBMUX_RECOVERY_NATIVE_PARENT") == instance
-	if (bypass && !recoverOpenCode) || commandOnly(cli, args) {
+	command := commandOnly(cli, args)
+	if continuation != nil && (!recoverOpenCode || command) {
+		return errors.New("invalid OpenCode task continuation")
+	}
+	if (bypass && !recoverOpenCode) || command {
 		return executeCLI(cli, binary, args)
 	}
 	// Other products also install an executable named agent. Never inject
@@ -148,6 +153,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		version = "unknown"
 	}
 	restoreOpenCodeV2 := recoverOpenCode && version == openCodeV2Version
+	if continuation != nil && !restoreOpenCodeV2 {
+		return errors.New("the original OpenCode continuation version is unavailable")
+	}
 	if bypass && !restoreOpenCodeV2 {
 		return executeCLI(cli, binary, args)
 	}
@@ -295,6 +303,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			defer openCode.close()
 			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
 			openCodeStateFile = openCodeV2Store(event.Configuration)
+			if openCodeStateFile != "" {
+				event.ExecutionBoot = currentExecutionBoot()
+			}
 			if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
 				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
 			}
@@ -302,6 +313,17 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	}
 	if restoreOpenCodeV2 && openCode == nil {
 		return errors.New("the private OpenCode backend is unavailable for exact recovery")
+	}
+	if continuation != nil {
+		if openCode == nil || !restoreOpenCodeV2 || openCodeStateFile == "" {
+			return errors.New("the original OpenCode recovery backend is unavailable")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		err := openCode.continueInterruptedTask(ctx, *continuation)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("OpenCode continuation needs manual review: %w", err)
+		}
 	}
 	cmd := exec.Command(binary, launchArgs...)
 	cmd.Dir = cwd

@@ -19,6 +19,7 @@ type preparedAction struct {
 	Cwd           string
 	Command       string
 	Argv          []string
+	OpenCode      *openCodeContinuation
 }
 
 type refreshRequiredError struct{ message string }
@@ -93,7 +94,7 @@ func preflightAction(state HostState, action RecoveryAction) (preparedAction, er
 			return preparedAction{}, errors.New("transcript handoff requires explicit confirmation")
 		}
 		resume := NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone()}
-		if action.Task != nil && state.Control != nil && (activity.NativeEvidence == "native-selection" || activity.NativeEvidence == rebootCheckpointEvidence) {
+		if action.Task != nil && state.Control != nil {
 			resume.WaitingBoot = state.Control.ExecutionBoot
 		}
 		args, err := prepareNativeResume(resume)
@@ -247,6 +248,9 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 		}
 		return nil
 	})
+	if err == nil && fresh != nil && fresh.NativeOpenCode != nil {
+		prepared.OpenCode = &openCodeContinuation{activity: cachedActivity(current), checkpoint: fresh}
+	}
 	return prepared, err
 }
 
