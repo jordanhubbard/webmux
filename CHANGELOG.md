@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Select and copy complete terminal lines when dragging from a triple-click across soft wraps. [#1220](https://github.com/jordanhubbard/webmux/pull/1220)
 - Resume verified Codex work after a Windows reboot even when shutdown interrupts the live process observation. Completed tasks stay idle, and missing or damaged journals require review. [#1217](https://github.com/jordanhubbard/webmux/pull/1217)
 - Keep terminal recording active through bursts of small reads within the existing four MiB queue limit. [#1215](https://github.com/jordanhubbard/webmux/pull/1215)
 - Preserve Windows Codex recovery checkpoints by flushing the verified journal and its directory hierarchy before publishing the checkpoint. [#1161](https://github.com/jordanhubbard/webmux/pull/1161)
