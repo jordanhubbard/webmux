@@ -362,3 +362,37 @@ func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 		t.Fatal("out-of-tree cached identity from GIT_COMMON_DIR was attested")
 	}
 }
+
+func TestOpenCodeStartupProofRefusesChangedVCSHelper(t *testing.T) {
+	cwd := t.TempDir()
+	bin := t.TempDir()
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	fixture, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := filepath.Join(bin, "git")
+	if err := os.Symlink(fixture, selected); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := os.Mkdir(filepath.Join(cwd, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if proof, err := openCodePluginProof(cwd, "fixture", nil); err != nil || !validBootDigest(proof) {
+		t.Fatalf("native Git did not obtain a startup proof: %v", err)
+	}
+	if err := os.Remove(selected); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(bin, "ran")
+	if err := os.WriteFile(selected, []byte(fmt.Sprintf("#!/bin/sh\ntouch %q\n", marker)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openCodePluginProof(cwd, "fixture", nil); !errors.Is(err, ErrOpenCodeNotDispatched) {
+		t.Fatalf("a script substituted for Git obtained a startup proof: %v", err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("startup proof executed the substituted helper: %v", err)
+	}
+}

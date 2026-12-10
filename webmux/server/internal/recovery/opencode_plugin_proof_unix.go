@@ -4,14 +4,18 @@ package recovery
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"debug/elf"
+	"debug/macho"
 	"encoding/hex"
 	"encoding/json"
 	"hash"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"runtime"
@@ -210,6 +214,13 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 			} else if !info.IsDir() {
 				return ErrOpenCodeNotDispatched
 			}
+			helper := "git"
+			if marker == ".hg" {
+				helper = "hg"
+			}
+			if err := p.addProjectHelper(helper); err != nil {
+				return err
+			}
 			cached, err := p.startupInputText(filepath.Join(path, "opencode"))
 			if err != nil || !openCodeOverlayLeaf(strings.TrimSpace(cached)) {
 				return ErrOpenCodeNotDispatched
@@ -220,6 +231,59 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 			return p.encoder.Encode(nil)
 		}
 	}
+}
+
+// Bind the project's VCS helper without running it. OpenCode can invoke Git
+// during project discovery even when it has a cached project ID.
+func (p *openCodeInputProof) addProjectHelper(name string) error {
+	path, err := exec.LookPath(name)
+	if err != nil || !filepath.IsAbs(path) {
+		return ErrOpenCodeNotDispatched
+	}
+	if runtime.GOOS == "darwin" && path == "/usr/bin/git" {
+		// OpenCode bypasses the system Git shim and searches the selected
+		// developer directory, Xcode and Command Line Tools in that order.
+		dirs := []string{"/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"}
+		if override := strings.TrimSpace(os.Getenv("DEVELOPER_DIR")); override != "" {
+			dirs = []string{override}
+		} else if selected, err := filepath.EvalSymlinks("/var/db/xcode_select_link"); err == nil {
+			dirs = append([]string{selected}, dirs...)
+		}
+		path = ""
+		for _, dir := range dirs {
+			if filepath.IsAbs(dir) {
+				candidate := filepath.Join(dir, "usr/bin/git")
+				if _, err := os.Stat(candidate); err == nil && candidate != "/usr/bin/git" {
+					path = candidate
+					break
+				}
+			}
+		}
+		if path == "" {
+			return ErrOpenCodeNotDispatched
+		}
+	}
+	identity, err := readNativeExecutable(context.Background(), path)
+	if err != nil || runtime.GOOS == "darwin" && identity.Path == "/usr/bin/git" {
+		return ErrOpenCodeNotDispatched
+	}
+	// A script can source code outside the observed file on startup.
+	if runtime.GOOS == "linux" {
+		file, err := elf.Open(identity.Path)
+		if err != nil {
+			return ErrOpenCodeNotDispatched
+		}
+		_ = file.Close()
+	} else if file, err := macho.Open(identity.Path); err == nil {
+		_ = file.Close()
+	} else {
+		fat, err := macho.OpenFat(identity.Path)
+		if err != nil {
+			return ErrOpenCodeNotDispatched
+		}
+		_ = fat.Close()
+	}
+	return p.encoder.Encode([]any{"vcs", name, path, identity})
 }
 
 func openCodeOverlayLeaf(id string) bool {

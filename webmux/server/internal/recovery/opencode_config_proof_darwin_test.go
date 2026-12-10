@@ -3,6 +3,7 @@ package recovery
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 )
 
 func TestOpenCodeManagedPreferencesBindStartupPolicy(t *testing.T) {
+	t.Setenv("PATH", "/usr/bin:/bin")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "ai.opencode.managed.plist")
 	write := func(name, value string) {
@@ -53,5 +55,18 @@ func TestOpenCodeManagedPreferencesBindStartupPolicy(t *testing.T) {
 	write("policy-target", "fixture.replaced")
 	if proof() == original {
 		t.Fatal("a change to the file selected by managed policy retained startup proof")
+	}
+	write("plutil", "#!/bin/sh\nexit 99\n")
+	if err := os.Chmod(filepath.Join(dir, "plutil"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	for _, contents := range []string{"", "profile present"} {
+		write(filepath.Base(path), contents)
+		digest := sha256.New()
+		inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
+		if err := inputs.addManagedPreferences(path); !errors.Is(err, ErrOpenCodeNotDispatched) {
+			t.Fatalf("shadowed plutil for profile %q: %v", contents, err)
+		}
 	}
 }
