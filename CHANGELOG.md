@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Security
 
 - Build with Go 1.27.5 to incorporate upstream HTTP, MIME and JSON security fixes (#1259).
+- Update `golang.org/x/net` to v0.64.0 for GO-2026-7051 and GO-2026-7052 (#1269).
 
 ### Other
 - Discard stale alternate scrollback on full redraw (#1249)
