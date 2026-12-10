@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { macOSNotarizationProof, verifyMacOSNotarizationProof } from './macos-notarization-proof.mts';
 
 test('macOS promotion uses the exact notarized archives from the admitted run', () => {
@@ -29,6 +30,20 @@ test('macOS promotion uses the exact notarized archives from the admitted run', 
       assert.throws(() => check(proof), /notarization proof/);
       fs.writeFileSync(file, original);
     }
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('notarization CLI validates arguments through a filesystem alias', { skip: process.platform === 'win32' }, () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-notarization-cli-'));
+  try {
+    const executable = path.join(directory, 'proof.mts');
+    fs.symlinkSync(path.join(import.meta.dirname, 'macos-notarization-proof.mts'), executable);
+    const result = spawnSync(process.execPath, [executable, 'verify'], { encoding: 'utf8', timeout: 10_000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Usage: macos-notarization-proof/);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
