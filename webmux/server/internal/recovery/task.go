@@ -224,6 +224,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	var hintSequence uint64
 	var hintTurn, lastTurn, turnTrigger string
 	var turnOffset int64
+	type toolResult struct{ kind, id string }
+	var pendingTools map[toolResult]struct{}
+	var unidentifiedTool bool
 	for {
 		line, committed, readErr := taskRecord(ctx, reader)
 		if len(line) == 0 && readErr == io.EOF {
@@ -252,6 +255,8 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 					Trigger string `json:"turn_trigger"`
 				} `json:"turn_attribution"`
 				Type     string          `json:"type"`
+				CallID   string          `json:"call_id"`
+				Output   codexToolOutput `json:"output"`
 				TurnID   string          `json:"turn_id"`
 				Error    json.RawMessage `json:"error"`
 				ThreadID string          `json:"threadId"`
@@ -268,6 +273,21 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			continue
 		}
 		if record.Type != "event_msg" {
+			if record.Type == "response_item" && lastTurn != "" {
+				kind, id := record.Payload.Type, record.Payload.CallID
+				if resultKind := codexToolResultKind(kind); resultKind != "" {
+					if !validTaskID(id) {
+						unidentifiedTool = true
+					} else {
+						if pendingTools == nil {
+							pendingTools = make(map[toolResult]struct{})
+						}
+						pendingTools[toolResult{resultKind, id}] = struct{}{}
+					}
+				} else if record.Payload.Output {
+					delete(pendingTools, toolResult{kind, id})
+				}
+			}
 			if record.Type == "response_item" && record.Payload.Type == "function_call_output" && record.Payload.Name == "goal_objective" && record.Payload.Namespace == "agent" && validTaskID(lastTurn) && record.Payload.Metadata.TurnID == lastTurn {
 				hintOffset, hintSequence, hintTurn = offset, sequence, lastTurn
 			}
@@ -318,6 +338,10 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			switch record.Payload.Type {
 			case "task_started", "turn_started":
 				checkpoint.Status = "in-progress"
+				if record.Payload.TurnID != lastTurn {
+					clear(pendingTools)
+					unidentifiedTool = false
+				}
 				lastTurn, turnTrigger = record.Payload.TurnID, ""
 				turnOffset = offset
 				if record.Payload.Attribution.TurnID == lastTurn {
@@ -369,12 +393,36 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if hintOffset != 0 && checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, home)
 	}
+	if checkpoint.Status == "in-progress" && (unidentifiedTool || len(pendingTools) != 0) {
+		// The tool may have changed external state before Codex recorded its result.
+		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-tool-outcome-uncertain"
+	}
 	if publish && taskHistoryAnchor(checkpoint) && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		if err := syncNativeJournal(ctx, directory, relative, file, before); err != nil {
 			return unknownTask(a, "native-journal-durability-unavailable")
 		}
 	}
 	return checkpoint
+}
+
+// The observer uses only the presence of the result. Tool output stays in the
+// provider journal and is never retained in the checkpoint.
+type codexToolOutput bool
+
+func (present *codexToolOutput) UnmarshalJSON(value []byte) error {
+	*present = codexToolOutput(!bytes.Equal(value, []byte("null")))
+	return nil
+}
+
+func codexToolResultKind(callKind string) string {
+	switch callKind {
+	case "function_call", "local_shell_call":
+		return "function_call_output"
+	case "custom_tool_call":
+		return "custom_tool_call_output"
+	default:
+		return ""
+	}
 }
 
 func codexRecoveryHome(configuration *NativeConfiguration) (home, reason string) {

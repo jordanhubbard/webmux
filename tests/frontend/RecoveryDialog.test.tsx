@@ -32,16 +32,18 @@ it('shows provider task completion without starting recovery and preserves the m
   expect(recover).not.toHaveBeenCalled();
 });
 
-it('explains an uncertain OpenCode tool result and keeps recovery explicit', async () => {
+it.each([
+  { provider: 'opencode', reason: 'native-opencode-tool-outcome-uncertain', message: /OpenCode has no confirmed outcome for a tool/ },
+  { provider: 'codex', reason: 'native-codex-tool-outcome-uncertain', message: /Codex has no recorded result for a tool/ },
+])('explains an uncertain $provider tool result and keeps recovery explicit', async ({ provider, reason, message }) => {
   const value = waitingEvidence();
-  value.state!.activity!.cli = 'opencode';
-  value.state!.task = { provider: 'opencode', native_session_id: 'native-id', task_id: 'turn-one',
-    status: 'blocked', reason: 'native-opencode-tool-outcome-uncertain' };
+  value.state!.activity!.cli = provider;
+  value.state!.task = { provider, native_session_id: 'native-id', task_id: 'turn-one', status: 'blocked', reason };
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
   const recover = vi.spyOn(api, 'recoverSession');
   render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
-  expect(await screen.findByText(/OpenCode has no confirmed outcome for a tool/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Resume opencode conversation' })).toBeEnabled();
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByRole('button', { name: `Resume ${provider} conversation` })).toBeEnabled();
   expect(recover).not.toHaveBeenCalled();
 });
 
