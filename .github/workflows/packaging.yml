@@ -351,6 +351,14 @@ jobs:
             xcrun stapler validate "$app"
             spctl --assess --type execute "$app"
           done
+          node scripts/macos-notarization-proof.mts write dist "$RUNNER_TEMP/webmux-notarization-proof.json" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - name: Upload macOS notarization proof
+        if: steps.macos_release_policy.outputs.notarization == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-notarization-proof
+          path: ${{ runner.temp }}/webmux-notarization-proof.json
+          if-no-files-found: error
       - name: Verify Linux ARM64 archive binaries
         if: matrix.os == 'ubuntu-22.04-arm'
         run: |
@@ -544,6 +552,21 @@ jobs:
           run-id: ${{ steps.admission.outputs.packaging_run_id }}
       - name: Verify complete native release set
         run: node scripts/verify-native-artifacts.mts --release dist
+      - name: Download admitted macOS notarization proof
+        if: steps.admission.outputs.macos_notarization_required == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: macos-notarization-proof
+          path: ${{ runner.temp }}/macos-notarization-proof
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.admission.outputs.packaging_run_id }}
+      - name: Bind macOS release archives to the notarization proof
+        if: steps.admission.outputs.macos_notarization_required == 'true'
+        env:
+          PACKAGING_RUN_ID: ${{ steps.admission.outputs.packaging_run_id }}
+        run: |
+          node scripts/macos-notarization-proof.mts verify dist/native-preview-macos-arm64 \
+            "$RUNNER_TEMP/macos-notarization-proof/webmux-notarization-proof.json" "$GITHUB_SHA" "$PACKAGING_RUN_ID"
       - name: Verify downloaded Linux ARM64 archive binaries
         run: python3 scripts/verify_linux_arm64_archives.py dist/native-preview-ubuntu-22.04-arm
       - name: Upload verified bundles and checksums
