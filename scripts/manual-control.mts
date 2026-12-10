@@ -63,7 +63,7 @@ function record(home: string, snapshot: Snapshot | null): Record | null {
   if (selected.dev !== saved.dev || selected.ino !== saved.ino) throw refused();
   if (value[4] !== '') {
     const url = new URL(value[4]);
-    if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !/^[1-9][0-9]{0,4}$/.test(url.port)
+    if (url.protocol !== 'http:' || (url.hostname !== '127.0.0.1' && url.hostname !== '[::1]') || !/^[1-9][0-9]{0,4}$/.test(url.port)
       || Number(url.port) > 65535 || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw refused();
   }
   return { pid: value[1], home: value[2], instance: value[3], endpoint: value[4], key: Buffer.from(value[5], 'hex'), snapshot };
@@ -93,7 +93,8 @@ function authentic(value: unknown, expected: string): boolean {
 async function exchange(owner: Record, stop: boolean): Promise<void> {
   if (!owner.endpoint) throw refused();
   const endpoint = new URL(owner.endpoint);
-  const socket = createConnection({ host: '127.0.0.1', port: Number(endpoint.port) });
+  const host = endpoint.hostname === '[::1]' ? '::1' : '127.0.0.1';
+  const socket = createConnection({ host, port: Number(endpoint.port) });
   let buffer = Buffer.alloc(0), failure: Error | undefined, ended = false, acknowledged = false;
   let pending: { header: boolean; resolve: (raw: Buffer) => void; reject: (error: Error) => void } | undefined;
   const drain = () => {

@@ -333,6 +333,14 @@ func run() (resultErr error) {
 	var agentServer *http.Server
 	agentListener, agentErr := net.Listen("tcp", "127.0.0.1:0")
 	if agentErr != nil {
+		ipv6, ipv6Err := net.Listen("tcp6", "[::1]:0")
+		if ipv6Err != nil {
+			agentErr = errors.Join(agentErr, ipv6Err)
+		} else {
+			agentListener, agentErr = ipv6, nil
+		}
+	}
+	if agentErr != nil {
 		if manual != nil {
 			return fmt.Errorf("manual process control listener: %w", agentErr)
 		}
