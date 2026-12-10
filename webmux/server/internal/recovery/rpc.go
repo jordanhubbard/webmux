@@ -27,6 +27,7 @@ type RPCRequest struct {
 	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
 	WindowsRebootEvidence bool                       `json:"windows_reboot_evidence,omitempty"`
 	ExecutionBootEvidence bool                       `json:"execution_boot_evidence,omitempty"`
+	OpenCodeBootEvidence  bool                       `json:"opencode_boot_evidence,omitempty"`
 	OpenCodeTaskEvidence  bool                       `json:"opencode_task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
 	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
@@ -372,6 +373,9 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		// optional field from the copy before signing their response.
 		wireState.CLI = withoutExecutionBoot(wireState.CLI)
 		wireState.Control = withoutExecutionBoot(wireState.Control)
+	}
+	if !request.OpenCodeBootEvidence && wireState.CLI != nil && wireState.CLI.CLI == "opencode" {
+		wireState.CLI = withoutExecutionBoot(wireState.CLI)
 	}
 	if !request.TaskEvidence {
 		// Older readers cannot verify signatures on an unknown event schema.

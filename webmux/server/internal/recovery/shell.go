@@ -41,7 +41,7 @@ func Emit(event Event, out io.Writer) error {
 	// Capture failures must not prevent an interactive command from running.
 	// The controller separately reports unavailable host evidence via RPC.
 	_ = RecordHostEvent(event)
-	if event.Kind == "cli" && event.Platform == "windows" {
+	if event.Kind == "cli" && (event.Platform == "windows" || event.CLI == "opencode") {
 		event = *withoutExecutionBoot(&event)
 	}
 	packet, err := Packet(event)

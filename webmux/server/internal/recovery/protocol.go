@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path"
 	"strings"
 	"unicode"
 )
@@ -44,10 +45,13 @@ type Event struct {
 }
 
 func (e Event) Validate() error {
-	bootEvidence := e.NativeEvidence == "native-selection" || e.Platform == "windows" &&
-		(e.NativeEvidence == "process-state" || e.NativeEvidence == "unavailable" || e.NativeEvidence == rebootCheckpointEvidence)
+	codexBoot := e.CLI == "codex" && (e.NativeEvidence == "native-selection" || e.Platform == "windows" &&
+		(e.NativeEvidence == "process-state" || e.NativeEvidence == "unavailable" || e.NativeEvidence == rebootCheckpointEvidence))
+	openCodeBoot := e.CLI == "opencode" && e.Version == openCodeV2Version &&
+		(e.Platform == "linux" || e.Platform == "darwin") && e.NativeEvidence == "native-api" &&
+		ValidNativeID(e.CLI, e.SessionID) && path.IsAbs(e.StateFile)
 	if e.ExecutionBoot != nil && (!e.ExecutionBoot.valid() ||
-		!(e.Kind == "control" && e.Mode == "waiting" || e.Kind == "cli" && e.CLI == "codex" && bootEvidence)) {
+		!(e.Kind == "control" && e.Mode == "waiting" || e.Kind == "cli" && (codexBoot || openCodeBoot))) {
 		return errors.New("invalid recovery execution boot evidence")
 	}
 	switch e.Coordination {

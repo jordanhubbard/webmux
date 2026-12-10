@@ -416,6 +416,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		record := event
 		if openCodeStateFile != "" {
 			record.StateFile = openCodeStateFile
+			if record.NativeEvidence != "native-api" {
+				record.ExecutionBoot = nil
+			}
 		}
 		_ = Emit(record, os.Stdout)
 	}
