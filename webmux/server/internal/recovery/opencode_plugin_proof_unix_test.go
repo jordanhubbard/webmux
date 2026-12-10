@@ -105,3 +105,33 @@ func TestOpenCodeStartupProofBindsConfigSubstitutions(t *testing.T) {
 		t.Fatal("changed environment expansion retained the proof")
 	}
 }
+
+func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
+	cwd := t.TempDir()
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("OPENCODE_CONFIG", "")
+	t.Setenv("OPENCODE_FLAGS", "")
+	t.Setenv("OPENCODE_CHANNEL", "")
+	proof := func() string {
+		t.Helper()
+		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		if err != nil || !validBootDigest(got) {
+			t.Fatalf("startup proof: %q, %v", got, err)
+		}
+		return got
+	}
+	original := proof()
+	for _, selector := range []struct{ name, value string }{
+		{"OPENCODE_FLAGS", "project_overlay"},
+		{"OPENCODE_CHANNEL", "dev"},
+	} {
+		t.Setenv(selector.name, selector.value)
+		if current := proof(); current == original || proof() != current {
+			t.Errorf("%s did not produce a distinct, stable proof", selector.name)
+		}
+		t.Setenv(selector.name, "")
+		if proof() != original {
+			t.Fatalf("restoring %s did not restore the original proof", selector.name)
+		}
+	}
+}

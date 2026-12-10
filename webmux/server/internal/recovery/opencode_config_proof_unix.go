@@ -76,13 +76,9 @@ func (p *openCodeInputProof) addConfigReferences(directory, text string) error {
 		if !seen {
 			name := token[len("{env:") : len(token)-1]
 			value = os.Getenv(name)
-			p.entries++
-			p.bytes += int64(len(value))
-			if p.entries > 256 || p.bytes > maxOpenCodeProofBytes || !utf8.ValidString(value) {
-				return ErrOpenCodeNotDispatched
+			if err := p.addEnvironment(token, value); err != nil {
+				return err
 			}
-			_ = p.encoder.Encode(token)
-			_ = p.encoder.Encode(value)
 			values[token] = value
 			escapedValues[token] = openCodeJSONStringContents(value)
 		}
@@ -129,6 +125,16 @@ func (p *openCodeInputProof) addConfigReferences(directory, text string) error {
 		}
 	}
 	return nil
+}
+
+func (p *openCodeInputProof) addEnvironment(input, value string) error {
+	p.entries++
+	p.bytes += int64(len(value))
+	if p.entries > 256 || p.bytes > maxOpenCodeProofBytes || !utf8.ValidString(value) {
+		return ErrOpenCodeNotDispatched
+	}
+	_ = p.encoder.Encode(input)
+	return p.encoder.Encode(value)
 }
 
 // JSON.stringify preserves Unicode characters and escapes JSON control

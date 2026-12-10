@@ -44,8 +44,15 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v3\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v4\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
+	// Native feature flags use the channel as a default and can be overridden
+	// independently of the files that declare them.
+	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_FLAGS"} {
+		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
+			return "", err
+		}
+	}
 	if runtime.GOOS == "darwin" {
 		account, err := user.Current()
 		if err != nil || account.Username == "" || filepath.Base(account.Username) != account.Username {
