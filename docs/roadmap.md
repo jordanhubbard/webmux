@@ -103,9 +103,12 @@ recorded IPv4 fixture scope. The
 [explicit IPv6 endpoint follow-up](validation/discovery-ipv6-linux-2026-11-28/README.md)
 fixes advertisements for concrete Linux listener bindings and passes the same
 protected application lifecycle and changed-identity refusal for native IPv6
-endpoints on a dual-stack LAN, with default IPv4 regression coverage. IPv6-only
-networks, scoped link-local behavior, other native platforms and the complete
-workflow remain open. A
+endpoints on a dual-stack LAN, with default IPv4 regression coverage. Later
+native tests covered IPv6-only Linux discovery and enrollment, duplicate
+link-local addresses on isolated interfaces, and installed Windows AMD64 viewer
+reconnect over IPv4 and IPv6. The [current discovery evidence](network-discovery.md#validation-and-remaining-acceptance)
+records those scenarios and the remaining packaged macOS, Windows ARM64 and
+managed-agent requirements. A
 [manual-peer fallback follow-up](validation/manual-discovery-fallback-2026-11-28/README.md)
 passes explicit HTTPS configuration and retained identity through both controller
 and receiver restarts with native IPv4/IPv6 discovery initialization failures,
@@ -114,8 +117,9 @@ on a working LAN; isolated-network and complete workflow acceptance remain open.
 [duplicate-host follow-up](validation/duplicate-host-discovery-2026-11-28/README.md)
 qualifies distinct untrusted receiver instances sharing one hostname, explicit
 primary-only enrollment and independent stale-duplicate expiry on native Linux
-IPv4/IPv6. It retains the remaining platform, forged-announcement and complete
-workflow requirements. The
+IPv4/IPv6. A later [forged-announcement control](validation/discovery-spoofed-announcement-631-2026-12-05/)
+verified that a discovered endpoint claiming an enrolled identity received no
+credentials when its TLS key failed verification. The
 [built-in coordination checkpoint](session-coordination.md) adds a durable
 node-local ledger and scoped ordinary-session CLI. Real-agent onboarding,
 managed/SSH interfaces and cross-node coordination still require implementation
@@ -131,9 +135,11 @@ adds single-node authority and explicit remote permissions. A
 [two-host native Claude workflow](validation/coordination-native-pair-2026-11-22/README.md)
 now proves discovery, overlap/busy behavior, acknowledged handoff and an actual
 guarded fixture job on configured macOS/Linux nodes with explicit scoped-tool
-permissions. Its failed policy/capture attempts remain separate. Managed/SSH,
-existing-agent onboarding, native discovery/enrollment, restart/reconnect and the
-complete workflow gates remain open.
+permissions. A [later physical macOS/Linux pair](https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7567323942)
+used mutual DNS-SD discovery and authenticated enrollment to qualify that
+ordinary-agent workflow with stock Claude Code. Managed and existing-agent
+onboarding, the full restart and failure controls, and MAC authority acceptance
+remain open.
 
 The [SSH project-context extension](validation/coordination-ssh-project-2026-11-22/README.md)
 now verifies ordinary SSH/mosh repository context through the authenticated
