@@ -45,6 +45,9 @@ jobs:
       - name: Require connected application in disposable hosted fixture
         shell: pwsh
         run: ./scripts/qualify-windows-local-application.ps1 -OutputDirectory "$env:RUNNER_TEMP/webmux-native-local-application"
+      - name: Verify installed WinSW restart and detached terminal custody
+        timeout-minutes: 6
+        run: node ./scripts/smoke-windows-installed-owner.mts ./webmux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
