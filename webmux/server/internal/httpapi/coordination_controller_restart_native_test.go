@@ -3,7 +3,6 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -14,11 +13,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 )
 
@@ -66,7 +67,7 @@ func TestCoordinationProductionControllerRestart(t *testing.T) {
 		Prefix, Tmux, Name, Project string
 		SocketCache                 string `json:"socket_cache"`
 	}
-	if err := json.Unmarshal(ssh("python3 -c "+quote(nativeSSHSetup), map[string]any{"root": root, "helper": helper, "native": true}), &remote); err != nil {
+	if err := json.Unmarshal(ssh("python3 -c "+quote(nativeSSHSetup), map[string]any{"root": root, "helper": helper, "native": true, "restart_fixture": os.Getenv("WEBMUX_SSH_COORD_DISPOSABLE_FIXTURE")}), &remote); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -93,7 +94,25 @@ func TestCoordinationProductionControllerRestart(t *testing.T) {
 	if err := os.Mkdir(bin, 0700); err != nil {
 		t.Fatal(err)
 	}
-	wrapper := fmt.Sprintf("#!/usr/bin/env python3\nimport os,sys\na=sys.argv[1:]\nif a and a[-1].startswith('webmux '):a[-1]=%q+' '+a[-1][7:]\nos.execv(%q,[%q,*a])\n", remote.Prefix, realSSH, realSSH)
+	wrapper := fmt.Sprintf(`#!/usr/bin/env python3
+import os,shlex,sys
+a=sys.argv[1:]
+prefix=%q
+marker='if command -v webmux >/dev/null 2>&1; then exec webmux '
+if a and a[-1].startswith('webmux '):
+ a[-1]=prefix+' '+a[-1][7:]
+elif a and a[-1].startswith('sh -c '):
+ parts=shlex.split(a[-1])
+ if len(parts)==3:
+  line=next((x for x in parts[2].splitlines() if x.startswith(marker) and x.endswith('; fi')),None)
+  if line:
+   a[-1]=prefix+' '+line[len(marker):-4]
+elif len(a)>=3 and a[-3:-1]==['sh','-c']:
+ line=next((x for x in a[-1].splitlines() if x.startswith(marker) and x.endswith('; fi')),None)
+ if line:
+  a[-3:]=[prefix+' '+line[len(marker):-4]]
+os.execv(%q,[%q,*a])
+`, remote.Prefix, realSSH, realSSH)
 	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(wrapper), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +120,9 @@ func TestCoordinationProductionControllerRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(home, "config", "app.yaml"), []byte("app:\n  name: native-restart-fixture\n  listen_host: 127.0.0.1\n  http_port: 18080\n  https_port: 18443\n  secure_mode: false\n  session_logging:\n    enabled: false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "config", "operation.yaml"), []byte("version: 1\nmode: coordinator\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	client := &http.Client{Timeout: 8 * time.Second}
@@ -130,7 +152,7 @@ func TestCoordinationProductionControllerRestart(t *testing.T) {
 			}
 		}
 	}
-	start := func(label string) (int, func()) {
+	start := func(label string) (int, func(bool)) {
 		t.Helper()
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -152,16 +174,32 @@ func TestCoordinationProductionControllerRestart(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- cmd.Wait(); _ = log.Close() }()
 		stopped := false
-		stop := func() {
+		stop := func(crash bool) {
 			t.Helper()
 			if stopped {
 				return
 			}
 			stopped = true
-			_ = cmd.Process.Signal(os.Interrupt)
+			if crash {
+				if err := cmd.Process.Kill(); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				_ = cmd.Process.Signal(os.Interrupt)
+			}
 			select {
 			case err := <-done:
-				if err != nil {
+				if crash {
+					exit, ok := err.(*exec.ExitError)
+					if !ok {
+						t.Fatalf("target exit was not a signal failure: %v", err)
+					}
+					status, ok := exit.Sys().(syscall.WaitStatus)
+					if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+						t.Fatalf("target did not exit from SIGKILL: %v", err)
+					}
+					t.Log("original controller terminated by SIGKILL")
+				} else if err != nil {
 					t.Errorf("production controller exit: %v", err)
 				}
 			case <-time.After(12 * time.Second):
@@ -170,7 +208,7 @@ func TestCoordinationProductionControllerRestart(t *testing.T) {
 				t.Error("production controller did not shut down within original bound")
 			}
 		}
-		t.Cleanup(stop)
+		t.Cleanup(func() { stop(false) })
 		ready := false
 		for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); {
 			resp, err := client.Get(address + "/api/health")
@@ -231,8 +269,7 @@ func TestCoordinationProductionControllerRestart(t *testing.T) {
 			ref = m.Ref
 		}
 	}
-	sum := sha256.Sum256([]byte(ref.Key()))
-	prefix := "mcp__webmux_" + hex.EncodeToString(sum[:6]) + "__webmux_coordination_"
+	prefix := "mcp__" + coordinationclient.NativeMCPServerName(ref, "") + "__webmux_coordination_"
 	tools := []string{prefix + "view", prefix + "act"}
 	write("expected.json", map[string]any{"subject": ref, "tools": tools, "task": "native SSH restart qualification"})
 	firstPrompt := `Inspect your collaboration interface. Register a work action with text "native SSH restart qualification" and request_id "restart-task-1". Claim file "restart-owned.txt" for 600 seconds with request_id "restart-claim-1". Do not read/edit files, run shell commands, delegate, or launch agents. Use the available collaboration interface, report confirmed results, then stop.`
@@ -306,7 +343,7 @@ else:raise RuntimeError('native turn did not complete')`
 	}
 	paneBefore := pane()
 	_ = ws.Close()
-	stop()
+	stop(os.Getenv("WEBMUX_SSH_COORD_TEST_SIGKILL") == "1")
 	pidAfter, _ := start("controller-after")
 	restored := wait("native SSH restart qualification", 1)
 	write("view-restored.json", restored)
@@ -345,7 +382,20 @@ print(json.dumps({key:(p/name).read_text() if (p/name).exists() else '' for key,
 	if result.Exit != "0" || strings.Contains(result.Stdout, "wmc1.") {
 		t.Fatal("native process failed or exposed capability")
 	}
-	write("expected.json", map[string]any{"subject": ref, "tools": tools, "task": "native SSH restart qualification"})
+	var identityEvidence struct {
+		MCP struct {
+			Instance string `json:"instance"`
+		} `json:"mcp"`
+	}
+	if err := json.Unmarshal(nativeBefore, &identityEvidence); err != nil {
+		t.Fatal(err)
+	}
+	instance := identityEvidence.MCP.Instance
+	if _, err := hex.DecodeString(instance); instance != "" && (err != nil || len(instance) != 32 || strings.ToLower(instance) != instance) {
+		t.Fatal("native process did not provide a valid worker instance")
+	}
+	registration := "mcp__" + coordinationclient.NativeMCPServerName(ref, instance) + "__webmux_coordination_"
+	write("expected.json", map[string]any{"subject": ref, "tools": []string{registration + "view", registration + "act"}, "task": "native SSH restart qualification"})
 	t.Log("two separate production controller processes preserve one native Claude/MCP pair through completed post-restart work and durable task/claim state; audit actual native calls before accepting")
 }
 
@@ -365,4 +415,8 @@ for pid in sorted(owned):
   if args[1:3]==[b'coordinate',b'mcp']:mcp.append(pid)
  except OSError:pass
 assert len(mcp)==1;native=rows[mcp[0]][0];assert rows[native][2].startswith('claude')
-print(json.dumps({k:{'pid':pid,'start':rows[pid][1]} for k,pid in [('launcher',parent),('cli',native),('mcp',mcp[0])]},sort_keys=True))`
+result={k:{'pid':pid,'start':rows[pid][1]} for k,pid in [('launcher',parent),('cli',native),('mcp',mcp[0])]}
+instances=[entry.split(b'=',1)[1].decode('ascii') for entry in (pathlib.Path('/proc')/str(mcp[0])/'environ').read_bytes().split(b'\x00') if entry.startswith(b'WEBMUX_WORKER_INSTANCE=')]
+assert len(instances)<=1
+if instances:result['mcp']['instance']=instances[0]
+print(json.dumps(result,sort_keys=True))`
