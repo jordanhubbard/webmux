@@ -198,10 +198,10 @@ func TestPausedCaptureCanObservePromptReadinessWithoutSavingItsDirectory(t *test
 
 func TestHostStateRejectsTraversalLinksAndOversizedRPC(t *testing.T) {
 	hostFixture(t)
-	if _, err := hostStateDirectory("../other"); err == nil {
+	if _, _, err := hostStateDirectory("../other"); err == nil {
 		t.Fatal("accepted directory traversal")
 	}
-	dir, _ := hostStateDirectory(testHostSession)
+	dir, _, _ := hostStateDirectory(testHostSession)
 	if err := os.Rename(filepath.Join(dir, "state.json"), filepath.Join(dir, "other.json")); err != nil {
 		t.Fatal(err)
 	}

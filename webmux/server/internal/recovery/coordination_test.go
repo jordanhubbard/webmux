@@ -34,14 +34,20 @@ func TestCoordinationProjectNativeInitialize(t *testing.T) {
 	os.Exit(0)
 }
 
-func TestCoordinationProjectRPCAuthenticatesAndInspectsWithoutRecording(t *testing.T) {
-	hostFixture(t)
+func coordinationTestRepository(t *testing.T) string {
+	t.Helper()
 	directory := t.TempDir()
 	for _, args := range [][]string{{"init"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "root"}, {"remote", "add", "origin", "https://example.test/team/ssh-project.git"}} {
 		if out, err := exec.Command("git", append([]string{"-C", directory}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("Git fixture: %v %s", err, out)
 		}
 	}
+	return directory
+}
+
+func TestCoordinationProjectRPCAuthenticatesAndInspectsWithoutRecording(t *testing.T) {
+	hostFixture(t)
+	directory := coordinationTestRepository(t)
 	paused := false
 	policy := HostRPC(context.Background(), RPCRequest{Protocol: 1, SessionID: testHostSession, Key: testHostKey, Operation: "policy", Recording: &paused})
 	if policy.Error != "" {

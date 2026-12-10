@@ -52,7 +52,11 @@ func TestPublishRequiresCanonicalLoopbackEndpoint(t *testing.T) {
 		{"http://[::1]:08080", false},
 	} {
 		t.Run(test.endpoint, func(t *testing.T) {
-			owner, err := Begin(t.TempDir())
+			home := filepath.Join(t.TempDir(), "home")
+			if err := os.Mkdir(home, 0700); err != nil {
+				t.Fatal(err)
+			}
+			owner, err := Begin(home)
 			if err != nil {
 				t.Fatal(err)
 			}

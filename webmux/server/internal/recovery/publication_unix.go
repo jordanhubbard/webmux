@@ -13,11 +13,16 @@ func syncDirectoryFile(directory *os.File) error {
 	return errors.Join(directory.Sync(), directory.Close())
 }
 
-func syncHostPublication(root *os.Root) error {
+func requireAutomaticHostPublication(*os.Root) error {
+	// The Unix publication path already propagates directory and device errors.
+	return nil
+}
+
+func syncHostPublication(root *os.Root, _, _ string, _ bool) (func() error, error) {
 	if err := syncRecoveryDirectories(root); err != nil {
-		return err
+		return nil, err
 	}
-	return syncPublicationDevice(root)
+	return nil, syncPublicationDevice(root)
 }
 
 func syncRecoveryDirectories(root *os.Root) error {
