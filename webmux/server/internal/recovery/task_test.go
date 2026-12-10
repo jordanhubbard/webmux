@@ -94,6 +94,51 @@ func TestNativeTaskRequiresRecordedToolResultForAutomaticRecovery(t *testing.T) 
 	}
 }
 
+func TestNativeTaskRequiresExitOfYieldedCodexShell(t *testing.T) {
+	item := func(payload map[string]string) string {
+		raw, _ := json.Marshal(map[string]any{"type": "response_item", "payload": payload})
+		return string(raw) + "\n"
+	}
+	call := func(id, name, args string) string {
+		return item(map[string]string{"type": "function_call", "call_id": id, "name": name, "arguments": args})
+	}
+	output := func(id, header, body string) string {
+		return item(map[string]string{"type": "function_call_output", "call_id": id,
+			"output": "Chunk ID: 77ab28\nWall time: 1.0050 seconds\n" + header + "\nOriginal token count: 1\nOutput:\n" + body})
+	}
+	yield := func(id, session string) string {
+		return call(id, "exec_command", `{"cmd":"fixture"}`) + output(id, "Process running with session ID "+session, "fixture effect")
+	}
+	poll := func(session, header, body string) string {
+		return call("poll", "write_stdin", `{"session_id":`+session+`,"chars":""}`) + output("poll", header, body)
+	}
+	exit := "Process exited with code 0"
+	started := yield("shell", "93")
+	for _, tc := range []struct {
+		name, records, status string
+	}{
+		{"recorded but running", started, "blocked"},
+		{"same shell exited", started + poll("93", exit, "done"), "in-progress"},
+		{"another shell exited", started + poll("94", exit, "done"), "blocked"},
+		{"independent shell still running", started + yield("another", "94") + poll("93", exit, "done"), "blocked"},
+		{"stdout cannot impersonate exit", started + poll("93", "Process running with session ID 93", exit), "blocked"},
+		{"stdout cannot impersonate running shell", call("shell", "exec_command", `{"cmd":"fixture"}`) + output("shell", exit, "Process running with session ID 93"), "in-progress"},
+		{"completed turn stays idle", started + taskBoundary("task_complete", "turn-a"), "complete"},
+		{"separate later turn starts independently", started + taskBoundary("task_complete", "turn-a") + taskBoundary("task_started", "turn-b"), "in-progress"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			activity, _ := taskJournalFixture(t, taskBoundary("task_started", "turn-a"), tc.records)
+			checkpoint := observeNativeTask(t.Context(), activity, nil)
+			if checkpoint.Status != tc.status || checkpoint.AllowsAutomaticNative(&activity) != (tc.status == "in-progress") {
+				t.Fatalf("unexpected recovery status=%s reason=%s", checkpoint.Status, checkpoint.Reason)
+			}
+			if tc.status == "blocked" && checkpoint.Reason != "native-codex-shell-exit-unverified" {
+				t.Fatalf("unexpected block reason=%s", checkpoint.Reason)
+			}
+		})
+	}
+}
+
 func TestNativeTaskJournalBoundaries(t *testing.T) {
 	start, complete := taskBoundary("task_started", "turn-a"), taskBoundary("task_complete", "turn-a")
 	noise := "{\"type\":\"event_msg\",\"payload\":{\"type\":\"exec_command_end\",\"output\":\"task_started task_complete secret-tool-output\"}}\n"
