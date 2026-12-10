@@ -7,6 +7,7 @@ import (
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 )
 
 func (s *Server) recordNativeTaskReceipt(owner string, source coordinatorNativeSource, task plane.CoordinatorTask, dispatch plane.TaskDispatch, state string, evidence any) error {
@@ -285,6 +286,9 @@ func (s *Server) dispatchObservedNativeSubject(ctx context.Context, owner string
 	detail := fmt.Sprintf("task=%s fence=%d dispatch=%s native_turn=%s; %s", task.ID, task.Fence, requestID, dispatch.NativeTurn, nativeTaskJSON(receipt))
 	if task.Spec.ScopeKind == "conversation_advice" {
 		detail = fmt.Sprintf("scope=conversation_advice record=%s fence=%d dispatch=%s; %s", task.ID, task.Fence, requestID, nativeTaskJSON(receipt))
+	}
+	if dispatch.OpenCode != nil && sendErr == nil && receipt.Outcome == "queued" && receipt.ClientID == requestID && receipt.Digest == inputDigest {
+		return detail, evaluator.ErrSteeringQueued
 	}
 	if sendErr == nil && (action != "resume_goal" || matchingGoalResumeReceipt(receipt, dispatch)) && receipt.Outcome == "acknowledged" && receipt.Turn == dispatch.NativeTurn && receipt.ClientID == requestID && receipt.Digest == inputDigest {
 		if err = s.recordNativeTaskReceipt(owner, source, task, dispatch, "acknowledged", receipt); err != nil {
