@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -23,17 +24,17 @@ type transcriptSink interface {
 	io.Closer
 }
 
-// A log owns its file and a bounded writer queue. The broker only enqueues;
+// A log owns its file and a byte-bounded writer buffer. The broker only enqueues;
 // writes and closes run without the broker lock. Stop drains accepted output.
 type transcriptLog struct {
 	path            string
 	name            string
 	mu              sync.Mutex
-	queue           chan string
+	pending         bytes.Buffer
+	available       *sync.Cond
 	done            chan struct{}
 	previous        <-chan struct{}
 	closing         bool
-	queuedBytes     int
 	reason          string
 	failureReported bool // guarded by Broker.mu
 }
@@ -52,16 +53,25 @@ func (l *transcriptLog) append(data string) error {
 	if l.closing {
 		return nil
 	}
-	if l.queuedBytes+len(data) > 4<<20 {
+	if len(data) > (4<<20)-l.pending.Len() {
 		return errors.New("transcript writer queue is full")
 	}
-	select {
-	case l.queue <- data:
-		l.queuedBytes += len(data)
-		return nil
-	default:
-		return errors.New("transcript writer queue is full")
+	l.pending.WriteString(data)
+	l.available.Signal()
+	return nil
+}
+
+func (l *transcriptLog) readPending(buffer []byte) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for l.pending.Len() == 0 && !l.closing {
+		l.available.Wait()
 	}
+	n, _ := l.pending.Read(buffer)
+	if l.pending.Len() == 0 && l.pending.Cap() > len(buffer) {
+		l.pending = bytes.Buffer{}
+	}
+	return n
 }
 func (l *transcriptLog) stop(reason string) {
 	if l == nil {
@@ -72,7 +82,7 @@ func (l *transcriptLog) stop(reason string) {
 	if !l.closing {
 		l.closing = true
 		l.reason = reason
-		close(l.queue)
+		l.available.Signal()
 	}
 }
 
@@ -86,12 +96,10 @@ func (b *Broker) writeTranscript(id string, r *run, l *transcriptLog, sink trans
 		<-l.previous
 	}
 	var failure error
-	for data := range l.queue {
-		l.mu.Lock()
-		l.queuedBytes -= len(data)
-		l.mu.Unlock()
+	buffer := make([]byte, 32<<10)
+	for n := l.readPending(buffer); n != 0; n = l.readPending(buffer) {
 		if failure == nil {
-			_, failure = io.WriteString(sink, data)
+			_, failure = sink.Write(buffer[:n])
 			if failure != nil {
 				l.stop("write_error")
 			}
@@ -204,7 +212,8 @@ func (b *Broker) openTranscriptLocked(e *entry, r *run) *transcriptLog {
 		b.audit(map[string]any{"type": "session_transcript_error", "session_id": e.value.ID, "launch_generation": r.generation, "path": path, "error": err.Error()})
 		return nil
 	}
-	l := &transcriptLog{path: path, name: name, queue: make(chan string, 256), done: make(chan struct{})}
+	l := &transcriptLog{path: path, name: name, done: make(chan struct{})}
+	l.available = sync.NewCond(&l.mu)
 	if resumed {
 		l.previous = r.log.done
 	}

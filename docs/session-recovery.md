@@ -43,6 +43,24 @@ authenticated recovery through restart, crash, executable/service/package upgrad
 and host reboot on supported local, SSH, mosh and native paths. Removing an
 integration completes none of those retained requirements.
 
+## Windows Codex tool execution in the classic sandbox
+
+In a native Windows 11 AMD64 WebMux terminal, the Codex 0.174.0 tool
+probe used `read-only`, `never` approval and
+`windows.sandbox = "unelevated"`. Results came from the native Codex
+journals.
+
+| Tool shell | Observed behavior |
+| --- | --- |
+| Default | Process startup failed with `0xc0000142` before running the probe. |
+| `powershell.exe` with `login=false` | Process startup failed with the same error. |
+| `cmd.exe` with `login=false` | The tool read the canary and refused both project and sibling-directory writes. It connected to the test's IPv4 loopback listener. |
+
+The classic sandbox configuration therefore provides no verified loopback
+denial in this setup. The probe used a local model fixture. Elevated sandbox
+policy, external-network restrictions and authenticated provider recovery are
+tracked separately. [Native test evidence](https://github.com/jordanhubbard/webmux/issues/538#issuecomment-7579867777)
+
 ## SSH helper discovery (#703)
 
 SSH windows need WebMux and tmux installed on the execution host to preserve
