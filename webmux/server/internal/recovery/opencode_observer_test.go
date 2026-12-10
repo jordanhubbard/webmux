@@ -179,17 +179,23 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		{"provider file", strings.ReplaceAll(provider, `"id":"fixture"`, `"id":"fixture","package":"aisdk:file:///tmp/provider.mjs"`), model},
 		{"model file", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"file:///tmp/provider.mjs"`)},
 		{"model variant file", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","variants":[{"id":"fixture","package":"../provider.mjs"}]`)},
+		{"cached package", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"aisdk:webmux-fixture-provider"`)},
+		{"unbundled native prefix", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"@opencode/ai/providers/openai-compatible/extra"`)},
 	} {
 		t.Run(sample.name, func(t *testing.T) {
 			proof, err := witness(t, sample.providers, sample.models)
 			if !errors.Is(err, errOpenCodeAutomaticProvider) || proof != "" {
-				t.Fatalf("executable provider file obtained a profile proof: %q, %v", proof, err)
+				t.Fatalf("external provider obtained a profile proof: %q, %v", proof, err)
 			}
 		})
 	}
 	stock := strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"@opencode/ai/providers/openai-compatible"`)
 	if proof, err := witness(t, provider, stock); err != nil || !validBootDigest(proof) {
 		t.Fatalf("stock provider proof unavailable: %v", err)
+	}
+	legacy := strings.ReplaceAll(stock, "@opencode/ai/", "@opencode-ai/ai/")
+	if proof, err := witness(t, provider, legacy); err != nil || !validBootDigest(proof) {
+		t.Fatalf("stock provider legacy alias proof unavailable: %v", err)
 	}
 }
 

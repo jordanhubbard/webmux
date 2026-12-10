@@ -10,13 +10,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
 
 var errOpenCodeAutomaticMCP = errors.New("automatic continuation cannot verify an enabled OpenCode MCP server")
 var errOpenCodeAutomaticPlugin = errors.New("automatic continuation cannot verify the active OpenCode plugins")
-var errOpenCodeAutomaticProvider = errors.New("automatic continuation cannot verify executable OpenCode provider files")
+var errOpenCodeAutomaticProvider = errors.New("automatic continuation cannot verify an external OpenCode provider package")
 
 func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
 	if key == "" {
@@ -55,7 +56,7 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 			return "", err
 		}
 		if path == "/api/provider" || path == "/api/model" {
-			if err := verifyOpenCodeProviderFiles(entries); err != nil {
+			if err := verifyOpenCodeProviderPackages(entries); err != nil {
 				return "", err
 			}
 		}
@@ -89,13 +90,17 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 	return hex.EncodeToString(proof.Sum(nil)), nil
 }
 
-func verifyOpenCodeProviderFiles(entries []any) error {
+func verifyOpenCodeProviderPackages(entries []any) error {
 	for _, entry := range entries {
 		row := entry.(map[string]any)
 		if err := verifyOpenCodeProviderPackage(row); err != nil {
 			return err
 		}
-		variants, _ := row["variants"].([]any)
+		rawVariants := row["variants"]
+		variants, ok := rawVariants.([]any)
+		if rawVariants != nil && !ok {
+			return ErrOpenCodeNotDispatched
+		}
 		for _, entry := range variants {
 			variant, ok := entry.(map[string]any)
 			if !ok {
@@ -118,12 +123,17 @@ func verifyOpenCodeProviderPackage(route map[string]any) error {
 	if !ok {
 		return ErrOpenCodeNotDispatched
 	}
-	specifier = strings.TrimPrefix(specifier, "aisdk:")
-	// OpenCode resolves these files on the first model call. The native
-	// inventory describes their location but cannot attest to their imports.
-	if strings.HasPrefix(specifier, "file:") || strings.HasPrefix(specifier, "data:") ||
-		strings.HasPrefix(specifier, "/") || strings.HasPrefix(specifier, "./") ||
-		strings.HasPrefix(specifier, "../") {
+	// Mirror the native package-name normalization and exact built-in lookup.
+	// Other names can execute from files or resolve through the npm cache,
+	// whose active package generation is absent from the inventory.
+	if legacy, ok := strings.CutPrefix(specifier, "@opencode-ai/ai/"); ok {
+		specifier = "@opencode/ai/" + legacy
+	} else {
+		specifier = strings.TrimPrefix(specifier, "aisdk:")
+	}
+	name, bundled := strings.CutPrefix(specifier, openCodeProviderPackagePrefix)
+	_, known := slices.BinarySearch(openCodeBuiltinProviderPackages, name)
+	if !bundled || !known {
 		return errOpenCodeAutomaticProvider
 	}
 	return nil
