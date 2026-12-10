@@ -39,6 +39,35 @@ func fixture(t *testing.T) (*Owner, string, <-chan struct{}) {
 	return o, s.URL, stopped
 }
 
+func TestPublishRequiresCanonicalLoopbackEndpoint(t *testing.T) {
+	for _, test := range []struct {
+		endpoint string
+		allowed  bool
+	}{
+		{"http://127.0.0.1:8080", true},
+		{"http://[::1]:8080", true},
+		{"http://[::]:8080", false},
+		{"http://[::ffff:127.0.0.1]:8080", false},
+		{"http://[::1%25lo]:8080", false},
+		{"http://[::1]:08080", false},
+	} {
+		t.Run(test.endpoint, func(t *testing.T) {
+			home := filepath.Join(t.TempDir(), "home")
+			if err := os.Mkdir(home, 0700); err != nil {
+				t.Fatal(err)
+			}
+			owner, err := Begin(home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { owner.Close() })
+			if err := owner.Publish(test.endpoint, func() {}); (err == nil) != test.allowed {
+				t.Fatalf("publish allowed=%t, want %t", err == nil, test.allowed)
+			}
+		})
+	}
+}
+
 func connect(t *testing.T, endpoint string) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	c, err := net.DialTimeout("tcp", strings.TrimPrefix(endpoint, "http://"), time.Second)

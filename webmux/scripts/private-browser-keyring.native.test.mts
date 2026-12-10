@@ -3,6 +3,7 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
@@ -69,6 +70,27 @@ test('real Playwright resolves the same installed engine before and inside the p
     assert.notEqual(privateEnv.XDG_CACHE_HOME, env.XDG_CACHE_HOME);
     assert.equal(executable(privateEnv), before);
   });
+});
+
+test('a long inherited temporary directory leaves room for the browser socket', async t => {
+  assert.equal(process.platform, 'linux');
+  const parent = fs.mkdtempSync('/tmp/wm-keyring-long-');
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const inherited = path.join(parent, 'nested-fixture-directory');
+  fs.mkdirSync(inherited, { mode: 0o700 });
+  t.mock.method(os, 'tmpdir', () => inherited);
+
+  let directory = '';
+  await withPrivateBrowserKeyring(process.env, async env => {
+    directory = path.dirname(env.TMPDIR!);
+    const socket = path.join(env.TMPDIR!, 'com.google.Chrome.XXXXXX', 'SingletonSocket');
+    assert.ok(Buffer.byteLength(socket) < 108, 'Chrome requires room for the Unix socket terminator');
+    assert.equal(fs.statSync(directory).mode & 0o777, 0o700);
+    assert.equal(path.dirname(env.XDG_DATA_HOME!), directory);
+    assert.ok(env.DBUS_SESSION_BUS_ADDRESS!.startsWith(`unix:path=${directory}/bus,`));
+  });
+  assert.equal(fs.existsSync(directory), false);
+  assert.deepEqual(fs.readdirSync(inherited), []);
 });
 
 test('native Go keeps its implicit compiled-package cache across private credential fixtures', async () => {
