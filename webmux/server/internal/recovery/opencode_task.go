@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 )
 
+const openCodeSnapshotDurabilityUnavailable = "native-opencode-snapshot-durability-unavailable"
+
 // OpenCodeTaskBoundary retains only ordered metadata from the official V2
 // store. A suspended turn or incomplete tool record carries no execution grant.
 type OpenCodeTaskBoundary struct {
@@ -137,8 +139,10 @@ func inspectOpenCodeTask(parent context.Context, a Activity, previous *TaskCheck
 		boot := currentExecutionBoot()
 		if boot != nil && *boot == *a.ExecutionBoot {
 			if err := verifyOpenCodeSnapshotConfig(parent, filepath.Dir(a.NativeStateFile), true); err != nil {
-				return unknownTask(a, "native-opencode-snapshot-durability-unavailable")
+				checkpoint.Reason = openCodeSnapshotDurabilityUnavailable
 			}
+		} else if previous != nil && previous.TaskID == checkpoint.TaskID && previous.Reason == openCodeSnapshotDurabilityUnavailable {
+			checkpoint.Reason = previous.Reason
 		}
 	}
 	return checkpoint

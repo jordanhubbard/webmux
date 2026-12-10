@@ -200,12 +200,29 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		if !errors.Is(err, errOpenCodeSnapshotConfig) {
 			t.Fatalf("a snapshot with a configured hook reached native probes: %v", err)
 		}
+		onHost := activity
+		onHost.ExecutionBoot = currentExecutionBoot()
+		if !onHost.ExecutionBoot.valid() {
+			t.Fatal("host lacks execution boot evidence")
+		}
+		waitingOnHost := *waiting
+		waitingOnHost.ExecutionBoot = onHost.ExecutionBoot
+		durable := inspectOpenCodeTask(t.Context(), onHost, inProgress, true)
+		if durable.Status != "in-progress" || durable.TaskID != inProgress.TaskID ||
+			durable.Reason != openCodeSnapshotDurabilityUnavailable || durable.Validate() != nil ||
+			durable.AllowsAutomaticNativeOnHost(&onHost, &waitingOnHost) {
+			t.Fatalf("failed snapshot publication lost the task or authorized automatic execution: %+v", durable)
+		}
 		write("config", config)
 		write("opencode.gitconfig", settings+"\n")
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); !errors.Is(err, errOpenCodeSnapshotConfig) {
 			t.Fatalf("changed native settings: %v", err)
 		}
 		write("opencode.gitconfig", settings)
+		resolved := inspectOpenCodeTask(t.Context(), onHost, durable, true)
+		if resolved.TaskID != durable.TaskID || !resolved.AllowsAutomaticNativeOnHost(&onHost, &waitingOnHost) {
+			t.Fatalf("verified snapshot publication could not restore eligibility: %+v", resolved)
+		}
 	})
 	t.Run("remote startup configuration before preflight", func(t *testing.T) {
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
