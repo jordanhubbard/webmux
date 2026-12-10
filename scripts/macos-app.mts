@@ -84,6 +84,14 @@ export function infoPlist(version: string): string {
 <key>CFBundleShortVersionString</key><string>${version}</string>
 <key>CFBundleVersion</key><string>${version.split('-')[0]}</string>
 <key>LSUIElement</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>WebMux uses the local network to find other WebMux servers and MAC, and to advertise this WebMux server.</string>
+<key>NSBonjourServices</key>
+<array>
+  <string>_webmux-node._tcp</string>
+  <string>_webmux._tcp</string>
+  <string>_webmuxs._tcp</string>
+  <string>_mac._tcp</string>
+</array>
 <key>NSDesktopFolderUsageDescription</key><string>WebMux terminal sessions need access to files you work with on your Desktop.</string>
 <key>NSDocumentsFolderUsageDescription</key><string>WebMux terminal sessions need access to your Documents.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>WebMux terminal sessions need access to files in Downloads.</string>
