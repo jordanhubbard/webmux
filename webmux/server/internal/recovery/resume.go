@@ -15,10 +15,11 @@ import (
 )
 
 type NativeResume struct {
-	Picker   bool            `json:"picker,omitempty"`
-	Task     *TaskCheckpoint `json:"task,omitempty"`
-	Activity Activity        `json:"activity"`
-	Context  string          `json:"context,omitempty"`
+	Picker      bool            `json:"picker,omitempty"`
+	Task        *TaskCheckpoint `json:"task,omitempty"`
+	Activity    Activity        `json:"activity"`
+	Context     string          `json:"context,omitempty"`
+	WaitingBoot *ExecutionBoot  `json:"waiting_boot,omitempty"`
 }
 
 func EncodeResume(activity Activity, context string) (string, error) {
@@ -50,6 +51,7 @@ func ResumeOnHost(encoded string) error {
 	if json.Unmarshal(data, &request) != nil || len(request.Context) > 16<<10 {
 		return errors.New("invalid native recovery payload")
 	}
+	request.WaitingBoot = nil
 	args, err := prepareNativeResume(request)
 	if err != nil {
 		return err
@@ -74,7 +76,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if request.Picker && (a.CLI != "codex" || request.Task != nil || request.Context != "") {
 		return nil, errors.New("native conversation selection requires an explicit Codex picker action")
 	}
-	if request.Task != nil && (request.Context != "" || !request.Task.AllowsAutomaticNative(&a)) {
+	if request.Task != nil && (request.Context != "" || !request.Task.AllowsAutomaticNativeOnHost(&a, &Event{Mode: "waiting", ExecutionBoot: request.WaitingBoot})) {
 		return nil, errors.New("invalid native task continuation")
 	}
 	args, err := ResumeArgv(a.CLI, a.NativeSessionID)

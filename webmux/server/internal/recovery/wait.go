@@ -47,6 +47,7 @@ func cachedActivity(state HostState) Activity {
 		activity.Running = state.Complete == nil || state.Complete.Instance != event.Instance
 		activity.CLI, activity.CLIVersion, activity.NativeSessionID, activity.NativeStateFile = event.CLI, event.Version, event.SessionID, event.StateFile
 		activity.NativeEvidence = event.NativeEvidence
+		activity.ExecutionBoot = event.ExecutionBoot
 		activity.Coordination = event.Coordination
 		activity.Argv = append([]string(nil), event.Argv...)
 		activity.Configuration = event.Configuration.Clone()
@@ -82,7 +83,11 @@ func preflightAction(state HostState, action RecoveryAction) (preparedAction, er
 		if action.Context != "" && !action.Confirm {
 			return preparedAction{}, errors.New("transcript handoff requires explicit confirmation")
 		}
-		args, err := prepareNativeResume(NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone()})
+		resume := NativeResume{Activity: activity, Context: action.Context, Task: action.Task.Clone()}
+		if action.Task != nil && state.Control != nil && activity.NativeEvidence == "native-selection" {
+			resume.WaitingBoot = state.Control.ExecutionBoot
+		}
+		args, err := prepareNativeResume(resume)
 		return preparedAction{Kind: "native", Cwd: activity.Cwd, Argv: args, CLI: activity.CLI, Configuration: activity.Configuration.Clone()}, err
 	case "replay":
 		if !action.Confirm || !activity.Replayable || activity.Command == "" || action.Context != "" {
@@ -157,7 +162,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if !nativeUUID.MatchString(action.ID) || action.Instance != instance {
 		return preparedAction{}, errors.New("stale or invalid recovery action")
 	}
-	state, err := updateHostState(id, key, false, nil)
+	state, err := updateHostStateWithDurability(id, key, false, action.Task != nil, nil)
 	if err != nil {
 		return preparedAction{}, err
 	}
@@ -175,7 +180,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if err := valid(&state); err != nil {
 		return preparedAction{}, err
 	}
-	if _, err := freshAutomaticTask(ctx, state, action, key); err != nil {
+	if _, err := freshAutomaticTask(ctx, state, action, key, false); err != nil {
 		return preparedAction{}, err
 	}
 	prepared, err := prepare(state, action)
@@ -193,11 +198,11 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if err := valid(&current); err != nil {
 		return preparedAction{}, err
 	}
-	fresh, err := freshAutomaticTask(ctx, current, action, key)
+	fresh, err := freshAutomaticTask(ctx, current, action, key, true)
 	if err != nil {
 		return preparedAction{}, err
 	}
-	_, err = updateHostState(id, key, false, func(state *HostState) error {
+	_, err = updateHostStateWithDurability(id, key, false, action.Task != nil, func(state *HostState) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -205,6 +210,12 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 			return err
 		}
 		if fresh != nil {
+			activity := cachedActivity(*state)
+			if activity.NativeEvidence == "native-selection" {
+				if err := claimSharedCodexRecovery(ctx, activity, *state.Control, fresh); err != nil {
+					return err
+				}
+			}
 			state.Task = sealTaskCheckpoint(fresh, key)
 			state.TaskCheckpoint, state.TaskHistory = state.Task.Clone(), state.Task.Clone()
 		}
@@ -272,20 +283,20 @@ fi
 
 // Read outside the cache lock. A final cache revision CAS below refuses policy,
 // worker or association changes during this observation and native preflight.
-func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAction, key string) (*TaskCheckpoint, error) {
+func freshAutomaticTask(ctx context.Context, state HostState, action RecoveryAction, key string, publish bool) (*TaskCheckpoint, error) {
 	if action.Task == nil {
 		return nil, nil
 	}
 	activity := cachedActivity(state)
 	proof := action.Task
-	if !state.Recording || proof.Validate() != nil || !authenticTaskCheckpoint(proof, key) || !proof.AllowsAutomaticNative(&activity) || !activity.CanAutoResumeNative() {
+	if !state.Recording || proof.Validate() != nil || !authenticTaskCheckpoint(proof, key) || !proof.AllowsAutomaticNativeOnHost(&activity, state.Control) {
 		return nil, errors.New("unfinished task continuation evidence is unavailable")
 	}
-	fresh := observeNativeTask(ctx, activity, proof)
+	fresh := inspectNativeTask(ctx, activity, proof, publish)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !fresh.AllowsAutomaticNative(&activity) || fresh.TaskID != proof.TaskID || fresh.Scope != proof.Scope || fresh.SourceFile != proof.SourceFile || fresh.BoundaryOffset != proof.BoundaryOffset || fresh.Sequence != proof.Sequence {
+	if !fresh.AllowsAutomaticNativeOnHost(&activity, state.Control) || fresh.TaskID != proof.TaskID || fresh.Scope != proof.Scope || fresh.SourceFile != proof.SourceFile || fresh.BoundaryOffset != proof.BoundaryOffset || fresh.Sequence != proof.Sequence {
 		if fresh.Status != "unknown" {
 			return nil, refreshRequired("native task changed or is no longer unfinished; refresh recovery")
 		}

@@ -250,7 +250,7 @@ func (b *Broker) Restore() error {
 	b.startPolicyLocked()
 	b.startCheckpointLocked()
 	if b.uncleanExit {
-		b.logger.Warn("previous webmux exit was unclean; interrupted sessions resume from the last checkpoint")
+		b.logger.Warn("previous webmux exit was unclean; checking interrupted sessions for eligible recovery checkpoints")
 	}
 	for _, id := range append([]string(nil), b.order...) {
 		if b.closed {

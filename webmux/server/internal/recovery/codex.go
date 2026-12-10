@@ -103,11 +103,14 @@ func processTreeOpenFiles(pid int, keep func(string) bool) []string {
 				children[parent] = append(children[parent], child)
 			}
 		}
-		for i := 0; i < len(pids) && len(pids) < 32; i++ {
-			pids = append(pids, children[pids[i]]...)
-		}
-		if len(pids) > 32 {
-			pids = pids[:32]
+		const maxProcesses = 32
+		for i := 0; i < len(pids); i++ {
+			descendants := children[pids[i]]
+			if len(descendants) > maxProcesses-len(pids) {
+				// An omitted process could own another matching journal.
+				return nil
+			}
+			pids = append(pids, descendants...)
 		}
 	}
 	var files []string

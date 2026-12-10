@@ -20,6 +20,7 @@ import time
 
 TOOLS = {"ssh": ["-V"], "mosh": ["--version"], "mosh-client": ["--version"],
          "mosh-server": ["--version"], "tmux": ["-V"], "guacd": ["-v"]}
+RUNTIME_TOOLS = ("ssh", "mosh-client", "mosh-server", "tmux")
 MAX_MAPS = 2 << 20
 
 
@@ -102,7 +103,7 @@ def parse_maps(text):
 
 def process_identity(proc):
     if proc.stat().st_uid != os.getuid():
-        raise PermissionError("Select a guacd process owned by the current account")
+        raise PermissionError("Select a process owned by the current account")
     stat = (proc / "stat").read_text()
     # comm may contain spaces or ')'; starttime is field 22 after the final ')'.
     fields = stat[stat.rfind(")") + 2:].split()
@@ -293,6 +294,22 @@ class NativePackages:
         return result
 
 
+def observe_native_tool(name, pid, packages, proc_root=Path("/proc")):
+    proc = proc_root / str(pid)
+    before = process_identity(proc)
+    executable = os.readlink(proc / "exe")
+    if not Path(executable).is_absolute() or Path(executable).name != name:
+        raise ValueError(f"Selected PID must be a live {name} executable")
+    identity = file_identity(executable)
+    if (identity["device"], identity["inode"]) != before[1:]:
+        raise RuntimeError("Native process executable does not match the on-disk file")
+    package = packages.lookup(Path(identity["path"]))
+    if before != process_identity(proc) or executable != os.readlink(proc / "exe"):
+        raise RuntimeError("Native process identity changed during observation")
+    return {"state": "observed", "tool": name, "pid": pid, "startTicks": before[0],
+            "file": identity, "package": package}
+
+
 def observe_guacd(pid, packages, proc_root=Path("/proc")):
     proc = proc_root / str(pid)
     before = process_identity(proc)
@@ -339,6 +356,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="new private JSON file; never overwritten")
     parser.add_argument("--guacd-pid", type=int, help="your active Linux guacd connection worker, after plugin loading")
     parser.add_argument("--tool", action="append", default=[], metavar="NAME=PATH", help="explicit executable for " + ", ".join(TOOLS))
+    parser.add_argument("--tool-pid", action="append", default=[], metavar="NAME=PID",
+                        help="observe a Linux process owned by your account for " + ", ".join(RUNTIME_TOOLS))
     args = parser.parse_args()
     if args.output.exists():
         parser.error("output already exists; preserve earlier observations")
@@ -350,6 +369,18 @@ def main():
         if not separator or name not in TOOLS or not path or name in overrides:
             parser.error("--tool requires one NAME=PATH per known tool")
         overrides[name] = path
+    runtime_tools = {}
+    if args.tool_pid and platform.system() != "Linux":
+        parser.error("--tool-pid requires Linux")
+    for value in args.tool_pid:
+        name, _, pid_text = value.partition("=")
+        try:
+            pid = int(pid_text)
+        except ValueError:
+            pid = 0
+        if name not in RUNTIME_TOOLS or pid <= 0 or pid in runtime_tools:
+            parser.error("--tool-pid requires a supported NAME and a distinct positive PID")
+        runtime_tools[pid] = name
     packages = NativePackages()
     result = {"schema": 1, "observedUTC": datetime.now(timezone.utc).isoformat(), "system": platform.system(),
               "architecture": platform.machine(), "tools": {}, "guacdProcess": {"state": "not_observed"},
@@ -369,6 +400,19 @@ def main():
                                       "package": packages.lookup(Path(identity["path"]))}
         except (OSError, RuntimeError, ValueError) as error:
             result["tools"][name] = {"state": "unavailable", "error": str(error)}
+    if runtime_tools:
+        processes = []
+        for pid, name in runtime_tools.items():
+            try:
+                process = observe_native_tool(name, pid, packages)
+            except (OSError, RuntimeError, ValueError) as error:
+                parser.exit(1, f"Native process inventory not written: {error}\n")
+            selected = result["tools"][name]
+            process["versionToolMatchesExecutable"] = selected.get("file") == process["file"]
+            if process["versionToolMatchesExecutable"]:
+                process["versionProbe"] = selected["versionProbe"]
+            processes.append(process)
+        result["runtimeProcesses"] = processes
     if args.guacd_pid is not None:
         try:
             result["guacdProcess"] = observe_guacd(args.guacd_pid, packages)

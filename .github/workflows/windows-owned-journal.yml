@@ -108,24 +108,40 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $frozen = 'd7bb0d0074635c29b81cea9642e9372c79cba1f2'
-          git fetch --no-tags --depth=1 origin $frozen
-          if ($LASTEXITCODE -ne 0) { throw 'Frozen source unavailable' }
-          $old = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'frozen-codex-process.go'
-          $start = [Diagnostics.ProcessStartInfo]::new('git')
-          $start.ArgumentList.Add('show')
-          $start.ArgumentList.Add("${frozen}:webmux/server/internal/recovery/codex_process_windows.go")
-          $start.RedirectStandardOutput = $true
-          $process = [Diagnostics.Process]::Start($start)
-          $stream = [IO.File]::Create($old)
-          try { $process.StandardOutput.BaseStream.CopyTo($stream) } finally { $stream.Dispose() }
-          $process.WaitForExit()
-          if ($process.ExitCode -ne 0) { throw 'Frozen source read failed' }
-          $blob = (git hash-object --no-filters $old).Trim()
-          $expected = (git rev-parse "${frozen}:webmux/server/internal/recovery/codex_process_windows.go").Trim()
-          if ($blob -ne $expected) { throw 'Frozen source bytes changed' }
-          $production = (Resolve-Path 'internal/recovery/codex_process_windows.go').Path
+          # Pair the frozen scanner with its compatible pre-rescan test entry
+          # point. The selected foreign-process counterexample stays current.
+          $compat = 'eedff867720adea11cbc8214f298e5337eda93fe'
+          $replacements = @{}
+          $hashes = @{}
+          $sources = @(
+            @{ revision = $frozen; name = 'codex_process_windows.go' },
+            @{ revision = $compat; name = 'codex_process_windows_test.go' }
+          )
+          foreach ($item in $sources) {
+            $revision = $item.revision
+            $name = $item.name
+            git fetch --no-tags --depth=1 origin $revision
+            if ($LASTEXITCODE -ne 0) { throw "Frozen source unavailable: $name" }
+            $repositoryPath = "webmux/server/internal/recovery/$name"
+            $reference = "${revision}:${repositoryPath}"
+            $old = Join-Path $env:OWNED_JOURNAL_RECEIPTS "frozen-$name"
+            $start = [Diagnostics.ProcessStartInfo]::new('git')
+            $start.ArgumentList.Add('show')
+            $start.ArgumentList.Add($reference)
+            $start.RedirectStandardOutput = $true
+            $process = [Diagnostics.Process]::Start($start)
+            $stream = [IO.File]::Create($old)
+            try { $process.StandardOutput.BaseStream.CopyTo($stream) } finally { $stream.Dispose() }
+            $process.WaitForExit()
+            if ($process.ExitCode -ne 0) { throw "Frozen source read failed: $name" }
+            $blob = (git hash-object --no-filters $old).Trim()
+            $expected = (git rev-parse $reference).Trim()
+            if ($blob -ne $expected) { throw "Frozen source bytes changed: $name" }
+            $hashes[$name] = $blob
+            $replacements[(Resolve-Path "internal/recovery/$name").Path] = $old
+          }
           $overlay = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'negative-overlay.json'
-          @{ Replace = @{ $production = $old } } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
+          @{ Replace = $replacements } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
           $test = 'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal'
           $arguments = @('test', '-json', '-overlay', $overlay, '-tags=webmux_native_foreign_process', './internal/recovery', '-run', "^${test}$/^readable-owner$", '-count=1', '-failfast', '-timeout=3m')
           if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
@@ -135,7 +151,7 @@ jobs:
           $failed = @($events | Where-Object { $_.Action -eq 'fail' -and $_.Test -eq $test })
           $output = ($events | Where-Object { $_.Test -like "$test*" -and $_.Action -eq 'output' } | ForEach-Object { $_.Output }) -join ''
           if ($failed.Count -ne 1 -or $output -notmatch 'verified foreign descendant poisoned owned journal: candidatePresent=false rootAlive=true rootCreationMatches=true worker=refused operation=open-descendant-process win32=5') { throw 'Expected native permission refusal was not reproduced' }
-          @{ frozenSource = $frozen; sourceBlob = $blob; expectedPermissionRefusal = $true } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:OWNED_JOURNAL_RECEIPTS/negative-verification.json"
+          @{ frozenSource = $frozen; compatibleTestSource = $compat; sourceBlobs = $hashes; expectedPermissionRefusal = $true } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:OWNED_JOURNAL_RECEIPTS/negative-verification.json"
           $global:LASTEXITCODE = 0 # The expected failure was verified above.
       - name: Repeat the complete process-owned journal inventory
         shell: pwsh

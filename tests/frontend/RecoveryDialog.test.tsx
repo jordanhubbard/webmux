@@ -32,16 +32,44 @@ it('shows provider task completion without starting recovery and preserves the m
   expect(recover).not.toHaveBeenCalled();
 });
 
-it('explains an uncertain OpenCode tool result and keeps recovery explicit', async () => {
+it.each([
+  { provider: 'opencode', reason: 'native-opencode-tool-outcome-uncertain', message: /OpenCode has no confirmed outcome for a tool/ },
+  { provider: 'codex', reason: 'native-codex-tool-outcome-uncertain', message: /Codex has no recorded result for a tool/ },
+  { provider: 'codex', reason: 'native-codex-shell-exit-unverified', message: /Codex reported that a shell process was still running/ },
+  { provider: 'codex', reason: 'native-codex-code-mode-effects-unverified', message: /Codex Code Mode has no recorded confirmation that its nested tools finished/ },
+])('explains an uncertain $provider tool result and keeps recovery explicit', async ({ provider, reason, message }) => {
   const value = waitingEvidence();
-  value.state!.activity!.cli = 'opencode';
-  value.state!.task = { provider: 'opencode', native_session_id: 'native-id', task_id: 'turn-one',
-    status: 'blocked', reason: 'native-opencode-tool-outcome-uncertain' };
+  value.state!.activity!.cli = provider;
+  value.state!.task = { provider, native_session_id: 'native-id', task_id: 'turn-one', status: 'blocked', reason };
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
   const recover = vi.spyOn(api, 'recoverSession');
   render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
-  expect(await screen.findByText(/OpenCode has no confirmed outcome for a tool/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Resume opencode conversation' })).toBeEnabled();
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByRole('button', { name: `Resume ${provider} conversation` })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
+it.each([
+  { reason: undefined, message: 'No saved provider checkpoint is available for automatic continuation.' },
+  { reason: 'native-identity-unavailable', message: 'WebMux could not verify the original provider conversation for automatic continuation.' },
+  { reason: 'native-opencode-identity-unavailable', message: 'WebMux could not verify the original provider conversation for automatic continuation.' },
+])('explains absent recovery evidence ($reason) without selecting a conversation', async ({ reason, message }) => {
+  const value = waitingEvidence();
+  value.can_resume_cli = false;
+  value.can_replay = false;
+  const activity = value.state!.activity!;
+  activity.native_session_id = undefined;
+  if (reason) {
+    const provider = reason === 'native-opencode-identity-unavailable' ? 'opencode' : 'codex';
+    activity.cli = provider;
+    value.state!.task = { provider, status: 'unknown', reason };
+  }
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Resume .* conversation$/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start a shell' })).toBeEnabled();
   expect(recover).not.toHaveBeenCalled();
 });
 

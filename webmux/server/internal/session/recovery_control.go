@@ -64,7 +64,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
-		TaskEvidence: true, OpenCodeTaskEvidence: true,
+		TaskEvidence: true, OpenCodeTaskEvidence: true, ExecutionBootEvidence: true,
 	})
 	cancel()
 	b.mu.Lock()
@@ -85,7 +85,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			optIn := state != nil && state.AutoResume
 			// CLI liveness and a clean/unclean marker cannot establish unfinished
 			// work. Missing, completed, paused and unknown task evidence stays manual.
-			resumable := state != nil && state.Activity.CanAutoResumeNative() && state.Task.AllowsAutomaticNative(state.Activity)
+			resumable := state != nil && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control)
 			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
 			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
@@ -99,12 +99,26 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			// Consume startup admission at the first authenticated settled observation.
 			// It must not turn a later, unrelated task into a delayed startup action.
 			if r.recoveryError == "" && (control != nil && (control.Mode == "waiting" || control.Ready) || state != nil && state.Disposition == "reattached") {
+				if r.startupTaskRecovery {
+					status := "missing"
+					if state != nil && state.Task != nil {
+						status = "invalid"
+						if state.Task.Validate() == nil {
+							status = state.Task.Status
+						}
+					}
+					b.logger.Info("automatic startup recovery evaluated",
+						"session_id", id, "checkpoint_status", status, "checkpoint_eligible", resumable,
+						"recording", recording && response.Recording, "waiting_worker_available", waiting,
+						"intent_available", intentOpen, "reattached", state != nil && state.Disposition == "reattached",
+						"request_prepared", automatic != nil)
+				}
 				r.startupTaskRecovery = false
 			}
 		}
 	}
 	if automatic != nil && b.uncleanExit {
-		b.logger.Info("resume interrupted session after unclean exit", "session_id", id)
+		b.logger.Info("prepared native recovery request after unclean exit", "session_id", id)
 	}
 	b.mu.Unlock()
 	e.logOperation.Unlock()
@@ -187,6 +201,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			a.CLI, a.CLIVersion, a.NativeSessionID, a.NativeStateFile = native.CLI, native.Version, native.SessionID, native.StateFile
 			a.Coordination = native.Coordination
 			a.NativeEvidence = native.NativeEvidence
+			a.ExecutionBoot = native.ExecutionBoot
 			a.Configuration = native.Configuration.Clone()
 			a.Cwd, a.ShellInstance, a.Platform = native.Cwd, native.Instance, native.Platform
 			a.Argv, a.Source = append([]string(nil), native.Argv...), "cli-native-state"
@@ -322,7 +337,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		}
 	}
 	if input.automaticTask != nil && (state == nil || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
-		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNative(state.Activity)) {
+		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNativeOnHost(state.Activity, r.recoveryControl)) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}

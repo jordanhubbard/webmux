@@ -2,6 +2,7 @@ import { disposeFixtureTerminal } from './terminal-lifecycle.mts';
 import { test, expect } from '@playwright/test';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 
 test('accessible controls retain live identity, refuse stale references and dispatch once', async ({ request }, info) => {
  test.setTimeout(90_000);
@@ -9,6 +10,12 @@ test('accessible controls retain live identity, refuse stale references and disp
  let automaticNavigation = false;
  let navigationPhase = 'initial';
  const destinationRequests: { phase: string; method: string | undefined; destination: string | string[] | undefined; mode: string | string[] | undefined; user: string | string[] | undefined }[] = [];
+ const navigationPhases: { phase: string; workerEventsObserved: number }[] = [];
+ let workerNavigation: { events: unknown[]; dropped: number } | undefined;
+ const beginNavigationPhase = (phase: string) => {
+  navigationPhase = phase;
+  navigationPhases.push({ phase, workerEventsObserved: workerNavigation?.events.length ?? 0 });
+ };
  let viewport: { width: number; height: number } | undefined, confirmed = false, releases = 0;
  const entered: string[] = [];
  const framePresses: Record<string, number> = {};
@@ -72,6 +79,7 @@ test('accessible controls retain live identity, refuse stale references and disp
   expect(response.ok()).toBe(true);
   const frame = await response.json();
   if (frame.control?.token) token = frame.control.token;
+  if (frame.navigationDiagnostics) workerNavigation = frame.navigationDiagnostics;
   return frame;
  };
  const read = async () => {
@@ -188,7 +196,7 @@ test('accessible controls retain live identity, refuse stale references and disp
   expect(presses).toBe(1);
   snapshot = await read();
   const previousDocument = snapshot.nodes.find(n => n.name === 'Submit action')!;
-  navigationPhase = 'page-initiated';
+  beginNavigationPhase('page-initiated');
   automaticNavigation = true;
   await expect.poll(async () => (await call({ action: 'frame' })).url).toBe(origin + '/second');
   // Only frame polls ran during this page-initiated navigation: the worker
@@ -196,7 +204,7 @@ test('accessible controls retain live identity, refuse stale references and disp
   expect((await call({ action: 'activate_element', target: snapshot.target, element: previousDocument.element })).error).toContain('changed');
   expect(presses).toBe(1);
   automaticNavigation = false;
-  navigationPhase = 'navigate-back';
+  beginNavigationPhase('navigate-back');
   await call({ action: 'navigate', url: origin });
   await expect.poll(async () => (await call({ action: 'frame' })).url).toBe(origin + '/');
   // A read followed only by frame polling and resize keeps semantic handles;
@@ -204,16 +212,24 @@ test('accessible controls retain live identity, refuse stale references and disp
   snapshot = await read();
   await call({ action: 'resize', width: 1000, height: 700 });
   const link = snapshot.nodes.find(n => n.name === 'Open destination')!;
-  navigationPhase = 'explicit-link';
+  beginNavigationPhase('explicit-link');
   await call({ action: 'activate_element', target: snapshot.target, element: link.element });
   await expect.poll(async () => (await call({ action: 'frame' })).url).toBe(origin + '/second');
   expect(linkDocuments, JSON.stringify({ destinationRequests })).toBe(2);
   expect(presses).toBe(1);
  } finally {
-  await request.delete(endpoint, { data: { viewer, controlToken: token } }).catch(() => {});
-  await disposeFixtureTerminal(request, id, info);
-  if (process.platform !== 'win32') { try { execFileSync('tmux', ['kill-session', '-t', `webmux-${id}`]); } catch { /* already closed */ } }
-  site.closeAllConnections();
-  await new Promise<void>(resolve => site.close(() => resolve()));
+  try {
+   const receipt = info.outputPath('accessible-link-navigation.json');
+   await writeFile(receipt, JSON.stringify({ linkDocuments, destinationRequests, navigationPhases, workerNavigation: workerNavigation ?? null }, null, 2));
+   await info.attach('accessible-link-navigation', {
+    path: receipt, contentType: 'application/json',
+   });
+  } finally {
+   await request.delete(endpoint, { data: { viewer, controlToken: token } }).catch(() => {});
+   await disposeFixtureTerminal(request, id, info);
+   if (process.platform !== 'win32') { try { execFileSync('tmux', ['kill-session', '-t', `webmux-${id}`]); } catch { /* already closed */ } }
+   site.closeAllConnections();
+   await new Promise<void>(resolve => site.close(() => resolve()));
+  }
  }
 });

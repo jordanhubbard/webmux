@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -76,9 +77,15 @@ func (t *TaskCheckpoint) Clone() *TaskCheckpoint {
 }
 
 func (t *TaskCheckpoint) AllowsAutomaticNative(a *Activity) bool {
+	return t.AllowsAutomaticNativeOnHost(a, nil)
+}
+
+func (t *TaskCheckpoint) AllowsAutomaticNativeOnHost(a *Activity, control *Event) bool {
 	// Legacy snapshots can still be reviewed and resumed manually, but cannot
 	// identify which runtime an unattended continuation would execute.
-	return t != nil && t.Provider == "codex" && a != nil && a.CanAutoResumeNative() &&
+	sharedRestart := a != nil && a.NativeEvidence == "native-selection" && control != nil &&
+		control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
+	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart) &&
 		a.Configuration != nil && a.Configuration.Version == 2 && a.Configuration.Validate(a.CLI) == nil &&
 		t.Status == "in-progress" && t.Validate() == nil && t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
 }
@@ -128,9 +135,12 @@ func unknownTask(a Activity, reason string) *TaskCheckpoint {
 	return &TaskCheckpoint{Provider: a.CLI, NativeSessionID: a.NativeSessionID, Status: "unknown", Reason: reason}
 }
 
-// observeNativeTask is read-only. Its only production caller authenticates the
-// execution-host cache first and invokes it only while capture is enabled.
+// observeNativeTask reads provider evidence without publishing a checkpoint.
 func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint) *TaskCheckpoint {
+	return inspectNativeTask(ctx, a, previous, false)
+}
+
+func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint, publish bool) *TaskCheckpoint {
 	if a.CLI == "opencode" {
 		return observeOpenCodeTask(ctx, a, previous)
 	}
@@ -145,33 +155,9 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if !ValidNativeID(a.CLI, a.NativeSessionID) || !trustedIdentity && !continuity {
 		return unknownTask(a, "native-identity-unavailable")
 	}
-	home := os.Getenv("CODEX_HOME")
-	if a.Configuration != nil {
-		if a.Configuration.ManualReason != "" {
-			return unknownTask(a, "native-configuration-unavailable")
-		}
-		// A captured absence must not inherit another controller's override.
-		home = a.Configuration.Roots["CODEX_HOME"]
-		if home == "" {
-			userHome := a.Configuration.Roots["HOME"]
-			if runtime.GOOS == "windows" {
-				userHome = a.Configuration.Roots["USERPROFILE"]
-			}
-			if !filepath.IsAbs(userHome) {
-				return unknownTask(a, "native-configuration-unavailable")
-			}
-			home = filepath.Join(userHome, ".codex")
-		}
-	}
-	if home == "" {
-		userHome, err := os.UserHomeDir()
-		if err != nil {
-			return unknownTask(a, "native-journal-unavailable")
-		}
-		home = filepath.Join(userHome, ".codex")
-	}
-	if !filepath.IsAbs(home) {
-		return unknownTask(a, "native-configuration-unavailable")
+	home, reason := codexRecoveryHome(a.Configuration)
+	if reason != "" {
+		return unknownTask(a, reason)
 	}
 	root, err := filepath.EvalSymlinks(filepath.Join(home, "sessions"))
 	if err != nil || !filepath.IsAbs(a.NativeStateFile) {
@@ -239,6 +225,15 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	var hintSequence uint64
 	var hintTurn, lastTurn, turnTrigger string
 	var turnOffset int64
+	type toolResult struct{ kind, id string }
+	type shellCall struct {
+		startsSession bool
+		pollsSession  uint64
+	}
+	var pendingTools map[toolResult]shellCall
+	var runningShells map[uint64]struct{}
+	var unidentifiedTool bool
+	var codeModeEffectsUnverified bool
 	for {
 		line, committed, readErr := taskRecord(ctx, reader)
 		if len(line) == 0 && readErr == io.EOF {
@@ -266,11 +261,14 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 					TurnID  string `json:"turn_id"`
 					Trigger string `json:"turn_trigger"`
 				} `json:"turn_attribution"`
-				Type     string          `json:"type"`
-				TurnID   string          `json:"turn_id"`
-				Error    json.RawMessage `json:"error"`
-				ThreadID string          `json:"threadId"`
-				Goal     struct {
+				Type      string          `json:"type"`
+				CallID    string          `json:"call_id"`
+				Arguments json.RawMessage `json:"arguments"`
+				Output    codexToolOutput `json:"output"`
+				TurnID    string          `json:"turn_id"`
+				Error     json.RawMessage `json:"error"`
+				ThreadID  string          `json:"threadId"`
+				Goal      struct {
 					ThreadID  string `json:"threadId"`
 					CreatedAt int64  `json:"createdAt"`
 					Status    string `json:"status"`
@@ -283,6 +281,43 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			continue
 		}
 		if record.Type != "event_msg" {
+			if record.Type == "response_item" && lastTurn != "" {
+				kind, id := record.Payload.Type, record.Payload.CallID
+				if kind == "custom_tool_call" && record.Payload.Namespace == "" && record.Payload.Name == "exec" {
+					// The native cell result can report completion while a nested shell still runs.
+					codeModeEffectsUnverified = true
+				}
+				if resultKind := codexToolResultKind(kind); resultKind != "" {
+					if !validTaskID(id) {
+						unidentifiedTool = true
+					} else {
+						if pendingTools == nil {
+							pendingTools = make(map[toolResult]shellCall)
+						}
+						var call shellCall
+						if kind == "function_call" && record.Payload.Namespace == "" {
+							call.startsSession = record.Payload.Name == "exec_command"
+							if record.Payload.Name == "write_stdin" {
+								call.pollsSession = codexShellPollSession(record.Payload.Arguments)
+							}
+						}
+						pendingTools[toolResult{resultKind, id}] = call
+					}
+				} else if output := record.Payload.Output; output.present {
+					key := toolResult{kind, id}
+					call := pendingTools[key]
+					delete(pendingTools, key)
+					if output.runningSession != 0 && (call.startsSession || call.pollsSession == output.runningSession) {
+						if runningShells == nil {
+							runningShells = make(map[uint64]struct{})
+						}
+						runningShells[output.runningSession] = struct{}{}
+					}
+					if output.exited && call.pollsSession != 0 {
+						delete(runningShells, call.pollsSession)
+					}
+				}
+			}
 			if record.Type == "response_item" && record.Payload.Type == "function_call_output" && record.Payload.Name == "goal_objective" && record.Payload.Namespace == "agent" && validTaskID(lastTurn) && record.Payload.Metadata.TurnID == lastTurn {
 				hintOffset, hintSequence, hintTurn = offset, sequence, lastTurn
 			}
@@ -333,6 +368,14 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			switch record.Payload.Type {
 			case "task_started", "turn_started":
 				checkpoint.Status = "in-progress"
+				if record.Payload.TurnID != lastTurn {
+					clear(pendingTools)
+					if !goalCanContinue {
+						clear(runningShells)
+						codeModeEffectsUnverified = false
+					}
+					unidentifiedTool = false
+				}
 				lastTurn, turnTrigger = record.Payload.TurnID, ""
 				turnOffset = offset
 				if record.Payload.Attribution.TurnID == lastTurn {
@@ -384,7 +427,96 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if hintOffset != 0 && checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, home)
 	}
+	if checkpoint.Status == "in-progress" && (unidentifiedTool || len(pendingTools) != 0) {
+		// The tool may have changed external state before Codex recorded its result.
+		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-tool-outcome-uncertain"
+	}
+	if checkpoint.Status == "in-progress" && len(runningShells) != 0 {
+		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-shell-exit-unverified"
+	}
+	if checkpoint.Status == "in-progress" && codeModeEffectsUnverified {
+		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-code-mode-effects-unverified"
+	}
+	if publish && taskHistoryAnchor(checkpoint) && checkpoint.Reason != "native-journal-behind-checkpoint" {
+		if err := syncNativeJournal(ctx, directory, relative, file, before); err != nil {
+			return unknownTask(a, "native-journal-durability-unavailable")
+		}
+	}
 	return checkpoint
+}
+
+// Stock Codex 0.174 emits these headers before any shell output. Match the
+// JSON string envelope through its Output delimiter, never the command body.
+var codexExecHeader = regexp.MustCompile(`^"(?:Chunk ID: [0-9a-f]+\\n)?Wall time: [0-9]+\.[0-9]{4} seconds\\n(?:(Process exited with code -?[0-9]+)\\n)?(?:Process running with session ID ([0-9]{1,20})\\n)?(?:Original token count: [0-9]+\\n)?Output:\\n`)
+
+type codexToolOutput struct {
+	runningSession  uint64
+	present, exited bool
+}
+
+func (output *codexToolOutput) UnmarshalJSON(value []byte) error {
+	output.present = !bytes.Equal(value, []byte("null"))
+	if header := codexExecHeader.FindSubmatch(value); header != nil {
+		if session, err := strconv.ParseUint(string(header[2]), 10, 64); err == nil {
+			output.runningSession = session
+		}
+		output.exited = len(header[1]) != 0 && len(header[2]) == 0
+	}
+	return nil
+}
+
+func codexShellPollSession(value json.RawMessage) uint64 {
+	var arguments string
+	var poll struct {
+		SessionID uint64 `json:"session_id"`
+	}
+	if json.Unmarshal(value, &arguments) != nil || json.Unmarshal([]byte(arguments), &poll) != nil {
+		return 0
+	}
+	return poll.SessionID
+}
+
+func codexToolResultKind(callKind string) string {
+	switch callKind {
+	case "function_call", "local_shell_call":
+		return "function_call_output"
+	case "custom_tool_call":
+		return "custom_tool_call_output"
+	default:
+		return ""
+	}
+}
+
+func codexRecoveryHome(configuration *NativeConfiguration) (home, reason string) {
+	home = os.Getenv("CODEX_HOME")
+	if configuration != nil {
+		if configuration.ManualReason != "" {
+			return "", "native-configuration-unavailable"
+		}
+		// A captured absence must not inherit another controller's override.
+		home = configuration.Roots["CODEX_HOME"]
+		if home == "" {
+			userHome := configuration.Roots["HOME"]
+			if runtime.GOOS == "windows" {
+				userHome = configuration.Roots["USERPROFILE"]
+			}
+			if !filepath.IsAbs(userHome) {
+				return "", "native-configuration-unavailable"
+			}
+			home = filepath.Join(userHome, ".codex")
+		}
+	}
+	if home == "" {
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return "", "native-journal-unavailable"
+		}
+		home = filepath.Join(userHome, ".codex")
+	}
+	if !filepath.IsAbs(home) {
+		return "", "native-configuration-unavailable"
+	}
+	return home, ""
 }
 
 // A single record is bounded even when a provider's tool output is enormous.
@@ -424,7 +556,7 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 		if previous != nil && (!authenticTaskCheckpoint(previous, key) || previous.Validate() != nil) {
 			checkpoint = unknownTask(a, "task-checkpoint-integrity-unavailable")
 		} else {
-			checkpoint = observeNativeTask(ctx, a, previous)
+			checkpoint = inspectNativeTask(ctx, a, previous, true)
 		}
 	}
 	if err := ctx.Err(); err != nil {

@@ -75,6 +75,20 @@ func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t 
 				}
 			} else {
 				statuses.Add(1)
+				recorded := httptest.NewRecorder()
+				next.ServeHTTP(recorded, r)
+				var receipt plane.RemoteReceipt
+				if recorded.Code == http.StatusOK && json.Unmarshal(recorded.Body.Bytes(), &receipt) == nil {
+					t.Logf("recipient HTTPS status exchange returned HTTP %d, receipt state %q", recorded.Code, receipt.State)
+				} else {
+					t.Logf("recipient HTTPS status exchange returned HTTP %d without a decoded receipt", recorded.Code)
+				}
+				for key, values := range recorded.Header() {
+					w.Header()[key] = values
+				}
+				w.WriteHeader(recorded.Code)
+				_, _ = w.Write(recorded.Body.Bytes())
+				return
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -132,8 +146,22 @@ func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t 
 	if !strings.Contains(foreign.Body.String(), "not-owned") {
 		t.Fatal(foreign.Body.String())
 	}
-	for _, action := range []string{"delivered", "acknowledge", "complete"} {
-		requireStatus(t, request(recipient, "POST", "/act", directoryJSON(plane.Request{ID: "remote-receipt-" + action, Action: action, Record: result.Record}), p.remote[1].Capability), 200)
+	for _, receipt := range []struct{ action, state string }{
+		{"delivered", "delivered"},
+		{"acknowledge", "acknowledged"},
+		{"complete", "completed"},
+	} {
+		action := plane.Request{ID: "remote-receipt-" + receipt.action, Action: receipt.action, Record: result.Record}
+		response := request(recipient, "POST", "/act", directoryJSON(action), p.remote[1].Capability)
+		requireStatus(t, response, http.StatusOK)
+		var recorded plane.Result
+		if err := json.Unmarshal(response.Body.Bytes(), &recorded); err != nil {
+			t.Fatalf("recipient %s action returned an invalid receipt", receipt.action)
+		}
+		t.Logf("recipient %s action returned disposition %q, state %q", receipt.action, recorded.Status, recorded.State)
+		if recorded.Status != "recorded" || recorded.State != receipt.state || recorded.Record != result.Record {
+			t.Errorf("recipient %s action did not record the expected %s receipt for the message", receipt.action, receipt.state)
+		}
 	}
 	coordinationMessageWait(t, p, result.Record, "completed", "remote-admitted")
 	repeated := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)

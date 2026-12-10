@@ -72,9 +72,15 @@ test('Windows inventory runs after its platform targets, on either target outcom
   const yaml = createRequire(new URL('../webmux/package.json', import.meta.url))('js-yaml') as { load(source: string): unknown };
   type Step = { name?: string; id?: string; run?: string; if?: string; uses?: string; with?: { path?: string } };
   type Workflow = { jobs: Record<string, { steps: Step[] }> };
-  for (const [file, targetName, original] of [
-    ['ci.yml', 'Run unit tests', /^npm run test:ui$/],
-    ['windows-arm-native.yml', 'Test native ARM64 server', /go test -json \.\/\.\.\. -timeout=8m \| Tee-Object/],
+  for (const [file, targetName, commands] of [
+    ['ci.yml', 'Run unit tests', [/^npm run test:ui$/]],
+    ['windows-arm-native.yml', 'Test native ARM64 server', [
+      /go list \.\/\.\.\./,
+      /go test -json @serverPackages -timeout=8m \| Tee-Object -FilePath \$receipt/,
+      /go test -json \$recovery -timeout=8m \| Tee-Object -FilePath \$receipt -Append/,
+      /\$serverExit -ne 0 -or \$recoveryExit -ne 0/,
+      /go vet \.\/\.\.\./,
+    ]],
   ] as const) {
     const workflow = yaml.load(await readFile(path.join(root, '.github/workflows', file), 'utf8')) as Workflow;
     const jobs = Object.values(workflow.jobs).filter(job => job.steps.some(step => step.name === targetName));
@@ -82,7 +88,7 @@ test('Windows inventory runs after its platform targets, on either target outcom
     const steps = jobs[0].steps, target = steps.findIndex(step => step.name === targetName);
     const audit = steps.findIndex(step => step.name === 'Record post-target Windows Git image inventory');
     assert(audit > target);
-    assert.match(steps[target].run!, original);
+    for (const command of commands) assert.match(steps[target].run!, command);
     assert.match(steps[audit].if!, /always\(\)/);
     assert(steps[audit].if!.includes(`steps.${steps[target].id}.outcome == 'success'`));
     assert(steps[audit].if!.includes(`steps.${steps[target].id}.outcome == 'failure'`));

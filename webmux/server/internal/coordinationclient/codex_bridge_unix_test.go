@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -149,7 +150,7 @@ func TestCodexBridgePreservesExplicitToolRefreshPolicy(t *testing.T) {
 }
 
 func TestCodexBridgePrivateSocketRejectsBrowserRequestsAndCloses(t *testing.T) {
-	b, err := newCodexBridge("/missing-native.sock", "/original", sharedCodexRegistration{}, func() error { return nil })
+	b, err := newCodexBridge("/missing-native.sock", "/original", sharedCodexRegistration{}, func() error { return nil }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,12 +227,19 @@ func TestCodexBridgeReconnectForwardsOnlyNewFrontendInput(t *testing.T) {
 	}
 	server, listener := start()
 	defer func() { server.Close(); listener.Close() }()
-	b, err := newCodexBridge(socket, "/original", sharedCodexRegistration{}, func() error { return nil })
+	var qualified atomic.Bool
+	qualified.Store(true)
+	b, err := newCodexBridge(socket, "/original", sharedCodexRegistration{}, nil, func(context.Context) error {
+		if !qualified.Load() {
+			return errors.New("replacement is unqualified")
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer b.close()
-	dial := func() *websocket.Conn {
+	dial := func(wantRefusal bool) *websocket.Conn {
 		d := websocket.Dialer{NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", b.socket)
 		}}
@@ -239,10 +247,17 @@ func TestCodexBridgeReconnectForwardsOnlyNewFrontendInput(t *testing.T) {
 		for {
 			conn, response, e := d.Dial("ws://localhost/rpc", nil)
 			if e == nil {
+				if wantRefusal {
+					conn.Close()
+					t.Fatal("unqualified replacement admitted")
+				}
 				return conn
 			}
 			if response != nil && response.Body != nil {
 				response.Body.Close()
+				if wantRefusal && response.StatusCode == http.StatusBadGateway {
+					return nil
+				}
 			}
 			if time.Now().After(deadline) {
 				t.Fatal("frontend reconnect refused", e)
@@ -270,15 +285,18 @@ func TestCodexBridgeReconnectForwardsOnlyNewFrontendInput(t *testing.T) {
 			t.Fatal("native input missing")
 		}
 	}
-	first := dial()
+	first := dial(false)
 	exchange(first, `{"id":1,"method":"turn/start","params":{"input":[{"text":"first owner prompt"}]}}`)
 	first.Close()
 	// Replace only the trusted upstream socket; no request is sent by the bridge
 	// while disconnected. A new frontend connection drives the next operation.
 	server.Close()
 	listener.Close()
+	qualified.Store(false)
 	server, listener = start()
-	second := dial()
+	dial(true)
+	qualified.Store(true)
+	second := dial(false)
 	defer second.Close()
 	exchange(second, `{"id":2,"method":"turn/start","params":{"input":[{"text":"second owner prompt"}]}}`)
 	select {

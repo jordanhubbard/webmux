@@ -116,7 +116,7 @@ Manual peers remain the fallback on isolated networks. Discovery does not bypass
 HTTPS certificate verification, and choosing an HTTP candidate does not check the
 connection form's explicit HTTP permission on the operator's behalf.
 
-On macOS, the server registers node and legacy listener services directly with
+On macOS, a wildcard listener registers node and legacy listener services with
 the system Bonjour API. Bonjour owns the current hostname and its address
 records. Registration passes a null host, so this process does not claim the
 hostname or create an alias for it. Explicit interface policy becomes native
@@ -127,7 +127,8 @@ reports discovery unavailable. Cancellation releases only this server's
 registrations. The standalone build remains `CGO_ENABLED=0` using pinned
 PureGo bindings; no `dns-sd` helper process is launched. Node browsing uses the
 service-record transport described below; host-only listener lookup retains its
-existing platform resolver.
+existing platform resolver. A concrete listener also uses the service-record
+transport to publish replies from its bound address and interface.
 
 On Linux and Windows, WebMux publishes DNS-SD PTR, SRV, and TXT records only.
 It does not register the host name and does not answer or announce A or AAAA
@@ -140,6 +141,73 @@ node listener is unavailable. Hostname-only traffic neither moves that node's
 endpoint nor refreshes a departed node. Publishing an address record for the hostname is what made Avahi
 treat the name as contested and rename the host, for example from
 `sparky.local` to `sparky-2.local`.
+
+## macOS Local Network permission
+
+The installed WebMux LaunchAgent needs Local Network access to receive multicast
+queries and discover peers. A peer can reach the WebMux HTTPS listener while
+macOS blocks discovery traffic.
+
+When macOS asks, allow Local Network access for WebMux if you want it to
+discover or advertise on your LAN. To review the grant, open **System Settings →
+Privacy & Security → Local Network** and look for the installed WebMux app.
+Then check **Manage servers** from a peer on the same LAN. Connecting to a
+discovered server still requires normal HTTPS certificate and identity verification.
+See [Apple's Local Network privacy guidance][macos-local-network].
+
+[macos-local-network]: https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy?changes=__3
+
+## macOS Application Firewall
+
+If WebMux responds on loopback but a peer on the LAN times out, check the
+Application Firewall on the Mac running the server. An inbound connection can
+wait for an app-specific firewall decision even after the server has logged its
+listening address. This was observed with `com.webmux.server` in the
+[macOS LAN comparison][macos-lan].
+
+For a Mac intended to accept connections on a trusted network, review the
+entry for the installed `WebMux.app` under **System Settings → Network →
+Firewall → Options**. If your administrator permits inbound access, allow that
+app and retry the configured HTTPS URL from the peer. Follow the
+[Apple firewall settings guide][macos-firewall] on managed or older systems.
+Keep the existing certificate validation and peer enrollment steps. Confirm
+that the listener is reachable before troubleshooting DNS-SD browsing.
+
+[macos-lan]: https://github.com/jordanhubbard/webmux/issues/1165#issuecomment-7563388897
+[macos-firewall]: https://support.apple.com/guide/mac-help/mh34041/mac
+
+## Windows Firewall
+
+On Windows, the system DNS Client and WebMux receive mDNS traffic through
+different sockets. Resolving a peer's `.local` hostname can work even when
+Windows Firewall blocks inbound discovery for the WebMux executable. A WebMux
+browser may also receive replies to queries it sent while inbound queries from
+another node are blocked.
+
+On a trusted discovery network, use an inbound application rule for the WebMux
+executable and UDP local port 5353. Scope the rule to the selected interface,
+network profile, and the peer addresses or subnet that should participate.
+Keep the separate HTTPS connection and enrollment controls in place. If local
+policy disallows inbound multicast, use a manually configured peer.
+
+In a Windows 11 AMD64 and macOS ARM64 IPv4 test, Windows Firewall blocked the
+incoming queries for the Windows discovery fixture. A temporary rule limited to
+that executable, interface, and test peer let macOS discover the exact Windows
+node with its advertised HTTPS port. See the [LAN test evidence][windows-lan]
+and Microsoft's [Windows Firewall filter documentation][windows-firewall].
+
+For reciprocal enrollment, also allow inbound TCP to the WebMux HTTPS listener
+from authorized peers. In the Windows 11 AMD64 and macOS ARM64 IPv4 follow-up,
+both nodes discovered each other, and Windows could enroll the Mac. The Mac's
+connection to the Windows HTTPS listener timed out while a local health probe
+succeeded. A temporary rule scoped to the Windows fixture executable, Ethernet
+interface, exact HTTPS port and Mac address let both hosts enroll, pin the peer
+identity and read session inventory. The rule was removed after the test.
+See the [mutual enrollment evidence][windows-enrollment].
+
+[windows-enrollment]: https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7567650365
+[windows-lan]: https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7558165133
+[windows-firewall]: https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/filter-origin-documentation#query-user-default
 
 ## Host-only listener selection
 
@@ -211,6 +279,25 @@ and expiry deadlines. A platform option is not a passing qualification receipt;
 retain each actual result, original failure, source identity and cleanup record.
 
 ## Validation and remaining acceptance
+
+Recent native results:
+
+| Scenario | Result and scope |
+| --- | --- |
+| Installed Windows AMD64 receiver and Linux controller | A sandboxed Chromium viewer enrolled the discovered Windows WinSW service over IPv4 and IPv6. The open viewer reconnected to the same ordinary terminal after the HTTPS port moved. A new controller retained the pinned peer. An IPv4 control also read the existing peer with browsing and advertising disabled. [IPv4 receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7573055639) · [IPv6 receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7571859285) |
+| IPv6-only Linux transport | v1.9.7 discovered and authenticated a peer, refused a wrong grant without pinning it, and migrated the verified peer to a new HTTPS port. The two native Linux AMD64 endpoints ran in private namespaces on one physical host, including a control with no IPv4 loopback. A separate Linux ARM64 qualifier enrolled the correct peer on two isolated IPv6 links that reused the same link-local address. [IPv6-only receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7575295964) · [Scoped link-local receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7547560621) |
+| Forged advertisement | Native Linux AMD64 and ARM64 peers observed an advertisement claiming the enrolled node's identity and attempted TLS with its wrong-key endpoint. The endpoint received zero HTTP requests and zero credentials. The original pin remained usable through migration and controller restart. [Native receipts](validation/discovery-spoofed-announcement-631-2026-12-05/) |
+| Discovered ordinary agents on physical hosts | macOS ARM64 and Linux AMD64 discovered and explicitly enrolled each other over TLS. Stock Claude Code 2.1.327 in each ordinary shell used scoped MCP with a private loopback model endpoint. The verifier observed an overlapping claim and a busy worker, acknowledged and completed the handoff, and ran a guarded job under the next fence. [Native workflow audit](https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7567323942) |
+
+Installed macOS validation still requires an operator to grant Local Network
+access to the packaged app's identity, then verify independent discovery,
+authenticated enrollment and a port move with the installed LaunchAgent.
+The packaged usage description and Bonjour service declarations have already
+been verified. Windows ARM64 installed-service coverage and the managed-session
+and MAC workflows also remain open. See the [installed macOS issue](https://github.com/jordanhubbard/webmux/issues/1165)
+and [automatic coordination requirements](https://github.com/jordanhubbard/webmux/issues/664).
+
+### Earlier component and application qualification
 
 The [native Bonjour adapter qualification](validation/discovery-bonjour-2026-11-22/README.md)
 adds production-component discovery in both directions and simultaneously between
@@ -328,10 +415,72 @@ the Mac, installed-package/host reboot, or real coding-agent coordination.
 The opt-in harness is `node_identity_network_test.go`; private raw logs and exact
 binary digests are retained under `_build/node-identity631/`.
 
-Before closing #631, qualify the complete discovered/enrolled two-host workflow,
-supported Windows/Linux/macOS boundaries, policy/interface changes, isolated
-multicast, departure and address changes, duplicate/spoofed announcements and
-background reconciliation with actual discovery events. Automatic session
-participation and agent-aware delivery are separate unfinished requirements
-under [#664](https://github.com/jordanhubbard/webmux/issues/664), which retains the
-historical requirements from closed #630.
+[#631](https://github.com/jordanhubbard/webmux/issues/631) tracks the remaining
+platform and network coverage for discovery, enrollment and reconnect. Follow
+[#664](https://github.com/jordanhubbard/webmux/issues/664) for automatic session
+participation, managed agents and the complete restart and failure controls.
+#664 retains the historical requirements from closed #630.
+
+### Discovered native agent pair
+
+Run the opt-in `TestCoordinationNativePairHost` fixture on separate authorized
+hosts with isolated WebMux homes. Build the native HTTP API test binary and
+production WebMux helper for each host. Put the same temporary grant in a file
+named `credential` in each private evidence directory. Use a concrete listener
+address, its multicast-capable interface, and `tmux` on each host's `PATH`.
+For the coding exercise, use an installed native Claude CLI with the credentials
+and permissions of a disposable fixture profile. If it needs a custom
+`CLAUDE_CONFIG_DIR`, pass that profile explicitly. The launched shell derives
+recovery paths from its private home and cache.
+
+```sh
+WEBMUX_NATIVE_PAIR_ROLE=reviewer \
+WEBMUX_NATIVE_PAIR_DIR=/absolute/private/evidence \
+WEBMUX_NATIVE_PAIR_BIND=LAN_ADDRESS \
+WEBMUX_NATIVE_PAIR_DISCOVERY_INTERFACE=LAN_INTERFACE \
+WEBMUX_NATIVE_PAIR_HELPER=/absolute/path/to/webmux-helper \
+  ./httpapi.test -test.run='^TestCoordinationNativePairHost$' -test.v -test.timeout=12m
+```
+
+Use `verifier` on the other host. Exchange each generated `manifest.json` as
+the other host's `peer.json`. The manifest supplies the fixture certificate
+and expected identity. The endpoint used for enrollment comes from the local
+discovery API. The fixture checks that the peer directory stays empty until
+explicit enrollment. Each host saves the discovered peer, proves the expected
+node and account over TLS, and writes `enrolled.json` before launching its
+coding session. Audit both sets of native events with
+`scripts/audit-coordination-native-pair.py`.
+
+Set `WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY=1` on both hosts to run just the
+enrollment control. It verifies authenticated session inventory access. Set
+`WEBMUX_NATIVE_PAIR_BOOTSTRAP_ONLY=1` instead to continue through the ordinary
+local shell launcher without launching Claude. Each shell confirms authenticated
+recovery state and reads its own scoped project through the coordination CLI.
+Collect `shell-ready.json` from both hosts. After collecting the receipts, send
+`POST /_qualification/stop` to each TLS listener using its manifest certificate
+and temporary bearer grant. The native event audit covers the subsequent
+coordination and handoff.
+
+Set `WEBMUX_NATIVE_PAIR_RESTART_READBACK=1` on the verifier for a full coding
+run. After both agents finish and the verifier receives the authenticated stop
+request, it reads the completed handoff through the peer API. A new process
+opens the same WebMux home and repeats the authenticated read. Collect
+`handoff-before-restart.json` and `handoff-after-restart.json` from the verifier.
+Both receipts must identify the same envelope, history epoch, and delivery,
+acknowledgment, and completion times. This checks persistence of a completed
+handoff across a clean WebMux process restart. Also collect
+`reservation-before-restart.json` and `reservation-after-restart.json`. The
+verifier checks that the original remote reservation and release retain the same
+record, fence and history epoch over HTTPS, and that the released reservation
+remains historical after restart. Record comparison excludes the authority
+clock reading attached to each status reply.
+
+For the active-lease control, also set `WEBMUX_NATIVE_PAIR_ACTIVE_RESTART=1`
+on the verifier. After the guarded job, the reviewer must use the scoped
+coordination interface to acquire one more lease on the verifier's heavy
+worker with request ID `pair-reviewer-active-restart-reserve`. Keep the
+verifier available through that grant and leave the lease held in the isolated
+fixture. Before and after the verifier process restarts,
+its HTTPS status must report the same current grant, record, fence and expiry.
+The earlier released grant must still be historical. Both coding processes
+finish before restart, so this check covers the lease and its authority state.

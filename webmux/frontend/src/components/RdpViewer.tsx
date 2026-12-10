@@ -24,7 +24,11 @@ export function RdpViewer({ sessionId, mode, onStateChange, clientRef, onClipboa
 
     onStateChangeRef.current?.('connecting');
 
-    const tunnel = new Guacamole.WebSocketTunnel(buildRdpWsUrl(sessionId));
+    const url = new URL(buildRdpWsUrl(sessionId));
+    const connectionData = url.searchParams.toString();
+    // Guacamole appends the connection data as the tunnel's query.
+    url.search = '';
+    const tunnel = new Guacamole.WebSocketTunnel(url.toString());
     const client = new Guacamole.Client(tunnel);
 
     const displayElem = client.getDisplay().getElement();
@@ -78,7 +82,7 @@ export function RdpViewer({ sessionId, mode, onStateChange, clientRef, onClipboa
 
     if (clientRef) clientRef.current = client;
 
-    client.connect();
+    client.connect(connectionData);
 
     return () => {
       container.removeEventListener('wheel', wheelPosition, true);

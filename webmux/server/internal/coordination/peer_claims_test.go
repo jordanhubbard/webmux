@@ -218,6 +218,82 @@ func TestPeerOverlapReleasedClaimsRefuseDelivery(t *testing.T) {
 	}
 }
 
+func TestPeerOverlapRequiresFreshSenderProjectBeforeDelivery(t *testing.T) {
+	for _, outcome := range []string{"verified-again", "different-project", "sender-removed", "claim-expired"} {
+		t.Run(outcome, func(t *testing.T) {
+			r := prepareClaims(t)
+			remoteClaim(t, r, Request{ID: "peer-file", Action: "claim", Kind: "file", Resource: "main.go"})
+			peer := claimPeerFixture(t, r)
+			source := Request{ID: "local-file", Action: "claim", Kind: "file", Resource: "main.go", LeaseSeconds: 15}
+			result, err := r.source.s.ExecuteWithPeers(testNode, r.source.tokens[0], r.source.inputs, source, nil, []ClaimPeer{peer})
+			if err != nil || len(result.Conflicts) != 1 {
+				t.Fatal(result, err)
+			}
+			records, err := r.source.s.RemoteRecords(testNode)
+			if err != nil || len(records) != 1 {
+				t.Fatal(records, err)
+			}
+			w := records[0].Envelope
+			project := r.source.inputs[0].Project
+			r.source.inputs[0].Project = nil
+			allowed, err := r.source.s.BeginRemoteAttempt(testNode, w.ID, r.source.inputs)
+			if err != nil || allowed {
+				t.Fatal("unverified sender was allowed to send", allowed, err)
+			}
+			records, err = r.source.s.RemoteRecords(testNode)
+			if err != nil || len(records) != 1 || records[0].Envelope.Hash() != w.Hash() || records[0].Attempted || records[0].Transport != "sender-project-unavailable" {
+				t.Fatal("unverified sender did not retain the original unsent notice", records, err)
+			}
+
+			switch outcome {
+			case "verified-again":
+				if err := r.source.s.Close(); err != nil {
+					t.Fatal(err)
+				}
+				r.source.s = New(r.source.home)
+				r.source.s.Now = func() time.Time { return r.source.now }
+				r.source.inputs[0].Project = project
+			case "different-project":
+				different := *project
+				different.ID = "different-project"
+				r.source.inputs[0].Project = &different
+			case "sender-removed":
+				r.source.inputs = r.source.inputs[1:]
+			case "claim-expired":
+				r.source.now = r.source.now.Add(16 * time.Second)
+			}
+			allowed, err = r.source.s.BeginRemoteAttempt(testNode, w.ID, r.source.inputs)
+			if err != nil || allowed != (outcome == "verified-again") {
+				t.Fatal("unexpected authorization for original notice", allowed, err)
+			}
+			if !allowed {
+				records, err = r.source.s.RemoteRecords(testNode)
+				if err != nil || len(records) != 0 {
+					t.Fatal("terminal refusal left a notice eligible for retry", records, err)
+				}
+				return
+			}
+			for i := 0; i < 2; i++ {
+				receipt, err := r.receiver.Exchange(r.node, r.scope, r.inputs, "admit", w)
+				if err != nil || receipt.State != "admitted" {
+					t.Fatal(receipt, err)
+				}
+				if err = r.source.s.ApplyRemoteReceipt(testNode, w, receipt); err != nil {
+					t.Fatal(err)
+				}
+			}
+			view, err := r.receiver.AgentView(r.node, r.token, r.inputs, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inbox := messagesOfKind(view.Inbox, "overlap")
+			if len(inbox) != 1 || inbox[0].ID != w.ID {
+				t.Fatal("delivery did not produce exactly one original notice", inbox)
+			}
+		})
+	}
+}
+
 func TestPeerClaimsHoldInactiveOwnersLeaseWithoutSending(t *testing.T) {
 	r := prepareClaims(t)
 	remoteClaim(t, r, Request{ID: "inactive-peer-claim", Action: "claim", Kind: "file", Resource: "main.go"})

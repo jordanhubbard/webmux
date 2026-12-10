@@ -13,7 +13,19 @@ func syncDirectoryFile(directory *os.File) error {
 	return errors.Join(directory.Sync(), directory.Close())
 }
 
-func syncHostPublication(root *os.Root) error {
+func requireAutomaticHostPublication(*os.Root) error {
+	// The Unix publication path already propagates directory and device errors.
+	return nil
+}
+
+func syncHostPublication(root *os.Root, _, _ string, _ bool) (func() error, error) {
+	if err := syncRecoveryDirectories(root); err != nil {
+		return nil, err
+	}
+	return nil, syncPublicationDevice(root)
+}
+
+func syncRecoveryDirectories(root *os.Root) error {
 	// Open through the pinned root, not a second resolution of its pathname.
 	directory, err := root.Open(".")
 	if err != nil {
@@ -37,5 +49,5 @@ func syncHostPublication(root *os.Root) error {
 			break
 		}
 	}
-	return syncPublicationDevice(root)
+	return nil
 }

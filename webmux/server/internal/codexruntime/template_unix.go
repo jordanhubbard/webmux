@@ -33,6 +33,26 @@ func (c *Client) qualifiedTemplateHome(home string) bool {
 		safeText(c.nativeAgent, 512) && separated && versioned && originator != "" && version == workerbinding.CodexVersion
 }
 
+// QualifyViewerDaemon checks the same-account native socket and the exact
+// protocol and home advertised on its authenticated local connection.
+func QualifyViewerDaemon(ctx context.Context, socket, home string) error {
+	client, err := Dial(ctx, socket)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	return client.VerifyViewerDaemon(home)
+}
+
+// VerifyViewerDaemon verifies the configured local home and supported protocol
+// on a pinned native metadata connection.
+func (c *Client) VerifyViewerDaemon(home string) error {
+	if !c.qualifiedTemplateHome(home) {
+		return ErrProtocol
+	}
+	return nil
+}
+
 type templateSpec struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`

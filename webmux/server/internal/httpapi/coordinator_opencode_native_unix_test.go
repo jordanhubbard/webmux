@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -393,6 +394,22 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 			t.Fatal("unbound native write permit accepted", kind)
 		}
 	}
+	staleFence, staleRevision, wrongLease := permit, permit, permit
+	staleFence.Command.Fence--
+	staleRevision.Command.Revision--
+	wrongLease.Command.Lease = "different-native-lease"
+	for _, candidate := range []struct {
+		name   string
+		permit plane.OpenCodeDispatchPermit
+	}{
+		{"stale fence", staleFence},
+		{"stale revision", staleRevision},
+		{"wrong lease", wrongLease},
+	} {
+		if got := probePermit(candidate.permit, access.Capability, permit.Binding.Invocation); got != http.StatusServiceUnavailable {
+			t.Fatalf("live worker permit with %s returned %d, want %d", candidate.name, got, http.StatusServiceUnavailable)
+		}
+	}
 	other := request(h, "GET", "/api/coordinator/opencode/sessions", "", token(t, s, "other"))
 	requireStatus(t, other, 200)
 	if strings.Contains(other.Body.String(), sid) {
@@ -423,6 +440,9 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 	if err != nil || inventory.Tasks[0].Custodian != initial.Custodian || inventory.Tasks[0].ExecutionState != "conversation advice only; execution is not controlled" {
 		t.Fatal("receipt changed execution custody", inventory, err)
 	}
+	if got := probePermit(permit, access.Capability, permit.Binding.Invocation); got != http.StatusServiceUnavailable {
+		t.Fatalf("settled dispatch retained its native write permit: status %d", got)
+	}
 	instruction := strings.TrimPrefix(dispatch.AdviceText, "WebMux independent evaluator: ")
 	if _, err = s.steerNativeCoordinatorSubject(ctx, "owner", "opencode", sid, instruction, dispatch.ID); err != nil {
 		t.Fatal("retained request did not resolve without replay", err)
@@ -430,6 +450,41 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 	if nativeCalls.Load() != 3 || reviews.Load() != 1 || !platformLauncher && adviceCalls.Load() != 1 {
 		t.Fatal("native advice or model decision replayed")
 	}
+
+	var idleSource coordinatorNativeSource
+	wait(func() bool {
+		rows, _ := s.openCodeSources(ctx, "owner")
+		if len(rows) != 1 || rows[0].Native.NativeSession != sid || rows[0].Native.OpenCode.Phase != "idle" {
+			return false
+		}
+		source, err := s.openCodeSource(ctx, "owner", rows[0])
+		if err != nil {
+			t.Fatal("could not bind the idle native conversation", err)
+		}
+		idleSource = source
+		return true
+	})
+	const idleRequest = "refuse-idle-opencode-advice"
+	_, err = s.steerNativeCoordinatorSubject(ctx, "owner", "opencode", sid, "Do not start another turn.", idleRequest)
+	var refused *evaluator.SteeringRefused
+	if !errors.As(err, &refused) || refused.Reason != "Native message policy or current task state forbids steering; observation continues." {
+		t.Fatal("idle native advice did not reach the current-state refusal", err)
+	}
+	current, retained, err := s.sessionCoord.service.NativeTaskRecord(node, "owner", initial.Project, idleSource.spec, idleRequest)
+	if err != nil || current.ID != initial.ID || current.Custodian != initial.Custodian || current.Pending != nil || retained != nil {
+		t.Fatal("idle advice created a dispatch or changed task custody", current.ID, retained, err)
+	}
+	select {
+	case <-requests:
+		t.Fatal("idle advice started another native model request")
+	case <-ctx.Done():
+		t.Fatal("native fixture deadline during idle observation")
+	case <-time.After(500 * time.Millisecond):
+	}
+	if nativeCalls.Load() != 3 || !platformLauncher && adviceCalls.Load() != 1 {
+		t.Fatal("idle advice reached the native worker or provider")
+	}
+
 	requireStatus(t, request(h, "PUT", "/api/operation-mode", `{"mode":"terminal"}`, admin), 200)
 	requireStatus(t, request(h, "GET", "/api/coordinator/opencode/sessions", "", admin), 409)
 	if _, err = s.openCodeCoordinatorSource(ctx, "owner", sid); err == nil {
@@ -458,5 +513,5 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 		return e == nil && len(rows) == 0
 	})
 
-	t.Logf("official OpenCode controller: one review, one retained advice, native next-request, visible TUI advice and receipt proof, no replay, original custody/UI retained")
+	t.Logf("official OpenCode controller: one review, one retained advice, native next-request, visible TUI advice and receipt proof, no replay or idle intervention, original custody/UI retained")
 }

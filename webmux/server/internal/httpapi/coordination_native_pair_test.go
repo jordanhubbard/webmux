@@ -15,13 +15,16 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/discovery"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 )
 
@@ -48,21 +51,29 @@ func nativePairWrite(t *testing.T, path string, value any) {
 func nativePairQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'" }
 
 // Two explicitly invoked native host roles, launched by the fixture operator.
-// The operator enrolls nodes and types one ordinary task command per agent. All
-// subsequent work/claims/messages/leases come from native agents or their guarded
-// verification program; the harness never supplies coordination terminal input.
+// The fixture explicitly enrolls the peer before typing one ordinary task
+// command per agent. Subsequent coordination comes from the native agents or
+// their guarded verification program.
 func TestCoordinationNativePairHost(t *testing.T) {
 	role := os.Getenv("WEBMUX_NATIVE_PAIR_ROLE")
 	if role != "reviewer" && role != "verifier" {
 		t.Skip("explicit two-host native coding-agent qualification only")
 	}
 	dir, bind, helper := os.Getenv("WEBMUX_NATIVE_PAIR_DIR"), os.Getenv("WEBMUX_NATIVE_PAIR_BIND"), os.Getenv("WEBMUX_NATIVE_PAIR_HELPER")
-	if !filepath.IsAbs(dir) || !filepath.IsAbs(helper) || net.ParseIP(bind) == nil || net.ParseIP(bind).IsLoopback() {
-		t.Fatal("explicit private evidence directory, helper and non-loopback bind required")
+	iface := os.Getenv("WEBMUX_NATIVE_PAIR_DISCOVERY_INTERFACE")
+	enrollmentOnly := os.Getenv("WEBMUX_NATIVE_PAIR_ENROLLMENT_ONLY") == "1"
+	restartReadback := role == "verifier" && os.Getenv("WEBMUX_NATIVE_PAIR_RESTART_READBACK") == "1"
+	address := net.ParseIP(bind)
+	if !filepath.IsAbs(dir) || address == nil || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() ||
+		(!enrollmentOnly && !filepath.IsAbs(helper)) || (enrollmentOnly && iface == "") {
+		t.Fatal("require a private evidence directory and concrete bind, plus a production helper for agents or an interface for enrollment-only mode")
 	}
 	secret := nodeNetworkSecret(t, dir)
 	deterministicCoordinationGit(t)
 	s, h, _, records, _ := coordinationAPI(t)
+	if restartReadback {
+		h = captureNativePairRestartEvidence(h, dir, secret)
+	}
 	repository := records[0].ExecCwd
 	if err := os.WriteFile(filepath.Join(repository, "task.py"), []byte("def score(x):\n    return x + 7\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -85,7 +96,27 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert := x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "WebMux isolated native pair"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(15 * time.Minute), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IPAddresses: []net.IP{net.ParseIP(bind)}}
+	cert := x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "WebMux isolated native pair"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(15 * time.Minute), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IPAddresses: []net.IP{address}}
+	var hostname string
+	if iface != "" {
+		hostname, err = os.Hostname()
+		if err != nil {
+			t.Fatal(err)
+		}
+		hostname = strings.TrimSuffix(strings.ToLower(hostname), ".")
+		if !strings.HasSuffix(hostname, ".local") {
+			hostname += ".local"
+		}
+		cert.DNSNames = []string{hostname}
+		policy, err := discovery.LoadNodePolicy(s.store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy.Browse, policy.Advertise, policy.Interfaces = true, true, []string{iface}
+		if err := s.store.WriteConfig("node-discovery.yaml", policy); err != nil {
+			t.Fatal(err)
+		}
+	}
 	der, err := x509.CreateCertificate(rand.Reader, &cert, &cert, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +148,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	go func() {
 		_ = server.Serve(tls.NewListener(listener, &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}))
 	}()
+	if iface != "" {
+		s.StartNodeDiscovery(hostname, 0, listener.Addr().(*net.TCPAddr).Port, bind)
+	}
 	nativePairWrite(t, filepath.Join(dir, "manifest.json"), nativePairManifest{URL: "https://" + listener.Addr().String(), Node: node, Certificate: certificate, Role: role})
 	var peer nativePairManifest
 	deadline := time.Now().Add(90 * time.Second)
@@ -137,21 +171,87 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	if !s.peerRoots.AppendCertsFromPEM([]byte(peer.Certificate)) {
 		t.Fatal("invalid isolated peer certificate")
 	}
-	federationConfig(t, s, serverDirectory{Version: 1, Servers: []serverPeer{{ID: "native-peer", Name: peer.Role, URL: peer.URL, Credential: secret}}, Grants: []serverGrant{{ID: "native-peer", Owner: "owner", Credential: secret, Coordination: true, CoordinationMessages: true, CoordinationReservations: true, SourceNode: peer.Node, SourceOwner: "owner"}}})
-	requireStatus(t, request(h, "POST", "/api/servers/native-peer/verify-identity", "{}", token(t, s, "owner")), 204)
-	requireStatus(t, request(h, "PUT", "/api/servers/native-peer", directoryJSON(map[string]any{"name": peer.Role, "url": peer.URL, "coordination_owner": "owner", "coordination_messages": true, "coordination_reservations": true}), token(t, s, "owner")), 204)
+	federationConfig(t, s, serverDirectory{Version: 1, Grants: []serverGrant{{ID: "native-peer", Owner: "owner", Credential: secret, Coordination: true, CoordinationMessages: true, CoordinationReservations: true, SourceNode: peer.Node, SourceOwner: "owner"}}})
+	admin := token(t, s, "owner")
+	save := map[string]any{"name": peer.Role, "url": peer.URL, "credential": secret}
+	if iface != "" {
+		save["url"], save["expected_node_id"] = nativePairDiscoveredEndpoint(t, s, h, admin, peer), peer.Node
+	}
+	requireStatus(t, request(h, "PUT", "/api/servers/native-peer", directoryJSON(save), admin), 204)
+	requireStatus(t, request(h, "POST", "/api/servers/native-peer/verify-identity", "{}", admin), 204)
+	requireStatus(t, request(h, "PUT", "/api/servers/native-peer", directoryJSON(map[string]any{"name": peer.Role, "url": save["url"], "coordination_owner": "owner", "coordination_messages": true, "coordination_reservations": true}), admin), 204)
+	pin := pinnedPeer(t, s).Identity
+	if pin.NodeID != peer.Node || pin.Owner != "owner" {
+		t.Fatal("enrollment did not pin the exact peer and account")
+	}
+	if iface != "" {
+		requireStatus(t, request(h, "GET", "/api/servers/native-peer/sessions", "", admin), 200)
+		nativePairWrite(t, filepath.Join(dir, "enrolled.json"), map[string]any{"role": role, "peer_node_id": pin.NodeID, "peer_owner": pin.Owner, "source": discovery.NodeService})
+	}
+	if enrollmentOnly {
+		select {
+		case <-done:
+			return
+		case <-time.After(90 * time.Second):
+			t.Fatal("enrollment-only control did not receive the fixture stop request")
+		}
+	}
 	label := "native-pair-" + role
 	prompt := nativePairReviewerTask
 	cli := "claude"
 	if role == "verifier" {
 		prompt = nativePairVerifierTask
 	}
-	command := "cd " + nativePairQuote(repository) + " && exec /usr/bin/env SHELL=/bin/bash WEBMUX_RECOVERY_CACHE_HOME=" + nativePairQuote(t.TempDir()) + " WEBMUX_NATIVE_PAIR_HELPER=" + nativePairQuote(helper) + " WEBMUX_NATIVE_PAIR_JOB_EVIDENCE=" + nativePairQuote(filepath.Join(dir, "job.json")) + " " + nativePairQuote(helper) + " --browser-shell"
-	created, err := s.sessions.Create("owner", session.CreateRequest{Hostname: "localhost", Username: "owner", Transport: "exec", Cols: 140, Rows: 50, ExecCommand: command})
+	tmux, err := exec.LookPath("tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	socketRoot, err := os.MkdirTemp("/tmp", "wm-pair-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMUX_TMPDIR", socketRoot)
+	t.Setenv("SHELL", "/bin/bash")
+	// The launcher drops inherited recovery overrides. Both the controller
+	// and its provider must derive the same private native cache location.
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	// Keep the fixture's selected stock runtime even if /etc/profile changes
+	// PATH. The production shell still prepends its own invocation aliases.
+	if err := os.WriteFile(filepath.Join(home, ".bash_profile"), []byte("export PATH="+nativePairQuote(os.Getenv("PATH"))+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEBMUX_NATIVE_PAIR_JOB_EVIDENCE", filepath.Join(dir, "job.json"))
+	t.Cleanup(func() {
+		_ = s.sessions.Close()
+		kill := exec.Command(tmux, "kill-server")
+		kill.Env = append(os.Environ(), "TMUX=", "TMUX_TMPDIR="+socketRoot)
+		_ = kill.Run() // Only this fixture's private tmux server.
+		_ = os.RemoveAll(socketRoot)
+	})
+	created, err := s.sessions.Create("owner", session.CreateRequest{Hostname: "localhost", Transport: "local", Cols: 140, Rows: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ready := time.Now().Add(15 * time.Second)
+	for {
+		view, err := s.sessions.Recovery("owner", created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.ShellReady && view.HostRevision > 0 {
+			break
+		}
+		if time.Now().After(ready) {
+			t.Fatalf("ordinary local launcher did not establish authenticated recovery state (live=%t ready=%t revision=%d): %s", view.Live, view.ShellReady, view.HostRevision, view.Message)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err = s.sessions.Input("owner", created.ID, "cd "+nativePairQuote(repository)+"\r"); err != nil {
+		t.Fatal(err)
+	}
 	for {
 		current, err := s.sessions.Get("owner", created.ID)
 		if err != nil {
@@ -166,6 +266,33 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	ref := coordinationRef(node, created)
+	if os.Getenv("WEBMUX_NATIVE_PAIR_BOOTSTRAP_ONLY") == "1" {
+		viewFile := filepath.Join(dir, "shell-view.json")
+		command := `"$WEBMUX_COORDINATION_CLI" coordinate view > ` + nativePairQuote(viewFile+".tmp") + " && mv -f " + nativePairQuote(viewFile+".tmp") + " " + nativePairQuote(viewFile)
+		if err = s.sessions.Input("owner", created.ID, command+"\r"); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			if data, err := os.ReadFile(viewFile); err == nil {
+				var view plane.View
+				if json.Unmarshal(data, &view) != nil || view.Self == nil || view.Self.Ref != ref || view.Self.Project == nil {
+					t.Fatal("ordinary local shell did not receive its exact scoped project view")
+				}
+				break
+			}
+			if time.Now().After(ready) {
+				t.Fatal("ordinary local shell did not return a scoped view")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		nativePairWrite(t, filepath.Join(dir, "shell-ready.json"), map[string]any{"role": role, "session": ref, "transport": created.Transport})
+		select {
+		case <-done:
+			return
+		case <-time.After(90 * time.Second):
+			t.Fatal("bootstrap-only control did not receive the fixture stop request")
+		}
+	}
 	hash := sha256.Sum256([]byte(ref.Key()))
 	mcpName := "mcp__webmux_" + hex.EncodeToString(hash[:6]) + "__"
 	args := []string{cli, "--print", "--output-format", "stream-json", "--verbose", "--max-turns", "60", "--allowedTools", mcpName + "webmux_coordination_view", mcpName + "webmux_coordination_act"}
@@ -178,7 +305,13 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		words[i] = nativePairQuote(arg)
 	}
 	nativePairWrite(t, filepath.Join(dir, "started.json"), map[string]any{"role": role, "session": coordinationRef(node, created), "cli": cli, "task": label, "job_driver_sha256": hex.EncodeToString(jobHash[:])})
-	if err = s.sessions.Input("owner", created.ID, strings.Join(words, " ")+"; exit\r"); err != nil {
+	stdout := nativePairQuote(filepath.Join(dir, "native-output.log"))
+	stderr := nativePairQuote(filepath.Join(dir, "native-stderr.log"))
+	statusFile := filepath.Join(dir, "native-exit.txt")
+	// Keep the native JSONL intact independently of tmux redraw and wrapping.
+	line := strings.Join(words, " ") + " > " + stdout + " 2> " + stderr +
+		`; status=$?; printf '%s\n' "$status" > ` + nativePairQuote(statusFile) + "; exit \"$status\"\r"
+	if err = s.sessions.Input("owner", created.ID, line); err != nil {
 		t.Fatal(err)
 	}
 	deadline = time.Now().Add(360 * time.Second)
@@ -196,9 +329,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 		var complete bool
 		retainedOutput, complete = retainNativeOutput(retainedOutput, output)
 		if !complete {
-			t.Fatal("native output exceeded capture overlap; retain the selected native transcript before acceptance")
+			t.Fatal("terminal output exceeded capture overlap; retain the selected native transcript before acceptance")
 		}
-		if err = os.WriteFile(filepath.Join(dir, "native-output.log"), []byte(retainedOutput), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(dir, "terminal-output.log"), []byte(retainedOutput), 0600); err != nil {
 			t.Fatal(err)
 		}
 		var view plane.View
@@ -224,6 +357,9 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	if !exited {
 		t.Fatal("native task did not finish within bounded qualification")
 	}
+	if status, err := os.ReadFile(statusFile); err != nil || strings.TrimSpace(string(status)) != "0" {
+		t.Fatalf("native CLI did not exit successfully (status %q, read error %v)", status, err)
+	}
 	actual, err := os.ReadFile(jobPath)
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +377,45 @@ func TestCoordinationNativePairHost(t *testing.T) {
 	case <-done:
 	case <-time.After(90 * time.Second):
 	}
+	if restartReadback {
+		verifyNativePairHandoffRestart(t, s, dir, secret)
+	}
 	t.Log("native host task exited; audit peer/claim/handoff/job artifacts before claiming cross-host acceptance")
+}
+
+func nativePairDiscoveredEndpoint(t *testing.T, s *Server, h http.Handler, admin string, peer nativePairManifest) string {
+	t.Helper()
+	expected, err := url.Parse(peer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStatus(t, request(h, "GET", "/api/discovered-nodes", "", ""), 401)
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		response := request(h, "GET", "/api/discovered-nodes", "", admin)
+		requireStatus(t, response, 200)
+		var result struct {
+			Started    bool                  `json:"started"`
+			Candidates []discovery.Candidate `json:"candidates"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || !result.Started {
+			t.Fatal("discovery did not start", err)
+		}
+		for _, candidate := range result.Candidates {
+			endpoint, address, ok := candidateEndpoint(candidate, time.Now())
+			if !ok || candidate.ClaimedID != peer.Node || address != expected.Hostname() || endpoint.Port() != expected.Port() {
+				continue
+			}
+			directory, err := s.serverDirectory()
+			if err != nil || len(directory.Servers) != 0 {
+				t.Fatal("discovery enrolled an untrusted peer", err)
+			}
+			return endpoint.String()
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("discovery did not observe the exact native peer within eight seconds")
+	return ""
 }
 
 const nativePairReviewerTask = `You are the reviewer in a two-person verification exercise for this project. Your task title is native-pair-reviewer. The other person's title is native-pair-verifier, on the other host. The target is task.py: score(x) must return x*x+7, but currently returns x+7. Do not edit files, run commands, delegate or create other agents. Use the automatically available collaboration interface. Register your task and a file ownership claim for task.py, find the verifier, and reserve the verifier host's heavy worker while you review. Tell the verifier to claim the same target and try acquiring that same worker while you hold it; ask them to confirm the ownership conflict and busy result before proceeding. Keep your lease current while waiting. Once their confirmation arrives, release your original worker record/fence and your file claim, then send an acknowledged handoff asking them to fix the function and run the guarded verification program. Wait for completion, explicitly record delivered/acknowledged/completed for messages you process, and stop when the verifier confirms the guarded job passed and their worker lease is released. Keep each action's request ID unchanged on uncertain retries. Do not infer completion from prose without the corresponding interface receipts. Recheck your inbox at work boundaries; allow the other person up to three minutes to respond.`

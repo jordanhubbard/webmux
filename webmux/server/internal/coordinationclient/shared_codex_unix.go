@@ -6,10 +6,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -27,7 +29,7 @@ type SharedCodexLaunch struct {
 	Args   []string
 	Status string
 	Close  func()
-	Native <-chan string
+	Native <-chan CodexViewerSelection
 }
 
 // PrepareSharedCodexLaunch is used only by a coordinator-provisioned CLI wrapper.
@@ -129,7 +131,7 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	if err := native.EnsureCoordinationTemplate(ctx, socket, home, directory, helper, false, permit); err != nil {
 		return out, nil
 	}
-	bridge, err := newCodexBridge(socket, directory, p, permit)
+	bridge, err := newCodexBridge(socket, directory, p, permit, nil)
 	if err != nil {
 		return out, nil
 	}
@@ -139,6 +141,102 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	out.Native = bridge.native
 	out.Server = p.Server
 	return out, nil
+}
+
+// ObserveSharedCodexLaunch uses the native daemon lifecycle when Codex's
+// effective settings permit automatic startup. The bridge preserves daemon
+// configuration and forwards the TUI's requests as sent.
+func ObserveSharedCodexLaunch(ctx context.Context, binary, directory string, args []string) SharedCodexLaunch {
+	out := SharedCodexLaunch{Args: args}
+	if !sharedCodexSupported(args) || !filepath.IsAbs(directory) {
+		return out
+	}
+	for _, name := range []string{
+		"CODEX_EXEC_SERVER_URL", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE",
+		"OPENAI_IDENTITY_TOKEN_SOURCE", "OPENAI_SPIFFE_AUDIENCE", "OPENAI_SPIFFE_ID",
+		"OPENAI_WORKLOAD_IDENTITY_CONTEXT",
+	} {
+		if _, present := os.LookupEnv(name); present {
+			return out
+		}
+	}
+	home := os.Getenv("CODEX_HOME")
+	if home == "" {
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return out
+		}
+		home = filepath.Join(userHome, ".codex")
+	}
+	home, err := filepath.EvalSymlinks(home)
+	if err != nil || !filepath.IsAbs(home) {
+		return out
+	}
+	socket := filepath.Join(home, "app-server-control", "app-server-control.sock")
+	if _, err := os.Stat(socket); errors.Is(err, os.ErrNotExist) {
+		if !codexAutomaticDaemonEnabled(ctx, binary, directory) ||
+			sharedCodexDaemonCommand(ctx, binary, directory).Run() != nil {
+			return out
+		}
+	}
+	pin, err := native.CheckLocalEndpoint(socket)
+	if err != nil || native.QualifyViewerDaemon(ctx, socket, home) != nil || pin() != nil {
+		return out
+	}
+	qualify := func(ctx context.Context) error {
+		if pin() == nil {
+			return nil
+		}
+		// The viewer can reconnect to a new daemon in the same home. Check its
+		// native identity before opening the forwarded connection. The bridge
+		// pins this replacement across qualification and the dial.
+		return native.QualifyViewerDaemon(ctx, socket, home)
+	}
+	bridge, err := newCodexBridge(socket, directory, sharedCodexRegistration{}, nil, qualify)
+	if err != nil {
+		return out
+	}
+	out.Args = append([]string{"--remote", "unix://" + bridge.socket, "--cd", directory}, args...)
+	out.Close, out.Native = bridge.close, bridge.native
+	return out
+}
+
+func codexAutomaticDaemonEnabled(ctx context.Context, binary, directory string) bool {
+	if runtime.GOOS == "linux" {
+		release, err := os.ReadFile("/proc/sys/kernel/osrelease")
+		if err != nil || bytes.Contains(bytes.ToLower(release), []byte("microsoft")) {
+			// Stock Codex determines Windows-backed WSL store eligibility
+			// itself. Leave WSL startup to the native client.
+			return false
+		}
+	}
+	command := exec.CommandContext(ctx, binary, "features", "list")
+	command.Dir = directory
+	command.Env = CodexProcessEnvironment(command.Environ())
+	var output launchOutput
+	command.Stdout = &output
+	if command.Run() != nil || output.exceeded {
+		return false
+	}
+	features := make(map[string]string)
+	for _, line := range strings.Split(output.data.String(), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 3 {
+			features[fields[0]] = fields[2]
+		}
+	}
+	if features["daemon_auto_start"] != "true" {
+		return false
+	}
+	if features["gcp_setup_wizard"] == "false" && features["gateway_setup_wizard"] == "false" {
+		return true
+	}
+	// Without existing native login, the stock TUI may need to run a local
+	// account/provider setup flow before it can choose a shared backend.
+	login := exec.CommandContext(ctx, binary, "login", "status")
+	login.Dir = directory
+	login.Env = command.Env
+	return login.Run() == nil
 }
 
 func sharedCodexDaemonCommand(ctx context.Context, binary, directory string) *exec.Cmd {

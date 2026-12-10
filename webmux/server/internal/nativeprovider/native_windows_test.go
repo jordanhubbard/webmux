@@ -66,6 +66,14 @@ func TestNativeProviderHelper(t *testing.T) {
 	}
 	mode := os.Args[len(os.Args)-1]
 	if mode == "--native-provider-bootstrap" || mode == "--native-provider-owner" {
+		if mode == "--native-provider-bootstrap" {
+			switch os.Getenv("WEBMUX_TEST_PROVIDER_BOOTSTRAP_JOB") {
+			case "permitted":
+				enterFixtureJob(true)
+			case "restrictive":
+				enterFixtureJob(false)
+			}
+		}
 		if mode == "--native-provider-bootstrap" && os.Getenv("WEBMUX_TEST_SECURITY_REPLY") != "" {
 			if os.Getenv("WEBMUX_TEST_SECURITY_REPLY_WITH_OWNER") == "1" {
 				if err := terminal.RunNativeProviderHelper(context.Background(), mode, os.Stdin, io.Discard); err != nil {
@@ -96,23 +104,7 @@ func TestNativeProviderHelper(t *testing.T) {
 	if err := readFixtureFrame(os.Stdin, &cfg); err != nil {
 		os.Exit(3)
 	}
-	// Only this disposable subprocess joins the test job. Its handle is left
-	// open until process exit, which must kill members that did not break away.
-	job, err := windows.CreateJobObject(nil, nil)
-	if err != nil {
-		os.Exit(4)
-	}
-	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
-	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	if mode == "--fixture-controller" {
-		limits.BasicLimitInformation.LimitFlags |= windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK
-	}
-	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
-		os.Exit(5)
-	}
-	if err := windows.AssignProcessToJobObject(job, windows.CurrentProcess()); err != nil {
-		os.Exit(6)
-	}
+	enterFixtureJob(mode == "--fixture-controller")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	i, _, err := nativeprovider.Ensure(ctx, cfg)
@@ -126,6 +118,26 @@ func TestNativeProviderHelper(t *testing.T) {
 	}
 	for {
 		time.Sleep(time.Second)
+	}
+}
+
+func enterFixtureJob(breakaway bool) {
+	// Only this disposable subprocess joins the test job. Its handle is left
+	// open until process exit, which must kill members that did not break away.
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		os.Exit(4)
+	}
+	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if breakaway {
+		limits.BasicLimitInformation.LimitFlags |= windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK
+	}
+	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
+		os.Exit(5)
+	}
+	if err := windows.AssignProcessToJobObject(job, windows.CurrentProcess()); err != nil {
+		os.Exit(6)
 	}
 }
 
@@ -317,6 +329,39 @@ func expectInput(t *testing.T, out *capture, want string) {
 			t.Fatalf("native input %q did not arrive: %q", want, out.text())
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The controller's working directory stands in for a WinSW installation.
+// A detached owner and its console must leave that directory removable while
+// the original terminal remains live in its separate project directory.
+func TestDetachedProviderDoesNotHoldControllerDirectory(t *testing.T) {
+	permitBreakaway(t)
+	c, counter := config(t)
+	install := t.TempDir()
+	originalDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(install)
+	identity := ensure(t, c)
+	cleanupOwner(t, c, identity)
+	if err := os.Chdir(originalDir); err != nil {
+		t.Fatal(err)
+	}
+
+	viewer, output := attach(t, c, identity)
+	expect(t, output, "JOB_READY:")
+	if err := os.Remove(install); err != nil {
+		t.Fatalf("detached provider holds the controller directory: %v", err)
+	}
+	const input = "directory-removed"
+	if _, err := viewer.Write([]byte(input)); err != nil {
+		t.Fatal(err)
+	}
+	expectInput(t, output, input)
+	if got := starts(t, counter); got != 1 {
+		t.Fatalf("terminal started %d times, want 1", got)
 	}
 }
 
@@ -652,6 +697,41 @@ func TestNativeProviderRefusesRestrictiveControllerJob(t *testing.T) {
 	if _, err := os.Stat(counter); !os.IsNotExist(err) {
 		t.Fatal("restrictive job started a child terminal")
 	}
+}
+
+func TestNativeProviderBootstrapJobControlsOwnerCreation(t *testing.T) {
+	permitBreakaway(t)
+	t.Run("permitted", func(t *testing.T) {
+		t.Setenv("WEBMUX_TEST_PROVIDER_BOOTSTRAP_JOB", "permitted")
+		c, counter := config(t)
+		identity := ensure(t, c)
+		cleanupOwner(t, c, identity)
+		_, output := attach(t, c, identity)
+		expect(t, output, fmt.Sprintf("JOB_READY:%d;", identity.RootPID))
+		if starts(t, counter) != 1 {
+			t.Fatal("permitted bootstrap did not start exactly one terminal")
+		}
+	})
+	t.Run("restrictive", func(t *testing.T) {
+		t.Setenv("WEBMUX_TEST_PROVIDER_BOOTSTRAP_JOB", "restrictive")
+		c, counter := config(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_, _, err := nativeprovider.Ensure(ctx, c)
+		if err == nil ||
+			!strings.Contains(err.Error(), "phase=bootstrap-owner-start-immediate-job-no-breakaway os=access_denied") ||
+			!strings.Contains(err.Error(), "phase=record-lookup os=file_not_found") ||
+			!strings.Contains(err.Error(), "no replacement job was authorized") {
+			t.Fatalf("missing second-hop refusal evidence: %v", err)
+		}
+		if ctx.Err() != context.DeadlineExceeded {
+			t.Fatal("owner refusal bypassed the concurrent-owner observation budget")
+		}
+		if _, err := os.Stat(counter); !os.IsNotExist(err) {
+			t.Fatal("restrictive bootstrap started a child terminal")
+		}
+		t.Log(err)
+	})
 }
 
 func TestNativeProviderScreenReattachmentAndContinuedInput(t *testing.T) {

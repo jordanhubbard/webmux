@@ -132,6 +132,33 @@ with patch.object(m.os, "open", side_effect=replace_and_open):
                 with self.assertRaisesRegex(RuntimeError, "identity changed"):
                     inventory.observe_guacd(77, Mock(), Path(directory))
 
+    @unittest.skipUnless(hasattr(os, "getuid"), "POSIX process ownership fixture")
+    def test_native_tool_process_binds_the_owned_executable_and_refuses_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            proc = root / "77"
+            proc.mkdir()
+            exe = root / "tmux"
+            exe.write_bytes(b"\x7fELFfixture")
+            (proc / "exe").symlink_to(exe)
+            (proc / "stat").write_text("77 (tmux server) " + " ".join(["S"] + ["0"] * 18 + ["123"]))
+            packages = Mock()
+            packages.lookup.return_value = {"state": "recorded"}
+            result = inventory.observe_native_tool("tmux", 77, packages, root)
+            self.assertEqual((result["tool"], result["pid"], result["startTicks"]), ("tmux", 77, "123"))
+            self.assertEqual(result["file"], inventory.file_identity(exe))
+            packages.lookup.assert_called_once_with(exe.resolve())
+            with self.assertRaisesRegex(ValueError, "must be a live ssh executable"):
+                inventory.observe_native_tool("ssh", 77, packages, root)
+            start, device, inode = inventory.process_identity(proc)
+            with patch.object(inventory, "process_identity", return_value=(start, device, inode + 1)):
+                with self.assertRaisesRegex(RuntimeError, "does not match"):
+                    inventory.observe_native_tool("tmux", 77, packages, root)
+            with patch.object(inventory, "process_identity",
+                              side_effect=[(start, device, inode), ("456", device, inode)]):
+                with self.assertRaisesRegex(RuntimeError, "identity changed"):
+                    inventory.observe_native_tool("tmux", 77, packages, root)
+
     def test_package_query_failures_are_not_unowned_or_complete(self):
         packages = inventory.DebianPackages()
         packages.tool = "/fixture/dpkg-query"
@@ -289,6 +316,27 @@ with patch.object(m.os, "open", side_effect=replace_and_open):
                     inventory.main()
                 self.assertEqual(error.exception.code, 1)
             self.assertFalse(output.exists())
+
+    def test_process_version_requires_the_same_selected_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            selected = root / "tmux"
+            selected.write_bytes(b"selected executable")
+            file = inventory.file_identity(selected)
+            version = {"state": "ok", "output": "fixture version"}
+            for match in (False, True):
+                output = root / f"inventory-{match}.json"
+                observed = {"state": "observed", "file": file if match else {**file, "inode": file["inode"] + 1}}
+                with patch("sys.argv", ["native-components.py", "--output", str(output),
+                                        "--tool", f"tmux={selected}", "--tool-pid", "tmux=77"]), patch.object(
+                        inventory.platform, "system", return_value="Linux"), patch.object(
+                        inventory.shutil, "which", return_value=None), patch.object(
+                        inventory, "command", return_value=version), patch.object(
+                        inventory, "observe_native_tool", return_value=observed), patch("builtins.print"):
+                    inventory.main()
+                result = json.loads(output.read_text())["runtimeProcesses"][0]
+                self.assertEqual(result["versionToolMatchesExecutable"], match)
+                self.assertEqual(result.get("versionProbe"), version if match else None)
 
     def test_tool_replacement_during_version_probe_cannot_supply_identity(self):
         with tempfile.TemporaryDirectory() as directory:

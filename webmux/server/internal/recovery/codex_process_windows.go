@@ -175,7 +175,7 @@ func RunCodexFilesHelper() error {
 	if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF || request.PID == 0 || request.Created == 0 {
 		return errCodexObservation
 	}
-	files, err := windowsCodexFiles(request)
+	files, err := scanCodexFiles(request, windowsCodexFiles)
 	if err != nil {
 		return err
 	}
@@ -185,6 +185,18 @@ func RunCodexFilesHelper() error {
 	}
 	_, err = os.Stdout.Write(data)
 	return err
+}
+
+func scanCodexFiles(root codexProcessIdentity, scan func(codexProcessIdentity) ([]string, error)) ([]string, error) {
+	files, err := scan(root)
+	var refusal *codexObservationError
+	if errors.As(err, &refusal) && refusal.operation == "duplicate-file-metadata" && errors.Is(err, windows.ERROR_INVALID_HANDLE) {
+		// The target can close a handle between the table snapshot and
+		// duplication. Discard the whole snapshot and recheck the pinned
+		// process identity and its descendants within the helper's deadline.
+		return scan(root)
+	}
+	return files, err
 }
 
 // ProcessHandleInformation is a native, version-dependent interface. Only the

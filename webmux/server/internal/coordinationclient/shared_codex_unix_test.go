@@ -6,10 +6,50 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestColdSharedCodexLaunchPreservesDaemonAndSignInPolicy(t *testing.T) {
+	root := t.TempDir()
+	cli := filepath.Join(root, "codex")
+	script := `#!/bin/sh
+case "$1 $2" in
+  'features list')
+    printf 'daemon_auto_start stable %s\n' "$FIXTURE_AUTO_START"
+    printf 'gcp_setup_wizard stable %s\n' "$FIXTURE_WIZARDS"
+    printf 'gateway_setup_wizard stable %s\n' "$FIXTURE_WIZARDS"
+    ;;
+  'login status') exit "$FIXTURE_LOGIN"
+    ;;
+  *) exit 9
+    ;;
+esac
+`
+	if err := os.WriteFile(cli, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, daemon, wizards, login string
+		want                         bool
+	}{
+		{"explicit opt out", "false", "false", "0", false},
+		{"sign in needed", "true", "true", "1", false},
+		{"signed in", "true", "true", "0", true},
+		{"setup disabled", "true", "false", "1", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("FIXTURE_AUTO_START", tc.daemon)
+			t.Setenv("FIXTURE_WIZARDS", tc.wizards)
+			t.Setenv("FIXTURE_LOGIN", tc.login)
+			if got := codexAutomaticDaemonEnabled(t.Context(), cli, root); got != tc.want {
+				t.Fatalf("automatic daemon startup = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestSharedCodexDaemonDoesNotInheritPaneBootstrap(t *testing.T) {
 	t.Setenv("GO_WANT_SHARED_DAEMON_ENV_CHILD", "1")
