@@ -40,20 +40,11 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_usb_hold_diagnostics.py
       - name: Test Ubuntu package mirror configuration
         run: python3 -m unittest discover -s tests -p test_ci_apt.py
-      - name: Configure Ubuntu package mirrors and network bounds
-        run: sudo -n env GITHUB_ACTIONS=true python3 scripts/configure-ci-apt.py
       - name: Install native kernel USB fixture prerequisites
         run: |
-          sudo -n apt-get update
-          # A continuously slow transfer does not hit APT's inactivity timeout.
-          # Compare bounded ranges before fetching the large pinned kernel set.
-          sudo -n env GITHUB_ACTIONS=true python3 scripts/configure-ci-apt.py --probe-kernel "$USB_TEST_KERNEL"
-          sudo -n apt-get update
           # Hosted Azure kernels omit gadget drivers. Boot an isolated generic
           # kernel with matching modules instead of mutating the host kernel.
-          # This console-only guest needs no recommended GUI/audio stack.
-          # Keep QEMU tools explicit while leaving native budgets unchanged.
-          sudo -n apt-get install -y --no-install-recommends openssh-server qemu-system-x86 qemu-utils busybox-static python3-venv "linux-image-$USB_TEST_KERNEL" "linux-modules-extra-$USB_TEST_KERNEL" "linux-tools-$USB_TEST_KERNEL"
+          sudo -n env GITHUB_ACTIONS=true python3 scripts/configure-ci-apt.py --provision-usb-kernel "$USB_TEST_KERNEL"
           for module in usbip-vudc g_mass_storage vhci-hcd; do
             modinfo -k "$USB_TEST_KERNEL" -F filename "$module"
           done
@@ -69,7 +60,6 @@ jobs:
           key: ${{ runner.os }}-webmux-vudc-sources-v1-${{ hashFiles('tests/usb-vudc-sources.json') }}
       - name: Qualify virtual gadget teardown and USB over SSH
         run: |
-          sudo -n apt-get install -y build-essential "linux-headers-$USB_TEST_KERNEL"
           df -Pk "$RUNNER_TEMP" /tmp
           python3 scripts/test_qualify_vudc.py
           sudo -n env GITHUB_ACTIONS=true PATH="$RUNNER_TEMP/virtme/bin:/usr/sbin:/usr/bin:/sbin:/bin" python3 scripts/qualify-test-vudc.py --kernel "$USB_TEST_KERNEL" --vm-runner "$RUNNER_TEMP/virtme/bin/vng" --binary "$RUNNER_TEMP/webmux" --build-root "$RUNNER_TEMP/webmux-vudc" --source-cache "$RUNNER_TEMP/webmux-vudc-source-cache"

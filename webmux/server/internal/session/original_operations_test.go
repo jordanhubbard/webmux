@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -152,35 +153,96 @@ func TestOriginalCreationMissingAuthorityNeverReachesNativeLaunch(t *testing.T) 
 		t.Fatal("preflight denial reserved native operation", err)
 	}
 }
+
+type originalJournalWaitContext struct {
+	context.Context
+	onWait func()
+}
+
+func (ctx originalJournalWaitContext) Done() <-chan struct{} {
+	ctx.onWait()
+	return ctx.Context.Done()
+}
+
 func TestOriginalCreationConcurrentWaitDoesNotHoldBrokerLockAcrossLaunch(t *testing.T) {
-	b, _, _ := originalBrokerFixture(t)
+	b, store, _ := originalBrokerFixture(t)
 	entered := make(chan struct{})
 	release := make(chan struct{})
+	launchReturning := make(chan struct{})
 	var once sync.Once
 	defer once.Do(func() { close(release) })
-	b.launch = func(terminal.LaunchRequest, string) (process, error) { close(entered); <-release; return fake(), nil }
-	done := make(chan error, 1)
+	b.launch = func(terminal.LaunchRequest, string) (process, error) {
+		close(entered)
+		<-release
+		process := fake()
+		close(launchReturning)
+		return process, nil
+	}
+	type result struct {
+		receipt storage.OriginalAdmission
+		err     error
+	}
+	original := originalCreateTestInput()
+	done := make(chan result, 1)
 	go func() {
-		_, err := b.CreateOriginal(context.Background(), "owner", originalCreateTestInput(), originalCreateTestRequest())
-		done <- err
+		receipt, err := b.CreateOriginal(context.Background(), "owner", original, originalCreateTestRequest())
+		done <- result{receipt, err}
 	}()
 	<-entered
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
-	input := originalCreateTestInput()
+	var waited, brokerAvailable bool
+	waiting := originalJournalWaitContext{ctx, sync.OnceFunc(func() {
+		// The journal only selects on Done after finding its file lock busy.
+		waited = true
+		brokerAvailable = b.mu.TryLock()
+		if brokerAvailable {
+			b.mu.Unlock()
+		}
+	})}
+	input := original
 	input.RequestID = "other:waiting"
-	_, err := b.CreateOriginal(ctx, "owner", input, originalCreateTestRequest())
+	_, err := b.CreateOriginal(waiting, "owner", input, originalCreateTestRequest())
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Error("waiting admission did not respect deadline", err)
 	}
+	if !waited {
+		t.Error("competing admission did not reach the busy journal lock")
+	} else if !brokerAvailable {
+		t.Error("broker lock unavailable while the competing admission waited on the journal")
+	}
 	once.Do(func() { close(release) })
+	failTimeout := func(phase string) {
+		t.Helper()
+		stack := make([]byte, 24<<10)
+		n := runtime.Stack(stack, true)
+		t.Fatalf("%s timed out (stack sample %d bytes)\n%s", phase, n, stack[:n])
+	}
 	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
+	case <-launchReturning:
 	case <-time.After(time.Second):
-		t.Fatal("journal waiter deadlocked native launch")
+		failTimeout("native launch return after fixture release")
+	}
+	// The lock assertion is made above while the journal is busy. Once the
+	// launcher returns, waiting for an admitted receipt also includes storage
+	// barriers such as CloseHandle on Windows before journal replacement.
+	var receipt storage.OriginalAdmission
+	select {
+	case outcome := <-done:
+		if outcome.err != nil || outcome.receipt.Disposition != "admitted" {
+			t.Fatalf("original admission outcome = %q, error = %v", outcome.receipt.Disposition, outcome.err)
+		}
+		receipt = outcome.receipt
+	case <-time.After(10 * time.Second):
+		failTimeout("durable original receipt publication after launch returned")
+	}
+	reopened := &storage.Store{Home: store.Home}
+	persisted, err := reopened.ReadOriginal(t.Context(), receipt.Scope, original.RequestID)
+	if err != nil || persisted != receipt {
+		t.Fatalf("original receipt did not survive a fresh store read: disposition = %q, error = %v", persisted.Disposition, err)
+	}
+	if _, err = reopened.ReadOriginal(t.Context(), receipt.Scope, input.RequestID); !errors.Is(err, storage.ErrOriginalNotFound) {
+		t.Fatalf("timed-out competing admission left an original receipt: %v", err)
 	}
 }
 func TestOriginalCreationLostOutcomeReconcilesOnlyExactDurableNativeIdentity(t *testing.T) {
