@@ -84,7 +84,7 @@ test('Shift wheel is intercepted before an application mouse report', async ({ p
   } finally { expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true); }
 });
 
-test('wheel-generated application arrows stay local while keyboard broadcast remains enabled', async ({ page, request }) => {
+test('wheel scrolls alternate-screen output without sending shell history keys', async ({ page, request }) => {
   const ids: string[] = []; const input = new Map<string, string[]>();
   page.on('websocket', socket => socket.on('framesent', frame => {
     const id = ids.find(value => socket.url().includes(value));
@@ -100,7 +100,12 @@ test('wheel-generated application arrows stay local while keyboard broadcast rem
       expect(response.ok()).toBe(true); const { id } = await response.json(); ids.push(id); input.set(id, []);
     }
     await page.goto('/'); const source = page.getByTestId(`tile-cell-${ids[0]}`);
-    await expect(source.locator('.xterm-rows')).toContainText('ALT WHEEL READY');
+    const rows = source.locator('.xterm-rows');
+    await expect(rows).toContainText('ALT FIXTURE READY');
+    await source.locator('.xterm-helper-textarea').focus();
+    await page.keyboard.press('Control+g');
+    await expect(rows).toContainText('ALT WHEEL READY');
+    await expect(rows).not.toContainText('ALT OUTPUT START');
     await expect(page.getByTestId(`tile-cell-${ids[1]}`).locator('.xterm-rows')).toContainText('SCROLL READY');
     await source.locator('.xterm-helper-textarea').focus();
     await page.getByRole('button', { name: 'Type to All', exact: true }).click();
@@ -108,8 +113,13 @@ test('wheel-generated application arrows stay local while keyboard broadcast rem
     await page.keyboard.type('k');
     await expect.poll(() => ids.every(id => input.get(id)!.includes('k'))).toBe(true);
     ids.forEach(id => { input.get(id)!.length = 0; });
-    await source.locator('.xterm-screen').hover(); await page.mouse.wheel(0, -120);
-    await expect.poll(() => input.get(ids[0])!.some(data => /^\x1b(?:\[|O)[AB]$/.test(data))).toBe(true);
-    expect(input.get(ids[1])!.filter(data => data.length > 0 && data !== '\x1b[I' && data !== '\x1b[O').map(data => Buffer.from(data).toString('hex'))).toEqual([]);
+    await source.locator('.xterm-screen').hover();
+    for (let step = 0; step < 60; step++) await page.mouse.wheel(0, -120);
+    await expect(rows).toContainText('ALT OUTPUT START');
+    for (let step = 0; step < 60; step++) await page.mouse.wheel(0, 120);
+    await expect(rows).toContainText('ALT WHEEL READY');
+    for (const id of ids) {
+      expect(input.get(id)!.filter(data => data && data !== '\x1b[I' && data !== '\x1b[O')).toEqual([]);
+    }
   } finally { for (const id of ids) expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true); }
 });

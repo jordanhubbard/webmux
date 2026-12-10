@@ -1,6 +1,30 @@
 // Helpers for scrolling a terminal by pages, used by the touch scroll strip.
 import type { Terminal } from '@xterm/xterm';
 
+type ScrollbackBuffer = {
+  lines: { maxLength: number };
+  _getCorrectBufferLength(rows: number): number;
+};
+
+/** Keep lines that scroll off the alternate screen in the viewer. Only change
+ * buffer capacity. The alternate screen keeps its cursor and resize rules. */
+export function installAlternateScrollback(term: Terminal) {
+  const core = (term as unknown as { _core?: { buffers?: { normal: ScrollbackBuffer; alt: ScrollbackBuffer } } })._core;
+  let installed: ScrollbackBuffer | undefined;
+  const extend = () => {
+    const buffers = core?.buffers;
+    if (!buffers || buffers.alt === installed) return;
+    const { alt, normal } = buffers;
+    if (typeof normal._getCorrectBufferLength !== 'function' || typeof alt._getCorrectBufferLength !== 'function' || alt.lines.maxLength !== term.rows) return;
+    alt._getCorrectBufferLength = rows => normal._getCorrectBufferLength(rows);
+    alt.lines.maxLength = alt._getCorrectBufferLength(term.rows);
+    installed = alt;
+  };
+  extend();
+  // RIS and the transport's snapshot reset replace the underlying buffers.
+  return term.buffer.onBufferChange(extend);
+}
+
 // A minimal mutable holder, compatible with React's MutableRefObject<boolean>.
 export interface BooleanRef {
   current: boolean;

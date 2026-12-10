@@ -13,7 +13,7 @@ import { installTerminalQuerySuppressors, isTerminalLocalInput, shouldSuppressTe
 import { TERMINAL_FONTS_LOADED_EVENT, loadTerminalFontFamily, normalizeTerminalFontFamily } from '../utils/terminalFont';
 import { installTerminalSnapshotProfile, XTERM_UNDERLINE_SNAPSHOT_PROFILE, isTerminalSnapshotProfile, type TerminalSnapshotProfile } from '../utils/terminalSnapshotProfile';
 import { retainActiveTerminalHyperlink } from '../utils/terminalHyperlinks';
-import { scrollTerminalPages } from '../utils/terminalScroll';
+import { installAlternateScrollback, scrollTerminalPages } from '../utils/terminalScroll';
 import { installTerminalSelection } from '../utils/terminalSelection';
 
 export const DEFAULT_TERMINAL_THEME: TerminalTheme = {
@@ -399,6 +399,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     });
 
     const hyperlinkProfile = retainActiveTerminalHyperlink(term);
+    const alternateScrollback = installAlternateScrollback(term);
     try {
       const profile = installTerminalSnapshotProfile(term);
       try {
@@ -455,6 +456,10 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     // Route input through the broadcast context instead of sending directly
     let localWheelInput = false;
     term.attachCustomWheelEventHandler(() => {
+      const mouse = term.modes.mouseTrackingMode;
+      // The viewport handles local scrolling. Suppress xterm's synthetic
+      // arrow keys when the application has no wheel-reporting protocol.
+      if (mouse === 'none' || mouse === 'x10') return false;
       // Set this inside xterm's callback: browser microtask checkpoints can
       // otherwise clear a capture-phase flag before xterm's bubble listener.
       localWheelInput = true;
@@ -510,6 +515,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       cancelClipboardRead();
       removePaste();
       removeSelection();
+      alternateScrollback.dispose();
       dataListener.dispose();
       resizeListener.dispose();
       bellListener.dispose();
