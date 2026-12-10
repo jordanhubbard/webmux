@@ -2,9 +2,11 @@ package recovery
 
 import (
 	"context"
+	"crypto/hmac"
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 )
 
 type openCodeContinuation struct {
@@ -16,7 +18,7 @@ const openCodeRecoveryInstruction = "Continue the interrupted task in this nativ
 
 func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continuation openCodeContinuation) error {
 	a, checkpoint := continuation.activity, continuation.checkpoint
-	if checkpoint == nil || checkpoint.NativeOpenCode == nil || checkpoint.NativeSessionID != o.session ||
+	if a.Configuration == nil || checkpoint == nil || checkpoint.NativeOpenCode == nil || checkpoint.NativeSessionID != o.session ||
 		a.NativeSessionID != o.session || !sameDirectory(a.Cwd, o.directory) {
 		return ErrOpenCodeNotDispatched
 	}
@@ -32,6 +34,17 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 		return ctx.Err()
 	}
 	if err := checkTask(); err != nil {
+		return err
+	}
+	verifyProfile := func() error {
+		expected := a.Configuration.OpenCodeProfile
+		current, err := o.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), expected)
+		if err != nil || expected == "" || !hmac.Equal([]byte(expected), []byte(current)) {
+			return errors.New("the original OpenCode configuration or agent permissions could not be verified")
+		}
+		return nil
+	}
+	if err := verifyProfile(); err != nil {
 		return err
 	}
 	entry := openCodeMessageID("webmux-recovery/v1:" + o.session + ":" + checkpoint.TaskID)
@@ -66,6 +79,9 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 		return ErrOpenCodeDeliveryUnknown
 	}
 	if err := checkTask(); err != nil {
+		return err
+	}
+	if err := verifyProfile(); err != nil {
 		return err
 	}
 	if status, err := o.request(ctx, http.MethodPatch, path+"/inbox/"+entry, map[string]string{"delivery": "steer"}, nil); err != nil || status != http.StatusNoContent {

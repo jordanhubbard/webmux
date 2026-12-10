@@ -305,6 +305,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			openCodeStateFile = openCodeV2Store(event.Configuration)
 			if openCodeStateFile != "" {
 				event.ExecutionBoot = currentExecutionBoot()
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), "")
+				cancel()
 			}
 			if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
 				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."

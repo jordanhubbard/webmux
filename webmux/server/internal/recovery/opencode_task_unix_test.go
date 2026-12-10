@@ -150,6 +150,10 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		t.Fatal("a legacy OpenCode checkpoint without supervised ownership gained automatic recovery")
 	}
 	activity.ExecutionBoot = hashExecutionBoot("fixture-host", "before")
+	if inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
+		t.Fatal("an OpenCode checkpoint without a native profile gained automatic recovery")
+	}
+	activity.Configuration.OpenCodeProfile = strings.Repeat("b", 64)
 	if !inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
 		t.Fatal("the original supervised OpenCode task could not recover on the same host")
 	}

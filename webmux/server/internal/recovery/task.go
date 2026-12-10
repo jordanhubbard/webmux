@@ -88,7 +88,7 @@ func (t *TaskCheckpoint) AllowsAutomaticNativeOnHost(a *Activity, control *Event
 	}
 	if t.Provider == "opencode" {
 		return (a.Platform == "linux" || a.Platform == "darwin") && a.CLIVersion == openCodeV2Version &&
-			a.NativeEvidence == "native-api" && t.NativeOpenCode != nil && t.SourceFile == a.NativeStateFile &&
+			a.NativeEvidence == "native-api" && a.Configuration.OpenCodeProfile != "" && t.NativeOpenCode != nil && t.SourceFile == a.NativeStateFile &&
 			control != nil && control.Mode == "waiting" && a.ExecutionBoot.valid() &&
 			control.ExecutionBoot.valid() && a.ExecutionBoot.Host == control.ExecutionBoot.Host
 	}

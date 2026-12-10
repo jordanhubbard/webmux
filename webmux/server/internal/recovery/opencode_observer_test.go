@@ -69,6 +69,51 @@ func TestOpenCodeReceiptIdentityAndResponseBoundaries(t *testing.T) {
 	}
 }
 
+func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
+	profile := func(config, agents, key, expected string) string {
+		t.Helper()
+		var firstAgentRequest sync.Once
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/config":
+				_, _ = io.WriteString(w, config)
+			case "/api/agent":
+				response := agents
+				firstAgentRequest.Do(func() { response = `{"data":[]}` })
+				_, _ = io.WriteString(w, response)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer server.Close()
+		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
+		proof, err := observer.profile(t.Context(), key, expected)
+		if err != nil || !validBootDigest(proof) {
+			t.Fatalf("profile witness failed: %v", err)
+		}
+		return proof
+	}
+	const agent = `{"location":{"directory":"/fixture"},"data":[{"permissions":["ask"]}]}`
+	const config = `[{"type":"path","info":{"endpoint":"original","model":"fixture"}}]`
+	witness := profile(config, agent, "fixture-key", "")
+	if witness != profile(`[{"info":{"model":"fixture","endpoint":"original"},"type":"path"}]`, agent, "fixture-key", "") {
+		t.Fatal("object key order changed the OpenCode profile proof")
+	}
+	if witness == profile(strings.ReplaceAll(config, "original", "changed"), agent, "fixture-key", witness) ||
+		witness == profile(config, strings.ReplaceAll(agent, "ask", "allow"), "fixture-key", witness) ||
+		witness == profile(config, agent, "different-key", witness) {
+		t.Fatal("the proof failed to bind the profile to its configuration, permissions, or session key")
+	}
+	tighter := strings.ReplaceAll(agent, `["ask"]`, `["ask",{"action":"browser","effect":"deny","resource":"*"},{"action":"skill","effect":"deny","resource":"browser"}]`)
+	if profile(config, tighter, "fixture-key", witness) != witness {
+		t.Fatal("a newly unavailable browser invalidated an otherwise unchanged profile")
+	}
+	strict := profile(config, tighter, "fixture-key", "")
+	if strict == profile(config, agent, "fixture-key", strict) {
+		t.Fatal("losing the browser denials widened the original profile")
+	}
+}
+
 func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 	if os.Getenv("WEBMUX_QUALIFY_OPENCODE") != "1" {
 		t.Skip("set WEBMUX_QUALIFY_OPENCODE=1 for official OpenCode 2.4.1")

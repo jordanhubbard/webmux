@@ -42,7 +42,7 @@ func Emit(event Event, out io.Writer) error {
 	// The controller separately reports unavailable host evidence via RPC.
 	_ = RecordHostEvent(event)
 	if event.Kind == "cli" && (event.Platform == "windows" || event.CLI == "opencode") {
-		event = *withoutExecutionBoot(&event)
+		event = *withoutOpenCodeProfile(withoutExecutionBoot(&event))
 	}
 	packet, err := Packet(event)
 	if err != nil {

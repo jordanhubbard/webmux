@@ -256,29 +256,37 @@ type openCodeSessionState struct {
 	} `json:"location"`
 }
 
-func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+func (o *openCodeObserver) openRequest(parent context.Context, method, path string, input any) (*http.Response, error) {
 	select {
 	case <-o.done:
-		return 0, ErrOpenCodeNotDispatched
+		return nil, ErrOpenCodeNotDispatched
 	default:
 	}
 	var body io.Reader
 	if input != nil {
 		raw, err := json.Marshal(input)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		body = bytes.NewReader(raw)
 	}
 	req, err := http.NewRequestWithContext(parent, method, o.base+path, body)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	req.SetBasicAuth("opencode", o.password)
 	req.Header.Set("Content-Type", "application/json")
 	response, err := o.client.Do(req)
 	if err != nil {
-		return 0, ErrOpenCodeDeliveryUnknown
+		return nil, ErrOpenCodeDeliveryUnknown
+	}
+	return response, nil
+}
+
+func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+	response, err := o.openRequest(parent, method, path, input)
+	if err != nil {
+		return 0, err
 	}
 	defer response.Body.Close()
 	if output == nil && response.StatusCode == http.StatusNoContent {

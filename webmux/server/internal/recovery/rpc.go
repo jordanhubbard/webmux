@@ -375,7 +375,7 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		wireState.Control = withoutExecutionBoot(wireState.Control)
 	}
 	if !request.OpenCodeBootEvidence && wireState.CLI != nil && wireState.CLI.CLI == "opencode" {
-		wireState.CLI = withoutExecutionBoot(wireState.CLI)
+		wireState.CLI = withoutOpenCodeProfile(withoutExecutionBoot(wireState.CLI))
 	}
 	if !request.TaskEvidence {
 		// Older readers cannot verify signatures on an unknown event schema.
@@ -400,6 +400,16 @@ func withoutExecutionBoot(event *Event) *Event {
 	}
 	legacy := *event
 	legacy.ExecutionBoot = nil
+	return &legacy
+}
+
+func withoutOpenCodeProfile(event *Event) *Event {
+	if event == nil || event.Configuration == nil || event.Configuration.OpenCodeProfile == "" {
+		return event
+	}
+	legacy := *event
+	legacy.Configuration = event.Configuration.Clone()
+	legacy.Configuration.OpenCodeProfile = ""
 	return &legacy
 }
 

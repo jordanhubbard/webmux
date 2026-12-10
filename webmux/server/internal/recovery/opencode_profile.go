@@ -1,0 +1,126 @@
+package recovery
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"time"
+)
+
+func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
+	if key == "" {
+		return "", ErrOpenCodeNotDispatched
+	}
+	proof := hmac.New(sha256.New, []byte(key))
+	_, _ = io.WriteString(proof, "webmux-opencode-profile/v1\n")
+	withoutExtraDenials := hmac.New(sha256.New, []byte(key))
+	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v1\n")
+	extraDenials := false
+	for _, path := range []string{"/api/config", "/api/agent"} {
+		// Keep list order and canonicalize object keys before hashing. The
+		// config includes native substitutions, which can contain credentials
+		// and must never be saved.
+		payload, entries, err := o.readProfileRoute(ctx, path)
+		if path == "/api/agent" && err == nil && len(entries) == 0 {
+			// The native backend can answer before it loads its agent catalog.
+			readyContext, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
+			for err == nil && len(entries) == 0 {
+				select {
+				case <-readyContext.Done():
+					err = readyContext.Err()
+				case <-time.After(25 * time.Millisecond):
+					payload, entries, err = o.readProfileRoute(readyContext, path)
+				}
+			}
+			cancel()
+		}
+		if err != nil {
+			return "", err
+		}
+		_, _ = io.WriteString(proof, path+"\n")
+		if err := json.NewEncoder(proof).Encode(payload); err != nil {
+			return "", ErrOpenCodeDeliveryUnknown
+		}
+		if expected != "" {
+			if path == "/api/agent" {
+				extraDenials = removeExtraOpenCodeBrowserDenials(entries)
+			}
+			_, _ = io.WriteString(withoutExtraDenials, path+"\n")
+			if err := json.NewEncoder(withoutExtraDenials).Encode(payload); err != nil {
+				return "", ErrOpenCodeDeliveryUnknown
+			}
+		}
+	}
+	if extraDenials && hmac.Equal([]byte(expected), []byte(hex.EncodeToString(withoutExtraDenials.Sum(nil)))) {
+		return expected, nil
+	}
+	return hex.EncodeToString(proof.Sum(nil)), nil
+}
+
+func (o *openCodeObserver) readProfileRoute(ctx context.Context, path string) (any, []any, error) {
+	response, err := o.openRequest(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	const limit = 128 << 10
+	raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	_ = response.Body.Close()
+	if err != nil || response.StatusCode != http.StatusOK || len(raw) > limit {
+		return nil, nil, ErrOpenCodeDeliveryUnknown
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var payload any
+	var extra any
+	if decoder.Decode(&payload) != nil || decoder.Decode(&extra) != io.EOF {
+		return nil, nil, ErrOpenCodeDeliveryUnknown
+	}
+	list := payload
+	if path == "/api/agent" {
+		envelope, ok := payload.(map[string]any)
+		if !ok {
+			return nil, nil, ErrOpenCodeDeliveryUnknown
+		}
+		list = envelope["data"]
+	}
+	entries, ok := list.([]any)
+	if !ok {
+		return nil, nil, ErrOpenCodeDeliveryUnknown
+	}
+	for _, entry := range entries {
+		if _, ok := entry.(map[string]any); !ok {
+			return nil, nil, ErrOpenCodeDeliveryUnknown
+		}
+	}
+	return payload, entries, nil
+}
+
+func removeExtraOpenCodeBrowserDenials(entries []any) bool {
+	// The official runtime appends this pair when its browser capability
+	// becomes unavailable. Accept only the stricter direction: the signed
+	// original must match exactly after removing the added terminal denies.
+	changed := false
+	for _, entry := range entries {
+		agent := entry.(map[string]any)
+		permissions, ok := agent["permissions"].([]any)
+		if !ok || len(permissions) < 2 {
+			continue
+		}
+		last := len(permissions) - 1
+		if openCodeDenial(permissions[last-1], "browser", "*") && openCodeDenial(permissions[last], "skill", "browser") {
+			agent["permissions"] = permissions[:last-1]
+			changed = true
+		}
+	}
+	return changed
+}
+
+func openCodeDenial(value any, action, resource string) bool {
+	rule, ok := value.(map[string]any)
+	return ok && len(rule) == 3 && rule["action"] == action && rule["resource"] == resource && rule["effect"] == "deny"
+}
