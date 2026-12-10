@@ -94,7 +94,8 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 				if row["request"] != float64(42) || row["msg"] != "coordination repository witness" {
 					t.Fatal(row)
 				}
-				if row["phase"] != inherited[count].Phase || row["outcome"] != inherited[count].Outcome {
+				event := inherited[count]
+				if row["phase"] != event.Phase || row["outcome"] != event.Outcome {
 					t.Fatal("diagnostics changed original witness outcome")
 				}
 				if row["has_deadline"] != true || row["remaining_ns"].(float64) > float64((2*time.Second).Nanoseconds()) {
@@ -103,9 +104,27 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 				for name := range row {
 					switch name {
 					case "time", "level", "msg", "request", "phase", "executable_resolution", "prepare_ns", "start_ns", "wait_ns", "remaining_ns", "has_deadline", "outcome", "exit_code":
+					case "process_cpu_user_ns":
+						if event.ProcessCPU == nil || row[name] != float64(event.ProcessCPU.User.Nanoseconds()) {
+							t.Fatal("unexpected process CPU user timing", row[name])
+						}
+					case "process_cpu_system_ns":
+						if event.ProcessCPU == nil || row[name] != float64(event.ProcessCPU.System.Nanoseconds()) {
+							t.Fatal("unexpected process CPU system timing", row[name])
+						}
+					case "wait_after_process_exit_ns":
+						if event.WaitAfterProcessExit == nil || row[name] != float64(event.WaitAfterProcessExit.Nanoseconds()) {
+							t.Fatal("unexpected wait after process exit", row[name])
+						}
 					default:
 						t.Fatal("unreviewed diagnostic field", name)
 					}
+				}
+				if event.ProcessCPU != nil && (row["process_cpu_user_ns"] == nil || row["process_cpu_system_ns"] == nil) {
+					t.Fatal("missing process CPU timing")
+				}
+				if event.WaitAfterProcessExit != nil && row["wait_after_process_exit_ns"] == nil {
+					t.Fatal("missing wait after process exit")
 				}
 				count++
 			}
