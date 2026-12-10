@@ -64,6 +64,7 @@ let token = '';
 let id = '';
 let selection = '';
 let installed = '';
+let phase = 'preparing the fixture';
 let viewer: WebSocket | undefined;
 const negative = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
   cwd: root, windowsHide: true, stdio: 'ignore',
@@ -136,10 +137,37 @@ async function request(method: string, route: string, body?: unknown): Promise<a
 }
 
 async function waitHealthy(): Promise<void> {
-  await until(async () => {
-    try { return (await request('GET', '/health')).name === 'native-owner-smoke'; }
-    catch { return false; }
-  }, 'the fixture service');
+  let last = 'no HTTP response';
+  try {
+    await until(async () => {
+      try {
+        const response = await fetch(base + '/api/health', { signal: AbortSignal.timeout(2_000) });
+        last = `HTTP ${response.status}`;
+        return response.ok && (await response.json()).name === 'native-owner-smoke';
+      } catch { return false; }
+    }, 'the fixture service');
+  } catch (error) {
+    try {
+      const state = powershell(`
+        $scm = Get-CimInstance Win32_Service -Filter "Name='WebMux'"
+        $backend = @()
+        if ($scm.ProcessId -gt 0) {
+          $backend = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($scm.ProcessId) AND Name='webmux.exe'")
+        }
+        $listeners = @(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue)
+        [pscustomobject]@{
+          service = $scm.State
+          exitCode = $scm.ExitCode
+          backendCount = $backend.Count
+          loopbackListenerCount = $listeners.Count
+        } | ConvertTo-Json -Compress
+      `);
+      console.error(`Fixture service status while ${phase}, ${last}, ${state}`);
+    } catch {
+      console.error(`Fixture service status was unavailable while ${phase}, ${last}`);
+    }
+    throw error;
+  }
 }
 
 async function login(): Promise<void> {
@@ -199,6 +227,7 @@ try {
   fs.writeFileSync(path.join(home, 'config', 'app.yaml'), JSON.stringify({ app: {
     name: 'native-owner-smoke', listen_host: '127.0.0.1', http_port: port, https_port: 0,
   } }));
+  phase = 'installing the original service';
   service('install', original);
   await waitHealthy();
   assert.equal((await fetch(base + '/api/sessions')).status, 401);
@@ -206,20 +235,26 @@ try {
   await login();
   id = (await request('POST', '/sessions', { transport: 'local', cols: 100, rows: 30 })).id;
   assert(id);
+  phase = 'attaching the first viewer';
   await attach(`set "WEBMUX_OWNER_SMOKE=${marker}" & echo retained-%OS%`, 'retained-Windows_NT');
   selection = (await request('GET', `/sessions/${id}`)).local_lifecycle.selection;
   assert.match(selection, /^[a-f0-9]{64}$/);
+  phase = 'restarting the original service';
   service('restart', original);
   await until(() => viewer?.readyState === WebSocket.CLOSED, 'the old viewer to disconnect');
   await login();
+  phase = 'reattaching after restart';
   await attach('echo retained-%WEBMUX_OWNER_SMOKE%', `retained-${marker}`);
   assert.equal((await request('GET', `/sessions/${id}`)).local_lifecycle.selection, selection);
+  phase = 'uninstalling the original service';
   service('uninstall', original);
   await until(() => viewer?.readyState === WebSocket.CLOSED, 'the viewer to disconnect after uninstall');
   fs.rmSync(original, { recursive: true });
   assert(!fs.existsSync(original));
+  phase = 'installing the replacement service';
   service('install', bundle);
   await login();
+  phase = 'reattaching after uninstall';
   await attach('echo retained-%WEBMUX_OWNER_SMOKE%', `retained-${marker}`);
   await stopOriginal();
   assert.equal(negative.exitCode, null);
@@ -227,10 +262,14 @@ try {
   assert(negative.pid);
   process.kill(negative.pid, 0);
   console.log('Authenticated viewer reattached to the same installed ConPTY job after restart and uninstall. The original application directory was removed and the independent job remained alive.');
+} catch (error) {
+  console.error(`Installed owner fixture failed while ${phase}`, error);
+  throw error;
 } finally {
   viewer?.close();
   try {
     if (id) {
+      phase = 'recovering the fixture for cleanup';
       if (!installed) service('install', bundle);
       await login();
       await stopOriginal();
