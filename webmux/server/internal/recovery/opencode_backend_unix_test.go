@@ -63,7 +63,7 @@ func TestMain(m *testing.M) {
 			panic(err)
 		}
 		if id := os.Getenv("WEBMUX_TEST_OPENCODE_CLAIM"); id != "" {
-			if err := assignOpenCodeConversation(owner, ready, id); err != nil {
+			if err := assignOpenCodeConversation(owner, ready, id, false); err != nil {
 				panic(err)
 			}
 			fmt.Println("owned OpenCode conversation ready")
@@ -161,7 +161,7 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("OpenCode fixture did not start")
 			}
-			if duplicate, err := claimOpenCodeSession(session); err == nil {
+			if duplicate, err := claimOpenCodeSession(session, 25*time.Millisecond); err == nil {
 				if duplicate != nil {
 					_ = duplicate.Close()
 				}
@@ -175,6 +175,11 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 			} else if err := input.Close(); err != nil {
 				t.Fatal(err)
 			}
+			replacement, err := claimOpenCodeSession(session, 2*time.Second)
+			if err != nil || replacement == nil {
+				t.Fatalf("the replacement could not claim the conversation while the old owner exited: %v", err)
+			}
+			_ = replacement.Close()
 			select {
 			case err := <-ended:
 				if err != nil {
@@ -185,18 +190,6 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 			}
 			if err := cmd.Wait(); (err != nil) != abrupt {
 				t.Fatalf("wrapper exit: %v", err)
-			}
-			deadline := time.Now().Add(2 * time.Second)
-			for {
-				replacement, err := claimOpenCodeSession(session)
-				if err == nil && replacement != nil {
-					_ = replacement.Close()
-					break
-				}
-				if !time.Now().Before(deadline) {
-					t.Fatalf("the former owner's lease remained held after process cleanup: %v", err)
-				}
-				time.Sleep(10 * time.Millisecond)
 			}
 		})
 	}
@@ -386,7 +379,7 @@ func TestOfficialOpenCodeV2ExactRestore(t *testing.T) {
 	official := owner.Args[2]
 	ctx, stop := context.WithTimeout(t.Context(), 30*time.Second)
 	defer stop()
-	source, _, err := newOpenCodeObserver(official, openCodeV2Version, owner.Dir, nil, os.Environ())
+	source, _, err := newOpenCodeObserver(official, openCodeV2Version, owner.Dir, nil, os.Environ(), false)
 	if err != nil || source == nil {
 		t.Fatalf("start official V2 fixture: %v", err)
 	}

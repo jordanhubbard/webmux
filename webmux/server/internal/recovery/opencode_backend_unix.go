@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -126,7 +127,14 @@ func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, relea
 		close(exited)
 		return
 	}
-	lock, err := claimOpenCodeSession(string(line[:len(line)-1]))
+	id, waitForOwner := strings.CutPrefix(string(line[:len(line)-1]), openCodeWaitForOwnerPrefix)
+	var wait time.Duration
+	if waitForOwner {
+		// A terminal can disappear just ahead of its native process group.
+		// Give the previous guardian time to drain without taking its lease.
+		wait = 2 * time.Second
+	}
+	lock, err := claimOpenCodeSession(id, wait)
 	if err != nil {
 		_, _ = ready.Write([]byte{0})
 		close(exited)
@@ -143,7 +151,7 @@ func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, relea
 	<-release
 }
 
-func claimOpenCodeSession(id string) (*os.File, error) {
+func claimOpenCodeSession(id string, wait time.Duration) (*os.File, error) {
 	if !ValidNativeID("opencode", id) {
 		return nil, errors.New("invalid OpenCode ownership identity")
 	}
@@ -177,11 +185,19 @@ func claimOpenCodeSession(id string) (*os.File, error) {
 		_ = lock.Close()
 		return nil, errors.New("OpenCode ownership file is unavailable or not private")
 	}
-	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		_ = lock.Close()
-		return nil, err
+	deadline := time.Now().Add(wait)
+	for {
+		err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			return lock, nil
+		}
+		remaining := time.Until(deadline)
+		if !errors.Is(err, unix.EWOULDBLOCK) || remaining <= 0 {
+			_ = lock.Close()
+			return nil, err
+		}
+		time.Sleep(min(25*time.Millisecond, remaining))
 	}
-	return lock, nil
 }
 
 func openCodeOwnershipDirectory(store *os.Root) (*os.Root, error) {

@@ -131,7 +131,7 @@ func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_DATA_HOME=" + filepath.Join(home, "data"), "XDG_STATE_HOME=" + filepath.Join(home, "state"), "XDG_CACHE_HOME=" + filepath.Join(home, "cache"), "OPENCODE_CONFIG_DIR=" + filepath.Join(home, "config/opencode"), "OPENCODE_DISABLE_MODELS_FETCH=true"}
-	o, args, err := newOpenCodeObserver(binary, version, cwd, nil, env)
+	o, args, err := newOpenCodeObserver(binary, version, cwd, nil, env, false)
 	if err != nil {
 		releaseOnce.Do(func() { close(release) })
 		model.Close()
@@ -163,7 +163,7 @@ func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 	if err != nil || active.Phase != "active" {
 		t.Fatalf("active state: %v %v", active, err)
 	}
-	other, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", o.session}, env)
+	other, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", o.session}, env, false)
 	if other != nil {
 		other.close()
 	}
@@ -209,7 +209,7 @@ func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 		t.Fatalf("revoked advice: %v", err)
 	}
 	o.close()
-	reopened, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", active.Session}, env)
+	reopened, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", active.Session}, env, true)
 	if err != nil {
 		t.Fatalf("the original conversation remained claimed after backend exit: %v", err)
 	}

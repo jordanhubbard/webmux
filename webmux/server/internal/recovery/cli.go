@@ -295,7 +295,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		return errors.New("the exact OpenCode recovery settings changed before launch")
 	}
 	if openCodeCoordination || restoreOpenCodeV2 {
-		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance))
+		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance), restoreOpenCodeV2)
 		if err != nil {
 			return err
 		}

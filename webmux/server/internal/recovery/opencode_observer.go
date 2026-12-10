@@ -148,7 +148,7 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 	return append(out, "OPENCODE_PASSWORD="+password, "OPENCODE_SERVER_PASSWORD="+password)
 }
 
-func newOpenCodeObserver(binary, version, cwd string, args, environment []string) (*openCodeObserver, []string, error) {
+func newOpenCodeObserver(binary, version, cwd string, args, environment []string, waitForOwner bool) (*openCodeObserver, []string, error) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" || !openCodeObserverEligible(version, args) {
 		return nil, args, nil
 	}
@@ -199,7 +199,7 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	if !ValidNativeID("opencode", id) || native.ID != id || !sameDirectory(native.Location.Directory, cwd) {
 		return fail()
 	}
-	if err := assignOpenCodeConversation(o.owner, ready, id); err != nil {
+	if err := assignOpenCodeConversation(o.owner, ready, id, waitForOwner); err != nil {
 		o.close()
 		return nil, args, err
 	}
@@ -216,9 +216,14 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	return o, launch, nil
 }
 
-func assignOpenCodeConversation(owner, ready *os.File, id string) error {
+const openCodeWaitForOwnerPrefix = "wait "
+
+func assignOpenCodeConversation(owner, ready *os.File, id string, waitForOwner bool) error {
 	if err := ready.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		return errOpenCodeConversationOwner
+	}
+	if waitForOwner {
+		id = openCodeWaitForOwnerPrefix + id
 	}
 	if _, err := io.WriteString(owner, id+"\n"); err != nil {
 		return errOpenCodeConversationOwner
