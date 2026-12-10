@@ -5,6 +5,82 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.8] - 2026-12-10
+
+### Fixed
+
+- Select and copy complete terminal lines when dragging from a triple-click across soft wraps. [#1220](https://github.com/jordanhubbard/webmux/pull/1220)
+- Resume verified Codex work after a Windows reboot even when shutdown interrupts the live process observation. Completed tasks stay idle, and missing or damaged journals require review. [#1217](https://github.com/jordanhubbard/webmux/pull/1217)
+- Keep terminal recording active through bursts of small reads within the existing four MiB queue limit. [#1215](https://github.com/jordanhubbard/webmux/pull/1215)
+- Serialize session coordination binding refreshes so concurrent maintenance passes advance their cursor safely. [#1221](https://github.com/jordanhubbard/webmux/issues/1221)
+- Preserve Windows Codex recovery checkpoints by flushing the verified journal and its directory hierarchy before publishing the checkpoint. [#1161](https://github.com/jordanhubbard/webmux/pull/1161)
+- Keep recovery available for manual review when Codex tool outcomes cannot be verified. Recover Work explains when checkpoint evidence is missing. [#1203](https://github.com/jordanhubbard/webmux/pull/1203) · [#1204](https://github.com/jordanhubbard/webmux/pull/1204) · [#1209](https://github.com/jordanhubbard/webmux/pull/1209) · [#1213](https://github.com/jordanhubbard/webmux/pull/1213)
+- Start local coordination on IPv6-only hosts and keep private browser sockets within Linux path limits. [#1198](https://github.com/jordanhubbard/webmux/pull/1198) · [#1196](https://github.com/jordanhubbard/webmux/pull/1196)
+- Declare Local Network usage and Bonjour service types in the macOS server bundle. [#1183](https://github.com/jordanhubbard/webmux/pull/1183)
+- Wait for sender project verification before delivering overlap notifications. [#1191](https://github.com/jordanhubbard/webmux/pull/1191)
+- Keep surviving Windows console owners outside the application directory so the installer can remove it. [#1185](https://github.com/jordanhubbard/webmux/pull/1185)
+
+### Added
+
+- Log each startup recovery decision so an operator can see whether a task was eligible and whether WebMux prepared a continuation. [#1199](https://github.com/jordanhubbard/webmux/pull/1199)
+
+### Verified
+
+- Input revocation on a live SSH stream and native OpenCode dispatch fencing. [#1210](https://github.com/jordanhubbard/webmux/pull/1210) · [#1207](https://github.com/jordanhubbard/webmux/pull/1207)
+
+### Other
+- Hold automatic recovery when Codex Code Mode effects are unverified
+- Qualify live SSH stream input revocation
+- Require a terminal result for yielded Codex shell sessions
+- Exercise native OpenCode dispatch fencing
+- Run Windows ARM64 recovery qualification separately
+- Retain accessible-link navigation diagnostics
+- Keep recovery guidance changes independently mergeable
+- Require recorded Codex tool results for automatic recovery
+- Explain missing task evidence in Recover Work (#895)
+- Keep the manual endpoint fixture private under a shared umask (#1197)
+- Use IPv6 loopback for local coordination when IPv4 is unavailable (#1197)
+- Keep private browser sockets within the Linux path budget (#916)
+- Qualify idle OpenCode advice refusal with the native coordinator (#1094)
+- Requalify replaced Codex observer endpoints (#1192)
+- Exercise restrictive Windows provider bootstrap jobs (#1013)
+- Bind native tool provenance to live Linux process images (#91)
+- Record current native discovery acceptance (#631)
+- Report per-session startup recovery decisions (#895)
+- Document overlap notices waiting for sender project verification (#1190)
+- Defer overlap delivery while the sender project is unverified (#1190)
+- Exercise legacy peer claim context over authenticated HTTPS (#1188)
+- Delete the protected WinSW smoke home through NTFS APIs (#1184)
+- Clean up the WinSW smoke home as its service account (#1184)
+- Install the recovery fixture under its preserved service identity
+- Preserve the first installed terminal fixture failure
+- Release the recovery state lock before the NTFS ancestor barrier
+- Load Windows PowerShell Utility for the installed service control
+- Exercise installed Windows terminal custody across WinSW lifecycle
+- Keep detached Windows console owners outside the install directory
+- Fix the frozen Windows Codex journal control for #837
+- Document the macOS discovery permission check (#1165)
+- Declare macOS local network discovery usage (#1165)
+- Rescan after a Windows journal handle closes (#1181)
+- Allow stock Codex executable verification to finish (#1179)
+- Avoid duplicate Windows task snapshot durability barriers (#912)
+- Keep the native SSH controller crash qualification reproducible (#631)
+- Verify a lost claim reply stays idempotent across restart (#631)
+- Qualify an active worker lease across a verifier restart (#631)
+- Verify a released worker fence stays historical after restart (#631)
+- Use an absolute executable in native Codex fixture (#895)
+- Document Windows HTTPS enrollment firewall evidence (#631)
+- Verify native handoff persistence across receiver restart (#631)
+- Pin the fixture runtime and preserve native tool receipts (#631)
+- Use the ordinary launcher in the discovered native pair (#631)
+- Keep coordination observations off the recovery publication path (#912)
+- Avoid a redundant recovery policy publication barrier (#912)
+- Require NTFS directory barriers at the task publication boundary
+- Flush newly created Windows cache ancestors (#912)
+- Refuse automatic recovery without NTFS publication #912
+- Flush pinned cache ancestors for NTFS recovery #912
+- Flush the pinned NTFS recovery directory #912
+
 ## [1.9.7] - 2026-12-09
 
 ### Other
