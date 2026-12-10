@@ -5,6 +5,7 @@ package codexruntime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"os"
 	"os/exec"
@@ -139,6 +140,13 @@ enabled = false
 	}
 	defer client.Close()
 	binding := workersupervisor.Binding{Handoff: "supervised-native-checkpoint", Task: strings.Repeat("a", 64), Scope: before.Revision, NativeInstance: before.NativeInstance, Fence: 1}
+	if _, err := client.Freeze(ctx, binding); !errors.Is(err, workersupervisor.ErrRetained) {
+		t.Fatal("freeze without a drained native input fence was not refused", err)
+	}
+	fenced, err := client.FenceInput(ctx, binding)
+	if err != nil || !fenced.InputFenced || !fenced.InputDrained || fenced.Binding == nil || *fenced.Binding != binding || fenced.Domain != peer.Domain {
+		t.Fatal("could not fence and drain the original worker input", fenced, err)
+	}
 	frozen, err := client.Freeze(ctx, binding)
 	if err != nil || frozen.Domain != peer.Domain {
 		t.Fatal("original witness lost with HTTP observer", frozen, err)
