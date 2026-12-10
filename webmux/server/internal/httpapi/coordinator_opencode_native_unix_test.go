@@ -342,6 +342,25 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 	if reviews.Load() != 1 {
 		t.Fatal("independent reviewer did not evaluate native OpenCode", engine.View())
 	}
+	audit := request(h, "GET", "/api/evaluator", "", admin)
+	requireStatus(t, audit, 200)
+	var view evaluator.View
+	if err := json.Unmarshal(audit.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	wantKind := "steering_queued"
+	if lost {
+		wantKind = "steering_uncertain"
+	}
+	gotKind := ""
+	for _, entry := range view.Entries {
+		if entry.Target == "opencode:"+sid && entry.Kind != "steering_intent" && strings.HasPrefix(entry.Kind, "steering_") {
+			gotKind = entry.Kind
+		}
+	}
+	if gotKind != wantKind {
+		t.Fatalf("native advice audit: got %q, want %q", gotKind, wantKind)
+	}
 	node, _ := s.coordinationNode()
 	inventory, err := s.sessionCoord.service.TaskInventory(node, "owner", "", "", 100)
 	if err != nil || len(inventory.Tasks) != 1 || inventory.Tasks[0].Pending == nil || inventory.Tasks[0].Pending.OpenCode == nil {

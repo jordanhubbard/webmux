@@ -50,6 +50,26 @@ func TestCoordinationDeletedAccountLosesAuthorityWithoutStoppingTerminal(t *test
 	requireStatus(t, request(agent, "GET", "/view", "", access[0].Capability), 200)
 }
 
+func TestConcurrentCoordinationMaintenance(t *testing.T) {
+	s, _, _, _, _ := coordinationAPI(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	start := make(chan struct{})
+	results := make(chan error, 8)
+	for range cap(results) {
+		go func() {
+			<-start
+			results <- s.maintainSessionCoordination(ctx)
+		}()
+	}
+	close(start)
+	for range cap(results) {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 func coordinationGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)

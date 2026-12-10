@@ -12,6 +12,8 @@ func ValidSenderScope(node, owner string) bool { return validHex(node, 16) && va
 
 const MessageContract = "webmux-coordination-message/v1"
 
+const remoteProjectWait = 30 * time.Second
+
 type RemoteRoute struct {
 	Project string `json:"project_id"`
 	Peer    string `json:"peer_id"`
@@ -97,12 +99,13 @@ func messageRank(state string) int {
 }
 
 type RemoteRecord struct {
-	Envelope  WireMessage `json:"envelope"`
-	Route     RemoteRoute `json:"route"`
-	Admitted  bool        `json:"remote_admitted"`
-	Attempted bool        `json:"attempted"`
-	Terminal  bool        `json:"terminal"`
-	Transport string      `json:"transport"`
+	Envelope         WireMessage `json:"envelope"`
+	Route            RemoteRoute `json:"route"`
+	Admitted         bool        `json:"remote_admitted"`
+	Attempted        bool        `json:"attempted"`
+	Terminal         bool        `json:"terminal"`
+	Transport        string      `json:"transport"`
+	ProjectWaitUntil time.Time   `json:"project_wait_until,omitzero"`
 }
 type incomingMessage struct {
 	Hash     string      `json:"hash"`
@@ -340,9 +343,10 @@ func (s *Service) BeginRemoteAttempt(node, id string, inputs []MemberInput) (boo
 				return err
 			}
 		}
-		// The original claim bounds how long an overlap notice can wait for fresh
-		// project evidence. A live sender without that evidence cannot send.
-		waitingForProject := record.Envelope.Overlap != nil && actor.Active && actor.Project == nil
+		// A live sender with a temporarily unverified repository cannot send.
+		// An overlap waits within its claim; other messages have a fixed window.
+		waitingForProject := actor.Active && actor.Project == nil &&
+			(record.Envelope.Overlap != nil || actor.ProjectStatus == "repository-unverified")
 		if !exists || actor.Revoked != nil || !actor.Present || (!waitingForProject && projectID(actor) != record.Envelope.Project) {
 			record.Terminal = true
 			record.Transport = "sender-revoked"
@@ -363,12 +367,24 @@ func (s *Service) BeginRemoteAttempt(node, id string, inputs []MemberInput) (boo
 				record.Attempted = true
 				record.Transport = "uncertain"
 			}
-		} else if !actor.Active {
-			record.Transport = "sender-inactive"
 		} else {
-			allowed = true
-			record.Attempted = true
-			record.Transport = "uncertain"
+			switch {
+			case !record.ProjectWaitUntil.IsZero() && !now.Before(record.ProjectWaitUntil):
+				record.Terminal = true
+				record.Transport = "sender-project-expired"
+			case waitingForProject:
+				if record.ProjectWaitUntil.IsZero() {
+					record.ProjectWaitUntil = now.Add(remoteProjectWait)
+				}
+				record.Transport = "sender-project-unavailable"
+			case !actor.Active:
+				record.Transport = "sender-inactive"
+			default:
+				record.ProjectWaitUntil = time.Time{}
+				allowed = true
+				record.Attempted = true
+				record.Transport = "uncertain"
+			}
 		}
 		if record.Terminal {
 			if err := bucket(tx, "remote_active").Delete([]byte(id)); err != nil {

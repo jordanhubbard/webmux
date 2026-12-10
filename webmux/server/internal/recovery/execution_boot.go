@@ -33,6 +33,10 @@ func executionBoot(machine, boot string) *ExecutionBoot {
 	if machine == "" || !ValidNativeID("codex", boot) {
 		return nil
 	}
+	return hashExecutionBoot(machine, boot)
+}
+
+func hashExecutionBoot(machine, boot string) *ExecutionBoot {
 	hostHash := sha256.Sum256([]byte("webmux/recovery/host/" + runtime.GOOS + "/" + machine))
 	bootHash := sha256.Sum256([]byte("webmux/recovery/boot/" + boot))
 	return &ExecutionBoot{Host: hex.EncodeToString(hostHash[:]), Boot: hex.EncodeToString(bootHash[:])}
