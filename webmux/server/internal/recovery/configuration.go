@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -18,6 +19,7 @@ import (
 // A non-nil snapshot also records absence: unset roots must not inherit a
 // different terminal's override when the provider is recreated.
 type NativeConfiguration struct {
+	OpenCodePluginRoots []string          `json:"opencode_plugin_roots,omitempty" yaml:"opencode_plugin_roots,omitempty"`
 	OpenCodePluginProof string            `json:"opencode_plugin_proof,omitempty" yaml:"opencode_plugin_proof,omitempty"`
 	OpenCodeProfile     string            `json:"opencode_profile,omitempty" yaml:"opencode_profile,omitempty"`
 	Version             int               `json:"version,omitempty" yaml:"version,omitempty"`
@@ -32,6 +34,7 @@ func (c *NativeConfiguration) Clone() *NativeConfiguration {
 	}
 	copy := *c
 	copy.Roots = maps.Clone(c.Roots)
+	copy.OpenCodePluginRoots = slices.Clone(c.OpenCodePluginRoots)
 	if c.Executable != nil {
 		executable := *c.Executable
 		copy.Executable = &executable
@@ -106,6 +109,14 @@ func (c *NativeConfiguration) Validate(cli string) error {
 	for _, proof := range []string{c.OpenCodeProfile, c.OpenCodePluginProof} {
 		if proof != "" && (cli != "opencode" || c.Version != 2 || !validBootDigest(proof)) {
 			return errors.New("invalid OpenCode configuration proof")
+		}
+	}
+	if len(c.OpenCodePluginRoots) > 16 || (len(c.OpenCodePluginRoots) != 0 && c.OpenCodePluginProof == "") {
+		return errors.New("invalid OpenCode configured plugin roots")
+	}
+	for i, root := range c.OpenCodePluginRoots {
+		if !validOpenCodePluginRoot(root) || (i > 0 && root <= c.OpenCodePluginRoots[i-1]) {
+			return errors.New("invalid OpenCode configured plugin root")
 		}
 	}
 	if c.Version == 2 {

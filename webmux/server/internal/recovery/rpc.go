@@ -411,6 +411,7 @@ func withoutOpenCodeProfile(event *Event) *Event {
 	legacy.Configuration = event.Configuration.Clone()
 	legacy.Configuration.OpenCodeProfile = ""
 	legacy.Configuration.OpenCodePluginProof = ""
+	legacy.Configuration.OpenCodePluginRoots = nil
 	return &legacy
 }
 

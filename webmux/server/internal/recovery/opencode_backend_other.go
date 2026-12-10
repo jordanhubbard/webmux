@@ -18,4 +18,6 @@ func RunOpenCodeBackend(string) error { return errOpenCodeBackendUnavailable }
 
 func reserveOpenCodeWake(Activity, string) error { return errOpenCodeBackendUnavailable }
 
-func openCodePluginProof(string, string) (string, error) { return "", errOpenCodeBackendUnavailable }
+func openCodePluginProof(string, string, []string) (string, error) {
+	return "", errOpenCodeBackendUnavailable
+}

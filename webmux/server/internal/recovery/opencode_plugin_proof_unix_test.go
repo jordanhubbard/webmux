@@ -13,7 +13,7 @@ func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) 
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	proof := func() string {
 		t.Helper()
-		got, err := openCodePluginProof(cwd, "fixture-key")
+		got, err := openCodePluginProof(cwd, "fixture-key", nil)
 		if err != nil || !validBootDigest(got) {
 			t.Fatalf("plugin proof: %v", err)
 		}
@@ -48,7 +48,24 @@ func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) 
 	if err := os.Symlink(path, filepath.Join(plugins, "linked.js")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openCodePluginProof(cwd, "fixture-key"); err == nil {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
 		t.Fatal("a symlinked plugin was attested")
+	}
+}
+
+func TestOpenCodeConfiguredPluginRootsStayInOriginalWorkspace(t *testing.T) {
+	cwd := t.TempDir()
+	entry := map[string]any{"path": filepath.Join(cwd, "opencode.json")}
+	root := map[string]any{"plugins": []any{"./extension", map[string]any{"package": "./extension"}, "-*"}}
+	entry["info"] = root
+	configured, err := openCodeWorkspacePluginRoots([]any{entry}, cwd)
+	if err != nil || len(configured) != 1 || configured[0] != "extension" {
+		t.Fatalf("plugin roots = %v, %v", configured, err)
+	}
+	for _, target := range []string{"../outer", "published-package", "./"} {
+		root["plugins"] = []any{target}
+		if _, err := openCodeWorkspacePluginRoots([]any{entry}, cwd); err == nil {
+			t.Errorf("unverified configured target admitted: %q", target)
+		}
 	}
 }

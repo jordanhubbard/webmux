@@ -297,15 +297,19 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	}
 	if openCodeCoordination || restoreOpenCodeV2 {
 		key := os.Getenv("WEBMUX_RECOVERY_KEY")
-		var pluginProof string
-		if openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {
-			pluginProof, _ = openCodePluginProof(cwd, key)
-		}
+		var startupProof string
 		if continuation != nil {
 			configuration := continuation.activity.Configuration
-			if configuration == nil || pluginProof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(pluginProof)) {
-				return errors.New("OpenCode continuation needs manual review: the original OpenCode startup plugins could not be verified")
+			if configuration == nil {
+				return ErrOpenCodeNotDispatched
 			}
+			proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots)
+			if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
+				return errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
+			}
+		}
+		if openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {
+			startupProof, _ = openCodePluginProof(cwd, key, nil)
 		}
 		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance), restoreOpenCodeV2)
 		if err != nil {
@@ -319,12 +323,16 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 				event.ExecutionBoot = currentExecutionBoot()
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "")
-				cancel()
-				if pluginProof != "" {
-					if current, err := openCodePluginProof(cwd, key); err == nil && hmac.Equal([]byte(pluginProof), []byte(current)) {
-						event.Configuration.OpenCodePluginProof = pluginProof
+				if startupProof != "" {
+					configured, rootsErr := openCode.configuredPluginRoots(ctx, cwd)
+					if current, err := openCodePluginProof(cwd, key, nil); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
+						if proof, err := openCodePluginProof(cwd, key, configured); err == nil {
+							event.Configuration.OpenCodePluginProof = proof
+							event.Configuration.OpenCodePluginRoots = configured
+						}
 					}
 				}
+				cancel()
 			}
 			if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
 				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
