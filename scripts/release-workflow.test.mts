@@ -169,7 +169,7 @@ test('required macOS notarization gates artifact promotion on the admitted Packa
     assert.equal(f.admissionOutput(), null);
     const success = f.readiness({ WEBMUX_FIXTURE_NOTARY: 'success' });
     assert.equal(success.status, 0, success.stderr);
-    assert.equal(f.admissionOutput(), 'packaging_run_id=100\n');
+    assert.equal(f.admissionOutput(), 'packaging_run_id=100\nmacos_notarization_required=true\n');
   } finally { f.cleanup(); }
 });
 

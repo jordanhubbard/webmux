@@ -73,7 +73,8 @@ function main(): void {
     if (workflow.file === 'packaging.yml') packagingRun = run;
     console.log(`${workflow.name}: latest exact-main run succeeded at ${head}`);
   }
-  if (requiresMacOSNotarization()) {
+  const notarizationRequired = requiresMacOSNotarization();
+  if (notarizationRequired) {
     const result = spawnSync('gh', ['run', 'view', String(packagingRun), '--json', 'headSha,jobs'], {
       encoding: 'utf8', timeout: 20000, maxBuffer: 4 << 20,
     });
@@ -81,7 +82,10 @@ function main(): void {
     assert(result.status === 0, `Packaging run ${packagingRun}: job query failed: ${result.stderr.trim().slice(0, 1000)}`);
     requireMacOSNotarizationSuccess(JSON.parse(result.stdout), head, packagingRun);
   }
-  if (output) appendFileSync(output, `packaging_run_id=${packagingRun}\n`);
+  if (output) {
+    appendFileSync(output, `packaging_run_id=${packagingRun}\n`);
+    if (notarizationRequired) appendFileSync(output, 'macos_notarization_required=true\n');
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main();

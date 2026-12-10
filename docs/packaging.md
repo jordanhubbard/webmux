@@ -298,8 +298,9 @@ runner. Keep the signing key and notary credentials in its keychain.
 With the policy enabled, main's macOS Packaging job signs and notarizes the app
 in both the combined and server archives. It validates each extracted signature,
 stapled ticket, and Gatekeeper assessment before uploading. Release admission
-requires that verification from the exact Packaging run it selects. Pull request
-and ordinary development builds retain their existing signing path.
+requires that verification from the exact Packaging run it selects. Promotion
+also matches both archive hashes against the proof recorded on that run. Pull
+request and ordinary development builds retain their existing signing path.
 
 ### Windows MSI smoke deadlines and diagnostics
 
