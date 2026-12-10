@@ -18,24 +18,25 @@ import (
 // HostState is scoped to an execution-host account and a stable WebMux session.
 // Control survives logging pause; activity capture is gated by Recording.
 type HostState struct {
-	WorkSources    map[string]WorkSourceInfo `json:"work_sources,omitempty"`
-	BrowserControl bool                      `json:"browser_control,omitempty"`
-	BrowserRequest *BrowserRequest           `json:"browser_request,omitempty"`
-	KeyDigest      string                    `json:"key_digest"`
-	Recording      bool                      `json:"recording"`
-	Revision       uint64                    `json:"revision"`
-	Command        *Event                    `json:"command,omitempty"`
-	CLI            *Event                    `json:"cli,omitempty"`
-	Task           *TaskCheckpoint           `json:"task,omitempty"`
-	TaskCheckpoint *TaskCheckpoint           `json:"task_checkpoint,omitempty"`
-	TaskHistory    *TaskCheckpoint           `json:"task_history,omitempty"`
-	TaskBarrier    bool                      `json:"task_barrier_required,omitempty"`
-	Complete       *Event                    `json:"complete,omitempty"`
-	Shell          *Event                    `json:"shell,omitempty"`
-	Provider       *Event                    `json:"provider,omitempty"`
-	Control        *Event                    `json:"control,omitempty"`
-	Consumed       []string                  `json:"consumed,omitempty"`
-	Replay         *ReplayIntent             `json:"replay,omitempty"`
+	WorkSources             map[string]WorkSourceInfo `json:"work_sources,omitempty"`
+	BrowserControl          bool                      `json:"browser_control,omitempty"`
+	BrowserRequest          *BrowserRequest           `json:"browser_request,omitempty"`
+	KeyDigest               string                    `json:"key_digest"`
+	Recording               bool                      `json:"recording"`
+	Revision                uint64                    `json:"revision"`
+	Command                 *Event                    `json:"command,omitempty"`
+	CLI                     *Event                    `json:"cli,omitempty"`
+	Task                    *TaskCheckpoint           `json:"task,omitempty"`
+	TaskCheckpoint          *TaskCheckpoint           `json:"task_checkpoint,omitempty"`
+	TaskHistory             *TaskCheckpoint           `json:"task_history,omitempty"`
+	WindowsRebootCheckpoint *windowsRebootCheckpoint  `json:"windows_reboot_checkpoint,omitempty"`
+	TaskBarrier             bool                      `json:"task_barrier_required,omitempty"`
+	Complete                *Event                    `json:"complete,omitempty"`
+	Shell                   *Event                    `json:"shell,omitempty"`
+	Provider                *Event                    `json:"provider,omitempty"`
+	Control                 *Event                    `json:"control,omitempty"`
+	Consumed                []string                  `json:"consumed,omitempty"`
+	Replay                  *ReplayIntent             `json:"replay,omitempty"`
 }
 
 type ReplayIntent struct {
@@ -273,6 +274,9 @@ func InitializeHostEvidence(id, key string, recording bool, seed *Activity) erro
 		if seed.CLI != "" {
 			native := Event{Coordination: seed.Coordination, Kind: "cli", Instance: seed.ShellInstance, Platform: seed.Platform, Cwd: seed.Cwd, CLI: seed.CLI, Version: seed.CLIVersion, SessionID: seed.NativeSessionID, StateFile: seed.NativeStateFile, Argv: safeArgv(seed.Argv)}
 			native.NativeEvidence = seed.NativeEvidence
+			if native.NativeEvidence == rebootCheckpointEvidence {
+				native.NativeEvidence = "unavailable"
+			}
 			native.Configuration = seed.Configuration.Clone()
 			if _, err := SignedPacket(native, key); err != nil {
 				return err
@@ -291,6 +295,9 @@ func RecordHostEvent(event Event) error {
 	id, key := os.Getenv("WEBMUX_RECOVERY_SESSION"), os.Getenv("WEBMUX_RECOVERY_KEY")
 	if id == "" || key == "" {
 		return nil
+	}
+	if event.NativeEvidence == rebootCheckpointEvidence {
+		return errors.New("reboot checkpoint evidence is derived from host state")
 	}
 	if err := event.Validate(); err != nil {
 		return err
