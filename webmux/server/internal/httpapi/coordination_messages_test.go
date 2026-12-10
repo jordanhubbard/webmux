@@ -18,6 +18,7 @@ import (
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/gitobserve"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 )
 
@@ -172,6 +173,63 @@ func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t 
 	text, err := p.b.sessions.Scrollback("owner", target.Session)
 	if err != nil || strings.Contains(text, operation.Text) {
 		t.Fatal("remote message entered the terminal", err)
+	}
+}
+
+func TestCoordinationRemoteHandoffSurvivesCanceledRepositoryProof(t *testing.T) {
+	var exchanges atomic.Int64
+	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == coordinationMessagesPath {
+			exchanges.Add(1)
+		}
+		next.ServeHTTP(w, r)
+	})
+	// Drive the isolated sender deliberately while the real HTTPS receiver stays live.
+	p.a.sessionCoord.cancel()
+	<-p.a.sessionCoord.done
+	p.a.sessionCoord.cancel = nil
+	p.messaging(t, true)
+
+	target := p.remote[1].Subject
+	operation := plane.Request{ID: "handoff-after-repository-proof", Action: "message", Target: &target, Kind: "handoff", Text: "Review after repository verification."}
+	response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
+	requireStatus(t, response, 200)
+	var result plane.Result
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Transport != "pending" {
+		t.Fatal("handoff was not queued", err)
+	}
+	node, err := p.a.coordinationNode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := p.a.sessionCoord.service.RemoteRecords(node)
+	if err != nil || len(records) != 1 || records[0].Envelope.ID != result.Record {
+		t.Fatal("original handoff is missing from the outbox", err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	reachedRoots := false
+	observed := gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
+		if event.Phase == "repository.roots" {
+			reachedRoots = true
+			cancel()
+		}
+	})
+	if err := p.a.deliverCoordinationMessage(observed, node, records[0]); err != nil || !reachedRoots {
+		t.Fatalf("sender did not reach the canceled Git roots witness: reached=%t err=%v", reachedRoots, err)
+	}
+	retained, err := p.a.sessionCoord.service.RemoteRecords(node)
+	if err != nil || len(retained) != 1 || retained[0].Envelope.Hash() != records[0].Envelope.Hash() ||
+		retained[0].Transport != "sender-project-unavailable" || retained[0].Attempted || exchanges.Load() != 0 {
+		t.Fatalf("canceled proof lost the original unsent handoff: records=%d exchanges=%d err=%v", len(retained), exchanges.Load(), err)
+	}
+	if err := p.a.maintainCoordinationMessages(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	coordinationMessageWait(t, p, result.Record, "admitted", "remote-admitted")
+	if exchanges.Load() != 1 {
+		t.Fatalf("fresh proof did not transmit exactly one HTTPS admission: %d exchanges", exchanges.Load())
 	}
 }
 
