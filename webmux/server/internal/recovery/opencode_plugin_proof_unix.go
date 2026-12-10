@@ -46,11 +46,11 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v7\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v8\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
-	// Native feature flags use the channel as a default and can be overridden
-	// independently of the files that declare them.
-	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_FLAGS"} {
+	// Native launch settings can change which files run during startup even
+	// when all of those files are unchanged.
+	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_FLAGS", "OPENCODE_DISABLE_PROJECT_CONFIG"} {
 		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
 			return "", err
 		}

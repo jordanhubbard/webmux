@@ -112,6 +112,7 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 	t.Setenv("OPENCODE_CONFIG", "")
 	t.Setenv("OPENCODE_FLAGS", "")
 	t.Setenv("OPENCODE_CHANNEL", "")
+	t.Setenv("OPENCODE_DISABLE_PROJECT_CONFIG", "")
 	proof := func() string {
 		t.Helper()
 		got, err := openCodePluginProof(cwd, "fixture-key", nil)
@@ -124,6 +125,7 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 	for _, selector := range []struct{ name, value string }{
 		{"OPENCODE_FLAGS", "project_overlay"},
 		{"OPENCODE_CHANNEL", "dev"},
+		{"OPENCODE_DISABLE_PROJECT_CONFIG", "1"},
 	} {
 		t.Setenv(selector.name, selector.value)
 		if current := proof(); current == original || proof() != current {
