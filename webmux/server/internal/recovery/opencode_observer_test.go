@@ -70,9 +70,9 @@ func TestOpenCodeReceiptIdentityAndResponseBoundaries(t *testing.T) {
 }
 
 func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
-	profile := func(config, agents, key, expected string) string {
+	readProfile := func(config, agents, plugins, key, expected string) (string, error) {
 		t.Helper()
-		var firstAgentRequest sync.Once
+		var firstAgentRequest, firstPluginRequest sync.Once
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/api/config":
@@ -81,13 +81,22 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 				response := agents
 				firstAgentRequest.Do(func() { response = `{"data":[]}` })
 				_, _ = io.WriteString(w, response)
+			case "/api/plugin":
+				response := plugins
+				firstPluginRequest.Do(func() { response = `{"data":[]}` })
+				_, _ = io.WriteString(w, response)
 			default:
 				http.NotFound(w, r)
 			}
 		}))
 		defer server.Close()
 		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
-		proof, err := observer.profile(t.Context(), key, expected)
+		return observer.profile(t.Context(), key, expected)
+	}
+	const plugins = `{"data":[{"id":"builtin","state":{"status":"active"}},{"id":"local","state":{"status":"active"}}]}`
+	profile := func(config, agents, key, expected string) string {
+		t.Helper()
+		proof, err := readProfile(config, agents, plugins, key, expected)
 		if err != nil || !validBootDigest(proof) {
 			t.Fatalf("profile witness failed: %v", err)
 		}
@@ -111,6 +120,14 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 	strict := profile(config, tighter, "fixture-key", "")
 	if strict == profile(config, agent, "fixture-key", strict) {
 		t.Fatal("losing the browser denials widened the original profile")
+	}
+	const missing = `{"data":[{"id":"builtin","state":{"status":"active"}}]}`
+	if changed, err := readProfile(config, agent, missing, "fixture-key", witness); err != nil || changed == witness {
+		t.Fatalf("the profile did not detect a missing plugin: %v", err)
+	}
+	const failed = `{"data":[{"id":"builtin","state":{"status":"active"}},{"state":{"status":"failed","error":"missing import"}}]}`
+	if _, err := readProfile(config, agent, failed, "fixture-key", witness); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+		t.Fatalf("a failed plugin returned %v", err)
 	}
 }
 

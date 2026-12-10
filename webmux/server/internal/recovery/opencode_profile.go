@@ -14,17 +14,18 @@ import (
 )
 
 var errOpenCodeAutomaticMCP = errors.New("automatic continuation cannot verify an enabled OpenCode MCP server")
+var errOpenCodeAutomaticPlugin = errors.New("automatic continuation cannot verify the active OpenCode plugins")
 
 func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
 	if key == "" {
 		return "", ErrOpenCodeNotDispatched
 	}
 	proof := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(proof, "webmux-opencode-profile/v2\n")
+	_, _ = io.WriteString(proof, "webmux-opencode-profile/v3\n")
 	withoutExtraDenials := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v2\n")
+	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v3\n")
 	extraDenials := false
-	for _, path := range []string{"/api/config", "/api/agent"} {
+	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin"} {
 		// Keep list order and canonicalize object keys before hashing. The
 		// config includes native substitutions, which can contain credentials
 		// and must never be saved.
@@ -34,8 +35,8 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 				return "", err
 			}
 		}
-		if path == "/api/agent" && err == nil && len(entries) == 0 {
-			// The native backend can answer before it loads its agent catalog.
+		if path != "/api/config" && err == nil && len(entries) == 0 {
+			// The native backend can answer before it loads its catalogs.
 			readyContext, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 			for err == nil && len(entries) == 0 {
 				select {
@@ -49,6 +50,16 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		}
 		if err != nil {
 			return "", err
+		}
+		if path == "/api/plugin" {
+			for _, row := range entries {
+				entry := row.(map[string]any)
+				state, _ := entry["state"].(map[string]any)
+				id, _ := entry["id"].(string)
+				if state["status"] != "active" || id == "" {
+					return "", errOpenCodeAutomaticPlugin
+				}
+			}
 		}
 		_, _ = io.WriteString(proof, path+"\n")
 		if err := json.NewEncoder(proof).Encode(payload); err != nil {
@@ -141,7 +152,7 @@ func (o *openCodeObserver) readProfileRoute(ctx context.Context, path string) (a
 		return nil, nil, ErrOpenCodeDeliveryUnknown
 	}
 	list := payload
-	if path == "/api/agent" {
+	if path != "/api/config" {
 		envelope, ok := payload.(map[string]any)
 		if !ok {
 			return nil, nil, ErrOpenCodeDeliveryUnknown
