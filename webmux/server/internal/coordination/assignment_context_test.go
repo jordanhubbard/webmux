@@ -4,7 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+
+	"github.com/jordanhubbard/webmux/server/internal/gitobserve"
 )
 
 func TestWorkContextBindsCommittedInputsAndRefusesDirtySource(t *testing.T) {
@@ -79,19 +82,50 @@ func TestWorkContextRefusesProxyPathsAndCancelledObservation(t *testing.T) {
 
 func TestWorkContextDoesNotExecuteRepositoryFilters(t *testing.T) {
 	repo := repositoryFixture(t)
+	for name, content := range map[string]string{
+		".gitattributes": "guarded.txt filter=hostile\n",
+		"guarded.txt":    "original source\n",
+	} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitFixture(t, repo, "add", ".gitattributes", "guarded.txt")
+	gitFixture(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "fixture filter rule")
 	binding, err := InspectRepository(repositoryContext(t), repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	marker := filepath.Join(t.TempDir(), "filter-ran")
-	gitFixture(t, repo, "config", "filter.hostile.clean", "touch "+marker)
+	marker := filepath.Join(repo, "filter-ran")
+	gitFixture(t, repo, "config", "filter.hostile.clean", "printf started > filter-ran; cat")
+	if err := os.WriteFile(filepath.Join(repo, "guarded.txt"), []byte("changed source\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var filterRead, otherCommands atomic.Int32
+	observed := gitobserve.WithAdditionalTrace(repositoryContext(t), func(event gitobserve.Event) {
+		if event.Phase != "assignment.context-filters" {
+			otherCommands.Add(1)
+		} else if event.Outcome == "ok" && event.ExitCode == 0 {
+			filterRead.Add(1)
+		}
+	})
 	input := membersFixture()[0]
 	input.Project = binding
-	if _, err = InspectWorkContext(repositoryContext(t), input, repo, true); err == nil {
+	if _, err = InspectWorkContext(observed, input, repo, true); err == nil {
 		t.Fatal("configured repository filter admitted")
+	}
+	if filterRead.Load() != 1 || otherCommands.Load() != 0 {
+		t.Fatalf("inspection did not refuse at the configured filter: successful filter lookups=%d later commands=%d", filterRead.Load(), otherCommands.Load())
 	}
 	if _, err = os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatal("inspection executed a repository filter", err)
+	}
+	// The stock Git command is the positive control that the fixture's clean
+	// filter applies to the tracked file and would produce the marker.
+	gitFixture(t, repo, "hash-object", "--path=guarded.txt", "guarded.txt")
+	content, err := os.ReadFile(marker)
+	if err != nil || string(content) != "started" {
+		t.Fatalf("Git positive control did not execute the configured filter: %v", err)
 	}
 }
 
