@@ -77,12 +77,10 @@ function stageApplication(directory: string): void {
   fs.cpSync(path.join(bundle, 'service'), path.join(directory, 'service'), { recursive: true });
 }
 
-function installAsLocalSystem(installer: string): void {
-  // WebMux protects its runtime files for the installed service identity.
-  // Reuse that identity for installation over the preserved home.
-  const script = path.join(root, 'install-replacement.ps1');
-  const receipt = path.join(root, 'install-replacement.json');
-  const task = path.basename(root) + '-replacement';
+function runAsLocalSystem(operation: 'replacement' | 'cleanup', command: string): void {
+  const script = path.join(root, operation + '.ps1');
+  const receipt = path.join(root, operation + '.json');
+  const task = path.basename(root) + '-' + operation;
   fs.rmSync(receipt, { force: true });
   fs.writeFileSync(script, `
     $ErrorActionPreference = 'Stop'
@@ -90,7 +88,7 @@ function installAsLocalSystem(installer: string): void {
     try {
       if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne 'S-1-5-18') { throw 'Expected the installed service identity.' }
       Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
-      & ${quote(installer)} install -WebMuxHome ${quote(home)} -LocalSystem
+      ${command}
       @{ok=$true} | ConvertTo-Json -Compress | Set-Content -LiteralPath ${quote(receipt)}
     } catch {
       @{ok=$false; error=$_.Exception.Message} | ConvertTo-Json -Compress | Set-Content -LiteralPath ${quote(receipt)}
@@ -99,7 +97,7 @@ function installAsLocalSystem(installer: string): void {
   `);
   powershell(`
     $name = ${quote(task)}
-    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { throw 'Replacement fixture task already exists.' }
+    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { throw 'Fixture task already exists.' }
     $arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + ${quote(script)} + '"'
     $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument $arguments
     $principal = New-ScheduledTaskPrincipal -UserId SYSTEM -LogonType ServiceAccount -RunLevel Highest
@@ -111,12 +109,12 @@ function installAsLocalSystem(installer: string): void {
         if ((Get-ScheduledTask -TaskName $name).State -eq 'Ready' -and (Test-Path -LiteralPath ${quote(receipt)})) {
           $result = Get-Content -LiteralPath ${quote(receipt)} -Raw | ConvertFrom-Json
           if (!$result.ok) { throw $result.error }
-          if ((Get-ScheduledTaskInfo -TaskName $name).LastTaskResult -ne 0) { throw 'Replacement installer task failed.' }
+          if ((Get-ScheduledTaskInfo -TaskName $name).LastTaskResult -ne 0) { throw 'LocalSystem fixture task failed.' }
           return
         }
         Start-Sleep -Milliseconds 200
       } while ([DateTime]::UtcNow -lt $deadline)
-      throw 'Replacement installer task produced no receipt.'
+      throw 'LocalSystem fixture task produced no receipt.'
     } finally {
       if ((Get-ScheduledTask -TaskName $name).State -eq 'Running') { Stop-ScheduledTask -TaskName $name }
       Unregister-ScheduledTask -TaskName $name -Confirm:$false
@@ -138,8 +136,12 @@ function service(action: 'install' | 'restart' | 'uninstall', directory: string)
       fs.mkdirSync(serviceDir);
       fs.copyFileSync(fixtureWrapper, wrapper, fs.constants.COPYFILE_EXCL);
     }
-    if (directory === replacement) installAsLocalSystem(installer);
-    else powershell(`& ${quote(installer)} install -WebMuxHome ${quote(home)} -LocalSystem`);
+    // LocalSystem owns the preserved runtime files in the service home.
+    if (directory === replacement) {
+      runAsLocalSystem('replacement', `& ${quote(installer)} install -WebMuxHome ${quote(home)} -LocalSystem`);
+    } else {
+      powershell(`& ${quote(installer)} install -WebMuxHome ${quote(home)} -LocalSystem`);
+    }
     if (!fixtureWrapper) {
       fixtureWrapper = path.join(root, 'verified-winsw.exe');
       fs.copyFileSync(wrapper, fixtureWrapper, fs.constants.COPYFILE_EXCL);
@@ -316,7 +318,6 @@ try {
   assert.equal(negative.signalCode, null);
   assert(negative.pid);
   process.kill(negative.pid, 0);
-  console.log('Authenticated viewer reattached to the same installed ConPTY job after restart and uninstall. The original application directory was removed and the independent job remained alive.');
 } catch (error) {
   console.error(`Installed owner fixture failed while ${phase}`, error);
   throw error;
@@ -338,8 +339,17 @@ try {
         negative.kill();
         await stopped;
       }
-      if (!id && !installed) fs.rmSync(root, { recursive: true, force: true });
-      else console.error(`Preserved the isolated terminal fixture at ${root} for authenticated cleanup.`);
+      if (!id && !installed) {
+        runAsLocalSystem('cleanup', `
+          $homePath = ${quote(home)}
+          if (Test-Path -LiteralPath $homePath) { Remove-Item -LiteralPath $homePath -Recurse -Force }
+          if (Test-Path -LiteralPath $homePath) { throw 'The fixture service home remains.' }
+        `);
+        fs.rmSync(root, { recursive: true, force: true });
+      } else {
+        console.error(`Preserved the isolated terminal fixture at ${root} for authenticated cleanup.`);
+      }
     }
   }
 }
+console.log('Authenticated viewer reattached to the same installed ConPTY job after restart and uninstall. The original application directory was removed, the independent job remained alive, and the fixture was cleaned up.');
