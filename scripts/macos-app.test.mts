@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
@@ -132,4 +134,22 @@ test('the launch path and signature check do not sign', () => {
   const formula = fs.readFileSync(path.join(repo, 'Formula/webmux.rb'), 'utf8');
   assert.match(formula, /run macos: \[opt_libexec\/"WebMux\.app\/Contents\/MacOS\/webmux"\]/);
   assert.match(formula, /linux: \[opt_bin\/"webmux"\]/);
+});
+
+test('macOS signing commands run when invoked through a directory symlink', { skip: process.platform === 'win32' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-signature-cli-'));
+  try {
+    const scripts = path.join(root, 'scripts');
+    fs.symlinkSync(import.meta.dirname, scripts, 'dir');
+    const missingApp = path.join(root, 'Missing.app');
+    for (const script of ['check-macos-signature.mts', 'macos-app.mts']) {
+      const result = spawnSync(process.execPath, [path.join(scripts, script), missingApp, missingApp], {
+        encoding: 'utf8', timeout: 10_000,
+      });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1, `${script} must refuse the missing input: ${result.stderr}`);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
