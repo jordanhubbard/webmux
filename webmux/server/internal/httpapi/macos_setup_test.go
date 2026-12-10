@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -20,6 +21,20 @@ func TestMacSetupRequiresAdmin(t *testing.T) {
 	if result.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("setup status must not be cached")
 	}
+}
+
+func TestMacSetupLocalNetworkSettingsRejectsRemoteAdmin(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS desktop action")
+	}
+	_, handler := fixture(t, "local")
+	owner := responseToken(t, request(handler, "POST", "/api/auth/bootstrap", `{"username":"owner","password":"owner-password"}`, ""))
+	req := httptest.NewRequest(http.MethodPost, "http://example.com/api/setup/macos", strings.NewReader(`{"action":"local-network"}`))
+	req.RemoteAddr = "192.0.2.1:1234"
+	req.Header.Set("Authorization", "Bearer "+owner)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	requireStatus(t, w, 403)
 }
 func TestMacSetupUnauthenticatedRequiresLocalSameOrigin(t *testing.T) {
 	_, handler := fixture(t, "none")
