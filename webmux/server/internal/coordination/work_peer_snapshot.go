@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"errors"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -71,6 +72,12 @@ func (s *Service) PeerWorkOffers(node, owner, project string, inputs []MemberInp
 			}
 			if _, err = usableOffer(tx, node, owner, project, offer.Worker, offer.Revision, offer.ContextDigest, now); err != nil {
 				if err == ErrAssignmentConflict {
+					continue
+				}
+				return err
+			}
+			if err = s.admitAssignmentMember(tx, owner, project, offer.Worker, "work-offer"); err != nil {
+				if errors.Is(err, ErrExternalAuthority) {
 					continue
 				}
 				return err
