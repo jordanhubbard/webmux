@@ -22,6 +22,17 @@ const OpenCodeContinuationEvent = "opencode-continuation"
 
 const openCodeRecoveryInstruction = "Continue the interrupted task in this native conversation from its latest durable state. Verify work already completed before acting. Do not repeat side effects that may already have succeeded; if their outcome is uncertain, stop and report it. Do not start a different task."
 
+func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration) error {
+	if configuration == nil {
+		return ErrOpenCodeNotDispatched
+	}
+	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots)
+	if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
+		return errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
+	}
+	return nil
+}
+
 func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continuation *openCodeContinuation) error {
 	a, checkpoint := continuation.activity, continuation.checkpoint
 	if a.Configuration == nil || checkpoint == nil || checkpoint.NativeOpenCode == nil || checkpoint.NativeSessionID != o.session ||
@@ -96,6 +107,14 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 		return err
 	}
 	if err := verifyProfile(); err != nil {
+		return err
+	}
+	// The backend may still report its cached profile after a startup input
+	// changed. Verify the files and native store again before waking the task.
+	if err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration); err != nil {
+		return err
+	}
+	if err := verifyOpenCodeAutomaticStartup(ctx, a); err != nil {
 		return err
 	}
 	if status, err := o.request(ctx, http.MethodPatch, path+"/inbox/"+entry, map[string]string{"delivery": "steer"}, nil); err != nil || status != http.StatusNoContent {

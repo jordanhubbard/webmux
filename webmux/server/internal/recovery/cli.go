@@ -304,13 +304,8 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		key := os.Getenv("WEBMUX_RECOVERY_KEY")
 		var startupProof string
 		if continuation != nil {
-			configuration := continuation.activity.Configuration
-			if configuration == nil {
-				return ErrOpenCodeNotDispatched
-			}
-			proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots)
-			if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
-				return errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
+			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration); err != nil {
+				return err
 			}
 		}
 		if openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {

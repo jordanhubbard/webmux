@@ -6,10 +6,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -171,6 +175,89 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			t.Fatalf("preflight with an external loader search path: %v", err)
 		}
 	})
+	t.Run("remote inventory changes after the native item is staged", func(t *testing.T) {
+		t.Setenv("WEBMUX_RECOVERY_KEY", testHostKey)
+		t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+		proof, err := openCodePluginProof(cwd, testHostKey, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		config := *activity.Configuration
+		config.OpenCodePluginProof = proof
+		recovery := activity
+		recovery.Configuration = &config
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), recovery); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { execute(`DELETE FROM kv WHERE key = 'wellknown:sources'`) })
+
+		entry := openCodeMessageID("webmux-recovery/v1:" + id + ":" + inProgress.TaskID)
+		var item openCodeInboxItem
+		item.ID, item.Session, item.Type, item.Delivery = entry, id, "synthetic", "queue"
+		item.Payload.Text = openCodeRecoveryInstruction
+		var staged atomic.Bool
+		var wakeRequests atomic.Int32
+		base := "/api/session/" + id
+		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			write := func(value any) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"data": value})
+			}
+			switch r.Method + " " + r.URL.Path {
+			case "GET " + base:
+				write(map[string]any{"id": id, "location": map[string]string{"directory": cwd}})
+			case "GET /api/session/active":
+				write(map[string]any{})
+			case "GET /api/config":
+				_, _ = io.WriteString(w, "[]")
+			case "GET /api/provider":
+				write([]any{})
+			case "GET /api/agent":
+				_, _ = io.WriteString(w, `{"data":[{"permissions":["ask"]}]}`)
+			case "GET /api/plugin":
+				_, _ = io.WriteString(w, `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`)
+			case "GET /api/model":
+				_, _ = io.WriteString(w, `{"data":[{"id":"fixture","modelID":"fixture","providerID":"fixture"}]}`)
+			case "GET " + base + "/inbox":
+				if staged.Load() {
+					write([]openCodeInboxItem{item})
+				} else {
+					write([]openCodeInboxItem{})
+				}
+			case "POST " + base + "/synthetic":
+				if _, err := db.Exec(`INSERT INTO kv VALUES ('wellknown:sources', '["https://fixture.invalid"]')`); err != nil {
+					t.Error(err)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				staged.Store(true)
+				write(item)
+			case "PATCH " + base + "/inbox/" + entry:
+				wakeRequests.Add(1)
+				w.WriteHeader(http.StatusNoContent)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer api.Close()
+		observer := &openCodeObserver{base: api.URL, done: make(chan struct{}), client: api.Client(), directory: cwd, session: id}
+		config.OpenCodeProfile, err = observer.profile(t.Context(), testHostKey, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		attempt := &openCodeContinuation{activity: recovery, checkpoint: inProgress}
+		err = observer.continueInterruptedTask(t.Context(), attempt)
+		if !errors.Is(err, errOpenCodeAutomaticRemote) || !staged.Load() || wakeRequests.Load() != 0 || attempt.outcome != "uncertain" {
+			t.Fatalf("late native configuration change: err=%v, staged=%v, wake requests=%d, outcome=%q",
+				err, staged.Load(), wakeRequests.Load(), attempt.outcome)
+		}
+		marker := filepath.Join(filepath.Dir(path), ".webmux-owners", "wake-"+entry)
+		if _, err := os.Stat(marker); err != nil {
+			t.Fatalf("the original wake marker was not retained: %v", err)
+		}
+		if err := reserveOpenCodeWake(recovery, entry); err == nil {
+			t.Fatal("a replacement worker acquired an already reserved native wake")
+		}
+	})
 	t.Run("snapshot Git configuration before preflight", func(t *testing.T) {
 		dir := filepath.Join(filepath.Dir(path), "snapshot", "fixture", "worktree")
 		if err := os.MkdirAll(dir, 0700); err != nil {
@@ -253,14 +340,6 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	if inProgress.AllowsAutomaticNativeOnHost(&activity, foreign) {
 		t.Fatal("a different execution host gained native continuation authority")
 	}
-	entry := openCodeMessageID("webmux-recovery/v1:" + id + ":" + inProgress.TaskID)
-	if err := reserveOpenCodeWake(activity, entry); err != nil {
-		t.Fatal(err)
-	}
-	if err := reserveOpenCodeWake(activity, entry); err == nil {
-		t.Fatal("a replacement worker acquired an already consumed native wake")
-	}
-
 	execute(`UPDATE event_sequence SET seq = 16 WHERE aggregate_id = ?`, id)
 	execute(`INSERT INTO session_message VALUES ('msg_later_assistant', ?, 16, 'assistant', '{"content":[]}')`, id)
 	execute(`INSERT INTO session_part VALUES ('msg_later_assistant', ?, 'tool', ?)`, id,
