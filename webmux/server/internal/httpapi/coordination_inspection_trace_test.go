@@ -116,6 +116,10 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 						if event.WaitAfterProcessExit == nil || row[name] != float64(event.WaitAfterProcessExit.Nanoseconds()) {
 							t.Fatal("unexpected wait after process exit", row[name])
 						}
+					case "start_before_process_creation_ns":
+						if event.StartBeforeCreation == nil || row[name] != float64(event.StartBeforeCreation.Nanoseconds()) {
+							t.Fatal("unexpected timing before process creation", row[name])
+						}
 					default:
 						t.Fatal("unreviewed diagnostic field", name)
 					}
@@ -125,6 +129,9 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 				}
 				if event.WaitAfterProcessExit != nil && row["wait_after_process_exit_ns"] == nil {
 					t.Fatal("missing wait after process exit")
+				}
+				if event.StartBeforeCreation != nil && row["start_before_process_creation_ns"] == nil {
+					t.Fatal("missing timing before process creation")
 				}
 				count++
 			}

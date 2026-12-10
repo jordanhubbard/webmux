@@ -26,4 +26,7 @@ func TestTraceSeparatesWindowsExitFromOutputCleanup(t *testing.T) {
 	if event.WaitAfterProcessExit == nil || *event.WaitAfterProcessExit < 50*time.Millisecond {
 		t.Fatalf("expected observable output cleanup after exit: %+v", event.WaitAfterProcessExit)
 	}
+	if event.StartBeforeCreation == nil || *event.StartBeforeCreation < 0 || *event.StartBeforeCreation > event.Start {
+		t.Fatalf("expected process creation within Start: %+v", event)
+	}
 }

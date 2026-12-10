@@ -44,6 +44,9 @@ func coordinationInspectionTrace(ctx context.Context, logger *slog.Logger, reque
 				fields = append(fields, "process_cpu_user_ns", event.ProcessCPU.User.Nanoseconds(),
 					"process_cpu_system_ns", event.ProcessCPU.System.Nanoseconds())
 			}
+			if event.StartBeforeCreation != nil {
+				fields = append(fields, "start_before_process_creation_ns", event.StartBeforeCreation.Nanoseconds())
+			}
 			if event.WaitAfterProcessExit != nil {
 				fields = append(fields, "wait_after_process_exit_ns", event.WaitAfterProcessExit.Nanoseconds())
 			}

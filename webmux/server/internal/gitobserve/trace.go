@@ -23,6 +23,7 @@ type Event struct {
 	Outcome              string         `json:"outcome"`
 	ExitCode             int            `json:"exit_code"`
 	ProcessCPU           *ProcessCPU    `json:"process_cpu,omitempty"`
+	StartBeforeCreation  *time.Duration `json:"start_before_process_creation_ns,omitempty"`
 	WaitAfterProcessExit *time.Duration `json:"wait_after_process_exit_ns,omitempty"`
 }
 
@@ -76,7 +77,8 @@ func Run(ctx context.Context, phase string, preparedAt time.Time, command *exec.
 	}
 	started := time.Now()
 	err := command.Start()
-	event.Start = time.Since(started)
+	startReturned := time.Now()
+	event.Start = startReturned.Sub(started)
 	if err == nil {
 		waitStarted := time.Now()
 		err = command.Wait()
@@ -85,7 +87,7 @@ func Run(ctx context.Context, phase string, preparedAt time.Time, command *exec.
 		if state := command.ProcessState; state != nil {
 			event.ExitCode = state.ExitCode()
 			event.ProcessCPU = &ProcessCPU{User: state.UserTime(), System: state.SystemTime()}
-			event.WaitAfterProcessExit = waitAfterProcessExit(state, started, waitReturned)
+			event.StartBeforeCreation, event.WaitAfterProcessExit = observedProcessTimings(state, started, startReturned, waitReturned)
 		}
 	}
 	switch {
