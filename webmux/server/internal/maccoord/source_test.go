@@ -166,11 +166,14 @@ func TestSourceExecutableScopeFollowsAuthorizationAndObservation(t *testing.T) {
 		if len(events) == 0 || events[0].Phase != "repository.layout" || events[0].ExecutableResolution != "initial" {
 			t.Fatal("observation did not start a fresh witness lookup", events)
 		}
+		var source []gitobserve.Event
 		for i, event := range events {
 			budget := 5 * time.Second
 			if strings.HasPrefix(event.Phase, "repository.") {
 				witnesses[event.Phase]++
 				budget = 2 * time.Second
+			} else {
+				source = append(source, event)
 			}
 			if !event.HasDeadline || event.Remaining <= 0 || event.Remaining > budget || (i > 0 && event.ExecutableResolution != "reused") {
 				t.Fatal("executable scope changed shared deadlines or repeated resolution", event)
@@ -179,6 +182,23 @@ func TestSourceExecutableScopeFollowsAuthorizationAndObservation(t *testing.T) {
 		for _, phase := range []string{"repository.layout", "repository.config", "repository.roots"} {
 			if witnesses[phase] != 2 {
 				t.Fatal("observation skipped repository revalidation", witnesses)
+			}
+		}
+		want := []string{"source.head", "source.ref", "source.status", "source.head", "source.ref"}
+		if len(source) != len(want) {
+			t.Fatal("observation skipped a source witness", source)
+		}
+		for i, phase := range want {
+			if source[i].Phase != phase {
+				t.Fatalf("source witness %d = %q, want %q", i, source[i].Phase, phase)
+			}
+		}
+		for _, i := range []int{0, 3} {
+			head, ref := source[i], source[i+1]
+			// Remaining is recorded at command preparation. Wait includes
+			// the time between starting the process and joining it.
+			if ref.Remaining <= head.Remaining-head.Prepare-head.Start-head.Wait {
+				t.Fatal("ref witness did not start before joining commit verification", head, ref)
 			}
 		}
 	}
