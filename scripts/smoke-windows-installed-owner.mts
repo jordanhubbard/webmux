@@ -342,8 +342,7 @@ try {
       if (!id && !installed) {
         runAsLocalSystem('cleanup', `
           $homePath = ${quote(home)}
-          if (Test-Path -LiteralPath $homePath) { Remove-Item -LiteralPath $homePath -Recurse -Force }
-          if (Test-Path -LiteralPath $homePath) { throw 'The fixture service home remains.' }
+          if ([IO.Directory]::Exists($homePath)) { [IO.Directory]::Delete($homePath, $true) }
         `);
         fs.rmSync(root, { recursive: true, force: true });
       } else {
