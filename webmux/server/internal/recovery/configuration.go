@@ -18,23 +18,25 @@ import (
 // A non-nil snapshot also records absence: unset roots must not inherit a
 // different terminal's override when the provider is recreated.
 type NativeConfiguration struct {
-	OpenCodeProfile string            `json:"opencode_profile,omitempty" yaml:"opencode_profile,omitempty"`
-	Version         int               `json:"version,omitempty" yaml:"version,omitempty"`
-	Roots           map[string]string `json:"roots" yaml:"roots"`
-	Executable      *NativeExecutable `json:"executable,omitempty" yaml:"executable,omitempty"`
-	ManualReason    string            `json:"manual_reason,omitempty" yaml:"manual_reason,omitempty"`
+	OpenCodePluginProof string            `json:"opencode_plugin_proof,omitempty" yaml:"opencode_plugin_proof,omitempty"`
+	OpenCodeProfile     string            `json:"opencode_profile,omitempty" yaml:"opencode_profile,omitempty"`
+	Version             int               `json:"version,omitempty" yaml:"version,omitempty"`
+	Roots               map[string]string `json:"roots" yaml:"roots"`
+	Executable          *NativeExecutable `json:"executable,omitempty" yaml:"executable,omitempty"`
+	ManualReason        string            `json:"manual_reason,omitempty" yaml:"manual_reason,omitempty"`
 }
 
 func (c *NativeConfiguration) Clone() *NativeConfiguration {
 	if c == nil {
 		return nil
 	}
-	copy := &NativeConfiguration{Version: c.Version, Roots: maps.Clone(c.Roots), ManualReason: c.ManualReason, OpenCodeProfile: c.OpenCodeProfile}
+	copy := *c
+	copy.Roots = maps.Clone(c.Roots)
 	if c.Executable != nil {
 		executable := *c.Executable
 		copy.Executable = &executable
 	}
-	return copy
+	return &copy
 }
 
 // Version zero predates USERPROFILE capture. Its missing entry is unknown,
@@ -101,8 +103,10 @@ func (c *NativeConfiguration) Validate(cli string) error {
 	if c.Version < 0 || c.Version > 2 {
 		return errors.New("unsupported native configuration version")
 	}
-	if c.OpenCodeProfile != "" && (cli != "opencode" || c.Version != 2 || !validBootDigest(c.OpenCodeProfile)) {
-		return errors.New("invalid OpenCode configuration proof")
+	for _, proof := range []string{c.OpenCodeProfile, c.OpenCodePluginProof} {
+		if proof != "" && (cli != "opencode" || c.Version != 2 || !validBootDigest(proof)) {
+			return errors.New("invalid OpenCode configuration proof")
+		}
 	}
 	if c.Version == 2 {
 		if c.Executable == nil || c.Executable.validate() != nil {

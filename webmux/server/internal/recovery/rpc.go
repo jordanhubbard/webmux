@@ -404,12 +404,13 @@ func withoutExecutionBoot(event *Event) *Event {
 }
 
 func withoutOpenCodeProfile(event *Event) *Event {
-	if event == nil || event.Configuration == nil || event.Configuration.OpenCodeProfile == "" {
+	if event == nil || event.Configuration == nil || (event.Configuration.OpenCodeProfile == "" && event.Configuration.OpenCodePluginProof == "") {
 		return event
 	}
 	legacy := *event
 	legacy.Configuration = event.Configuration.Clone()
 	legacy.Configuration.OpenCodeProfile = ""
+	legacy.Configuration.OpenCodePluginProof = ""
 	return &legacy
 }
 

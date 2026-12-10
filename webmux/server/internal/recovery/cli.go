@@ -3,6 +3,7 @@ package recovery
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"errors"
 	"fmt"
 	"io"
@@ -295,6 +296,17 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		return errors.New("the exact OpenCode recovery settings changed before launch")
 	}
 	if openCodeCoordination || restoreOpenCodeV2 {
+		key := os.Getenv("WEBMUX_RECOVERY_KEY")
+		var pluginProof string
+		if openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {
+			pluginProof, _ = openCodePluginProof(cwd, key)
+		}
+		if continuation != nil {
+			configuration := continuation.activity.Configuration
+			if configuration == nil || pluginProof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(pluginProof)) {
+				return errors.New("OpenCode continuation needs manual review: the original OpenCode startup plugins could not be verified")
+			}
+		}
 		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance), restoreOpenCodeV2)
 		if err != nil {
 			return err
@@ -306,8 +318,13 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			if openCodeStateFile != "" {
 				event.ExecutionBoot = currentExecutionBoot()
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), "")
+				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "")
 				cancel()
+				if pluginProof != "" {
+					if current, err := openCodePluginProof(cwd, key); err == nil && hmac.Equal([]byte(pluginProof), []byte(current)) {
+						event.Configuration.OpenCodePluginProof = pluginProof
+					}
+				}
 			}
 			if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
 				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."

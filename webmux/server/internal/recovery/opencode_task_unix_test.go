@@ -154,6 +154,10 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		t.Fatal("an OpenCode checkpoint without a native profile gained automatic recovery")
 	}
 	activity.Configuration.OpenCodeProfile = strings.Repeat("b", 64)
+	if inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
+		t.Fatal("an OpenCode checkpoint without a startup plugin proof gained automatic recovery")
+	}
+	activity.Configuration.OpenCodePluginProof = strings.Repeat("c", 64)
 	if !inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
 		t.Fatal("the original supervised OpenCode task could not recover on the same host")
 	}
