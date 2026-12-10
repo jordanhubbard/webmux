@@ -99,12 +99,26 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			// Consume startup admission at the first authenticated settled observation.
 			// It must not turn a later, unrelated task into a delayed startup action.
 			if r.recoveryError == "" && (control != nil && (control.Mode == "waiting" || control.Ready) || state != nil && state.Disposition == "reattached") {
+				if r.startupTaskRecovery {
+					status := "missing"
+					if state != nil && state.Task != nil {
+						status = "invalid"
+						if state.Task.Validate() == nil {
+							status = state.Task.Status
+						}
+					}
+					b.logger.Info("automatic startup recovery evaluated",
+						"session_id", id, "checkpoint_status", status, "checkpoint_eligible", resumable,
+						"recording", recording && response.Recording, "waiting_worker_available", waiting,
+						"intent_available", intentOpen, "reattached", state != nil && state.Disposition == "reattached",
+						"request_prepared", automatic != nil)
+				}
 				r.startupTaskRecovery = false
 			}
 		}
 	}
 	if automatic != nil && b.uncleanExit {
-		b.logger.Info("resume interrupted session after unclean exit", "session_id", id)
+		b.logger.Info("prepared native recovery request after unclean exit", "session_id", id)
 	}
 	b.mu.Unlock()
 	e.logOperation.Unlock()

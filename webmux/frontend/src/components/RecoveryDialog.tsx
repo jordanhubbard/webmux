@@ -5,6 +5,18 @@ import type { RecoveryRequest, SessionRecovery } from '../types';
 import { Dialog } from './Dialog';
 import './RecoveryDialog.css';
 
+function unknownCheckpointMessage(reason?: string): string {
+  switch (reason) {
+    case 'recording-paused':
+      return 'Task capture is paused.';
+    case 'native-identity-unavailable':
+    case 'native-opencode-identity-unavailable':
+      return 'WebMux could not verify the original provider conversation for automatic continuation.';
+    default:
+      return 'Task evidence is unavailable or has not been verified.';
+  }
+}
+
 /** Recorded history stays plain text and is loaded only on an explicit click. */
 export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const [value, setValue] = useState<SessionRecovery | null>(null);
@@ -89,9 +101,10 @@ export function RecoveryDialog({ sessionId, onClose }: { sessionId: string; onCl
             : 'Manual recovery remains available.'}</p>}
           {task.status === 'blocked' && task.reason === 'native-opencode-tool-outcome-uncertain' &&
             <p>OpenCode has no confirmed outcome for a tool. Check its effects before continuing.</p>}
-          {task.status === 'unknown' && <p>{task.reason === 'recording-paused'
-            ? 'Task capture is paused.' : 'Task evidence is unavailable or has not been verified.'}</p>}
+          {task.status === 'unknown' && <p>{unknownCheckpointMessage(task.reason)}</p>}
         </section>}
+        {!task && value.waiting && value.lifecycle_owner === 'webmux' &&
+          <p>No saved provider checkpoint is available for automatic continuation.</p>}
         <dl className="recovery-details">
           <dt>Execution host</dt><dd>{executionHostLabel(value.hostname)}{` · ${value.transport.toUpperCase()}`}</dd>
           {value.project_label && <><dt>Window label</dt><dd>{value.project_label} (label only; see the observed working directory below)</dd></>}

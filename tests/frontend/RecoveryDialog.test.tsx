@@ -45,6 +45,30 @@ it('explains an uncertain OpenCode tool result and keeps recovery explicit', asy
   expect(recover).not.toHaveBeenCalled();
 });
 
+it.each([
+  { reason: undefined, message: 'No saved provider checkpoint is available for automatic continuation.' },
+  { reason: 'native-identity-unavailable', message: 'WebMux could not verify the original provider conversation for automatic continuation.' },
+  { reason: 'native-opencode-identity-unavailable', message: 'WebMux could not verify the original provider conversation for automatic continuation.' },
+])('explains absent recovery evidence ($reason) without selecting a conversation', async ({ reason, message }) => {
+  const value = waitingEvidence();
+  value.can_resume_cli = false;
+  value.can_replay = false;
+  const activity = value.state!.activity!;
+  activity.native_session_id = undefined;
+  if (reason) {
+    const provider = reason === 'native-opencode-identity-unavailable' ? 'opencode' : 'codex';
+    activity.cli = provider;
+    value.state!.task = { provider, status: 'unknown', reason };
+  }
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Resume .* conversation$/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start a shell' })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
 it.each(['saved-attachment', 'external-tmux'])('keeps %s history read-only even if stale flags offer native actions', async lifecycleOwner => {
   const value = { ...waitingEvidence(), lifecycle_owner: lifecycleOwner, can_restart: true };
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);

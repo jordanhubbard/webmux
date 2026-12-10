@@ -394,6 +394,22 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 			t.Fatal("unbound native write permit accepted", kind)
 		}
 	}
+	staleFence, staleRevision, wrongLease := permit, permit, permit
+	staleFence.Command.Fence--
+	staleRevision.Command.Revision--
+	wrongLease.Command.Lease = "different-native-lease"
+	for _, candidate := range []struct {
+		name   string
+		permit plane.OpenCodeDispatchPermit
+	}{
+		{"stale fence", staleFence},
+		{"stale revision", staleRevision},
+		{"wrong lease", wrongLease},
+	} {
+		if got := probePermit(candidate.permit, access.Capability, permit.Binding.Invocation); got != http.StatusServiceUnavailable {
+			t.Fatalf("live worker permit with %s returned %d, want %d", candidate.name, got, http.StatusServiceUnavailable)
+		}
+	}
 	other := request(h, "GET", "/api/coordinator/opencode/sessions", "", token(t, s, "other"))
 	requireStatus(t, other, 200)
 	if strings.Contains(other.Body.String(), sid) {
@@ -423,6 +439,9 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 	inventory, err = s.sessionCoord.service.TaskInventory(node, "owner", "", "", 100)
 	if err != nil || inventory.Tasks[0].Custodian != initial.Custodian || inventory.Tasks[0].ExecutionState != "conversation advice only; execution is not controlled" {
 		t.Fatal("receipt changed execution custody", inventory, err)
+	}
+	if got := probePermit(permit, access.Capability, permit.Binding.Invocation); got != http.StatusServiceUnavailable {
+		t.Fatalf("settled dispatch retained its native write permit: status %d", got)
 	}
 	instruction := strings.TrimPrefix(dispatch.AdviceText, "WebMux independent evaluator: ")
 	if _, err = s.steerNativeCoordinatorSubject(ctx, "owner", "opencode", sid, instruction, dispatch.ID); err != nil {
