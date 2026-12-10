@@ -7,25 +7,33 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"time"
 )
+
+var errOpenCodeAutomaticMCP = errors.New("automatic continuation cannot verify an enabled OpenCode MCP server")
 
 func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
 	if key == "" {
 		return "", ErrOpenCodeNotDispatched
 	}
 	proof := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(proof, "webmux-opencode-profile/v1\n")
+	_, _ = io.WriteString(proof, "webmux-opencode-profile/v2\n")
 	withoutExtraDenials := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v1\n")
+	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v2\n")
 	extraDenials := false
 	for _, path := range []string{"/api/config", "/api/agent"} {
 		// Keep list order and canonicalize object keys before hashing. The
 		// config includes native substitutions, which can contain credentials
 		// and must never be saved.
 		payload, entries, err := o.readProfileRoute(ctx, path)
+		if path == "/api/config" && err == nil {
+			if err := verifyOpenCodeMCPConfiguration(entries); err != nil {
+				return "", err
+			}
+		}
 		if path == "/api/agent" && err == nil && len(entries) == 0 {
 			// The native backend can answer before it loads its agent catalog.
 			readyContext, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
@@ -60,6 +68,58 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		return expected, nil
 	}
 	return hex.EncodeToString(proof.Sum(nil)), nil
+}
+
+func verifyOpenCodeMCPConfiguration(entries []any) error {
+	// Stock 2.4.1 loads config documents from lowest to highest priority.
+	// Each later server definition replaces the whole earlier entry.
+	servers := make(map[string]bool)
+	for _, row := range entries {
+		entry := row.(map[string]any)
+		if entry["type"] != "document" {
+			continue
+		}
+		info, ok := entry["info"].(map[string]any)
+		if !ok {
+			return ErrOpenCodeNotDispatched
+		}
+		raw, present := info["mcp"]
+		if !present {
+			continue
+		}
+		mcp, ok := raw.(map[string]any)
+		if !ok {
+			return ErrOpenCodeNotDispatched
+		}
+		raw, present = mcp["servers"]
+		if !present {
+			continue
+		}
+		definitions, ok := raw.(map[string]any)
+		if !ok {
+			return ErrOpenCodeNotDispatched
+		}
+		for name, raw := range definitions {
+			definition, ok := raw.(map[string]any)
+			if !ok {
+				return ErrOpenCodeNotDispatched
+			}
+			value, present := definition["disabled"]
+			disabled, boolean := value.(bool)
+			if present && !boolean {
+				return ErrOpenCodeNotDispatched
+			}
+			servers[name] = disabled
+		}
+	}
+	// A configured path or URL does not pin the code the native wake runs.
+	// Leave such profiles available for user-initiated recovery.
+	for _, disabled := range servers {
+		if !disabled {
+			return errOpenCodeAutomaticMCP
+		}
+	}
+	return nil
 }
 
 func (o *openCodeObserver) readProfileRoute(ctx context.Context, path string) (any, []any, error) {

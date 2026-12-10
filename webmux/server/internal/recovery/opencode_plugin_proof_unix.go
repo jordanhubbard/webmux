@@ -46,7 +46,7 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v5\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v6\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
 	// Native feature flags use the channel as a default and can be overridden
 	// independently of the files that declare them.

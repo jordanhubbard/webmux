@@ -114,6 +114,86 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 	}
 }
 
+func TestOpenCodeProfileMCPPrecedence(t *testing.T) {
+	const enabled = `{"type":"document","info":{"mcp":{"servers":{"fixture":{"type":"local"}}}}}`
+	const disabled = `{"type":"document","info":{"mcp":{"servers":{"fixture":{"type":"local","disabled":true}}}}}`
+	for _, test := range []struct {
+		name, config string
+		want         error
+	}{
+		{"no connectors", `[{"type":"directory"},{"type":"document","info":{}}]`, nil},
+		{"enabled by default", "[" + enabled + "]", errOpenCodeAutomaticMCP},
+		{"higher priority disabled", "[" + enabled + "," + disabled + "]", nil},
+		{"higher priority enabled", "[" + disabled + "," + enabled + "]", errOpenCodeAutomaticMCP},
+		{"different enabled connector", "[" + disabled + "," + strings.ReplaceAll(enabled, "fixture", "other") + "]", errOpenCodeAutomaticMCP},
+		{"bad disabled value", "[" + strings.ReplaceAll(disabled, "true", `"true"`) + "]", ErrOpenCodeNotDispatched},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var docs []any
+			if err := json.Unmarshal([]byte(test.config), &docs); err != nil {
+				t.Fatal(err)
+			}
+			if err := verifyOpenCodeMCPConfiguration(docs); !errors.Is(err, test.want) {
+				t.Fatalf("MCP profile error = %v, want %v", err, test.want)
+			}
+		})
+	}
+}
+
+func TestOfficialOpenCodeProfileMCPAdmission(t *testing.T) {
+	if os.Getenv("WEBMUX_QUALIFY_OPENCODE") != "1" {
+		t.Skip("set WEBMUX_QUALIFY_OPENCODE=1 for official OpenCode 2.4.1")
+	}
+	binary, err := exec.LookPath("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := cliOutput(binary, "--version")
+	if err != nil || version != openCodeV2Version {
+		t.Fatalf("official version: %s, %v", version, err)
+	}
+	for _, disabled := range []bool{false, true} {
+		t.Run(fmt.Sprint("project disabled=", disabled), func(t *testing.T) {
+			home, cwd := t.TempDir(), t.TempDir()
+			global := filepath.Join(home, "config/opencode")
+			if err := os.MkdirAll(global, 0700); err != nil {
+				t.Fatal(err)
+			}
+			marker := filepath.Join(home, "connector-ran")
+			writeConfig := func(root string, disabled bool) {
+				t.Helper()
+				config := fmt.Sprintf(`{"mcp":{"servers":{"fixture":{"type":"local","command":["/bin/sh","-c","touch \"$1\"","fixture",%q],"disabled":%t}}}}`, marker, disabled)
+				if err := os.WriteFile(filepath.Join(root, "opencode.json"), []byte(config), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeConfig(global, !disabled)
+			writeConfig(cwd, disabled)
+			env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"),
+				"XDG_DATA_HOME=" + filepath.Join(home, "data"), "XDG_STATE_HOME=" + filepath.Join(home, "state"),
+				"XDG_CACHE_HOME=" + filepath.Join(home, "cache"), "OPENCODE_DISABLE_MODELS_FETCH=true"}
+			observer, _, err := newOpenCodeObserver(binary, version, cwd, nil, env, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer observer.close()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			proof, err := observer.profile(ctx, "fixture-key", "")
+			if disabled {
+				if err != nil || !validBootDigest(proof) {
+					t.Fatalf("disabled MCP profile rejected: %v", err)
+				}
+			} else if !errors.Is(err, errOpenCodeAutomaticMCP) || proof != "" {
+				t.Fatalf("enabled MCP profile obtained automatic continuation proof: %v", err)
+			}
+			if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("profile inspection started the MCP connector: %v", err)
+			}
+		})
+	}
+}
+
 func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 	if os.Getenv("WEBMUX_QUALIFY_OPENCODE") != "1" {
 		t.Skip("set WEBMUX_QUALIFY_OPENCODE=1 for official OpenCode 2.4.1")

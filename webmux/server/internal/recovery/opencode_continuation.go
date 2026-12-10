@@ -39,6 +39,9 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	verifyProfile := func() error {
 		expected := a.Configuration.OpenCodeProfile
 		current, err := o.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), expected)
+		if errors.Is(err, errOpenCodeAutomaticMCP) {
+			return err
+		}
 		if err != nil || expected == "" || !hmac.Equal([]byte(expected), []byte(current)) {
 			return errors.New("the original OpenCode configuration or agent permissions could not be verified")
 		}
