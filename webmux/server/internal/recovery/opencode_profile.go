@@ -10,11 +10,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
 var errOpenCodeAutomaticMCP = errors.New("automatic continuation cannot verify an enabled OpenCode MCP server")
 var errOpenCodeAutomaticPlugin = errors.New("automatic continuation cannot verify the active OpenCode plugins")
+var errOpenCodeAutomaticProvider = errors.New("automatic continuation cannot verify executable OpenCode provider files")
 
 func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
 	if key == "" {
@@ -52,6 +54,11 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		if err != nil {
 			return "", err
 		}
+		if path == "/api/provider" || path == "/api/model" {
+			if err := verifyOpenCodeProviderFiles(entries); err != nil {
+				return "", err
+			}
+		}
 		if path == "/api/plugin" {
 			for _, row := range entries {
 				entry := row.(map[string]any)
@@ -80,6 +87,46 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		return expected, nil
 	}
 	return hex.EncodeToString(proof.Sum(nil)), nil
+}
+
+func verifyOpenCodeProviderFiles(entries []any) error {
+	for _, entry := range entries {
+		row := entry.(map[string]any)
+		if err := verifyOpenCodeProviderPackage(row); err != nil {
+			return err
+		}
+		variants, _ := row["variants"].([]any)
+		for _, entry := range variants {
+			variant, ok := entry.(map[string]any)
+			if !ok {
+				return ErrOpenCodeNotDispatched
+			}
+			if err := verifyOpenCodeProviderPackage(variant); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func verifyOpenCodeProviderPackage(route map[string]any) error {
+	value, present := route["package"]
+	if !present {
+		return nil
+	}
+	specifier, ok := value.(string)
+	if !ok {
+		return ErrOpenCodeNotDispatched
+	}
+	specifier = strings.TrimPrefix(specifier, "aisdk:")
+	// OpenCode resolves these files on the first model call. The native
+	// inventory describes their location but cannot attest to their imports.
+	if strings.HasPrefix(specifier, "file:") || strings.HasPrefix(specifier, "data:") ||
+		strings.HasPrefix(specifier, "/") || strings.HasPrefix(specifier, "./") ||
+		strings.HasPrefix(specifier, "../") {
+		return errOpenCodeAutomaticProvider
+	}
+	return nil
 }
 
 func verifyOpenCodeMCPConfiguration(entries []any) error {

@@ -45,7 +45,8 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	verifyProfile := func() error {
 		expected := a.Configuration.OpenCodeProfile
 		current, err := o.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), expected)
-		if errors.Is(err, errOpenCodeAutomaticMCP) || errors.Is(err, errOpenCodeAutomaticPlugin) {
+		if errors.Is(err, errOpenCodeAutomaticMCP) || errors.Is(err, errOpenCodeAutomaticPlugin) ||
+			errors.Is(err, errOpenCodeAutomaticProvider) {
 			return err
 		}
 		if err != nil || expected == "" || !hmac.Equal([]byte(expected), []byte(current)) {

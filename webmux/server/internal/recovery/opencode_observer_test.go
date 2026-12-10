@@ -175,6 +175,22 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 	if _, err := witness(t, provider, `{"data":[{"id":"coder"}]}`); err == nil {
 		t.Fatal("catalog with an unverified native model route obtained a proof")
 	}
+	for _, sample := range []struct{ name, providers, models string }{
+		{"provider file", strings.ReplaceAll(provider, `"id":"fixture"`, `"id":"fixture","package":"aisdk:file:///tmp/provider.mjs"`), model},
+		{"model file", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"file:///tmp/provider.mjs"`)},
+		{"model variant file", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","variants":[{"id":"fixture","package":"../provider.mjs"}]`)},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			proof, err := witness(t, sample.providers, sample.models)
+			if !errors.Is(err, errOpenCodeAutomaticProvider) || proof != "" {
+				t.Fatalf("executable provider file obtained a profile proof: %q, %v", proof, err)
+			}
+		})
+	}
+	stock := strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"@opencode/ai/providers/openai-compatible"`)
+	if proof, err := witness(t, provider, stock); err != nil || !validBootDigest(proof) {
+		t.Fatalf("stock provider proof unavailable: %v", err)
+	}
 }
 
 func TestOpenCodeProfileMCPPrecedence(t *testing.T) {
