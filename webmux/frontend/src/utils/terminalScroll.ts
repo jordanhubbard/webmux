@@ -1,5 +1,43 @@
 // Helpers for scrolling a terminal by pages, used by the touch scroll strip.
-import type { Terminal } from '@xterm/xterm';
+import type { IDisposable, Terminal } from '@xterm/xterm';
+
+type ScrollbackBuffer = {
+  lines: { maxLength: number };
+  _getCorrectBufferLength(rows: number): number;
+};
+
+/** Keep lines that scroll off the alternate screen in the viewer. Only change
+ * buffer capacity. The alternate screen keeps its cursor and resize rules. */
+export function installAlternateScrollback(term: Terminal): IDisposable {
+  const core = (term as unknown as { _core?: {
+    buffers?: { normal: ScrollbackBuffer; alt: ScrollbackBuffer };
+    _inputHandler?: { eraseInDisplay(params: { params: number[] }): void };
+  } })._core;
+  const input = core?._inputHandler;
+  if (typeof input?.eraseInDisplay !== 'function') return { dispose() {} };
+  let installed: ScrollbackBuffer | undefined;
+  const extend = () => {
+    const buffers = core?.buffers;
+    if (!buffers || buffers.alt === installed) return;
+    const { alt, normal } = buffers;
+    if (typeof normal._getCorrectBufferLength !== 'function' || typeof alt._getCorrectBufferLength !== 'function' || alt.lines.maxLength !== term.rows) return;
+    alt._getCorrectBufferLength = rows => normal._getCorrectBufferLength(rows);
+    alt.lines.maxLength = alt._getCorrectBufferLength(term.rows);
+    installed = alt;
+  };
+  extend();
+  // RIS and the transport's snapshot reset replace the underlying buffers.
+  const buffers = term.buffer.onBufferChange(extend);
+  const clear = term.parser.registerCsiHandler({ final: 'J' }, params => {
+    // A full alternate-screen redraw starts a fresh screen. Drop stale
+    // history before applying the erase, including when replaying a snapshot.
+    if (params[0] === 2 && term.buffer.active.type === 'alternate' && term.buffer.active.baseY > 0) {
+      input.eraseInDisplay({ params: [3] });
+    }
+    return false;
+  });
+  return { dispose() { buffers.dispose(); clear.dispose(); } };
+}
 
 // A minimal mutable holder, compatible with React's MutableRefObject<boolean>.
 export interface BooleanRef {
