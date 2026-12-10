@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify CI APT source isolation in a disposable Linux worker, using private state."""
+"""Qualify CI APT source isolation and USB package transfers on disposable Ubuntu workers."""
 import argparse
 import hashlib
 import http.server
@@ -12,6 +12,75 @@ import re
 import signal
 import subprocess
 import threading
+import time
+from unittest.mock import patch
+
+
+def load_apt_helper():
+    path = Path(__file__).with_name("configure-ci-apt.py")
+    spec = importlib.util.spec_from_file_location("ci_apt", path)
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    return helper
+
+
+def qualify_usb_transfer(output: Path, kernel: str) -> dict:
+    if os.geteuid() != 0 or os.environ.get("GITHUB_ACTIONS") != "true":
+        raise RuntimeError("This control installs packages on a disposable hosted runner")
+    helper = load_apt_helper()
+    if not helper.USB_KERNEL.fullmatch(kernel):
+        raise ValueError("Unsupported USB fixture kernel")
+    output.mkdir(mode=0o755, exist_ok=False)
+    result = {"kernel": kernel, "cold": [], "warm": [], "passed": False}
+    package = "linux-image-" + kernel
+    run = subprocess.run
+
+    def installed():
+        return run(["dpkg-query", "-W", "-f=${db:Status-Status}", package], capture_output=True,
+                   text=True).stdout == "installed"
+
+    def provision(label):
+        attempts = result[label]
+
+        def observe(command, *args, **kwargs):
+            if "--download-only" not in command:
+                return run(command, *args, **kwargs)
+            cache = next(value.split("=", 1)[1] for value in command if value.startswith("Dir::Cache::archives="))
+            assert not list(Path(cache).glob("*.deb")), "archive directory must be fresh"
+            throttle = len(attempts) == 0 and label == "cold"
+            if throttle:
+                # The preferred mirror transfers real signed content, but at
+                # one KiB/s it cannot complete within the production budget.
+                install = command.index("install")
+                command = command[:install] + ["-o", "Acquire::https::Dl-Limit=1"] + command[install:]
+            started = time.monotonic()
+            completed = run(command, *args, **kwargs)
+            attempts.append({"budget": command[2], "throttled": throttle, "exit": completed.returncode,
+                             "elapsedSeconds": round(time.monotonic() - started, 3),
+                             "archives": len(list(Path(cache).glob("*.deb")))})
+            return completed
+
+        with patch.object(helper.subprocess, "run", observe):
+            helper.provision_usb_packages(Path("/etc/apt"), kernel)
+
+    try:
+        if installed():
+            raise RuntimeError("The runner already has the USB fixture kernel, so the cold control is invalid")
+        provision("cold")
+        assert [(item["budget"], item["exit"]) for item in result["cold"]] == [("75s", 124), ("300s", 0)]
+        assert result["cold"][1]["archives"] > 0 and installed()
+        provision("warm")
+        assert [(item["budget"], item["exit"], item["archives"]) for item in result["warm"]] == [("75s", 0, 0)]
+        result["modules"] = {}
+        for module in ("usbip-vudc", "g_mass_storage", "vhci-hcd"):
+            path = subprocess.check_output(["modinfo", "-k", kernel, "-F", "filename", module], text=True).strip()
+            if not path.startswith(f"/lib/modules/{kernel}/") and not path.startswith(f"/usr/lib/modules/{kernel}/"):
+                raise RuntimeError(f"module {module} does not belong to the pinned kernel")
+            result["modules"][module] = path
+        result["passed"] = True
+    finally:
+        (output / "report.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
 
 
 def qualify(output: Path) -> dict:
@@ -42,9 +111,7 @@ def qualify(output: Path) -> dict:
     (config / "sources.list").write_text(f"deb [arch={architecture} signed-by={keyring}] {archive} {suite} main\n")
     (parts / "ubuntu.sources").write_text(f"Types: deb\nURIs: {security}\nSuites: {suite}-security\nComponents: main\nArchitectures: {architecture}\nSigned-By: {keyring}\n")
     helper_path = Path(__file__).with_name("configure-ci-apt.py")
-    spec = importlib.util.spec_from_file_location("ci_apt", helper_path)
-    helper = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(helper)
+    helper = load_apt_helper()
     bootstrap = output / "bootstrap.conf"
     bootstrap.write_text(f'''Dir::Etc "{config}";
 Dir::Etc::main "/dev/null";
@@ -154,5 +221,7 @@ Dir::Log "{output / 'log'}";
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--usb-kernel", help="exercise cold USB package fallback and a warm retry")
     args = parser.parse_args()
-    print(json.dumps(qualify(args.output.resolve())))
+    output = args.output.resolve()
+    print(json.dumps(qualify_usb_transfer(output, args.usb_kernel) if args.usb_kernel else qualify(output)))

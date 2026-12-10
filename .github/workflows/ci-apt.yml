@@ -3,12 +3,21 @@ name: Ubuntu APT source controls
 # Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
+    inputs:
+      check:
+        description: APT control to run
+        type: choice
+        default: sources
+        options:
+          - sources
+          - usb-transfer
 
 permissions:
   contents: read
 
 jobs:
   apt-sources:
+    if: inputs.check == 'sources'
     name: Native APT controls (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -36,3 +45,26 @@ jobs:
           path: |
             ${{ runner.temp }}/apt-source-controls/report.json
             ${{ runner.temp }}/apt-source-controls/*update.log
+
+  usb-transfer:
+    if: inputs.check == 'usb-transfer'
+    name: Hosted USB package transfer (cold fallback and warm repeat)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      USB_TEST_KERNEL: 6.8.0-146-generic
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Exercise fallback using real signed indexes and packages
+        run: |
+          set -o pipefail
+          sudo -n env GITHUB_ACTIONS=true python3 scripts/qualify-ci-apt.py --usb-kernel "$USB_TEST_KERNEL" \
+            --output "$RUNNER_TEMP/apt-usb-transfer" 2>&1 | tee "$RUNNER_TEMP/apt-usb-transfer.log"
+      - name: Retain hosted cold and warm outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: apt-usb-transfer-controls
+          path: |
+            ${{ runner.temp }}/apt-usb-transfer/report.json
+            ${{ runner.temp }}/apt-usb-transfer.log
