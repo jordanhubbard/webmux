@@ -135,3 +135,68 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
+	cwd, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := t.TempDir()
+	t.Setenv("OPENCODE_CONFIG_DIR", config)
+	t.Setenv("OPENCODE_CONFIG", "")
+	t.Setenv("GIT_DIR", "")
+	t.Setenv("GIT_WORK_TREE", "")
+	t.Setenv("GIT_COMMON_DIR", "")
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	proof := func() string {
+		t.Helper()
+		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		if err != nil || !validBootDigest(got) {
+			t.Fatalf("startup proof: %q, %v", got, err)
+		}
+		return got
+	}
+	common := filepath.Join(filepath.Dir(cwd), "main repo", ".git")
+	worktree := filepath.Join(common, "worktrees", "fixture")
+	write(filepath.Join(cwd, ".git"), "gitdir: "+worktree+"\n")
+	write(filepath.Join(worktree, "commondir"), "../..\n")
+	write(filepath.Join(common, "opencode"), "fixture\n")
+	initial := proof()
+	overlay := filepath.Join(config, "project", "fixture")
+	plugin := filepath.Join(overlay, "plugins", "fixture.js")
+	write(plugin, "original")
+	added := proof()
+	if added == initial || added != proof() {
+		t.Fatal("overlay addition was missed or the unchanged overlay proof was unstable")
+	}
+	write(plugin, "replaced")
+	if proof() == added {
+		t.Fatal("replacement overlay code retained the original proof")
+	}
+	write(filepath.Join(overlay, "opencode.jsonc"), `{"shell":"{env:WEBMUX_FIXTURE_OVERLAY_SHELL}"}`)
+	settings := proof()
+	t.Setenv("WEBMUX_FIXTURE_OVERLAY_SHELL", "zsh")
+	if proof() == settings {
+		t.Fatal("changed overlay config substitution retained the proof")
+	}
+	write(filepath.Join(common, "opencode"), "../elsewhere\n")
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+		t.Fatal("out-of-tree cached identity from a linked worktree was attested")
+	}
+	alternate := t.TempDir()
+	t.Setenv("GIT_COMMON_DIR", alternate)
+	write(filepath.Join(alternate, "opencode"), "fixture\n")
+	_ = proof()
+	write(filepath.Join(alternate, "opencode"), "..\n")
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+		t.Fatal("out-of-tree cached identity from GIT_COMMON_DIR was attested")
+	}
+}

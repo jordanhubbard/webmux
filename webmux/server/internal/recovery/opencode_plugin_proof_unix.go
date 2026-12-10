@@ -15,6 +15,8 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -44,7 +46,7 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		systemRoot = "/Library/Application Support/opencode"
 	}
 	digest := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v4\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v5\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
 	// Native feature flags use the channel as a default and can be overridden
 	// independently of the files that declare them.
@@ -52,6 +54,12 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
 			return "", err
 		}
+	}
+	if err := inputs.addProjectIdentity(cwd); err != nil {
+		return "", err
+	}
+	if err := inputs.addPersonalProjectOverlays(filepath.Join(configRoot, "project")); err != nil {
+		return "", err
 	}
 	if runtime.GOOS == "darwin" {
 		account, err := user.Current()
@@ -133,6 +141,141 @@ func (p *openCodeInputProof) addConfig(path string) error {
 		return err
 	}
 	return p.addConfigReferences(filepath.Dir(path), text.String())
+}
+
+// A cached OpenCode project ID can choose a directory under the global
+// project's overlay root. Prove that it cannot address a different root.
+func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
+	if os.Getenv("GIT_DIR") != "" || os.Getenv("GIT_WORK_TREE") != "" {
+		return ErrOpenCodeNotDispatched
+	}
+	base, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return err
+	}
+	for dir := base; ; dir = filepath.Dir(dir) {
+		for _, marker := range []string{".git", ".hg"} {
+			path := filepath.Join(dir, marker)
+			info, err := os.Lstat(path)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if marker == ".git" {
+				path, err = p.openCodeGitCommonDirectory(path, info)
+				if err != nil {
+					return err
+				}
+			} else if !info.IsDir() {
+				return ErrOpenCodeNotDispatched
+			}
+			cached, err := p.startupInputText(filepath.Join(path, "opencode"))
+			if err != nil || !openCodeOverlayLeaf(strings.TrimSpace(cached)) {
+				return ErrOpenCodeNotDispatched
+			}
+			return nil
+		}
+		if filepath.Dir(dir) == dir {
+			return p.encoder.Encode(nil)
+		}
+	}
+}
+
+func openCodeOverlayLeaf(id string) bool {
+	return id != "." && id != ".." && strings.IndexFunc(id, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_')
+	}) < 0
+}
+
+func (p *openCodeInputProof) openCodeGitCommonDirectory(dotGit string, info fs.FileInfo) (string, error) {
+	gitDir := dotGit
+	if info.Mode().IsRegular() {
+		pointer, err := p.startupInputText(dotGit)
+		target, ok := strings.CutPrefix(strings.TrimRight(pointer, "\r\n"), "gitdir: ")
+		if err != nil || !ok || target == "" || strings.ContainsAny(target, "\r\n\x00") {
+			return "", ErrOpenCodeNotDispatched
+		}
+		gitDir = openCodeRelativePath(filepath.Dir(dotGit), target)
+	} else if !info.IsDir() {
+		return "", ErrOpenCodeNotDispatched
+	}
+	canonical, err := filepath.EvalSymlinks(gitDir)
+	if err != nil || canonical != gitDir {
+		return "", ErrOpenCodeNotDispatched
+	}
+	if common := os.Getenv("GIT_COMMON_DIR"); common != "" {
+		if !filepath.IsAbs(common) {
+			return "", ErrOpenCodeNotDispatched
+		}
+		if err := p.addEnvironment("GIT_COMMON_DIR", common); err != nil {
+			return "", err
+		}
+		return filepath.Clean(common), nil
+	}
+	common, err := p.startupInputText(filepath.Join(gitDir, "commondir"))
+	common = strings.TrimRight(common, "\r\n")
+	if err != nil || common == "" {
+		return gitDir, err
+	}
+	if strings.ContainsAny(common, "\r\n\x00") {
+		return "", ErrOpenCodeNotDispatched
+	}
+	return openCodeRelativePath(gitDir, common), nil
+}
+
+func openCodeRelativePath(dir, path string) string {
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(dir, path)
+}
+
+func (p *openCodeInputProof) startupInputText(path string) (string, error) {
+	var text bytes.Buffer
+	err := p.addStandaloneFile(path, &text)
+	return text.String(), err
+}
+
+// The selected ID can change with Git origin or history, so cover every
+// eligible personal overlay inside the verified root.
+func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
+	directory, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if os.IsNotExist(err) {
+		return p.encoder.Encode([]any{path, nil})
+	}
+	if err != nil {
+		return err
+	}
+	defer directory.Close()
+	const maxDirectories = 256
+	entries, err := directory.ReadDir(maxDirectories + 1)
+	if err != nil && err != io.EOF || len(entries) > maxDirectories {
+		return ErrOpenCodeNotDispatched
+	}
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	_ = p.encoder.Encode([]any{path, len(entries)})
+	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 {
+			return ErrOpenCodeNotDispatched
+		}
+		if !entry.IsDir() {
+			continue
+		}
+		root := filepath.Join(path, entry.Name())
+		for _, name := range []string{"opencode.json", "opencode.jsonc"} {
+			if err := p.addConfig(filepath.Join(root, name)); err != nil {
+				return err
+			}
+		}
+		for _, name := range []string{"plugin", "plugins"} {
+			if err := p.addTree(filepath.Join(root, name), false); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (p *openCodeInputProof) addStandaloneFile(path string, content io.Writer) error {
