@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -45,6 +46,19 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	digest := hmac.New(sha256.New, []byte(key))
 	_, _ = io.WriteString(digest, "webmux-opencode-startup/v3\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
+	if runtime.GOOS == "darwin" {
+		account, err := user.Current()
+		if err != nil || account.Username == "" || filepath.Base(account.Username) != account.Username {
+			return "", ErrOpenCodeNotDispatched
+		}
+		const preferences = "/Library/Managed Preferences"
+		const profile = "ai.opencode.managed.plist"
+		for _, directory := range []string{filepath.Join(preferences, account.Username), preferences} {
+			if err := inputs.addManagedPreferences(filepath.Join(directory, profile)); err != nil {
+				return "", err
+			}
+		}
+	}
 	configDirs := []string{configRoot, systemRoot}
 	pluginDirs := make([]string, 0, len(configDirs))
 	pluginDirs = append(pluginDirs, configDirs...)

@@ -3,16 +3,62 @@
 package recovery
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
 var openCodeEnvironmentReference = regexp.MustCompile(`\{env:[^}]+\}`)
 var openCodeFileReference = regexp.MustCompile(`\{file:[^}]+\}`)
+
+// OpenCode's macOS managed settings can affect plugin admission before the
+// ordinary configuration is loaded. Convert the same bytes that were hashed.
+func (p *openCodeInputProof) addManagedPreferences(path string) error {
+	var plist bytes.Buffer
+	if err := p.addStandaloneFile(path, &plist); err != nil || plist.Len() == 0 {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/bin/plutil", "-convert", "json", "-o", "-", "-")
+	cmd.Stdin = &plist
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	data, err := io.ReadAll(io.LimitReader(stdout, maxOpenCodeProofBytes+1))
+	if err != nil || len(data) > maxOpenCodeProofBytes {
+		cancel()
+		_ = cmd.Wait()
+		return ErrOpenCodeNotDispatched
+	}
+	if err := cmd.Wait(); err != nil {
+		return ErrOpenCodeNotDispatched
+	}
+	var config map[string]json.RawMessage
+	if err := json.Unmarshal(data, &config); err != nil || config == nil {
+		return ErrOpenCodeNotDispatched
+	}
+	for _, key := range []string{"PayloadDisplayName", "PayloadIdentifier", "PayloadType", "PayloadUUID", "PayloadVersion", "_manualProfile"} {
+		delete(config, key)
+	}
+	text, err := json.Marshal(config)
+	if err != nil {
+		return err
+	}
+	return p.addConfigReferences(filepath.Dir(path), string(text))
+}
 
 // OpenCode expands environment references before resolving file references.
 // Match both the raw and JSON-escaped forms it can use, without running its
