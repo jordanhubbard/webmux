@@ -142,6 +142,21 @@ endpoint nor refreshes a departed node. Publishing an address record for the hos
 treat the name as contested and rename the host, for example from
 `sparky.local` to `sparky-2.local`.
 
+## macOS Local Network permission
+
+The installed WebMux LaunchAgent needs Local Network access to receive multicast
+queries and discover peers. A peer can reach the WebMux HTTPS listener while
+macOS blocks discovery traffic.
+
+When macOS asks, allow Local Network access for WebMux if you want it to
+discover or advertise on your LAN. To review the grant, open **System Settings →
+Privacy & Security → Local Network** and look for the installed WebMux app.
+Then check **Manage servers** from a peer on the same LAN. Connecting to a
+discovered server still requires normal HTTPS certificate and identity verification.
+See [Apple's Local Network privacy guidance][macos-local-network].
+
+[macos-local-network]: https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy?changes=__3
+
 ## macOS Application Firewall
 
 If WebMux responds on loopback but a peer on the LAN times out, check the
