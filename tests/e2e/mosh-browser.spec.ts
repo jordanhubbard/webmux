@@ -26,6 +26,7 @@ test('real Mosh carries an automatic browser request without logging and acknowl
   const tmuxDirectory = mkdtempSync(path.join(tmpdir(), 'wm-mosh-'));
   const tmuxSocket = path.join(tmuxDirectory, `tmux-${process.getuid!()}`, 'default');
   let daemon: ChildProcess | undefined, id: string | undefined, serverPID: number | undefined;
+  let authorizedKeysDirectory: string | undefined;
   let startupError: Error | undefined;
   let diagnostics = '', callbackURL = '', identityURL = '', outputTail = '', printedIdentityURL = false;
   const keyID = 'mosh-fixture';
@@ -67,9 +68,14 @@ test('real Mosh carries an automatic browser request without logging and acknowl
       `  *--auth-callback) printf '%s\\n' auth-callback >> ${quote(path.join(root, 'operations'))} ;;`,
       'esac', 'exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"',
     ].join('\n') + '\n', { mode: 0o700 });
+    // OpenSSH StrictModes also checks the key file's ancestors. The checkout
+    // and other fixture files can live in a shared temporary directory.
+    authorizedKeysDirectory = mkdtempSync(path.join(userInfo().homedir, '.webmux-mosh-keys-'));
+    const authorizedKeys = path.join(authorizedKeysDirectory, 'authorized_keys');
+    writeFileSync(authorizedKeys, readFileSync(path.join(root, 'identity.pub')), { mode: 0o600 });
     writeFileSync(path.join(root, 'sshd_config'), [
       'ListenAddress 127.0.0.1', `Port ${port}`, `HostKey ${path.join(root, 'host')}`, `PidFile ${path.join(root, 'sshd.pid')}`,
-      `AuthorizedKeysFile ${path.join(root, 'identity.pub')}`, `AllowUsers ${userInfo().username}`,
+      `AuthorizedKeysFile "${authorizedKeys}"`, `AllowUsers ${userInfo().username}`,
       'PasswordAuthentication no', 'KbdInteractiveAuthentication no', 'UsePAM no', 'PermitRootLogin no',
       'AllowAgentForwarding no', 'AllowTcpForwarding no', 'X11Forwarding no', 'PermitTunnel no', 'PermitUserRC no',
       `ForceCommand ${quote(path.join(root, 'remote'))}`, 'LogLevel VERBOSE',
@@ -95,7 +101,12 @@ test('real Mosh carries an automatic browser request without logging and acknowl
     const tile = page.getByTestId(`tile-cell-${id}`), terminal = tile.locator('.xterm-helper-textarea');
     // The coordination probe can print into the PTY before the shell is ready.
     // Wait for the prompt so that line cannot consume the feature command.
-    await expect(tile.locator('.xterm-rows')).toContainText(`${userInfo().username}@`, { timeout: 20_000 });
+    const username = userInfo().username;
+    const rows = tile.locator('.xterm-rows');
+    await expect.poll(async () => {
+      const output = await rows.textContent();
+      return output?.includes(`${username}@`) || output?.includes(` ${username}$`);
+    }, { timeout: 20_000, message: 'Wait for the fixture shell prompt' }).toBe(true);
     await terminal.focus(); await page.keyboard.type("printf '\\nMOSH_%s\\n' FEATURE_READY"); await page.keyboard.press('Enter');
     await expect(tile.locator('.xterm-rows')).toContainText('MOSH_FEATURE_READY', { timeout: 20_000 });
     expect(spawnSync(tmux, ['-S', tmuxSocket, 'has-session', '-t', `=webmux-${id}`], { timeout: 5000, stdio: 'ignore' }).status,
@@ -153,6 +164,9 @@ test('real Mosh carries an automatic browser request without logging and acknowl
       const exited = once(daemon, 'exit'); process.kill(-daemon.pid, 'SIGTERM');
       const timer = setTimeout(() => { try { process.kill(-daemon!.pid!, 'SIGKILL'); } catch { /* already exited */ } }, 3000);
       try { await exited; } finally { clearTimeout(timer); }
+    });
+    await clean(() => {
+      if (authorizedKeysDirectory) rmSync(authorizedKeysDirectory, { recursive: true, force: true });
     });
     receipt.sshDaemonExited = !daemon || daemon.exitCode !== null || daemon.signalCode !== null;
     if (receipt.providerStopped && receipt.moshServerExited && receipt.sshDaemonExited) rmSync(tmuxDirectory, { recursive: true, force: true });
