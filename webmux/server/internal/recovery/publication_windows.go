@@ -37,25 +37,25 @@ func requireAutomaticHostPublication(root *os.Root) error {
 	return nil
 }
 
-func syncHostPublication(root *os.Root, cachePath, id string, taskPublication bool) error {
+func syncHostPublication(root *os.Root, cachePath, id string, taskPublication bool) (func() error, error) {
 	// Preserve root-relative rename. Flush the published file's data/metadata
 	// through a GENERIC_WRITE handle after that rename, including unchanged reads
 	// after a failed barrier. File.Sync uses FlushFileBuffers on Windows.
 	file, err := root.OpenFile("state.json", os.O_RDWR, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := errors.Join(file.Sync(), file.Close()); err != nil {
-		return err
+		return nil, err
 	}
 	// Ordinary shell capture keeps its file barrier. Task evidence and
 	// consumed actions also require durable directory publication.
 	if !taskPublication {
-		return nil
+		return nil, nil
 	}
 	directory, err := root.Open(".")
 	if err != nil {
-		return fmt.Errorf("open recovery publication directory: %w", err)
+		return nil, fmt.Errorf("open recovery publication directory: %w", err)
 	}
 	defer directory.Close()
 	pinned := windows.Handle(directory.Fd())
@@ -64,20 +64,26 @@ func syncHostPublication(root *os.Root, cachePath, id string, taskPublication bo
 	// persistence for NTFS. Keep the existing file flush on other filesystems.
 	ntfs, err := recoveryDirectoryIsNTFS(directory)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !ntfs {
-		return nil
+		return nil, nil
 	}
 
 	// FILE_WRITE_DATA is FILE_ADD_FILE when opening directories.
 	if err := syncWindowsPublicationDirectory(pinned, windows.FILE_WRITE_DATA); err != nil {
-		return err
+		return nil, err
 	}
-	return syncWindowsPublicationParents(directory, filepath.Join(cachePath, "webmux", "recovery", id))
+	published, err := directory.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("verify pinned recovery publication directory: %w", err)
+	}
+	return func() error {
+		return syncWindowsPublicationParents(published, filepath.Join(cachePath, "webmux", "recovery", id))
+	}, nil
 }
 
-func syncWindowsPublicationParents(directory *os.File, path string) error {
+func syncWindowsPublicationParents(published os.FileInfo, path string) error {
 	if !filepath.IsAbs(path) {
 		return errors.New("invalid recovery publication directory")
 	}
@@ -125,10 +131,6 @@ func syncWindowsPublicationParents(directory *os.File, path string) error {
 	leaf, err := root.Stat(filepath.Base(relative))
 	if err != nil {
 		return fmt.Errorf("verify recovery publication ancestry: %w", err)
-	}
-	published, err := directory.Stat()
-	if err != nil {
-		return fmt.Errorf("verify pinned recovery publication directory: %w", err)
 	}
 	if !os.SameFile(leaf, published) {
 		return errors.New("recovery publication directory changed")

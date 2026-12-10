@@ -43,7 +43,11 @@ func syncNativeJournal(ctx context.Context, root *os.Root, name string, file *os
 	if err := syncWindowsPublicationDirectory(windows.Handle(directory.Fd()), windows.FILE_WRITE_DATA); err != nil {
 		return err
 	}
-	if err := syncWindowsPublicationParents(directory, filepath.Join(root.Name(), parent)); err != nil {
+	pinnedParent, err := directory.Stat()
+	if err != nil {
+		return err
+	}
+	if err := syncWindowsPublicationParents(pinnedParent, filepath.Join(root.Name(), parent)); err != nil {
 		return err
 	}
 
@@ -59,10 +63,6 @@ func syncNativeJournal(ctx context.Context, root *os.Root, name string, file *os
 	currentRoot, err := published.Stat(".")
 	if err != nil || !os.SameFile(pinnedRoot, currentRoot) {
 		return errors.New("native journal root changed during publication")
-	}
-	pinnedParent, err := directory.Stat()
-	if err != nil {
-		return err
 	}
 	currentParent, err := published.Lstat(parent)
 	if err != nil || !os.SameFile(pinnedParent, currentParent) {

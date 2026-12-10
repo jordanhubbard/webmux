@@ -153,7 +153,7 @@ func readRecoveryRPCState(request RPCRequest, change func(*HostState) error) (Ho
 	if runtime.GOOS != "windows" || !request.TaskEvidence || (request.Operation != "snapshot" && request.Operation != "policy") {
 		return updateHostState(request.SessionID, request.Key, false, change)
 	}
-	return withAuthenticatedHostState(request.SessionID, request.Key, false, func(root *os.Root, cache string, state *HostState, missing bool) error {
+	return withAuthenticatedHostState(request.SessionID, request.Key, false, func(root *os.Root, cache string, state *HostState, missing bool) (func() error, error) {
 		// A snapshot that observes native task evidence must reauthenticate the
 		// state and complete publication in commitHostTaskObservation before
 		// signing its reply. An unchanged first read needs no second barrier.

@@ -13,6 +13,58 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func TestWindowsRecoveryPublishesAncestorsAfterStateLock(t *testing.T) {
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", filepath.Join(t.TempDir(), "cache"))
+	if err := InitializeHostState(testHostSession, testHostKey, false); err != nil {
+		t.Fatal(err)
+	}
+
+	withheld := errors.New("test publication acknowledgement withheld")
+	var second HostState
+	first, err := withAuthenticatedHostState(testHostSession, testHostKey, false, func(root *os.Root, cache string, state *HostState, missing bool) (func() error, error) {
+		complete, err := publishHostState(root, cache, testHostSession, state, missing, true, func(state *HostState) error {
+			state.BrowserControl = true
+			state.TaskBarrier = true
+			return nil
+		}, false)
+		if err != nil {
+			return nil, err
+		}
+		if complete == nil {
+			return nil, errors.New("expected the NTFS parent namespace barrier")
+		}
+		revision := state.Revision
+		return func() error {
+			// This second durable transaction must be able to take the same lock
+			// before the first transaction acknowledges its ancestor flush.
+			second, err = updateHostStateWithDurability(testHostSession, testHostKey, false, true, func(current *HostState) error {
+				if current.Revision != revision || !current.BrowserControl {
+					return errors.New("first transaction did not publish its authenticated state")
+				}
+				current.Recording = true
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			if err := complete(); err != nil {
+				return err
+			}
+			return withheld
+		}, nil
+	})
+	if !errors.Is(err, withheld) || first.Revision != 0 {
+		t.Fatalf("returned a revision before successful completion: revision=%d err=%v", first.Revision, err)
+	}
+	if second.Revision != 3 || !second.BrowserControl || !second.Recording {
+		t.Fatalf("concurrent publication lost state: revision=%d browser=%v recording=%v", second.Revision, second.BrowserControl, second.Recording)
+	}
+	got, err := updateHostState(testHostSession, testHostKey, false, nil)
+	if err != nil || got.Revision != second.Revision || !got.BrowserControl || !got.Recording {
+		t.Fatalf("could not acknowledge the retained successor: revision=%d err=%v", got.Revision, err)
+	}
+}
+
 func TestWindowsRecoveryPublicationRequiresFreshCacheAncestors(t *testing.T) {
 	grandparent := t.TempDir()
 	fixture, err := os.Open(grandparent)
