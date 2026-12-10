@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       samples:
-        description: '1 runs the isolated peer claims; 2 compares the original full server suites'
+        description: '1 isolates peer claims; 2 compares full suites; 3 varies concurrent recovery load'
         type: choice
-        options: ['1', '2']
+        options: ['1', '2', '3']
         default: '1'
       first_full_variant:
         description: 'Source revision to run first in the full server comparison'
@@ -21,7 +21,7 @@ jobs:
   compare:
     name: Compare original peer claims on one ARM64 worker
     runs-on: windows-11-arm
-    timeout-minutes: 35
+    timeout-minutes: ${{ inputs.samples == '3' && 45 || 35 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
@@ -35,6 +35,8 @@ jobs:
           architecture: arm64
       - name: Build both exact native packages
         shell: pwsh
+        env:
+          QUALIFICATION_SAMPLE: ${{ inputs.samples }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'Arm64' -or (go env GOARCH).Trim() -ne 'arm64') {
@@ -72,6 +74,10 @@ jobs:
             try {
               go test -c -o $binary ./internal/httpapi
               if ($LASTEXITCODE -ne 0) { throw "Could not compile $($source.Key)" }
+              if ($env:QUALIFICATION_SAMPLE -eq '3') {
+                go test -c -o "$root-recovery.exe" ./internal/recovery
+                if ($LASTEXITCODE -ne 0) { throw "Could not compile $($source.Key) recovery" }
+              }
             } finally { Pop-Location }
             @{
               source = $source.Value
@@ -153,6 +159,53 @@ jobs:
           }
           if (@($receipts | Where-Object { $_.exitCode -ne 0 }).Count -gt 0) {
             throw 'An original full server run failed. Both source receipts are attached.'
+          }
+      - name: Isolate concurrent recovery load from the HTTP API revision
+        if: inputs.samples == '3'
+        shell: pwsh
+        env:
+          WEBMUX_SOURCE_TIMINGS: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = $env:HTTPAPI_QUALIFICATION
+          $output = Join-Path $stage 'receipts'
+          $tests = '^(TestCoordinationPeerClaimImmediateConflictAndDurableNotices|TestCoordinationPeerClaimsConcurrentBeforeRefreshReconcileAutomatically|TestCoordinationPeerClaimsReportIncompleteAndLegacyContext)$'
+          $peerArgs = @("-test.run=$tests", '-test.v', '-test.timeout=8m')
+          $recoveryArgs = @('-test.v', '-test.timeout=8m')
+          $samples = @()
+          $index = 0
+          foreach ($load in @('baseline', 'candidate', 'candidate', 'baseline')) {
+            $index++
+            $label = "$index-$load"
+            $peerOutput = Join-Path $output "$label-httpapi.stdout"
+            $recoveryOutput = Join-Path $output "$label-recovery.stdout"
+            $recoveryBinary = Join-Path $stage "$load-recovery.exe"
+            $recovery = Start-Process -FilePath $recoveryBinary -ArgumentList $recoveryArgs `
+              -WorkingDirectory (Join-Path $stage "$load/webmux/server/internal/recovery") -NoNewWindow -PassThru `
+              -RedirectStandardOutput $recoveryOutput -RedirectStandardError "$recoveryOutput.stderr"
+            $peer = Start-Process -FilePath (Join-Path $stage 'candidate.exe') -ArgumentList $peerArgs `
+              -WorkingDirectory (Join-Path $stage 'candidate/webmux/server/internal/httpapi') -NoNewWindow -Wait -PassThru `
+              -RedirectStandardOutput $peerOutput -RedirectStandardError "$peerOutput.stderr"
+            $recovery.WaitForExit()
+            $overlapEnd = [Math]::Min($recovery.ExitTime.Ticks, $peer.ExitTime.Ticks)
+            $overlapStart = [Math]::Max($recovery.StartTime.Ticks, $peer.StartTime.Ticks)
+            $samples += @{
+              sample = $index
+              recoverySource = $load
+              recoverySHA256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $recoveryBinary).Hash.ToLowerInvariant()
+              recoveryExit = $recovery.ExitCode
+              recoveryStart = $recovery.StartTime.ToUniversalTime().ToString('o')
+              recoveryEnd = $recovery.ExitTime.ToUniversalTime().ToString('o')
+              httpapiExit = $peer.ExitCode
+              httpapiStart = $peer.StartTime.ToUniversalTime().ToString('o')
+              httpapiEnd = $peer.ExitTime.ToUniversalTime().ToString('o')
+              httpapiPasses = @(Select-String -LiteralPath $peerOutput -Pattern '^--- PASS: TestCoordinationPeerClaim').Count
+              processOverlapSeconds = ($overlapEnd - $overlapStart) / [TimeSpan]::TicksPerSecond
+            }
+            $samples | ConvertTo-Json -Depth 4 -AsArray | Set-Content (Join-Path $output 'load-samples.json')
+          }
+          if (@($samples | Where-Object { $_.recoveryExit -ne 0 -or $_.httpapiExit -ne 0 -or $_.httpapiPasses -ne 3 -or $_.processOverlapSeconds -le 0 }).Count -gt 0) {
+            throw 'A native test failed or the required test coverage or process overlap was absent. See both process receipts.'
           }
       - name: Preserve comparative evidence
         if: always()
