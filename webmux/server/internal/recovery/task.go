@@ -144,7 +144,7 @@ func observeNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 
 func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint, publish bool) *TaskCheckpoint {
 	if a.CLI == "opencode" {
-		return observeOpenCodeTask(ctx, a, previous)
+		return inspectOpenCodeTask(ctx, a, previous, publish)
 	}
 	if a.CLI != "codex" {
 		return unknownTask(a, "provider-task-evidence-unavailable")

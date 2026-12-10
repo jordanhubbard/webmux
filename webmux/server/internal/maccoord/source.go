@@ -75,16 +75,21 @@ func (b *Bindings) ObserveSource(parent context.Context, owner string, repositor
 		return unavailable()
 	}
 	head := func() (commit, ref string, ok bool) {
-		data, err := sourceGit(ctx, repository.Worktree, "rev-parse", "--verify", "HEAD^{commit}")
-		if err != nil {
-			return "", "", false
-		}
+		headContext, cancelHead := context.WithCancel(ctx)
+		defer cancelHead()
+		// Both witnesses read HEAD independently. Start them under the same
+		// deadline before waiting, and reap both even if commit verification fails.
+		waitCommit := startSourceGit(headContext, repository.Worktree, "rev-parse", "--verify", "HEAD^{commit}")
+		waitRef := startSourceGit(headContext, repository.Worktree, "symbolic-ref", "--quiet", "HEAD")
+		data, commitErr := waitCommit()
 		commit = strings.TrimSpace(string(data))
 		decoded, err := hex.DecodeString(commit)
-		if err != nil || (len(decoded) != 20 && len(decoded) != 32) || strings.ToLower(commit) != commit {
+		if commitErr != nil || err != nil || (len(decoded) != 20 && len(decoded) != 32) || strings.ToLower(commit) != commit {
+			cancelHead()
+			_, _ = waitRef()
 			return "", "", false
 		}
-		data, err = sourceGit(ctx, repository.Worktree, "symbolic-ref", "--quiet", "HEAD")
+		data, err = waitRef()
 		if err != nil {
 			var exit *exec.ExitError
 			if errors.As(err, &exit) && exit.ExitCode() == 1 {
@@ -118,9 +123,13 @@ func (b *Bindings) ObserveSource(parent context.Context, owner string, repositor
 	}, nil
 }
 
+func sourceGit(ctx context.Context, directory string, args ...string) ([]byte, error) {
+	return startSourceGit(ctx, directory, args...)()
+}
+
 // Bounded local Git metadata only. Drop inherited Git routing/config overrides,
 // disable filesystem-monitor hooks and index writes, and never expose Git stderr.
-func sourceGit(ctx context.Context, directory string, args ...string) ([]byte, error) {
+func startSourceGit(ctx context.Context, directory string, args ...string) func() ([]byte, error) {
 	null := os.DevNull
 	env := make([]string, 0, len(os.Environ())+4)
 	for _, entry := range os.Environ() {
@@ -149,10 +158,13 @@ func sourceGit(ctx context.Context, directory string, args ...string) ([]byte, e
 	case "status":
 		phase = "source.status"
 	}
-	if err := gitobserve.Run(ctx, phase, preparedAt, command, preparation); err != nil {
-		return nil, err
+	wait := gitobserve.Start(ctx, phase, preparedAt, command, preparation)
+	return func() ([]byte, error) {
+		if err := wait(); err != nil {
+			return nil, err
+		}
+		return output.Bytes(), nil
 	}
-	return output.Bytes(), nil
 }
 
 type sourceOutput struct{ buffer bytes.Buffer }

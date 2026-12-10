@@ -42,6 +42,7 @@ type OpenCodeAdviceReceipt struct {
 
 var ErrOpenCodeNotDispatched = errors.New("native OpenCode input was not dispatched")
 var ErrOpenCodeDeliveryUnknown = errors.New("native OpenCode delivery is uncertain; read back without replay")
+var errOpenCodeConversationOwner = errors.New("the OpenCode conversation already has a private owner or its ownership could not be verified")
 var openCodeListening = regexp.MustCompile(`(?m)^server listening on (http://127\.0\.0\.1:([0-9]+))\r?\n`)
 
 type openCodeStartup struct {
@@ -166,10 +167,12 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true}
 	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	output := &openCodeStartup{url: make(chan string, 1)}
-	o.owner, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output)
+	var ready *os.File
+	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output)
 	if err != nil {
 		return nil, args, err
 	}
+	defer ready.Close()
 	fail := func() (*openCodeObserver, []string, error) {
 		o.close()
 		return nil, args, errors.New("private native OpenCode server could not prepare the selected conversation")
@@ -196,6 +199,10 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	if !ValidNativeID("opencode", id) || native.ID != id || !sameDirectory(native.Location.Directory, cwd) {
 		return fail()
 	}
+	if err := assignOpenCodeConversation(o.owner, ready, id); err != nil {
+		o.close()
+		return nil, args, err
+	}
 	o.session = id
 	launch := []string{"--server", o.base}
 	if SelectedNativeID("opencode", args) == "" {
@@ -207,6 +214,20 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 		}
 	}
 	return o, launch, nil
+}
+
+func assignOpenCodeConversation(owner, ready *os.File, id string) error {
+	if err := ready.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		return errOpenCodeConversationOwner
+	}
+	if _, err := io.WriteString(owner, id+"\n"); err != nil {
+		return errOpenCodeConversationOwner
+	}
+	var owned [1]byte
+	if _, err := io.ReadFull(ready, owned[:]); err != nil || owned[0] != 1 {
+		return errOpenCodeConversationOwner
+	}
+	return nil
 }
 
 func (o *openCodeObserver) close() {

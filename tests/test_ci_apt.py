@@ -232,6 +232,73 @@ class AptConfigurationTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("restricted to ephemeral GitHub CI", result.stderr)
 
+    def test_usb_acquisition_bounds_fallback_and_offline_install(self):
+        kernel = "6.8.0-146-generic"
+        azure, central = module.MIRRORS
+        for preferred, download_codes, install_code, expected_mirrors in [
+            (azure, [0], 0, [azure]),
+            (azure, [124, 0], 0, [azure, central]),
+            (central, [124, 0], 0, [central, azure]),
+            (azure, [137, 124], 0, [azure, central]),
+            (azure, [0], 100, [azure]),
+        ]:
+            with self.subTest(preferred=preferred, downloads=download_codes, install=install_code):
+                root = self.fixture()
+                original = "deb [signed-by=/keys/ubuntu.gpg] https://archive.ubuntu.com/ubuntu noble-updates main\n"
+                (root / "sources.list").write_text(original)
+                downloads, installs, refreshed = [], [], []
+
+                def run(command, *, check=False):
+                    source = (root / "webmux-ci-sources/ubuntu.list").read_text()
+                    self.assertIn("signed-by=/keys/ubuntu.gpg", source)
+                    mirror = next(host for host in module.MIRRORS if f"https://{host}/" in source)
+                    code = 0
+                    if command[-1] == "update":
+                        self.assertEqual(command, ["timeout", "--kill-after=5s", "45s", "apt-get", "update"])
+                        refreshed.append(mirror)
+                    elif "--download-only" in command:
+                        budget = "75s" if not downloads else "300s"
+                        self.assertEqual(command[:4], ["timeout", "--kill-after=5s", budget, "apt-get"])
+                        self.assertEqual(refreshed[-1], mirror)
+                        archive = Path(command[5].split("=", 1)[1])
+                        self.assertEqual(list(archive.iterdir()), [])
+                        self.assertEqual(archive.stat().st_mode & 0o777, 0o755)
+                        code = download_codes[len(downloads)]
+                        downloads.append((mirror, archive, command[7:]))
+                        (archive / "fixture.deb").touch()
+                    else:
+                        self.assertEqual(command[:2], ["apt-get", "-o"])
+                        self.assertTrue(check)
+                        self.assertEqual(command[3], "--no-download")
+                        mirror_used, archive, packages = downloads[-1]
+                        self.assertEqual(mirror, mirror_used)
+                        self.assertEqual(command[2], f"Dir::Cache::archives={archive}")
+                        self.assertEqual(command[4:], packages)
+                        self.assertTrue((archive / "fixture.deb").exists())
+                        installs.append(mirror)
+                        code = install_code
+                    if check and code != 0:
+                        raise subprocess.CalledProcessError(code, command)
+                    return subprocess.CompletedProcess(command, code)
+
+                with mock.patch.object(module, "select_mirror", return_value=preferred), mock.patch.object(module.subprocess, "run", side_effect=run):
+                    if all(download_codes):
+                        with self.assertRaisesRegex(RuntimeError, "both official Ubuntu mirrors"):
+                            module.provision_usb_packages(root, kernel)
+                    elif install_code:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            module.provision_usb_packages(root, kernel)
+                    else:
+                        module.provision_usb_packages(root, kernel)
+                self.assertEqual([mirror for mirror, _, _ in downloads], expected_mirrors)
+                self.assertEqual(len({path for _, path, _ in downloads}), len(downloads))
+                self.assertTrue(all(not path.exists() for _, path, _ in downloads))
+                self.assertEqual(installs, [] if all(download_codes) else [expected_mirrors[-1]])
+                for _, _, packages in downloads:
+                    for package in ("image", "modules-extra", "tools", "headers"):
+                        self.assertIn(f"linux-{package}-{kernel}", packages)
+                self.assertEqual((root / "sources.list").read_text(), original)
+
     def test_unsupported_configuration_paths_refuse_before_output_writes(self):
         for character in ['"', '\\', '\r', '\n']:
             for existing in [False, True]:

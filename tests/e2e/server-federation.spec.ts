@@ -21,6 +21,7 @@ test('two servers share interactive terminal views, messages and failure state w
   const controllerHome = browserTestHome(__dirname);
   const directoryFile = path.join(controllerHome, 'config/servers.yaml');
   const original = fs.readFileSync(directoryFile);
+  const federationToken = fs.readFileSync(path.join(controllerHome, 'federation-token'), 'utf8');
   const peerHome = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-federation-e2e-'));
   const listener = net.createServer();
   await new Promise<void>(resolve => listener.listen(0, '127.0.0.1', resolve));
@@ -30,7 +31,7 @@ test('two servers share interactive terminal views, messages and failure state w
   fs.writeFileSync(path.join(peerHome, 'config/auth.yaml'), 'auth:\n  mode: none\n  users: []\n');
   fs.writeFileSync(path.join(peerHome, 'config/servers.yaml'), 'version: 1\nservers: []\ngrants:\n  - id: controller\n    owner: anonymous\n    token_env: WEBMUX_E2E_FEDERATION_TOKEN\n');
   const peer = spawn(path.join(controllerHome, process.platform === 'win32' ? 'webmux.exe' : 'webmux'), [], {
-    env: { ...process.env, WEBMUX_HOME: peerHome, WEBMUX_ROOT: '', HTTP_PORT: String(port), WEBMUX_COORDINATION_DISABLED: '1', WEBMUX_E2E_FEDERATION_TOKEN: fs.readFileSync(path.join(controllerHome, 'federation-token'), 'utf8') },
+    env: { ...process.env, WEBMUX_HOME: peerHome, WEBMUX_ROOT: '', HTTP_PORT: String(port), WEBMUX_COORDINATION_DISABLED: '1', WEBMUX_E2E_FEDERATION_TOKEN: federationToken },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   // Drain bounded fixture diagnostics; never retain credential-bearing environment.
@@ -38,11 +39,35 @@ test('two servers share interactive terminal views, messages and failure state w
   peer.stdout?.on('data', chunk => { diagnostics = (diagnostics + String(chunk)).slice(-8000); });
   peer.stderr?.on('data', chunk => { diagnostics = (diagnostics + String(chunk)).slice(-8000); });
   const peerURL = `http://127.0.0.1:${port}`;
+  // Cut only the controller-to-peer route. The owner and its terminal keep running.
+  const sockets = new Set<net.Socket>();
+  let routeAvailable = true;
+  let droppedConnections = 0;
+  const relay = net.createServer(downstream => {
+    if (!routeAvailable) {
+      droppedConnections++;
+      downstream.destroy();
+      return;
+    }
+    const upstream = net.connect(port, '127.0.0.1');
+    sockets.add(downstream);
+    sockets.add(upstream);
+    const disconnect = () => {
+      sockets.delete(downstream);
+      sockets.delete(upstream);
+      downstream.destroy();
+      upstream.destroy();
+    };
+    downstream.on('error', disconnect).on('close', disconnect);
+    upstream.on('error', disconnect).on('close', disconnect);
+    downstream.pipe(upstream).pipe(downstream);
+  });
   const startsFile = path.join(peerHome, 'provider-starts.jsonl');
   const observation = createFederationDiagnostics(page, request, info, peerURL, startsFile);
   const offscreenControl = observation.enabled && process.env.WEBMUX_FEDERATION_DIAGNOSTIC_CONTROL === 'offscreen-replay';
   if (offscreenControl) await installFederationReplayBarrier(page);
   let completed = false;
+  let peerSessionID = '';
   const ids: string[] = [];
   // Hold the real policy response through directory save/connection feedback.
   // Independent status messages must coexist without ambiguous assertions.
@@ -57,6 +82,14 @@ test('two servers share interactive terminal views, messages and failure state w
     try { await exited; } finally { clearTimeout(timer); }
   };
   try {
+    await new Promise<void>((resolve, reject) => {
+      relay.once('error', reject);
+      relay.listen(0, '127.0.0.1', () => {
+        relay.off('error', reject);
+        resolve();
+      });
+    });
+    const relayURL = `http://127.0.0.1:${(relay.address() as net.AddressInfo).port}`;
     await page.route('**/api/session-coordination/policy', route => {
       const response = (async () => {
         const upstream = await route.fetch();
@@ -76,7 +109,8 @@ test('two servers share interactive terminal views, messages and failure state w
       const created = await request.post(`${base}/api/sessions`, { data: { hostname: 'localhost', username: 'fixture', transport: 'exec', exec_command: `"${process.execPath}" "${path.resolve(__dirname, 'federation-fixture.mts')}"${fixtureArgs}` } });
       expect(created.ok()).toBe(true);
       const id = (await created.json()).id as string;
-      if (!base) ids.push(id);
+      if (base) peerSessionID = id;
+      else ids.push(id);
       expect((await request.patch(`${base}/api/sessions/${id}`, { data: { project_label: 'WebMux' } })).ok()).toBe(true);
     }
     await page.setViewportSize({ width: 900, height: offscreenControl ? 1100 : 650 });
@@ -88,15 +122,15 @@ test('two servers share interactive terminal views, messages and failure state w
     const manager = page.getByRole('dialog', { name: 'Manage servers' });
     await expect(manager.getByLabel('ID', { exact: true })).toHaveCount(0);
     await manager.getByLabel('Name (optional)', { exact: true }).fill('Other host');
-    await manager.getByLabel('Server URL', { exact: true }).fill(peerURL);
+    await manager.getByLabel('Server URL', { exact: true }).fill(relayURL);
     await manager.getByLabel('Allow HTTP for a trusted private network or tunnel').check();
-    await manager.getByLabel('Credential', { exact: true }).fill(fs.readFileSync(path.join(controllerHome, 'federation-token'), 'utf8'));
+    await manager.getByLabel('Credential', { exact: true }).fill(federationToken);
     await manager.getByRole('button', { name: 'Save server', exact: true }).click();
     await expect(manager.getByRole('status', { name: 'Server directory status' })).toContainText('Saved');
     const policy = manager.getByRole('region', { name: 'Automatic session coordination' });
     await expect(policy.getByRole('status')).toHaveText('Loading coordination policy…');
     const directory = await request.get('/api/server-directory').then(response => response.json());
-    const peerID = directory.servers.find((server: { url: string }) => server.url === peerURL)?.id as string;
+    const peerID = directory.servers.find((server: { url: string }) => server.url === relayURL)?.id as string;
     expect(peerID).toBeTruthy();
     await manager.getByRole('button', { name: 'Test connection to Other host' }).click();
     await expect(manager.getByRole('status', { name: 'Server directory status' })).toContainText('connection successful');
@@ -113,7 +147,7 @@ test('two servers share interactive terminal views, messages and failure state w
     await expect(page.locator('[data-testid^="server-terminal-"]')).toHaveCount(0);
     await page.getByRole('combobox', { name: 'Server view' }).selectOption('all');
     observation.phase('initial-federated-view');
-    const remote = page.locator(`[data-testid^="server-terminal-${peerID}-"]`);
+    const remote = page.getByTestId(`server-terminal-${peerID}-${peerSessionID}`);
     await expect(await visibleRows(remote)).toContainText('FEDERATION_READY:');
     await expect(page.locator('[data-testid^="server-terminal-local-"]')).toHaveCount(1);
     await expect(remote).toHaveAccessibleName(/Other host · WebMux/);
@@ -157,6 +191,27 @@ test('two servers share interactive terminal views, messages and failure state w
       observation.phase('diagnostic-control-before-revocation');
       expect(false, 'FEDERATION_DIAGNOSTIC_CONTROL_478').toBe(true);
     }
+    observation.phase('temporary-peer-route-loss');
+    routeAvailable = false;
+    for (const socket of sockets) socket.destroy();
+    await expect(remote.getByTitle('Browser viewer connection')).toHaveText('Viewer: disconnected');
+    await expect(local.getByTitle('Browser viewer connection')).toHaveText('Viewer: connected');
+    const peerListing = await request.get(`${peerURL}/api/federation/sessions`, {
+      headers: { Authorization: `Bearer ${federationToken}` },
+    });
+    expect(peerListing.status()).toBe(200);
+    expect(await peerListing.json()).toEqual([expect.objectContaining({ id: peerSessionID, state: 'connected' })]);
+    await expect.poll(() => droppedConnections, { timeout: 12000 }).toBeGreaterThanOrEqual(3);
+    await expect(page.getByRole('region', { name: 'Other host sessions', exact: true }).locator('.server-heading').getByRole('alert')).toContainText('Unavailable');
+    await expect(local.getByTitle('Browser viewer connection')).toHaveText('Viewer: connected');
+    observation.phase('automatic-viewer-recovery');
+    routeAvailable = true;
+    await expect(remote.getByTitle('Browser viewer connection')).toHaveText('Viewer: connected', { timeout: 12000 });
+    await expect(await visibleRows(remote)).toContainText(`FEDERATION_READY:${providerPid}`);
+    await remote.locator('.xterm-helper-textarea').focus();
+    await page.keyboard.type('viewer-recovered');
+    await page.keyboard.press('Enter');
+    await expect(await visibleRows(remote)).toContainText('FEDERATION_REPLY:viewer-recovered');
     // A peer may revoke its incoming grant while the controller login remains
     // valid. That must close only the remote viewer, never all local sockets.
     const peerDirectory = path.join(peerHome, 'config/servers.yaml');
@@ -193,13 +248,13 @@ test('two servers share interactive terminal views, messages and failure state w
     await expect(await visibleRows(remote)).toContainText(`FEDERATION_READY:${providerPid}`);
     // Reproduce an unavailable service credential, repair it through the UI,
     // and prove the existing provider survives both failure and reattachment.
-    fs.writeFileSync(directoryFile, `version: 1\nservers:\n  - id: ${peerID}\n    name: Other host\n    url: ${peerURL}\n    allow_http: true\n    token_env: WEBMUX_E2E_MISSING_TOKEN\ngrants: []\n`);
+    fs.writeFileSync(directoryFile, `version: 1\nservers:\n  - id: ${peerID}\n    name: Other host\n    url: ${relayURL}\n    allow_http: true\n    token_env: WEBMUX_E2E_MISSING_TOKEN\ngrants: []\n`);
     observation.phase('credential-unavailable');
     await page.getByRole('button', { name: 'Refresh Other host', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Other host sessions', exact: true }).getByRole('alert')).toContainText('Manage servers');
     await page.getByRole('button', { name: 'Manage connection to Other host' }).click();
     await manager.getByRole('button', { name: 'Edit Other host' }).click();
-    await manager.getByLabel('Replacement credential').fill(fs.readFileSync(path.join(controllerHome, 'federation-token'), 'utf8'));
+    await manager.getByLabel('Replacement credential').fill(federationToken);
     observation.phase('credential-repair');
     await manager.getByRole('button', { name: 'Save server', exact: true }).click();
     await expect(manager.getByRole('status', { name: 'Server directory status' })).toContainText('Saved');
@@ -314,6 +369,9 @@ test('two servers share interactive terminal views, messages and failure state w
     catch (error) { observationError = error; console.error('Federation diagnostic capture failed'); }
     await page.evaluate(() => sessionStorage.removeItem('webmux-server-view')).catch(() => {});
     fs.writeFileSync(directoryFile, original);
+    routeAvailable = false;
+    for (const socket of sockets) socket.destroy();
+    if (relay.listening) await new Promise<void>(resolve => relay.close(() => resolve()));
     await stopPeer();
     for (const id of ids) await request.delete(`/api/sessions/${id}`);
     fs.rmSync(peerHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

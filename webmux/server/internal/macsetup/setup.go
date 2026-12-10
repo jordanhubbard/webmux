@@ -256,6 +256,8 @@ func Open(ctx context.Context, action string) error {
 	switch action {
 	case "privacy":
 		args = []string{"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"}
+	case "local-network":
+		args = []string{"x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"}
 	case "sharing":
 		args = []string{"x-apple.systempreferences:com.apple.Sharing-Settings.extension"}
 	case "reveal":

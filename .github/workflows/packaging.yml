@@ -95,12 +95,38 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: node scripts/packaging-checks.mts release-version
+      - name: Read the main macOS release policy
+        id: macos_release_policy
+        if: runner.os == 'macOS' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          required=$(node --input-type=module -e 'import { requiresMacOSNotarization } from "./scripts/release-readiness.mts"; console.log(requiresMacOSNotarization())')
+          printf 'notarization=%s\n' "$required" >> "$GITHUB_OUTPUT"
       - name: Package combined native bundle
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.macos_release_policy.outputs.notarization != 'true'
         run: make package
       - name: Package separate native client and server archives
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.macos_release_policy.outputs.notarization != 'true'
         run: |
+          make package-client
+          make package-server
+      - name: Package notarized macOS release archives
+        if: steps.macos_release_policy.outputs.notarization == 'true'
+        shell: bash
+        env:
+          WEBMUX_MACOS_SIGN_IDENTITY: ${{ vars.WEBMUX_MACOS_SIGN_IDENTITY }}
+          WEBMUX_MACOS_NOTARY_PROFILE: ${{ vars.WEBMUX_MACOS_NOTARY_PROFILE }}
+          WEBMUX_MACOS_REQUIRE_STABLE_SIGN: '1'
+        run: |
+          test "$RUNNER_ENVIRONMENT" = self-hosted || {
+            echo 'Notarized macOS main packaging requires the configured signing runner.' >&2
+            exit 1
+          }
+          test -n "$WEBMUX_MACOS_SIGN_IDENTITY" && test -n "$WEBMUX_MACOS_NOTARY_PROFILE" || {
+            echo 'Configure the Developer ID identity and the notarytool profile on the signing runner.' >&2
+            exit 1
+          }
+          make package
           make package-client
           make package-server
       - name: Install tmux for Unix source and service qualification
@@ -209,28 +235,9 @@ jobs:
         id: msi_qualification
         if: runner.os == 'Windows'
         timeout-minutes: 14
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: |
-          . ./scripts/qualification-process.ps1
-          $diagnostics = Join-Path $env:RUNNER_TEMP 'webmux-msi-diagnostics'
-          $installers = @(Get-ChildItem dist -Filter '*-native.msi')
-          if ($installers.Count -ne 1) { throw 'Expected exactly one native MSI.' }
-          # Keep the last Node release as an external upgrade fixture.
-          $arch = node -p process.arch
-          $previous = Join-Path $env:RUNNER_TEMP 'webmux-previous'
-          New-Item -ItemType Directory -Path $previous -Force | Out-Null
-          Invoke-QualificationProcess -FilePath 'gh' -Arguments @('release', 'download', 'v1.3.11', '--repo', 'jordanhubbard/webmux', '--pattern', "webmux-1.3.11-windows-$arch.msi*", '--dir', $previous) `
-            -TimeoutSeconds 120 -DiagnosticsDirectory $diagnostics -Phase 'download-upgrade-fixture'
-          $previousMSI = Join-Path $previous "webmux-1.3.11-windows-$arch.msi"
-          $expected = ((Get-Content -LiteralPath "$previousMSI.sha256").Trim() -split '\s+')[0]
-          if ((Get-FileHash -LiteralPath $previousMSI -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Upgrade fixture checksum mismatch.' }
-          $pwsh = (Get-Process -Id $PID).Path
-          Invoke-QualificationProcess -FilePath $pwsh -Arguments @('-NoProfile', '-File', './scripts/smoke-native-msi.ps1', '-Installer', $installers[0].FullName, '-DiagnosticsDirectory', $diagnostics) `
-            -TimeoutSeconds 300 -DiagnosticsDirectory $diagnostics -Phase 'clean-install-service-uninstall'
-          Invoke-QualificationProcess -FilePath $pwsh -Arguments @('-NoProfile', '-File', './scripts/smoke-native-msi.ps1', '-Installer', $installers[0].FullName, '-PreviousInstaller', $previousMSI, '-DiagnosticsDirectory', $diagnostics) `
-            -TimeoutSeconds 300 -DiagnosticsDirectory $diagnostics -Phase 'upgrade-service-uninstall'
+        uses: ./.github/actions/qualify-windows-msi
+        with:
+          checkpoint-prefix: msi-progress-${{ matrix.os }}-attempt-${{ github.run_attempt }}
       - name: Snapshot interrupted Windows service fixtures
         if: always() && runner.os == 'Windows' && (steps.msi_qualification.outcome == 'failure' || steps.msi_qualification.outcome == 'cancelled')
         timeout-minutes: 1
@@ -310,6 +317,29 @@ jobs:
           if-no-files-found: warn
       - name: Verify native upload set and checksums
         run: node scripts/verify-native-artifacts.mts
+      - name: Verify notarized macOS release archives
+        if: steps.macos_release_policy.outputs.notarization == 'true'
+        shell: bash
+        run: |
+          version=$(node scripts/release-metadata.mts validate)
+          scratch=$(mktemp -d "$RUNNER_TEMP/webmux-notarized.XXXXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          for prefix in webmux webmux-server; do
+            bundle="$prefix-$version-darwin-arm64-native"
+            tar -xzf "dist/$bundle.tar.gz" -C "$scratch" "$bundle/WebMux.app"
+            app="$scratch/$bundle/WebMux.app"
+            codesign --verify --deep --strict "$app"
+            xcrun stapler validate "$app"
+            spctl --assess --type execute "$app"
+          done
+          node scripts/macos-notarization-proof.mts write dist "$RUNNER_TEMP/webmux-notarization-proof.json" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - name: Upload macOS notarization proof
+        if: steps.macos_release_policy.outputs.notarization == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-notarization-proof
+          path: ${{ runner.temp }}/webmux-notarization-proof.json
+          if-no-files-found: error
       - name: Verify Linux ARM64 archive binaries
         if: matrix.os == 'ubuntu-22.04-arm'
         run: |
@@ -503,6 +533,21 @@ jobs:
           run-id: ${{ steps.admission.outputs.packaging_run_id }}
       - name: Verify complete native release set
         run: node scripts/verify-native-artifacts.mts --release dist
+      - name: Download admitted macOS notarization proof
+        if: steps.admission.outputs.macos_notarization_required == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: macos-notarization-proof
+          path: ${{ runner.temp }}/macos-notarization-proof
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.admission.outputs.packaging_run_id }}
+      - name: Bind macOS release archives to the notarization proof
+        if: steps.admission.outputs.macos_notarization_required == 'true'
+        env:
+          PACKAGING_RUN_ID: ${{ steps.admission.outputs.packaging_run_id }}
+        run: |
+          node scripts/macos-notarization-proof.mts verify dist/native-preview-macos-arm64 \
+            "$RUNNER_TEMP/macos-notarization-proof/webmux-notarization-proof.json" "$GITHUB_SHA" "$PACKAGING_RUN_ID"
       - name: Verify downloaded Linux ARM64 archive binaries
         run: python3 scripts/verify_linux_arm64_archives.py dist/native-preview-ubuntu-22.04-arm
       - name: Upload verified bundles and checksums

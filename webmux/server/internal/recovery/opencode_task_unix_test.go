@@ -5,11 +5,63 @@ package recovery
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestOpenCodePublicationRefusesChangedFiles(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		initialWAL bool
+		change     func(string) error
+	}{
+		{"unchanged", true, nil},
+		{"new WAL", false, func(path string) error { return os.WriteFile(path+"-wal", []byte("new data"), 0600) }},
+		{"truncated WAL", true, func(path string) error { return os.Truncate(path+"-wal", 0) }},
+		{"replaced database", false, func(path string) error {
+			if err := os.Rename(path, path+".old"); err != nil {
+				return err
+			}
+			return os.WriteFile(path, []byte("fixture"), 0600)
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "opencode.db")
+			if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if test.initialWAL {
+				if err := os.WriteFile(path+"-wal", []byte("existing data"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			info, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			publication, err := openOpenCodePublication(path, info, test.initialWAL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer publication.close()
+			if test.change == nil {
+				if err := publication.sync(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err := test.change(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := publication.sync(t.Context()); !errors.Is(err, errOpenCodeStorePublication) {
+				t.Fatalf("changed OpenCode storage reached publication: %v", err)
+			}
+		})
+	}
+}
 
 func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
@@ -112,7 +164,16 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 
 	execute(`UPDATE session_v2 SET time_suspended = NULL WHERE id = ?`, id)
 	execute(`UPDATE event_sequence SET seq = 21 WHERE aggregate_id = ?`, id)
+	execute(`UPDATE session_message SET data = ? WHERE id = 'msg_later_assistant'`,
+		`{"content":[],"finish":"error","error":{"type":"aborted","message":"`+private+`"}}`)
 	execute(`INSERT INTO session_message VALUES ('msg_later_idle', ?, 21, 'idle', '{}')`, id)
+	if got := refresh("unknown", "msg_later_turn"); got.Reason != "native-opencode-assistant-result-failed" {
+		t.Fatalf("an aborted assistant result was hidden by the succeeded idle boundary: %s", got.Reason)
+	}
+
+	execute(`UPDATE event_sequence SET seq = 25 WHERE aggregate_id = ?`, id)
+	execute(`INSERT INTO session_message VALUES ('msg_retry_assistant', ?, 23, 'assistant', '{"content":[],"finish":"stop"}'),
+		('msg_retry_idle', ?, 25, 'idle', '{}')`, id, id)
 	refresh("complete", "msg_later_turn")
 
 	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey, TaskEvidence: true}
