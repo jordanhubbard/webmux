@@ -56,8 +56,7 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 		hooks["UserPromptSubmit"] = []map[string]any{{"hooks": handler}}
 		hooks["Interrupt"] = []map[string]any{{"matcher": "user", "hooks": handler}}
 	}
-	settings, _ := json.Marshal(map[string]any{"hooks": hooks})
-	o := &claudeObserver{settings: string(settings), endpoint: endpoint, token: token, observations: make(chan claudeSessionObservation, 8)}
+	o := &claudeObserver{hooks: hooks, endpoint: endpoint, token: token, observations: make(chan claudeSessionObservation, 8)}
 	done := make(chan struct{})
 	var start, stop sync.Once
 	o.start = func(pid int) {

@@ -31,12 +31,29 @@ type claudeHookMessage struct {
 }
 
 type claudeObserver struct {
-	settings        string
+	hooks           map[string]any
 	endpoint, token string
 	start           func(int)
 	close           func()
 	observations    chan claudeSessionObservation
 	recordTurn      func(claudeSessionObservation) bool
+}
+
+// A WebMux recovery action opens the saved conversation for review. The
+// native option can otherwise submit a turn even when no prompt was supplied.
+func claudeLaunchArgs(args []string, observer *claudeObserver, reviewing bool) []string {
+	if observer == nil && !reviewing {
+		return args
+	}
+	settings := make(map[string]any, 2)
+	if observer != nil {
+		settings["hooks"] = observer.hooks
+	}
+	if reviewing {
+		settings["env"] = map[string]string{"CLAUDE_CODE_RESUME_INTERRUPTED_TURN": "0"}
+	}
+	encoded, _ := json.Marshal(settings)
+	return append([]string{"--settings", string(encoded)}, args...)
 }
 
 func claudeHookEligible(version string, args []string) bool {

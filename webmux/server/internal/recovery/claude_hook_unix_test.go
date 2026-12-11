@@ -30,8 +30,9 @@ func TestClaudeHookPrivateChannelBindsTokenProcessAndLifetime(t *testing.T) {
 	// The additional settings must contain only the session hook, never a hook
 	// enable override, permission rule or user configuration replacement.
 	var settings map[string]json.RawMessage
-	if json.Unmarshal([]byte(o.settings), &settings) != nil || len(settings) != 1 || settings["hooks"] == nil {
-		t.Fatal("observer changed non-hook native settings", o.settings)
+	args := claudeLaunchArgs(nil, o, false)
+	if json.Unmarshal([]byte(args[1]), &settings) != nil || len(settings) != 1 || settings["hooks"] == nil {
+		t.Fatal("observer changed non-hook native settings", args[1])
 	}
 	data, _ := json.Marshal(observation)
 	if err := ClaudeSessionHook([]string{o.endpoint, strings.Repeat("0", 32)}, strings.NewReader(string(data))); err != nil {

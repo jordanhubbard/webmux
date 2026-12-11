@@ -130,9 +130,13 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	}
 	instance := os.Getenv("WEBMUX_RECOVERY_INSTANCE")
 	recoverOpenCode := recovering && cli == "opencode"
+	reviewClaude := recovering && cli == "claude"
 	bypass := instance == "" || os.Getenv("WEBMUX_RECOVERY_NATIVE_PARENT") == instance
-	if (bypass && !recoverOpenCode) || commandOnly(cli, args) {
+	if commandOnly(cli, args) {
 		return executeCLI(cli, binary, args)
+	}
+	if bypass && !recoverOpenCode {
+		return executeCLI(cli, binary, claudeLaunchArgs(args, nil, reviewClaude))
 	}
 	// Other products also install an executable named agent. Never inject
 	// Cursor's selectors into an unrelated CLI, even when its flags overlap.
@@ -192,7 +196,6 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		observer = newClaudeObserver(version, args)
 		if observer != nil {
 			defer observer.close()
-			launchArgs = append([]string{"--settings", observer.settings}, launchArgs...)
 			observations = observer.observations
 			if release, _, _ := strings.Cut(version, " "); release == claudeTaskObservationVersion {
 				hostSession, key := os.Getenv("WEBMUX_RECOVERY_SESSION"), os.Getenv("WEBMUX_RECOVERY_KEY")
@@ -202,6 +205,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			}
 		}
 	}
+	launchArgs = claudeLaunchArgs(launchArgs, observer, reviewClaude)
 	priorWorkerInstance, hadWorkerInstance := os.LookupEnv(coordinationclient.WorkerInstanceEnv)
 	_ = os.Unsetenv(coordinationclient.WorkerInstanceEnv)
 	defer func() {
