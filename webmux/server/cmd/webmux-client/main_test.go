@@ -17,6 +17,19 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+func TestClientHelpReturnsSuccess(t *testing.T) {
+	for _, arg := range []string{"-h", "--help"} {
+		t.Run(arg, func(t *testing.T) {
+			if err := run([]string{arg}); err != nil {
+				t.Fatalf("help request failed: %v", err)
+			}
+		})
+	}
+	if err := run([]string{"--unknown-option"}); err == nil {
+		t.Fatal("invalid flag was accepted")
+	}
+}
+
 func TestLocalHostnameDialUsesInjectedResolver(t *testing.T) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
