@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestConnectBrowserFallbackChild(t *testing.T) {
@@ -37,7 +38,9 @@ func TestFailedRecoveryCapabilityWarnsBeforeOrdinarySSHLogin(t *testing.T) {
 		{"missing helper", "exit 127", "remote helper command unavailable (exit 127)"},
 		{"ssh failure", "exit 255", "SSH connection or authentication failed (exit 255)"},
 		{"wrong reply", "echo private-stdout", "unexpected capability reply from the remote helper"},
+		{"oversized reply", "awk 'BEGIN { for (i = 0; i < 8192; i++) printf \" \"; print 1 }'", "unexpected capability reply from the remote helper"},
 		{"deadline", "exec sleep 10", "probe exceeded the three-second deadline"},
+		{"inherited output", "printf '1\\n'; sleep 7 </dev/null & exit 0", "probe exceeded the three-second deadline"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -54,7 +57,11 @@ esac
 			}
 			cmd := exec.Command(self, "-test.run=^TestConnectBrowserFallbackChild$")
 			cmd.Env = append(os.Environ(), "WEBMUX_TEST_CONNECT_FALLBACK=1", "WEBMUX_RECOVERY_KEY=fixture-key", "PATH="+dir+":/usr/bin:/bin")
+			started := time.Now()
 			output, err := cmd.CombinedOutput()
+			if elapsed := time.Since(started); test.name == "inherited output" && elapsed >= 6*time.Second {
+				t.Fatalf("inherited output delayed the fallback for %s", elapsed)
+			}
 			diagnostic := "[WebMux] SSH recovery capability check: " + test.diagnostic + "\n"
 			warning := "[WebMux] WARNING: This SSH terminal is not protected against disconnects or WebMux restarts."
 			if err != nil || !strings.HasPrefix(string(output), diagnostic+warning) || !strings.HasSuffix(string(output), "ORDINARY_LOGIN\n") || strings.Contains(string(output), "private-") {
