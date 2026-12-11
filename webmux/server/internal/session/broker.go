@@ -762,6 +762,14 @@ func (b *Broker) fallbackLocked(e *entry, password, initial string) (bool, error
 }
 
 func (b *Broker) Reconnect(owner, id, password string, externalSelection ...string) (Session, error) {
+	return b.reconnect(owner, id, password, false, nil, externalSelection...)
+}
+
+func (b *Broker) ReconnectInactive(owner, id string, invalidateHandoff func()) (Session, error) {
+	return b.reconnect(owner, id, "", true, invalidateHandoff)
+}
+
+func (b *Broker) reconnect(owner, id, password string, onlyIfInactive bool, invalidateHandoff func(), externalSelection ...string) (Session, error) {
 	b.agentMu.Lock()
 	defer b.agentMu.Unlock()
 	b.mu.Lock()
@@ -782,12 +790,20 @@ func (b *Broker) Reconnect(owner, id, password string, externalSelection ...stri
 		b.mu.Unlock()
 		return Session{}, ErrLocalStopRequired
 	}
+	if onlyIfInactive && e.run != nil {
+		value := e.value.clone()
+		b.mu.Unlock()
+		return value, nil
+	}
 	if e.value.HasSavedFields() {
 		selection := ""
 		if len(externalSelection) == 1 {
 			selection = externalSelection[0]
 		}
 		err := b.startExternalTmuxLocked(e, password, selection)
+		if err == nil && invalidateHandoff != nil {
+			invalidateHandoff()
+		}
 		value := e.value.clone()
 		b.mu.Unlock()
 		return value, err
@@ -797,6 +813,9 @@ func (b *Broker) Reconnect(owner, id, password string, externalSelection ...stri
 			b.mu.Unlock()
 			return Session{}, err
 		}
+	}
+	if invalidateHandoff != nil {
+		invalidateHandoff()
 	}
 	old := e.run
 	e.run = nil

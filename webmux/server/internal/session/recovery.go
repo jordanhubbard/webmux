@@ -38,6 +38,16 @@ type RecoveryView struct {
 }
 
 func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
+	return b.recoveryView(owner, id, true)
+}
+
+// RecoverySummary supplies action guards without loading excerpts or making a
+// remote restart-preview call for an already live terminal.
+func (b *Broker) RecoverySummary(owner, id string) (RecoveryView, error) {
+	return b.recoveryView(owner, id, false)
+}
+
+func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryView, error) {
 	b.mu.Lock()
 	e, err := b.ownedLocked(owner, id)
 	if err != nil {
@@ -74,7 +84,7 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 		view.Message = "This pane views an independently supervised coding job. Reconnect checks its current worker; closing the pane does not stop or restart the job."
 	}
 
-	if restartController != nil && !restarting && (control == nil || control.Mode == "active" || control.Mode == "waiting") {
+	if includeHistory && restartController != nil && !restarting && (control == nil || control.Mode == "active" || control.Mode == "waiting") {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		preview := restartController.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "restart-preview"})
 		cancel()
@@ -116,6 +126,9 @@ func (b *Broker) Recovery(owner, id string) (RecoveryView, error) {
 	}
 	var histories []string
 	for _, name := range s.Recovery.Transcripts {
+		if !includeHistory {
+			break
+		}
 		text, err := recovery.History(filepath.Join(b.store.Home, "logs", "sessions"), name)
 		if err != nil {
 			if !errors.Is(err, os.ErrNotExist) {
