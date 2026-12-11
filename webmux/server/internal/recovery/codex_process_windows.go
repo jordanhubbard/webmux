@@ -243,7 +243,7 @@ func codexHandles(h windows.Handle) ([]codexHandleEntry, error) {
 	return nil, errCodexObservation
 }
 
-func codexProcessUser(h windows.Handle) (string, error) {
+func windowsProcessUser(h windows.Handle) (string, error) {
 	var token windows.Token
 	if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &token); err != nil {
 		return "", err
@@ -345,7 +345,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 	if err != nil {
 		return nil, codexObservationFailure("file-object-type", err)
 	}
-	user, err := codexProcessUser(windows.CurrentProcess())
+	user, err := windowsProcessUser(windows.CurrentProcess())
 	if err != nil {
 		return nil, codexObservationFailure("current-process-user", err)
 	}
@@ -415,7 +415,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 			windows.CloseHandle(probe)
 			return nil, codexObservationFailure(scope+"-query-parent", err)
 		}
-		probeOwner, err := codexProcessUser(probe)
+		probeOwner, err := windowsProcessUser(probe)
 		if err != nil {
 			windows.CloseHandle(probe)
 			return nil, codexObservationFailure(scope+"-query-owner", err)
@@ -446,7 +446,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 		if err != nil || size != uint32(unsafe.Sizeof(basic)) || basic.UniqueProcessId != uintptr(selected.pid) || (i != 0 && basic.InheritedFromUniqueProcessId != uintptr(selected.parentPID)) {
 			return nil, errCodexObservation
 		}
-		owner, err := codexProcessUser(h)
+		owner, err := windowsProcessUser(h)
 		if err != nil {
 			return nil, codexObservationFailure(scope+"-process-user", err)
 		}

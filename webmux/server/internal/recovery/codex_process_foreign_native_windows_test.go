@@ -156,7 +156,7 @@ func suspendedForeignProcess(credential foreignFixtureCredential, job windows.Ha
 			return 0, err
 		}
 		defer windows.CloseHandle(probe)
-		owner, err := codexProcessUser(probe)
+		owner, err := windowsProcessUser(probe)
 		if err != nil || owner == current.User.Sid.String() {
 			return 0, errors.New("fixture foreign owner is not readable")
 		}

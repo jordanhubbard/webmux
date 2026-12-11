@@ -335,6 +335,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	if observer != nil && observer.pin != nil {
+		observer.pin(cmd.Process.Pid)
+	}
 	workSource.setPiObserver(pi, cmd.Process.Pid)
 	if openCodeCoordination {
 		workSource.setOpenCodeObserver(openCode)
