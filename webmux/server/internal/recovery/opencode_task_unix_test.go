@@ -280,6 +280,41 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		if err := verifyOpenCodeSnapshotConfig(t.Context(), filepath.Dir(path), true); err != nil {
 			t.Fatalf("publish native snapshot config: %v", err)
 		}
+		alternate := t.TempDir()
+		if err := os.WriteFile(filepath.Join(alternate, "config"), []byte("[core]\n\tfsmonitor = /fixture/hook\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		assertRefused := func(t *testing.T) {
+			t.Helper()
+			_, err := prepareNativeResumeContext(t.Context(), NativeResume{
+				Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,
+			})
+			if !errors.Is(err, errOpenCodeSnapshotConfig) {
+				t.Fatalf("redirected snapshot configuration reached native probes: %v", err)
+			}
+			if err := validateOpenCodeV2State(t.Context(), activity); err != nil {
+				t.Fatalf("snapshot configuration redirect prevented manual recovery: %v", err)
+			}
+		}
+		t.Run("Git common directory environment", func(t *testing.T) {
+			t.Setenv("GIT_COMMON_DIR", alternate)
+			assertRefused(t)
+		})
+		t.Run("native snapshot common directory file", func(t *testing.T) {
+			pointer := filepath.Join(dir, "commondir")
+			if err := os.WriteFile(pointer, []byte(alternate+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.Remove(pointer); err != nil {
+					t.Error(err)
+				}
+			})
+			assertRefused(t)
+			if err := verifyOpenCodeSnapshotConfig(t.Context(), filepath.Dir(path), true); !errors.Is(err, errOpenCodeSnapshotConfig) {
+				t.Fatalf("published redirected snapshot configuration: %v", err)
+			}
+		})
 		write("config", config+"\n[core]\n\tfsmonitor = /fixture/hook\n")
 		_, err := prepareNativeResumeContext(t.Context(), NativeResume{
 			Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,

@@ -31,7 +31,7 @@ func verifyOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool
 		if count := os.Getenv("GIT_CONFIG_COUNT"); count != "" && count != "0" {
 			return errOpenCodeSnapshotConfig
 		}
-		if os.Getenv("GIT_CONFIG_PARAMETERS") != "" {
+		if os.Getenv("GIT_CONFIG_PARAMETERS") != "" || os.Getenv("GIT_COMMON_DIR") != "" {
 			return errOpenCodeSnapshotConfig
 		}
 	}
@@ -62,6 +62,12 @@ func verifyOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool
 				return err
 			}
 			path := filepath.Join(parent, repository.Name())
+			// An OpenCode snapshot store is a standalone Git repository. Git
+			// reads configuration from commondir instead of the checked files
+			// when that redirect exists, even with an explicit --git-dir.
+			if _, err := root.Lstat(filepath.Join(path, "commondir")); !os.IsNotExist(err) {
+				return errOpenCodeSnapshotConfig
+			}
 			if err := checkOpenCodeSnapshotFile(root, filepath.Join(path, "config"), publish, openCodeSnapshotConfig.Match); err != nil {
 				return errOpenCodeSnapshotConfig
 			}
