@@ -33,4 +33,30 @@ try {
   [IO.Directory]::CreateDirectory($native) | Out-Null
   Assert-Fails { Get-WebMuxServiceRuntime -ApplicationDirectory $fixture }
   Write-Host 'Go service resolution passed: no Node dependency, no legacy fallback, missing files and spaced paths.'
+
+  # Run the packaged removal function without invoking service management.
+  $serviceScript = Join-Path (Split-Path -Parent $RuntimeModule) 'windows-service.ps1'
+  $tokens = $null
+  $parseErrors = $null
+  $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $serviceScript).Path, [ref]$tokens, [ref]$parseErrors)
+  Assert-Equal $parseErrors.Count 0
+  $removal = @($ast.FindAll({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Remove-WebMuxServiceFile'
+  }, $true))
+  Assert-Equal $removal.Count 1
+  . ([scriptblock]::Create($removal[0].Extent.Text))
+  $wrapper = Join-Path $fixture 'locked-wrapper.exe'
+  [IO.File]::WriteAllText($wrapper, 'fixture')
+  $lock = [IO.File]::Open($wrapper, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  try {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Assert-Fails { Remove-WebMuxServiceFile $wrapper }
+    if ($clock.Elapsed.TotalSeconds -lt 4.5) { throw 'Wrapper cleanup did not wait for the lock to clear.' }
+    Assert-Equal (Test-Path -LiteralPath $wrapper) $true
+  } finally { $lock.Dispose() }
+  Remove-WebMuxServiceFile $wrapper
+  Remove-WebMuxServiceFile $wrapper
+  Assert-Equal (Test-Path -LiteralPath $wrapper) $false
+  Write-Host 'Service wrapper cleanup passed: held lock fails visibly, released lock permits deletion, absent file is safe.'
 } finally { Remove-Item -LiteralPath $fixture -Recurse -Force }
