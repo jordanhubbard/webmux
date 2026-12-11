@@ -439,3 +439,75 @@ func TestNativeGoalContinuationDoesNotEraseExplicitTurnStop(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeGoalCompletionBetweenObservations(t *testing.T) {
+	for _, name := range []string{"matched completion", "wrong turn", "foreign thread", "wrong update time", "unrelated tool", "different goal", "explicit turn stop"} {
+		t.Run(name, func(t *testing.T) {
+			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+			a.CLIVersion = "codex-cli 0.177.1"
+			previous := observeNativeTask(t.Context(), a, nil)
+			if previous.Status != "in-progress" || previous.NativeGoal == nil {
+				t.Fatal("missing previously witnessed goal", previous)
+			}
+			turn, thread, tool, updated := "two", a.NativeSessionID, "update_goal", int64(1001)
+			switch name {
+			case "wrong turn":
+				turn = "one"
+			case "foreign thread":
+				thread = "11111111-1111-4111-8111-111111111111"
+			case "wrong update time":
+				updated++
+			case "unrelated tool":
+				tool = "get_goal"
+			case "different goal":
+				if _, err := db.Exec("UPDATE thread_goals SET goal_id=?,created_at_ms=?", "11111111-1111-4111-8111-111111111111", 1000002); err != nil {
+					t.Fatal(err)
+				}
+			}
+			encode := func(payload map[string]any) string {
+				raw, err := json.Marshal(map[string]any{"type": "response_item", "payload": payload})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(raw) + "\n"
+			}
+			call := encode(map[string]any{
+				"type": "function_call", "name": tool, "namespace": "goals", "call_id": "finish", "status": "completed",
+				"arguments": `{"status":"complete"}`,
+				"internal_chat_message_metadata_passthrough": map[string]string{"turn_id": "two"},
+			})
+			output, err := json.Marshal(map[string]any{"goal": map[string]any{
+				"threadId": thread, "status": "complete", "createdAt": 1000, "updatedAt": updated,
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reply := encode(map[string]any{
+				"type": "function_call_output", "call_id": "finish", "output": string(output),
+				"internal_chat_message_metadata_passthrough": map[string]string{"turn_id": turn},
+			})
+			terminal := "task_complete"
+			if name == "explicit turn stop" {
+				terminal = "turn_aborted"
+			}
+			appendGoalJournal(t, a, attributedStart("two", "goal"), call, reply, taskBoundary(terminal, "two"))
+			setGoalStatus(t, db, "complete", 1001001)
+			got := observeNativeTask(t.Context(), a, previous)
+			if name != "matched completion" {
+				if got.Status == "complete" && got.Scope == "goal" || got.AllowsAutomaticNative(&a) {
+					t.Fatal("unqualified completion changed goal authority", got)
+				}
+				return
+			}
+			if got.Status != "complete" || got.Scope != "goal" || got.TaskID != previous.TaskID ||
+				got.NativeGoal == nil || got.NativeGoal.ID != goalStoreID || got.NativeGoal.ObservedTurnID != "two" ||
+				got.AllowsAutomaticNative(&a) {
+				t.Fatal("missed the matched completion of the witnessed goal", got)
+			}
+			idle := observeNativeTask(t.Context(), a, got)
+			if idle.Status != "complete" || idle.AllowsAutomaticNative(&a) {
+				t.Fatal("completed goal became eligible again", idle)
+			}
+		})
+	}
+}
