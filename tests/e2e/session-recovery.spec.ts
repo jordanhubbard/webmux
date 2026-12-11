@@ -83,7 +83,7 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     expect(summary.history).toBe('');
     await page.reload();
     await tile.getByRole('button', { name: 'Recover work', exact: true }).click();
-    await expect(tile.getByText('Terminal reopened. No saved conversation was available.')).toBeVisible();
+    await expect(tile.getByText('Opening a shell in the terminal.')).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Recover work', exact: true })).toHaveCount(0);
     await expect.poll(async () => (await recovery()).shell_ready).toBe(true);
     expect(count()).toBe(2);
