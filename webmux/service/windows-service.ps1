@@ -152,9 +152,9 @@ function Save-VerifiedWinSW([string]$Destination) {
           } catch { <# Optional untrusted metadata must not alter admission. #> }
         }
         Write-Host ('WinSW download response: ' + ($diagnostic | ConvertTo-Json -Compress))
-        if ($status -eq 618 -and $attempt -eq 1) {
-          # Request a fresh authorization from the same pinned official URL,
-          # rather than replaying a possibly expired signed asset redirect.
+        if ($attempt -eq 1 -and $status -in @(502, 503, 504, 618)) {
+          # After a gateway failure or expired authorization, retry from the
+          # pinned release URL and obtain a new signed asset redirect.
           $fresh = [UriBuilder]::new($WinSWUrl)
           $query = $fresh.Query.TrimStart('?')
           if ($query) { $query += '&' }
