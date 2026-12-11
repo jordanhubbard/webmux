@@ -51,8 +51,9 @@ type coordinationPeerCache struct {
 // Pointer identity distinguishes continuous authorization from a later identical
 // mapping. Keeping the key also makes these tokens nonzero-sized allocations.
 type coordinationPeerScope struct {
-	key    string
-	serial uint64
+	key         string
+	serial      uint64
+	lastCurrent time.Time // Start of the request that supplied the cached snapshot, protected by cache.mu.
 }
 
 var coordinationPeerScopeSerial atomic.Uint64
@@ -445,7 +446,7 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 				attempted.Add(1)
 				// Anchor remote lease duration before network I/O. Cache authorization
 				// uses scope identity independently of this clock observation.
-				started := time.Now().UTC()
+				started := time.Now()
 				requestCtx, stop := context.WithTimeout(ctx, coordinationPeerRequestTimeout)
 				snapshot, state := s.fetchCoordinationSnapshot(requestCtx, job)
 				stop()
@@ -463,11 +464,18 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 				}
 				if state == "current" {
 					expires := now.Add(coordinationPeerAge)
-					observation.Requested = &started
+					requested := started.UTC()
+					observation.Requested = &requested
 					observation.Observed = &now
 					observation.Expires = &expires
 					observation.Snapshot = &snapshot
+					job.scope.lastCurrent = started
 				} else if old, ok := cache.values[job.key]; ok && state == "unavailable" && old.Expires != nil && now.Before(*old.Expires) && old.Snapshot != nil {
+					// An older transport failure cannot invalidate the newer observation.
+					if old.State == "current" && started.Before(job.scope.lastCurrent) {
+						cache.mu.Unlock()
+						continue
+					}
 					observation = old
 					observation.State = "stale"
 				}

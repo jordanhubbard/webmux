@@ -351,6 +351,89 @@ func TestCoordinationRemoteMessageRequiresTargetInCurrentPeerSnapshot(t *testing
 	}
 }
 
+func TestCoordinationRemoteMessageIgnoresOlderUnavailableSnapshot(t *testing.T) {
+	var delay, unavailable atomic.Bool
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	defer once.Do(func() { close(release) })
+	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == coordinationSnapshotPath {
+			if delay.CompareAndSwap(true, false) {
+				close(started)
+				select {
+				case <-release:
+				case <-r.Context().Done():
+					return
+				}
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			if unavailable.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+	// Drive both refreshes explicitly so their completion order is controlled.
+	p.a.sessionCoord.cancel()
+	<-p.a.sessionCoord.done
+	p.a.sessionCoord.cancel = nil
+	p.messaging(t, true)
+	node, err := p.a.coordinationNode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := p.a.coordinationSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := p.a.coordinationInputs(node, snapshots)
+	refresh := func() error { return p.a.refreshCoordinationPeers(t.Context(), inputs) }
+	done := make(chan error, 1)
+	delay.Store(true)
+	go func() { done <- refresh() }()
+	select {
+	case <-started:
+	case <-time.After(coordinationPeerRequestTimeout):
+		t.Fatal("older refresh did not reach the peer")
+	}
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	once.Do(func() { close(release) })
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(coordinationPeerRequestTimeout):
+		t.Fatal("older refresh did not finish")
+	}
+	target := p.remote[1].Subject
+	send := func(id string) plane.Result {
+		t.Helper()
+		operation := plane.Request{ID: id, Action: "message", Target: &target, Kind: "handoff", Text: "Review the current peer snapshot."}
+		response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
+		requireStatus(t, response, http.StatusOK)
+		var result plane.Result
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if result := send("handoff-after-older-fetch"); result.Transport != "pending" || result.Record == "" {
+		t.Fatalf("older transient failure blocked the newer route: %s", result.Status)
+	}
+	unavailable.Store(true)
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if result := send("handoff-after-newer-fetch"); result.Status != "peer-unavailable" || result.Record != "" {
+		t.Fatalf("newer transient failure left a usable route: %s", result.Status)
+	}
+}
+
 func TestCoordinationMessageRevocationDuringStatusPreventsAdmission(t *testing.T) {
 	var delayed atomic.Bool
 	var admits atomic.Int64
