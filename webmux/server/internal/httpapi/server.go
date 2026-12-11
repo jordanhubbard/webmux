@@ -24,7 +24,6 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/credentialhub"
 	"github.com/jordanhubbard/webmux/server/internal/desktop"
-	"github.com/jordanhubbard/webmux/server/internal/discovery"
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
 	"github.com/jordanhubbard/webmux/server/internal/macbridge"
@@ -50,12 +49,8 @@ type Server struct {
 	credentialVault     *credentialhub.Vault
 	credentialGate      credentialExchangeGate
 	sessionCoord        sessionCoordination
-	nodePeersCancel     context.CancelFunc
-	nodePeersDone       chan struct{}
+	nodeDiscovery       nodeDiscoveryRuntime
 	peerRoots           *x509.CertPool // nil uses the OS trust store; isolated embedded clients may supply roots.
-	nodes               *discovery.NodeBrowser
-	nodePolicy          discovery.NodePolicy
-	nodeDiscoveryError  string
 	macMu               sync.Mutex
 	macStatus           macbridge.Status
 	macCancel           context.CancelFunc
@@ -186,13 +181,7 @@ func (s *Server) Close() error {
 	}
 	managedErr := s.closeManagedCodex()
 	coordinationErr := s.sessionCoord.service.Close()
-	if s.nodePeersCancel != nil {
-		s.nodePeersCancel()
-		<-s.nodePeersDone
-	}
-	if s.nodes != nil {
-		_ = s.nodes.Close()
-	}
+	_ = s.stopNodeDiscovery(true)
 	s.stopMacBridge()
 	return errors.Join(managedErr, coordinationErr, statisticsErr, s.closeSocketsAndSessions())
 }
