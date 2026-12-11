@@ -118,19 +118,27 @@ func probeRemoteRecovery(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, "ssh", args...)
-	command.Stderr = io.Discard
-	output, err := command.StdoutPipe()
+	// Leave stderr connected to the null device. An exec-managed copy pipe
+	// could make Wait depend on a descendant that inherited stderr.
+	output, writer, err := sshProbePipe()
 	if err != nil {
 		return errors.New("could not run the local SSH client")
 	}
-	if err := command.Start(); err != nil {
+	// A wrapper's child can keep stdout open even after the SSH process exits.
+	deadline, _ := ctx.Deadline()
+	if err := output.SetReadDeadline(deadline); err != nil {
+		_ = writer.Close()
 		_ = output.Close()
 		return errors.New("could not run the local SSH client")
 	}
-	// A wrapper's child can keep stdout open even after the SSH process exits.
-	stopRead := context.AfterFunc(ctx, func() { _ = output.Close() })
+	command.Stdout = writer
+	err = command.Start()
+	_ = writer.Close()
+	if err != nil {
+		_ = output.Close()
+		return errors.New("could not run the local SSH client")
+	}
 	reply, readErr := io.ReadAll(io.LimitReader(output, replyLimit+1))
-	stopRead()
 	_ = output.Close()
 	if len(reply) > replyLimit {
 		cancel()
@@ -138,7 +146,7 @@ func probeRemoteRecovery(args []string) error {
 		return errors.New("unexpected capability reply from the remote helper")
 	}
 	err = command.Wait()
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(readErr, os.ErrDeadlineExceeded) {
 		return errors.New("probe exceeded the three-second deadline")
 	}
 	if err == nil {
