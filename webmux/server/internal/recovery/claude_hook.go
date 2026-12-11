@@ -115,12 +115,16 @@ func claudeHookEligible(version string, args []string) bool {
 
 // These interactive CLI versions handle /resume as a startup command. The
 // native --resume flag can submit an interrupted turn under managed settings.
-func claudeReviewCommandSupported(platform, version string) bool {
-	if platform != "linux" && platform != "darwin" {
+func claudeReviewCommandSupported(platform, architecture, version string) bool {
+	release, _, _ := strings.Cut(version, " ")
+	switch platform {
+	case "linux", "darwin":
+		return release == "2.1.326" || release == claudeTaskObservationVersion
+	case "windows":
+		return architecture == "amd64" && release == claudeTaskObservationVersion
+	default:
 		return false
 	}
-	release, _, _ := strings.Cut(version, " ")
-	return release == "2.1.326" || release == claudeTaskObservationVersion
 }
 
 func (o claudeSessionObservation) confirmsReview(id, cwd string) bool {

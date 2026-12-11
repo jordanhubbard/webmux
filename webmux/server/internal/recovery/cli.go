@@ -212,7 +212,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			}
 		}
 	}
-	if claudeReviewID != "" && (observer == nil || !claudeReviewCommandSupported(runtime.GOOS, version)) {
+	if claudeReviewID != "" && (observer == nil || !claudeReviewCommandSupported(runtime.GOOS, runtime.GOARCH, version)) {
 		return errors.New("WebMux could not verify this Claude recovery launch")
 	}
 	launchArgs = claudeLaunchArgs(launchArgs, observer, reviewClaude)

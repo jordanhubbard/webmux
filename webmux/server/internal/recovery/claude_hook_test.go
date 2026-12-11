@@ -182,3 +182,20 @@ func TestClaudeReviewRequiresOriginalResumeReceipt(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeReviewCommandUsesQualifiedNativeBuilds(t *testing.T) {
+	for _, test := range []struct {
+		platform, architecture, version string
+		supported                       bool
+	}{
+		{"linux", "amd64", "2.1.341 (Claude Code)", true},
+		{"darwin", "arm64", "2.1.326 (Claude Code)", true},
+		{"windows", "amd64", "2.1.341 (Claude Code)", true},
+		{"windows", "amd64", "2.1.326 (Claude Code)", false},
+		{"windows", "arm64", "2.1.341 (Claude Code)", false},
+	} {
+		if got := claudeReviewCommandSupported(test.platform, test.architecture, test.version); got != test.supported {
+			t.Errorf("%s/%s %s qualified = %v, want %v", test.platform, test.architecture, test.version, got, test.supported)
+		}
+	}
+}
