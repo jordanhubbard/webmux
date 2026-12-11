@@ -64,7 +64,9 @@ func readNativeExecutable(ctx context.Context, path string) (*NativeExecutable, 
 		return nil, errors.New("native executable is unavailable or too large")
 	}
 	hash := sha256.New()
-	buf := make([]byte, 64<<10)
+	// Larger reads reduce the cost of verifying stock binaries on compressed
+	// Windows volumes. Keep smaller allocations for small executables.
+	buf := make([]byte, min(1<<20, max(64<<10, before.Size())))
 	var total int64
 	for {
 		if err := ctx.Err(); err != nil {
