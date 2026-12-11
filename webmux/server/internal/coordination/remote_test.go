@@ -137,6 +137,83 @@ func TestOrdinaryHandoffWaitsForOriginalRepositoryProof(t *testing.T) {
 	}
 }
 
+func TestOrdinaryHandoffWaitsForRecipientRepositoryProof(t *testing.T) {
+	for _, outcome := range []string{"verified-again", "different-project", "recipient-removed", "expired"} {
+		t.Run(outcome, func(t *testing.T) {
+			r := remoteFixture(t)
+			_, _, wire := r.queue(t, "recipient-proof")
+			proved := r.inputs[0]
+			r.inputs[0].Project = nil
+			r.inputs[0].ProjectStatus = "repository-unverified"
+			deadline := r.source.now.Add(remoteProjectWait)
+			assertDeferred := func() {
+				t.Helper()
+				allowed, err := r.source.s.BeginRemoteAttempt(testNode, wire.ID, r.source.inputs)
+				if err != nil || !allowed {
+					t.Fatal("expected the authorized sender to submit the original handoff", allowed, err)
+				}
+				receipt, err := r.receiver.Exchange(r.node, r.scope, r.inputs, "admit", wire)
+				if err != nil || receipt.State != "recipient-project-unavailable" || !receipt.Valid(wire) {
+					t.Fatalf("temporary recipient proof loss did not defer the original handoff: %s %v", receipt.State, err)
+				}
+				if err = r.source.s.ApplyRemoteReceipt(testNode, wire, receipt); err != nil {
+					t.Fatal(err)
+				}
+				status, err := r.receiver.Exchange(r.node, r.scope, r.inputs, "status", wire)
+				if err != nil || status.State != "absent" || !status.Valid(wire) {
+					t.Fatalf("deferral recorded an inbox admission or terminal refusal: %s %v", status.State, err)
+				}
+				records, err := r.source.s.RemoteRecords(testNode)
+				if err != nil || len(records) != 1 || records[0].Envelope.Hash() != wire.Hash() || !records[0].Attempted || records[0].Admitted ||
+					records[0].Transport != "recipient-project-unavailable" || !records[0].RecipientWaitUntil.Equal(deadline) {
+					t.Fatalf("original handoff or retry deadline changed: %+v %v", records, err)
+				}
+			}
+			assertDeferred()
+			if err := r.source.s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			r.source.s = New(r.source.home)
+			r.source.s.Now = func() time.Time { return r.source.now }
+			r.source.now = deadline.Add(-time.Second)
+			assertDeferred()
+			r.inputs[0] = proved
+			switch outcome {
+			case "different-project":
+				changed := *proved.Project
+				changed.ID = "different-project"
+				r.inputs[0].Project = &changed
+			case "recipient-removed":
+				r.inputs = nil
+			case "expired":
+				r.source.now = deadline
+			}
+			allowed, err := r.source.s.BeginRemoteAttempt(testNode, wire.ID, r.source.inputs)
+			if err != nil || allowed != (outcome != "expired") {
+				t.Fatal("unexpected permission to retry the handoff", allowed, err)
+			}
+			if !allowed {
+				records, err := r.source.s.RemoteRecords(testNode)
+				if err != nil || len(records) != 0 {
+					t.Fatal("expired handoff remains active", records, err)
+				}
+				return
+			}
+			receipt, err := r.receiver.Exchange(r.node, r.scope, r.inputs, "admit", wire)
+			want := "refused"
+			if outcome == "verified-again" {
+				want = "admitted"
+			}
+			if err != nil || receipt.State != want || !receipt.Valid(wire) {
+				t.Fatalf("unexpected final receipt: %s %v", receipt.State, err)
+			}
+			if err := r.source.s.ApplyRemoteReceipt(testNode, wire, receipt); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestRemoteMessageLostReplyReopenAndExplicitReceipts(t *testing.T) {
 	r := remoteFixture(t)
 	request, result, w := r.queue(t, "handoff-remote")

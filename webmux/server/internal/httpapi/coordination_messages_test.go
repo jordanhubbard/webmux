@@ -234,6 +234,65 @@ func TestCoordinationRemoteHandoffSurvivesCanceledRepositoryProof(t *testing.T) 
 	}
 }
 
+func TestCoordinationRemoteHandoffSurvivesCanceledRecipientProof(t *testing.T) {
+	var exchanges atomic.Int64
+	var reachedRoots atomic.Bool
+	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != coordinationMessagesPath || exchanges.Add(1) != 1 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		observed := gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
+			if event.Phase == "repository.roots" {
+				reachedRoots.Store(true)
+				cancel()
+			}
+		})
+		next.ServeHTTP(w, r.WithContext(observed))
+	})
+	for _, server := range []*Server{p.a, p.b} {
+		server.sessionCoord.cancel()
+		<-server.sessionCoord.done
+		server.sessionCoord.cancel = nil
+	}
+	p.messaging(t, true)
+
+	target := p.remote[1].Subject
+	operation := plane.Request{ID: "handoff-after-recipient-proof", Action: "message", Target: &target, Kind: "handoff", Text: "Review after recipient repository verification."}
+	response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
+	requireStatus(t, response, http.StatusOK)
+	var result plane.Result
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Transport != "pending" {
+		t.Fatal("handoff was not queued", err)
+	}
+	node, err := p.a.coordinationNode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := p.a.sessionCoord.service.RemoteRecords(node)
+	if err != nil || len(records) != 1 {
+		t.Fatal("original handoff is missing from the outbox", err)
+	}
+	original := records[0].Envelope.Hash()
+	if err := p.a.maintainCoordinationMessages(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	records, err = p.a.sessionCoord.service.RemoteRecords(node)
+	if err != nil || len(records) != 1 || records[0].Envelope.Hash() != original || !records[0].Attempted ||
+		records[0].Admitted || records[0].Transport != "recipient-project-unavailable" || !reachedRoots.Load() || exchanges.Load() != 1 {
+		t.Fatalf("canceled recipient proof did not retain the original handoff: records=%d roots=%t exchanges=%d err=%v", len(records), reachedRoots.Load(), exchanges.Load(), err)
+	}
+	if err := p.a.maintainCoordinationMessages(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	coordinationMessageWait(t, p, result.Record, "admitted", "remote-admitted")
+	if exchanges.Load() != 3 {
+		t.Fatalf("expected initial admission, status lookup and admission of the original handoff: got %d exchanges", exchanges.Load())
+	}
+}
+
 func TestCoordinationRemoteMessagePermissionsAndRevocation(t *testing.T) {
 	p := peerPair(t)
 	// Quiesce the isolated source before establishing fresh snapshots. Canceling
