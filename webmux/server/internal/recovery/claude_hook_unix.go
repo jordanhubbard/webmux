@@ -3,9 +3,6 @@
 package recovery
 
 import (
-	"crypto/subtle"
-	"encoding/json"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -50,13 +47,7 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 	}
 	quote := func(value string) string { return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'" }
 	command := quote(self) + " --recovery-claude-hook " + quote(endpoint) + " " + quote(token)
-	handler := []map[string]any{{"type": "command", "command": command, "timeout": 2}}
-	hooks := map[string]any{"SessionStart": []map[string]any{{"hooks": handler}}}
-	if release, _, _ := strings.Cut(version, " "); release == claudeTaskObservationVersion {
-		hooks["UserPromptSubmit"] = []map[string]any{{"hooks": handler}}
-		hooks["Stop"] = []map[string]any{{"hooks": handler}}
-		hooks["Interrupt"] = []map[string]any{{"matcher": "user", "hooks": handler}}
-	}
+	hooks := claudeHookSettings(version, map[string]any{"type": "command", "command": command, "timeout": 2})
 	o := &claudeObserver{hooks: hooks, endpoint: endpoint, token: token, observations: make(chan claudeSessionObservation, 8)}
 	done := make(chan struct{})
 	var start, stop sync.Once
@@ -73,30 +64,10 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 					func() {
 						defer conn.Close()
 						_ = conn.SetDeadline(time.Now().Add(time.Second))
-						var message claudeHookMessage
-						if json.NewDecoder(io.LimitReader(conn, 32<<10)).Decode(&message) != nil || subtle.ConstantTimeCompare([]byte(message.Token), []byte(token)) != 1 || !message.Observation.valid() {
-							return
-						}
-						peer, err := claudeHookPeerPID(conn)
-						if err != nil || !nativeProcessDescendant(peer, pid) {
-							return
-						}
-						observation := message.Observation
-						if observation.Event == "SessionStart" {
-							select {
-							case o.observations <- observation:
-								binding = observation
-								_, _ = conn.Write([]byte{1})
-							default:
-								binding = claudeSessionObservation{}
-							}
-							return
-						}
-						if o.recordTurn != nil && observation.SessionID == binding.SessionID &&
-							observation.Cwd == binding.Cwd && observation.Transcript == binding.Transcript &&
-							o.recordTurn(observation) {
-							_, _ = conn.Write([]byte{1})
-						}
+						o.receive(conn, &binding, func() bool {
+							peer, err := claudeHookPeerPID(conn)
+							return err == nil && nativeProcessDescendant(peer, pid)
+						})
 					}()
 				}
 			}()

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -284,6 +285,70 @@ func TestCoordinationRemoteMessagePermissionsAndRevocation(t *testing.T) {
 	p.share(t, false)
 	wire := plane.WireMessage{}
 	requireStatus(t, request(p.bh, "POST", coordinationMessagesPath, directoryJSON(coordinationMessageExchange{"admit", wire}), p.secret), 403)
+}
+
+func TestCoordinationRemoteMessageRequiresTargetInCurrentPeerSnapshot(t *testing.T) {
+	p := peerPair(t)
+	// Drive both sides explicitly so the cached snapshot matches each control.
+	for _, server := range []*Server{p.a, p.b} {
+		server.sessionCoord.cancel()
+		<-server.sessionCoord.done
+		server.sessionCoord.cancel = nil
+	}
+	target := p.remote[1].Subject
+	snapshots, err := p.b.coordinationSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gitLink string
+	for _, snapshot := range snapshots {
+		if snapshot.ID == target.Session {
+			gitLink = filepath.Join(snapshot.ExecCwd, ".git")
+			break
+		}
+	}
+	if gitLink == "" {
+		t.Fatal("missing recipient worktree")
+	}
+	link, err := os.ReadFile(gitLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoreLink := func() {
+		if err := os.WriteFile(gitLink, link, 0600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(restoreLink)
+	// A broken gitdir stops Git from falling back to the enclosing repository.
+	if err := os.WriteFile(gitLink, []byte("gitdir: ./unavailable-worktree-gitdir\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p.messaging(t, true)
+	view := p.view(t, 0)
+	if len(view.Peers) != 1 || view.Peers[0].State != "current" || view.Peers[0].Snapshot == nil ||
+		len(view.Peers[0].Snapshot.Members) != 1 || view.Peers[0].Snapshot.Members[0].Ref != p.remote[0].Subject {
+		t.Fatal("expected an authorized current snapshot containing only the other recipient")
+	}
+	send := func(id string) plane.Result {
+		t.Helper()
+		operation := plane.Request{ID: id, Action: "message", Target: &target, Kind: "handoff", Text: "Review after peer verification."}
+		response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
+		requireStatus(t, response, 200)
+		var result plane.Result
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if denied := send("missing-recipient"); denied.Status != "peer-unavailable" || denied.Record != "" {
+		t.Fatal("a missing recipient acquired a route")
+	}
+	restoreLink()
+	p.refresh(t)
+	if queued := send("verified-recipient"); queued.Transport != "pending" || queued.Record == "" {
+		t.Fatal("a fresh verified recipient did not acquire a route")
+	}
 }
 
 func TestCoordinationMessageRevocationDuringStatusPreventsAdmission(t *testing.T) {
