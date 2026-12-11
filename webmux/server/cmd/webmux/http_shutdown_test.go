@@ -151,6 +151,21 @@ func TestHTTPShutdownStopsAllListenersBeforeDraining(t *testing.T) {
 	second.Config.RegisterOnShutdown(func() { close(secondClosing) })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// StartTLS opens the socket before its Serve goroutine registers it.
+	// Confirm HTTPS is serving before waiting for its shutdown callback.
+	tlsRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, second.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsResponse, err := second.Client().Do(tlsRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tlsResponse.Body.Close()
+	second.Client().CloseIdleConnections()
+	if tlsResponse.StatusCode != http.StatusNotFound {
+		t.Fatalf("unexpected HTTPS readiness response: %d", tlsResponse.StatusCode)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, first.URL, nil)
 	if err != nil {
 		t.Fatal(err)
