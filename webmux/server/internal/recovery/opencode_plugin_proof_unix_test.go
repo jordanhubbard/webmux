@@ -431,3 +431,52 @@ func TestOpenCodeStartupProofBindsGitUserConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenCodeStartupProofBindsGitSystemConfig(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "false")
+	if err := os.Mkdir(filepath.Join(cwd, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "system.gitconfig")
+	t.Setenv("GIT_CONFIG_SYSTEM", path)
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	proof := func() string {
+		t.Helper()
+		digest, err := openCodePluginProof(cwd, "fixture", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return digest
+	}
+	missing := proof()
+	write("[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n")
+	configured := proof()
+	if configured == missing || configured != proof() {
+		t.Fatal("existing system settings must change the proof and then remain stable")
+	}
+	write("[filter \"lfs\"]\n\tclean = /fixture/replacement\n")
+	if proof() == configured {
+		t.Fatal("changed system filter inherited the original startup proof")
+	}
+	for _, section := range []string{"[include]", `[includeIf "gitdir:/fixture/"]`} {
+		write(section + "\n\tpath = /fixture/unverified\n")
+		if _, err := openCodePluginProof(cwd, "fixture", nil); !errors.Is(err, errOpenCodeGitSystemConfig) {
+			t.Fatalf("unverified system include %q was admitted: %v", section, err)
+		}
+	}
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "yes")
+	disabled := proof()
+	write("[user]\n\tname = Unused\n")
+	if disabled == missing || disabled != proof() {
+		t.Fatal("disabling the system config must bind the disabled lookup, not the unused file")
+	}
+}

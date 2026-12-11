@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -224,6 +225,9 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 				return err
 			}
 			if marker == ".git" {
+				if err := p.addGitSystemConfig(); err != nil {
+					return err
+				}
 				if err := p.addGitUserConfig(); err != nil {
 					return err
 				}
@@ -241,6 +245,7 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 }
 
 var errOpenCodeGitUserConfig = errors.New("automatic continuation cannot verify executable Git user configuration")
+var errOpenCodeGitSystemConfig = errors.New("automatic continuation cannot verify Git system configuration")
 
 var openCodeGitExternalConfig = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:filter|includeif|include)(?:[.\t "\]]|$)`)
 
@@ -335,6 +340,42 @@ func (p *openCodeInputProof) addProjectHelper(name string) error {
 		_ = fat.Close()
 	}
 	return p.encoder.Encode([]any{"vcs", name, path, identity})
+}
+
+var openCodeGitSystemInclude = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:includeif|include)(?:[.\t "\]]|$)`)
+
+// An explicit system path is visible to Git even when its user config is
+// verified. Keep the selected path and file in the proof without invoking Git.
+func (p *openCodeInputProof) addGitSystemConfig() error {
+	disabled := strings.ToLower(os.Getenv("GIT_CONFIG_NOSYSTEM"))
+	switch disabled {
+	case "true", "yes", "on":
+		return p.encoder.Encode([]any{"git-system-config", false})
+	case "", "false", "no", "off":
+	default:
+		value, err := strconv.Atoi(disabled)
+		if err != nil {
+			return errOpenCodeGitSystemConfig
+		}
+		if value != 0 {
+			return p.encoder.Encode([]any{"git-system-config", false})
+		}
+	}
+	path := os.Getenv("GIT_CONFIG_SYSTEM")
+	if err := p.encoder.Encode([]any{"git-system-config", true}); err != nil {
+		return err
+	}
+	if path == "" || path == "/dev/null" {
+		return p.encoder.Encode(path)
+	}
+	if !filepath.IsAbs(path) {
+		return errOpenCodeGitSystemConfig
+	}
+	config, err := p.startupInputText(path)
+	if err != nil || openCodeGitSystemInclude.MatchString(strings.TrimPrefix(config, "\ufeff")) {
+		return errOpenCodeGitSystemConfig
+	}
+	return nil
 }
 
 func openCodeOverlayLeaf(id string) bool {
