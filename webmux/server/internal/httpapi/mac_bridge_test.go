@@ -38,6 +38,51 @@ func TestMacBridgeAbsentDisablesMacWithoutDialing(t *testing.T) {
 	}
 }
 
+func TestStoppingMacBridgeDoesNotWaitForPendingBrowse(t *testing.T) {
+	t.Setenv("WEBMUX_MAC_DISCOVERY_DISABLED", "")
+	server, _ := fixture(t, "none")
+	entered, release := make(chan struct{}), make(chan struct{})
+	server.startMacBridge(func(context.Context) (*discovery.MacBrowser, error) {
+		close(entered)
+		<-release
+		return nil, errors.New("late multicast result")
+	})
+	done, cancel := server.macDone, server.macCancel
+	stopped := make(chan struct{})
+	go func() {
+		<-entered
+		server.stopMacBridge()
+		close(stopped)
+	}()
+	defer func() {
+		cancel()
+		close(release)
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Error("pending MAC browse did not settle")
+		}
+		select {
+		case <-stopped:
+		case <-time.After(time.Second):
+			t.Error("MAC bridge shutdown did not finish")
+		}
+		if status := server.macBridgeStatus(); status.Detail == "mac discovery unavailable" {
+			t.Error("late MAC browse changed bridge status after shutdown")
+		}
+	}()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("MAC browse did not begin")
+	}
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("shutdown waited for pending MAC browse")
+	}
+}
+
 func TestPeerMacBridgeIsDirectWebMux(t *testing.T) {
 	controller, peer, handler, _, _ := federationPair(t)
 	peer.replaceMacBridge(macbridge.Status{
