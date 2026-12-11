@@ -321,7 +321,12 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 				}
 			}
 			if record.Type == "response_item" && record.Payload.Type == "function_call_output" && record.Payload.Name == "goal_objective" && record.Payload.Namespace == "agent" && validTaskID(lastTurn) && record.Payload.Metadata.TurnID == lastTurn {
-				hintOffset, hintSequence, hintTurn = offset, sequence, lastTurn
+				// Codex can repeat the objective after starting a goal-triggered
+				// continuation. Keep the earlier hint so that this turn must still
+				// earn its own witness against the original goal boundary.
+				if turnTrigger != "goal" || hintOffset == 0 {
+					hintOffset, hintSequence, hintTurn = offset, sequence, lastTurn
+				}
 			}
 			continue
 		}
