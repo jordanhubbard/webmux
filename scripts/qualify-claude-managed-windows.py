@@ -104,6 +104,8 @@ env.update(HOME=str(home), USERPROFILE=str(home), APPDATA=str(home/'AppData'/'Ro
 
 cli = root / 'package' / 'claude.exe'
 helper = root / 'qualify-claude-review.exe'
+env.update(WEBMUX_RECOVERY_SESSION=str(uuid.uuid4()), WEBMUX_RECOVERY_KEY=uuid.uuid4().hex,
+           WEBMUX_RECOVERY_INSTANCE=uuid.uuid4().hex, WEBMUX_RECOVERY_CACHE_HOME=str(case/'host-state'))
 env['PATH'] = str(cli.parent) + os.pathsep + env['PATH']
 proc = None
 
@@ -176,8 +178,14 @@ def send(text):
 
 extra=['--permission-mode','plan','--tools','','--strict-mcp-config']
 try:
-    output = start([str(cli),'--session-id',native_id,*extra])
-    wait(lambda:ready(output),'initial Windows terminal did not become ready',output)
+    initial = case/'initial-receipt'
+    command = {'type':'command','command':str(helper),'args':['initial-receipt',native_id,str(initial)],'timeout':10}
+    settings = {'hooks':{'SessionStart':[{'matcher':'startup','hooks':[command]}]}}
+    output = start([str(cli),'--settings',json.dumps(settings),'--session-id',native_id,*extra])
+    def initial_ready():
+        visible_prompt = ready(output)
+        return initial.exists() and (visible_prompt or time.time()-initial.stat().st_mtime>=1)
+    wait(initial_ready,'initial conversation did not acknowledge SessionStart',output,seconds=28)
     send(marker)
     assert held.wait(20), 'original Windows model request did not start'
     exact_journal=lambda: next(config.glob('projects/*/'+native_id+'.jsonl'),None)
@@ -188,6 +196,14 @@ try:
     release.set()
     opening.set()
     action = sys.argv[2]
+    if action == 'hooks-disabled':
+        assert os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
+        policy = Path(os.environ['WEBMUX_CLAUDE_TEST_POLICY'])
+        assert policy == Path(os.environ['ProgramFiles'])/'ClaudeCode'/'managed-settings.json'
+        settings = json.loads(policy.read_text(encoding='utf-8-sig'))
+        assert settings == {'env':{'CLAUDE_CODE_RESUME_INTERRUPTED_TURN':'1'}}
+        settings['disableAllHooks'] = True
+        policy.write_text(json.dumps(settings),encoding='utf-8')
     launch = [str(helper), 'review', native_id]
     if action == 'legacy':
         launch = [str(cli), '--settings', json.dumps({'env':{'CLAUDE_CODE_RESUME_INTERRUPTED_TURN':'0'}}), '--resume', native_id, *extra]
@@ -212,8 +228,11 @@ try:
         assert result['automaticRequests'] == 0, result
         result['refusedWithoutReceipt'] = True
     else:
-        wait(lambda:expected_activity(lambda:marker in ''.join(terminal_text(output).split())),
-             'the original conversation was not visible', output)
+        def verified():
+            receipt = subprocess.run([str(helper),'review-receipt',native_id],env=env,
+                                     capture_output=True,text=True,timeout=3,check=True)
+            return receipt.stdout.strip()=='verified'
+        wait(lambda:expected_activity(verified),'the authenticated native resume receipt did not arrive',output,seconds=28)
         time.sleep(32)
         with lock:
             result['automaticRequests'] = sum(item['phase']=='resume' for item in requests)

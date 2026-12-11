@@ -99,6 +99,7 @@ jobs:
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable GitHub-hosted runner' }
           $policyDir = Join-Path $env:ProgramFiles 'ClaudeCode'
           $policy = Join-Path $policyDir 'managed-settings.json'
+          $env:WEBMUX_CLAUDE_TEST_POLICY = $policy
           if (Test-Path -LiteralPath $policyDir) { throw 'Fixture requires an empty managed-settings location' }
           New-Item -ItemType Directory -Path $policyDir | Out-Null
           $failures = @()
@@ -106,7 +107,6 @@ jobs:
             foreach ($mode in 'legacy', 'review', 'hooks-disabled') {
               @{
                 env = @{CLAUDE_CODE_RESUME_INTERRUPTED_TURN = '1'}
-                disableAllHooks = ($mode -eq 'hooks-disabled')
               } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 $policy
               python -X utf8 scripts/qualify-claude-managed-windows.py $env:WEBMUX_CLAUDE_FIXTURE $mode
               if ($LASTEXITCODE -ne 0) { $failures += $mode; continue }
