@@ -1,0 +1,72 @@
+package gitobserve
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
+	var timing Event
+	ctx := WithTrace(WithCommandScope(t.Context()), func(event Event) { timing = event })
+	command, preparation := CommandContext(ctx, "-c", "alias.webmuxprobe=!f() { printf '%s' \"$WEBMUX_FIXTURE\"; echo witness-error >&2; exit 5; }; f", "webmuxprobe")
+	command.Dir = t.TempDir()
+	command.Env = append(os.Environ(), "WEBMUX_FIXTURE=fixture-value")
+	command.WaitDelay = 200 * time.Millisecond
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	var exit *exec.ExitError
+	if err := Run(ctx, "test.windows-owned-git", time.Now(), command, preparation); !errors.As(err, &exit) || exit.ExitCode() != 5 {
+		t.Fatalf("owned Git exit: %v", err)
+	}
+	if stdout.String() != "fixture-value" || strings.TrimSpace(stderr.String()) != "witness-error" {
+		t.Fatalf("owned Git output changed: %q, %q", stdout.String(), stderr.String())
+	}
+	if timing.ExitCode != 5 || timing.Outcome != "command-error" || timing.WindowsProcess == nil {
+		t.Fatalf("owned Git timing was lost: %+v", timing)
+	}
+}
+
+func TestWindowsOwnedGitCancellationStopsDescendants(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	command, preparation := CommandContext(ctx, "-c", "alias.webmuxprobe=!f() { echo ready > child-ready; sleep 2; echo late > child-late; }; f", "webmuxprobe")
+	command.Dir = t.TempDir()
+	command.WaitDelay = 200 * time.Millisecond
+	command.Stdout = &bytes.Buffer{}
+	wait := Start(ctx, "test.windows-owned-git", time.Now(), command, preparation)
+	if command.Process == nil {
+		t.Fatalf("Git did not start: %v", wait())
+	}
+	ready := filepath.Join(command.Dir, "child-ready")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			_ = wait()
+			t.Fatal("Git child did not reach the ready marker")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	started := time.Now()
+	cancel()
+	if err := wait(); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancel returned %v", err)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Errorf("Git witness did not stop promptly after cancellation: %s", elapsed)
+	}
+	time.Sleep(2200 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(command.Dir, "child-late")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Git child survived cancellation: %v", err)
+	}
+}
