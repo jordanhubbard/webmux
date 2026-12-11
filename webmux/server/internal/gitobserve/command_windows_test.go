@@ -31,6 +31,11 @@ func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
 	if timing.ExitCode != 5 || timing.Outcome != "command-error" || timing.WindowsProcess == nil {
 		t.Fatalf("owned Git timing was lost: %+v", timing)
 	}
+	launch := timing.WindowsLaunch
+	if launch == nil || launch.Streams > launch.BeforeCreate ||
+		launch.CreateProcess <= 0 || launch.BeforeCreate+launch.CreateProcess > timing.Start {
+		t.Fatalf("Windows launch timing was lost or outside the start interval: %+v", launch)
+	}
 }
 
 func TestWindowsOwnedGitCancellationStopsDescendants(t *testing.T) {
