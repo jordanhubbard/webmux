@@ -398,6 +398,7 @@ func run() (resultErr error) {
 		signaled = true
 	case serveErr = <-failures:
 	}
+	api.CloseEventStreams()
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, server := range servers {
