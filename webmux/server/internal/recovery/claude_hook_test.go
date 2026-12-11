@@ -158,3 +158,27 @@ func TestClaudeHookEvidenceHonorsLoggingPause(t *testing.T) {
 		t.Fatal("resumed hook capture lost current evidence", got)
 	}
 }
+
+func TestClaudeReviewRequiresOriginalResumeReceipt(t *testing.T) {
+	observation, project := claudeObservationFixture(t)
+	if !observation.confirmsReview(observation.SessionID, project) {
+		t.Fatal("matching resume receipt was rejected")
+	}
+	for _, change := range []struct {
+		name string
+		edit func(*claudeSessionObservation)
+	}{
+		{"transient startup", func(o *claudeSessionObservation) { o.Source = "startup" }},
+		{"another conversation", func(o *claudeSessionObservation) { o.SessionID = "18bbfe0e-d31c-4cb6-9d18-546eea56a08c" }},
+		{"another working directory", func(o *claudeSessionObservation) { o.Cwd = t.TempDir() }},
+		{"another journal", func(o *claudeSessionObservation) { o.Transcript = filepath.Join(t.TempDir(), "other.jsonl") }},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			candidate := observation
+			change.edit(&candidate)
+			if candidate.confirmsReview(observation.SessionID, project) {
+				t.Fatalf("unrelated receipt was accepted: %+v", candidate)
+			}
+		})
+	}
+}
