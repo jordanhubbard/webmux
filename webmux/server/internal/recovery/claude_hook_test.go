@@ -10,20 +10,26 @@ import (
 
 func TestClaudeHookEligibilityPreservesSettingsAndNativeOptOuts(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SAFE_MODE", "")
-	if !claudeHookEligible("2.1.322 (Claude Code)", []string{"--restricted", "--strict-mcp-config", "--tools", ""}) {
-		t.Fatal("qualified restricted invocation excluded")
+	for _, version := range []string{"2.1.322 (Claude Code)", "2.1.341 (Claude Code)"} {
+		t.Run(version, func(t *testing.T) {
+			if !claudeHookEligible(version, []string{"--restricted", "--strict-mcp-config", "--tools", ""}) {
+				t.Fatal("qualified restricted invocation excluded")
+			}
+			for _, args := range [][]string{{"--safe-mode"}, {"--bare"}, {"--settings", "custom.json"}, {"--settings={}"}, {"--setting-sources", ""}, {"--print"}, {"-p"}, {"--agent", "custom"}} {
+				if claudeHookEligible(version, args) {
+					t.Fatal("native opt-out or settings override was replaced", args)
+				}
+			}
+			t.Setenv("CLAUDE_CODE_SAFE_MODE", "1")
+			if claudeHookEligible(version, nil) {
+				t.Fatal("native safe-mode environment bypassed")
+			}
+		})
 	}
-	for _, args := range [][]string{{"--safe-mode"}, {"--bare"}, {"--settings", "custom.json"}, {"--settings={}"}, {"--setting-sources", ""}, {"--print"}, {"-p"}, {"--agent", "custom"}} {
-		if claudeHookEligible("2.1.322 (Claude Code)", args) {
-			t.Fatal("native opt-out or settings override was replaced", args)
+	for _, version := range []string{"2.1.323 (Claude Code)", "2.1.340 (Claude Code)", "2.1.342 (Claude Code)"} {
+		if claudeHookEligible(version, nil) {
+			t.Fatal("unqualified native version accepted", version)
 		}
-	}
-	if claudeHookEligible("2.1.323 (Claude Code)", nil) {
-		t.Fatal("unqualified native version accepted")
-	}
-	t.Setenv("CLAUDE_CODE_SAFE_MODE", "1")
-	if claudeHookEligible("2.1.322 (Claude Code)", nil) {
-		t.Fatal("native safe-mode environment bypassed")
 	}
 }
 
