@@ -49,14 +49,17 @@ it.each([
   expect(recover).not.toHaveBeenCalled();
 });
 
-it('explains an unmatched Claude tool invocation and keeps recovery explicit', async () => {
+it.each([
+  { reason: 'native-claude-tool-outcome-uncertain', message: 'Claude Code recorded a tool call with no matching result. Check its effects before continuing.' },
+  { reason: 'native-claude-user-interrupt-recorded', message: 'Claude Code recorded a user interruption for this turn. Review its progress before continuing.' },
+])('explains Claude recovery evidence ($reason) and keeps recovery explicit', async ({ reason, message }) => {
   const value = waitingEvidence();
   value.state!.activity!.cli = 'claude';
-  value.state!.task = { provider: 'claude', status: 'unknown', reason: 'native-claude-tool-outcome-uncertain' };
+  value.state!.task = { provider: 'claude', status: 'unknown', reason };
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
   const recover = vi.spyOn(api, 'recoverSession');
   render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
-  expect(await screen.findByText('Claude Code recorded a tool call with no matching result. Check its effects before continuing.')).toBeVisible();
+  expect(await screen.findByText(message)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Resume claude conversation' })).toBeEnabled();
   expect(recover).not.toHaveBeenCalled();
 });

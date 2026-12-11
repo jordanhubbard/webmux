@@ -601,6 +601,7 @@ func commitHostTaskObservation(id, key string, observed HostState, checkpoint *T
 			reflect.DeepEqual(current.Task, observed.Task) && reflect.DeepEqual(current.TaskCheckpoint, observed.TaskCheckpoint) &&
 			reflect.DeepEqual(current.TaskHistory, observed.TaskHistory) &&
 			reflect.DeepEqual(current.Control, observed.Control) &&
+			reflect.DeepEqual(current.ClaudeTurn, observed.ClaudeTurn) &&
 			reflect.DeepEqual(current.WindowsRebootCheckpoint, observed.WindowsRebootCheckpoint) {
 			current.Task = sealTaskCheckpoint(checkpoint, key)
 			if taskHistoryAnchor(checkpoint) {

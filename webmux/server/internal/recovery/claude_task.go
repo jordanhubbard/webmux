@@ -16,7 +16,7 @@ import (
 func inspectClaudeTask(ctx context.Context, a Activity) *TaskCheckpoint {
 	checkpoint := unknownTask(a, "provider-task-evidence-unavailable")
 	version, _, _ := strings.Cut(a.CLIVersion, " ")
-	if version != "2.1.341" || a.NativeEvidence != "native-hook" || !ValidNativeID("claude", a.NativeSessionID) ||
+	if version != claudeTaskObservationVersion || a.NativeEvidence != "native-hook" || !ValidNativeID("claude", a.NativeSessionID) ||
 		a.Configuration == nil || a.Configuration.Version != 2 || a.Configuration.Validate("claude") != nil ||
 		!filepath.IsAbs(a.Cwd) || !filepath.IsAbs(a.NativeStateFile) {
 		return checkpoint
@@ -60,8 +60,9 @@ func inspectClaudeTask(ctx context.Context, a Activity) *TaskCheckpoint {
 	if err != nil || !os.SameFile(entry, before) || before.Size() > 64<<20 {
 		return checkpoint
 	}
-	unmatched, err := claudeJournalHasUnmatchedTool(ctx, bufio.NewReaderSize(io.LimitReader(file, before.Size()+1), 64<<10), a)
-	if err != nil || !unmatched {
+	unmatched, promptID, err := inspectClaudeJournal(ctx, bufio.NewReaderSize(io.LimitReader(file, before.Size()+1), 64<<10), a)
+	interrupted := a.claudeTurn != nil && a.claudeTurn.Interrupted && promptID == a.claudeTurn.PromptID
+	if err != nil || !unmatched && !interrupted {
 		return checkpoint
 	}
 	after, err := file.Stat()
@@ -70,18 +71,23 @@ func inspectClaudeTask(ctx context.Context, a Activity) *TaskCheckpoint {
 		!before.ModTime().Equal(after.ModTime()) || !after.ModTime().Equal(current.ModTime()) || after.Size() != current.Size() {
 		return checkpoint
 	}
-	checkpoint.Reason = "native-claude-tool-outcome-uncertain"
+	if unmatched {
+		checkpoint.Reason = "native-claude-tool-outcome-uncertain"
+	} else {
+		checkpoint.Reason = "native-claude-user-interrupt-recorded"
+	}
 	return checkpoint
 }
 
-func claudeJournalHasUnmatchedTool(ctx context.Context, reader *bufio.Reader, a Activity) (bool, error) {
+func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity) (bool, string, error) {
 	var sawUser bool
+	var lastPrompt string
 	tools := make(map[string]bool)
 	for {
 		line, complete, err := taskRecord(ctx, reader)
 		if !complete {
 			if len(line) != 0 || !errors.Is(err, io.EOF) {
-				return false, errors.New("unreadable or incomplete Claude journal record")
+				return false, "", errors.New("unreadable or incomplete Claude journal record")
 			}
 			break
 		}
@@ -90,20 +96,30 @@ func claudeJournalHasUnmatchedTool(ctx context.Context, reader *bufio.Reader, a 
 			SessionID   string `json:"sessionId"`
 			Cwd         string `json:"cwd"`
 			IsSidechain bool   `json:"isSidechain"`
+			PromptID    string `json:"promptId"`
 			Message     struct {
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
 		if err := json.Unmarshal(line, &record); err != nil {
-			return false, err
+			return false, "", err
 		}
 		if record.IsSidechain || record.Type != "user" && record.Type != "assistant" {
 			continue
 		}
 		if record.SessionID != a.NativeSessionID || !filepath.IsAbs(record.Cwd) || record.Cwd != a.Cwd && !sameDirectory(record.Cwd, a.Cwd) {
-			return false, errors.New("Claude journal conversation or project changed")
+			return false, "", errors.New("Claude journal conversation or project changed")
 		}
 		sawUser = sawUser || record.Type == "user"
+		if record.Type == "user" && record.PromptID != "" {
+			if !validTaskID(record.PromptID) {
+				return false, "", errors.New("invalid Claude prompt identity")
+			}
+			lastPrompt = record.PromptID
+		}
+		if record.Type == "user" && record.PromptID == "" && len(record.Message.Content) > 0 && record.Message.Content[0] == '"' {
+			lastPrompt = ""
+		}
 		if len(record.Message.Content) == 0 || record.Message.Content[0] != '[' {
 			continue
 		}
@@ -113,18 +129,20 @@ func claudeJournalHasUnmatchedTool(ctx context.Context, reader *bufio.Reader, a 
 			ToolUseID string `json:"tool_use_id"`
 		}
 		if err := json.Unmarshal(record.Message.Content, &parts); err != nil {
-			return false, err
+			return false, "", err
 		}
 		for _, part := range parts {
 			switch {
+			case record.Type == "user" && record.PromptID == "" && part.Type != "tool_result":
+				lastPrompt = ""
 			case record.Type == "assistant" && part.Type == "tool_use":
 				if _, found := tools[part.ID]; found || len(tools) >= 10000 || !validTaskID(part.ID) {
-					return false, errors.New("ambiguous Claude tool invocation")
+					return false, "", errors.New("ambiguous Claude tool invocation")
 				}
 				tools[part.ID] = false
 			case record.Type == "user" && part.Type == "tool_result":
 				if matched, found := tools[part.ToolUseID]; !found || matched {
-					return false, errors.New("ambiguous Claude tool result")
+					return false, "", errors.New("ambiguous Claude tool result")
 				}
 				tools[part.ToolUseID] = true
 			}
@@ -133,9 +151,9 @@ func claudeJournalHasUnmatchedTool(ctx context.Context, reader *bufio.Reader, a 
 	if sawUser {
 		for _, matched := range tools {
 			if !matched {
-				return true, nil
+				return true, lastPrompt, nil
 			}
 		}
 	}
-	return false, nil
+	return false, lastPrompt, nil
 }

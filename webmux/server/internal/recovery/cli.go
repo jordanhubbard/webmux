@@ -194,6 +194,12 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			defer observer.close()
 			launchArgs = append([]string{"--settings", observer.settings}, launchArgs...)
 			observations = observer.observations
+			if release, _, _ := strings.Cut(version, " "); release == claudeTaskObservationVersion {
+				hostSession, key := os.Getenv("WEBMUX_RECOVERY_SESSION"), os.Getenv("WEBMUX_RECOVERY_KEY")
+				observer.recordTurn = func(observation claudeSessionObservation) bool {
+					return recordClaudeTurn(hostSession, key, instance, cwd, observation)
+				}
+			}
 		}
 	}
 	priorWorkerInstance, hadWorkerInstance := os.LookupEnv(coordinationclient.WorkerInstanceEnv)
@@ -330,9 +336,6 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		workSource.setOpenCodeObserver(openCode)
 	}
 	workSource.activate()
-	if observer != nil {
-		observer.start(cmd.Process.Pid)
-	}
 	if codexSelection != nil {
 		codexSelection.start(cmd.Process.Pid)
 	}
@@ -398,6 +401,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		_ = Emit(record, os.Stdout)
 	}
 	emit()
+	if observer != nil {
+		observer.start(cmd.Process.Pid)
+	}
 	for {
 		select {
 		case err := <-completed:

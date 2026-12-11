@@ -77,7 +77,12 @@ func checkpointActivity(state HostState, key string) Activity {
 			state.CLI = verified
 		}
 	}
-	return cachedActivity(state)
+	activity := cachedActivity(state)
+	if state.Recording && activity.CLI == "claude" && activity.NativeEvidence == "native-hook" &&
+		state.ClaudeTurn != nil && state.ClaudeTurn.binds(activity, key) {
+		activity.claudeTurn = state.ClaudeTurn
+	}
+	return activity
 }
 
 func preflightAction(state HostState, action RecoveryAction) (preparedAction, error) {
