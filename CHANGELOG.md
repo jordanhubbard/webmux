@@ -7,21 +7,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.9.10] - 2026-12-10
 
-### Other
-- Correct macOS RDP proxy setup guidance (refs #91) (#1289)
-- Close incomplete HTTP headers at shutdown (refs #1234) (#1287)
-- Recover Codex 0.177.0 shared-daemon sessions (refs #895) (#1279)
-- Preserve original Codex goal boundary across repeated hints (#1285) (#1286)
-- Trace where coordination peer snapshots stall (#1283)
-- Split coordination broker lock and clone timings (refs #844) (#1284)
-- Recover persistent Codex 0.177.0 goals (refs #895) (#1280)
-- Persist native Codex goal evidence before recovery publication (refs #1281) (#1282)
-- Qualify scoped MCP refresh on Codex 0.177.0 (refs #1048) (#1278)
-- Check session state when the event feed is full (refs #1265) (#1277)
-- Close owner event streams before HTTP shutdown (refs #1234) (#1276)
-- Use limited rights to identify Windows Codex descendants (#837) (#1275)
-- Retry transient WinSW gateway failures (#1273) (#1274)
-- Return success for webmux-client help (#1271) (#1272)
+### Fixed
+
+- Restore verified Codex 0.177.0 work on shared daemons. Persist native goal evidence before publishing recovery and keep the original goal boundary across repeated hints. [#1279](https://github.com/jordanhubbard/webmux/pull/1279) · [#1280](https://github.com/jordanhubbard/webmux/pull/1280) · [#1282](https://github.com/jordanhubbard/webmux/pull/1282) · [#1286](https://github.com/jordanhubbard/webmux/pull/1286)
+- Release idle event streams and incomplete HTTP header connections during shutdown so the service can stop promptly. [#1276](https://github.com/jordanhubbard/webmux/pull/1276) · [#1287](https://github.com/jordanhubbard/webmux/pull/1287)
+- Recover CLI wait progress when the event feed is full by checking session state directly. [#1277](https://github.com/jordanhubbard/webmux/pull/1277)
+- Use limited rights to identify Codex descendants on Windows and retry transient WinSW gateway failures. [#1275](https://github.com/jordanhubbard/webmux/pull/1275) · [#1274](https://github.com/jordanhubbard/webmux/pull/1274)
+- Return exit status 0 from `webmux-client --help`. [#1272](https://github.com/jordanhubbard/webmux/pull/1272)
+
+### Observability
+
+- Record where coordination peer snapshots spend time, including broker lock acquisition and copying. [#1283](https://github.com/jordanhubbard/webmux/pull/1283) · [#1284](https://github.com/jordanhubbard/webmux/pull/1284)
+
+### Documentation
+
+- Correct macOS Guacamole RDP proxy installation and plugin lookup guidance. [#1289](https://github.com/jordanhubbard/webmux/pull/1289)
+- Record the scoped MCP refresh behavior verified on Codex 0.177.0. [#1278](https://github.com/jordanhubbard/webmux/pull/1278)
 
 ## [1.9.9] - 2026-12-10
 
