@@ -49,6 +49,18 @@ it.each([
   expect(recover).not.toHaveBeenCalled();
 });
 
+it('explains an unmatched Claude tool invocation and keeps recovery explicit', async () => {
+  const value = waitingEvidence();
+  value.state!.activity!.cli = 'claude';
+  value.state!.task = { provider: 'claude', status: 'unknown', reason: 'native-claude-tool-outcome-uncertain' };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByText('Claude Code recorded a tool call with no matching result. Check its effects before continuing.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Resume claude conversation' })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
 it.each([
   { reason: undefined, message: 'No saved provider checkpoint is available for automatic continuation.' },
   { reason: 'native-identity-unavailable', message: 'WebMux could not verify the original provider conversation for automatic continuation.' },
