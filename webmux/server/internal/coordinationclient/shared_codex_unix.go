@@ -146,9 +146,9 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 // ObserveSharedCodexLaunch uses the native daemon lifecycle when Codex's
 // effective settings permit automatic startup. The bridge preserves daemon
 // configuration and forwards the TUI's requests as sent.
-func ObserveSharedCodexLaunch(ctx context.Context, binary, directory string, args []string) SharedCodexLaunch {
+func ObserveSharedCodexLaunch(ctx context.Context, binary, directory, cliVersion string, args []string) SharedCodexLaunch {
 	out := SharedCodexLaunch{Args: args}
-	if !sharedCodexSupported(args) || !filepath.IsAbs(directory) {
+	if !native.SupportsSharedViewerCLI(cliVersion) || !sharedCodexSupported(args) || !filepath.IsAbs(directory) {
 		return out
 	}
 	for _, name := range []string{
@@ -180,7 +180,7 @@ func ObserveSharedCodexLaunch(ctx context.Context, binary, directory string, arg
 		}
 	}
 	pin, err := native.CheckLocalEndpoint(socket)
-	if err != nil || native.QualifyViewerDaemon(ctx, socket, home) != nil || pin() != nil {
+	if err != nil || native.QualifyViewerDaemon(ctx, socket, home, cliVersion) != nil || pin() != nil {
 		return out
 	}
 	qualify := func(ctx context.Context) error {
@@ -190,7 +190,7 @@ func ObserveSharedCodexLaunch(ctx context.Context, binary, directory string, arg
 		// The viewer can reconnect to a new daemon in the same home. Check its
 		// native identity before opening the forwarded connection. The bridge
 		// pins this replacement across qualification and the dial.
-		return native.QualifyViewerDaemon(ctx, socket, home)
+		return native.QualifyViewerDaemon(ctx, socket, home, cliVersion)
 	}
 	bridge, err := newCodexBridge(socket, directory, sharedCodexRegistration{}, nil, qualify)
 	if err != nil {
