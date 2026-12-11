@@ -54,6 +54,7 @@ type Server struct {
 	macMu               sync.Mutex
 	macStatus           macbridge.Status
 	macCancel           context.CancelFunc
+	macStartupComplete  <-chan struct{}
 	macDone             chan struct{}
 	macClient           *http.Client
 	browserProfileMu    sync.Mutex
