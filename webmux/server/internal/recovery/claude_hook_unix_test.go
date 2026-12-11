@@ -122,3 +122,62 @@ func TestNestedCodingCLILeavesForegroundRecoveryIdentityUntouched(t *testing.T) 
 		t.Fatal("nested CLI launch was modified", string(args), err)
 	}
 }
+
+func TestClaudeStopHookRequiresExplicitEmptyBackgroundRegistries(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_SAFE_MODE", "")
+	session, _ := claudeObservationFixture(t)
+	observer := newClaudeObserver("2.1.341 (Claude Code)", nil)
+	if observer == nil {
+		t.Fatal("private observer unavailable")
+	}
+	defer observer.close()
+	stops := make(chan claudeSessionObservation, 1)
+	observer.recordTurn = func(stop claudeSessionObservation) bool {
+		stops <- stop
+		return true
+	}
+	observer.start(os.Getpid())
+	send := func(fields map[string]any) {
+		t.Helper()
+		fields["session_id"] = session.SessionID
+		fields["transcript_path"] = session.Transcript
+		fields["cwd"] = session.Cwd
+		data, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ClaudeSessionHook([]string{observer.endpoint, observer.token}, strings.NewReader(string(data))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(map[string]any{"hook_event_name": "SessionStart", "source": "startup"})
+	for _, tc := range []struct {
+		name, tasks, crons string
+		quiescent          bool
+	}{
+		{name: "explicit empty registries", tasks: "[]", crons: "[]", quiescent: true},
+		{name: "missing registry", tasks: "[]"},
+		{name: "null registry", tasks: "[]", crons: "null"},
+		{name: "active background task", tasks: `[{"id":"private test task"}]`, crons: "[]"},
+		{name: "scheduled cron", tasks: "[]", crons: `[{"id":"private test cron"}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := map[string]any{"hook_event_name": "Stop", "prompt_id": "fixture-prompt", "quiescent": true}
+			if tc.tasks != "" {
+				fields["background_tasks"] = json.RawMessage(tc.tasks)
+			}
+			if tc.crons != "" {
+				fields["session_crons"] = json.RawMessage(tc.crons)
+			}
+			send(fields)
+			select {
+			case got := <-stops:
+				if got.Quiescent != tc.quiescent {
+					t.Fatalf("Stop quiescence = %t, want %t", got.Quiescent, tc.quiescent)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("Stop observation missing")
+			}
+		})
+	}
+}

@@ -54,6 +54,7 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 	hooks := map[string]any{"SessionStart": []map[string]any{{"hooks": handler}}}
 	if release, _, _ := strings.Cut(version, " "); release == claudeTaskObservationVersion {
 		hooks["UserPromptSubmit"] = []map[string]any{{"hooks": handler}}
+		hooks["Stop"] = []map[string]any{{"hooks": handler}}
 		hooks["Interrupt"] = []map[string]any{{"matcher": "user", "hooks": handler}}
 	}
 	o := &claudeObserver{hooks: hooks, endpoint: endpoint, token: token, observations: make(chan claudeSessionObservation, 8)}

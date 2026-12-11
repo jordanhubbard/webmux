@@ -117,7 +117,9 @@ func (t *TaskCheckpoint) Validate() error {
 	}
 	if t.Status != "unknown" {
 		digest, err := hex.DecodeString(t.SourceDigest)
-		if t.Provider != "codex" || !ValidNativeID(t.Provider, t.NativeSessionID) || !validTaskID(t.TaskID) || !filepath.IsAbs(t.SourceFile) || err != nil || len(digest) != sha256.Size || t.BoundaryOffset == 0 || t.Sequence < 2 {
+		nativeStatus := t.Provider == "codex" ||
+			t.Provider == "claude" && t.Status == "complete" && t.Scope == "turn" && t.Reason == claudeCompleteReason
+		if !nativeStatus || !ValidNativeID(t.Provider, t.NativeSessionID) || !validTaskID(t.TaskID) || !filepath.IsAbs(t.SourceFile) || err != nil || len(digest) != sha256.Size || t.BoundaryOffset == 0 || t.Sequence < 2 {
 			return errors.New("task checkpoint lacks native evidence")
 		}
 	}
