@@ -62,7 +62,7 @@ func setGoalStatus(t *testing.T, db *sql.DB, status string, updated int64) {
 }
 
 func TestNativeGoalStorePreservesActiveGoalAfterTurnCompletion(t *testing.T) {
-	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0"} {
 		t.Run(version, func(t *testing.T) {
 			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"), taskBoundary("task_complete", "one"))
 			a.CLIVersion = version
@@ -134,13 +134,15 @@ func TestNativeGoalStoreHistoryAndUnknownFence(t *testing.T) {
 }
 
 func TestNativeGoalStoreExactThreadAndUnknownSchema(t *testing.T) {
-	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0"} {
 		t.Run(version, func(t *testing.T) {
-			for _, mode := range []string{"foreign thread", "schema", "missing", "corrupt", "unbound executable", "paused recording source", "future runtime", "unqualified next runtime"} {
+			for _, mode := range []string{"foreign thread", "schema", "missing", "corrupt", "unbound executable", "paused recording source", "future runtime", "unqualified next runtime", "unqualified patch"} {
 				t.Run(mode, func(t *testing.T) {
 					a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
 					a.CLIVersion = version
 					switch mode {
+					case "unqualified patch":
+						a.CLIVersion = "codex-cli 0.177.1"
 					case "unqualified next runtime":
 						a.CLIVersion = "codex-cli 0.175.0"
 					case "future runtime":
@@ -266,7 +268,7 @@ func TestNativeGoalCheckpointCannotLoseSignedAuthority(t *testing.T) {
 // A stopped goal's later automatic turn is known only if that exact boundary
 // was observed while this same durable goal was active. Turn IDs can recur.
 func TestNativeGoalStoreBindsObservedContinuationBeforeCompletion(t *testing.T) {
-	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0"} {
 		t.Run(version, func(t *testing.T) {
 			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
 			a.CLIVersion = version
