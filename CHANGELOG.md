@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.11] - 2026-12-11
+
+### Fixed
+
+- Recover a terminal with one click. WebMux reconnects the terminal and reopens the verified saved conversation when available. The tile shows progress or the reason recovery is blocked. [#1315](https://github.com/jordanhubbard/webmux/pull/1315)
+- Recover eligible Codex 0.177.1 work, connect to the pinned Codex socket in long home paths, and preserve evidence of a goal that finished between observations. [#1294](https://github.com/jordanhubbard/webmux/pull/1294) · [#1298](https://github.com/jordanhubbard/webmux/pull/1298) · [#1300](https://github.com/jordanhubbard/webmux/pull/1300)
+- Recognize settled Claude Code turns through authenticated hooks on Unix and Windows. Retain deliberate native recovery for interrupted sessions. [#1306](https://github.com/jordanhubbard/webmux/pull/1306) · [#1308](https://github.com/jordanhubbard/webmux/pull/1308) · [#1309](https://github.com/jordanhubbard/webmux/pull/1309)
+
+### Packaging
+
+- Support Developer ID signatures and notarization for the standalone macOS server and client when distribution credentials are configured. [#1268](https://github.com/jordanhubbard/webmux/pull/1268)
+
+### Diagnostics
+
+- Report automatic recovery refusal stages, Windows peer route failures, Xvfb startup failures, and Windows Git process and output-drain timings. [#1302](https://github.com/jordanhubbard/webmux/pull/1302) · [#1313](https://github.com/jordanhubbard/webmux/pull/1313) · [#1311](https://github.com/jordanhubbard/webmux/pull/1311) · [#1316](https://github.com/jordanhubbard/webmux/pull/1316)
+
 ## [1.9.10] - 2026-12-10
 
 ### Fixed
