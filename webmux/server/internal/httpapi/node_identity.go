@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -159,6 +160,9 @@ func dialNodePeer(parent context.Context, peer serverPeer, secret string, roots 
 	raw, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, identity, errors.New("cannot establish trusted node TLS connection")
+	}
+	if stages, ok := ctx.Value(coordinationPeerWireTraceKey{}).(*atomic.Uint32); ok {
+		stages.Or(peerTLSReady)
 	}
 	connection := raw.(*tls.Conn)
 	defer func() {
