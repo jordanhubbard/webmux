@@ -1,13 +1,12 @@
 package recovery
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 	"unicode"
 )
 
@@ -34,10 +33,47 @@ type claudeHookMessage struct {
 type claudeObserver struct {
 	hooks           map[string]any
 	endpoint, token string
+	pin             func(int)
 	start           func(int)
 	close           func()
 	observations    chan claudeSessionObservation
 	recordTurn      func(claudeSessionObservation) bool
+}
+
+func claudeHookSettings(version string, command map[string]any) map[string]any {
+	handler := []map[string]any{command}
+	hooks := map[string]any{"SessionStart": []map[string]any{{"hooks": handler}}}
+	if release, _, _ := strings.Cut(version, " "); release == claudeTaskObservationVersion {
+		hooks["UserPromptSubmit"] = []map[string]any{{"hooks": handler}}
+		hooks["Stop"] = []map[string]any{{"hooks": handler}}
+		hooks["Interrupt"] = []map[string]any{{"matcher": "user", "hooks": handler}}
+	}
+	return hooks
+}
+
+func (o *claudeObserver) receive(conn io.ReadWriter, binding *claudeSessionObservation, authenticate func() bool) {
+	var message claudeHookMessage
+	if json.NewDecoder(io.LimitReader(conn, 32<<10)).Decode(&message) != nil ||
+		subtle.ConstantTimeCompare([]byte(message.Token), []byte(o.token)) != 1 ||
+		!message.Observation.valid() || !authenticate() {
+		return
+	}
+	observation := message.Observation
+	if observation.Event == "SessionStart" {
+		select {
+		case o.observations <- observation:
+			*binding = observation
+			_, _ = conn.Write([]byte{1})
+		default:
+			*binding = claudeSessionObservation{}
+		}
+		return
+	}
+	if o.recordTurn != nil && observation.SessionID == binding.SessionID &&
+		observation.Cwd == binding.Cwd && observation.Transcript == binding.Transcript &&
+		o.recordTurn(observation) {
+		_, _ = conn.Write([]byte{1})
+	}
 }
 
 // A WebMux recovery action opens the saved conversation for review. The
@@ -134,12 +170,11 @@ func ClaudeSessionHook(args []string, input io.Reader) error {
 	if !observation.valid() {
 		return nil
 	}
-	conn, err := net.DialTimeout("unix", args[0], 500*time.Millisecond)
+	conn, err := dialClaudeHook(args[0])
 	if err != nil {
 		return nil
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(time.Second))
 	if json.NewEncoder(conn).Encode(claudeHookMessage{Token: args[1], Observation: observation}) != nil {
 		return nil
 	}
