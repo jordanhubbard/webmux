@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -58,6 +59,48 @@ func setGoalStatus(t *testing.T, db *sql.DB, status string, updated int64) {
 	t.Helper()
 	if _, err := db.Exec("UPDATE thread_goals SET status=?,updated_at_ms=? WHERE thread_id=?", status, updated, taskNativeID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNativeGoalPublicationPersistsActiveWAL(t *testing.T) {
+	a, _, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+	wal := filepath.Join(os.Getenv("CODEX_HOME"), "goals_1.sqlite-wal")
+	before, err := os.ReadFile(wal)
+	if err != nil || len(before) == 0 {
+		t.Fatalf("fixture must have uncheckpointed goal data: %v", err)
+	}
+	task := inspectNativeTask(t.Context(), a, nil, true)
+	if task.Status != "in-progress" || task.Scope != "goal" || !task.AllowsAutomaticNative(&a) {
+		t.Fatalf("could not publish the verified goal: %+v", task)
+	}
+	after, err := os.ReadFile(wal)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("publishing changed the provider WAL: %v", err)
+	}
+}
+
+func TestNativeGoalPublicationRejectsAnAdvancedWAL(t *testing.T) {
+	a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+	home, err := filepath.EvalSymlinks(os.Getenv("CODEX_HOME"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(home, "goals_1.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := pinCodexGoalPublication(home, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.close()
+	setGoalStatus(t, db, "complete", 1000002)
+	if err := store.verify(); err == nil {
+		t.Fatal("accepted goal evidence after SQLite appended a new revision")
+	}
+	task := observeNativeTask(t.Context(), a, nil)
+	if task.Status != "complete" || task.AllowsAutomaticNative(&a) {
+		t.Fatalf("new goal revision was not observed as complete: %+v", task)
 	}
 }
 
