@@ -11,6 +11,7 @@ import (
 	"debug/macho"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"hash"
 	"io"
 	"io/fs"
@@ -18,6 +19,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -221,6 +223,11 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 			if err := p.addProjectHelper(helper); err != nil {
 				return err
 			}
+			if marker == ".git" {
+				if err := p.addGitUserConfig(); err != nil {
+					return err
+				}
+			}
 			cached, err := p.startupInputText(filepath.Join(path, "opencode"))
 			if err != nil || !openCodeOverlayLeaf(strings.TrimSpace(cached)) {
 				return ErrOpenCodeNotDispatched
@@ -231,6 +238,50 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 			return p.encoder.Encode(nil)
 		}
 	}
+}
+
+var errOpenCodeGitUserConfig = errors.New("automatic continuation cannot verify executable Git user configuration")
+
+var openCodeGitExternalConfig = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:filter|includeif|include)(?:[.\t "\]]|$)`)
+
+// OpenCode's snapshot Git process reads the user's Git configuration before
+// the next model request. Keep its effective search paths in the startup proof
+// and leave external filter programs and included configuration for manual use.
+func (p *openCodeInputProof) addGitUserConfig() error {
+	paths := []string{os.Getenv("GIT_CONFIG_GLOBAL")}
+	if paths[0] == "" {
+		home, err := os.UserHomeDir()
+		if err != nil || !filepath.IsAbs(home) {
+			return errOpenCodeGitUserConfig
+		}
+		config := os.Getenv("XDG_CONFIG_HOME")
+		if config == "" {
+			config = filepath.Join(home, ".config")
+		}
+		paths = []string{filepath.Join(config, "git", "config"), filepath.Join(home, ".gitconfig")}
+	}
+	if err := p.encoder.Encode("git-user-config"); err != nil {
+		return err
+	}
+	for _, path := range paths {
+		if !filepath.IsAbs(path) {
+			return errOpenCodeGitUserConfig
+		}
+		if path == "/dev/null" {
+			if err := p.encoder.Encode(path); err != nil {
+				return err
+			}
+			continue
+		}
+		text, err := p.startupInputText(path)
+		if err != nil {
+			return err
+		}
+		if openCodeGitExternalConfig.MatchString(strings.TrimPrefix(text, "\ufeff")) {
+			return errOpenCodeGitUserConfig
+		}
+	}
+	return nil
 }
 
 // Bind the project's VCS helper without running it. OpenCode can invoke Git

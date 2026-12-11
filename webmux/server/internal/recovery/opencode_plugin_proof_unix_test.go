@@ -309,6 +309,7 @@ func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 	t.Setenv("GIT_DIR", "")
 	t.Setenv("GIT_WORK_TREE", "")
 	t.Setenv("GIT_COMMON_DIR", "")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	write := func(path, content string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -367,6 +368,7 @@ func TestOpenCodeStartupProofRefusesChangedVCSHelper(t *testing.T) {
 	cwd := t.TempDir()
 	bin := t.TempDir()
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	fixture, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -394,5 +396,38 @@ func TestOpenCodeStartupProofRefusesChangedVCSHelper(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("startup proof executed the substituted helper: %v", err)
+	}
+}
+
+func TestOpenCodeStartupProofBindsGitUserConfig(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("GIT_CONFIG_GLOBAL", "")
+	if err := os.Mkdir(filepath.Join(cwd, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	original, err := openCodePluginProof(cwd, "fixture", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, ".gitconfig")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("[user]\n\tname = Fixture\n")
+	changed, err := openCodePluginProof(cwd, "fixture", nil)
+	if err != nil || changed == original {
+		t.Fatalf("benign Git configuration did not change the proof: %v", err)
+	}
+	for _, section := range []string{`[FiLtEr "fixture"]`, `[filter.fixture]`, "[include]", `[includeIf "gitdir:fixture"]`} {
+		write(section + "\n")
+		if _, err := openCodePluginProof(cwd, "fixture", nil); !errors.Is(err, errOpenCodeGitUserConfig) {
+			t.Fatalf("external Git configuration %q was admitted: %v", section, err)
+		}
 	}
 }
