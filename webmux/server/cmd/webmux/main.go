@@ -380,6 +380,9 @@ func run() (resultErr error) {
 	failures := make(chan error, len(listeners))
 	for i, listener := range listeners {
 		server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 1 << 20}
+		pending := pendingHTTPConnections{connections: make(map[net.Conn]struct{})}
+		server.ConnState = pending.observe
+		server.RegisterOnShutdown(pending.close)
 		servers = append(servers, server)
 		go func() { failures <- server.Serve(listener) }()
 		scheme := "http"
