@@ -121,7 +121,7 @@ func claudeReviewCommandSupported(platform, architecture, version string) bool {
 	case "linux", "darwin":
 		return release == "2.1.326" || release == claudeTaskObservationVersion
 	case "windows":
-		return architecture == "amd64" && release == claudeTaskObservationVersion
+		return (architecture == "amd64" || architecture == "arm64") && release == claudeTaskObservationVersion
 	default:
 		return false
 	}
