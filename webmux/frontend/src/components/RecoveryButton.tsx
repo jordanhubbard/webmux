@@ -13,7 +13,8 @@ function recoveryID(): string {
 async function recover(sessionId: string, signal: AbortSignal): Promise<string> {
   let view = await api.getSessionRecovery(sessionId);
   if (signal.aborted) return '';
-  if (!view.live || view.lifecycle_owner === 'managed-native') {
+  const reconnected = !view.live || view.lifecycle_owner === 'managed-native';
+  if (reconnected) {
     const session = await api.reconnectInactiveSession(sessionId);
     if (signal.aborted) return '';
     window.dispatchEvent(new CustomEvent('webmux-sessions-changed', { detail: { sessionId: session.id } }));
@@ -23,7 +24,9 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
 
   // A reconnect can start the provider before its authenticated control is ready.
   const deadline = performance.now() + 8_000;
-  while (view.state?.pending && !view.waiting && performance.now() < deadline && !signal.aborted) {
+  const helperStarting = () => !view.waiting && !view.shell_ready && view.state?.disposition !== 'reattached' &&
+    (reconnected || view.state?.pending);
+  while (helperStarting() && performance.now() < deadline && !signal.aborted) {
     await new Promise(resolve => setTimeout(resolve, 250));
     if (signal.aborted) return '';
     view = await api.getSessionRecovery(sessionId);
@@ -32,8 +35,10 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
   if (view.state?.intent?.outcome === 'requested') return 'Recovery is already in progress.';
   if (view.state?.intent?.outcome === 'uncertain') throw new Error('Recovery may have started. Check the terminal before continuing.');
   if (!view.waiting || !view.instance || !view.state || view.host_revision == null) {
-    if (!view.live || view.state?.pending) throw new Error('The recovery helper is still unavailable. Try Recover again shortly.');
-    return 'Terminal is already connected.';
+    if (!view.live || view.state?.pending || helperStarting()) {
+      throw new Error('The recovery helper is still unavailable. Try Recover again shortly.');
+    }
+    return reconnected ? 'Terminal reconnected.' : 'Terminal is already connected.';
   }
 
   const kind = view.can_resume_cli ? 'native' : view.can_choose_native ? 'native-picker' : 'shell';

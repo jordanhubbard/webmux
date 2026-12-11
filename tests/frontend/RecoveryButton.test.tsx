@@ -37,9 +37,10 @@ it.each([
 });
 
 it('opens a disconnected terminal and recovers after its helper becomes ready', async () => {
+  const notYetPending = { ...waiting().state!, pending: false };
   vi.spyOn(api, 'getSessionRecovery')
-    .mockResolvedValueOnce(waiting({ live: false, waiting: false }))
-    .mockResolvedValueOnce(waiting({ waiting: false }))
+    .mockResolvedValueOnce(waiting({ live: false, waiting: false, state: notYetPending }))
+    .mockResolvedValueOnce(waiting({ waiting: false, state: notYetPending }))
     .mockResolvedValueOnce(waiting());
   const reconnect = vi.spyOn(api, 'reconnectInactiveSession').mockResolvedValue({ id: 'one' } as Session);
   const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
