@@ -242,6 +242,29 @@ function Install-WebMuxService {
   Write-Host "Service logs: $(Join-Path $WebMuxHome 'logs')"
 }
 
+function Remove-WebMuxServiceFile([string]$Path) {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  $waited = $false
+  while ($true) {
+    try {
+      Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
+      if ($waited) {
+        Write-Host "Removed $(Split-Path -Leaf $Path) after Windows released the file."
+      }
+      return
+    } catch [System.Management.Automation.ItemNotFoundException] {
+      return
+    } catch {
+      $cause = $_.Exception.GetBaseException()
+      $code = $cause.HResult -band 0xffff
+      # A stopped SCM entry does not prove the executable is available for deletion.
+      if ($code -notin @(5, 32, 33) -or $clock.Elapsed.TotalSeconds -ge 5) { throw }
+      $waited = $true
+      Start-Sleep -Milliseconds 100
+    }
+  }
+}
+
 function Uninstall-WebMuxService {
   $service = Get-WebMuxService
   if (-not $service) {
@@ -267,8 +290,8 @@ function Uninstall-WebMuxService {
     Start-Sleep -Milliseconds 100
   } while ($true)
 
-  Remove-Item -LiteralPath $ConfigPath -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath $WrapperPath -Force -ErrorAction SilentlyContinue
+  Remove-WebMuxServiceFile $WrapperPath
+  Remove-WebMuxServiceFile $ConfigPath
   if ((Test-Path -LiteralPath $ServiceDirectory) -and
       -not (Get-ChildItem -LiteralPath $ServiceDirectory -Force | Select-Object -First 1)) {
     Remove-Item -LiteralPath $ServiceDirectory -Force
