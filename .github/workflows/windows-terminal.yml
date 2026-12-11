@@ -29,6 +29,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: '24'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: webmux/server/go.mod
+          cache-dependency-path: webmux/server/go.sum
+      - name: Prepare the Windows ownership fixture
+        working-directory: webmux/server
+        shell: pwsh
+        run: |
+          go test -race ./cmd/qualification-owner -count=1 -v
+          if ($LASTEXITCODE -ne 0) { throw 'Windows ownership controls failed.' }
+          $owner = Join-Path $env:RUNNER_TEMP 'webmux-qualification-owner.exe'
+          go build -o $owner ./cmd/qualification-owner
+          if ($LASTEXITCODE -ne 0) { throw 'Windows qualification owner build failed.' }
+          "WEBMUX_QUALIFICATION_OWNER=$owner" >> $env:GITHUB_ENV
       - name: Stage the exact-main diagnostic MSI
         timeout-minutes: 5
         shell: pwsh
