@@ -1,12 +1,8 @@
-import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import re
-import shlex
-import shutil
-import signal
 import subprocess
 import sys
 import threading
@@ -117,6 +113,7 @@ def start(args):
     proc = subprocess.Popen(command, cwd=project, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = []
     current = proc
+    trust_sent.clear()
     def read():
         import codecs
         decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
@@ -126,13 +123,23 @@ def start(args):
     threading.Thread(target=read,daemon=True).start()
     return output
 
+def terminal_text(output):
+    content = re.sub(r'\x1b\][^\x07]*(?:\x07|\x1b\\)', '', ''.join(output))
+    return re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', content)
+
 def wait(predicate, label, output, seconds=24):
     deadline = time.monotonic()+seconds
     while time.monotonic()<deadline:
         if predicate():
             return
         time.sleep(.1)
-    (case/'pane.txt').write_text(''.join(output),encoding='utf-8')
+    display = terminal_text(output)
+    compact = ''.join(display.split())
+    with lock:
+        phases = {label: sum(row['phase']==label for row in requests) for label in ('original', 'resume', 'non-stream')}
+    print(json.dumps({'fixtureFailure': label, 'terminalExit': proc.poll(), 'ownedTrustPrompt': 'Yes,Itrustthisfolder' in compact,
+                      'readyMarker': '/effort' in compact, 'originalVisible': marker in compact,
+                      'noMatch': 'not found' in display or 'No session' in display, 'requestCounts': phases}))
     raise RuntimeError(label)
 
 def stop():
@@ -150,7 +157,7 @@ def write(text):
     proc.stdin.flush()
 
 def ready(output):
-    text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', ''.join(output))
+    text = terminal_text(output)
     compact = ''.join(text.split())
     if 'Yes,Itrustthisfolder' in compact and not trust_sent.is_set():
         trust_sent.set()
@@ -185,25 +192,28 @@ try:
     if action == 'legacy':
         launch = [str(cli), '--settings', json.dumps({'env':{'CLAUDE_CODE_RESUME_INTERRUPTED_TURN':'0'}}), '--resume', native_id, *extra]
     output = start(launch)
-    def original_visible():
-        text = re.sub(r'\x1b\][^\x07]*(?:\x07|\x1b\\)', '', ''.join(output))
-        text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', text)
-        return marker in ''.join(text.split())
-    wait(original_visible, 'the original conversation was not visible', output)
+    def expected_activity(predicate):
+        ready(output)
+        return predicate()
+
     result = {'architecture': env['PROCESSOR_ARCHITECTURE'], 'mode': action}
     if action == 'legacy':
-        assert resumed.wait(16), 'managed policy did not override native startup environment'
+        wait(lambda:expected_activity(resumed.is_set),
+             'managed native launch never reached the model', output, seconds=24)
         with lock:
             result['automaticRequests'] = sum(item['phase']=='resume' for item in requests)
+            assert any(row['phase']=='resume' and row['markerCount']==1 for row in requests), result
         assert result['automaticRequests'] == 1, result
     elif action == 'hooks-disabled':
-        wait(lambda:'Claude did not reopen the original conversation' in ''.join(output),
+        wait(lambda:expected_activity(lambda:'Claudedidnotreopentheoriginalconversation' in ''.join(terminal_text(output).split())),
              'helper did not decline unconfirmed recovery', output, seconds=42)
         with lock:
             result['automaticRequests'] = sum(item['phase']=='resume' for item in requests)
         assert result['automaticRequests'] == 0, result
         result['refusedWithoutReceipt'] = True
     else:
+        wait(lambda:expected_activity(lambda:marker in ''.join(terminal_text(output).split())),
+             'the original conversation was not visible', output)
         time.sleep(32)
         with lock:
             result['automaticRequests'] = sum(item['phase']=='resume' for item in requests)

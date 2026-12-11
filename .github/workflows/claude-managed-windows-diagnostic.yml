@@ -101,6 +101,7 @@ jobs:
           $policy = Join-Path $policyDir 'managed-settings.json'
           if (Test-Path -LiteralPath $policyDir) { throw 'Fixture requires an empty managed-settings location' }
           New-Item -ItemType Directory -Path $policyDir | Out-Null
+          $failures = @()
           try {
             foreach ($mode in 'legacy', 'review', 'hooks-disabled') {
               @{
@@ -108,9 +109,10 @@ jobs:
                 disableAllHooks = ($mode -eq 'hooks-disabled')
               } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 $policy
               python -X utf8 scripts/qualify-claude-managed-windows.py $env:WEBMUX_CLAUDE_FIXTURE $mode
-              if ($LASTEXITCODE -ne 0) { throw "Managed recovery fixture failed for $mode" }
+              if ($LASTEXITCODE -ne 0) { $failures += $mode; continue }
               Copy-Item (Join-Path $env:WEBMUX_CLAUDE_FIXTURE "$mode/result.json") (Join-Path $env:WEBMUX_CLAUDE_RECEIPTS "$mode.json")
             }
+            if ($failures.Count -gt 0) { throw "Managed recovery fixtures failed for: $failures" }
           } finally {
             Remove-Item -LiteralPath $policy -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $policyDir -Force -ErrorAction Stop
