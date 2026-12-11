@@ -427,7 +427,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		checkpoint.Reason = "native-journal-continuity-only"
 	}
 	if hintOffset != 0 && checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
-		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, home)
+		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, home, publish)
 	}
 	if checkpoint.Status == "in-progress" && (unidentifiedTool || len(pendingTools) != 0) {
 		// The tool may have changed external state before Codex recorded its result.

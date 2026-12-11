@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"encoding/json"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationmcp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -175,6 +177,67 @@ func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 		t.Fatal("no real authenticated TLS snapshot exchange")
 	}
 }
+
+func TestCoordinationSnapshotWireTrace(t *testing.T) {
+	var refuseProof atomic.Bool
+	var refusedProof, reachedSnapshot atomic.Bool
+	var cancelSnapshot atomic.Pointer[context.CancelFunc]
+	releaseSnapshot := make(chan struct{})
+	defer close(releaseSnapshot)
+	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == nodeIdentityPath && refuseProof.Load() {
+			refusedProof.Store(true)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if cancel := cancelSnapshot.Load(); r.URL.Path == coordinationSnapshotPath && cancel != nil {
+			reachedSnapshot.Store(true)
+			(*cancel)()
+			<-releaseSnapshot
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+	job := coordinationPeerJob{peer: pinnedPeer(t, p.a), token: p.secret, project: "trace-private-project"}
+	var logs bytes.Buffer
+	probe := &Server{peerRoots: p.a.peerRoots, logger: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	for _, verified := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		refuseProof.Store(!verified)
+		if verified {
+			cancelSnapshot.Store(&cancel)
+		}
+		_, outcome := probe.fetchCoordinationSnapshot(ctx, job)
+		canceled := ctx.Err() != nil
+		cancel()
+		if outcome != "unavailable" || canceled != verified {
+			t.Fatalf("unexpected snapshot outcome (state=%s canceled=%t)", outcome, canceled)
+		}
+		if !refusedProof.Load() || reachedSnapshot.Load() != verified {
+			t.Fatalf("controlled peer handler was not observed (verified=%t)", verified)
+		}
+		var record struct {
+			Trace            string `json:"trace"`
+			TLSReady         bool   `json:"tls_ready"`
+			IdentityVerified bool   `json:"identity_verified"`
+			ResponseStarted  bool   `json:"response_started"`
+			Canceled         bool   `json:"canceled"`
+		}
+		if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
+			t.Fatal(err)
+		}
+		if !coordinationclient.ValidRequestTrace(record.Trace) || !record.TLSReady || record.IdentityVerified != verified || record.ResponseStarted || record.Canceled != verified {
+			t.Fatalf("unexpected wire milestones for verified=%t: %+v", verified, record)
+		}
+		for _, private := range []string{job.project, p.secret, p.tls.URL, job.peer.Identity.NodeID} {
+			if strings.Contains(logs.String(), private) {
+				t.Fatal("wire trace exposed private request data")
+			}
+		}
+		logs.Reset()
+	}
+}
+
 func TestCoordinationPeerRevocationStalenessAndPolicy(t *testing.T) {
 	p := peerPair(t)
 	p.mapOwner(t, "owner")

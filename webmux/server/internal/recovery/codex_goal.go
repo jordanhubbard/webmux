@@ -50,12 +50,12 @@ func (g *NativeGoalState) validate(id string) error {
 // mode=ro and query_only protect the goal data; SQLite's existing WAL locking
 // machinery may update its shared-memory read marks. Never use immutable mode,
 // which could ignore committed WAL state. Schema drift and missing state refuse.
-func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoalState, error) {
+func readCodexGoal(parent context.Context, a Activity, home string, publish bool) (*NativeGoalState, error) {
 	// A future runtime may retain an obsolete goals_1 beside a newer store.
 	// Matching columns alone must never select that stale database as authority.
 	switch a.CLIVersion {
-	case "codex-cli 0.172.0", "codex-cli 0.174.0":
-		// Both admitted runtimes use goals_1 and its checked revision schema.
+	case "codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0":
+		// The admitted runtimes use goals_1 and its checked revision schema.
 	default:
 		return nil, errors.New("unqualified native goal store version")
 	}
@@ -87,6 +87,14 @@ func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoal
 		if _, err := os.Lstat(path + "-shm"); err != nil {
 			return nil, errors.New("native goal WAL has no readable shared memory")
 		}
+	}
+	var store *codexGoalPublication
+	if publish {
+		store, err = pinCodexGoalPublication(root, before)
+		if err != nil {
+			return nil, err
+		}
+		defer store.close()
 	}
 	uriPath := filepath.ToSlash(path)
 	if volume := filepath.VolumeName(path); volume != "" && !strings.HasPrefix(uriPath, "/") {
@@ -135,22 +143,41 @@ func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoal
 			return nil, errors.New("unsupported native goal store schema")
 		}
 	}
-	goal := &NativeGoalState{Store: path}
-	if tx.QueryRowContext(ctx, "SELECT thread_id,goal_id,status,created_at_ms,updated_at_ms FROM thread_goals WHERE thread_id = ?", a.NativeSessionID).Scan(&goal.ThreadID, &goal.ID, &goal.Status, &goal.CreatedAt, &goal.UpdatedAt) != nil {
-		return nil, errors.New("native goal row unavailable")
+	const lookup = "SELECT thread_id,goal_id,status,created_at_ms,updated_at_ms FROM thread_goals WHERE thread_id = ?"
+	readGoal := func(row *sql.Row) (NativeGoalState, error) {
+		goal := NativeGoalState{Store: path}
+		if err := row.Scan(&goal.ThreadID, &goal.ID, &goal.Status, &goal.CreatedAt, &goal.UpdatedAt); err != nil {
+			return goal, err
+		}
+		return goal, goal.validate(a.NativeSessionID)
 	}
-	if goal.validate(a.NativeSessionID) != nil {
-		return nil, errors.New("invalid native goal row")
+	goal, err := readGoal(tx.QueryRowContext(ctx, lookup, a.NativeSessionID))
+	if err != nil {
+		return nil, errors.New("native goal row unavailable or invalid")
 	}
 	after, err := os.Lstat(path)
 	if err != nil || !os.SameFile(before, after) {
 		return nil, errors.New("native goal store replaced during observation")
 	}
-	return goal, nil
+	if publish {
+		// Keep SQLite's read transaction open while flushing the files so its
+		// snapshot is pinned. Then release it and compare a new snapshot.
+		if err := store.sync(ctx); err != nil {
+			return nil, err
+		}
+		if err := tx.Rollback(); err != nil {
+			return nil, err
+		}
+		fresh, err := readGoal(db.QueryRowContext(ctx, lookup, a.NativeSessionID))
+		if err != nil || fresh != goal || store.verify() != nil {
+			return nil, errors.New("native goal store changed during publication")
+		}
+	}
+	return &goal, nil
 }
 
-func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *TaskCheckpoint, hintOffset int64, hintSequence uint64, hintTurn, turnTrigger, lastTurn string, turnOffset int64, home string) *TaskCheckpoint {
-	goal, err := readCodexGoal(ctx, a, home)
+func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *TaskCheckpoint, hintOffset int64, hintSequence uint64, hintTurn, turnTrigger, lastTurn string, turnOffset int64, home string, publish bool) *TaskCheckpoint {
+	goal, err := readCodexGoal(ctx, a, home, publish)
 	if err != nil {
 		checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-store-unavailable"
 		return checkpoint

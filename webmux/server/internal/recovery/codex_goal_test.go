@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -61,8 +62,50 @@ func setGoalStatus(t *testing.T, db *sql.DB, status string, updated int64) {
 	}
 }
 
+func TestNativeGoalPublicationPersistsActiveWAL(t *testing.T) {
+	a, _, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+	wal := filepath.Join(os.Getenv("CODEX_HOME"), "goals_1.sqlite-wal")
+	before, err := os.ReadFile(wal)
+	if err != nil || len(before) == 0 {
+		t.Fatalf("fixture must have uncheckpointed goal data: %v", err)
+	}
+	task := inspectNativeTask(t.Context(), a, nil, true)
+	if task.Status != "in-progress" || task.Scope != "goal" || !task.AllowsAutomaticNative(&a) {
+		t.Fatalf("could not publish the verified goal: %+v", task)
+	}
+	after, err := os.ReadFile(wal)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("publishing changed the provider WAL: %v", err)
+	}
+}
+
+func TestNativeGoalPublicationRejectsAnAdvancedWAL(t *testing.T) {
+	a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
+	home, err := filepath.EvalSymlinks(os.Getenv("CODEX_HOME"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(home, "goals_1.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := pinCodexGoalPublication(home, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.close()
+	setGoalStatus(t, db, "complete", 1000002)
+	if err := store.verify(); err == nil {
+		t.Fatal("accepted goal evidence after SQLite appended a new revision")
+	}
+	task := observeNativeTask(t.Context(), a, nil)
+	if task.Status != "complete" || task.AllowsAutomaticNative(&a) {
+		t.Fatalf("new goal revision was not observed as complete: %+v", task)
+	}
+}
+
 func TestNativeGoalStorePreservesActiveGoalAfterTurnCompletion(t *testing.T) {
-	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0"} {
 		t.Run(version, func(t *testing.T) {
 			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"), taskBoundary("task_complete", "one"))
 			a.CLIVersion = version
@@ -134,13 +177,15 @@ func TestNativeGoalStoreHistoryAndUnknownFence(t *testing.T) {
 }
 
 func TestNativeGoalStoreExactThreadAndUnknownSchema(t *testing.T) {
-	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0"} {
 		t.Run(version, func(t *testing.T) {
-			for _, mode := range []string{"foreign thread", "schema", "missing", "corrupt", "unbound executable", "paused recording source", "future runtime", "unqualified next runtime"} {
+			for _, mode := range []string{"foreign thread", "schema", "missing", "corrupt", "unbound executable", "paused recording source", "future runtime", "unqualified next runtime", "unqualified patch"} {
 				t.Run(mode, func(t *testing.T) {
 					a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
 					a.CLIVersion = version
 					switch mode {
+					case "unqualified patch":
+						a.CLIVersion = "codex-cli 0.177.1"
 					case "unqualified next runtime":
 						a.CLIVersion = "codex-cli 0.175.0"
 					case "future runtime":
@@ -266,7 +311,7 @@ func TestNativeGoalCheckpointCannotLoseSignedAuthority(t *testing.T) {
 // A stopped goal's later automatic turn is known only if that exact boundary
 // was observed while this same durable goal was active. Turn IDs can recur.
 func TestNativeGoalStoreBindsObservedContinuationBeforeCompletion(t *testing.T) {
-	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0"} {
+	for _, version := range []string{"codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0"} {
 		t.Run(version, func(t *testing.T) {
 			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
 			a.CLIVersion = version

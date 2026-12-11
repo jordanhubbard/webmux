@@ -1435,12 +1435,41 @@ func (b *Broker) Close() error {
 // mutations. The callback may persist coordination state, but must not call the
 // broker or perform network/provider/repository subprocess work.
 func (b *Broker) WithCoordinationSnapshot(fn func([]Session) error) error {
+	return b.withCoordinationSnapshot(fn, nil)
+}
+
+// CoordinationSnapshotTiming separates waiting for serialized admission from
+// copying the broker inventory after the lock is acquired.
+type CoordinationSnapshotTiming struct {
+	LockWait time.Duration
+	Clone    time.Duration
+}
+
+func (b *Broker) WithCoordinationSnapshotTiming(fn func([]Session) error) (CoordinationSnapshotTiming, error) {
+	var timing CoordinationSnapshotTiming
+	err := b.withCoordinationSnapshot(fn, &timing)
+	return timing, err
+}
+
+func (b *Broker) withCoordinationSnapshot(fn func([]Session) error, timing *CoordinationSnapshotTiming) error {
+	var started, acquired time.Time
+	if timing != nil {
+		started = time.Now()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if timing != nil {
+		acquired = time.Now()
+		timing.LockWait = acquired.Sub(started)
+	}
 	if b.closed {
 		return ErrClosed
 	}
-	return fn(b.coordinationSnapshotLocked())
+	all := b.coordinationSnapshotLocked()
+	if timing != nil {
+		timing.Clone = time.Since(acquired)
+	}
+	return fn(all)
 }
 func (b *Broker) coordinationSnapshotLocked() []Session {
 	out := make([]Session, 0, len(b.order))
