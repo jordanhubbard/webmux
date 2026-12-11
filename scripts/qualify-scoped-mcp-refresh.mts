@@ -29,7 +29,7 @@ assert(binaryArgument && path.isAbsolute(binaryArgument), 'Supply an absolute Co
 assert(['none', 'reload'].includes(action) && outputArgument && path.isAbsolute(outputArgument), 'Supply none|reload and an absolute, new output directory');
 const binary = fs.realpathSync(binaryArgument), version = spawnSync(binary, ['--version'], { encoding: 'utf8', timeout: 5000 });
 assert.equal(version.status, 0);
-assert(['codex-cli 0.174.0', 'codex-cli 0.177.0'].includes(version.stdout.trim()), 'Requalify the protocol for other versions');
+assert(['codex-cli 0.174.0', 'codex-cli 0.177.0', 'codex-cli 0.177.1'].includes(version.stdout.trim()), 'Requalify the protocol for other versions');
 fs.mkdirSync(outputArgument, { mode: 0o700 });
 const output = fs.realpathSync(outputArgument), mode = 'shared-template-' + action, root = fs.realpathSync(fs.mkdtempSync('/tmp/wmmca-')), home = path.join(root, 'home'), codex = path.join(home, '.codex');
 for (const dir of [home, codex, path.join(codex, 'app-server-daemon'), path.join(root, 'tmp')])

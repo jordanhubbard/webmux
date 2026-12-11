@@ -206,7 +206,10 @@ func TestSharedViewerDaemonMatchesTheLaunchedCLI(t *testing.T) {
 		{"0.177.0", "0.177.0", "/private/home", true},
 		{"0.177.0", "0.174.0", "/private/home", false},
 		{"0.174.0", "0.177.0", "/private/home", false},
-		{"0.177.1", "0.177.1", "/private/home", false},
+		{"0.177.1", "0.177.1", "/private/home", true},
+		{"0.177.1", "0.177.0", "/private/home", false},
+		{"0.177.0", "0.177.1", "/private/home", false},
+		{"0.177.2", "0.177.2", "/private/home", false},
 		{"0.177.0-preview", "0.177.0", "/private/home", false},
 		{"0.177.0", "0.177.0", "/another/home", false},
 	} {
@@ -217,7 +220,7 @@ func TestSharedViewerDaemonMatchesTheLaunchedCLI(t *testing.T) {
 		if err := client.VerifyViewerDaemon(test.expectedHome, "codex-cli "+test.cliVersion); (err == nil) != test.allowed {
 			t.Errorf("CLI %s, daemon %s, home %s: VerifyViewerDaemon = %v", test.cliVersion, test.daemonVersion, test.expectedHome, err)
 		}
-		if test.daemonVersion == "0.177.0" && client.qualifiedTemplateHome("/private/home") {
+		if (test.daemonVersion == "0.177.0" || test.daemonVersion == "0.177.1") && client.qualifiedTemplateHome("/private/home") {
 			t.Error("viewer qualification enabled coordination configuration")
 		}
 	}
