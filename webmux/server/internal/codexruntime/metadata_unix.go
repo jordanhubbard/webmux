@@ -195,14 +195,14 @@ func (c *Client) current() error {
 	return nil
 }
 
-// CheckLocalEndpoint pins a same-account private Unix endpoint for the CLI's
-// transparent transport. It grants no catalog enrollment or API authority.
-func CheckLocalEndpoint(path string) (func() error, error) {
+// CheckLocalEndpoint returns the resolved path of a same-account private Unix
+// endpoint and a check that pins the original path to that socket identity.
+func CheckLocalEndpoint(path string) (string, func() error, error) {
 	real, info, err := endpoint(path)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	return func() error {
+	return real, func() error {
 		current, fresh, e := endpoint(path)
 		if e != nil || current != real || !os.SameFile(info, fresh) {
 			return ErrUnavailable

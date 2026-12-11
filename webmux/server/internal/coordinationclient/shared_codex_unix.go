@@ -124,7 +124,7 @@ func PrepareSharedCodexLaunch(ctx context.Context, binary, directory, helper, pu
 	if records != 1 || daemon.Socket != socket || daemon.Version != workerbinding.CodexVersion {
 		return out, nil
 	}
-	_, err = native.CheckLocalEndpoint(socket)
+	_, _, err = native.CheckLocalEndpoint(socket)
 	if err != nil {
 		return out, nil
 	}
@@ -179,7 +179,7 @@ func ObserveSharedCodexLaunch(ctx context.Context, binary, directory, cliVersion
 			return out
 		}
 	}
-	pin, err := native.CheckLocalEndpoint(socket)
+	_, pin, err := native.CheckLocalEndpoint(socket)
 	if err != nil || native.QualifyViewerDaemon(ctx, socket, home, cliVersion) != nil || pin() != nil {
 		return out
 	}

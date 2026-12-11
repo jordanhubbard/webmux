@@ -289,7 +289,7 @@ func ensureCoordinationTemplate(ctx context.Context, socket, home, directory, he
 	if err != nil {
 		return ErrUnavailable
 	}
-	pin, err := CheckLocalEndpoint(socket)
+	_, pin, err := CheckLocalEndpoint(socket)
 	if err != nil {
 		return err
 	}
