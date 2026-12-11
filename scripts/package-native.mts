@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { assembleApp } from './macos-app.mts';
+import { assembleApp, macOSSigningConfig, notarizeMacOSDistribution, signMacOSExecutable } from './macos-app.mts';
 
 const repo = path.resolve(import.meta.dirname, '..');
 const source = path.join(repo, 'webmux');
@@ -20,6 +20,7 @@ if (!['all', 'server', 'client'].includes(component)) throw new Error('WEBMUX_NA
 if (!['darwin', 'linux', 'windows'].includes(goos) || !['amd64', 'arm64'].includes(goarch)) {
   throw new Error('Native packages support macOS, Linux and Windows on x64/arm64');
 }
+const signing = goos === 'darwin' ? macOSSigningConfig() : undefined;
 const prefix = component === 'all' ? 'webmux' : `webmux-${component}`;
 const name = `${prefix}-${metadata.version}-${goos}-${process.arch}-native`;
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-native-package-'));
@@ -46,12 +47,17 @@ try {
   }
   let executable: string | undefined;
   let clientExecutable: string | undefined;
+  let app: string | undefined;
   if (component !== 'client') {
     executable = path.join(stage, 'bin', goos === 'windows' ? 'webmux.exe' : 'webmux');
     execFileSync('go', ['run', './cmd/build', '-goos', goos, '-goarch', goarch, '-o', executable], {
       cwd: path.join(source, 'server'), stdio: 'inherit',
     });
-    if (goos === 'darwin') assembleApp(executable, path.join(stage, 'WebMux.app'), metadata.version);
+    if (signing) {
+      app = path.join(stage, 'WebMux.app');
+      assembleApp(executable, app, metadata.version, { ...signing, notaryProfile: undefined });
+      signMacOSExecutable(executable, 'server', signing);
+    }
   }
   if (component !== 'server') {
     clientExecutable = path.join(stage, 'bin', goos === 'windows' ? 'webmux-client.exe' : 'webmux-client');
@@ -59,6 +65,7 @@ try {
       cwd: path.join(source, 'server'), stdio: 'inherit',
       env: { ...process.env, GOOS: goos, GOARCH: goarch, CGO_ENABLED: '0' },
     });
+    if (signing) signMacOSExecutable(clientExecutable, 'client', signing);
   }
   fs.writeFileSync(path.join(stage, 'bundle.json'), JSON.stringify({
     version: metadata.version, backend: 'go', component, platform: process.platform, arch: process.arch,
@@ -119,6 +126,9 @@ To upgrade, stop the server, extract a new bundle separately, then restart it
 with the same WEBMUX_HOME. Do not overwrite runtime configuration with defaults.
 Documentation: https://github.com/jordanhubbard/webmux
 `);
+  if (signing?.notaryProfile) {
+    notarizeMacOSDistribution(stage, path.join(temporary, 'distribution.zip'), signing.notaryProfile, app);
+  }
   fs.mkdirSync(output, { recursive: true });
   const archive = path.join(output, `${name}.${goos === 'windows' ? 'zip' : 'tar.gz'}`);
   execFileSync('tar', goos === 'windows' ? ['-a', '-cf', archive, '-C', temporary, name]

@@ -324,13 +324,19 @@ jobs:
           version=$(node scripts/release-metadata.mts validate)
           scratch=$(mktemp -d "$RUNNER_TEMP/webmux-notarized.XXXXXXXX")
           trap 'rm -rf "$scratch"' EXIT
-          for prefix in webmux webmux-server; do
+          for prefix in webmux webmux-server webmux-client; do
             bundle="$prefix-$version-darwin-arm64-native"
-            tar -xzf "dist/$bundle.tar.gz" -C "$scratch" "$bundle/WebMux.app"
-            app="$scratch/$bundle/WebMux.app"
-            codesign --verify --deep --strict "$app"
-            xcrun stapler validate "$app"
-            spctl --assess --type execute "$app"
+            tar -xzf "dist/$bundle.tar.gz" -C "$scratch"
+            if [ "$prefix" != webmux-client ]; then
+              app="$scratch/$bundle/WebMux.app"
+              node scripts/check-macos-signature.mts --official-release app "$app"
+              xcrun stapler validate "$app"
+              spctl --assess --type execute "$app"
+              node scripts/check-macos-signature.mts --official-release server "$scratch/$bundle/bin/webmux"
+            fi
+            if [ "$prefix" != webmux-server ]; then
+              node scripts/check-macos-signature.mts --official-release client "$scratch/$bundle/bin/webmux-client"
+            fi
           done
           node scripts/macos-notarization-proof.mts write dist "$RUNNER_TEMP/webmux-notarization-proof.json" "$GITHUB_SHA" "$GITHUB_RUN_ID"
       - name: Upload macOS notarization proof
