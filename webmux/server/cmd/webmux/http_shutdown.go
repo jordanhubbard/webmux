@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"net"
 	"net/http"
 	"sync"
@@ -35,4 +37,21 @@ func (p *pendingHTTPConnections) close() {
 	for conn := range connections {
 		_ = conn.Close()
 	}
+}
+
+// Shut down all listeners within the same grace period. An active request on
+// one listener must not postpone closing another listener to new requests.
+func shutdownHTTPServers(ctx context.Context, servers []*http.Server) error {
+	failures := make([]error, len(servers))
+	var draining sync.WaitGroup
+	for i, server := range servers {
+		draining.Go(func() {
+			if err := server.Shutdown(ctx); err != nil {
+				_ = server.Close()
+				failures[i] = err
+			}
+		})
+	}
+	draining.Wait()
+	return errors.Join(failures...)
 }
