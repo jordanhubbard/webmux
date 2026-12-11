@@ -16,6 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Keep remote handoffs available when an older failed refresh arrives after a newer request has verified the peer. [#1320](https://github.com/jordanhubbard/webmux/pull/1320)
 - Retry remote handoffs when the receiving session temporarily loses repository verification. [#1324](https://github.com/jordanhubbard/webmux/pull/1324)
 - Stop Windows Git child processes when repository verification is canceled or times out. [#1329](https://github.com/jordanhubbard/webmux/pull/1329)
+- Enforce the SSH recovery probe deadline when a child keeps the output pipe open, and reject oversized capability replies. [#1322](https://github.com/jordanhubbard/webmux/pull/1322)
 
 ### Packaging
 
@@ -25,6 +26,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Diagnostics
 
 - Report automatic recovery refusal stages, Windows peer route failures, Xvfb startup failures, and Windows Git process and output-drain timings. [#1302](https://github.com/jordanhubbard/webmux/pull/1302) · [#1313](https://github.com/jordanhubbard/webmux/pull/1313) · [#1311](https://github.com/jordanhubbard/webmux/pull/1311) · [#1316](https://github.com/jordanhubbard/webmux/pull/1316)
+- Record where native Windows browser handle snapshots spend their diagnostic deadline. [#1331](https://github.com/jordanhubbard/webmux/pull/1331)
 
 ## [1.9.10] - 2026-12-10
 
