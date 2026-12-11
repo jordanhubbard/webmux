@@ -128,6 +128,32 @@ func TestEventsRequireAuthentication(t *testing.T) {
 	}
 }
 
+func TestEventsCloseBeforeHTTPDrain(t *testing.T) {
+	api, handler := fixture(t, "local")
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	owner := responseToken(t, request(handler, "POST", "/api/auth/bootstrap",
+		`{"username":"owner","password":"`+rand.Text()+`"}`, ""))
+	stream, code := openSSE(t, srv.URL, "/api/events", owner, nil)
+	if code != http.StatusOK {
+		t.Fatalf("open stream: status %d", code)
+	}
+
+	api.CloseEventStreams()
+	ev := stream.next(t)
+	if ev.Type != "stream.resync" || ev.Data["reason"] != session.ResyncClosed {
+		t.Fatalf("unexpected final event: %+v", ev)
+	}
+
+	requireStatus(t, request(handler, "GET", "/api/events", "", owner), http.StatusServiceUnavailable)
+	requireStatus(t, request(handler, "GET", "/api/sessions", "", owner), http.StatusOK)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := srv.Config.Shutdown(ctx); err != nil {
+		t.Fatalf("HTTP drain did not finish with the client still connected: %v", err)
+	}
+}
+
 func TestEventsStreamOrderResumeAndOwnerIsolation(t *testing.T) {
 	base, owner, other, handler := eventFixture(t)
 	live, code := openSSE(t, base, "/api/events", owner, nil)

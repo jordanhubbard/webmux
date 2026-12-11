@@ -1403,7 +1403,7 @@ func (b *Broker) Close() error {
 		return nil
 	}
 	b.closed = true
-	b.events.closeAll()
+	b.CloseEventStreams()
 	close(b.policyStop)
 	var processes []process
 	for _, e := range b.entries {
