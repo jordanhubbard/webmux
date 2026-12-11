@@ -37,7 +37,11 @@ test('downloads all owned module graphs once and scopes HTTP/1.1 to children', t
     time += 100;
     return { status: 0 };
   } });
-  assert.deepEqual(calls, moduleDirectories.map(directory => join(root, directory)));
+  assert.deepEqual(calls, [
+    'webmux/server',
+    'webmux/server/internal/thirdparty/ultraviolet',
+    'webmux/server/internal/thirdparty/vt',
+  ].map(directory => join(root, directory)));
   assert.deepEqual(env, original);
 });
 
