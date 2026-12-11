@@ -28,6 +28,7 @@ type RPCRequest struct {
 	WindowsRebootEvidence    bool                       `json:"windows_reboot_evidence,omitempty"`
 	ExecutionBootEvidence    bool                       `json:"execution_boot_evidence,omitempty"`
 	ClaudeTaskEvidence       bool                       `json:"claude_task_evidence,omitempty"`
+	ClaudePendingEvidence    bool                       `json:"claude_pending_evidence,omitempty"`
 	OpenCodeBootEvidence     bool                       `json:"opencode_boot_evidence,omitempty"`
 	OpenCodeTaskEvidence     bool                       `json:"opencode_task_evidence,omitempty"`
 	OpenCodeRecoveryEvidence bool                       `json:"opencode_recovery_evidence,omitempty"`
@@ -399,7 +400,8 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		// Negotiation adds observations, never execution authority.
 		wireState.Task = nil
 	} else if openCodeTask && !request.OpenCodeTaskEvidence ||
-		!request.ClaudeTaskEvidence && wireState.Task != nil && wireState.Task.Provider == "claude" && wireState.Task.Status == "complete" {
+		wireState.Task != nil && wireState.Task.Provider == "claude" && wireState.Task.Status != "unknown" &&
+			(!request.ClaudeTaskEvidence || wireState.Task.Status == "in-progress" && !request.ClaudePendingEvidence) {
 		// Older readers cannot validate newer provider-specific task evidence.
 		wireState.Task = sealTaskCheckpoint(unknownTask(cachedActivity(state), "provider-task-evidence-unavailable"), request.Key)
 	}

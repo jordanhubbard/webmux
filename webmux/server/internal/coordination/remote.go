@@ -78,6 +78,8 @@ func (r RemoteReceipt) Valid(w WireMessage) bool {
 	}
 	switch r.State {
 	case "absent", "refused", "admitted", "delivered", "acknowledged", "completed":
+	case "recipient-project-unavailable":
+		return w.Overlap == nil && r.Delivered == nil && r.Acknowledged == nil && r.Completed == nil
 	default:
 		return false
 	}
@@ -99,13 +101,14 @@ func messageRank(state string) int {
 }
 
 type RemoteRecord struct {
-	Envelope         WireMessage `json:"envelope"`
-	Route            RemoteRoute `json:"route"`
-	Admitted         bool        `json:"remote_admitted"`
-	Attempted        bool        `json:"attempted"`
-	Terminal         bool        `json:"terminal"`
-	Transport        string      `json:"transport"`
-	ProjectWaitUntil time.Time   `json:"project_wait_until,omitzero"`
+	Envelope           WireMessage `json:"envelope"`
+	Route              RemoteRoute `json:"route"`
+	Admitted           bool        `json:"remote_admitted"`
+	Attempted          bool        `json:"attempted"`
+	Terminal           bool        `json:"terminal"`
+	Transport          string      `json:"transport"`
+	ProjectWaitUntil   time.Time   `json:"project_wait_until,omitzero"`
+	RecipientWaitUntil time.Time   `json:"recipient_wait_until,omitzero"`
 }
 type incomingMessage struct {
 	Hash     string      `json:"hash"`
@@ -202,7 +205,12 @@ func (s *Service) Exchange(node string, scope SenderScope, inputs []MemberInput,
 		if err != nil {
 			return err
 		}
-		accepted := found && target.Ref == w.To && target.Present && target.Active && target.Revoked == nil && projectID(target) == w.Project
+		active := found && target.Ref == w.To && target.Present && target.Active && target.Revoked == nil
+		if active && w.Overlap == nil && target.Project == nil && target.ProjectStatus == "repository-unverified" {
+			out.State = "recipient-project-unavailable"
+			return nil
+		}
+		accepted := active && projectID(target) == w.Project
 		if accepted && w.Overlap != nil {
 			claim, exists, e := get[Claim](bucket(tx, "claims"), w.Overlap.Recipient.ID)
 			if e != nil {
@@ -359,6 +367,9 @@ func (s *Service) BeginRemoteAttempt(node, id string, inputs []MemberInput) (boo
 			}
 		} else {
 			switch {
+			case !record.RecipientWaitUntil.IsZero() && !now.Before(record.RecipientWaitUntil):
+				record.Terminal = true
+				record.Transport = "recipient-project-expired"
 			case !record.ProjectWaitUntil.IsZero() && !now.Before(record.ProjectWaitUntil):
 				record.Terminal = true
 				record.Transport = "sender-project-expired"
@@ -447,10 +458,12 @@ func (s *Service) ApplyRemoteReceipt(node string, w WireMessage, receipt RemoteR
 		return err
 	}
 	return db.Update(func(tx *bolt.Tx) error {
-		if err := initialize(tx, node, s.Now()); err != nil {
+		now := s.Now()
+		if err := initialize(tx, node, now); err != nil {
 			return err
 		}
-		if _, err := authorityTime(tx, s.Now()); err != nil {
+		now, err := authorityTime(tx, now)
+		if err != nil {
 			return err
 		}
 		record, exists, err := get[RemoteRecord](bucket(tx, "remote_outbox"), w.ID)
@@ -484,8 +497,21 @@ func (s *Service) ApplyRemoteReceipt(node string, w WireMessage, receipt RemoteR
 		case "refused":
 			record.Terminal = true
 			record.Transport = "refused"
+		case "recipient-project-unavailable":
+			if !record.Attempted || record.Admitted {
+				return ErrInvalid
+			}
+			if record.RecipientWaitUntil.IsZero() {
+				record.RecipientWaitUntil = now.Add(remoteProjectWait)
+			}
+			record.Transport = "recipient-project-unavailable"
+			if !now.Before(record.RecipientWaitUntil) {
+				record.Terminal = true
+				record.Transport = "recipient-project-expired"
+			}
 		default:
 			record.Admitted = true
+			record.RecipientWaitUntil = time.Time{}
 			record.Transport = "remote-admitted"
 			if messageRank(receipt.State) > messageRank(message.State) {
 				message.State = receipt.State

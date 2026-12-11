@@ -172,3 +172,103 @@ func TestClaudeCompletionRequiresQuietStopAndSettledJournal(t *testing.T) {
 		t.Fatalf("registered background work reported as complete: %+v", got)
 	}
 }
+
+func TestClaudePendingCheckpointFollowsAuthenticatedJournal(t *testing.T) {
+	hostFixture(t)
+	home, cwd := t.TempDir(), t.TempDir()
+	project := filepath.Join(home, "projects", "fixture")
+	if err := os.MkdirAll(project, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const id = "08bbfe0e-d31c-4cb6-9d18-546eea56a08c"
+	const instance = "claude-pending-fixture"
+	file := filepath.Join(project, id+".jsonl")
+	if err := RecordHostEvent(Event{
+		Kind: "cli", CLI: "claude", Version: "2.1.341 (Claude Code)", Instance: instance,
+		Cwd: cwd, SessionID: id, StateFile: file, NativeEvidence: "native-hook",
+		Configuration: &NativeConfiguration{
+			Version: 2, Roots: map[string]string{"CLAUDE_CONFIG_DIR": home},
+			Executable: &NativeExecutable{Path: filepath.Join(home, "claude"), SHA256: strings.Repeat("0", 64)},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	line := func(fields string) string {
+		return fmt.Sprintf("{\"sessionId\":%q,\"cwd\":%q,%s}\n", id, cwd, fields)
+	}
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prompt := line(`"type":"user","uuid":"user-one","promptId":"prompt-one","message":{"content":"private prompt"}`)
+	tool := line(`"type":"assistant","uuid":"tool-message","parentUuid":"user-one","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"toolu_one"}]}`)
+	contextAttachment := line(`"type":"attachment","uuid":"context-one","parentUuid":"user-one","attachment":{"type":"session_context"}`)
+	toolAfterContext := strings.ReplaceAll(tool, "user-one", "context-one")
+	result := line(`"type":"user","uuid":"tool-result","parentUuid":"tool-message","promptId":"prompt-one","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_one","content":"private result"}]}`)
+	submit := claudeSessionObservation{Event: "UserPromptSubmit", SessionID: id, Transcript: file, Cwd: cwd, PromptID: "prompt-one"}
+	write(prompt)
+	if !recordClaudeTurn(testHostSession, testHostKey, instance, cwd, submit) {
+		t.Fatal("authenticated prompt was rejected")
+	}
+	state := hostSnapshot(t)
+	activity := checkpointActivity(state, testHostKey)
+	pending := observeNativeTask(t.Context(), activity, nil)
+	if pending.Validate() != nil || pending.Status != "in-progress" || pending.Reason != claudePromptPendingReason ||
+		pending.TaskID != submit.PromptID || pending.BoundaryOffset != int64(len(prompt)) || pending.Sequence != 1 ||
+		pending.AllowsAutomaticNative(&activity) {
+		t.Fatalf("unexpected prompt checkpoint: %+v", pending)
+	}
+	for _, tc := range []struct{ name, content, status, reason string }{
+		{"committed tool result", prompt + tool + result, "in-progress", claudeFollowupPendingReason},
+		{"native context chain", prompt + contextAttachment + toolAfterContext + result, "in-progress", claudeFollowupPendingReason},
+		{"unrecognized attachment", prompt + strings.ReplaceAll(contextAttachment, "session_context", "unknown") + toolAfterContext + result, "unknown", "provider-task-evidence-unavailable"},
+		{"unmatched tool", prompt + tool, "unknown", "native-claude-tool-outcome-uncertain"},
+		{"wrong parent", prompt + tool + strings.ReplaceAll(result, "tool-message", "another-message"), "unknown", "provider-task-evidence-unavailable"},
+		{"journal behind proof", strings.ReplaceAll(prompt, "private prompt", "shorter"), "unknown", "native-journal-behind-checkpoint"},
+		{"modified prefix", strings.ReplaceAll(prompt, "private prompt", "changed prompt") + tool + result, "unknown", "native-journal-history-conflict"},
+		{"partial line", prompt + tool + result + "{", "unknown", "provider-task-evidence-unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write(tc.content)
+			got := observeNativeTask(t.Context(), activity, pending)
+			if got.Validate() != nil || got.Status != tc.status || got.Reason != tc.reason || got.AllowsAutomaticNative(&activity) {
+				t.Fatalf("unexpected observation: %+v", got)
+			}
+		})
+	}
+	write(prompt + tool + result)
+	legacy := *state.ClaudeTurn
+	legacy.Event = ""
+	legacy.Signature = legacy.sign(testHostKey)
+	state.ClaudeTurn = &legacy
+	if got := observeNativeTask(t.Context(), checkpointActivity(state, testHostKey), pending); got.Status != "unknown" {
+		t.Fatalf("receipt without explicit submission gained pending evidence: %+v", got)
+	}
+	for _, supportsPending := range []bool{false, true} {
+		response := HostRPC(t.Context(), RPCRequest{
+			Protocol: 1, SessionID: testHostSession, Key: testHostKey, Operation: "snapshot", TaskEvidence: true,
+			ClaudeTaskEvidence: true, ClaudePendingEvidence: supportsPending,
+		})
+		if response.Error != "" {
+			t.Fatal(response.Error)
+		}
+		var checkpoint *TaskCheckpoint
+		for _, event := range response.Events {
+			if event.Kind == "task" {
+				checkpoint = event.Task
+			}
+		}
+		if checkpoint == nil || !authenticTaskCheckpoint(checkpoint, testHostKey) ||
+			(checkpoint.Status == "in-progress") != supportsPending {
+			t.Fatalf("pending evidence negotiation %t: %+v", supportsPending, checkpoint)
+		}
+	}
+	persisted := hostSnapshot(t).Task
+	if persisted == nil || persisted.Reason != claudeFollowupPendingReason ||
+		persisted.BoundaryOffset != int64(len(prompt+tool+result)) || persisted.Sequence != 3 ||
+		!authenticTaskCheckpoint(persisted, testHostKey) {
+		t.Fatalf("pending result was not retained as an authenticated checkpoint: %+v", persisted)
+	}
+}

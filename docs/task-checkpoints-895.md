@@ -104,9 +104,9 @@ copied into task metadata. Existing transcript capture/redaction controls retain
 their separate policy. The observer performs no provider launch, terminal input,
 credential transfer or source-file modification.
 
-The owner recovery dialog displays completed, unfinished, paused, blocked and
-unknown task states, including a warning when the journal is behind a durable
-completion. It preserves explicit manual native recovery.
+The owner recovery API reports completed, unfinished, paused, blocked and
+unknown task states, including when the journal is behind a durable completion.
+The toolbar's **Recover** button supports explicit manual native recovery.
 
 ## Validation and remaining implementation
 

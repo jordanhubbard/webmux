@@ -14,15 +14,24 @@ import (
 // process creation; Wait includes Git work and scheduling.
 // These timings alone cannot distinguish CPU scheduling from Git execution.
 type Event struct {
-	ExecutableResolution string        `json:"executable_resolution,omitempty"`
-	Prepare              time.Duration `json:"prepare_ns"`
-	Phase                string        `json:"phase"`
-	Start                time.Duration `json:"start_ns"`
-	Wait                 time.Duration `json:"wait_ns"`
-	Remaining            time.Duration `json:"remaining_ns"`
-	HasDeadline          bool          `json:"has_deadline"`
-	Outcome              string        `json:"outcome"`
-	ExitCode             int           `json:"exit_code"`
+	ExecutableResolution string                `json:"executable_resolution,omitempty"`
+	Prepare              time.Duration         `json:"prepare_ns"`
+	Phase                string                `json:"phase"`
+	Start                time.Duration         `json:"start_ns"`
+	Wait                 time.Duration         `json:"wait_ns"`
+	Remaining            time.Duration         `json:"remaining_ns"`
+	HasDeadline          bool                  `json:"has_deadline"`
+	Outcome              string                `json:"outcome"`
+	ExitCode             int                   `json:"exit_code"`
+	WindowsProcess       *WindowsProcessTiming `json:"windows_process,omitempty"`
+}
+
+// WindowsProcessTiming contains durations only. Elapsed includes the child's
+// time waiting for CPU or I/O. AfterExit includes reaping and output draining.
+type WindowsProcessTiming struct {
+	Elapsed   time.Duration `json:"elapsed_ns"`
+	CPU       time.Duration `json:"cpu_ns"`
+	AfterExit time.Duration `json:"after_exit_ns"`
 }
 
 type traceKey struct{}
@@ -49,7 +58,7 @@ func WithAdditionalTrace(ctx context.Context, observe func(Event)) context.Conte
 	})
 }
 
-// Run is equivalent to command.Run, with timing only when explicitly requested.
+// Run executes and reaps the command, with timing only when explicitly requested.
 // Phase must be a fixed label selected by the caller, never repository data.
 // Capture preparedAt immediately before exec.CommandContext, which may look up
 // the Git executable synchronously before process creation starts.
@@ -62,13 +71,14 @@ func Run(ctx context.Context, phase string, preparedAt time.Time, command *exec.
 // Wait includes time spent running another command before joining this one.
 func Start(ctx context.Context, phase string, preparedAt time.Time, command *exec.Cmd, preparation ...Preparation) func() error {
 	observe, _ := ctx.Value(traceKey{}).(func(Event))
+	ownedGit := len(preparation) != 0 && preparation[0].git
 	if observe == nil {
-		err := command.Start()
+		wait, err := startCommand(ctx, command, ownedGit)
 		return func() error {
 			if err != nil {
 				return err
 			}
-			return command.Wait()
+			return wait()
 		}
 	}
 	event := Event{Phase: phase, Prepare: time.Since(preparedAt), ExitCode: -1}
@@ -80,13 +90,15 @@ func Start(ctx context.Context, phase string, preparedAt time.Time, command *exe
 		event.Remaining = deadline.Sub(preparedAt)
 	}
 	started := time.Now()
-	err := command.Start()
+	wait, err := startCommand(ctx, command, ownedGit)
 	event.Start = time.Since(started)
 	waiting := time.Now()
 	return func() error {
 		if err == nil {
-			err = command.Wait()
-			event.Wait = time.Since(waiting)
+			err = wait()
+			finished := time.Now()
+			event.Wait = finished.Sub(waiting)
+			event.WindowsProcess = windowsProcessTiming(command.ProcessState, finished)
 		}
 		if command.ProcessState != nil {
 			event.ExitCode = command.ProcessState.ExitCode()

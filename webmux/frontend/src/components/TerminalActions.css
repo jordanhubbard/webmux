@@ -26,3 +26,20 @@
 .terminal-actions button:hover:not(:disabled) { background: #2a2a44; }
 .terminal-actions button:disabled { opacity: 0.45; cursor: default; }
 .terminal-actions button:focus-visible { outline: 2px solid #a99cff; outline-offset: 1px; }
+
+.terminal-recovery { position: relative; }
+.terminal-recovery-message {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  width: max-content;
+  max-width: min(22rem, 65vw);
+  padding: 5px 8px;
+  border: 1px solid #48456b;
+  border-radius: 4px;
+  background: #1d1b31;
+  color: #e8e6f8;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -62,7 +62,11 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request, owner string
 }
 
 func (s *Server) getSessionRecovery(w http.ResponseWriter, r *http.Request, owner string) {
-	value, err := s.sessions.Recovery(owner, r.PathValue("id"))
+	read := s.sessions.Recovery
+	if r.URL.Query().Get("view") == "summary" {
+		read = s.sessions.RecoverySummary
+	}
+	value, err := read(owner, r.PathValue("id"))
 	if err != nil {
 		s.sessionError(w, err, "Failed to read session recovery")
 		return
@@ -180,8 +184,13 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 	var input struct {
 		Password          string `json:"password"`
 		ExternalSelection string `json:"externalSelection"`
+		OnlyIfInactive    bool   `json:"onlyIfInactive"`
 	}
 	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if input.OnlyIfInactive && (input.Password != "" || input.ExternalSelection != "") {
+		writeError(w, http.StatusBadRequest, "Recovery does not accept a password or an external attachment selection")
 		return
 	}
 	if value.ManagedThread != "" {
@@ -201,15 +210,19 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 		writeError(w, http.StatusBadRequest, "Unexpected external attachment selection")
 		return
 	}
-	if !value.HasSavedFields() {
+	if !value.HasSavedFields() && !input.OnlyIfInactive {
 		s.handoffs.End(owner, value.ID)
 	}
-	value, err = s.sessions.Reconnect(owner, value.ID, input.Password, input.ExternalSelection)
+	if input.OnlyIfInactive {
+		value, err = s.sessions.ReconnectInactive(owner, value.ID, func() { s.handoffs.End(owner, r.PathValue("id")) })
+	} else {
+		value, err = s.sessions.Reconnect(owner, value.ID, input.Password, input.ExternalSelection)
+	}
 	if err != nil {
 		s.sessionError(w, err, "Failed to reconnect session")
 		return
 	}
-	if value.HasSavedFields() {
+	if value.HasSavedFields() && !input.OnlyIfInactive {
 		s.handoffs.End(owner, value.ID)
 	}
 	writeJSON(w, 200, value)

@@ -123,13 +123,19 @@ logs preserve the native-session descriptor. History readers reject traversal,
 symlinks and substituted files, and remove terminal control sequences rather
 than replaying clipboard/browser requests from disk.
 
+The terminal toolbar's **Recover** button acts on one click. It reopens a saved
+conversation, opens the supported native picker, or starts a shell according to
+the execution host's recovery state. It reattaches disconnected terminals and
+keeps running providers in place. The toolbar reads `?view=summary`, which
+omits transcript excerpts. The click authorizes session recovery only.
+
 `POST` on the same path submits a preview-bound native resume, approved command
 replay or new-shell choice. It binds the owner, broker revision, execution-host
 revision, waiting-worker instance and action UUID. The controller saves intent
 before dispatch; the host consumes the UUID before launch. Repeating a consumed
 request returns its receipt. A lost response is retained as an uncertain outcome.
 When Codex's selected conversation could not be observed, `can_choose_native`
-offers **Choose saved Codex conversation**. This explicit `native-picker` action
+offers its native conversation picker. This explicit `native-picker` action
 opens `codex resume` in the original account and directory, without a prompt or
 an inferred conversation ID. Opening the picker is recorded as `native-selection`,
 not verified task recovery. Command replay can start a fresh conversation.
@@ -139,10 +145,10 @@ An owner who already knows the exact conversation can instead submit `kind:
 that ID in the original account's native store and checks the original project
 before launching. Explicit selection cannot include transcript context or
 automatic task authority, and does not change a blocked or paused native goal.
-Both actions use versioned worker requests: an older waiting helper rejects them
-rather than silently ignoring the selection. Use the explicitly confirmed
-**Restart terminal** action to refresh that waiting terminal's helper before
-retrying; a server restart alone preserves existing tmux workers.
+Both actions use versioned worker requests. An older waiting helper rejects
+unsupported selections. Use the API's preview-bound, explicitly confirmed
+`restart` action to replace that helper. A server restart preserves existing
+tmux workers.
 
 `PATCH` persists the terminal's explicit automatic-native-resume preference.
 Automatic continuation requires active logging, a qualified exact native
