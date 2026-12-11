@@ -50,14 +50,20 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 	}
 	quote := func(value string) string { return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'" }
 	command := quote(self) + " --recovery-claude-hook " + quote(endpoint) + " " + quote(token)
-	settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{"SessionStart": []any{map[string]any{"matcher": "", "hooks": []any{map[string]any{"type": "command", "command": command, "timeout": 2}}}}}})
-	o := &claudeObserver{settings: string(settings), endpoint: endpoint, token: token, observations: make(chan claudeSessionObservation, 8)}
+	handler := []map[string]any{{"type": "command", "command": command, "timeout": 2}}
+	hooks := map[string]any{"SessionStart": []map[string]any{{"hooks": handler}}}
+	if release, _, _ := strings.Cut(version, " "); release == claudeTaskObservationVersion {
+		hooks["UserPromptSubmit"] = []map[string]any{{"hooks": handler}}
+		hooks["Interrupt"] = []map[string]any{{"matcher": "user", "hooks": handler}}
+	}
+	o := &claudeObserver{hooks: hooks, endpoint: endpoint, token: token, observations: make(chan claudeSessionObservation, 8)}
 	done := make(chan struct{})
 	var start, stop sync.Once
 	o.start = func(pid int) {
 		start.Do(func() {
 			go func() {
 				defer close(done)
+				var binding claudeSessionObservation
 				for {
 					conn, err := listener.AcceptUnix()
 					if err != nil {
@@ -74,10 +80,21 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 						if err != nil || !nativeProcessDescendant(peer, pid) {
 							return
 						}
-						select {
-						case o.observations <- message.Observation:
+						observation := message.Observation
+						if observation.Event == "SessionStart" {
+							select {
+							case o.observations <- observation:
+								binding = observation
+								_, _ = conn.Write([]byte{1})
+							default:
+								binding = claudeSessionObservation{}
+							}
+							return
+						}
+						if o.recordTurn != nil && observation.SessionID == binding.SessionID &&
+							observation.Cwd == binding.Cwd && observation.Transcript == binding.Transcript &&
+							o.recordTurn(observation) {
 							_, _ = conn.Write([]byte{1})
-						default:
 						}
 					}()
 				}

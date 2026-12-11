@@ -11,6 +11,8 @@ import (
 	"unicode"
 )
 
+const claudeTaskObservationVersion = "2.1.341"
+
 type claudeSessionObservation struct {
 	Event      string `json:"hook_event_name"`
 	SessionID  string `json:"session_id"`
@@ -18,6 +20,9 @@ type claudeSessionObservation struct {
 	Cwd        string `json:"cwd"`
 	Source     string `json:"source"`
 	AgentID    string `json:"agent_id"`
+	PromptID   string `json:"prompt_id"`
+	Reason     string `json:"reason"`
+	Via        string `json:"via"`
 }
 
 type claudeHookMessage struct {
@@ -26,11 +31,29 @@ type claudeHookMessage struct {
 }
 
 type claudeObserver struct {
-	settings        string
+	hooks           map[string]any
 	endpoint, token string
 	start           func(int)
 	close           func()
 	observations    chan claudeSessionObservation
+	recordTurn      func(claudeSessionObservation) bool
+}
+
+// A WebMux recovery action opens the saved conversation for review. The
+// native option can otherwise submit a turn even when no prompt was supplied.
+func claudeLaunchArgs(args []string, observer *claudeObserver, reviewing bool) []string {
+	if observer == nil && !reviewing {
+		return args
+	}
+	settings := make(map[string]any, 2)
+	if observer != nil {
+		settings["hooks"] = observer.hooks
+	}
+	if reviewing {
+		settings["env"] = map[string]string{"CLAUDE_CODE_RESUME_INTERRUPTED_TURN": "0"}
+	}
+	encoded, _ := json.Marshal(settings)
+	return append([]string{"--settings", string(encoded)}, args...)
 }
 
 func claudeHookEligible(version string, args []string) bool {
@@ -39,7 +62,7 @@ func claudeHookEligible(version string, args []string) bool {
 		return false
 	}
 	switch fields[0] {
-	case "2.1.322", "2.1.341":
+	case "2.1.322", claudeTaskObservationVersion:
 	default:
 		return false
 	}
@@ -54,11 +77,24 @@ func claudeHookEligible(version string, args []string) bool {
 }
 
 func (o claudeSessionObservation) valid() bool {
-	if o.Event != "SessionStart" || o.AgentID != "" || !ValidNativeID("claude", o.SessionID) || !filepath.IsAbs(o.Cwd) || !filepath.IsAbs(o.Transcript) {
+	if o.AgentID != "" || !ValidNativeID("claude", o.SessionID) || !filepath.IsAbs(o.Cwd) || !filepath.IsAbs(o.Transcript) {
 		return false
 	}
-	switch o.Source {
-	case "startup", "resume", "clear", "compact", "fork":
+	switch o.Event {
+	case "SessionStart":
+		switch o.Source {
+		case "startup", "resume", "clear", "compact", "fork":
+		default:
+			return false
+		}
+	case "UserPromptSubmit":
+		if !validTaskID(o.PromptID) {
+			return false
+		}
+	case "Interrupt":
+		if !validTaskID(o.PromptID) || o.Source != "user" || o.Reason != "stop" || o.Via != "terminal" {
+			return false
+		}
 	default:
 		return false
 	}
@@ -101,7 +137,7 @@ func ClaudeSessionHook(args []string, input io.Reader) error {
 }
 
 func observeClaudeSession(event *Event, observation claudeSessionObservation, originalCwd string) {
-	if !observation.valid() {
+	if observation.Event != "SessionStart" || !observation.valid() {
 		return
 	}
 	if !sameDirectory(observation.Cwd, originalCwd) {
