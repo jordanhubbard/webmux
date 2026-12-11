@@ -313,13 +313,16 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	if openCodeCoordination || restoreOpenCodeV2 {
 		key := os.Getenv("WEBMUX_RECOVERY_KEY")
 		var startupProof string
+		systemGit := &openCodeGitSystemSelection{observe: continuation == nil}
 		if continuation != nil {
 			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration); err != nil {
 				return err
 			}
+			systemGit.path = continuation.activity.Configuration.OpenCodeGitSystemPath
 		}
 		if openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {
-			startupProof, _ = openCodePluginProof(cwd, key, nil)
+			startupProof, _ = openCodePluginProof(cwd, key, nil, systemGit)
+			systemGit.observe = false
 		}
 		backendEnv := cliProcessEnvironment(cli, os.Environ(), instance)
 		if continuation != nil {
@@ -345,10 +348,11 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "")
 				if startupProof != "" {
 					configured, rootsErr := openCode.configuredPluginRoots(ctx, cwd)
-					if current, err := openCodePluginProof(cwd, key, nil); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
-						if proof, err := openCodePluginProof(cwd, key, configured); err == nil {
+					if current, err := openCodePluginProof(cwd, key, nil, systemGit); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
+						if proof, err := openCodePluginProof(cwd, key, configured, systemGit); err == nil {
 							event.Configuration.OpenCodePluginProof = proof
 							event.Configuration.OpenCodePluginRoots = configured
+							event.Configuration.OpenCodeGitSystemPath = systemGit.path
 						}
 					}
 				}

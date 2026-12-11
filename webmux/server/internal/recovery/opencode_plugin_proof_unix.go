@@ -25,11 +25,12 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // openCodePluginProof covers conventional startup files and discovery inputs.
 // External plugin code and its dependency graph are not attested by them.
-func openCodePluginProof(cwd, key string, configured []string) (string, error) {
+func openCodePluginProof(cwd, key string, configured []string, systemGit *openCodeGitSystemSelection) (string, error) {
 	if key == "" || !filepath.IsAbs(cwd) {
 		return "", ErrOpenCodeNotDispatched
 	}
@@ -61,7 +62,7 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
 	_, _ = io.WriteString(digest, "webmux-opencode-startup/v12\n")
-	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
+	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
 	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_TUI_CHANNEL", "OPENCODE_FLAGS"} {
@@ -175,10 +176,11 @@ func openCodePluginProof(cwd, key string, configured []string) (string, error) {
 }
 
 type openCodeInputProof struct {
-	digest  hash.Hash
-	encoder *json.Encoder
-	entries int
-	bytes   int64
+	digest    hash.Hash
+	encoder   *json.Encoder
+	entries   int
+	bytes     int64
+	systemGit *openCodeGitSystemSelection
 }
 
 func (p *openCodeInputProof) addConfig(path string) error {
@@ -221,11 +223,12 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 			if marker == ".hg" {
 				helper = "hg"
 			}
-			if err := p.addProjectHelper(helper); err != nil {
+			executable, err := p.addProjectHelper(helper)
+			if err != nil {
 				return err
 			}
 			if marker == ".git" {
-				if err := p.addGitSystemConfig(); err != nil {
+				if err := p.addGitSystemConfig(executable); err != nil {
 					return err
 				}
 				if err := p.addGitUserConfig(); err != nil {
@@ -291,10 +294,10 @@ func (p *openCodeInputProof) addGitUserConfig() error {
 
 // Bind the project's VCS helper without running it. OpenCode can invoke Git
 // during project discovery even when it has a cached project ID.
-func (p *openCodeInputProof) addProjectHelper(name string) error {
+func (p *openCodeInputProof) addProjectHelper(name string) (string, error) {
 	path, err := exec.LookPath(name)
 	if err != nil || !filepath.IsAbs(path) {
-		return ErrOpenCodeNotDispatched
+		return "", ErrOpenCodeNotDispatched
 	}
 	if runtime.GOOS == "darwin" && path == "/usr/bin/git" {
 		// OpenCode bypasses the system Git shim and searches the selected
@@ -316,18 +319,18 @@ func (p *openCodeInputProof) addProjectHelper(name string) error {
 			}
 		}
 		if path == "" {
-			return ErrOpenCodeNotDispatched
+			return "", ErrOpenCodeNotDispatched
 		}
 	}
 	identity, err := readNativeExecutable(context.Background(), path)
 	if err != nil || runtime.GOOS == "darwin" && identity.Path == "/usr/bin/git" {
-		return ErrOpenCodeNotDispatched
+		return "", ErrOpenCodeNotDispatched
 	}
 	// A script can source code outside the observed file on startup.
 	if runtime.GOOS == "linux" {
 		file, err := elf.Open(identity.Path)
 		if err != nil {
-			return ErrOpenCodeNotDispatched
+			return "", ErrOpenCodeNotDispatched
 		}
 		_ = file.Close()
 	} else if file, err := macho.Open(identity.Path); err == nil {
@@ -335,18 +338,18 @@ func (p *openCodeInputProof) addProjectHelper(name string) error {
 	} else {
 		fat, err := macho.OpenFat(identity.Path)
 		if err != nil {
-			return ErrOpenCodeNotDispatched
+			return "", ErrOpenCodeNotDispatched
 		}
 		_ = fat.Close()
 	}
-	return p.encoder.Encode([]any{"vcs", name, path, identity})
+	return identity.Path, p.encoder.Encode([]any{"vcs", name, path, identity})
 }
 
 var openCodeGitSystemInclude = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:includeif|include)(?:[.\t "\]]|$)`)
 
-// An explicit system path is visible to Git even when its user config is
-// verified. Keep the selected path and file in the proof without invoking Git.
-func (p *openCodeInputProof) addGitSystemConfig() error {
+// Replay uses the default path measured during the explicit launch. It never
+// executes a Git command to discover which system file it should verify.
+func (p *openCodeInputProof) addGitSystemConfig(git string) error {
 	disabled := strings.ToLower(os.Getenv("GIT_CONFIG_NOSYSTEM"))
 	switch disabled {
 	case "true", "yes", "on":
@@ -361,8 +364,17 @@ func (p *openCodeInputProof) addGitSystemConfig() error {
 			return p.encoder.Encode([]any{"git-system-config", false})
 		}
 	}
-	path := os.Getenv("GIT_CONFIG_SYSTEM")
-	if err := p.encoder.Encode([]any{"git-system-config", true}); err != nil {
+	path, explicit := os.LookupEnv("GIT_CONFIG_SYSTEM")
+	if !explicit && p.systemGit != nil {
+		if p.systemGit.observe {
+			p.systemGit.path = detectOpenCodeGitSystemPath(git)
+		}
+		path = p.systemGit.path
+		if path == "" {
+			return errOpenCodeGitSystemConfig
+		}
+	}
+	if err := p.encoder.Encode([]any{"git-system-config", true, explicit}); err != nil {
 		return err
 	}
 	if path == "" || path == "/dev/null" {
@@ -376,6 +388,47 @@ func (p *openCodeInputProof) addGitSystemConfig() error {
 		return errOpenCodeGitSystemConfig
 	}
 	return nil
+}
+
+// Called during an explicit launch. Older Git builds can report the source
+// through config --show-origin, or in the error for an absent default file.
+func detectOpenCodeGitSystemPath(git string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	probe := func(args ...string) (string, string, error) {
+		cmd := exec.CommandContext(ctx, git, args...)
+		cmd.Dir = "/"
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C", "HOME=/var/empty", "GIT_CONFIG_GLOBAL=/dev/null"}
+		var output, diagnostic boundedCLIOutput
+		cmd.Stdout, cmd.Stderr = &output, &diagnostic
+		err := cmd.Run()
+		if output.exceeded || diagnostic.exceeded {
+			return "", "", errOpenCodeGitSystemConfig
+		}
+		return output.buffer.String(), diagnostic.buffer.String(), err
+	}
+	valid := func(path string) bool {
+		return filepath.IsAbs(path) && len(path) <= 4096 && !strings.ContainsAny(path, "\r\n\t\x00")
+	}
+	output, _, err := probe("--no-pager", "var", "GIT_CONFIG_SYSTEM")
+	if path := strings.TrimSuffix(output, "\n"); err == nil && valid(path) {
+		return path
+	}
+	output, diagnostic, err := probe("--no-pager", "config", "--system", "--no-includes", "--null", "--list", "--show-origin")
+	if err == nil {
+		first, _, _ := strings.Cut(output, "\x00")
+		path, ok := strings.CutPrefix(first, "file:")
+		if ok && valid(path) {
+			return path
+		}
+	} else {
+		path, ok := strings.CutPrefix(strings.TrimSuffix(diagnostic, "\n"), "fatal: unable to read config file '")
+		path, missing := strings.CutSuffix(path, "': No such file or directory")
+		if ok && missing && valid(path) {
+			return path
+		}
+	}
+	return ""
 }
 
 func openCodeOverlayLeaf(id string) bool {

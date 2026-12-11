@@ -26,7 +26,8 @@ func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfigurat
 	if configuration == nil {
 		return ErrOpenCodeNotDispatched
 	}
-	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots)
+	systemGit := &openCodeGitSystemSelection{path: configuration.OpenCodeGitSystemPath}
+	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots, systemGit)
 	if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
 		return errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
 	}

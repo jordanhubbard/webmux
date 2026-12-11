@@ -178,7 +178,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	t.Run("remote inventory changes after the native item is staged", func(t *testing.T) {
 		t.Setenv("WEBMUX_RECOVERY_KEY", testHostKey)
 		t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
-		proof, err := openCodePluginProof(cwd, testHostKey, nil)
+		proof, err := openCodePluginProof(cwd, testHostKey, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

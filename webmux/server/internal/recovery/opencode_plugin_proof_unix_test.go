@@ -18,7 +18,7 @@ func TestOpenCodeAutomaticLaunchDoesNotProbeWithLoaderOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("LD_LIBRARY_PATH", cwd)
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); !errors.Is(err, errOpenCodeAutomaticLoader) {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); !errors.Is(err, errOpenCodeAutomaticLoader) {
 		t.Fatalf("startup proof with an external loader search path: %v", err)
 	}
 	if err := runNativeCLI("opencode", nil, binary, true, &openCodeContinuation{}); !errors.Is(err, errOpenCodeAutomaticLoader) {
@@ -34,7 +34,7 @@ func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) 
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	proof := func() string {
 		t.Helper()
-		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		got, err := openCodePluginProof(cwd, "fixture-key", nil, nil)
 		if err != nil || !validBootDigest(got) {
 			t.Fatalf("plugin proof: %v", err)
 		}
@@ -70,7 +70,7 @@ func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) 
 	if err := os.Mkdir(tuiOnly, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); !errors.Is(err, errOpenCodeAutomaticPlugin) {
 		t.Fatalf("a discovered TUI-only extension obtained a proof: %v", err)
 	}
 	if err := os.Remove(tuiOnly); err != nil {
@@ -79,7 +79,7 @@ func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) 
 	if err := os.Symlink(path, filepath.Join(plugins, "linked.js")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); err == nil {
 		t.Fatal("a symlinked plugin was attested")
 	}
 }
@@ -115,7 +115,7 @@ func TestOpenCodeStartupProofBindsConfigSubstitutions(t *testing.T) {
 	write("selector", "./original\n")
 	proof := func() string {
 		t.Helper()
-		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		got, err := openCodePluginProof(cwd, "fixture-key", nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +150,7 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 	}
 	proof := func() string {
 		t.Helper()
-		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		got, err := openCodePluginProof(cwd, "fixture-key", nil, nil)
 		if err != nil || !validBootDigest(got) {
 			t.Fatalf("startup proof: %q, %v", got, err)
 		}
@@ -189,7 +189,7 @@ func TestOpenCodeStartupProofBindsInheritedTransportRouting(t *testing.T) {
 	cwd := t.TempDir()
 	proof := func() string {
 		t.Helper()
-		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		got, err := openCodePluginProof(cwd, "fixture-key", nil, nil)
 		if err != nil || got == "" {
 			t.Fatal("missing startup proof:", err)
 		}
@@ -225,7 +225,7 @@ func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
 	}
 	proof := func() string {
 		t.Helper()
-		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		got, err := openCodePluginProof(cwd, "fixture-key", nil, nil)
 		if err != nil || len(got) != 64 {
 			t.Fatalf("invalid startup proof: %v", err)
 		}
@@ -241,13 +241,13 @@ func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
 		t.Fatal("a catalog endpoint changed without invalidating the proof")
 	}
 	write(`{"fixture":`)
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); err == nil {
 		t.Fatal("malformed override catalog was accepted")
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); err == nil {
 		t.Fatal("missing override catalog was accepted")
 	}
 	t.Setenv("OPENCODE_MODELS_PATH", "")
@@ -272,7 +272,7 @@ func TestOpenCodeStartupProofBindsTUIPlugins(t *testing.T) {
 	}
 	proof := func() string {
 		t.Helper()
-		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		got, err := openCodePluginProof(cwd, "fixture-key", nil, nil)
 		if err != nil || !validBootDigest(got) {
 			t.Fatalf("TUI startup proof: %v", err)
 		}
@@ -286,14 +286,14 @@ func TestOpenCodeStartupProofBindsTUIPlugins(t *testing.T) {
 	}
 	write(config, fmt.Sprintf("{ // native CLI configuration\n\"plugins\":[%q,],\n}", plugin))
 	write(filepath.Join(plugin, "tui.ts"), `export const witness = "original";`)
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); !errors.Is(err, errOpenCodeAutomaticPlugin) {
 		t.Fatalf("a configured TUI extension obtained a proof: %v", err)
 	}
-	if _, err := openCodePluginProof(cwd, "fixture-key", []string{"server-plugin"}); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+	if _, err := openCodePluginProof(cwd, "fixture-key", []string{"server-plugin"}, nil); !errors.Is(err, errOpenCodeAutomaticPlugin) {
 		t.Fatalf("a configured server extension obtained a proof: %v", err)
 	}
 	t.Setenv("OPENCODE_CLI_CONFIG_CONTENT", `{"plugins":["external-npm-plugin"]}`)
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); err == nil {
 		t.Fatal("an unverified inline TUI package obtained a proof")
 	}
 }
@@ -321,7 +321,7 @@ func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 	}
 	proof := func() string {
 		t.Helper()
-		got, err := openCodePluginProof(cwd, "fixture-key", nil)
+		got, err := openCodePluginProof(cwd, "fixture-key", nil, nil)
 		if err != nil || !validBootDigest(got) {
 			t.Fatalf("startup proof: %q, %v", got, err)
 		}
@@ -351,7 +351,7 @@ func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 		t.Fatal("changed overlay config substitution retained the proof")
 	}
 	write(filepath.Join(common, "opencode"), "../elsewhere\n")
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); err == nil {
 		t.Fatal("out-of-tree cached identity from a linked worktree was attested")
 	}
 	alternate := t.TempDir()
@@ -359,7 +359,7 @@ func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 	write(filepath.Join(alternate, "opencode"), "fixture\n")
 	_ = proof()
 	write(filepath.Join(alternate, "opencode"), "..\n")
-	if _, err := openCodePluginProof(cwd, "fixture-key", nil); err == nil {
+	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); err == nil {
 		t.Fatal("out-of-tree cached identity from GIT_COMMON_DIR was attested")
 	}
 }
@@ -381,7 +381,7 @@ func TestOpenCodeStartupProofRefusesChangedVCSHelper(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(cwd, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if proof, err := openCodePluginProof(cwd, "fixture", nil); err != nil || !validBootDigest(proof) {
+	if proof, err := openCodePluginProof(cwd, "fixture", nil, nil); err != nil || !validBootDigest(proof) {
 		t.Fatalf("native Git did not obtain a startup proof: %v", err)
 	}
 	if err := os.Remove(selected); err != nil {
@@ -391,7 +391,7 @@ func TestOpenCodeStartupProofRefusesChangedVCSHelper(t *testing.T) {
 	if err := os.WriteFile(selected, []byte(fmt.Sprintf("#!/bin/sh\ntouch %q\n", marker)), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openCodePluginProof(cwd, "fixture", nil); !errors.Is(err, ErrOpenCodeNotDispatched) {
+	if _, err := openCodePluginProof(cwd, "fixture", nil, nil); !errors.Is(err, ErrOpenCodeNotDispatched) {
 		t.Fatalf("a script substituted for Git obtained a startup proof: %v", err)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -408,7 +408,7 @@ func TestOpenCodeStartupProofBindsGitUserConfig(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(cwd, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	original, err := openCodePluginProof(cwd, "fixture", nil)
+	original, err := openCodePluginProof(cwd, "fixture", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,13 +420,13 @@ func TestOpenCodeStartupProofBindsGitUserConfig(t *testing.T) {
 		}
 	}
 	write("[user]\n\tname = Fixture\n")
-	changed, err := openCodePluginProof(cwd, "fixture", nil)
+	changed, err := openCodePluginProof(cwd, "fixture", nil, nil)
 	if err != nil || changed == original {
 		t.Fatalf("benign Git configuration did not change the proof: %v", err)
 	}
 	for _, section := range []string{`[FiLtEr "fixture"]`, `[filter.fixture]`, "[include]", `[includeIf "gitdir:fixture"]`} {
 		write(section + "\n")
-		if _, err := openCodePluginProof(cwd, "fixture", nil); !errors.Is(err, errOpenCodeGitUserConfig) {
+		if _, err := openCodePluginProof(cwd, "fixture", nil, nil); !errors.Is(err, errOpenCodeGitUserConfig) {
 			t.Fatalf("external Git configuration %q was admitted: %v", section, err)
 		}
 	}
@@ -451,7 +451,7 @@ func TestOpenCodeStartupProofBindsGitSystemConfig(t *testing.T) {
 	}
 	proof := func() string {
 		t.Helper()
-		digest, err := openCodePluginProof(cwd, "fixture", nil)
+		digest, err := openCodePluginProof(cwd, "fixture", nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -469,7 +469,7 @@ func TestOpenCodeStartupProofBindsGitSystemConfig(t *testing.T) {
 	}
 	for _, section := range []string{"[include]", `[includeIf "gitdir:/fixture/"]`} {
 		write(section + "\n\tpath = /fixture/unverified\n")
-		if _, err := openCodePluginProof(cwd, "fixture", nil); !errors.Is(err, errOpenCodeGitSystemConfig) {
+		if _, err := openCodePluginProof(cwd, "fixture", nil, nil); !errors.Is(err, errOpenCodeGitSystemConfig) {
 			t.Fatalf("unverified system include %q was admitted: %v", section, err)
 		}
 	}
@@ -478,5 +478,54 @@ func TestOpenCodeStartupProofBindsGitSystemConfig(t *testing.T) {
 	write("[user]\n\tname = Unused\n")
 	if disabled == missing || disabled != proof() {
 		t.Fatal("disabling the system config must bind the disabled lookup, not the unused file")
+	}
+}
+
+func TestOpenCodeStartupProofUsesRecordedDefaultGitSystemConfig(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "false")
+	t.Setenv("GIT_CONFIG_SYSTEM", "")
+	if err := os.Unsetenv("GIT_CONFIG_SYSTEM"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(cwd, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	launcher, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	if err := os.Symlink(launcher, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	// This executable cannot answer a Git query. Verification must use the
+	// recorded path while independently binding the installed helper identity.
+	t.Setenv("PATH", bin)
+	path := filepath.Join(t.TempDir(), "system.gitconfig")
+	if err := os.WriteFile(path, []byte("[core]\n\tfilemode = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	system := &openCodeGitSystemSelection{path: path}
+	proof, err := openCodePluginProof(cwd, "fixture", nil, system)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configuration := &NativeConfiguration{OpenCodePluginProof: proof, OpenCodeGitSystemPath: path}
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration); err != nil {
+		t.Fatalf("could not verify recorded Git system configuration: %v", err)
+	}
+	legacy := &NativeConfiguration{OpenCodePluginProof: proof}
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", legacy); err == nil {
+		t.Fatal("a missing recorded system config path authorized continuation")
+	}
+	if err := os.WriteFile(path, []byte("[filter \"fixture\"]\n\tclean = /fixture/replacement\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration); err == nil {
+		t.Fatal("a changed default system filter inherited the original proof")
 	}
 }

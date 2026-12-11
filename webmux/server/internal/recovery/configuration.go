@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -19,13 +20,19 @@ import (
 // A non-nil snapshot also records absence: unset roots must not inherit a
 // different terminal's override when the provider is recreated.
 type NativeConfiguration struct {
-	OpenCodePluginRoots []string          `json:"opencode_plugin_roots,omitempty" yaml:"opencode_plugin_roots,omitempty"`
-	OpenCodePluginProof string            `json:"opencode_plugin_proof,omitempty" yaml:"opencode_plugin_proof,omitempty"`
-	OpenCodeProfile     string            `json:"opencode_profile,omitempty" yaml:"opencode_profile,omitempty"`
-	Version             int               `json:"version,omitempty" yaml:"version,omitempty"`
-	Roots               map[string]string `json:"roots" yaml:"roots"`
-	Executable          *NativeExecutable `json:"executable,omitempty" yaml:"executable,omitempty"`
-	ManualReason        string            `json:"manual_reason,omitempty" yaml:"manual_reason,omitempty"`
+	OpenCodeGitSystemPath string            `json:"opencode_git_system_path,omitempty" yaml:"opencode_git_system_path,omitempty"`
+	OpenCodePluginRoots   []string          `json:"opencode_plugin_roots,omitempty" yaml:"opencode_plugin_roots,omitempty"`
+	OpenCodePluginProof   string            `json:"opencode_plugin_proof,omitempty" yaml:"opencode_plugin_proof,omitempty"`
+	OpenCodeProfile       string            `json:"opencode_profile,omitempty" yaml:"opencode_profile,omitempty"`
+	Version               int               `json:"version,omitempty" yaml:"version,omitempty"`
+	Roots                 map[string]string `json:"roots" yaml:"roots"`
+	Executable            *NativeExecutable `json:"executable,omitempty" yaml:"executable,omitempty"`
+	ManualReason          string            `json:"manual_reason,omitempty" yaml:"manual_reason,omitempty"`
+}
+
+type openCodeGitSystemSelection struct {
+	path    string
+	observe bool
 }
 
 func (c *NativeConfiguration) Clone() *NativeConfiguration {
@@ -113,6 +120,10 @@ func (c *NativeConfiguration) Validate(cli string) error {
 	}
 	if len(c.OpenCodePluginRoots) > 16 || (len(c.OpenCodePluginRoots) != 0 && c.OpenCodePluginProof == "") {
 		return errors.New("invalid OpenCode configured plugin roots")
+	}
+	if path := c.OpenCodeGitSystemPath; path != "" && (cli != "opencode" || c.OpenCodePluginProof == "" ||
+		!filepath.IsAbs(path) || len(path) > 4096 || strings.ContainsFunc(path, unicode.IsControl)) {
+		return errors.New("invalid OpenCode Git system configuration path")
 	}
 	for i, root := range c.OpenCodePluginRoots {
 		if !validOpenCodePluginRoot(root) || (i > 0 && root <= c.OpenCodePluginRoots[i-1]) {
