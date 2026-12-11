@@ -180,15 +180,18 @@ func TestCoordinationPeerAuthorizationProjectIsolationAndTLS(t *testing.T) {
 
 func TestCoordinationSnapshotWireTrace(t *testing.T) {
 	var refuseProof atomic.Bool
+	var refusedProof, reachedSnapshot atomic.Bool
 	var cancelSnapshot atomic.Pointer[context.CancelFunc]
 	releaseSnapshot := make(chan struct{})
 	defer close(releaseSnapshot)
 	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == nodeIdentityPath && refuseProof.Load() {
+			refusedProof.Store(true)
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		if cancel := cancelSnapshot.Load(); r.URL.Path == coordinationSnapshotPath && cancel != nil {
+			reachedSnapshot.Store(true)
 			(*cancel)()
 			<-releaseSnapshot
 			return
@@ -209,6 +212,9 @@ func TestCoordinationSnapshotWireTrace(t *testing.T) {
 		cancel()
 		if outcome != "unavailable" || canceled != verified {
 			t.Fatalf("unexpected snapshot outcome (state=%s canceled=%t)", outcome, canceled)
+		}
+		if !refusedProof.Load() || reachedSnapshot.Load() != verified {
+			t.Fatalf("controlled peer handler was not observed (verified=%t)", verified)
 		}
 		var record struct {
 			Trace            string `json:"trace"`
