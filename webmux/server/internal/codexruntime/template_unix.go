@@ -28,7 +28,7 @@ func (c *Client) qualifiedTemplateHome(home string) bool {
 // a conversation through the stock shared daemon. Coordination uses its own
 // version check for configuration and worker binding.
 func SupportsSharedViewerCLI(cliVersion string) bool {
-	return cliVersion == "codex-cli "+workerbinding.CodexVersion || cliVersion == "codex-cli 0.177.0"
+	return cliVersion == "codex-cli "+workerbinding.CodexVersion || cliVersion == "codex-cli 0.177.0" || cliVersion == "codex-cli 0.177.1"
 }
 
 func (c *Client) qualifiedViewerHome(home, expectedVersion string) bool {
