@@ -29,6 +29,7 @@ type foreignFixtureCredential struct {
 	User          string `json:"user"`
 	Password      string `json:"password"`
 	ReadableOwner bool   `json:"readable_owner"`
+	LimitedQuery  bool   `json:"limited_query"`
 }
 
 func fixtureAccess(sid *windows.SID, access windows.ACCESS_MASK) windows.EXPLICIT_ACCESS {
@@ -112,9 +113,13 @@ func suspendedForeignProcess(credential foreignFixtureCredential, job windows.Ha
 	if err != nil {
 		return 0, err
 	}
+	queryAccess := windows.ACCESS_MASK(windows.PROCESS_QUERY_INFORMATION | windows.PROCESS_QUERY_LIMITED_INFORMATION | windows.SYNCHRONIZE)
+	if credential.LimitedQuery {
+		queryAccess = windows.PROCESS_QUERY_LIMITED_INFORMATION | windows.SYNCHRONIZE
+	}
 	rootAccess := windows.ACCESS_MASK(0)
 	if credential.ReadableOwner {
-		rootAccess = windows.PROCESS_QUERY_INFORMATION | windows.PROCESS_QUERY_LIMITED_INFORMATION | windows.SYNCHRONIZE
+		rootAccess = queryAccess
 	}
 	processACL, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{
 		fixtureAccess(current.User.Sid, rootAccess),
@@ -135,7 +140,17 @@ func suspendedForeignProcess(credential foreignFixtureCredential, job windows.Ha
 	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 		return 0, errors.New("unexpected fixture refusal")
 	}
-	probe, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, process.ProcessId)
+	if credential.LimitedQuery {
+		full, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.SYNCHRONIZE, false, process.ProcessId)
+		if err == nil {
+			windows.CloseHandle(full)
+			return 0, errors.New("fixture did not deny full process query rights")
+		}
+		if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			return 0, errors.New("unexpected full process query refusal")
+		}
+	}
+	probe, err := windows.OpenProcess(uint32(queryAccess), false, process.ProcessId)
 	if credential.ReadableOwner {
 		if err != nil {
 			return 0, err
@@ -285,17 +300,24 @@ func init() {
 
 func TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal(t *testing.T) {
 	assertFixtureDriverPrivilege(t)
-	t.Run("readable-owner", func(t *testing.T) { runForeignPermissionControl(t, true) })
+	t.Run("readable-owner", func(t *testing.T) { runForeignPermissionControl(t, true, false) })
 	assertFixtureDriverPrivilege(t)
-	t.Run("unreadable-owner", func(t *testing.T) { runForeignPermissionControl(t, false) })
+	t.Run("limited-query-owner", func(t *testing.T) { runForeignPermissionControl(t, true, true) })
+	assertFixtureDriverPrivilege(t)
+	t.Run("unreadable-owner", func(t *testing.T) { runForeignPermissionControl(t, false, false) })
 	assertFixtureDriverPrivilege(t)
 }
 
-func runForeignPermissionControl(t *testing.T, readable bool) {
+func runForeignPermissionControl(t *testing.T, readable, limitedQuery bool) {
 	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
 		t.Fatal("permission fixture requires a disposable hosted runner")
 	}
-	credential := foreignFixtureCredential{os.Getenv("WEBMUX_TEST_FOREIGN_USERNAME"), os.Getenv("WEBMUX_TEST_FOREIGN_PASSWORD"), readable}
+	credential := foreignFixtureCredential{
+		User:          os.Getenv("WEBMUX_TEST_FOREIGN_USERNAME"),
+		Password:      os.Getenv("WEBMUX_TEST_FOREIGN_PASSWORD"),
+		ReadableOwner: readable,
+		LimitedQuery:  limitedQuery,
+	}
 	if len(credential.User) != 15 || !strings.HasPrefix(credential.User, "wmq") || credential.Password == "" {
 		t.Fatal("missing ephemeral fixture account")
 	}
