@@ -35,11 +35,15 @@ func coordinationInspectionTrace(ctx context.Context, logger *slog.Logger, reque
 		overflow := dropped
 		mu.Unlock()
 		for _, event := range snapshot {
-			logger.DebugContext(ctx, "coordination repository witness", "request", request,
+			fields := []any{"request", request,
 				"phase", event.Phase, "executable_resolution", event.ExecutableResolution,
 				"prepare_ns", event.Prepare.Nanoseconds(), "start_ns", event.Start.Nanoseconds(),
 				"wait_ns", event.Wait.Nanoseconds(), "remaining_ns", event.Remaining.Nanoseconds(),
-				"has_deadline", event.HasDeadline, "outcome", event.Outcome, "exit_code", event.ExitCode)
+				"has_deadline", event.HasDeadline, "outcome", event.Outcome, "exit_code", event.ExitCode}
+			if event.WindowsProcess != nil {
+				fields = append(fields, "windows_process", event.WindowsProcess)
+			}
+			logger.DebugContext(ctx, "coordination repository witness", fields...)
 		}
 		if overflow != 0 {
 			logger.DebugContext(ctx, "coordination repository witnesses truncated", "request", request, "dropped", overflow)
