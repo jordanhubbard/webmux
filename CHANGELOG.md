@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Recognize settled Claude Code turns through authenticated hooks on Unix and Windows. Retain deliberate native recovery for interrupted sessions. [#1306](https://github.com/jordanhubbard/webmux/pull/1306) · [#1308](https://github.com/jordanhubbard/webmux/pull/1308) · [#1309](https://github.com/jordanhubbard/webmux/pull/1309)
 - Retry removal of temporarily locked Windows service files and verify cleanup before reporting a successful uninstall. [#1318](https://github.com/jordanhubbard/webmux/pull/1318)
 - Keep remote handoffs available when an older failed refresh arrives after a newer request has verified the peer. [#1320](https://github.com/jordanhubbard/webmux/pull/1320)
+- Retry remote handoffs when the receiving session temporarily loses repository verification. [#1324](https://github.com/jordanhubbard/webmux/pull/1324)
 
 ### Packaging
 
