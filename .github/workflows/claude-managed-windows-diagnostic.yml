@@ -1,0 +1,123 @@
+name: Windows Claude managed recovery diagnostic
+
+on:
+  push:
+    branches: [diag/claude-managed-windows-1333]
+
+permissions:
+  contents: read
+
+jobs:
+  managed:
+    name: Claude 2.1.341 managed recovery (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: x64
+            pe_machine: 34404
+            runner: windows-2022
+          - arch: arm64
+            platform: arm64
+            pe_machine: 43620
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      EXPECTED_GOARCH: ${{ matrix.arch }}
+      EXPECTED_PLATFORM: ${{ matrix.platform }}
+      EXPECTED_MACHINE: ${{ matrix.pe_machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: webmux/server/go.mod
+          architecture: ${{ matrix.platform }}
+          cache-dependency-path: webmux/server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          architecture: ${{ matrix.platform }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+          architecture: ${{ matrix.platform }}
+      - name: Build the terminal fixture and verify the native CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $native = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          if ($native -ne $env:EXPECTED_PLATFORM -or (go env GOARCH).Trim() -ne $env:EXPECTED_GOARCH) {
+            throw 'Requires the requested native Windows architecture'
+          }
+          $root = Join-Path $env:RUNNER_TEMP ('wm1333-' + [guid]::NewGuid().ToString('N'))
+          $receipts = Join-Path $env:RUNNER_TEMP 'webmux-claude-managed-receipts'
+          New-Item -ItemType Directory -Path $root, $receipts | Out-Null
+          "WEBMUX_CLAUDE_FIXTURE=$root" >> $env:GITHUB_ENV
+          "WEBMUX_CLAUDE_RECEIPTS=$receipts" >> $env:GITHUB_ENV
+          Push-Location webmux/server
+          try {
+            go build -o (Join-Path $root 'qualify-claude-review.exe') ./cmd/qualify-claude-review
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture build failed' }
+          } finally { Pop-Location }
+          Push-Location $root
+          try {
+            $package = "@anthropic-ai/claude-code-win32-$($env:EXPECTED_PLATFORM)@2.1.341"
+            $packed = npm.cmd pack --ignore-scripts --json $package | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw 'Vendor package download failed' }
+            tar.exe -xf $packed.filename
+            if ($LASTEXITCODE -ne 0) { throw 'Vendor package extraction failed' }
+            $cli = Join-Path $root 'package/claude.exe'
+            $sig = Get-AuthenticodeSignature -FilePath $cli
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Anthropic') {
+              throw 'Fixture requires a valid Anthropic signature'
+            }
+            $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($cli))
+            try {
+              $reader.BaseStream.Position = 60
+              $reader.BaseStream.Position = $reader.ReadUInt32() + 4
+              if ($reader.ReadUInt16() -ne [int] $env:EXPECTED_MACHINE) { throw 'Wrong Claude PE machine' }
+            } finally { $reader.Dispose() }
+            $version = & $cli --version
+            if ($LASTEXITCODE -ne 0 -or $version -notmatch '^2\.1\.341 ') { throw 'Wrong Claude release' }
+            @{
+              native = $native
+              run = $env:GITHUB_RUN_ID
+              source = (git -C $env:GITHUB_WORKSPACE rev-parse HEAD)
+              version = $version
+              publisher = $sig.SignerCertificate.Subject
+              sha256 = (Get-FileHash -LiteralPath $cli).Hash
+            } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $receipts 'worker.json')
+          } finally { Pop-Location }
+      - name: Compare managed native startup with verified WebMux recovery
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable GitHub-hosted runner' }
+          $policyDir = Join-Path $env:ProgramFiles 'ClaudeCode'
+          $policy = Join-Path $policyDir 'managed-settings.json'
+          if (Test-Path -LiteralPath $policyDir) { throw 'Fixture requires an empty managed-settings location' }
+          New-Item -ItemType Directory -Path $policyDir | Out-Null
+          try {
+            foreach ($mode in 'legacy', 'review', 'hooks-disabled') {
+              @{
+                env = @{CLAUDE_CODE_RESUME_INTERRUPTED_TURN = '1'}
+                disableAllHooks = ($mode -eq 'hooks-disabled')
+              } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 $policy
+              python -X utf8 scripts/qualify-claude-managed-windows.py $env:WEBMUX_CLAUDE_FIXTURE $mode
+              if ($LASTEXITCODE -ne 0) { throw "Managed recovery fixture failed for $mode" }
+              Copy-Item (Join-Path $env:WEBMUX_CLAUDE_FIXTURE "$mode/result.json") (Join-Path $env:WEBMUX_CLAUDE_RECEIPTS "$mode.json")
+            }
+          } finally {
+            Remove-Item -LiteralPath $policy -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $policyDir -Force -ErrorAction Stop
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && env.WEBMUX_CLAUDE_RECEIPTS != ''
+        with:
+          name: claude-managed-windows-${{ matrix.arch }}
+          path: ${{ env.WEBMUX_CLAUDE_RECEIPTS }}
+          retention-days: 7
