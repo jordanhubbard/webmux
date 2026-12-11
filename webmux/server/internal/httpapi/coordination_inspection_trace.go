@@ -40,8 +40,11 @@ func coordinationInspectionTrace(ctx context.Context, logger *slog.Logger, reque
 				"prepare_ns", event.Prepare.Nanoseconds(), "start_ns", event.Start.Nanoseconds(),
 				"wait_ns", event.Wait.Nanoseconds(), "remaining_ns", event.Remaining.Nanoseconds(),
 				"has_deadline", event.HasDeadline, "outcome", event.Outcome, "exit_code", event.ExitCode}
-			if event.WindowsProcess != nil {
-				fields = append(fields, "windows_process", event.WindowsProcess)
+			if timing := event.WindowsProcess; timing != nil {
+				fields = append(fields, slog.Group("windows_process",
+					slog.Int64("elapsed_ns", timing.Elapsed.Nanoseconds()),
+					slog.Int64("cpu_ns", timing.CPU.Nanoseconds()),
+					slog.Int64("after_exit_ns", timing.AfterExit.Nanoseconds())))
 			}
 			logger.DebugContext(ctx, "coordination repository witness", fields...)
 		}
