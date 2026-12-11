@@ -37,7 +37,9 @@ func TestFailedRecoveryCapabilityWarnsBeforeOrdinarySSHLogin(t *testing.T) {
 		{"missing helper", "exit 127", "remote helper command unavailable (exit 127)"},
 		{"ssh failure", "exit 255", "SSH connection or authentication failed (exit 255)"},
 		{"wrong reply", "echo private-stdout", "unexpected capability reply from the remote helper"},
+		{"oversized reply", "awk 'BEGIN { for (i = 0; i < 8192; i++) printf \" \"; print 1 }'", "unexpected capability reply from the remote helper"},
 		{"deadline", "exec sleep 10", "probe exceeded the three-second deadline"},
+		{"inherited output", "printf '1\\n'; sleep 5 </dev/null & exit 0", "probe exceeded the three-second deadline"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
