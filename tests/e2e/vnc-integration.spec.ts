@@ -27,15 +27,40 @@ for (const authenticated of [false, true]) test(`real x11vnc updates and input (
   }
   try {
     // Xvfb allocates a free display; do not attach to an existing desktop.
-    let displayNumber = '';
+    const startedAt = performance.now();
+    const displayReport = Buffer.alloc(128);
+    let displayBytes = 0;
     const display = start('Xvfb', ['-displayfd', '1', '-screen', '0', '640x480x24', '-nolisten', 'tcp', '-noreset']);
-    display.stdout!.on('data', chunk => { displayNumber += String(chunk); });
-    await expect.poll(() => {
-      if (failure) throw failure;
-      if (display.exitCode !== null || display.signalCode !== null) throw new Error(`Xvfb exited before display allocation: ${diagnostics}`);
-      return /^\d+\n$/.test(displayNumber);
-    }, { timeout: 15000, message: 'Private Xvfb must allocate its display' }).toBe(true);
-    const displayName = `:${displayNumber.trim()}`;
+    const displayOutput = display.stdout!;
+    displayOutput.on('data', (chunk: Buffer) => {
+      if (displayBytes < displayReport.length) chunk.copy(displayReport, displayBytes);
+      displayBytes += chunk.length;
+    });
+    const reportedBytes = () => displayReport.subarray(0, displayBytes);
+    try {
+      await expect.poll(() => {
+        if (failure) throw failure;
+        if (display.exitCode !== null || display.signalCode !== null) throw new Error(`Xvfb exited before display allocation: ${diagnostics}`);
+        return displayBytes <= displayReport.length && /^\d+\n$/.test(reportedBytes().toString());
+      }, { timeout: 15000, message: 'Private Xvfb must allocate its display' }).toBe(true);
+    } catch (error) {
+      // Record the state before cleanup sends SIGTERM to the owned process.
+      await info.attach('xvfb-startup', {
+        body: JSON.stringify({
+          elapsedMs: Math.round(performance.now() - startedAt),
+          pid: display.pid ?? null,
+          exitCode: display.exitCode,
+          signalCode: display.signalCode,
+          spawnError: failure?.message ?? null,
+          displayfdEnded: displayOutput.readableEnded,
+          displayfdBytes: displayBytes,
+          displayfdHex: reportedBytes().toString('hex'),
+        }, null, 2),
+        contentType: 'application/json',
+      });
+      throw error;
+    }
+    const displayName = `:${reportedBytes().toString().trim()}`;
     const paint = (color: string) => {
       const result = spawnSync('xsetroot', ['-display', displayName, '-solid', color], { encoding: 'utf8', timeout: 5000 });
       if (result.error) throw result.error;
