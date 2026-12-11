@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Restore verified Codex 0.177.0 work on shared daemons. Persist native goal evidence before publishing recovery and keep the original goal boundary across repeated hints. [#1279](https://github.com/jordanhubbard/webmux/pull/1279) · [#1280](https://github.com/jordanhubbard/webmux/pull/1280) · [#1282](https://github.com/jordanhubbard/webmux/pull/1282) · [#1286](https://github.com/jordanhubbard/webmux/pull/1286)
-- Release idle event streams and incomplete HTTP header connections during shutdown so the service can stop promptly. [#1276](https://github.com/jordanhubbard/webmux/pull/1276) · [#1287](https://github.com/jordanhubbard/webmux/pull/1287)
+- Stop accepting HTTP and HTTPS connections together during shutdown. Close idle event streams and incomplete headers while active requests finish within the existing grace period. [#1276](https://github.com/jordanhubbard/webmux/pull/1276) · [#1287](https://github.com/jordanhubbard/webmux/pull/1287) · [#1292](https://github.com/jordanhubbard/webmux/pull/1292)
 - Recover CLI wait progress when the event feed is full by checking session state directly. [#1277](https://github.com/jordanhubbard/webmux/pull/1277)
 - Use limited rights to identify Codex descendants on Windows and retry transient WinSW gateway failures. [#1275](https://github.com/jordanhubbard/webmux/pull/1275) · [#1274](https://github.com/jordanhubbard/webmux/pull/1274)
 - Return exit status 0 from `webmux-client --help`. [#1272](https://github.com/jordanhubbard/webmux/pull/1272)
