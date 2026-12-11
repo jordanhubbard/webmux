@@ -65,7 +65,8 @@ func TestCoordinationAdmissionTraceReleasesBrokerBeforeLogging(t *testing.T) {
 		t.Fatalf("admission error identity changed: %v", err)
 	}
 	allowed := map[string]bool{"time": true, "level": true, "msg": true, "request": true, "snapshot_acquired": true,
-		"broker_snapshot_ns": true, "input_projection_ns": true, "authority_ns": true, "release_ns": true,
+		"broker_snapshot_ns": true, "broker_lock_wait_ns": true, "broker_clone_ns": true,
+		"input_projection_ns": true, "authority_ns": true, "release_ns": true,
 		"total_ns": true, "canceled": true}
 	for key := range record {
 		if !allowed[key] {
@@ -75,10 +76,13 @@ func TestCoordinationAdmissionTraceReleasesBrokerBeforeLogging(t *testing.T) {
 	if record["msg"] != "coordination admission timing" || record["snapshot_acquired"] != true || record["canceled"] != true || record["request"] != float64(42) {
 		t.Fatal("missing bounded diagnostic metadata", record)
 	}
-	for _, key := range []string{"broker_snapshot_ns", "input_projection_ns", "authority_ns", "release_ns", "total_ns"} {
+	for _, key := range []string{"broker_snapshot_ns", "broker_lock_wait_ns", "broker_clone_ns", "input_projection_ns", "authority_ns", "release_ns", "total_ns"} {
 		if value, ok := record[key].(float64); !ok || value < 0 {
 			t.Fatalf("missing or invalid %s: %v", key, record[key])
 		}
+	}
+	if record["broker_lock_wait_ns"].(float64)+record["broker_clone_ns"].(float64) > record["broker_snapshot_ns"].(float64) {
+		t.Fatal("lock and clone intervals must fit inside broker snapshot time", record)
 	}
 }
 
