@@ -141,7 +141,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 		if !findClaudeState(a.NativeSessionID, a.Cwd) {
 			return nil, errors.New("the native Claude conversation is missing or belongs to a different project")
 		}
-		if request.Context == "" && claudeReviewCommandSupported(runtime.GOOS, version) {
+		if request.Context == "" && claudeReviewCommandSupported(runtime.GOOS, runtime.GOARCH, version) {
 			if !claudeHookEligible(version, options) || slices.Contains(options, "--disable-slash-commands") {
 				return nil, errors.New("Claude settings prevent WebMux from verifying recovery. Open the original conversation in Claude.")
 			}
