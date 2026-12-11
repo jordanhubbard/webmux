@@ -21,6 +21,17 @@ const templateRecordName = ".webmux-mcp-template.json"
 const templateContract = "webmux-codex-template/v1"
 
 func (c *Client) qualifiedTemplateHome(home string) bool {
+	return c.qualifiedViewerHome(home, workerbinding.CodexVersion)
+}
+
+// SupportsSharedViewerCLI admits versions qualified for observing and recovering
+// a conversation through the stock shared daemon. Coordination uses its own
+// version check for configuration and worker binding.
+func SupportsSharedViewerCLI(cliVersion string) bool {
+	return cliVersion == "codex-cli "+workerbinding.CodexVersion || cliVersion == "codex-cli 0.177.0"
+}
+
+func (c *Client) qualifiedViewerHome(home, expectedVersion string) bool {
 	osName := runtime.GOOS
 	if osName == "darwin" {
 		osName = "macos"
@@ -30,24 +41,27 @@ func (c *Client) qualifiedTemplateHome(home string) bool {
 	first, _, separated := strings.Cut(c.nativeAgent, " ")
 	originator, version, versioned := strings.Cut(first, "/")
 	return (runtime.GOOS == "darwin" || runtime.GOOS == "linux") && c.nativeHome == home && c.nativeFamily == "unix" && c.nativeOS == osName &&
-		safeText(c.nativeAgent, 512) && separated && versioned && originator != "" && version == workerbinding.CodexVersion
+		safeText(c.nativeAgent, 512) && separated && versioned && originator != "" && version == expectedVersion
 }
 
 // QualifyViewerDaemon checks the same-account native socket and the exact
 // protocol and home advertised on its authenticated local connection.
-func QualifyViewerDaemon(ctx context.Context, socket, home string) error {
+func QualifyViewerDaemon(ctx context.Context, socket, home, cliVersion string) error {
 	client, err := Dial(ctx, socket)
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-	return client.VerifyViewerDaemon(home)
+	return client.VerifyViewerDaemon(home, cliVersion)
 }
 
 // VerifyViewerDaemon verifies the configured local home and supported protocol
 // on a pinned native metadata connection.
-func (c *Client) VerifyViewerDaemon(home string) error {
-	if !c.qualifiedTemplateHome(home) {
+func (c *Client) VerifyViewerDaemon(home, cliVersion string) error {
+	if !SupportsSharedViewerCLI(cliVersion) {
+		return ErrProtocol
+	}
+	if !c.qualifiedViewerHome(home, strings.TrimPrefix(cliVersion, "codex-cli ")) {
 		return ErrProtocol
 	}
 	return nil

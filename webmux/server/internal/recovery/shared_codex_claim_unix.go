@@ -77,7 +77,7 @@ func requireUnloadedCodexThread(ctx context.Context, home string, activity Activ
 		return errors.New("the existing local Codex daemon could not be verified")
 	}
 	defer client.Close()
-	if err := client.VerifyViewerDaemon(home); err != nil {
+	if err := client.VerifyViewerDaemon(home, activity.CLIVersion); err != nil {
 		return errors.New("the local Codex daemon no longer matches the verified account and protocol")
 	}
 	thread, err := client.ReadThread(ctx, activity.NativeSessionID)
