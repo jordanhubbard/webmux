@@ -33,14 +33,17 @@ func EnsureCommandScope(ctx context.Context) context.Context {
 	return WithCommandScope(ctx)
 }
 
-type Preparation struct{ resolution string }
+type Preparation struct {
+	resolution string
+	git        bool
+}
 
 // CommandContext preserves Git's original argv[0] and constructor errors while
 // avoiding another PATH search for every metadata command in one observation.
 func CommandContext(ctx context.Context, args ...string) (*exec.Cmd, Preparation) {
 	scope, ok := ctx.Value(commandScopeKey{}).(*commandScope)
 	if !ok {
-		return exec.CommandContext(ctx, "git", args...), Preparation{}
+		return exec.CommandContext(ctx, "git", args...), Preparation{git: true}
 	}
 	var first *exec.Cmd
 	scope.once.Do(func() {
@@ -55,13 +58,13 @@ func CommandContext(ctx context.Context, args ...string) (*exec.Cmd, Preparation
 		}
 	})
 	if first != nil {
-		return first, Preparation{resolution: "initial"}
+		return first, Preparation{resolution: "initial", git: true}
 	}
 	if scope.err != nil {
 		// Start returns this same constructor error without retrying resolution.
-		return &exec.Cmd{Path: scope.path, Args: append([]string{"git"}, args...), Err: scope.err}, Preparation{resolution: "reused"}
+		return &exec.Cmd{Path: scope.path, Args: append([]string{"git"}, args...), Err: scope.err}, Preparation{resolution: "reused", git: true}
 	}
 	command := exec.CommandContext(ctx, scope.path, args...)
 	command.Args[0] = "git"
-	return command, Preparation{resolution: "reused"}
+	return command, Preparation{resolution: "reused", git: true}
 }
