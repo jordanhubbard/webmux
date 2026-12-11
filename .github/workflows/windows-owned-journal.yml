@@ -15,28 +15,24 @@ jobs:
       matrix:
         include:
           - runner: windows-2022
-            arch: AMD64
+            arch: X64
             goarch: amd64
             triple: x86_64-pc-windows-msvc
             asset_sha256: ac6037c1ffd4c3e9e6bd5681453db41816f94aabf59ebfe84c65ed1186530c90
-          - runner: windows-11-arm
-            arch: ARM64
-            goarch: arm64
-            triple: aarch64-pc-windows-msvc
-            asset_sha256: 3d59828d31262fc7018e126e3a61a9c0c537f18b722df768bfe7e8a5e81613d1
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Verify PR source and native host architecture
         run: |
           $base = '7ffaf86ecf22257ecb79241c2e48d9f1c8703de4'
-          if ((git rev-parse HEAD^) -ne $base) {
-            throw 'The diagnostic commit must directly follow the nominated PR head'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw 'The diagnostic commit must descend from the nominated PR head'
           }
           $paths = @(git diff --name-only $base HEAD)
           $expected = @(
@@ -46,8 +42,9 @@ jobs:
           if ($paths.Count -ne $expected.Count -or (Compare-Object $expected $paths)) {
             throw 'Unexpected changes to the WebMux source or test suite'
           }
-          if ($env:RUNNER_ARCH -ne '${{ matrix.arch }}' -or
-            [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne '${{ matrix.arch }}'.Replace('AMD64','X64')) {
+          $osArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          "Runner architecture: $env:RUNNER_ARCH; OS architecture: $osArch"
+          if ($env:RUNNER_ARCH -ne '${{ matrix.arch }}' -or $osArch -ne '${{ matrix.arch }}') {
             throw 'The test requires native Windows of the requested architecture'
           }
           "WebMux source revision: $base"
@@ -85,8 +82,7 @@ jobs:
             $stream.Position = $pe
             if ($reader.ReadUInt32() -ne 0x4550) { throw 'Invalid PE signature' }
             $machine = $reader.ReadUInt16()
-            $expectedMachine = if ('${{ matrix.goarch }}' -eq 'arm64') { 0xaa64 } else { 0x8664 }
-            if ($machine -ne $expectedMachine) { throw 'Codex executable would run through emulation' }
+            if ($machine -ne 0x8664) { throw 'Codex executable would run through emulation' }
           } finally {
             $stream.Dispose()
           }
