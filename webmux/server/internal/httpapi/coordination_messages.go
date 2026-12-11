@@ -87,7 +87,7 @@ func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Requ
 	}
 	writeJSON(w, 200, receipt)
 }
-func (s *Server) coordinationMessageRoute(from, to plane.Ref, inputs []plane.MemberInput) *plane.RemoteRoute {
+func (s *Server) coordinationMessageRoute(ctx context.Context, request int64, from, to plane.Ref, inputs []plane.MemberInput) (route *plane.RemoteRoute) {
 	own := []plane.MemberInput{}
 	for _, input := range inputs {
 		if input.Ref == from && input.Active {
@@ -96,6 +96,15 @@ func (s *Server) coordinationMessageRoute(from, to plane.Ref, inputs []plane.Mem
 		}
 	}
 	jobs, err := s.coordinationPeerJobs(own)
+	var peerMatched, snapshotCurrent, sourceAuthorized, targetPresent, targetEligible bool
+	defer func() {
+		if route == nil {
+			s.logger.DebugContext(ctx, "coordination message route unavailable", "request", request,
+				"sender_active", len(own) > 0, "peer_jobs_available", err == nil,
+				"peer_matched", peerMatched, "snapshot_current", snapshotCurrent,
+				"source_authorized", sourceAuthorized, "target_present", targetPresent, "target_eligible", targetEligible)
+		}
+	}()
 	if err != nil {
 		return nil
 	}
@@ -107,20 +116,29 @@ func (s *Server) coordinationMessageRoute(from, to plane.Ref, inputs []plane.Mem
 		if !job.peer.CoordinationMessages || job.peer.Identity.NodeID != to.Node || job.peer.Identity.Owner != to.Owner {
 			continue
 		}
+		peerMatched = true
 		view, ok := cache.values[job.key]
 		if !ok || view.State != "current" || view.Expires == nil || !now.Before(*view.Expires) || view.Snapshot == nil {
 			continue
 		}
+		snapshotCurrent = true
 		snapshot := view.Snapshot
 		if !snapshot.Messaging || snapshot.SourceNode != from.Node || snapshot.SourceOwner != from.Owner {
 			continue
 		}
+		sourceAuthorized = true
 		for _, member := range snapshot.Members {
-			if member.Ref == to && member.Active && member.Present && member.Revoked == nil {
-				route := &plane.RemoteRoute{Project: job.project, Peer: job.peer.ID, Node: to.Node, Owner: to.Owner, TLSKey: job.peer.Identity.TLSKey, Epoch: snapshot.HistoryEpoch}
-				if route.Valid() {
-					return route
-				}
+			if member.Ref != to {
+				continue
+			}
+			targetPresent = true
+			if !member.Active || !member.Present || member.Revoked != nil {
+				continue
+			}
+			targetEligible = true
+			candidate := &plane.RemoteRoute{Project: job.project, Peer: job.peer.ID, Node: to.Node, Owner: to.Owner, TLSKey: job.peer.Identity.TLSKey, Epoch: snapshot.HistoryEpoch}
+			if candidate.Valid() {
+				return candidate
 			}
 		}
 	}
