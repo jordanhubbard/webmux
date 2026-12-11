@@ -60,7 +60,7 @@ func requireUnloadedCodexThread(ctx context.Context, home string, activity Activ
 	} else if err != nil {
 		return err
 	}
-	pin, err := native.CheckLocalEndpoint(socket)
+	_, pin, err := native.CheckLocalEndpoint(socket)
 	if err != nil {
 		return errors.New("the existing local Codex daemon could not be verified")
 	}
