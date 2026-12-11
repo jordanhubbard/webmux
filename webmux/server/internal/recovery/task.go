@@ -117,9 +117,12 @@ func (t *TaskCheckpoint) Validate() error {
 	}
 	if t.Status != "unknown" {
 		digest, err := hex.DecodeString(t.SourceDigest)
+		claudePending := t.Provider == "claude" && t.Status == "in-progress" && t.Scope == "turn" &&
+			(t.Reason == claudePromptPendingReason || t.Reason == claudeFollowupPendingReason)
 		nativeStatus := t.Provider == "codex" ||
-			t.Provider == "claude" && t.Status == "complete" && t.Scope == "turn" && t.Reason == claudeCompleteReason
-		if !nativeStatus || !ValidNativeID(t.Provider, t.NativeSessionID) || !validTaskID(t.TaskID) || !filepath.IsAbs(t.SourceFile) || err != nil || len(digest) != sha256.Size || t.BoundaryOffset == 0 || t.Sequence < 2 {
+			t.Provider == "claude" && t.Status == "complete" && t.Scope == "turn" && t.Reason == claudeCompleteReason ||
+			claudePending
+		if !nativeStatus || !ValidNativeID(t.Provider, t.NativeSessionID) || !validTaskID(t.TaskID) || !filepath.IsAbs(t.SourceFile) || err != nil || len(digest) != sha256.Size || t.BoundaryOffset == 0 || t.Sequence == 0 || t.Sequence == 1 && !claudePending {
 			return errors.New("task checkpoint lacks native evidence")
 		}
 	}
@@ -149,7 +152,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		return inspectOpenCodeTask(ctx, a, previous, publish)
 	}
 	if a.CLI == "claude" {
-		return inspectClaudeTask(ctx, a)
+		return inspectClaudeTask(ctx, a, previous)
 	}
 	if a.CLI != "codex" {
 		return unknownTask(a, "provider-task-evidence-unavailable")
