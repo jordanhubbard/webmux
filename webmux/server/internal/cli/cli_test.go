@@ -34,10 +34,10 @@ func run(t *testing.T, ctx context.Context, env map[string]string, args ...strin
 // realServer starts the real httpapi handler and returns its URL and an owner token.
 func realServer(t *testing.T) (url, token string, create func() string) {
 	t.Helper()
-	return realServerWithHandler(t, nil)
+	return realServerWithHandler(t, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 }
 
-func realServerWithHandler(t *testing.T, wrap func(http.Handler) http.Handler) (url, token string, create func() string) {
+func realServerWithHandler(t *testing.T, logger *slog.Logger, wrap func(http.Handler) http.Handler) (url, token string, create func() string) {
 	t.Helper()
 	t.Setenv("WEBMUX_EXEC_COMMAND", "")
 	defaults := t.TempDir()
@@ -48,7 +48,7 @@ func realServerWithHandler(t *testing.T, wrap func(http.Handler) http.Handler) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := httpapi.New(store, httpapi.Options{Name: "fixture", Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	s, err := httpapi.New(store, httpapi.Options{Name: "fixture", Logger: logger})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,12 +175,25 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 	}
 }
 
+type sessionDeletionLog struct {
+	t *testing.T
+}
+
+func (w sessionDeletionLog) Write(p []byte) (int, error) {
+	line := string(p)
+	if strings.Contains(line, `msg="session deletion phases"`) || strings.Contains(line, `msg="session deletion HTTP phases"`) {
+		w.t.Log(strings.TrimSpace(line))
+	}
+	return len(p), nil
+}
+
 func TestWaitStateSeenViaEventsOnRealServer(t *testing.T) {
 	started := time.Now()
 	trace := func(format string, values ...any) {
 		t.Logf("%s: %s", time.Since(started).Round(time.Millisecond), fmt.Sprintf(format, values...))
 	}
-	url, token, create := realServerWithHandler(t, func(handler http.Handler) http.Handler {
+	logger := slog.New(slog.NewTextHandler(sessionDeletionLog{t: t}, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	url, token, create := realServerWithHandler(t, logger, func(handler http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var phase string
 			switch {

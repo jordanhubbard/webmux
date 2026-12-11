@@ -239,11 +239,18 @@ func (s *Server) externalAttachmentPreview(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request, owner string) {
+	started := time.Now()
 	if err := s.sessions.Delete(owner, r.PathValue("id")); err != nil {
 		s.sessionError(w, err, "Failed to delete session")
 		return
 	}
+	deleted := time.Now()
 	s.handoffs.End(owner, r.PathValue("id"))
+	handoffsEnded := time.Now()
 	s.browsers.End(r.PathValue("id"))
+	s.logger.DebugContext(r.Context(), "session deletion HTTP phases",
+		"broker_ns", deleted.Sub(started).Nanoseconds(),
+		"handoff_end_ns", handoffsEnded.Sub(deleted).Nanoseconds(),
+		"browser_end_ns", time.Since(handoffsEnded).Nanoseconds())
 	w.WriteHeader(204)
 }
