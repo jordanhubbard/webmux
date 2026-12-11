@@ -3,6 +3,8 @@ package recovery
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,8 +13,10 @@ import (
 	"strings"
 )
 
-// This journal observation explains why a task needs review. A matching tool
-// result alone does not attest to completion or authorize automatic recovery.
+const claudeCompleteReason = "native-claude-turn-complete"
+
+// A completed turn needs both an authenticated quiet Stop observation and the
+// later settlement records for that exact prompt in the original journal.
 func inspectClaudeTask(ctx context.Context, a Activity) *TaskCheckpoint {
 	checkpoint := unknownTask(a, "provider-task-evidence-unavailable")
 	version, _, _ := strings.Cut(a.CLIVersion, " ")
@@ -60,9 +64,13 @@ func inspectClaudeTask(ctx context.Context, a Activity) *TaskCheckpoint {
 	if err != nil || !os.SameFile(entry, before) || before.Size() > 64<<20 {
 		return checkpoint
 	}
-	unmatched, promptID, err := inspectClaudeJournal(ctx, bufio.NewReaderSize(io.LimitReader(file, before.Size()+1), 64<<10), a)
-	interrupted := a.claudeTurn != nil && a.claudeTurn.Interrupted && promptID == a.claudeTurn.PromptID
-	if err != nil || !unmatched && !interrupted {
+	digest := sha256.New()
+	reader := io.TeeReader(io.LimitReader(file, before.Size()+1), digest)
+	evidence, err := inspectClaudeJournal(ctx, bufio.NewReaderSize(reader, 64<<10), a)
+	sameTurn := a.claudeTurn != nil && evidence.promptID == a.claudeTurn.PromptID
+	interrupted := sameTurn && a.claudeTurn.Interrupted
+	complete := sameTurn && a.claudeTurn.Quiescent && evidence.settledOffset > 0
+	if err != nil || !evidence.unmatched && !interrupted && !complete {
 		return checkpoint
 	}
 	after, err := file.Stat()
@@ -71,54 +79,112 @@ func inspectClaudeTask(ctx context.Context, a Activity) *TaskCheckpoint {
 		!before.ModTime().Equal(after.ModTime()) || !after.ModTime().Equal(current.ModTime()) || after.Size() != current.Size() {
 		return checkpoint
 	}
-	if unmatched {
+	switch {
+	case evidence.unmatched:
 		checkpoint.Reason = "native-claude-tool-outcome-uncertain"
-	} else {
+	case interrupted:
 		checkpoint.Reason = "native-claude-user-interrupt-recorded"
+	case complete:
+		checkpoint.Status, checkpoint.Scope, checkpoint.Reason = "complete", "turn", claudeCompleteReason
+		checkpoint.TaskID, checkpoint.SourceFile = evidence.promptID, a.NativeStateFile
+		checkpoint.SourceBytes, checkpoint.SourceModified = before.Size(), before.ModTime().UnixNano()
+		checkpoint.SourceDigest = hex.EncodeToString(digest.Sum(nil))
+		checkpoint.BoundaryOffset, checkpoint.Sequence = evidence.settledOffset, evidence.settledSequence
 	}
 	return checkpoint
 }
 
-func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity) (bool, string, error) {
-	var sawUser bool
-	var lastPrompt string
+type claudeJournalEvidence struct {
+	promptID        string
+	unmatched       bool
+	settledOffset   int64
+	settledSequence uint64
+}
+
+func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity) (claudeJournalEvidence, error) {
+	var evidence claudeJournalEvidence
+	var sawUser, assistantEnded bool
+	var stopSummary string
+	var offset int64
+	var sequence uint64
 	tools := make(map[string]bool)
 	for {
 		line, complete, err := taskRecord(ctx, reader)
 		if !complete {
 			if len(line) != 0 || !errors.Is(err, io.EOF) {
-				return false, "", errors.New("unreadable or incomplete Claude journal record")
+				return claudeJournalEvidence{}, errors.New("unreadable or incomplete Claude journal record")
 			}
 			break
 		}
+		offset += int64(len(line))
+		sequence++
 		var record struct {
-			Type        string `json:"type"`
-			SessionID   string `json:"sessionId"`
-			Cwd         string `json:"cwd"`
-			IsSidechain bool   `json:"isSidechain"`
-			PromptID    string `json:"promptId"`
-			Message     struct {
-				Content json.RawMessage `json:"content"`
+			UUID                  string            `json:"uuid"`
+			ParentUUID            string            `json:"parentUuid"`
+			Subtype               string            `json:"subtype"`
+			IsMeta                *bool             `json:"isMeta"`
+			Duration              *int64            `json:"durationMs"`
+			PreventedContinuation *bool             `json:"preventedContinuation"`
+			StopReason            *string           `json:"stopReason"`
+			HookErrors            []json.RawMessage `json:"hookErrors"`
+			FailedHookIndexes     []json.RawMessage `json:"failedHookErrorIndexes"`
+			Type                  string            `json:"type"`
+			SessionID             string            `json:"sessionId"`
+			Cwd                   string            `json:"cwd"`
+			IsSidechain           bool              `json:"isSidechain"`
+			PromptID              string            `json:"promptId"`
+			Message               struct {
+				Content    json.RawMessage `json:"content"`
+				StopReason string          `json:"stop_reason"`
 			} `json:"message"`
 		}
 		if err := json.Unmarshal(line, &record); err != nil {
-			return false, "", err
+			return claudeJournalEvidence{}, err
 		}
-		if record.IsSidechain || record.Type != "user" && record.Type != "assistant" {
+		if record.IsSidechain || record.Type != "user" && record.Type != "assistant" && record.Type != "system" {
 			continue
 		}
 		if record.SessionID != a.NativeSessionID || !filepath.IsAbs(record.Cwd) || record.Cwd != a.Cwd && !sameDirectory(record.Cwd, a.Cwd) {
-			return false, "", errors.New("Claude journal conversation or project changed")
+			return claudeJournalEvidence{}, errors.New("Claude journal conversation or project changed")
 		}
+		if record.Type == "system" {
+			switch record.Subtype {
+			case "stop_hook_summary":
+				evidence.settledOffset = 0
+				stopSummary = ""
+				if assistantEnded && validTaskID(record.UUID) && record.PreventedContinuation != nil && !*record.PreventedContinuation &&
+					record.StopReason != nil && *record.StopReason == "" &&
+					record.HookErrors != nil && len(record.HookErrors) == 0 &&
+					record.FailedHookIndexes != nil && len(record.FailedHookIndexes) == 0 {
+					stopSummary = record.UUID
+				}
+			case "turn_duration":
+				evidence.settledOffset = 0
+				if stopSummary != "" && record.ParentUUID == stopSummary && record.IsMeta != nil && !*record.IsMeta &&
+					record.Duration != nil && *record.Duration >= 0 {
+					evidence.settledOffset, evidence.settledSequence = offset, sequence
+				}
+				stopSummary = ""
+				assistantEnded = false
+			default:
+				evidence.settledOffset = 0
+				stopSummary = ""
+				assistantEnded = false
+			}
+			continue
+		}
+		evidence.settledOffset = 0
+		stopSummary = ""
+		assistantEnded = record.Type == "assistant" && record.Message.StopReason == "end_turn"
 		sawUser = sawUser || record.Type == "user"
 		if record.Type == "user" && record.PromptID != "" {
 			if !validTaskID(record.PromptID) {
-				return false, "", errors.New("invalid Claude prompt identity")
+				return claudeJournalEvidence{}, errors.New("invalid Claude prompt identity")
 			}
-			lastPrompt = record.PromptID
+			evidence.promptID = record.PromptID
 		}
 		if record.Type == "user" && record.PromptID == "" && len(record.Message.Content) > 0 && record.Message.Content[0] == '"' {
-			lastPrompt = ""
+			evidence.promptID = ""
 		}
 		if len(record.Message.Content) == 0 || record.Message.Content[0] != '[' {
 			continue
@@ -129,20 +195,20 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 			ToolUseID string `json:"tool_use_id"`
 		}
 		if err := json.Unmarshal(record.Message.Content, &parts); err != nil {
-			return false, "", err
+			return claudeJournalEvidence{}, err
 		}
 		for _, part := range parts {
 			switch {
 			case record.Type == "user" && record.PromptID == "" && part.Type != "tool_result":
-				lastPrompt = ""
+				evidence.promptID = ""
 			case record.Type == "assistant" && part.Type == "tool_use":
 				if _, found := tools[part.ID]; found || len(tools) >= 10000 || !validTaskID(part.ID) {
-					return false, "", errors.New("ambiguous Claude tool invocation")
+					return claudeJournalEvidence{}, errors.New("ambiguous Claude tool invocation")
 				}
 				tools[part.ID] = false
 			case record.Type == "user" && part.Type == "tool_result":
 				if matched, found := tools[part.ToolUseID]; !found || matched {
-					return false, "", errors.New("ambiguous Claude tool result")
+					return claudeJournalEvidence{}, errors.New("ambiguous Claude tool result")
 				}
 				tools[part.ToolUseID] = true
 			}
@@ -151,9 +217,10 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 	if sawUser {
 		for _, matched := range tools {
 			if !matched {
-				return true, lastPrompt, nil
+				evidence.unmatched = true
+				break
 			}
 		}
 	}
-	return false, lastPrompt, nil
+	return evidence, nil
 }

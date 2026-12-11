@@ -27,6 +27,7 @@ type RPCRequest struct {
 	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
 	WindowsRebootEvidence bool                       `json:"windows_reboot_evidence,omitempty"`
 	ExecutionBootEvidence bool                       `json:"execution_boot_evidence,omitempty"`
+	ClaudeTaskEvidence    bool                       `json:"claude_task_evidence,omitempty"`
 	OpenCodeTaskEvidence  bool                       `json:"opencode_task_evidence,omitempty"`
 	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
 	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
@@ -389,9 +390,9 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		// Older readers cannot verify signatures on an unknown event schema.
 		// Negotiation adds observations, never execution authority.
 		wireState.Task = nil
-	} else if openCodeTask && !request.OpenCodeTaskEvidence {
-		// TaskEvidence predates provider-specific OpenCode metadata. Keep the
-		// older signed schema usable for the rest of the recovery snapshot.
+	} else if openCodeTask && !request.OpenCodeTaskEvidence ||
+		!request.ClaudeTaskEvidence && wireState.Task != nil && wireState.Task.Provider == "claude" && wireState.Task.Status == "complete" {
+		// Older readers cannot validate newer provider-specific task evidence.
 		wireState.Task = sealTaskCheckpoint(unknownTask(cachedActivity(state), "provider-task-evidence-unavailable"), request.Key)
 	}
 	events, err := SignedHostEvents(wireState, request.Key)

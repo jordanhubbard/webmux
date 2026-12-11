@@ -14,6 +14,7 @@ import (
 const claudeTaskObservationVersion = "2.1.341"
 
 type claudeSessionObservation struct {
+	Quiescent  bool   `json:"quiescent,omitempty"`
 	Event      string `json:"hook_event_name"`
 	SessionID  string `json:"session_id"`
 	Transcript string `json:"transcript_path"`
@@ -87,7 +88,7 @@ func (o claudeSessionObservation) valid() bool {
 		default:
 			return false
 		}
-	case "UserPromptSubmit":
+	case "UserPromptSubmit", "Stop":
 		if !validTaskID(o.PromptID) {
 			return false
 		}
@@ -118,8 +119,19 @@ func ClaudeSessionHook(args []string, input io.Reader) error {
 	if err != nil || len(data) > 32<<10 {
 		return nil
 	}
-	var observation claudeSessionObservation
-	if json.Unmarshal(data, &observation) != nil || !observation.valid() {
+	var inputFields struct {
+		claudeSessionObservation
+		BackgroundTasks []json.RawMessage `json:"background_tasks"`
+		SessionCrons    []json.RawMessage `json:"session_crons"`
+	}
+	if json.Unmarshal(data, &inputFields) != nil {
+		return nil
+	}
+	observation := inputFields.claudeSessionObservation
+	observation.Quiescent = observation.Event == "Stop" &&
+		inputFields.BackgroundTasks != nil && len(inputFields.BackgroundTasks) == 0 &&
+		inputFields.SessionCrons != nil && len(inputFields.SessionCrons) == 0
+	if !observation.valid() {
 		return nil
 	}
 	conn, err := net.DialTimeout("unix", args[0], 500*time.Millisecond)
