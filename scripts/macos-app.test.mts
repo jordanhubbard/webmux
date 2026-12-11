@@ -16,6 +16,7 @@ import {
   infoPlist,
   missingStableSignatureCredential,
   macOSSigningConfig,
+  officialReleaseRequirement,
   replacementIdentity,
   signatureDisplayArgs,
 } from './macos-app.mts';
@@ -125,6 +126,14 @@ test('standalone macOS release roles have stable identifiers and require credent
       '--sign', 'Developer ID Application: Example', filename,
     ]);
   }
+});
+
+test('official signing requirements bind the original release team and artifact role', () => {
+  const team = 'certificate leaf[subject.OU] = "ULQA4V44V5"';
+  const developerID = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
+  assert.equal(officialReleaseRequirement('app'), `identifier "com.webmux.server" and ${developerID} and ${team}`);
+  assert.equal(officialReleaseRequirement('server'), `identifier "com.webmux.cli.server" and ${developerID} and ${team} and notarized`);
+  assert.equal(officialReleaseRequirement('client'), `identifier "com.webmux.cli.client" and ${developerID} and ${team} and notarized`);
 });
 
 test('client-only macOS distribution fails before building without credentials', { skip: process.platform !== 'darwin' }, () => {

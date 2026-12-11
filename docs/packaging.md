@@ -298,7 +298,9 @@ runner. Keep the signing key and notary credentials in its keychain.
 With the policy enabled, main's macOS Packaging job submits the signed contents
 of each combined, server and client archive to Apple. It checks the extracted
 app signature, stapled ticket and Gatekeeper assessment, and verifies the online
-notarization ticket for each standalone executable. Apple supports stapling the
+notarization ticket for each standalone executable. The release check also
+requires every executable and app bundle to carry the release team's Developer
+ID so official updates preserve the signing identity. Apple supports stapling the
 app bundle. Standalone executables use the online ticket. Release admission
 requires that verification from the exact Packaging run it selects. Promotion
 matches all three archive hashes against the proof from that run. Pull request

@@ -324,23 +324,18 @@ jobs:
           version=$(node scripts/release-metadata.mts validate)
           scratch=$(mktemp -d "$RUNNER_TEMP/webmux-notarized.XXXXXXXX")
           trap 'rm -rf "$scratch"' EXIT
-          verify_cli() {
-            local role="$1" executable="$2"
-            codesign --verify --strict --check-notarization \
-              -R="identifier \"com.webmux.cli.$role\" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and notarized" "$executable"
-          }
           for prefix in webmux webmux-server webmux-client; do
             bundle="$prefix-$version-darwin-arm64-native"
             tar -xzf "dist/$bundle.tar.gz" -C "$scratch"
             if [ "$prefix" != webmux-client ]; then
               app="$scratch/$bundle/WebMux.app"
-              node scripts/check-macos-signature.mts "$app"
+              node scripts/check-macos-signature.mts --official-release app "$app"
               xcrun stapler validate "$app"
               spctl --assess --type execute "$app"
-              verify_cli server "$scratch/$bundle/bin/webmux"
+              node scripts/check-macos-signature.mts --official-release server "$scratch/$bundle/bin/webmux"
             fi
             if [ "$prefix" != webmux-server ]; then
-              verify_cli client "$scratch/$bundle/bin/webmux-client"
+              node scripts/check-macos-signature.mts --official-release client "$scratch/$bundle/bin/webmux-client"
             fi
           done
           node scripts/macos-notarization-proof.mts write dist "$RUNNER_TEMP/webmux-notarization-proof.json" "$GITHUB_SHA" "$GITHUB_RUN_ID"

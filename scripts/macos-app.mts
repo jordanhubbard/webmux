@@ -7,10 +7,19 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const bundleID = 'com.webmux.server';
 const developerIDRequirement = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
+const releaseTeamID = 'ULQA4V44V5';
 export const developerIDApplicationRequirement = `identifier "${bundleID}" and ${developerIDRequirement}`;
+export type MacReleaseArtifact = 'app' | 'server' | 'client';
+
+export function officialReleaseRequirement(artifact: MacReleaseArtifact): string {
+  const identifier = artifact === 'app' ? bundleID : `com.webmux.cli.${artifact}`;
+  const ticket = artifact === 'app' ? '' : ' and notarized';
+  return `identifier "${identifier}" and ${developerIDRequirement} and certificate leaf[subject.OU] = "${releaseTeamID}"${ticket}`;
+}
+
 export const entitlementsPath = path.join(import.meta.dirname, '..', 'packaging', 'macos', 'WebMux.entitlements');
 export const missingStableSignatureCredential = [
-  'Missing credential: a Developer ID Application certificate for team ULQA4V44V5,',
+  `Missing credential: a Developer ID Application certificate for team ${releaseTeamID},`,
   'passed as WEBMUX_MACOS_SIGN_IDENTITY. Notarization also needs the notarytool',
   'keychain profile "webmux" as WEBMUX_MACOS_NOTARY_PROFILE. That private key and',
   'profile are not in this repository. An SSH session keeps the login keychain',
