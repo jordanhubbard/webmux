@@ -26,12 +26,14 @@ type Event struct {
 	WindowsProcess       *WindowsProcessTiming `json:"windows_process,omitempty"`
 }
 
-// WindowsProcessTiming contains durations only. Elapsed includes the child's
-// time waiting for CPU or I/O. AfterExit includes reaping and output draining.
+// WindowsProcessTiming identifies the immediate process for diagnostic correlation.
+// Elapsed includes time waiting for CPU or I/O. AfterExit includes output draining.
 type WindowsProcessTiming struct {
-	Elapsed   time.Duration `json:"elapsed_ns"`
-	CPU       time.Duration `json:"cpu_ns"`
-	AfterExit time.Duration `json:"after_exit_ns"`
+	PID               int           `json:"pid"`
+	CreatedUnixMillis int64         `json:"created_unix_ms"`
+	Elapsed           time.Duration `json:"elapsed_ns"`
+	CPU               time.Duration `json:"cpu_ns"`
+	AfterExit         time.Duration `json:"after_exit_ns"`
 }
 
 type traceKey struct{}

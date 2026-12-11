@@ -9,6 +9,10 @@ on:
         type: choice
         options: ['1', '2']
         default: '1'
+      process_tree:
+        description: 'Observe Git child-process lifetimes in the native Windows tests'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,6 +83,7 @@ jobs:
         env:
           WEBMUX_SOURCE_TIMINGS: '1'
           SOURCE_SAMPLE_COUNT: ${{ inputs.samples || '1' }}
+          SOURCE_PROCESS_TREE: ${{ inputs.process_tree }}
         run: |
           $sampleCount = [int]$env:SOURCE_SAMPLE_COUNT
           if ($sampleCount -notin @(1, 2)) { throw 'Unsupported qualification sample count.' }
@@ -86,8 +91,24 @@ jobs:
           # This is diagnostic sampling, never an automatic retry after a failure.
           $arguments = @('test', "-count=$sampleCount", '-json', './...')
           if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
-          go @arguments | Tee-Object -FilePath "$env:SOURCE_RECEIPTS/tests.jsonl"
-          $testExit = $LASTEXITCODE
+          $observeTree = $env:SOURCE_PROCESS_TREE -eq 'true'
+          $traceStarted = $false
+          $traceSession = 'WebMuxGit-' + [guid]::NewGuid().ToString('N')
+          $tracePath = Join-Path $env:RUNNER_TEMP 'webmux-private-git-process.etl'
+          try {
+            if ($observeTree) {
+              logman start $traceSession -p Microsoft-Windows-Kernel-Process 0x10 0x5 -ct system -f bincirc -max 16 -o $tracePath -ets
+              if ($LASTEXITCODE -ne 0) { throw 'Could not start the requested Windows process trace.' }
+              $traceStarted = $true
+            }
+            go @arguments | Tee-Object -FilePath "$env:SOURCE_RECEIPTS/tests.jsonl"
+            $testExit = $LASTEXITCODE
+          } finally {
+            if ($traceStarted) {
+              logman stop $traceSession -ets
+              if ($LASTEXITCODE -ne 0) { throw 'Could not stop the Windows process trace.' }
+            }
+          }
           $timings = @()
           $passes = @{
             TestRepositoryIdentityUsesMetadataAndRootsAcrossWorktrees = 0
@@ -120,6 +141,18 @@ jobs:
           if ($testExit -ne 0) { throw 'Native test failure retained; no automatic retry.' }
           if ($timings.Count -eq 0 -or $passes.Values.Where({ $_ -ne $sampleCount }).Count -ne 0) {
             throw 'Missing original test samples or phase evidence.'
+          }
+      - name: Retain Git process lineage timings
+        if: always() && inputs.process_tree
+        shell: pwsh
+        run: |
+          $tracePath = Join-Path $env:RUNNER_TEMP 'webmux-private-git-process.etl'
+          try {
+            $phases = Get-Content -LiteralPath "$env:SOURCE_RECEIPTS/phases.json" -Raw | ConvertFrom-Json
+            $processes = @( ./scripts/windows-git-process-tree.ps1 -Timings @($phases.timings) -TracePath $tracePath )
+            ConvertTo-Json -InputObject $processes -Depth 6 | Set-Content -Encoding utf8 "$env:SOURCE_RECEIPTS/git-process-tree.json"
+          } finally {
+            Remove-Item -LiteralPath $tracePath -Force -ErrorAction SilentlyContinue
           }
       - name: Preserve original native evidence
         if: always()
