@@ -32,11 +32,16 @@ func startNetworkDiscoveryAdvertiser(s *Server, port int) error {
 	if err != nil {
 		return err
 	}
-	s.StartNodeDiscovery(host, 0, port, os.Getenv("WEBMUX_NODE_NETWORK_BIND"))
-	if s.nodes == nil || s.nodeDiscoveryError != "" {
-		return fmt.Errorf("owned native advertisement did not start: %s", s.nodeDiscoveryError)
+	select {
+	case <-s.StartNodeDiscovery(host, 0, port, os.Getenv("WEBMUX_NODE_NETWORK_BIND")):
+	case <-time.After(10 * time.Second):
+		return fmt.Errorf("owned native advertisement did not finish starting")
 	}
-	return s.nodes.Err()
+	snapshot := s.nodeDirectorySnapshot()
+	if snapshot.browser == nil || snapshot.message != "" {
+		return fmt.Errorf("owned native advertisement did not start: %s", snapshot.message)
+	}
+	return snapshot.browser.Err()
 }
 
 func qualifyDiscoveredEnrollment(t *testing.T, secret string, manifest nodeNetworkManifest) {
@@ -71,9 +76,14 @@ func qualifyDiscoveredEnrollment(t *testing.T, secret string, manifest nodeNetwo
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.StartNodeDiscovery(host, port, 0, "")
-	if a.nodes == nil || a.nodeDiscoveryError != "" {
-		t.Fatal("production discovery did not start", a.nodeDiscoveryError)
+	select {
+	case <-a.StartNodeDiscovery(host, port, 0, ""):
+	case <-time.After(10 * time.Second):
+		t.Fatal("production discovery did not finish starting")
+	}
+	snapshot := a.nodeDirectorySnapshot()
+	if snapshot.browser == nil || snapshot.message != "" {
+		t.Fatal("production discovery did not start", snapshot.message)
 	}
 	admin := token(t, a, "owner")
 	requireStatus(t, request(h, "GET", "/api/discovered-nodes", "", ""), 401)

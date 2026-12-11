@@ -292,42 +292,44 @@ func runConfiguredCLI(args []string, cli string, configuration *NativeConfigurat
 	if len(args) == 0 {
 		return errors.New("native continuation is missing")
 	}
-	if configuration == nil {
-		if continuation != nil {
-			return errors.New("the original OpenCode configuration is unavailable")
-		}
+	if continuation != nil && configuration == nil {
+		return errors.New("the original OpenCode configuration is unavailable")
+	}
+	if configuration == nil && cli != "claude" {
 		return RunCLI(args[0], args[1:])
 	}
-	if err := configuration.Validate(cli); err != nil {
-		return err
-	}
-	if configuration.ManualReason != "" {
-		return errors.New(configuration.ManualReason)
-	}
-	if continuation != nil {
-		// A pre-dispatch refusal can return this execution helper to its
-		// waiting loop. Restore the worker's environment for explicit choices.
-		names := append(configuration.rootNames(cli), "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION")
-		for _, name := range names {
-			value, exists := os.LookupEnv(name)
-			defer func() {
-				if exists {
-					_ = os.Setenv(name, value)
-				} else {
-					_ = os.Unsetenv(name)
-				}
-			}()
-		}
-	}
-	for _, name := range configuration.rootNames(cli) {
-		var err error
-		if value, exists := configuration.Roots[name]; exists {
-			err = os.Setenv(name, value)
-		} else {
-			err = os.Unsetenv(name)
-		}
-		if err != nil {
+	if configuration != nil {
+		if err := configuration.Validate(cli); err != nil {
 			return err
+		}
+		if configuration.ManualReason != "" {
+			return errors.New(configuration.ManualReason)
+		}
+		if continuation != nil {
+			// A pre-dispatch refusal can return this execution helper to its
+			// waiting loop. Restore the worker's environment for explicit choices.
+			names := append(configuration.rootNames(cli), "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION")
+			for _, name := range names {
+				value, exists := os.LookupEnv(name)
+				defer func() {
+					if exists {
+						_ = os.Setenv(name, value)
+					} else {
+						_ = os.Unsetenv(name)
+					}
+				}()
+			}
+		}
+		for _, name := range configuration.rootNames(cli) {
+			var err error
+			if value, exists := configuration.Roots[name]; exists {
+				err = os.Setenv(name, value)
+			} else {
+				err = os.Unsetenv(name)
+			}
+			if err != nil {
+				return err
+			}
 		}
 	}
 	if cli == "opencode" {

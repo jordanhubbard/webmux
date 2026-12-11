@@ -36,6 +36,21 @@ func refusalRetry(err error) string {
 	return ""
 }
 
+const (
+	refusalWaitingState          = "waiting-state"
+	refusalCheckpointObservation = "checkpoint-observation"
+	refusalNativePreflight       = "native-preflight"
+	refusalCheckpointPublication = "checkpoint-publication"
+	refusalIntentPublication     = "intent-publication"
+)
+
+type stagedRefusal struct {
+	error
+	stage string
+}
+
+func (e stagedRefusal) Unwrap() error { return e.error }
+
 func cachedActivity(state HostState) Activity {
 	var activity Activity
 	if event := state.Command; event != nil {
@@ -63,7 +78,12 @@ func checkpointActivity(state HostState, key string) Activity {
 			state.CLI = verified
 		}
 	}
-	return cachedActivity(state)
+	activity := cachedActivity(state)
+	if state.Recording && activity.CLI == "claude" && activity.NativeEvidence == "native-hook" &&
+		state.ClaudeTurn != nil && state.ClaudeTurn.binds(activity, key) {
+		activity.claudeTurn = state.ClaudeTurn
+	}
+	return activity
 }
 
 func preflightAction(state HostState, action RecoveryAction) (preparedAction, error) {
@@ -145,6 +165,10 @@ func serveWaiting(ctx context.Context, listener *net.UnixListener, id, key, inst
 			response.Outcome, response.Error = "rejected", err.Error()
 			if request.Action != nil && request.Action.Kind == NativeTaskAction && request.Action.Task != nil {
 				response.Retry = refusalRetry(err)
+				var refusal stagedRefusal
+				if errors.As(err, &refusal) {
+					response.RefusalStage = refusal.stage
+				}
 			}
 		}
 		// Consumption is already durable. A lost response must never cause replay.
@@ -174,7 +198,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	}
 	state, err := updateHostStateWithDurability(id, key, false, action.Task != nil, nil)
 	if err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, stagedRefusal{err, refusalWaitingState}
 	}
 	valid := func(state *HostState) error {
 		if state.Revision != action.Revision || state.Control == nil || state.Control.Mode != "waiting" || state.Control.Instance != instance {
@@ -188,13 +212,13 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 		return nil
 	}
 	if err := valid(&state); err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, stagedRefusal{err, refusalWaitingState}
 	}
 	if action.Task != nil && state.OpenCodeContinuation != nil && state.OpenCodeContinuation.Mode == "refused" {
 		return preparedAction{}, errors.New("the original OpenCode continuation requires manual review")
 	}
 	if _, err := freshAutomaticTask(ctx, state, action, key, false); err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, stagedRefusal{err, refusalCheckpointObservation}
 	}
 	preparedState := state
 	if action.Task != nil && state.WindowsRebootCheckpoint != nil {
@@ -204,22 +228,22 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	}
 	prepared, err := prepare(preparedState, action)
 	if err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, stagedRefusal{err, refusalNativePreflight}
 	}
 	if action.Task != nil && prepared.Kind != "native" {
-		return preparedAction{}, errors.New("task continuation must prepare a native action")
+		return preparedAction{}, stagedRefusal{errors.New("task continuation must prepare a native action"), refusalNativePreflight}
 	}
 	// Check the latest policy/worker revision before another journal read.
 	current, err := updateHostState(id, key, false, nil)
 	if err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, stagedRefusal{err, refusalWaitingState}
 	}
 	if err := valid(&current); err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, stagedRefusal{err, refusalWaitingState}
 	}
 	fresh, err := freshAutomaticTask(ctx, current, action, key, true)
 	if err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, stagedRefusal{err, refusalCheckpointPublication}
 	}
 	_, err = updateHostStateWithDurability(id, key, false, action.Task != nil, func(state *HostState) error {
 		if err := ctx.Err(); err != nil {
@@ -255,10 +279,13 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 		}
 		return nil
 	})
-	if err == nil && fresh != nil && fresh.NativeOpenCode != nil {
+	if err != nil {
+		return prepared, stagedRefusal{err, refusalIntentPublication}
+	}
+	if fresh != nil && fresh.NativeOpenCode != nil {
 		prepared.OpenCode = &openCodeContinuation{activity: cachedActivity(current), checkpoint: fresh, actionID: action.ID, outcome: "refused"}
 	}
-	return prepared, err
+	return prepared, nil
 }
 
 // ReadReplay consumes the approved command before returning any bytes. Only the

@@ -20,6 +20,7 @@ import (
 
 	"github.com/jordanhubbard/webmux/server/internal/cli"
 	"github.com/jordanhubbard/webmux/server/internal/httpapi"
+	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
@@ -233,6 +234,41 @@ func TestWaitStateSeenViaEventsOnRealServer(t *testing.T) {
 		}
 	case <-time.After(8 * time.Second):
 		t.Fatal("wait did not observe deletion")
+	}
+}
+
+func TestWaitFindsDeletedSessionWithFullEventFeed(t *testing.T) {
+	url, token, create := realServer(t)
+	id := create()
+	request := func(method, path string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, url+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = resp.Body.Close() })
+		return resp
+	}
+	for range session.MaxEventSubsPerOwner {
+		if status := request(http.MethodGet, "/api/events").StatusCode; status != http.StatusOK {
+			t.Fatalf("fill event feed: HTTP %d", status)
+		}
+	}
+	if status := request(http.MethodGet, "/api/events").StatusCode; status != http.StatusTooManyRequests {
+		t.Fatalf("event feed should be full: HTTP %d", status)
+	}
+	if status := request(http.MethodDelete, "/api/sessions/"+id).StatusCode; status != http.StatusNoContent {
+		t.Fatalf("delete session: HTTP %d", status)
+	}
+	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
+	code, _, stderr := run(t, t.Context(), env, "session", "wait", id, "--state", "never-a-state", "--timeout", "3s", "--json")
+	if code != cli.ExitNotFound || !strings.Contains(stderr, `"code":"not_found"`) {
+		t.Fatalf("wait after deletion: exit %d, %s", code, stderr)
 	}
 }
 

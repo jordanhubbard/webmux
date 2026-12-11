@@ -368,7 +368,8 @@ func (e *env) wait(args []string) error {
 
 // waitFor subscribes to the event feed first, then (re)checks the session
 // after the stream opens and whenever a relevant event or resync arrives, so
-// no transition is missed. Checks are coalesced and rate limited.
+// no transition is missed. A rate-limited feed also triggers a session read
+// on each subscription attempt. Checks are coalesced and rate limited.
 func (e *env) waitFor(id string, timeout time.Duration, met func(Session) bool) (Session, error) {
 	ctx, cancel := context.WithCancel(e.ctx)
 	defer cancel()
@@ -387,9 +388,10 @@ func (e *env) waitFor(id string, timeout time.Duration, met func(Session) bool) 
 	tailErr := make(chan error, 1)
 	go func() {
 		tailErr <- e.client.Tail(ctx, TailOptions{Types: []string{"session.", "program."}, Session: id}, Handler{
-			Open:   poke,
-			Event:  func(FeedEvent) { poke() },
-			Resync: func(FeedEvent) { poke() },
+			Open:        poke,
+			Event:       func(FeedEvent) { poke() },
+			Resync:      func(FeedEvent) { poke() },
+			RateLimited: poke,
 		})
 	}()
 	last := "unknown"

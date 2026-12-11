@@ -93,16 +93,14 @@ Use `brew services` to control the packaged installation.
 ## Optional features
 
 ```bash
-brew install mosh guacamole-server
+brew install mosh
 ```
 
-These enable mosh transport and the `guacd` dependency
-for RDP respectively; configure and start `guacd` separately. RDP requires
-[guacd 1.6.0 or newer](rdp-proxy.md); older distro packages may lose the initial
-desktop size on reconnect. Password-based SSH
-needs `sshpass`; see the platform guide for installation instructions. The WebMux
-launcher includes Homebrew's bin and sbin directories in PATH so service-launched
-sessions can find these tools.
+Mosh enables its terminal transport. RDP connects to a separately configured
+[guacd 1.6.0 or newer proxy](rdp-proxy.md). Older distro packages may lose the
+initial desktop size on reconnect. For password-based SSH, see the platform
+guide for `sshpass` installation. The WebMux launcher includes Homebrew's bin
+and sbin directories in PATH so service-launched sessions can find these tools.
 
 ## Runtime release bundles and Windows installer
 
@@ -271,7 +269,7 @@ tmux terminals and SSH use separate macOS privacy grants. The wizard provides
 the installed app path, local System Settings actions, bounded service-context
 checks, and restart/retest guidance. See [macOS setup and signing](../README-macOS.md#mac-permissions-setup).
 
-macOS archives include `WebMux.app`. Homebrew's launchd job runs that app's
+macOS server and combined archives include `WebMux.app`. Homebrew's launchd job runs that app's
 executable directly. The `webmux` command on `PATH` remains a foreground
 wrapper; starting it from Terminal or SSH does not give the session WebMux's
 TCC grants. Development builds use ad-hoc signing unless
@@ -284,8 +282,9 @@ A service starting successfully does not prove access to protected folders.
 
 Setting `WEBMUX_MACOS_REQUIRE_STABLE_SIGN=1` selects distribution signature
 checks during assembly. Setting `WEBMUX_MACOS_NOTARY_PROFILE` applies the same
-checks before submission. The app must have an Apple Developer ID Application
-signature, hardened runtime, and a secure timestamp.
+checks before submission. The app and the standalone server and client binaries
+must have Apple Developer ID Application signatures, hardened runtime, and secure
+timestamps. The standalone binaries use their own stable signing identifiers.
 
 Enable `requireNotarization` in `packaging/macos/release-policy.json` once the
 owner's release runner has signing and notarization access. Set the repository
@@ -294,12 +293,16 @@ to the installed Developer ID identity, and `WEBMUX_MACOS_NOTARY_PROFILE` to the
 runner's keychain profile name. These variables name credentials already on the
 runner. Keep the signing key and notary credentials in its keychain.
 
-With the policy enabled, main's macOS Packaging job signs and notarizes the app
-in both the combined and server archives. It validates each extracted signature,
-stapled ticket, and Gatekeeper assessment before uploading. Release admission
+With the policy enabled, main's macOS Packaging job submits the signed contents
+of each combined, server and client archive to Apple. It checks the extracted
+app signature, stapled ticket and Gatekeeper assessment, and verifies the online
+notarization ticket for each standalone executable. The release check also
+requires every executable and app bundle to carry the release team's Developer
+ID so official updates preserve the signing identity. Apple supports stapling the
+app bundle. Standalone executables use the online ticket. Release admission
 requires that verification from the exact Packaging run it selects. Promotion
-also matches both archive hashes against the proof recorded on that run. Pull
-request and ordinary development builds retain their existing signing path.
+matches all three archive hashes against the proof from that run. Pull request
+and ordinary development builds retain their existing signing path.
 
 ### Windows MSI smoke deadlines and diagnostics
 

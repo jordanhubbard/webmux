@@ -50,6 +50,21 @@ it.each([
 });
 
 it.each([
+  { reason: 'native-claude-tool-outcome-uncertain', message: 'Claude Code recorded a tool call with no matching result. Check its effects before continuing.' },
+  { reason: 'native-claude-user-interrupt-recorded', message: 'Claude Code recorded a user interruption for this turn. Review its progress before continuing.' },
+])('explains Claude recovery evidence ($reason) and keeps recovery explicit', async ({ reason, message }) => {
+  const value = waitingEvidence();
+  value.state!.activity!.cli = 'claude';
+  value.state!.task = { provider: 'claude', status: 'unknown', reason };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(value);
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryDialog sessionId="one" onClose={vi.fn()} />);
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Resume claude conversation' })).toBeEnabled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
+it.each([
   { reason: undefined, message: 'No saved provider checkpoint is available for automatic continuation.' },
   { reason: 'native-identity-unavailable', message: 'WebMux could not verify the original provider conversation for automatic continuation.' },
   { reason: 'native-opencode-identity-unavailable', message: 'WebMux could not verify the original provider conversation for automatic continuation.' },

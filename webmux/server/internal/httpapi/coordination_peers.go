@@ -3,12 +3,15 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"sort"
 	"sync"
@@ -16,6 +19,7 @@ import (
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 )
 
@@ -24,6 +28,15 @@ const coordinationPeerAge = 30 * time.Second
 const coordinationPeerRequestTimeout = 5 * time.Second
 const coordinationWorkHeader = "X-WebMux-Work-Offers"
 const coordinationNativeContextHeader = "X-WebMux-Native-Project-Context"
+
+type coordinationPeerWireTraceKey struct{}
+
+const (
+	peerTLSReady = 1 << iota
+	peerIdentityVerified
+	peerRequestWritten
+	peerResponseStarted
+)
 
 type coordinationPeerCache struct {
 	policy *coordinationPeerScope // Invalidates preparation across global policy withdrawal.
@@ -175,6 +188,17 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		writeError(w, 400, "A verified project selector is required")
 		return
 	}
+	var started time.Time
+	var inventory, bindings, projection time.Duration
+	if trace := r.Header.Get(coordinationclient.RequestTraceHeader); coordinationclient.ValidRequestTrace(trace) && s.logger.Enabled(r.Context(), slog.LevelDebug) {
+		started = time.Now()
+		defer func() {
+			s.logger.DebugContext(r.Context(), "coordination snapshot export", "trace", trace,
+				"inventory_ns", inventory.Nanoseconds(), "bindings_ns", bindings.Nanoseconds(),
+				"projection_ns", projection.Nanoseconds(), "total_ns", time.Since(started).Nanoseconds(),
+				"canceled", r.Context().Err() != nil)
+		}()
+	}
 	snapshots, err := s.coordinationSnapshots()
 	if err != nil {
 		s.coordinationError(w, err)
@@ -188,7 +212,13 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
+	if !started.IsZero() {
+		inventory = time.Since(started)
+	}
 	s.refreshCoordinationBindings(ctx, own)
+	if !started.IsZero() {
+		bindings = time.Since(started) - inventory
+	}
 	node, err := s.coordinationNode()
 	if err != nil {
 		s.coordinationError(w, err)
@@ -208,6 +238,9 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		}
 		return e
 	})
+	if !started.IsZero() {
+		projection = time.Since(started) - inventory - bindings
+	}
 	if err != nil {
 		s.coordinationError(w, err)
 		return
@@ -244,8 +277,7 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	}
 	writeJSON(w, 200, snapshot)
 }
-func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordinationPeerJob) (plane.ProjectSnapshot, string) {
-	var snapshot plane.ProjectSnapshot
+func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordinationPeerJob) (snapshot plane.ProjectSnapshot, outcome string) {
 	if !validSavedCredential(job.token) {
 		return snapshot, "unauthorized"
 	}
@@ -266,6 +298,32 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 	request.Header.Set(coordinationNativeContextHeader, "v1")
 	if job.peer.CoordinationWork {
 		request.Header.Set(coordinationWorkHeader, "v1")
+	}
+	if s.logger.Enabled(ctx, slog.LevelDebug) {
+		var nonce [16]byte
+		_, _ = rand.Read(nonce[:])
+		trace := hex.EncodeToString(nonce[:])
+		started := time.Now()
+		var stages atomic.Uint32
+		dialCtx := context.WithValue(ctx, coordinationPeerWireTraceKey{}, &stages)
+		request = request.WithContext(httptrace.WithClientTrace(dialCtx, &httptrace.ClientTrace{
+			GotConn: func(httptrace.GotConnInfo) { stages.Or(peerIdentityVerified) },
+			WroteRequest: func(info httptrace.WroteRequestInfo) {
+				if info.Err == nil {
+					stages.Or(peerRequestWritten)
+				}
+			},
+			GotFirstResponseByte: func() { stages.Or(peerResponseStarted) },
+		}))
+		request.Header.Set(coordinationclient.RequestTraceHeader, trace)
+		defer func() {
+			observed := stages.Load()
+			s.logger.DebugContext(ctx, "coordination snapshot request", "trace", trace,
+				"tls_ready", observed&peerTLSReady != 0, "identity_verified", observed&peerIdentityVerified != 0,
+				"request_written", observed&peerRequestWritten != 0, "response_started", observed&peerResponseStarted != 0,
+				"outcome", outcome, "members", len(snapshot.Members), "claims", len(snapshot.Claims),
+				"elapsed_ns", time.Since(started).Nanoseconds(), "canceled", ctx.Err() != nil)
+		}()
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil

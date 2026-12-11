@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -227,9 +228,22 @@ func TestCodexBridgeReconnectForwardsOnlyNewFrontendInput(t *testing.T) {
 	}
 	server, listener := start()
 	defer func() { server.Close(); listener.Close() }()
+	// Stock Codex can publish a control socket through a symlink in a deep
+	// home directory. Only its target has to fit in sockaddr_un.
+	alias := filepath.Join(root, strings.Repeat("home", 32), "app-server-control.sock")
+	if err := os.Mkdir(filepath.Dir(alias), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(socket, alias); err != nil {
+		t.Fatal(err)
+	}
+	if conn, err := net.Dial("unix", alias); err == nil {
+		conn.Close()
+		t.Fatal("expected the kernel to refuse the overlength symlink pathname")
+	}
 	var qualified atomic.Bool
 	qualified.Store(true)
-	b, err := newCodexBridge(socket, "/original", sharedCodexRegistration{}, nil, func(context.Context) error {
+	b, err := newCodexBridge(alias, "/original", sharedCodexRegistration{}, nil, func(context.Context) error {
 		if !qualified.Load() {
 			return errors.New("replacement is unqualified")
 		}

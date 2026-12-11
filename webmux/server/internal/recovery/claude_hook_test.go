@@ -5,25 +5,60 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
 func TestClaudeHookEligibilityPreservesSettingsAndNativeOptOuts(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SAFE_MODE", "")
-	if !claudeHookEligible("2.1.322 (Claude Code)", []string{"--restricted", "--strict-mcp-config", "--tools", ""}) {
-		t.Fatal("qualified restricted invocation excluded")
+	for _, version := range []string{"2.1.322 (Claude Code)", "2.1.341 (Claude Code)"} {
+		t.Run(version, func(t *testing.T) {
+			if !claudeHookEligible(version, []string{"--restricted", "--strict-mcp-config", "--tools", ""}) {
+				t.Fatal("qualified restricted invocation excluded")
+			}
+			for _, args := range [][]string{{"--safe-mode"}, {"--bare"}, {"--settings", "custom.json"}, {"--settings={}"}, {"--setting-sources", ""}, {"--print"}, {"-p"}, {"--agent", "custom"}} {
+				if claudeHookEligible(version, args) {
+					t.Fatal("native opt-out or settings override was replaced", args)
+				}
+			}
+			t.Setenv("CLAUDE_CODE_SAFE_MODE", "1")
+			if claudeHookEligible(version, nil) {
+				t.Fatal("native safe-mode environment bypassed")
+			}
+		})
 	}
-	for _, args := range [][]string{{"--safe-mode"}, {"--bare"}, {"--settings", "custom.json"}, {"--settings={}"}, {"--setting-sources", ""}, {"--print"}, {"-p"}, {"--agent", "custom"}} {
-		if claudeHookEligible("2.1.322 (Claude Code)", args) {
-			t.Fatal("native opt-out or settings override was replaced", args)
+	for _, version := range []string{"2.1.323 (Claude Code)", "2.1.340 (Claude Code)", "2.1.342 (Claude Code)"} {
+		if claudeHookEligible(version, nil) {
+			t.Fatal("unqualified native version accepted", version)
 		}
 	}
-	if claudeHookEligible("2.1.323 (Claude Code)", nil) {
-		t.Fatal("unqualified native version accepted")
+}
+
+func TestClaudeReviewLaunchDisablesImplicitContinuation(t *testing.T) {
+	original := []string{"--resume", "08bbfe0e-d31c-4cb6-9d18-546eea56a08c", "--permission-mode", "plan"}
+	observer := &claudeObserver{hooks: map[string]any{"SessionStart": []string{"fixture-hook"}}}
+	if got := claudeLaunchArgs(original, nil, false); !slices.Equal(got, original) {
+		t.Fatalf("ordinary Claude launch changed: %q", got)
 	}
-	t.Setenv("CLAUDE_CODE_SAFE_MODE", "1")
-	if claudeHookEligible("2.1.322 (Claude Code)", nil) {
-		t.Fatal("native safe-mode environment bypassed")
+	for _, tc := range []struct {
+		name     string
+		observer *claudeObserver
+	}{
+		{name: "with observer", observer: observer},
+		{name: "without observer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := claudeLaunchArgs(original, tc.observer, true)
+			var settings struct {
+				Env   map[string]string
+				Hooks map[string]json.RawMessage
+			}
+			if args[0] != "--settings" || !slices.Equal(args[2:], original) ||
+				json.Unmarshal([]byte(args[1]), &settings) != nil || settings.Env["CLAUDE_CODE_RESUME_INTERRUPTED_TURN"] != "0" ||
+				(settings.Hooks["SessionStart"] != nil) != (tc.observer != nil) {
+				t.Fatalf("unexpected conversation review launch: %q", args)
+			}
+		})
 	}
 }
 

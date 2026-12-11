@@ -47,25 +47,36 @@ func (s *Server) startMacBridge(browse func(context.Context) (*discovery.MacBrow
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s.macCancel = cancel
-	s.macDone = make(chan struct{})
+	startupComplete, done := make(chan struct{}), make(chan struct{})
+	s.macCancel, s.macStartupComplete, s.macDone = cancel, startupComplete, done
 	go func() {
-		defer close(s.macDone)
-		if os.Getenv("WEBMUX_MAC_DISCOVERY_DISABLED") == "1" {
+		defer close(done)
+		disabled := os.Getenv("WEBMUX_MAC_DISCOVERY_DISABLED") == "1"
+		var browser *discovery.MacBrowser
+		var err error
+		if !disabled {
+			browser, err = browse(ctx)
+		}
+		if browser != nil {
+			defer browser.Close()
+		}
+		close(startupComplete)
+		if ctx.Err() != nil {
+			return
+		}
+		if disabled {
 			status := macbridge.Absent("Local MAC discovery is disabled")
 			status.Connection = "disabled"
 			s.replaceMacBridge(status)
 			<-ctx.Done()
 			return
 		}
-		browser, err := browse(ctx)
 		if err != nil {
 			s.logger.Warn("mac discovery unavailable", "error", err)
 			s.replaceMacBridge(macbridge.Absent("mac discovery unavailable"))
 			<-ctx.Done()
 			return
 		}
-		defer browser.Close()
 		s.refreshMac(ctx, browser)
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
@@ -96,7 +107,13 @@ func (s *Server) stopMacBridge() {
 		return
 	}
 	s.macCancel()
-	<-s.macDone
+	// An OS multicast call may still be starting. A late result closes its
+	// own browser before publishing any state or contacting a MAC service.
+	select {
+	case <-s.macStartupComplete:
+		<-s.macDone
+	default:
+	}
 	s.macCancel = nil
 }
 

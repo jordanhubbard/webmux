@@ -64,7 +64,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
-		TaskEvidence: true, OpenCodeTaskEvidence: true, ExecutionBootEvidence: true, OpenCodeBootEvidence: true, WindowsRebootEvidence: true,
+		TaskEvidence: true, OpenCodeTaskEvidence: true, ClaudeTaskEvidence: true, ExecutionBootEvidence: true, OpenCodeBootEvidence: true, WindowsRebootEvidence: true,
 		OpenCodeRecoveryEvidence: true,
 	})
 	cancel()
@@ -440,8 +440,13 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		if err := b.persistLocked(); err != nil {
 			return RecoveryResult{}, err
 		}
-		if input.automaticTask != nil && outcome == "rejected" && response.Retry == recovery.RefreshSameTask && state.Intent.ID == input.ID && r.autoAttempted == input.Instance {
-			r.autoRefresh = &automaticRefresh{intent: input.ID, instance: input.Instance, hostRevision: input.HostRevision, task: input.automaticTask.Clone(), activity: refreshSubject}
+		if input.automaticTask != nil && outcome == "rejected" {
+			refreshRequested := response.Retry == recovery.RefreshSameTask
+			b.logger.Info("automatic recovery action rejected", "session_id", id,
+				"stage", response.AutomaticRefusalStage(), "refresh_requested", refreshRequested)
+			if refreshRequested && state.Intent.ID == input.ID && r.autoAttempted == input.Instance {
+				r.autoRefresh = &automaticRefresh{intent: input.ID, instance: input.Instance, hostRevision: input.HostRevision, task: input.automaticTask.Clone(), activity: refreshSubject}
+			}
 		}
 		return RecoveryResult{}, &config.ValidationError{Message: response.Error}
 	}

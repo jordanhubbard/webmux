@@ -85,7 +85,7 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		// A fresh frontend reconnect can reach a restarted same-account daemon.
 		// Pin this particular socket across its dial; never replay native input.
-		check, err := native.CheckLocalEndpoint(b.upstream)
+		resolved, check, err := native.CheckLocalEndpoint(b.upstream)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +94,7 @@ func (b *codexBridge) serve(w http.ResponseWriter, r *http.Request) {
 				return nil, err
 			}
 		}
-		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", b.upstream)
+		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", resolved)
 		if err != nil {
 			return nil, err
 		}

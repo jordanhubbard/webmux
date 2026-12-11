@@ -7,6 +7,10 @@ import './RecoveryDialog.css';
 
 function unknownCheckpointMessage(reason?: string): string {
   switch (reason) {
+    case 'native-claude-user-interrupt-recorded':
+      return 'Claude Code recorded a user interruption for this turn. Review its progress before continuing.';
+    case 'native-claude-tool-outcome-uncertain':
+      return 'Claude Code recorded a tool call with no matching result. Check its effects before continuing.';
     case 'recording-paused':
       return 'Task capture is paused.';
     case 'native-identity-unavailable':

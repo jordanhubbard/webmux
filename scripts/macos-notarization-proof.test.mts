@@ -13,9 +13,12 @@ test('macOS promotion uses the exact notarized archives from the admitted run', 
   const packagingRun = '1234';
   const combined = `webmux-${version}-darwin-arm64-native.tar.gz`;
   const server = `webmux-server-${version}-darwin-arm64-native.tar.gz`;
+  const client = `webmux-client-${version}-darwin-arm64-native.tar.gz`;
   try {
     fs.writeFileSync(path.join(directory, combined), 'combined');
     fs.writeFileSync(path.join(directory, server), 'server');
+    assert.throws(() => macOSNotarizationProof(directory, version, head, packagingRun), /webmux-client/);
+    fs.writeFileSync(path.join(directory, client), 'client');
     const proof = macOSNotarizationProof(directory, version, head, packagingRun);
     const check = (value: unknown, commit = head, run = packagingRun) =>
       verifyMacOSNotarizationProof(value, directory, version, commit, run);
@@ -23,7 +26,7 @@ test('macOS promotion uses the exact notarized archives from the admitted run', 
     assert.throws(() => check(proof, 'b'.repeat(40)), /notarization proof/);
     assert.throws(() => check(proof, head, '1235'), /notarization proof/);
     assert.throws(() => check({ ...proof, archives: { [combined]: proof.archives[combined] } }), /notarization proof/);
-    for (const name of [combined, server]) {
+    for (const name of [combined, server, client]) {
       const file = path.join(directory, name);
       const original = fs.readFileSync(file);
       fs.writeFileSync(file, 'swapped archive');

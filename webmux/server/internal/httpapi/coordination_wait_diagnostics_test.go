@@ -87,7 +87,7 @@ func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
 		seen[msg] = true
 		fields := []string{"broker_lock_ns", "publication_ns"}
 		if msg == "coordination admission timing" {
-			fields = []string{"broker_snapshot_ns", "input_projection_ns", "authority_ns", "release_ns", "total_ns"}
+			fields = []string{"broker_snapshot_ns", "broker_lock_wait_ns", "broker_clone_ns", "input_projection_ns", "authority_ns", "release_ns", "total_ns"}
 			if entry["snapshot_acquired"] != true || entry["canceled"] != false {
 				t.Fatal("admission diagnostics lost snapshot/cancellation state", entry)
 			}
