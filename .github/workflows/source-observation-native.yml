@@ -9,6 +9,10 @@ on:
         type: choice
         options: ['1', '2']
         default: '1'
+      git_service:
+        description: 'Run the Windows Git witness controls in an installed service'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,6 +78,7 @@ jobs:
           Get-FileHash webmux/server/internal/coordination/repository.go, webmux/server/internal/coordination/repository_test.go, webmux/server/internal/maccoord/source.go, webmux/server/internal/maccoord/source_test.go, webmux/server/internal/gitobserve/trace.go -Algorithm SHA256 |
             Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$receipts/source-files.json"
       - name: Observe original tests under full native package concurrency
+        if: ${{ !inputs.git_service }}
         shell: pwsh
         working-directory: webmux/server
         env:
@@ -120,6 +125,47 @@ jobs:
           if ($testExit -ne 0) { throw 'Native test failure retained; no automatic retry.' }
           if ($timings.Count -eq 0 -or $passes.Values.Where({ $_ -ne $sampleCount }).Count -ne 0) {
             throw 'Missing original test samples or phase evidence.'
+          }
+      - name: Verify Windows Git cancellation in an installed service
+        if: inputs.git_service
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP ('webmux-git-service-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          $binary = Join-Path $fixture 'gitobserve.test.exe'
+          $hostExe = Join-Path $fixture 'job-host.exe'
+          $serviceLog = Join-Path $env:SOURCE_RECEIPTS 'git-service.log'
+          $nestedLog = Join-Path $env:SOURCE_RECEIPTS 'git-nested.log'
+          go test -c -o $binary ./internal/gitobserve
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the native Git witness tests.' }
+          go build -o $hostExe ../../scripts/windows-git-service-fixture.go
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows service fixture.' }
+          & $hostExe $binary | Tee-Object -FilePath $nestedLog
+          if ($LASTEXITCODE -ne 0 -or (Get-Content -LiteralPath $nestedLog -Tail 1) -ne 'PASS') { throw 'Nested Windows job qualification failed.' }
+          $name = 'WebMuxGitFixture' + [guid]::NewGuid().ToString('N')
+          $command = '"' + $hostExe + '" ' + $name + ' "' + $binary + '" "' + $serviceLog + '"'
+          New-Service -Name $name -BinaryPathName $command -StartupType Manual | Out-Null
+          try {
+            Start-Service -Name $name
+            (Get-Service -Name $name).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(45))
+            $row = Get-CimInstance Win32_Service -Filter ("Name='" + $name + "'")
+            $result = @(Get-Content -LiteralPath $serviceLog)
+            $result
+            if ($row.StartName -ne 'LocalSystem' -or $row.ExitCode -ne 0 -or $result[-1] -ne 'PASS') {
+              throw 'The installed Windows service did not pass its Git witness controls.'
+            }
+            foreach ($case in @('TestWindowsOwnedGitPreservesOutputAndExitStatus', 'TestWindowsOwnedGitCancellationStopsDescendants')) {
+              if (-not ($result | Where-Object { $_ -like "--- PASS: $case *" })) { throw "Missing service result for $case." }
+            }
+            @{ architecture = $env:EXPECTED_ARCH; serviceAccount = $row.StartName; exit = $row.ExitCode; receipt = (Get-FileHash $serviceLog -Algorithm SHA256).Hash } |
+              ConvertTo-Json | Set-Content -Encoding utf8 "$env:SOURCE_RECEIPTS/git-service.json"
+          } finally {
+            $service = Get-Service -Name $name
+            if ($service.Status -ne 'Stopped') { Stop-Service -Name $name }
+            & sc.exe delete $name
+            if ($LASTEXITCODE -ne 0) { throw 'Could not remove the Windows service fixture.' }
+            Remove-Item -LiteralPath $fixture -Recurse -Force
           }
       - name: Preserve original native evidence
         if: always()
