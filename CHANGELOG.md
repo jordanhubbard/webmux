@@ -15,6 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Retry removal of temporarily locked Windows service files and verify cleanup before reporting a successful uninstall. [#1318](https://github.com/jordanhubbard/webmux/pull/1318)
 - Keep remote handoffs available when an older failed refresh arrives after a newer request has verified the peer. [#1320](https://github.com/jordanhubbard/webmux/pull/1320)
 - Retry remote handoffs when the receiving session temporarily loses repository verification. [#1324](https://github.com/jordanhubbard/webmux/pull/1324)
+- Stop Windows Git child processes when repository verification is canceled or times out. [#1329](https://github.com/jordanhubbard/webmux/pull/1329)
 
 ### Packaging
 
