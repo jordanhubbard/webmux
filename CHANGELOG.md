@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.10] - 2026-12-10
+
+### Other
+- Correct macOS RDP proxy setup guidance (refs #91) (#1289)
+- Close incomplete HTTP headers at shutdown (refs #1234) (#1287)
+- Recover Codex 0.177.0 shared-daemon sessions (refs #895) (#1279)
+- Preserve original Codex goal boundary across repeated hints (#1285) (#1286)
+- Trace where coordination peer snapshots stall (#1283)
+- Split coordination broker lock and clone timings (refs #844) (#1284)
+- Recover persistent Codex 0.177.0 goals (refs #895) (#1280)
+- Persist native Codex goal evidence before recovery publication (refs #1281) (#1282)
+- Qualify scoped MCP refresh on Codex 0.177.0 (refs #1048) (#1278)
+- Check session state when the event feed is full (refs #1265) (#1277)
+- Close owner event streams before HTTP shutdown (refs #1234) (#1276)
+- Use limited rights to identify Windows Codex descendants (#837) (#1275)
+- Retry transient WinSW gateway failures (#1273) (#1274)
+- Return success for webmux-client help (#1271) (#1272)
+
 ## [1.9.9] - 2026-12-10
 
 ### Security
