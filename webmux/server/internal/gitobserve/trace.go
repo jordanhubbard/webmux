@@ -14,15 +14,24 @@ import (
 // process creation; Wait includes Git work and scheduling.
 // These timings alone cannot distinguish CPU scheduling from Git execution.
 type Event struct {
-	ExecutableResolution string        `json:"executable_resolution,omitempty"`
-	Prepare              time.Duration `json:"prepare_ns"`
-	Phase                string        `json:"phase"`
-	Start                time.Duration `json:"start_ns"`
-	Wait                 time.Duration `json:"wait_ns"`
-	Remaining            time.Duration `json:"remaining_ns"`
-	HasDeadline          bool          `json:"has_deadline"`
-	Outcome              string        `json:"outcome"`
-	ExitCode             int           `json:"exit_code"`
+	ExecutableResolution string                `json:"executable_resolution,omitempty"`
+	Prepare              time.Duration         `json:"prepare_ns"`
+	Phase                string                `json:"phase"`
+	Start                time.Duration         `json:"start_ns"`
+	Wait                 time.Duration         `json:"wait_ns"`
+	Remaining            time.Duration         `json:"remaining_ns"`
+	HasDeadline          bool                  `json:"has_deadline"`
+	Outcome              string                `json:"outcome"`
+	ExitCode             int                   `json:"exit_code"`
+	WindowsProcess       *WindowsProcessTiming `json:"windows_process,omitempty"`
+}
+
+// WindowsProcessTiming contains durations only. Elapsed includes the child's
+// time waiting for CPU or I/O. AfterExit includes reaping and output draining.
+type WindowsProcessTiming struct {
+	Elapsed   time.Duration `json:"elapsed_ns"`
+	CPU       time.Duration `json:"cpu_ns"`
+	AfterExit time.Duration `json:"after_exit_ns"`
 }
 
 type traceKey struct{}
@@ -86,7 +95,9 @@ func Start(ctx context.Context, phase string, preparedAt time.Time, command *exe
 	return func() error {
 		if err == nil {
 			err = command.Wait()
-			event.Wait = time.Since(waiting)
+			finished := time.Now()
+			event.Wait = finished.Sub(waiting)
+			event.WindowsProcess = windowsProcessTiming(command.ProcessState, finished)
 		}
 		if command.ProcessState != nil {
 			event.ExitCode = command.ProcessState.ExitCode()

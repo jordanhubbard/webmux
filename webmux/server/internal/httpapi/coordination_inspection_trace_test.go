@@ -103,6 +103,16 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 				for name := range row {
 					switch name {
 					case "time", "level", "msg", "request", "phase", "executable_resolution", "prepare_ns", "start_ns", "wait_ns", "remaining_ns", "has_deadline", "outcome", "exit_code":
+					case "windows_process":
+						fields, ok := row[name].(map[string]any)
+						if !ok || len(fields) != 3 {
+							t.Fatal("invalid Windows process timing")
+						}
+						for _, duration := range []string{"elapsed_ns", "cpu_ns", "after_exit_ns"} {
+							if value, ok := fields[duration].(float64); !ok || value < 0 {
+								t.Fatal("invalid Windows process duration", duration)
+							}
+						}
 					default:
 						t.Fatal("unreviewed diagnostic field", name)
 					}
