@@ -74,7 +74,11 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     expect(count()).toBe(2);
 
     execFileSync('tmux', ['kill-session', '-t', target]);
-    await expect.poll(async () => (await recovery()).waiting).toBe(true);
+    // A viewer can reattach before the click, or Recover can reattach it.
+    await expect.poll(async () => {
+      const view = await recovery();
+      return view.waiting || !view.live;
+    }).toBe(true);
     const summary = await (await request.get(`/api/session-recovery/${session.id}?view=summary`)).json();
     expect(summary.history).toBe('');
     await page.reload();
