@@ -146,6 +146,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if a.CLI == "opencode" {
 		return inspectOpenCodeTask(ctx, a, previous, publish)
 	}
+	if a.CLI == "claude" {
+		return inspectClaudeTask(ctx, a)
+	}
 	if a.CLI != "codex" {
 		return unknownTask(a, "provider-task-evidence-unavailable")
 	}
@@ -227,10 +230,12 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	var hintSequence uint64
 	var hintTurn, lastTurn, turnTrigger string
 	var turnOffset int64
+	var goalCompletion codexGoalCompletion
 	type toolResult struct{ kind, id string }
 	type shellCall struct {
 		startsSession bool
 		pollsSession  uint64
+		completesGoal bool
 	}
 	var pendingTools map[toolResult]shellCall
 	var runningShells map[uint64]struct{}
@@ -256,6 +261,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			Payload struct {
 				Name      string `json:"name"`
 				Namespace string `json:"namespace"`
+				Status    string `json:"status"`
 				Metadata  struct {
 					TurnID string `json:"turn_id"`
 				} `json:"internal_chat_message_metadata_passthrough"`
@@ -297,18 +303,28 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 							pendingTools = make(map[toolResult]shellCall)
 						}
 						var call shellCall
+						key := toolResult{resultKind, id}
 						if kind == "function_call" && record.Payload.Namespace == "" {
 							call.startsSession = record.Payload.Name == "exec_command"
 							if record.Payload.Name == "write_stdin" {
 								call.pollsSession = codexShellPollSession(record.Payload.Arguments)
 							}
 						}
-						pendingTools[toolResult{resultKind, id}] = call
+						if a.CLIVersion == "codex-cli 0.177.1" && turnTrigger == "goal" && kind == "function_call" &&
+							record.Payload.Namespace == "goals" && record.Payload.Name == "update_goal" &&
+							record.Payload.Status == "completed" && record.Payload.Metadata.TurnID == lastTurn {
+							_, duplicate := pendingTools[key]
+							call.completesGoal = !duplicate && codexGoalCompleteRequest(record.Payload.Arguments)
+						}
+						pendingTools[key] = call
 					}
 				} else if output := record.Payload.Output; output.present {
 					key := toolResult{kind, id}
 					call := pendingTools[key]
 					delete(pendingTools, key)
+					if call.completesGoal && record.Payload.Metadata.TurnID == lastTurn {
+						goalCompletion = decodeCodexGoalCompletion(line)
+					}
 					if output.runningSession != 0 && (call.startsSession || call.pollsSession == output.runningSession) {
 						if runningShells == nil {
 							runningShells = make(map[uint64]struct{})
@@ -321,7 +337,12 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 				}
 			}
 			if record.Type == "response_item" && record.Payload.Type == "function_call_output" && record.Payload.Name == "goal_objective" && record.Payload.Namespace == "agent" && validTaskID(lastTurn) && record.Payload.Metadata.TurnID == lastTurn {
-				hintOffset, hintSequence, hintTurn = offset, sequence, lastTurn
+				// Codex can repeat the objective after starting a goal-triggered
+				// continuation. Keep the earlier hint so that this turn must still
+				// earn its own witness against the original goal boundary.
+				if turnTrigger != "goal" || hintOffset == 0 {
+					hintOffset, hintSequence, hintTurn = offset, sequence, lastTurn
+				}
 			}
 			continue
 		}
@@ -371,6 +392,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			case "task_started", "turn_started":
 				checkpoint.Status = "in-progress"
 				if record.Payload.TurnID != lastTurn {
+					goalCompletion = codexGoalCompletion{}
 					clear(pendingTools)
 					if !goalCanContinue {
 						clear(runningShells)
@@ -427,7 +449,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		checkpoint.Reason = "native-journal-continuity-only"
 	}
 	if hintOffset != 0 && checkpoint.Status != "unknown" && checkpoint.Reason != "native-journal-behind-checkpoint" {
-		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, home)
+		checkpoint = reconcileCodexGoal(ctx, a, checkpoint, previous, hintOffset, hintSequence, hintTurn, turnTrigger, lastTurn, turnOffset, goalCompletion, home, publish)
 	}
 	if checkpoint.Status == "in-progress" && (unidentifiedTool || len(pendingTools) != 0) {
 		// The tool may have changed external state before Codex recorded its result.

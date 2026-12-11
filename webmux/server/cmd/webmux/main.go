@@ -380,6 +380,9 @@ func run() (resultErr error) {
 	failures := make(chan error, len(listeners))
 	for i, listener := range listeners {
 		server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 1 << 20}
+		pending := pendingHTTPConnections{connections: make(map[net.Conn]struct{})}
+		server.ConnState = pending.observe
+		server.RegisterOnShutdown(pending.close)
 		servers = append(servers, server)
 		go func() { failures <- server.Serve(listener) }()
 		scheme := "http"
@@ -398,13 +401,11 @@ func run() (resultErr error) {
 		signaled = true
 	case serveErr = <-failures:
 	}
+	api.CloseEventStreams()
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	for _, server := range servers {
-		if err := server.Shutdown(shutdown); err != nil {
-			_ = server.Close()
-			serveErr = errors.Join(serveErr, err)
-		}
+	if err := shutdownHTTPServers(shutdown, servers); err != nil {
+		serveErr = errors.Join(serveErr, err)
 	}
 	// Interrupt, terminate, ErrServerClosed, and an intentional restart are
 	// clean exits. A panic skips this marker; a kill or reboot never reaches it.

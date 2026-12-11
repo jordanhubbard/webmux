@@ -24,7 +24,16 @@ components. WebMux's browser protocol package remains covered by the real
 rendering and keyboard tests. Do not mix native plugins from different guacd
 releases.
 
-On macOS, install `guacamole-server` through Homebrew and check `guacd -v`.
+On macOS, point WebMux at an existing proxy or use the Linux build below on a
+separate host. For a native macOS source build, see
+[Apache Guacamole's installation guide](https://guacamole.apache.org/doc/gug/guacamole-native.html).
+Verify that the running daemon can load its RDP plugin. The `guacd -v` command
+reports the daemon version. Guacamole 1.6.0 looks for
+[`libguac-client-rdp.so`](https://guacamole.apache.org/doc/1.6.0/libguac/plugin-constants_8h_source.html).
+If a native build installs a matching Mach-O plugin with a `.dylib` suffix,
+provide the expected `.so` name in the daemon's private library directory and
+verify that the RDP handshake loads that file.
+
 On Linux, check the distro's version before installing. CI builds the pinned
 1.6.0 source into a private prefix with `scripts/build-guacd.py`, verifies its
 SHA-256 and Apache release signature against a pinned signer, and retains a

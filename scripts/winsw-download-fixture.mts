@@ -32,11 +32,15 @@ const server = http.createServer((req, res) => {
     if (name === 'redirect-loop') { res.writeHead(302, { Location: req.url! }); res.end(); return; }
     if (name === 'not-found') { res.writeHead(404); res.end(secret); return; }
     const expired = name === 'persistent-expiry' || (name === 'expiry' && !fresh);
-    res.writeHead(302, { Location: `/${name}/asset?jwt=${token(expired)}&expired=${expired ? '1' : '0'}` });
+    const gatewayFailure = /^(persistent-)?gateway-(502|503|504)$/.exec(name);
+    const gatewayStatus = gatewayFailure && (gatewayFailure[1] || !fresh) ? gatewayFailure[2] : '0';
+    res.writeHead(302, { Location: `/${name}/asset?jwt=${token(expired)}&expired=${expired ? '1' : '0'}&gateway=${gatewayStatus}` });
     res.end();
     return;
   }
   if (url.searchParams.get('expired') === '1') { res.writeHead(618); res.end(`jwt:expired ${secret}`); return; }
+  const gatewayStatus = Number(url.searchParams.get('gateway'));
+  if ([502, 503, 504].includes(gatewayStatus)) { res.writeHead(gatewayStatus); res.end(secret); return; }
   if (name === 'slow-body') {
     res.writeHead(200, { 'Content-Length': 100000 });
     res.flushHeaders();

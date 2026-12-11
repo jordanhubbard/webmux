@@ -3,7 +3,10 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
@@ -21,13 +24,21 @@ func (p *refreshControlProcess) RecoveryRPC(ctx context.Context, request recover
 		var fields map[string]any
 		_ = json.Unmarshal(raw, &fields)
 		fields["retry"] = "refresh-same-task"
+		fields["refusal_stage"] = "checkpoint-publication"
 		raw, _ = json.Marshal(fields)
 		_ = json.Unmarshal(raw, &response)
 	}
 	return response
 }
 func TestPlannedRecoveryRefreshesExplicitlyRejectedSameTask(t *testing.T) {
+	log, err := os.CreateTemp(t.TempDir(), "refusal-*.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	const privateError = "refused at private fixture path with native session details"
 	b, store, _ := fixture(t)
+	b.logger = slog.New(slog.NewTextHandler(log, nil))
 	enableLogging(t, store)
 	p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t), task: syntheticUnfinishedTask(t)}
 	wrapped := &refreshControlProcess{p}
@@ -45,7 +56,7 @@ func TestPlannedRecoveryRefreshesExplicitlyRejectedSameTask(t *testing.T) {
 	b.mu.Unlock()
 	e.logOperation.Lock()
 	p.mu.Lock()
-	p.actionError = "native goal revision changed; refresh recovery"
+	p.actionError = privateError
 	p.actionOutcome = "rejected"
 	p.mu.Unlock()
 	b.mu.Lock()
@@ -73,6 +84,15 @@ func TestPlannedRecoveryRefreshesExplicitlyRejectedSameTask(t *testing.T) {
 	b.mu.Unlock()
 	if actions != 2 || intent == nil || intent.Outcome != "consumed" {
 		t.Fatalf("fresh same task stayed stranded after explicit rejection: actions=%d intent=%+v", actions, intent)
+	}
+	output, err := os.ReadFile(log.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := string(output)
+	if strings.Count(lines, "automatic recovery action rejected") != 1 ||
+		!strings.Contains(lines, "stage=checkpoint-publication refresh_requested=true") || strings.Contains(lines, privateError) {
+		t.Fatalf("incorrect or unredacted refusal diagnostic: %s", output)
 	}
 }
 

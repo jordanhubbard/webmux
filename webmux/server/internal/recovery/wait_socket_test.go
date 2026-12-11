@@ -281,7 +281,7 @@ func TestWaitingSocketCancellationKeepsConsumedReceiptAfterLostReply(t *testing.
 }
 
 func TestWaitingWorkerOnlyMarksPreConsumptionEvidenceRefresh(t *testing.T) {
-	for _, kind := range []string{"revision", "task complete", "unknown task", "permanent preflight"} {
+	for _, kind := range []string{"revision", "task complete", "unknown task", "permanent preflight", "task changed during preflight"} {
 		t.Run(kind, func(t *testing.T) {
 			request, a, source := unfinishedTaskAction(t)
 			listener, endpoint, cleanup, err := newWaitingSocket()
@@ -290,8 +290,10 @@ func TestWaitingWorkerOnlyMarksPreConsumptionEvidenceRefresh(t *testing.T) {
 			}
 			defer cleanup()
 			prepare := func(HostState, RecoveryAction) (preparedAction, error) { return preparedAction{Kind: "native"}, nil }
+			wantStage := refusalCheckpointObservation
 			switch kind {
 			case "revision":
+				wantStage = refusalWaitingState
 				request.Action.Revision--
 			case "task complete":
 				if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_complete", "one")), 0600); err != nil {
@@ -302,8 +304,14 @@ func TestWaitingWorkerOnlyMarksPreConsumptionEvidenceRefresh(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "permanent preflight":
+				wantStage = refusalNativePreflight
 				prepare = func(HostState, RecoveryAction) (preparedAction, error) {
 					return preparedAction{}, errors.New("unsupported native configuration")
+				}
+			case "task changed during preflight":
+				wantStage = refusalCheckpointPublication
+				prepare = func(HostState, RecoveryAction) (preparedAction, error) {
+					return preparedAction{Kind: "native"}, os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_complete", "one")), 0600)
 				}
 			}
 			ctx, cancel := context.WithCancel(context.Background())
@@ -326,7 +334,14 @@ func TestWaitingWorkerOnlyMarksPreConsumptionEvidenceRefresh(t *testing.T) {
 				t.Fatal("not an explicit pre-consumption refusal", response, err)
 			}
 			want := ""
-			if kind == "revision" || kind == "task complete" {
+			if response.AutomaticRefusalStage() != wantStage {
+				t.Fatal("incorrect refusal stage", kind, response.RefusalStage, wantStage)
+			}
+			unknown := RPCResponse{RefusalStage: response.Error}
+			if (RPCResponse{}).AutomaticRefusalStage() != "unspecified" || unknown.AutomaticRefusalStage() != "unspecified" {
+				t.Fatal("missing or unrecognized refusal stage produced an unbounded value")
+			}
+			if kind == "revision" || kind == "task complete" || kind == "task changed during preflight" {
 				want = RefreshSameTask
 			}
 			if response.Retry != want {

@@ -399,7 +399,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 		// Determine ownership with query-only rights before requesting handle
 		// duplication. A foreign child can expose its owner while correctly
 		// denying PROCESS_DUP_HANDLE; it must not poison the owned scan.
-		probe, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.SYNCHRONIZE, false, selected.pid)
+		probe, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, selected.pid)
 		if err != nil {
 			return nil, codexObservationFailure("open-"+scope+"-query", err)
 		}

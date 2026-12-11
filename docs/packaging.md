@@ -93,16 +93,14 @@ Use `brew services` to control the packaged installation.
 ## Optional features
 
 ```bash
-brew install mosh guacamole-server
+brew install mosh
 ```
 
-These enable mosh transport and the `guacd` dependency
-for RDP respectively; configure and start `guacd` separately. RDP requires
-[guacd 1.6.0 or newer](rdp-proxy.md); older distro packages may lose the initial
-desktop size on reconnect. Password-based SSH
-needs `sshpass`; see the platform guide for installation instructions. The WebMux
-launcher includes Homebrew's bin and sbin directories in PATH so service-launched
-sessions can find these tools.
+Mosh enables its terminal transport. RDP connects to a separately configured
+[guacd 1.6.0 or newer proxy](rdp-proxy.md). Older distro packages may lose the
+initial desktop size on reconnect. For password-based SSH, see the platform
+guide for `sshpass` installation. The WebMux launcher includes Homebrew's bin
+and sbin directories in PATH so service-launched sessions can find these tools.
 
 ## Runtime release bundles and Windows installer
 

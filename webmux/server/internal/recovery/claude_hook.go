@@ -35,7 +35,12 @@ type claudeObserver struct {
 
 func claudeHookEligible(version string, args []string) bool {
 	fields := strings.Fields(version)
-	if len(fields) == 0 || fields[0] != "2.1.322" || os.Getenv("CLAUDE_CODE_SAFE_MODE") != "" {
+	if len(fields) == 0 || os.Getenv("CLAUDE_CODE_SAFE_MODE") != "" {
+		return false
+	}
+	switch fields[0] {
+	case "2.1.322", "2.1.341":
+	default:
 		return false
 	}
 	for _, arg := range args {

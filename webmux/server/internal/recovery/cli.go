@@ -254,17 +254,17 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			codexNativeLaunches = prepared.Native
 			workSource.setBindingServer(prepared.Server)
 		}
-		if codexNativeLaunches == nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			observed := coordinationclient.ObserveSharedCodexLaunch(ctx, binary, cwd, launchArgs)
-			cancel()
-			launchArgs, codexNativeLaunches = observed.Args, observed.Native
-			if observed.Close != nil {
-				defer observed.Close()
-			}
-		}
 	} else {
 		launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+	}
+	if cli == "codex" && codexNativeLaunches == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		observed := coordinationclient.ObserveSharedCodexLaunch(ctx, binary, cwd, version, launchArgs)
+		cancel()
+		launchArgs, codexNativeLaunches = observed.Args, observed.Native
+		if observed.Close != nil {
+			defer observed.Close()
+		}
 	}
 	if event.Coordination != "mcp-configured" && event.Coordination != "mcp-shared-configured" {
 		workSource.disableBinding()

@@ -57,8 +57,9 @@ func (s *Server) enrollNodePeer(w http.ResponseWriter, r *http.Request, owner st
 		return
 	}
 	var candidates []discovery.Candidate
-	if s.nodePolicy.Browse && s.nodes != nil && s.nodes.Err() == nil {
-		candidates = s.nodes.Snapshot(time.Now())
+	snapshot := s.nodeDirectorySnapshot()
+	if snapshot.policy.Browse && snapshot.browser != nil && snapshot.browser.Err() == nil {
+		candidates = snapshot.browser.Snapshot(time.Now())
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
@@ -218,11 +219,12 @@ func (s *Server) reconcileNodePeer(ctx context.Context, peer serverPeer, candida
 	// replies inside the existing round rather than waiting for the next tick.
 	var changed <-chan struct{}
 	watch := false
-	if s.nodes != nil {
+	browser := s.nodeDirectorySnapshot().browser
+	if browser != nil {
 		var fresh []discovery.Candidate
-		fresh, changed = s.nodes.SnapshotWithChanges(time.Now())
+		fresh, changed = browser.SnapshotWithChanges(time.Now())
 		candidates = append(append([]discovery.Candidate(nil), candidates...), fresh...)
-		watch = s.nodes.RequestRefresh(ctx)
+		watch = browser.RequestRefresh(ctx)
 	}
 	attempted := make(map[serverPeer]bool)
 	for {
@@ -252,12 +254,12 @@ func (s *Server) reconcileNodePeer(ctx context.Context, peer serverPeer, candida
 		case <-ctx.Done():
 			return false
 		case <-changed:
-			candidates, changed = s.nodes.SnapshotWithChanges(time.Now())
+			candidates, changed = browser.SnapshotWithChanges(time.Now())
 		}
 	}
 }
 
-func (s *Server) maintainNodePeers(ctx context.Context) {
+func (s *Server) maintainNodePeers(ctx context.Context, browser *discovery.NodeBrowser) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	cursor, candidateCursor := 0, 0
@@ -271,7 +273,7 @@ func (s *Server) maintainNodePeers(ctx context.Context) {
 		if err != nil || len(directory.Servers) == 0 {
 			continue
 		}
-		candidates := s.nodes.Snapshot(time.Now())
+		candidates := browser.Snapshot(time.Now())
 		// Rotate a bounded candidate probe window so a fixed set of spoofed
 		// records cannot permanently occupy the first four attempts.
 		if len(candidates) > 0 {

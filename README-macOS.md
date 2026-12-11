@@ -48,10 +48,10 @@ Optional features require additional software:
 ```bash
 brew install mosh          # mosh transport
 brew install hudochenkov/sshpass/sshpass  # password-based SSH
-brew install guacamole-server             # RDP proxy
 ```
 
 SSH keys are preferred over `sshpass`. VNC support does not require a separate local proxy.
+For RDP, connect WebMux to a separate [guacd 1.6.0 or newer proxy](docs/rdp-proxy.md).
 
 ## Build and Run
 

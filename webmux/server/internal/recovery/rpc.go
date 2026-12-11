@@ -73,6 +73,7 @@ type RPCResponse struct {
 	PiSourcesPartial       bool                  `json:"pi_sources_partial,omitempty"`
 	WorkSource             *WorkSourceSnapshot   `json:"work_source,omitempty"`
 	Retry                  string                `json:"retry,omitempty"`
+	RefusalStage           string                `json:"refusal_stage,omitempty"`
 	RestartSelection       string                `json:"restart_selection,omitempty"`
 	CoordinationDirectory  string                `json:"coordination_directory,omitempty"`
 	CoordinationPlatform   string                `json:"coordination_platform,omitempty"`
@@ -86,6 +87,17 @@ type RPCResponse struct {
 	Events                 []Event               `json:"events,omitempty"`
 	Outcome                string                `json:"outcome,omitempty"`
 	Error                  string                `json:"error,omitempty"`
+}
+
+// AutomaticRefusalStage returns only known stage names for diagnostics. Older
+// workers and unknown values get the same bounded fallback.
+func (r RPCResponse) AutomaticRefusalStage() string {
+	switch r.RefusalStage {
+	case refusalWaitingState, refusalCheckpointObservation, refusalNativePreflight, refusalCheckpointPublication, refusalIntentPublication:
+		return r.RefusalStage
+	default:
+		return "unspecified"
+	}
 }
 
 func readRPC(input io.Reader, value any) error {

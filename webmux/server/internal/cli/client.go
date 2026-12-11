@@ -253,6 +253,8 @@ type Handler struct {
 	Event func(FeedEvent)
 	// Resync is called for stream.resync; the caller should refetch state.
 	Resync func(FeedEvent)
+	// RateLimited is called when the server refuses an event subscription with HTTP 429.
+	RateLimited func()
 }
 
 // Tail follows GET /api/events until ctx ends or a non-retryable error
@@ -296,6 +298,9 @@ func (c *Client) Tail(ctx context.Context, opts TailOptions, h Handler) error {
 			resp.Body.Close()
 		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 			resp.Body.Close()
+			if resp.StatusCode == http.StatusTooManyRequests && h.RateLimited != nil {
+				h.RateLimited()
+			}
 		default:
 			defer resp.Body.Close()
 			return statusError(resp)

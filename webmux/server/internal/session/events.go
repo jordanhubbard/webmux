@@ -175,6 +175,11 @@ func (h *eventHub) closeAll() {
 	}
 }
 
+// CloseEventStreams closes live subscriptions and refuses new ones during shutdown.
+func (b *Broker) CloseEventStreams() {
+	b.events.closeAll()
+}
+
 // EventEpoch is the random per-process identifier clients use to detect restarts.
 func (b *Broker) EventEpoch() string { return b.events.epoch }
 
