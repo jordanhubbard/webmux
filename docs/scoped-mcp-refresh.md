@@ -4,8 +4,8 @@ Tracking: #1048, under #1004 and #1030. The draft implementation now manages fre
 registrations and exposes an explicit upgrade operation. Coordinator startup upgrade
 wiring is included. An isolated macOS service restart is qualified; legacy
 registration migration and broader native/fleet acceptance remain open. The opt-in native
-qualification below establishes the mechanism on Codex 0.174.0; it does not grant
-production refresh authority or constitute a fleet deployment.
+qualification below establishes the mechanism on Codex 0.174.0 and 0.177.0.
+Production refresh authority and fleet deployment require separate qualification.
 
 ## Mechanism
 
@@ -42,7 +42,8 @@ node scripts/qualify-scoped-mcp-refresh.mts /absolute/path/to/codex reload /abso
 Each run creates a private temporary home, a separate native daemon, a loopback
 synthetic Responses provider and synthetic MCP servers. It uses no production
 Codex home, provider credentials or paid model requests. The executable must
-report `codex-cli 0.174.0`; the receipt records its SHA-256. Each case exercises
+report `codex-cli 0.174.0` or `codex-cli 0.177.0`. The receipt records its
+SHA-256. Each case exercises
 nine actual native turns and seven actual MCP calls, including:
 
 - Two loaded conversations using the same disabled shared template, with distinct
@@ -63,6 +64,14 @@ children have exited and the native listener is closed after stopping its own
 daemon. Receipts and private raw protocol evidence remain on disk for inspection;
 the stdout summary includes the temporary evidence root. These probes test the
 native capability, not WebMux's eventual permission checks or rollout lifecycle.
+
+The [private notification qualifier](../scripts/qualify-private-mcp-notifications.mts)
+accepts the same versions. On Linux AMD64 with Codex 0.177.0, an explicitly
+enabled per-conversation `mcp_tool_list_changed` flag let the existing MCP
+connection refresh its tools. The other loaded conversations retained their
+tools and processes. Omitting the flag kept the original tools in the same
+fixture. This mechanism changes the catalog served over an existing connection.
+Replacing an already-loaded launch specification remains open under #1048.
 
 ## Draft implementation and remaining release work
 
