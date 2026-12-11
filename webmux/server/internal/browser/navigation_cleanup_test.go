@@ -43,6 +43,9 @@ type firstNavigationRemovalHolders struct {
 // A projection of a private bounded process-handle query. Never add native
 // handles, PIDs, timestamps, paths, object names or file identities here.
 type firstNavigationHandleReport struct {
+	SnapshotNS           int64  `json:"snapshotNs,omitempty"`
+	WalkMarkerNS         int64  `json:"walkMarkerNs,omitempty"`
+	DeadlineStage        string `json:"deadlineStage,omitempty"`
 	OSCode               uint32 `json:"osCode,omitempty"`
 	State                string `json:"state"`
 	ProcessesVerified    int    `json:"processesVerified"`

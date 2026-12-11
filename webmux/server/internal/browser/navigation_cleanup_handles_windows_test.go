@@ -22,6 +22,7 @@ import (
 
 const cleanupHandleHelper = "WEBMUX_PRIVATE_CLEANUP_HANDLE_HELPER"
 const cleanupHandleLimit = 8192
+const cleanupQueryBudget = 2 * time.Second
 
 type cleanupHandleInput struct {
 	Owned map[uint32]uint64 `json:"owned"`
@@ -200,7 +201,7 @@ func TestFirstNavigationHandleSnapshotHelper(t *testing.T) {
 		os.Exit(2)
 	}
 	if path != "" {
-		snapshotCleanupHandles(path, processes, input.Limit, result)
+		snapshotCleanupHandles(path, processes, input.Limit, result, time.Now)
 	}
 	for _, p := range processes {
 		windows.CloseHandle(p.handle)
@@ -211,7 +212,7 @@ func TestFirstNavigationHandleSnapshotHelper(t *testing.T) {
 	os.Exit(0)
 }
 
-func snapshotCleanupHandles(path string, processes []cleanupHandleProcess, limit int, r *firstNavigationHandleReport) {
+func snapshotCleanupHandles(path string, processes []cleanupHandleProcess, limit int, r *firstNavigationHandleReport, now func() time.Time) {
 	if unsafe.Sizeof(cleanupHandleEntry{}) != 136 || unsafe.Offsetof(cleanupHandleEntry{}.Specific) != 88 {
 		r.State = "abi_unavailable"
 		return
@@ -254,7 +255,15 @@ func snapshotCleanupHandles(path string, processes []cleanupHandleProcess, limit
 			return
 		}
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := now().Add(cleanupQueryBudget)
+	expired := func(at time.Time, stage string) bool {
+		if at.Before(deadline) {
+			return false
+		}
+		r.State = "query_deadline"
+		r.DeadlineStage = stage
+		return true
+	}
 	for _, process := range processes {
 		status, err := windows.WaitForSingleObject(process.handle, 0)
 		if err == nil && status == windows.WAIT_OBJECT_0 {
@@ -265,39 +274,51 @@ func snapshotCleanupHandles(path string, processes []cleanupHandleProcess, limit
 			r.SnapshotUnavailable++
 			continue
 		}
-		if time.Now().After(deadline) {
-			r.State = "query_deadline"
+		captureStarted := now()
+		if expired(captureStarted, "before_snapshot") {
 			return
 		}
 		func() {
 			var snapshot, marker windows.Handle
 			status, _, _ := capture.Call(uintptr(process.handle), 4, 0, uintptr(unsafe.Pointer(&snapshot))) // PSS_CAPTURE_HANDLES only
+			captureFinished := now()
+			r.SnapshotNS += captureFinished.Sub(captureStarted).Nanoseconds()
 			if status != 0 {
 				r.SnapshotUnavailable++
 				r.OSCode = uint32(status)
 				return
 			}
 			defer free.Call(uintptr(windows.CurrentProcess()), uintptr(snapshot))
+			r.ProcessesCaptured++
+			if expired(captureFinished, "snapshot") {
+				return
+			}
 			status, _, _ = createMarker.Call(0, uintptr(unsafe.Pointer(&marker)))
+			markerFinished := now()
+			r.WalkMarkerNS += markerFinished.Sub(captureFinished).Nanoseconds()
 			if status != 0 {
 				r.SnapshotUnavailable++
 				r.OSCode = uint32(status)
 				return
 			}
 			defer freeMarker.Call(uintptr(marker))
-			r.ProcessesCaptured++
+			if expired(markerFinished, "walk_marker") {
+				return
+			}
 			matched := false
 			for {
 				if r.HandlesExamined >= limit {
 					r.State = "handle_limit"
 					return
 				}
-				if time.Now().After(deadline) {
-					r.State = "query_deadline"
+				if expired(now(), "before_handle_walk") {
 					return
 				}
 				var entry cleanupHandleEntry
 				status, _, _ = walk.Call(uintptr(snapshot), 2, uintptr(marker), uintptr(unsafe.Pointer(&entry)), unsafe.Sizeof(entry)) // PSS_WALK_HANDLES
+				if expired(now(), "handle_walk") {
+					return
+				}
 				if status == 259 {
 					return
 				} // ERROR_NO_MORE_ITEMS
@@ -335,6 +356,35 @@ func snapshotCleanupHandles(path string, processes []cleanupHandleProcess, limit
 		if r.State != "queried" {
 			return
 		}
+	}
+}
+
+func TestFirstNavigationHandleSnapshotStopsBeforeWalkingAtDeadline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "owned-file")
+	if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	handle, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ|windows.PROCESS_DUP_HANDLE, false, uint32(os.Getpid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(handle)
+	report := &firstNavigationHandleReport{State: "queried"}
+	start := time.Now()
+	reads := 0
+	snapshotCleanupHandles(path, []cleanupHandleProcess{{handle: handle}}, cleanupHandleLimit, report, func() time.Time {
+		reads++
+		if reads >= 3 {
+			// Advance the clock once the native capture returns, without
+			// adding latency or loosening the real helper's time budget.
+			return start.Add(cleanupQueryBudget)
+		}
+		return start
+	})
+	if report.State != "query_deadline" || report.DeadlineStage != "snapshot" ||
+		report.ProcessesCaptured != 1 || report.SnapshotNS != cleanupQueryBudget.Nanoseconds() ||
+		report.WalkMarkerNS != 0 || report.HandlesExamined != 0 {
+		t.Fatalf("a captured snapshot was walked after expiration: %+v", report)
 	}
 }
 
@@ -379,6 +429,8 @@ func TestFirstNavigationHandleSnapshotOwnedFileAndIdentityRefusal(t *testing.T) 
 	if report == nil || report.State != "queried" || report.ProcessesVerified != 1 || report.ProcessesCaptured != 1 || report.MatchedProcesses != 1 || report.MatchedHandles < 1 {
 		t.Fatalf("owned failed-file identity not matched: %+v", report)
 	}
+	t.Logf("snapshot capture %s, walk marker %s, handles examined %d",
+		time.Duration(report.SnapshotNS), time.Duration(report.WalkMarkerNS), report.HandlesExamined)
 	refused := wrong(removal, profile)
 	if refused == nil || refused.IdentityRejected != 1 || refused.ProcessesVerified != 0 || refused.ProcessesCaptured != 0 || refused.MatchedHandles != 0 {
 		t.Fatalf("PID creation-time mismatch admitted: %+v", refused)
