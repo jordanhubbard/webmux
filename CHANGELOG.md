@@ -13,10 +13,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Recover eligible Codex 0.177.1 work, connect to the pinned Codex socket in long home paths, and preserve evidence of a goal that finished between observations. [#1294](https://github.com/jordanhubbard/webmux/pull/1294) · [#1298](https://github.com/jordanhubbard/webmux/pull/1298) · [#1300](https://github.com/jordanhubbard/webmux/pull/1300)
 - Recognize settled Claude Code turns through authenticated hooks on Unix and Windows. Retain deliberate native recovery for interrupted sessions. [#1306](https://github.com/jordanhubbard/webmux/pull/1306) · [#1308](https://github.com/jordanhubbard/webmux/pull/1308) · [#1309](https://github.com/jordanhubbard/webmux/pull/1309)
 - Retry removal of temporarily locked Windows service files and verify cleanup before reporting a successful uninstall. [#1318](https://github.com/jordanhubbard/webmux/pull/1318)
+- Keep remote handoffs available when an older failed refresh arrives after a newer request has verified the peer. [#1320](https://github.com/jordanhubbard/webmux/pull/1320)
 
 ### Packaging
 
 - Support Developer ID signatures and notarization for the standalone macOS server and client when distribution credentials are configured. [#1268](https://github.com/jordanhubbard/webmux/pull/1268)
+- Report Windows MSI fixture verification, clean installation, and upgrade as separate packaging steps with their own deadlines. [#1321](https://github.com/jordanhubbard/webmux/pull/1321)
 
 ### Diagnostics
 
