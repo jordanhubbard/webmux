@@ -272,8 +272,11 @@ func TestNativeGoalStoreBindsObservedContinuationBeforeCompletion(t *testing.T) 
 			a.CLIVersion = version
 			baseline := observeNativeTask(context.Background(), a, nil)
 			appendGoalJournal(t, a, attributedStart("two", "goal"))
+			if version == "codex-cli 0.172.0" {
+				appendGoalJournal(t, a, nativeGoalHint("two"))
+			}
 			active := sealTaskCheckpoint(observeNativeTask(context.Background(), a, baseline), testHostKey)
-			if active.Status != "in-progress" || active.Scope != "goal" {
+			if active.Status != "in-progress" || active.Scope != "goal" || active.NativeGoal == nil || active.NativeGoal.ObservedTurnID != "two" {
 				t.Fatal("no active goal witness", active)
 			}
 			raw, err := json.Marshal(active)
@@ -344,7 +347,7 @@ func TestNativeGoalUnwitnessedContinuationCannotBorrowCompletion(t *testing.T) {
 			a, db, _ := nativeGoalFixture(t, attributedStart("one", "user"), nativeGoalHint("one"))
 			a.CLIVersion = "codex-cli 0.174.0"
 			previous := observeNativeTask(context.Background(), a, nil)
-			appendGoalJournal(t, a, attributedStart("two", "goal"))
+			appendGoalJournal(t, a, attributedStart("two", "goal"), nativeGoalHint("two"))
 			if mode == "replaced goal" {
 				previous = observeNativeTask(context.Background(), a, previous)
 			}
