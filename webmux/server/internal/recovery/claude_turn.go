@@ -15,6 +15,7 @@ type claudeTurnReceipt struct {
 	PromptID    string `json:"prompt_id"`
 	Interrupted bool   `json:"interrupted"`
 	Quiescent   bool   `json:"quiescent,omitempty"`
+	Event       string `json:"event,omitempty"`
 	Signature   string `json:"signature,omitempty"`
 }
 
@@ -44,6 +45,7 @@ func recordClaudeTurn(id, key, instance, cwd string, event claudeSessionObservat
 		Instance: instance, SessionID: event.SessionID, Cwd: cwd,
 		PromptID: event.PromptID, Interrupted: event.Event == "Interrupt",
 		Quiescent: event.Event == "Stop" && event.Quiescent,
+		Event:     event.Event,
 	}
 	stored := false
 	_, err := updateHostStateWithDurability(id, key, false, true, func(state *HostState) error {
