@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node ../scripts/dev-frontend.mts",
     "build": "node ../scripts/run-typescript.mts && vite build",
     "preview": "vite preview",
     "lint": "eslint src --ext .ts,.tsx",
