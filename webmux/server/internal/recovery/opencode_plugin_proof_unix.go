@@ -541,7 +541,7 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 	if err := unix.Fstat(int(directory.Fd()), &before); err != nil {
 		return err
 	}
-	entries, err := readOpenCodeDirectoryEntries(int(directory.Fd()))
+	entries, err := readOpenCodeDirectoryEntries(int(directory.Fd()), path)
 	if err != nil {
 		return err
 	}
@@ -557,7 +557,7 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 			return err
 		}
 	}
-	if err := verifyOpenCodeDirectoryEntries(int(directory.Fd()), entries); err != nil {
+	if err := verifyOpenCodeDirectoryEntries(int(directory.Fd()), path, entries); err != nil {
 		return err
 	}
 	var after unix.Stat_t
@@ -624,12 +624,12 @@ func readOpenCodeOverlayInputs(fd int) ([4]openCodeOverlayInput, error) {
 
 // A fresh directory stream avoids reusing buffered entries from the first
 // read. Multiple changes can share the same filesystem timestamp.
-func readOpenCodeDirectoryEntries(fd int) ([]fs.DirEntry, error) {
+func readOpenCodeDirectoryEntries(fd int, path string) ([]fs.DirEntry, error) {
 	listFD, err := unix.Openat(fd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
-	directory := os.NewFile(uintptr(listFD), "OpenCode startup directory")
+	directory := os.NewFile(uintptr(listFD), path)
 	defer directory.Close()
 	const maxEntries = 256
 	entries, err := directory.ReadDir(maxEntries + 1)
@@ -640,8 +640,8 @@ func readOpenCodeDirectoryEntries(fd int) ([]fs.DirEntry, error) {
 	return entries, nil
 }
 
-func verifyOpenCodeDirectoryEntries(fd int, before []fs.DirEntry) error {
-	after, err := readOpenCodeDirectoryEntries(fd)
+func verifyOpenCodeDirectoryEntries(fd int, path string, before []fs.DirEntry) error {
+	after, err := readOpenCodeDirectoryEntries(fd, path)
 	if err != nil || !slices.EqualFunc(before, after, func(a, b fs.DirEntry) bool {
 		return a.Name() == b.Name() && a.Type() == b.Type()
 	}) {
@@ -692,21 +692,31 @@ func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 		return err
 	}
 	defer root.Close()
-	return fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+	directories := make(map[string]*openCodeTreeDirectory)
+	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if name != "." {
+			parent := directories[filepath.Dir(name)]
+			parent.entries = append(parent.entries, entry)
 		}
 		if entry.IsDir() {
 			// A directory here can supply a TUI-only plugin that is
 			// invisible to the backend's authenticated plugin inventory.
-			if discoversTUI && path != "." {
+			if discoversTUI && name != "." {
 				return errOpenCodeAutomaticPlugin
 			}
 			p.entries++
 			if p.entries > 256 {
 				return ErrOpenCodeNotDispatched
 			}
-			_ = p.encoder.Encode(path)
+			observed, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			directories[name] = &openCodeTreeDirectory{identity: observed}
+			_ = p.encoder.Encode(name)
 			return p.encoder.Encode("directory")
 		}
 		if !entry.Type().IsRegular() {
@@ -716,8 +726,48 @@ func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 		if err != nil {
 			return err
 		}
-		return p.addFile(root, path, info, nil)
+		return p.addFile(root, name, info, nil)
 	})
+	if err != nil {
+		return err
+	}
+	// WalkDir enumerates each directory once. Verify the children it actually
+	// visited, including directories with no files, before accepting the proof.
+	for name, observed := range directories {
+		if err := observed.verify(root, name); err != nil {
+			return err
+		}
+	}
+	named, err := os.Lstat(path)
+	if err != nil || !os.SameFile(info, named) {
+		return ErrOpenCodeNotDispatched
+	}
+	return nil
+}
+
+type openCodeTreeDirectory struct {
+	identity fs.FileInfo
+	entries  []fs.DirEntry
+}
+
+func (directory *openCodeTreeDirectory) verify(root *os.Root, name string) error {
+	file, err := root.Open(name)
+	if err != nil {
+		return ErrOpenCodeNotDispatched
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(directory.identity, opened) {
+		return ErrOpenCodeNotDispatched
+	}
+	if err := verifyOpenCodeDirectoryEntries(int(file.Fd()), filepath.Join(root.Name(), name), directory.entries); err != nil {
+		return err
+	}
+	named, err := root.Lstat(name)
+	if err != nil || !os.SameFile(opened, named) {
+		return ErrOpenCodeNotDispatched
+	}
+	return nil
 }
 
 const maxOpenCodeProofBytes = 16 << 20

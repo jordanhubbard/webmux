@@ -197,6 +197,42 @@ func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) 
 	}
 }
 
+func TestOpenCodeStartupProofRefusesChangingPluginTree(t *testing.T) {
+	for _, change := range []string{"add sibling", "replace tree"} {
+		t.Run(change, func(t *testing.T) {
+			parent := t.TempDir()
+			tree := filepath.Join(parent, "plugins")
+			nested := filepath.Join(tree, "nested")
+			if err := os.MkdirAll(nested, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(nested, "known.js"), []byte("approved"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			listed, _ := json.Marshal("nested/known.js")
+			mutated := false
+			mutate := openCodeProofMutation(func(encoded []byte) error {
+				if mutated || !bytes.Equal(bytes.TrimSpace(encoded), listed) {
+					return nil
+				}
+				mutated = true
+				if change == "add sibling" {
+					return os.WriteFile(filepath.Join(nested, "added.js"), []byte("new plugin"), 0600)
+				}
+				if err := os.Rename(tree, filepath.Join(parent, "original")); err != nil {
+					return err
+				}
+				return os.Mkdir(tree, 0700)
+			})
+			digest := sha256.New()
+			proof := openCodeInputProof{digest: digest, encoder: json.NewEncoder(io.MultiWriter(digest, mutate))}
+			if err := proof.addTree(tree, false); !mutated || !errors.Is(err, ErrOpenCodeNotDispatched) {
+				t.Fatalf("changed plugin tree captured: mutated=%t, err=%v", mutated, err)
+			}
+		})
+	}
+}
+
 func TestOpenCodeConfiguredPluginRootsStayInOriginalWorkspace(t *testing.T) {
 	cwd := t.TempDir()
 	entry := map[string]any{"path": filepath.Join(cwd, "opencode.json")}
