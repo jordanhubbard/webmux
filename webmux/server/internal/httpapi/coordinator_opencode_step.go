@@ -68,7 +68,10 @@ func (s *Server) settleOpenCodeStep(ctx context.Context, node string, work *plan
 			digest = evaluatorDigest(nativeTaskJSON(evidence))
 		}
 	}
-	if outcome == "" || outcome == "pending" {
+	if outcome == "pending" {
+		return false
+	}
+	if outcome == "" {
 		// An unavailable source may be transient. Bound retention of the
 		// polling obligation even if the original invocation never returns.
 		if time.Since(dispatch.Updated) < 24*time.Hour {
