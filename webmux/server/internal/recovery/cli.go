@@ -347,10 +347,16 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		systemGit := &openCodeGitSystemSelection{observe: continuation == nil}
 		var protectedLaunch *openCodeSnapshotLaunch
 		if continuation != nil {
-			if runtime.GOOS == "linux" {
-				protectedLaunch = &openCodeSnapshotLaunch{Root: filepath.Dir(continuation.activity.NativeStateFile)}
+			continuation.catalog, err = readOpenCodeStartupCatalog(context.Background(), continuation.activity)
+			if err != nil {
+				return fmt.Errorf("OpenCode continuation needs manual review: the cached model catalog could not be verified: %w", err)
 			}
-			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, protectedLaunch); err != nil {
+			if runtime.GOOS == "linux" {
+				protectedLaunch = &openCodeSnapshotLaunch{
+					Root: filepath.Dir(continuation.activity.NativeStateFile), ModelCatalog: continuation.catalog,
+				}
+			}
+			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, protectedLaunch, continuation.catalog); err != nil {
 				return err
 			}
 			systemGit.path = continuation.activity.Configuration.OpenCodeGitSystemPath
@@ -394,12 +400,30 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 					CLIVersion: version, Cwd: cwd, NativeSessionID: openCode.session,
 					NativeStateFile: openCodeStateFile, Configuration: event.Configuration,
 				}
+				var catalog []byte
+				var catalogErr error
+				if startupProof != "" {
+					if continuation == nil {
+						catalog, catalogErr = readOpenCodeStartupCatalog(ctx, activity)
+					} else {
+						catalog = continuation.catalog
+					}
+				}
 				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "", activity)
+				if catalogErr == nil && len(catalog) != 0 && continuation == nil {
+					after, err := readOpenCodeStartupCatalog(ctx, activity)
+					if err != nil || !bytes.Equal(catalog, after) {
+						catalogErr = errOpenCodeStoreUnavailable
+					}
+				}
+				if catalogErr != nil {
+					startupProof = ""
+				}
 				if startupProof != "" {
 					configured, rootsErr := openCode.configuredPluginRoots(ctx, cwd)
 					if current, err := openCodePluginProof(cwd, key, nil, systemGit); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
 						if proof, err := openCodePluginProof(cwd, key, configured, systemGit); err == nil {
-							event.Configuration.OpenCodePluginProof = proof
+							event.Configuration.OpenCodePluginProof = bindOpenCodeCatalogProof(key, proof, catalog)
 							event.Configuration.OpenCodePluginRoots = configured
 							event.Configuration.OpenCodeGitSystemPath = systemGit.path
 						}

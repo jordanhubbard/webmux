@@ -105,6 +105,16 @@ func TestOpenCodeSnapshotLaunchAcceptsCatalogWithoutGit(t *testing.T) {
 	if plan.validInputs() {
 		t.Fatal("an invalid model catalog was accepted")
 	}
+	plan.ModelCatalog = []byte(openCodeBundledCatalog)
+	bundled, err := sealOpenCodeSnapshotLaunch(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bundled.Close()
+	got, err = readOpenCodeSnapshotLaunch(bundled)
+	if err != nil || string(got.ModelCatalog) != openCodeBundledCatalog {
+		t.Fatal("bundled catalog selection was lost", err)
+	}
 }
 
 func TestOpenCodeRecoveryRunsTheSealedExecutableAfterPathReplacement(t *testing.T) {

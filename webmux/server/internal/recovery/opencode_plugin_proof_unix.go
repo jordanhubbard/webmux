@@ -124,11 +124,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	} else {
 		// OpenCode keys its cached catalog by source, even with fetching disabled.
 		// Its local-file path skips that cache entirely.
-		source := os.Getenv("OPENCODE_MODELS_URL")
-		if source == "" {
-			source = "https://models.opencode.ai"
-		}
-		if err := inputs.addEnvironment("OPENCODE_MODELS_URL", source); err != nil {
+		if err := inputs.addEnvironment("OPENCODE_MODELS_URL", openCodeCatalogSource()); err != nil {
 			return "", err
 		}
 	}

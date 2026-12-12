@@ -19,6 +19,7 @@ type openCodeContinuation struct {
 	outcome    string
 	confirm    func() error
 	snapshots  map[string]openCodeSnapshotFiles
+	catalog    []byte
 }
 
 // OpenCodeContinuationEvent is a signed host observation tied to a consumed action ID.
@@ -35,12 +36,13 @@ func pinOpenCodeCommand(cmd *exec.Cmd, executable *os.File) {
 	}
 }
 
-func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration, launch *openCodeSnapshotLaunch) error {
+func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration, launch *openCodeSnapshotLaunch, catalog []byte) error {
 	if configuration == nil {
 		return ErrOpenCodeNotDispatched
 	}
 	systemGit := &openCodeGitSystemSelection{path: configuration.OpenCodeGitSystemPath, capture: launch}
 	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots, systemGit)
+	proof = bindOpenCodeCatalogProof(key, proof, catalog)
 	if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
 		return errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
 	}
@@ -126,7 +128,7 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	}
 	// The backend may still report its cached profile after a startup input
 	// changed. Verify the files and native store again before waking the task.
-	if err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration, nil); err != nil {
+	if err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration, nil, continuation.catalog); err != nil {
 		return err
 	}
 	snapshots := make(map[string]openCodeSnapshotFiles)

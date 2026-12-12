@@ -103,6 +103,58 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		CREATE TABLE session_part (message_id TEXT, session_id TEXT, type TEXT, data TEXT);
 		CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
 	execute(`INSERT INTO session_v2 VALUES (?, ?, NULL, 'succeeded')`, id, cwd)
+	if runtime.GOOS == "linux" {
+		t.Run("catalog proof follows the actual cache entry", func(t *testing.T) {
+			t.Setenv("OPENCODE_MODELS_PATH", "")
+			t.Setenv("OPENCODE_MODELS_URL", "http://127.0.0.1:2345")
+			activity := Activity{
+				CLIVersion: openCodeV2Version, NativeSessionID: id,
+				NativeStateFile: path, Cwd: cwd, Configuration: config,
+			}
+			cacheKey := openCodeCatalogCacheKey(openCodeCatalogSource())
+			t.Cleanup(func() {
+				if _, err := db.Exec(`DELETE FROM kv WHERE key = ?`, cacheKey); err != nil {
+					t.Error(err)
+				}
+			})
+			capture := func(want string) string {
+				t.Helper()
+				catalog, err := readOpenCodeStartupCatalog(t.Context(), activity)
+				if err != nil || string(catalog) != want {
+					t.Fatalf("unexpected catalog %q: %v", catalog, err)
+				}
+				return bindOpenCodeCatalogProof("fixture key", "startup proof", catalog)
+			}
+			missing := capture(openCodeBundledCatalog)
+			write := func(body string, updated int) {
+				t.Helper()
+				entry, err := json.Marshal(map[string]any{"body": body, "updatedAt": updated})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := db.Exec(`INSERT OR REPLACE INTO kv VALUES (?, ?)`, cacheKey, string(entry)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(`{"first":{}}`, 1)
+			first := capture(`{"first":{}}`)
+			if missing == first {
+				t.Fatal("a newly published cache entry inherited the bundled proof")
+			}
+			write(`{"first":{}}`, 2)
+			if capture(`{"first":{}}`) != first {
+				t.Fatal("cache timestamp changed the proof for identical content")
+			}
+			write(`{"replacement":{}}`, 3)
+			if capture(`{"replacement":{}}`) == first {
+				t.Fatal("changed content inherited the original catalog proof")
+			}
+			write(`null`, 4)
+			if _, err := readOpenCodeStartupCatalog(t.Context(), activity); err == nil {
+				t.Fatal("admitted malformed cache contents")
+			}
+		})
+	}
 	execute(`INSERT INTO event_sequence VALUES (?, 10)`, id)
 	execute(`INSERT INTO session_message VALUES ('msg_completed_turn', ?, 4, 'user', '{}'),
 		('msg_completed_assistant', ?, 6, 'assistant', '{"content":[]}'),

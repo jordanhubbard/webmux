@@ -205,7 +205,7 @@ func TestOpenCodeStartupProofBindsSimulationMode(t *testing.T) {
 		t.Fatal("equivalent native settings generated different recovery proofs")
 	}
 	configuration := &NativeConfiguration{OpenCodePluginProof: simulated}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil); err == nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
 		t.Fatal("live execution inherited simulated recovery authority")
 	}
 }
@@ -235,7 +235,7 @@ func TestOpenCodeStartupProofBindsCachedModelCatalogSource(t *testing.T) {
 		t.Fatal("a changed cache source retained the original proof")
 	}
 	configuration := &NativeConfiguration{OpenCodePluginProof: defaultProof}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil); err == nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
 		t.Fatal("a changed cache source remained eligible for recovery")
 	}
 
@@ -300,7 +300,7 @@ func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
 	write(originalCatalog)
 	original := proof()
 	var launch openCodeSnapshotLaunch
-	if err := verifyOpenCodeStartupProof(cwd, "fixture-key", &NativeConfiguration{OpenCodePluginProof: original}, &launch); err != nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture-key", &NativeConfiguration{OpenCodePluginProof: original}, &launch, nil); err != nil {
 		t.Fatal(err)
 	}
 	if proof() != original {
@@ -634,17 +634,17 @@ func TestOpenCodeStartupProofUsesRecordedDefaultGitSystemConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	configuration := &NativeConfiguration{OpenCodePluginProof: proof, OpenCodeGitSystemPath: path}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil); err != nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err != nil {
 		t.Fatalf("could not verify recorded Git system configuration: %v", err)
 	}
 	legacy := &NativeConfiguration{OpenCodePluginProof: proof}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", legacy, nil); err == nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", legacy, nil, nil); err == nil {
 		t.Fatal("a missing recorded system config path authorized continuation")
 	}
 	if err := os.WriteFile(path, []byte("[filter \"fixture\"]\n\tclean = /fixture/replacement\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil); err == nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
 		t.Fatal("a changed default system filter inherited the original proof")
 	}
 }

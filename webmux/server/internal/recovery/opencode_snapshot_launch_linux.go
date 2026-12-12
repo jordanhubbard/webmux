@@ -126,7 +126,7 @@ func readOpenCodeSnapshotLaunch(file *os.File) (openCodeSnapshotLaunch, error) {
 
 func (plan *openCodeSnapshotLaunch) validInputs() bool {
 	catalog := bytes.TrimSpace(plan.ModelCatalog)
-	if len(plan.ModelCatalog) != 0 && (len(plan.ModelCatalog) > maxOpenCodeProofBytes ||
+	if len(plan.ModelCatalog) != 0 && string(plan.ModelCatalog) != openCodeBundledCatalog && (len(plan.ModelCatalog) > maxOpenCodeProofBytes ||
 		len(catalog) == 0 || catalog[0] != '{' || !json.Valid(catalog)) {
 		return false
 	}
