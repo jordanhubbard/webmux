@@ -94,7 +94,10 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 		return out, ErrRepository
 	}
 	freshBinding, verifyErr := InspectRepository(ctx, binding.Worktree)
-	if verifyErr != nil || freshBinding.ID != binding.ID || freshBinding.Repository != binding.Repository || freshBinding.Worktree != binding.Worktree {
+	if verifyErr != nil {
+		return out, verifyErr
+	}
+	if freshBinding.ID != binding.ID || freshBinding.Repository != binding.Repository || freshBinding.Worktree != binding.Worktree {
 		return out, ErrRepository
 	}
 	modes, e := run("assignment.context-modes", "ls-files", "--format=%(objectmode)")
