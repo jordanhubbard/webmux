@@ -5,7 +5,7 @@ import (
 	"net"
 )
 
-func claudeHookPeerPID(conn *net.UnixConn) (int, error) {
+func unixSocketPeerPID(conn *net.UnixConn) (int, error) {
 	raw, err := conn.SyscallConn()
 	if err != nil {
 		return 0, err

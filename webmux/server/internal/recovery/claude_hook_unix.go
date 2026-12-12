@@ -65,7 +65,7 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 						defer conn.Close()
 						_ = conn.SetDeadline(time.Now().Add(time.Second))
 						o.receive(conn, &binding, func() bool {
-							peer, err := claudeHookPeerPID(conn)
+							peer, err := unixSocketPeerPID(conn)
 							return err == nil && nativeProcessDescendant(peer, pid)
 						})
 					}()
