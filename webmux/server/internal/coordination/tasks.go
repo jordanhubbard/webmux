@@ -91,6 +91,8 @@ type TaskDispatch struct {
 	Fence               uint64                 `json:"fence"`
 	State               string                 `json:"state"`
 	NativeReceiptDigest string                 `json:"native_receipt_sha256,omitempty"`
+	OpenCodeStep        string                 `json:"opencode_step,omitempty"`
+	OpenCodeStepDigest  string                 `json:"opencode_step_sha256,omitempty"`
 	Receipt             string                 `json:"receipt,omitempty"`
 	Updated             time.Time              `json:"updated_at"`
 }
@@ -272,7 +274,7 @@ func validTaskCommand(c TaskCommand) bool {
 	case "renew":
 		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && c.Seconds >= 15 && c.Seconds <= 120 && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil
 	case "prepare":
-		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && (c.Dispatch.Action == "steer" && c.Dispatch.GoalResume == nil || c.Dispatch.Action == "resume_goal" && c.Dispatch.GoalResume != nil && c.Dispatch.GoalResume.valid() && c.Dispatch.NativeTurn == "" && c.Dispatch.InputDigest == c.Dispatch.GoalResume.Digest()) && (c.Dispatch.NativeTurn == "" || validText(c.Dispatch.NativeTurn, 192)) && validAdviceDispatch(*c.Dispatch) && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == ""
+		return c.Record == "" && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Dispatch != nil && validText(c.Dispatch.ID, 128) && validHex(c.Dispatch.InputDigest, 32) && (c.Dispatch.Action == "steer" && c.Dispatch.GoalResume == nil || c.Dispatch.Action == "resume_goal" && c.Dispatch.GoalResume != nil && c.Dispatch.GoalResume.valid() && c.Dispatch.NativeTurn == "" && c.Dispatch.InputDigest == c.Dispatch.GoalResume.Digest()) && (c.Dispatch.NativeTurn == "" || validText(c.Dispatch.NativeTurn, 192)) && validAdviceDispatch(*c.Dispatch) && validRef(c.Dispatch.Target) && c.Spec == nil && c.Seconds == 0 && c.Dispatch.State == "" && c.Dispatch.Receipt == "" && c.Dispatch.Fence == 0 && c.Dispatch.Updated.IsZero() && c.Dispatch.BeginRequest == "" && c.Dispatch.NativeReceiptDigest == "" && c.Dispatch.OpenCodeStep == "" && c.Dispatch.OpenCodeStepDigest == ""
 	case "begin-dispatch":
 		return validText(c.Record, 128) && validHex(c.Task, 32) && validHolder(c.Holder) && validHex(c.Lease, 32) && c.Fence > 0 && c.Spec == nil && c.Dispatch == nil && c.Seconds == 0
 	}
@@ -706,6 +708,7 @@ type TaskNativeReceipt struct {
 	NativeRevision string `json:"native_task_revision"`
 	State          string `json:"state"`
 	EvidenceDigest string `json:"evidence_sha256"`
+	OpenCodeStep   string `json:"opencode_step,omitempty"`
 }
 
 func (s *Service) RecordTaskNativeReceipt(node, owner, id string, evidence TaskNativeReceipt) (CoordinatorTask, error) {
@@ -754,6 +757,22 @@ func (s *Service) RecordTaskNativeReceipt(node, owner, id string, evidence TaskN
 		dispatch.State = evidence.State
 		dispatch.Receipt = evidence.Operation
 		dispatch.NativeReceiptDigest = evidence.EvidenceDigest
+		if evidence.OpenCodeStep != "" {
+			if evidence.State != "acknowledged" || dispatch.OpenCode == nil || !validOpenCodeStep(evidence.OpenCodeStep) {
+				return ErrInvalid
+			}
+			dispatch.OpenCodeStep = evidence.OpenCodeStep
+			if evidence.OpenCodeStep != "pending" {
+				dispatch.OpenCodeStepDigest = evidence.EvidenceDigest
+			}
+			queue, err := tx.CreateBucketIfNotExists([]byte("opencode_step_queue"))
+			if err != nil {
+				return err
+			}
+			if err = queue.Put([]byte(id+":"+dispatch.ID), []byte{1}); err != nil {
+				return err
+			}
+		}
 		dispatch.Updated = now
 		if task.Pending != nil && task.Pending.ID == dispatch.ID {
 			if evidence.State == "uncertain" {

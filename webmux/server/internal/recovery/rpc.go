@@ -431,6 +431,7 @@ func withoutOpenCodeProfile(event *Event) *Event {
 	legacy.Configuration.OpenCodeProfile = ""
 	legacy.Configuration.OpenCodePluginProof = ""
 	legacy.Configuration.OpenCodePluginRoots = nil
+	legacy.Configuration.OpenCodeGitSystemPath = ""
 	return &legacy
 }
 

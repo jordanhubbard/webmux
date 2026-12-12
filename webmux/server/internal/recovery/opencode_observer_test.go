@@ -58,6 +58,24 @@ func TestOpenCodeReceiptIdentityAndResponseBoundaries(t *testing.T) {
 	if VerifyOpenCodeAdviceReceipt(receipt, expected, "dispatch", "changed") {
 		t.Fatal("changed advice accepted")
 	}
+	receipt.Step = &OpenCodeStepReceipt{Assistant: "msg_fixture", Delivered: 4, Started: 5, Settled: 7, Outcome: "completed"}
+	if !VerifyOpenCodeAdviceReceipt(receipt, expected, "dispatch", "advice") {
+		t.Fatal("matching delivered advice with step evidence was refused")
+	}
+	key, nonce := strings.Repeat("b", 32), strings.Repeat("c", 32)
+	result := OpenCodeActionResult{Session: "fixture-terminal", Instance: expected.Generation, Nonce: nonce, Receipt: &receipt}
+	result.MAC = workSourceMAC(key, result)
+	if !VerifyOpenCodeActionResult(result, key, result.Session, result.Instance, nonce) {
+		t.Fatal("signed OpenCode step evidence was refused")
+	}
+	receipt.Step.Outcome = "failed"
+	if VerifyOpenCodeActionResult(result, key, result.Session, result.Instance, nonce) {
+		t.Fatal("modified OpenCode step outcome retained its signature")
+	}
+	receipt.Outcome = "queued"
+	if VerifyOpenCodeAdviceReceipt(receipt, expected, "dispatch", "advice") {
+		t.Fatal("queued advice accepted with a settled step outcome")
+	}
 	for _, body := range []string{`{"data":null}`, `{"data":{}} {"data":{}}`, `{"data":{},"unexpected":true}`, strings.Repeat("x", 129<<10)} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, body) }))
 		o := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
@@ -385,6 +403,22 @@ func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 	if os.Getenv("WEBMUX_QUALIFY_OPENCODE") != "1" {
 		t.Skip("set WEBMUX_QUALIFY_OPENCODE=1 for official OpenCode 2.4.1")
 	}
+	for _, test := range []struct {
+		name   string
+		status int
+	}{
+		{"completed", http.StatusOK},
+		{"failed", http.StatusBadRequest},
+		{"retried", http.StatusServiceUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testOfficialOpenCodeObserverSteering(t, test.status)
+		})
+	}
+}
+
+func testOfficialOpenCodeObserverSteering(t *testing.T, providerStatus int) {
+	t.Helper()
 	binary, err := exec.LookPath("opencode")
 	if err != nil {
 		t.Fatal(err)
@@ -426,13 +460,23 @@ func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 				return
 			}
 		}
+		if number == 2 && providerStatus != http.StatusOK {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(providerStatus)
+			io.WriteString(w, `{"error":{"message":"fixture provider refusal","type":"fixture"}}`)
+			if providerStatus == http.StatusBadRequest {
+				close(second)
+			}
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		for _, choice := range []map[string]any{{"index": 0, "delta": map[string]string{"role": "assistant", "content": "fixture response"}, "finish_reason": nil}, {"index": 0, "delta": map[string]string{}, "finish_reason": "stop"}} {
 			chunk, _ := json.Marshal(map[string]any{"id": "chatcmpl-fixture", "object": "chat.completion.chunk", "created": 1, "model": "fixture", "choices": []any{choice}})
 			fmt.Fprintf(w, "data: %s\n\n", chunk)
 		}
 		io.WriteString(w, "data: [DONE]\n\n")
-		if number == 2 {
+		if number == 2 || number == 3 && providerStatus == http.StatusServiceUnavailable {
 			close(second)
 		}
 	}))
@@ -499,17 +543,31 @@ func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 	mu.Lock()
 	captured := append([]string(nil), requests...)
 	mu.Unlock()
-	if len(captured) != 2 || strings.Contains(captured[0], text) || !strings.Contains(captured[1], text) {
+	wantCalls := 2
+	if providerStatus == http.StatusServiceUnavailable {
+		wantCalls++
+	}
+	if len(captured) != wantCalls || strings.Contains(captured[0], text) {
 		t.Fatalf("native model steering membership: requests=%d", len(captured))
+	}
+	for _, request := range captured[1:] {
+		if !strings.Contains(request, text) {
+			t.Fatal("native model request omitted the steering input")
+		}
 	}
 	for tries := 0; tries < 30; tries++ {
 		receipt, err = o.adviceReceipt(ctx, active, "native-control", text, func() error { return nil })
-		if err == nil && receipt.Outcome == "journaled" {
+		if err == nil && receipt.Outcome == "journaled" && receipt.Step != nil {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if err != nil || receipt.Outcome != "journaled" {
+	wantOutcome := "completed"
+	if providerStatus == http.StatusBadRequest {
+		wantOutcome = "failed"
+	}
+	if err != nil || receipt.Outcome != "journaled" || receipt.Step == nil ||
+		receipt.Step.Outcome != wantOutcome || !VerifyOpenCodeAdviceReceipt(receipt, active, "native-control", text) {
 		t.Fatalf("native consumed receipt: %v %v", receipt, err)
 	}
 	stale := active

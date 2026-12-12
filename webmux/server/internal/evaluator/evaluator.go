@@ -890,15 +890,41 @@ func (e *Engine) recordNativeReceipt(target, task, dispatch, turn, scope string,
 	}{task, dispatch, turn, scope, fence})
 	return e.appendNativeReceipt(target, string(raw), "Native transcript confirmed the earlier input was accepted. Original job custody and completion state are unchanged; no input was resent.")
 }
+
+// RecordOpenCodeStep records the model-step outcome separately from delivery.
+func (e *Engine) RecordOpenCodeStep(target, task, dispatch string, fence uint64, outcome, digest string) error {
+	var text string
+	switch outcome {
+	case "completed":
+		text = "The OpenCode model step that received this advice completed."
+	case "failed":
+		text = "The OpenCode model step that received this advice failed."
+	case "unverified":
+		text = "OpenCode advice was delivered. The model-step result could not be verified."
+	default:
+		return errors.New("invalid OpenCode step outcome")
+	}
+	raw, _ := json.Marshal(struct {
+		Task     string `json:"task_id"`
+		Dispatch string `json:"dispatch_id"`
+		Fence    uint64 `json:"fence"`
+		Outcome  string `json:"opencode_step"`
+		Digest   string `json:"evidence_sha256,omitempty"`
+	}{task, dispatch, fence, outcome, digest})
+	return e.appendReceipt("opencode_model_step", target, string(raw), text)
+}
 func (e *Engine) appendNativeReceipt(target, receipt, text string) error {
+	return e.appendReceipt("native_receipt", target, receipt, text)
+}
+func (e *Engine) appendReceipt(kind, target, receipt, text string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, entry := range e.state.View.Entries {
-		if entry.Kind == "native_receipt" && entry.Target == target && entry.Receipt == receipt {
+		if entry.Kind == kind && entry.Target == target && entry.Receipt == receipt {
 			return nil
 		}
 	}
-	err := e.appendLocked(Entry{Kind: "native_receipt", Target: target, Text: text, Receipt: receipt})
+	err := e.appendLocked(Entry{Kind: kind, Target: target, Text: text, Receipt: receipt})
 	if err != nil {
 		e.err = err
 		e.state.View.Status = "blocked"

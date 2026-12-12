@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 func TestOpenCodePermitBindsRetainedInputAndLeaseWithoutGrantingExecution(t *testing.T) {
@@ -77,4 +79,72 @@ func TestOpenCodePermitBindsRetainedInputAndLeaseWithoutGrantingExecution(t *tes
 	if task.ExecutionState != "conversation advice only; execution is not controlled" || task.Pending == nil {
 		t.Fatal("permit conferred execution or released uncertainty", task)
 	}
+	delivery := adviceOutboxReceipt(task, *task.Pending)
+	delivery.OpenCodeStep = "pending"
+	task, err = h.s.RecordTaskNativeReceipt(testNode, "owner", task.ID, delivery)
+	if err != nil || task.Pending != nil {
+		t.Fatal("delivery retained exclusive steering state", err)
+	}
+	execute(taskCommand(task, "opencode-following-lease", "acquire"))
+	if err := h.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.s = New(h.home)
+	h.s.Now = func() time.Time { return h.now }
+	db, err := h.s.database()
+	if err != nil {
+		t.Fatal(err)
+	}
+	readRevision := func() int {
+		t.Helper()
+		var rev int
+		if err := db.View(func(tx *bolt.Tx) error { rev = tx.ID(); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return rev
+	}
+	originalRevision := readRevision()
+
+	queue, err := h.s.PendingOpenCodeSteps(testNode)
+	if err != nil || len(queue) != 1 || queue[0].Dispatch.OpenCodeStep != "pending" || queue[0].Task.Revision != task.Revision {
+		t.Fatal("pending outcome disappeared across database reopen", len(queue), err)
+	}
+	if originalRevision != readRevision() {
+		t.Fatal("step polling wrote to the shared coordination ledger")
+	}
+
+	if err := h.s.CheckOpenCodeDispatchPermit(testNode, "owner", permit); err != nil {
+		t.Fatal("new lease blocked read-only reconciliation", err)
+	}
+	permit.Operation = "steer"
+	if h.s.CheckOpenCodeDispatchPermit(testNode, "owner", permit) == nil {
+		t.Fatal("delivery retained its original native write authority")
+	}
+	evidence := strings.Repeat("d", 64)
+	if err := h.s.SettleOpenCodeStep(testNode, queue[0], "failed", evidence); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.s = New(h.home)
+	h.s.Now = func() time.Time { return h.now }
+	audit, err := h.s.PendingOpenCodeSteps(testNode)
+	if err != nil || len(audit) != 1 || audit[0].Dispatch.OpenCodeStep != "failed" ||
+		audit[0].Dispatch.State != "acknowledged" || audit[0].Dispatch.OpenCodeStepDigest != evidence ||
+		audit[0].Task.Custodian != task.Custodian || audit[0].Task.Revision != task.Revision {
+		t.Fatal("failed step lost its independent audit obligation", len(audit), err)
+	}
+	if err := h.s.ConfirmOpenCodeStepAudit(testNode, audit[0]); err != nil {
+		t.Fatal(err)
+	}
+	queue, err = h.s.PendingOpenCodeSteps(testNode)
+	if err != nil || len(queue) != 0 {
+		t.Fatal("audited outcome still queued", len(queue), err)
+	}
+	_, retained, err := h.s.NativeTaskRecord(testNode, "owner", task.Project, task.Spec, delivery.Dispatch)
+	if err != nil || retained == nil || retained.OpenCodeStep != "failed" || retained.Receipt != delivery.Operation {
+		t.Fatal("audited outcome lost retained receipt", retained, err)
+	}
+
 }

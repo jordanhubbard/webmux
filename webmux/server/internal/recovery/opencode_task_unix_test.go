@@ -574,3 +574,22 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		t.Fatal("a reverted projection displaced the later authenticated checkpoint")
 	}
 }
+
+func TestLegacyOpenCodeProjectionOmitsStartupProof(t *testing.T) {
+	configuration := &NativeConfiguration{
+		OpenCodeProfile:       openCodeProfilePrefix + strings.Repeat("b", 64),
+		OpenCodePluginProof:   strings.Repeat("c", 64),
+		OpenCodePluginRoots:   []string{t.TempDir()},
+		OpenCodeGitSystemPath: filepath.Join(t.TempDir(), "gitconfig"),
+	}
+	event := &Event{Kind: "cli", CLI: "opencode", Configuration: configuration}
+	projected := withoutOpenCodeProfile(event)
+	if projected.Configuration.OpenCodeProfile != "" || projected.Configuration.OpenCodePluginProof != "" ||
+		len(projected.Configuration.OpenCodePluginRoots) != 0 || projected.Configuration.OpenCodeGitSystemPath != "" {
+		t.Fatal("legacy event still includes OpenCode startup proof metadata")
+	}
+	if event.Configuration.OpenCodeProfile == "" || event.Configuration.OpenCodePluginProof == "" ||
+		len(event.Configuration.OpenCodePluginRoots) != 1 || event.Configuration.OpenCodeGitSystemPath == "" {
+		t.Fatal("legacy projection changed the original checkpoint")
+	}
+}
