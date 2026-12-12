@@ -176,13 +176,13 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 }
 
 type sessionDeletionLog struct {
-	t *testing.T
+	trace func(string, ...any)
 }
 
 func (w sessionDeletionLog) Write(p []byte) (int, error) {
 	line := string(p)
-	if strings.Contains(line, `msg="session deletion phases"`) || strings.Contains(line, `msg="session deletion HTTP phases"`) {
-		w.t.Log(strings.TrimSpace(line))
+	if strings.Contains(line, `msg="session deletion `) {
+		w.trace("%s", strings.TrimSpace(line))
 	}
 	return len(p), nil
 }
@@ -192,7 +192,7 @@ func TestWaitStateSeenViaEventsOnRealServer(t *testing.T) {
 	trace := func(format string, values ...any) {
 		t.Logf("%s: %s", time.Since(started).Round(time.Millisecond), fmt.Sprintf(format, values...))
 	}
-	logger := slog.New(slog.NewTextHandler(sessionDeletionLog{t: t}, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	logger := slog.New(slog.NewTextHandler(sessionDeletionLog{trace: trace}, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	url, token, create := realServerWithHandler(t, logger, func(handler http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var phase string

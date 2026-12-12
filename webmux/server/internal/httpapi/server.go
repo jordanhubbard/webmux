@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -348,7 +349,24 @@ type authenticatedHandler func(http.ResponseWriter, *http.Request, string)
 
 func (s *Server) protected(admin bool, next authenticatedHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var started time.Time
+		var configTime, verifyTime, beforeHandler time.Duration
+		var enteredHandler bool
+		if r.Pattern == "DELETE /api/sessions/{id}" && s.logger.Enabled(r.Context(), slog.LevelDebug) {
+			started = time.Now()
+			defer func() {
+				s.logger.DebugContext(r.Context(), "session deletion authorization phases",
+					"auth_config_ns", configTime.Nanoseconds(),
+					"verify_ns", verifyTime.Nanoseconds(),
+					"before_handler_ns", beforeHandler.Nanoseconds(),
+					"entered_handler", enteredHandler,
+					"protected_total_ns", time.Since(started).Nanoseconds())
+			}()
+		}
 		config, err := auth.LoadConfig(s.store)
+		if !started.IsZero() {
+			configTime = time.Since(started)
+		}
 		if err != nil {
 			s.internalError(w, err)
 			return
@@ -358,6 +376,10 @@ func (s *Server) protected(admin bool, next authenticatedHandler) http.Handler {
 				writeError(w, 401, "Unauthorized")
 				return
 			}
+			if !started.IsZero() {
+				beforeHandler = time.Since(started)
+				enteredHandler = true
+			}
 			next(w, r, "anonymous")
 			return
 		}
@@ -366,7 +388,14 @@ func (s *Server) protected(admin bool, next authenticatedHandler) http.Handler {
 			writeError(w, 401, "Unauthorized")
 			return
 		}
+		var verifyStarted time.Time
+		if !started.IsZero() {
+			verifyStarted = time.Now()
+		}
 		username, err := s.auth.Verify(strings.TrimPrefix(header, "Bearer "))
+		if !started.IsZero() {
+			verifyTime = time.Since(verifyStarted)
+		}
 		if err != nil || !config.HasUser(username) {
 			writeError(w, 401, "Invalid or expired token")
 			return
@@ -374,6 +403,10 @@ func (s *Server) protected(admin bool, next authenticatedHandler) http.Handler {
 		if admin && !auth.IsAdmin(config.Auth.Users, username) {
 			writeError(w, 403, "Admin privileges required")
 			return
+		}
+		if !started.IsZero() {
+			beforeHandler = time.Since(started)
+			enteredHandler = true
 		}
 		next(w, r, username)
 	})
