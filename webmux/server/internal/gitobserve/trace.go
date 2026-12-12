@@ -23,15 +23,27 @@ type Event struct {
 	HasDeadline          bool                  `json:"has_deadline"`
 	Outcome              string                `json:"outcome"`
 	ExitCode             int                   `json:"exit_code"`
+	WindowsLaunch        *WindowsLaunchTiming  `json:"windows_launch,omitempty"`
 	WindowsProcess       *WindowsProcessTiming `json:"windows_process,omitempty"`
 }
 
-// WindowsProcessTiming contains durations only. Elapsed includes the child's
-// time waiting for CPU or I/O. AfterExit includes reaping and output draining.
+// WindowsLaunchTiming separates application-side setup from the CreateProcess
+// call. Streams is part of BeforeCreate. Windows may perform other work inside
+// CreateProcess, including policy and image checks.
+type WindowsLaunchTiming struct {
+	Streams       time.Duration `json:"streams_ns"`
+	BeforeCreate  time.Duration `json:"before_create_ns"`
+	CreateProcess time.Duration `json:"create_process_ns"`
+}
+
+// WindowsProcessTiming identifies the immediate process for diagnostic correlation.
+// Elapsed includes time waiting for CPU or I/O. AfterExit includes output draining.
 type WindowsProcessTiming struct {
-	Elapsed   time.Duration `json:"elapsed_ns"`
-	CPU       time.Duration `json:"cpu_ns"`
-	AfterExit time.Duration `json:"after_exit_ns"`
+	PID               int           `json:"pid"`
+	CreatedUnixMillis int64         `json:"created_unix_ms"`
+	Elapsed           time.Duration `json:"elapsed_ns"`
+	CPU               time.Duration `json:"cpu_ns"`
+	AfterExit         time.Duration `json:"after_exit_ns"`
 }
 
 type traceKey struct{}
@@ -73,7 +85,7 @@ func Start(ctx context.Context, phase string, preparedAt time.Time, command *exe
 	observe, _ := ctx.Value(traceKey{}).(func(Event))
 	ownedGit := len(preparation) != 0 && preparation[0].git
 	if observe == nil {
-		wait, err := startCommand(ctx, command, ownedGit)
+		wait, err := startCommand(ctx, command, ownedGit, nil)
 		return func() error {
 			if err != nil {
 				return err
@@ -90,7 +102,7 @@ func Start(ctx context.Context, phase string, preparedAt time.Time, command *exe
 		event.Remaining = deadline.Sub(preparedAt)
 	}
 	started := time.Now()
-	wait, err := startCommand(ctx, command, ownedGit)
+	wait, err := startCommand(ctx, command, ownedGit, &event)
 	event.Start = time.Since(started)
 	waiting := time.Now()
 	return func() error {

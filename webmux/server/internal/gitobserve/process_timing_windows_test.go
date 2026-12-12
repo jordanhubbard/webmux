@@ -58,6 +58,9 @@ func TestWindowsProcessExitIsSeparateFromPipeDrain(t *testing.T) {
 	if timing == nil || timing.Elapsed < 0 || timing.CPU < 0 || timing.AfterExit < 100*time.Millisecond {
 		t.Fatalf("missing process exit/drain timing: %+v", timing)
 	}
+	if timing.PID != command.ProcessState.Pid() || timing.CreatedUnixMillis <= 0 {
+		t.Fatalf("missing process correlation fields: %+v", timing)
+	}
 	t.Logf("child lifetime %s, CPU %s, post-exit drain %s", timing.Elapsed, timing.CPU, timing.AfterExit)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
