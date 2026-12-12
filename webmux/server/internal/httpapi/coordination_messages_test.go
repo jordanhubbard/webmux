@@ -49,14 +49,18 @@ func coordinationMessageWait(t *testing.T, p *coordinationPair, id, state, trans
 	t.Fatalf("message did not reach %s/%s: %+v", state, transport, p.view(t, 0).Outbox)
 }
 func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t *testing.T) {
-	testCoordinationRemoteMessageLostReply(t, false)
+	testCoordinationRemoteMessageLostReply(t, false, false)
 }
 
 func TestCoordinationRemoteMessageAbsentWhileOriginalAdmissionIsPending(t *testing.T) {
-	testCoordinationRemoteMessageLostReply(t, true)
+	testCoordinationRemoteMessageLostReply(t, true, false)
 }
 
-func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
+func TestCoordinationRemoteMessageAbsentWhileOriginalAdmissionHasOneRefusal(t *testing.T) {
+	testCoordinationRemoteMessageLostReply(t, true, true)
+}
+
+func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit, oneRefusal bool) {
 	t.Helper()
 	var admits, statuses, absent atomic.Int64
 	var original atomic.Pointer[plane.WireMessage]
@@ -117,8 +121,35 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
 			if first := original.Load(); first == nil || first.ID != body.Envelope.ID || first.Hash() != body.Envelope.Hash() {
 				t.Error("replayed admission changed the durable envelope")
 			}
-			next.ServeHTTP(w, r)
-			if attempt == 2 && beforeCommit {
+			if !beforeCommit || absent.Load() < attempt-1 {
+				t.Errorf("admission %d was sent without a new authenticated absence receipt", attempt)
+			}
+			started := time.Now()
+			recorded := httptest.NewRecorder()
+			if oneRefusal && attempt == 2 {
+				ctx, cancel := context.WithCancel(r.Context())
+				defer cancel()
+				r = r.WithContext(gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
+					if event.Phase == "repository.roots" && ctx.Err() == nil {
+						cancel()
+					}
+				}))
+			}
+			next.ServeHTTP(recorded, r)
+			var receipt plane.RemoteReceipt
+			if err := json.Unmarshal(recorded.Body.Bytes(), &receipt); recorded.Code != 200 || err != nil || !receipt.Valid(body.Envelope) {
+				t.Errorf("admission %d returned an invalid receipt with status %d: %v", attempt, recorded.Code, err)
+			}
+			if oneRefusal && attempt == 2 && receipt.State != "recipient-project-unavailable" {
+				t.Errorf("controlled second attempt = %s, expected recipient-project-unavailable", receipt.State)
+			}
+			t.Logf("admission %d returned HTTP %d / %s in %s", attempt, recorded.Code, receipt.State, time.Since(started))
+			for key, values := range recorded.Header() {
+				w.Header()[key] = values
+			}
+			w.WriteHeader(recorded.Code)
+			_, _ = w.Write(recorded.Body.Bytes())
+			if beforeCommit && (attempt == 2 && !oneRefusal || attempt == 3 && oneRefusal) {
 				close(replayDone)
 			}
 			return
@@ -132,11 +163,11 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
 				return
 			}
 		}
-		statuses.Add(1)
 		recorded := httptest.NewRecorder()
 		next.ServeHTTP(recorded, r)
 		var receipt plane.RemoteReceipt
-		if recorded.Code == http.StatusOK && json.Unmarshal(recorded.Body.Bytes(), &receipt) == nil {
+		if recorded.Code == http.StatusOK && json.Unmarshal(recorded.Body.Bytes(), &receipt) == nil && receipt.Valid(body.Envelope) {
+			statuses.Add(1)
 			if receipt.State == "absent" {
 				absent.Add(1)
 			}
@@ -189,17 +220,31 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("first admission did not settle")
 	}
-	wantAdmits := int64(1)
-	if beforeCommit {
-		wantAdmits = 2
+	transmissions, statusChecks, absences := admits.Load(), statuses.Load(), absent.Load()
+	t.Logf("admission/status/absent exchanges = %d/%d/%d", transmissions, statusChecks, absences)
+	if statusChecks < 1 {
+		t.Fatal("the lost reply was not reconciled through an authenticated status check")
 	}
-	if admits.Load() != wantAdmits || statuses.Load() < 1 || (absent.Load() > 0) != beforeCommit {
-		t.Fatalf("admission/status/absent exchanges = %d/%d/%d; want %d admits, at least one status, absent=%v",
-			admits.Load(), statuses.Load(), absent.Load(), wantAdmits, beforeCommit)
+	wantNotices := 1
+	switch {
+	case oneRefusal:
+		wantNotices = 2
+		if transmissions != 3 || absences != 2 {
+			t.Fatal("the controlled refusal did not require one additional exact replay")
+		}
+	case beforeCommit:
+		wantNotices = 2
+		if transmissions < 2 || absences < transmissions-1 {
+			t.Fatal("the original admission was not replayed after the recipient confirmed absence")
+		}
+	default:
+		if transmissions != 1 || absences != 0 {
+			t.Fatal("the committed admission was resent after its reply was lost")
+		}
 	}
 	// An idempotent replay can issue another arrival notice. Each notice
 	// carries the same record identity and no message content.
-	for range wantAdmits {
+	for range wantNotices {
 		select {
 		case ev := <-arrivals.C:
 			if ev.Type != "coordination.message" || ev.SessionID != target.Session || ev.Data["record_id"] != result.Record {
