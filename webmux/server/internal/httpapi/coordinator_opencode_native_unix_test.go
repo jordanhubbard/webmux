@@ -52,12 +52,12 @@ func (p *openCodeNativeTestProvider) RecoveryRPC(ctx context.Context, r recovery
 
 func TestOfficialOpenCodeCoordinatorEndToEnd(t *testing.T) {
 	for _, lost := range []bool{false, true} {
-		t.Run(fmt.Sprintf("lost_reply=%t", lost), func(t *testing.T) { officialOpenCodeCoordinatorEndToEnd(t, lost, false) })
+		t.Run(fmt.Sprintf("lost_reply=%t", lost), func(t *testing.T) { officialOpenCodeCoordinatorEndToEnd(t, lost, false, lost) })
 	}
-	t.Run("platform_launcher", func(t *testing.T) { officialOpenCodeCoordinatorEndToEnd(t, false, true) })
+	t.Run("platform_launcher", func(t *testing.T) { officialOpenCodeCoordinatorEndToEnd(t, false, true, false) })
 }
 
-func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bool) {
+func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher, stepFails bool) {
 	if os.Getenv("WEBMUX_TEST_NATIVE_OPENCODE") != "1" {
 		t.Skip("requires opt-in official OpenCode and a freshly built WebMux helper")
 	}
@@ -149,6 +149,12 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 			case <-time.After(15 * time.Second):
 				return
 			}
+		}
+		if n == 3 && stepFails {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"message":"fixture model step failed","type":"invalid_request_error"}}`)
+			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Fixture response.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
@@ -475,10 +481,14 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 		t.Fatal("delivered dispatch accepted readback with another fence")
 	}
 	releaseStep.Do(func() { close(stepGate) })
+	wantStep := "completed"
+	if stepFails {
+		wantStep = "failed"
+	}
 	wait(func() bool {
 		s.maintainNativeTaskReceipts(ctx)
 		for _, entry := range engine.View().Entries {
-			if entry.Target == "opencode:"+sid && entry.Kind == "opencode_model_step" && strings.Contains(entry.Receipt, `"opencode_step":"completed"`) {
+			if entry.Target == "opencode:"+sid && entry.Kind == "opencode_model_step" && strings.Contains(entry.Receipt, `"opencode_step":"`+wantStep+`"`) {
 				return true
 			}
 		}
