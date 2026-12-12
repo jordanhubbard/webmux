@@ -78,6 +78,7 @@ func checkpointActivity(state HostState, key string) Activity {
 		}
 	}
 	activity := cachedActivity(state)
+	activity.waiting = state.Control != nil && state.Control.Mode == "waiting"
 	if state.Recording && activity.CLI == "claude" && activity.NativeEvidence == "native-hook" &&
 		state.ClaudeTurn != nil && state.ClaudeTurn.binds(activity, key) {
 		activity.claudeTurn = state.ClaudeTurn

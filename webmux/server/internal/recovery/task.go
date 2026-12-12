@@ -198,10 +198,14 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		return unknownTask(a, "provider-task-evidence-unavailable")
 	}
 	trustedIdentity := a.NativeEvidence == "process-state" || a.NativeEvidence == "native-selection"
-	// A short-lived exact-ID resume can exit before the process observer samples
-	// its descriptor. Read its previously authenticated exact journal, but never
-	// promote the selector into automatic execution confidence.
-	continuity := (a.NativeEvidence == "launch-selector" || a.NativeEvidence == rebootCheckpointEvidence) && previous != nil && previous.Provider == a.CLI && previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
+	// An exact-ID launch or a waiting worker can retain the previously
+	// authenticated journal after the observer loses the writer. Reconcile the
+	// task history without granting authority to resume it automatically.
+	readOnlyIdentity := a.NativeEvidence == "launch-selector" ||
+		a.NativeEvidence == rebootCheckpointEvidence ||
+		(a.NativeEvidence == "unavailable" && a.waiting)
+	continuity := readOnlyIdentity && previous != nil && previous.Provider == a.CLI &&
+		previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
 	if !ValidNativeID(a.CLI, a.NativeSessionID) || !trustedIdentity && !continuity {
 		return unknownTask(a, "native-identity-unavailable")
 	}
