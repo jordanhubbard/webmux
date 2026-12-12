@@ -145,6 +145,13 @@ test('two servers share interactive terminal views, messages and failure state w
     await expect(selector.locator(`option[value="${peerID}"]`)).toHaveText('Show Other host windows only');
     await expect(selector.locator('option[value="all"]')).toHaveText('Show all connected servers’ windows');
     await expect(page.locator('[data-testid^="server-terminal-"]')).toHaveCount(0);
+    let peerHeartbeat = false;
+    page.on('websocket', socket => {
+      if (new URL(socket.url()).pathname !== `/api/servers/${peerID}/term/${peerSessionID}`) return;
+      socket.on('framereceived', ({ payload }) => {
+        if (payload === '{"type":"viewer_heartbeat"}') peerHeartbeat = true;
+      });
+    });
     await page.getByRole('combobox', { name: 'Server view' }).selectOption('all');
     observation.phase('initial-federated-view');
     const remote = page.getByTestId(`server-terminal-${peerID}-${peerSessionID}`);
@@ -191,6 +198,7 @@ test('two servers share interactive terminal views, messages and failure state w
       observation.phase('diagnostic-control-before-revocation');
       expect(false, 'FEDERATION_DIAGNOSTIC_CONTROL_478').toBe(true);
     }
+    await expect.poll(() => peerHeartbeat, { timeout: 10_000, message: 'Peer heartbeat should traverse the authenticated federation relay' }).toBe(true);
     observation.phase('temporary-peer-route-loss');
     routeAvailable = false;
     for (const socket of sockets) socket.destroy();
