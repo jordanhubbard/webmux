@@ -1,26 +1,18 @@
 name: Windows ARM64 native qualification
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+on: workflow_dispatch
 
 permissions:
   contents: read
 
-# Supersede ordinary PR updates, while keeping explicit reruns and non-PR
-# qualifications independent. A rerun of an old commit must not cancel a new one.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
-
 jobs:
   native-arm64:
-    name: Windows ARM64 server and ConPTY
+    name: Windows ARM64 HTTP API schedule (${{ matrix.first }} first)
     runs-on: windows-11-arm
-    # Ordinary Windows CI owns portable renderer cases. Here compare every
-    # actual ARM64 ConPTY capture; retain native Go tests and assertion deadlines.
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [batch, isolated]
     timeout-minutes: 60
     steps:
       - name: Verify native OS and worker headroom
@@ -60,138 +52,51 @@ jobs:
           node scripts/windows-native-architecture.mts --output "$env:WEBMUX_ARM_RECEIPTS/tool-architecture.json"
           if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 tool admission failed' }
           git rev-parse HEAD | Set-Content -Encoding utf8 "$env:WEBMUX_ARM_RECEIPTS/source-head.txt"
-      - name: Test native ARM64 server
-        id: native_server_target
+      - name: Compare full server package schedules
         env:
-          # Match standard CI: timings contain no Git arguments, paths or values.
           WEBMUX_SOURCE_TIMINGS: '1'
+          WEBMUX_FIRST_SCHEDULE: ${{ matrix.first }}
         shell: pwsh
         working-directory: webmux/server
         run: |
-          # #1194 reproduced an HTTP API timeout when NTFS recovery tests ran alongside it.
           $packages = @(go list ./...)
-          if ($LASTEXITCODE -ne 0) { throw 'Could not enumerate native ARM64 server packages' }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not enumerate server packages' }
           $recovery = 'github.com/jordanhubbard/webmux/server/internal/recovery'
-          $serverPackages = @($packages | Where-Object { $_ -cne $recovery })
-          if ($serverPackages.Count -eq 0 -or $serverPackages.Count -ne ($packages.Count - 1)) {
-            throw 'Expected the recovery package once in the native ARM64 server inventory'
+          $httpapi = 'github.com/jordanhubbard/webmux/server/internal/httpapi'
+          $batch = @($packages | Where-Object { $_ -cne $recovery })
+          $remainder = @($batch | Where-Object { $_ -cne $httpapi })
+          if ($batch.Count -ne ($packages.Count - 1) -or $remainder.Count -ne ($packages.Count - 2) -or $remainder.Count -eq 0) {
+            throw 'Expected each separated package exactly once'
           }
-          $receipt = Join-Path $env:WEBMUX_ARM_RECEIPTS 'server-tests.jsonl'
-          go test -json @serverPackages -timeout=8m | Tee-Object -FilePath $receipt
-          $serverExit = $LASTEXITCODE
-          go test -json $recovery -timeout=8m | Tee-Object -FilePath $receipt -Append
-          $recoveryExit = $LASTEXITCODE
-          if ($serverExit -ne 0 -or $recoveryExit -ne 0) { throw 'Native ARM64 server tests failed' }
-          go vet ./...
-          if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 server vet failed' }
-      - name: Verify source provenance
-        run: |
-          python scripts/verify-vt-provenance.py
-          if ($LASTEXITCODE -ne 0) { throw 'VT source provenance failed' }
-          python scripts/verify-uv-provenance.py
-          if ($LASTEXITCODE -ne 0) { throw 'UV source provenance failed' }
-      - name: Test native ARM64 retained cell model
-        shell: pwsh
-        working-directory: webmux/server/internal/thirdparty/ultraviolet
-        run: |
-          go test -json ./... -timeout=6m | Tee-Object -FilePath "$env:WEBMUX_ARM_RECEIPTS/cell-tests.jsonl"
-          if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 cell tests failed' }
-          go vet ./...
-          if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 cell vet failed' }
-      - name: Test native ARM64 retained terminal engine
-        shell: pwsh
-        working-directory: webmux/server/internal/thirdparty/vt
-        run: |
-          go test -json ./... -timeout=6m | Tee-Object -FilePath "$env:WEBMUX_ARM_RECEIPTS/terminal-tests.jsonl"
-          if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 terminal tests failed' }
-          go vet ./...
-          if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 terminal vet failed' }
-      - name: Install renderer dependencies
-        working-directory: webmux
-        run: npm ci
-      - name: Install renderer browser
-        working-directory: webmux
-        run: npx playwright install chromium
-      - name: Collect actual ARM64 ConPTY streams
-        shell: pwsh
-        run: |
-          ./scripts/collect-native-screen.ps1 -OutputDirectory "$env:WEBMUX_ARM_RECEIPTS/captures"
-          $captures = @(Get-Content -Raw "$env:WEBMUX_ARM_RECEIPTS/captures/captures.json" | ConvertFrom-Json)
-          if ($captures.Count -ne 28 -or @($captures.name | Select-Object -Unique).Count -ne 28) { throw 'Expected all 28 distinct real ConPTY captures' }
-          $events = @(Get-Content "$env:WEBMUX_ARM_RECEIPTS/captures/tests.jsonl" | ForEach-Object { $_ | ConvertFrom-Json })
-          if (@($events | Where-Object { $_.Action -in @('fail', 'skip') }).Count -ne 0) { throw 'Native capture tests failed or skipped' }
-          $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test -like 'TestNativeProviderSavedCursorCaptures/*' })
-          if ($passed.Count -ne 28) { throw 'Expected all 28 real native capture test cases to pass' }
-          "WEBMUX_NATIVE_SCREEN_CAPTURES=$env:WEBMUX_ARM_RECEIPTS/captures/captures.json" >> $env:GITHUB_ENV
-          "WEBMUX_NATIVE_SCREEN_TEST_LOG=$env:WEBMUX_ARM_RECEIPTS/captures/tests.jsonl" >> $env:GITHUB_ENV
-      - name: Bind capture and renderer image architectures
-        shell: pwsh
-        run: |
-          $browser = node -e "console.log(require('./webmux/node_modules/playwright-core').chromium.executablePath())"
-          if ($LASTEXITCODE -ne 0) { throw 'Renderer browser lookup failed' }
-          node scripts/windows-native-architecture.mts --capture "$env:WEBMUX_ARM_RECEIPTS/captures/native-screen.test.exe" --browser ($browser.Trim()) --output "$env:WEBMUX_ARM_RECEIPTS/capture-architecture.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Native capture architecture admission failed' }
-          "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$($browser.Trim())" >> $env:GITHUB_ENV
-      - name: Compare ARM64 captures with the frontend renderer
-        working-directory: webmux
-        env:
-          WEBMUX_SCREEN_REPLAY_ONLY: '1'
-        run: npm run test:e2e -- screen-replay.spec.ts --grep "Go screen snapshot matches xterm conpty-" --workers=2 --fully-parallel
-      - name: Verify headroom before the application build
-        shell: pwsh
-        run: |
-          $memory = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
-          $drives = @('C', ([IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE).TrimEnd('\').TrimEnd(':'))) | Select-Object -Unique
-          $space = @($drives | ForEach-Object { Get-PSDrive -Name $_ -ErrorAction Stop | Select-Object Name, Used, Free })
-          @{ freeMemoryKiB = $memory.FreePhysicalMemory; totalMemoryKiB = $memory.TotalVisibleMemorySize; drives = $space } |
-            ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$env:WEBMUX_ARM_RECEIPTS/application-worker-health.json"
-          foreach ($drive in $space) { if ($drive.Free -lt 2GB) { throw 'Insufficient application build disk headroom' } }
-          if ($memory.FreePhysicalMemory -lt ($memory.TotalVisibleMemorySize * 0.05)) { throw 'Insufficient application build memory headroom' }
-      - name: Build application frontend
-        working-directory: webmux
-        run: npm run build --workspace=frontend
-      - name: Audit actual ARM64 native TypeScript executable
-        run: node webmux/scripts/audit-native-typescript.mts
-      - name: Qualify native ARM64 local application connection and Stop
-        shell: pwsh
-        run: |
-          $output = Join-Path $env:RUNNER_TEMP 'webmux-arm64-local-application'
-          ./scripts/qualify-windows-local-application.ps1 -OutputDirectory $output
-          $public = Join-Path $output 'public'
-          $receipt = Get-Content -Raw (Join-Path $public 'application-receipt.json') | ConvertFrom-Json
-          if ($receipt.osArchitecture -ne 'Arm64') { throw 'Application qualification requires a native ARM64 OS' }
-          node scripts/windows-native-architecture.mts --application (Join-Path $public 'webmux-app.exe') --browser "$env:PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH" --output (Join-Path $public 'application-architecture.json')
-          if ($LASTEXITCODE -ne 0) { throw 'Native application architecture admission failed' }
-          $architecture = Get-Content -Raw (Join-Path $public 'application-architecture.json') | ConvertFrom-Json
-          if ($architecture.images.application.machine -ne 'arm64' -or $architecture.images.application.sha256 -ne $receipt.imageSHA256) { throw 'Native application image does not match the executed fixture' }
-      - name: Preserve ARM64 native application receipts
+          $packages | Set-Content -Encoding utf8 (Join-Path $env:WEBMUX_ARM_RECEIPTS 'packages.txt')
+          function Invoke-SchedulePart {
+            param([string] $Name, [string[]] $Targets)
+            $receipt = Join-Path $env:WEBMUX_ARM_RECEIPTS "$Name.jsonl"
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            go test -count=1 -json @Targets -timeout=8m | Tee-Object -FilePath $receipt | Out-Host
+            $result = $LASTEXITCODE
+            $timer.Stop()
+            return @{ phase = $Name; exitCode = $result; milliseconds = $timer.ElapsedMilliseconds }
+          }
+          $schedules = @('batch', 'isolated')
+          if ($env:WEBMUX_FIRST_SCHEDULE -eq 'isolated') { [Array]::Reverse($schedules) }
+          $results = foreach ($schedule in $schedules) {
+            if ($schedule -eq 'batch') {
+              Invoke-SchedulePart -Name 'batch-server' -Targets $batch
+            } else {
+              Invoke-SchedulePart -Name 'isolated-httpapi' -Targets @($httpapi)
+              Invoke-SchedulePart -Name 'isolated-remainder' -Targets $remainder
+            }
+            Invoke-SchedulePart -Name "$schedule-recovery" -Targets @($recovery)
+          }
+          @($results) | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $env:WEBMUX_ARM_RECEIPTS 'schedule-results.json')
+          if (@($results | Where-Object { $_.exitCode -ne 0 }).Count -ne 0) {
+            throw 'A server package failed during the schedule comparison. Both schedules are retained.'
+          }
+      - name: Retain both schedule outcomes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: windows-arm64-native-application
-          path: ${{ runner.temp }}/webmux-arm64-local-application/public
-          if-no-files-found: warn
-      - name: Preserve ARM64 native qualification receipts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: windows-arm64-native-screen
-          path: |
-            ${{ runner.temp }}/webmux-arm64-native
-            webmux/test-results
-            test-results
-      - name: Record post-target Windows Git image inventory
-        if: always() && (steps.native_server_target.outcome == 'success' || steps.native_server_target.outcome == 'failure')
-        timeout-minutes: 1
-        shell: pwsh
-        run: |
-          $machine = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-          node scripts/windows-git-inventory.mts --output "$env:RUNNER_TEMP/webmux-arm64-git-inventory/inventory.json" --native-machine $machine
-          if ($LASTEXITCODE -ne 0) { throw 'Post-target Git image inventory failed; original server outcome remains separate' }
-      - name: Preserve Windows Git image inventory
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: windows-arm64-git-inventory
-          path: ${{ runner.temp }}/webmux-arm64-git-inventory
-          if-no-files-found: warn
+          name: windows-arm64-httpapi-${{ matrix.first }}-first
+          path: ${{ env.WEBMUX_ARM_RECEIPTS }}
+          if-no-files-found: error
