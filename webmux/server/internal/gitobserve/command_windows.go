@@ -127,7 +127,8 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 	}
 	err = windows.CreateProcess(application, line, nil, nil, true, flags, &env[0], directory, &startup.StartupInfo, &info)
 	if launch != nil {
-		launch.CreateProcess = time.Since(createStarted)
+		elapsed := time.Since(createStarted)
+		launch.CreateProcess = &elapsed
 	}
 	runtime.KeepAlive(&job)
 	runtime.KeepAlive(&handles)

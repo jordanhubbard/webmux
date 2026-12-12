@@ -32,8 +32,8 @@ func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
 		t.Fatalf("owned Git timing was lost: %+v", timing)
 	}
 	launch := timing.WindowsLaunch
-	if launch == nil || launch.Streams > launch.BeforeCreate ||
-		launch.CreateProcess <= 0 || launch.BeforeCreate+launch.CreateProcess > timing.Start {
+	if launch == nil || launch.CreateProcess == nil || launch.Streams < 0 || launch.Streams > launch.BeforeCreate ||
+		*launch.CreateProcess < 0 || launch.BeforeCreate+*launch.CreateProcess > timing.Start {
 		t.Fatalf("Windows launch timing was lost or outside the start interval: %+v", launch)
 	}
 }
