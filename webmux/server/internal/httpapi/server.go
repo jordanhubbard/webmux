@@ -166,6 +166,7 @@ func (s *Server) StartSlave(host string, port int) error {
 	return err
 }
 func (s *Server) Close() error {
+	s.macSetup.Close()
 	statisticsErr := s.statistics.Close()
 	s.stopOperatingModes()
 	s.evaluatorMu.Lock()
