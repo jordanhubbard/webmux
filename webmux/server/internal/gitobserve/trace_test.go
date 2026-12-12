@@ -3,6 +3,7 @@ package gitobserve
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -67,6 +68,33 @@ func TestTracePreservesCommandsAndCancellation(t *testing.T) {
 				if err == nil || e.Outcome != "start-error" {
 					t.Fatal(e, err)
 				}
+			}
+		})
+	}
+}
+
+func TestWindowsLaunchTimingDistinguishesMissingAndZero(t *testing.T) {
+	zero := time.Duration(0)
+	for _, sample := range []struct {
+		name      string
+		duration  *time.Duration
+		wantField bool
+	}{
+		{name: "not reached"},
+		{name: "measured zero", duration: &zero, wantField: true},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			data, err := json.Marshal(WindowsLaunchTiming{CreateProcess: sample.duration})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var encoded map[string]int64
+			if err := json.Unmarshal(data, &encoded); err != nil {
+				t.Fatal(err)
+			}
+			elapsed, present := encoded["create_process_ns"]
+			if present != sample.wantField || elapsed != 0 {
+				t.Fatalf("unexpected serialized CreateProcess duration: %s", data)
 			}
 		})
 	}

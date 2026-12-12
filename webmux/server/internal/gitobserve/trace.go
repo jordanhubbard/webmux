@@ -29,11 +29,12 @@ type Event struct {
 
 // WindowsLaunchTiming separates application-side setup from the CreateProcess
 // call. Streams is part of BeforeCreate. Windows may perform other work inside
-// CreateProcess, including policy and image checks.
+// CreateProcess, including policy and image checks. A nil duration means the
+// call was never reached. A measured zero is valid at the clock resolution.
 type WindowsLaunchTiming struct {
-	Streams       time.Duration `json:"streams_ns"`
-	BeforeCreate  time.Duration `json:"before_create_ns"`
-	CreateProcess time.Duration `json:"create_process_ns"`
+	Streams       time.Duration  `json:"streams_ns"`
+	BeforeCreate  time.Duration  `json:"before_create_ns"`
+	CreateProcess *time.Duration `json:"create_process_ns,omitempty"`
 }
 
 // WindowsProcessTiming identifies the immediate process for diagnostic correlation.
