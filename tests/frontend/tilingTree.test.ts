@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  computeMinTreeSize,
   computeNormalizedRects,
   equalizeSplits,
   findDirectionalNeighbor,
@@ -8,6 +9,7 @@ import {
   reconcileTree,
   removeSession,
   setSplitRatio,
+  splitRoot,
   splitSession,
   type LayoutNode,
 } from '../../webmux/frontend/src/layout/tilingTree';
@@ -80,5 +82,16 @@ describe('tilingTree BSP window manager', () => {
     // Remove b -> collapses cleanly to a + c
     const withoutB = reconcileTree(withC, ['a', 'c']);
     expect(listSessionIds(withoutB)).toEqual(['a', 'c']);
+  });
+
+  it('computes additive 2D minimum canvas size and splits root vertically/horizontally', () => {
+    let tree: LayoutNode = { kind: 'leaf', sessionId: 's1' };
+    tree = splitRoot(tree, 'horizontal', 's2');
+    tree = splitRoot(tree, 'horizontal', 's3');
+    expect(computeMinTreeSize(tree, 600, 400, 6)).toEqual({ width: 1812, height: 400 });
+
+    // Adding a row on the vertical axis expands height without squishing horizontal panes
+    tree = splitRoot(tree, 'vertical', 's4');
+    expect(computeMinTreeSize(tree, 600, 400, 6)).toEqual({ width: 1812, height: 806 });
   });
 });

@@ -8,6 +8,9 @@ import {
 
 interface TilingLayoutProps {
   tree: LayoutNode;
+  canvasWidth: number;
+  canvasHeight: number;
+  zoomRect?: { left: number; top: number; width: number; height: number } | null;
   zoomedSessionId?: string | null;
   draggingSessionId?: string | null;
   onResizeSplit: (splitId: string, ratio: number) => void;
@@ -15,7 +18,9 @@ interface TilingLayoutProps {
   renderPane: (sessionId: string) => ReactNode;
 }
 
-const DIVIDER_SIZE = 6;
+export const TILING_DIVIDER_SIZE = 6;
+export const TILING_PADDING = 6;
+const DIVIDER_SIZE = TILING_DIVIDER_SIZE;
 
 function detectDropZone(rect: DOMRect, clientX: number, clientY: number): DropZone {
   const rx = (clientX - rect.left) / Math.max(1, rect.width);
@@ -31,6 +36,7 @@ function detectDropZone(rect: DOMRect, clientX: number, clientY: number): DropZo
 function SplitContainer({
   node,
   zoomedSessionId,
+  zoomRect,
   draggingSessionId,
   activeDrop,
   onDropHover,
@@ -40,6 +46,7 @@ function SplitContainer({
 }: {
   node: SplitNode;
   zoomedSessionId?: string | null;
+  zoomRect?: { left: number; top: number; width: number; height: number } | null;
   draggingSessionId?: string | null;
   activeDrop: { targetId: string; zone: DropZone } | null;
   onDropHover: (next: { targetId: string; zone: DropZone } | null) => void;
@@ -108,6 +115,7 @@ function SplitContainer({
         <LayoutBranch
           node={node.first}
           zoomedSessionId={zoomedSessionId}
+          zoomRect={zoomRect}
           draggingSessionId={draggingSessionId}
           activeDrop={activeDrop}
           onDropHover={onDropHover}
@@ -159,6 +167,7 @@ function SplitContainer({
         <LayoutBranch
           node={node.second}
           zoomedSessionId={zoomedSessionId}
+          zoomRect={zoomRect}
           draggingSessionId={draggingSessionId}
           activeDrop={activeDrop}
           onDropHover={onDropHover}
@@ -174,6 +183,7 @@ function SplitContainer({
 function LayoutBranch({
   node,
   zoomedSessionId,
+  zoomRect,
   draggingSessionId,
   activeDrop,
   onDropHover,
@@ -183,6 +193,7 @@ function LayoutBranch({
 }: {
   node: LayoutNode;
   zoomedSessionId?: string | null;
+  zoomRect?: { left: number; top: number; width: number; height: number } | null;
   draggingSessionId?: string | null;
   activeDrop: { targetId: string; zone: DropZone } | null;
   onDropHover: (next: { targetId: string; zone: DropZone } | null) => void;
@@ -195,6 +206,7 @@ function LayoutBranch({
       <SplitContainer
         node={node}
         zoomedSessionId={zoomedSessionId}
+        zoomRect={zoomRect}
         draggingSessionId={draggingSessionId}
         activeDrop={activeDrop}
         onDropHover={onDropHover}
@@ -226,14 +238,26 @@ function LayoutBranch({
       data-zoomed={isZoomed ? 'true' : undefined}
       style={
         isZoomed
-          ? {
-              position: 'absolute',
-              inset: 6,
-              zIndex: 35,
-              display: 'flex',
-              overflow: 'hidden',
-              background: '#0d0d1a',
-            }
+          ? zoomRect
+            ? {
+                position: 'fixed',
+                left: zoomRect.left + TILING_PADDING,
+                top: zoomRect.top + TILING_PADDING,
+                width: Math.max(100, zoomRect.width - TILING_PADDING * 2),
+                height: Math.max(100, zoomRect.height - TILING_PADDING * 2),
+                zIndex: 45,
+                display: 'flex',
+                overflow: 'hidden',
+                background: '#0d0d1a',
+              }
+            : {
+                position: 'absolute',
+                inset: TILING_PADDING,
+                zIndex: 35,
+                display: 'flex',
+                overflow: 'hidden',
+                background: '#0d0d1a',
+              }
           : {
               position: 'relative',
               width: '100%',
@@ -300,6 +324,9 @@ function LayoutBranch({
 
 export function TilingLayout({
   tree,
+  canvasWidth,
+  canvasHeight,
+  zoomRect,
   zoomedSessionId,
   draggingSessionId,
   onResizeSplit,
@@ -313,14 +340,13 @@ export function TilingLayout({
       data-testid="tiling-workspace"
       style={{
         position: 'relative',
-        flex: 1,
-        width: '100%',
-        height: '100%',
-        minWidth: 0,
-        minHeight: 0,
-        padding: 6,
+        width: canvasWidth > 0 ? canvasWidth : '100%',
+        height: canvasHeight > 0 ? canvasHeight : '100%',
+        minWidth: '100%',
+        minHeight: '100%',
+        padding: TILING_PADDING,
         boxSizing: 'border-box',
-        overflow: 'hidden',
+        overflow: zoomedSessionId ? 'visible' : 'hidden',
         background: '#0d0d1a',
       }}
     >
@@ -334,6 +360,7 @@ export function TilingLayout({
         <LayoutBranch
           node={tree}
           zoomedSessionId={zoomedSessionId}
+          zoomRect={zoomRect}
           draggingSessionId={draggingSessionId}
           activeDrop={draggingSessionId ? activeDrop : null}
           onDropHover={setActiveDrop}

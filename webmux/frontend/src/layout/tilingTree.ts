@@ -78,6 +78,53 @@ export function computeNormalizedRects(
   return out;
 }
 
+export function splitRoot(
+  tree: LayoutNode | null,
+  direction: SplitDirection,
+  newSessionId: string,
+  place: 'after' | 'before' = 'after',
+  ratio = 0.5,
+): LayoutNode {
+  const leaf: LeafNode = { kind: 'leaf', sessionId: newSessionId };
+  if (!tree) return leaf;
+  return {
+    kind: 'split',
+    id: makeSplitId(),
+    direction,
+    ratio: clampRatio(ratio),
+    first: place === 'before' ? leaf : tree,
+    second: place === 'before' ? tree : leaf,
+  };
+}
+
+/**
+ * Compute additive minimum pixel dimensions for a tiling tree so panes stay
+ * comfortably readable on a 2D virtual canvas without jumping during divider drags.
+ */
+export function computeMinTreeSize(
+  node: LayoutNode | null,
+  minPaneWidth: number,
+  minPaneHeight: number,
+  dividerSize = 6,
+): { width: number; height: number } {
+  if (!node) return { width: 0, height: 0 };
+  if (node.kind === 'leaf') {
+    return { width: minPaneWidth, height: minPaneHeight };
+  }
+  const a = computeMinTreeSize(node.first, minPaneWidth, minPaneHeight, dividerSize);
+  const b = computeMinTreeSize(node.second, minPaneWidth, minPaneHeight, dividerSize);
+  if (node.direction === 'horizontal') {
+    return {
+      width: a.width + b.width + dividerSize,
+      height: Math.max(a.height, b.height),
+    };
+  }
+  return {
+    width: Math.max(a.width, b.width),
+    height: a.height + b.height + dividerSize,
+  };
+}
+
 export function splitSession(
   tree: LayoutNode | null,
   targetSessionId: string,

@@ -772,8 +772,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     const onWheel = (event: WheelEvent) => {
       const engine = engineRef.current;
       if (!engine) return;
-      // Let browser zoom (Ctrl/Meta+wheel) pass through untouched
-      if (event.ctrlKey || event.metaKey) return;
+      // Let browser zoom (Ctrl/Meta+wheel) and 2D workspace panning (Shift+wheel) pass through.
+      if (event.ctrlKey || event.metaKey || (event.shiftKey && !event.altKey)) return;
 
       event.preventDefault();
       event.stopPropagation();

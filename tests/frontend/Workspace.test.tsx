@@ -244,4 +244,45 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
     });
     expect(terminalFocus).toHaveBeenCalledWith('s2');
   });
+
+  it('expands the 2D virtual viewport, renders the minimap popup, and pans on Shift+wheel', async () => {
+    vi.mocked(api.getSessions).mockResolvedValue([
+      makeSession({ id: 's1', title: 'pane-1' }),
+      makeSession({ id: 's2', title: 'pane-2' }),
+      makeSession({ id: 's3', title: 'pane-3' }),
+      makeSession({ id: 's4', title: 'pane-4' }),
+    ]);
+
+    renderWorkspace();
+    await screen.findByTestId('tile-cell-s4');
+
+    const outer = screen.getByTestId('workspace-scroll');
+    Object.defineProperty(outer, 'clientWidth', { configurable: true, value: 1000 });
+    Object.defineProperty(outer, 'clientHeight', { configurable: true, value: 600 });
+    Object.defineProperty(outer, 'scrollWidth', { configurable: true, value: 2400 });
+    Object.defineProperty(outer, 'scrollHeight', { configurable: true, value: 1200 });
+    fireEvent(window, new Event('resize'));
+
+    // 2D virtual viewport minimap popup appears
+    expect(await screen.findByTitle('Workspace overview — click or drag to jump')).toBeDefined();
+
+    // Shift+scroll pans the 2D virtual canvas in both X and Y
+    outer.scrollLeft = 0;
+    outer.scrollTop = 0;
+    const wheel = new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      shiftKey: true,
+      deltaX: 120,
+      deltaY: 80,
+    });
+    outer.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(outer.scrollLeft).toBe(120);
+    expect(outer.scrollTop).toBe(80);
+
+    // + Below button opens connection dialog for adding panes on the vertical axis
+    fireEvent.click(screen.getByRole('button', { name: '+ Below' }));
+    expect(await screen.findByRole('dialog')).toBeDefined();
+  });
 });

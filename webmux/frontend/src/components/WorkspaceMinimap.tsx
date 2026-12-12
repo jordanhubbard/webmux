@@ -65,7 +65,12 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH }: {
 
     const sync = () => {
       setViewport({ x: el.scrollLeft, y: el.scrollTop, w: el.clientWidth, h: el.clientHeight });
-      setVisible(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+      setVisible(
+        el.scrollWidth > el.clientWidth + 1 ||
+        el.scrollHeight > el.clientHeight + 1 ||
+        (el.clientWidth > 0 && gridW > el.clientWidth + 1) ||
+        (el.clientHeight > 0 && gridH > el.clientHeight + 1),
+      );
     };
     sync();
     el.addEventListener('scroll', sync, { passive: true });

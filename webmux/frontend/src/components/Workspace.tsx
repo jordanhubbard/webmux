@@ -1,11 +1,15 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Tile } from './Tile';
-import { TilingLayout } from './TilingLayout';
+import { TilingLayout, TILING_DIVIDER_SIZE, TILING_PADDING } from './TilingLayout';
 import { SessionNavigator } from './SessionNavigator';
+import { WorkspaceOverview, type WorkspaceOverviewTile } from './WorkspaceMinimap';
 import { LocalTerminalCloseDialog } from './LocalTerminalCloseDialog';
 import { ExternalAttachmentDialog } from './ExternalAttachmentDialog';
 import { ConnectionDialog } from './ConnectionDialog';
 import { api, type ExternalTmuxPreview } from '../utils/api';
+import { panGridWheel } from '../utils/gridWheel';
+import { revealSessionPane } from '../utils/revealSession';
+import { useElementSize } from '../utils/viewport';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { useWorkspacePane } from '../contexts/WorkspacePaneContext';
 import { sessionIdentity } from '../utils/sessionIdentity';
@@ -13,6 +17,8 @@ import { broadcastRecipientLabels } from '../utils/broadcastProjects';
 import type { Session, CreateSessionRequest, NamedTheme, ManagedClient, HostEntry } from '../types';
 import { loadSessionThemeOverrides, saveSessionThemeOverrides } from '../utils/themes';
 import {
+  computeMinTreeSize,
+  computeNormalizedRects,
   equalizeSplits,
   findDirectionalNeighbor,
   loadSavedTilingTree,
@@ -20,6 +26,7 @@ import {
   reconcileTree,
   saveTilingTree,
   setSplitRatio,
+  splitRoot,
   splitSession,
   type DropZone,
   type LayoutNode,
@@ -51,6 +58,21 @@ interface WorkspaceProps {
 interface PendingSplitRequest {
   targetSessionId?: string;
   direction: SplitDirection;
+  atRoot?: boolean;
+}
+
+const CHAR_W_RATIO = 0.602;
+const CHAR_H_RATIO = 1.2;
+const CHROME_H = 30;
+const TILE_PADDING = 24;
+
+function minPaneDimensions(cols: number, rows: number, fontSize: number) {
+  const desiredW = Math.ceil(cols * fontSize * CHAR_W_RATIO) + TILE_PADDING;
+  const desiredH = Math.ceil(rows * fontSize * CHAR_H_RATIO) + CHROME_H + TILE_PADDING;
+  return {
+    w: Math.max(460, Math.min(desiredW, 600)),
+    h: Math.max(320, Math.min(desiredH, 420)),
+  };
 }
 
 export function Workspace({
@@ -58,6 +80,8 @@ export function Workspace({
   canManageHosts = true,
   fontSize,
   fontFamily,
+  termCols,
+  termRows,
   themes = [],
   globalTheme = null,
   globalAutoScroll,
@@ -86,6 +110,7 @@ export function Workspace({
   const [zoomedSessionId, setZoomedSessionId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ id: string; seq: number } | null>(null);
+  const [sessionToReveal, setSessionToReveal] = useState<{ id: string; seq: number } | null>(null);
 
   const [layoutTree, setLayoutTree] = useState<LayoutNode | null>(() => loadSavedTilingTree());
 
@@ -94,7 +119,9 @@ export function Workspace({
   const sessionsRef = useRef<Session[]>([]);
   const collapsedSessionsRef = useRef<Set<string>>(new Set());
   const layoutTreeRef = useRef<LayoutNode | null>(layoutTree);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const outerRef = useRef<HTMLDivElement>(null);
+  const tileElementRefs = useRef(new Map<string, HTMLDivElement>());
+  const outerSize = useElementSize(outerRef);
 
   useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
   useEffect(() => { collapsedSessionsRef.current = collapsedSessions; }, [collapsedSessions]);
@@ -112,6 +139,39 @@ export function Workspace({
     setBroadcastRecipients,
     toggleBroadcastExclude,
   } = useInputBroadcast();
+
+  // Shift+scroll pans the 2D virtual viewport across all panes (both X and Y).
+  // Unmodified wheel events go naturally to the terminal pane under the pointer.
+  const onBrowserGridWheel = useCallback((event: WheelEvent) => {
+    const root = outerRef.current;
+    return root ? panGridWheel(root, event) : false;
+  }, []);
+
+  useEffect(() => {
+    const root = outerRef.current;
+    if (!root) return;
+    const capture = (event: WheelEvent) => {
+      panGridWheel(root, event);
+    };
+    const contain = (event: WheelEvent) => {
+      if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (
+        event.target instanceof Element &&
+        !event.target.closest('[data-terminal-session]') &&
+        event.target.closest('input, textarea, select, [data-wheel-native]')
+      ) {
+        return;
+      }
+      // Prevent accidental 2D canvas drift from unmodified wheel over gaps/chrome.
+      event.preventDefault();
+    };
+    root.addEventListener('wheel', capture, { capture: true, passive: false });
+    root.addEventListener('wheel', contain, { passive: false });
+    return () => {
+      root.removeEventListener('wheel', capture, true);
+      root.removeEventListener('wheel', contain);
+    };
+  }, [loading]);
 
   const refreshManagedClients = useCallback(() => {
     void Promise.all([api.getClients(), api.getHosts()])
@@ -151,7 +211,7 @@ export function Workspace({
   }, [activePane, appName, focusedSessionId, sessions]);
 
   const viewportAspect = () => {
-    const el = containerRef.current;
+    const el = outerRef.current;
     if (!el || el.clientHeight <= 0) return 16 / 9;
     return el.clientWidth / el.clientHeight;
   };
@@ -178,7 +238,9 @@ export function Workspace({
           if (target) {
             setFocusedSessionId(target.id);
             if (!target.minimized) {
-              setFocusRequest({ id: target.id, seq: ++focusSeqRef.current });
+              const seq = ++focusSeqRef.current;
+              setFocusRequest({ id: target.id, seq });
+              setSessionToReveal({ id: target.id, seq });
             }
           }
         })
@@ -205,6 +267,20 @@ export function Workspace({
     return () => window.removeEventListener('webmux-sessions-changed', reload);
   }, [loadSessions]);
 
+  // Smoothly scroll off-screen panes into the 2D virtual viewport when revealed
+  useEffect(() => {
+    if (!sessionToReveal) return;
+    const outer = outerRef.current;
+    const tileElement = tileElementRefs.current.get(sessionToReveal.id);
+    if (!outer || !tileElement) return;
+    const frame = requestAnimationFrame(() => {
+      if (outer.clientWidth === 0 || outer.clientHeight === 0) return;
+      revealSessionPane(outer, tileElement);
+      setSessionToReveal(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [sessionToReveal, sessions, layoutTree, outerSize.width, outerSize.height]);
+
   // Keyboard tiling shortcuts: Alt+Shift+Arrow to move focus between panes
   useEffect(() => {
     if (activePane !== 'terminals') return;
@@ -224,7 +300,9 @@ export function Workspace({
       event.stopPropagation();
       setZoomedSessionId(null);
       setFocusedSessionId(neighbor);
-      setFocusRequest({ id: neighbor, seq: ++focusSeqRef.current });
+      const seq = ++focusSeqRef.current;
+      setFocusRequest({ id: neighbor, seq });
+      setSessionToReveal({ id: neighbor, seq });
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
@@ -255,13 +333,17 @@ export function Workspace({
       const session = await api.createSession(req);
       const splitReq = pendingSplit;
       setSessions(prev => [...prev, session]);
-      if (splitReq?.targetSessionId) {
+      if (splitReq?.atRoot) {
+        setLayoutTree(prev => splitRoot(prev, splitReq.direction, session.id, 'after', 0.5));
+      } else if (splitReq?.targetSessionId) {
         setLayoutTree(prev => splitSession(prev, splitReq.targetSessionId!, splitReq.direction, session.id, 'after', 0.5));
       }
       setPendingSplit(null);
       setZoomedSessionId(null);
       setFocusedSessionId(session.id);
-      setFocusRequest({ id: session.id, seq: ++focusSeqRef.current });
+      const seq = ++focusSeqRef.current;
+      setFocusRequest({ id: session.id, seq });
+      setSessionToReveal({ id: session.id, seq });
     },
     [pendingSplit, setFocusedSessionId],
   );
@@ -420,7 +502,9 @@ export function Workspace({
           setZoomedSessionId(sessionId);
         }
         setFocusedSessionId(sessionId);
-        setFocusRequest({ id: sessionId, seq: ++focusSeqRef.current });
+        const seq = ++focusSeqRef.current;
+        setFocusRequest({ id: sessionId, seq });
+        setSessionToReveal({ id: sessionId, seq });
       };
       if (collapsedSessions.has(sessionId)) {
         void api
@@ -453,19 +537,67 @@ export function Workspace({
     setLayoutTree(prev => equalizeSplits(prev));
   }, []);
 
-  const handleToggleZoom = useCallback((id: string) => {
-    setZoomedSessionId(prev => (prev === id ? null : id));
-    setFocusedSessionId(id);
-    setFocusRequest({ id, seq: ++focusSeqRef.current });
-  }, [setFocusedSessionId]);
+  const handleToggleZoom = useCallback(
+    (id: string) => {
+      setZoomedSessionId(prev => (prev === id ? null : id));
+      setFocusedSessionId(id);
+      setFocusRequest({ id, seq: ++focusSeqRef.current });
+    },
+    [setFocusedSessionId],
+  );
+
+  // Compute 2D virtual canvas dimensions so adding panes horizontally OR vertically
+  // expands the scrollable canvas instead of crushing panes below readable size.
+  const minPane = useMemo(() => minPaneDimensions(termCols, termRows, fontSize), [termCols, termRows, fontSize]);
+  const minTree = useMemo(
+    () => computeMinTreeSize(layoutTree, minPane.w, minPane.h, TILING_DIVIDER_SIZE),
+    [layoutTree, minPane.w, minPane.h],
+  );
+  const canvasWidth = Math.max(outerSize.width, minTree.width + TILING_PADDING * 2);
+  const canvasHeight = Math.max(outerSize.height, minTree.height + TILING_PADDING * 2);
+
+  // Compute live viewport rect for fixed-position zoomed pane (so zoom fills the visible
+  // browser viewport even when scrolled deep into the 2D virtual canvas)
+  const zoomRect = useMemo(() => {
+    if (!zoomedSessionId || !outerRef.current) return null;
+    const rect = outerRef.current.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0
+      ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      : null;
+  }, [zoomedSessionId, outerSize.width, outerSize.height]);
+
+  const sessionsById = useMemo(() => new Map(sessions.map(s => [s.id, s])), [sessions]);
+
+  // Exact pane rectangles for the 2D virtual viewport minimap popup
+  const overviewTiles = useMemo<WorkspaceOverviewTile[]>(() => {
+    if (!layoutTree) return [];
+    const innerW = Math.max(1, canvasWidth - TILING_PADDING * 2);
+    const innerH = Math.max(1, canvasHeight - TILING_PADDING * 2);
+    const rects = computeNormalizedRects(layoutTree);
+    const out: WorkspaceOverviewTile[] = [];
+    for (const [sid, r] of rects) {
+      const s = sessionsById.get(sid);
+      if (!s) continue;
+      out.push({
+        id: s.id,
+        title: s.title,
+        state: s.state,
+        x: TILING_PADDING + r.x * innerW,
+        y: TILING_PADDING + r.y * innerH,
+        width: r.w * innerW,
+        height: r.h * innerH,
+      });
+    }
+    return out;
+  }, [layoutTree, canvasWidth, canvasHeight, sessionsById]);
 
   const recipientLabels = broadcastRecipientLabels(sessions);
-  const sessionsById = new Map(sessions.map(s => [s.id, s]));
   const minimizedSessions = sessions.filter(s => collapsedSessions.has(s.id));
 
   const renderTileForSession = (session: Session, isMinimized: boolean) => (
     <Tile
       session={session}
+      onGridWheel={onBrowserGridWheel}
       canManageHosts={canManageHosts}
       managedClient={
         savedHosts.some(
@@ -587,10 +719,17 @@ export function Workspace({
       >
         <button
           type="button"
-          onClick={() => setPendingSplit({ targetSessionId: focusedSessionId ?? undefined, direction: 'horizontal' })}
-          title="Open a new terminal pane"
+          onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}
+          title="Add a new terminal pane to the right"
         >
-          + New terminal
+          + Right
+        </button>
+        <button
+          type="button"
+          onClick={() => setPendingSplit({ direction: 'vertical', atRoot: true })}
+          title="Add a new terminal pane below (vertical axis)"
+        >
+          + Below
         </button>
         {layoutTree && layoutTree.kind === 'split' && (
           <button
@@ -612,10 +751,17 @@ export function Workspace({
         )}
       </SessionNavigator>
 
-      <div ref={containerRef} style={styles.viewport}>
+      <div style={styles.hint}>
+        Scroll: hovered pane · Shift+scroll: pan 2D canvas · Drag divider: resize · Drag titlebar: dock/swap
+      </div>
+
+      <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
         {layoutTree ? (
           <TilingLayout
             tree={layoutTree}
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight}
+            zoomRect={zoomRect}
             zoomedSessionId={zoomedSessionId}
             draggingSessionId={draggingId}
             onResizeSplit={handleResizeSplit}
@@ -623,7 +769,15 @@ export function Workspace({
             renderPane={sid => {
               const session = sessionsById.get(sid);
               return session ? (
-                <div key={sid} data-testid={`tile-cell-${sid}`} style={styles.paneFill}>
+                <div
+                  key={sid}
+                  ref={el => {
+                    if (el) tileElementRefs.current.set(sid, el);
+                    else tileElementRefs.current.delete(sid);
+                  }}
+                  data-testid={`tile-cell-${sid}`}
+                  style={styles.paneFill}
+                >
                   {renderTileForSession(session, false)}
                 </div>
               ) : null;
@@ -639,7 +793,7 @@ export function Workspace({
             <button
               type="button"
               style={styles.emptyBtn}
-              onClick={() => setPendingSplit({ direction: 'horizontal' })}
+              onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}
             >
               + Open Terminal
             </button>
@@ -655,8 +809,8 @@ export function Workspace({
               position: 'fixed',
               left: -9999,
               top: -9999,
-              width: 640,
-              height: 400,
+              width: minPane.w,
+              height: minPane.h,
               pointerEvents: 'none',
               visibility: 'hidden',
             }}
@@ -665,6 +819,15 @@ export function Workspace({
           </div>
         ))}
       </div>
+
+      {!zoomedSessionId && (
+        <WorkspaceOverview
+          scrollRef={outerRef}
+          tiles={overviewTiles}
+          gridW={canvasWidth}
+          gridH={canvasHeight}
+        />
+      )}
 
       {localClose && (
         <LocalTerminalCloseDialog
@@ -703,12 +866,22 @@ const styles: Record<string, React.CSSProperties> = {
     overflow: 'hidden',
     background: '#0d0d1a',
   },
-  viewport: {
+  outer: {
     position: 'relative',
     flex: 1,
     minHeight: 0,
-    display: 'flex',
-    overflow: 'hidden',
+    overflowX: 'auto',
+    overflowY: 'auto',
+    background: '#0d0d1a',
+  },
+  hint: {
+    padding: '2px 10px',
+    fontSize: 11,
+    color: '#55557a',
+    background: '#0d0d1a',
+    borderBottom: '1px solid #181833',
+    userSelect: 'none',
+    flexShrink: 0,
   },
   paneFill: {
     width: '100%',
@@ -730,12 +903,14 @@ const styles: Record<string, React.CSSProperties> = {
     textAlign: 'center',
   },
   emptyState: {
-    flex: 1,
+    width: '100%',
+    height: '100%',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 32,
+    boxSizing: 'border-box',
   },
   emptyBtn: {
     background: '#2a2a5a',
