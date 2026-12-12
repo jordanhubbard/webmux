@@ -72,6 +72,44 @@ func (p *openCodeInputProof) addManagedPreferences(path string) error {
 	return p.addConfigReferences(filepath.Dir(path), string(text))
 }
 
+// Default instructions are part of the native context even when the
+// authenticated config and agent inventory is otherwise unchanged.
+func (p *openCodeInputProof) addDefaultInstructions(configRoot string, projectDisabled, claudePrompt bool) error {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return ErrOpenCodeNotDispatched
+	}
+	home, err = filepath.EvalSymlinks(home)
+	if err != nil {
+		return err
+	}
+	add := func(primary, fallback string) error {
+		present, err := p.addStandaloneFileWithPresence(primary, nil)
+		if err != nil || present || !claudePrompt {
+			return err
+		}
+		return p.addStandaloneFile(fallback, nil)
+	}
+	if err := add(filepath.Join(configRoot, "AGENTS.md"), filepath.Join(home, ".claude", "CLAUDE.md")); err != nil {
+		return err
+	}
+	if projectDisabled {
+		return nil
+	}
+	stop := p.projectRoot
+	if p.workdir == home || strings.HasPrefix(p.workdir, home+string(filepath.Separator)) {
+		stop = home
+	}
+	for dir := p.workdir; ; dir = filepath.Dir(dir) {
+		if err := add(filepath.Join(dir, "AGENTS.md"), filepath.Join(dir, "CLAUDE.md")); err != nil {
+			return err
+		}
+		if dir == stop || filepath.Dir(dir) == dir {
+			return nil
+		}
+	}
+}
+
 // OpenCode expands environment references before resolving file references.
 // Match both the raw and JSON-escaped forms it can use, without running its
 // config loader. Only the session-keyed proof leaves this process.

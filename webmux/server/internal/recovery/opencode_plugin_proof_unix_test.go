@@ -576,3 +576,75 @@ func TestOpenCodeStartupProofUsesRecordedDefaultGitSystemConfig(t *testing.T) {
 		t.Fatal("a changed default system filter inherited the original proof")
 	}
 }
+
+func TestOpenCodeStartupProofBindsSelectedDefaultInstructions(t *testing.T) {
+	home := t.TempDir()
+	config := t.TempDir()
+	project := filepath.Join(home, "workspace")
+	cwd := filepath.Join(project, "nested")
+	t.Setenv("HOME", home)
+	t.Setenv("OPENCODE_CONFIG_DIR", config)
+	t.Setenv("OPENCODE_CONFIG_PROJECT_DISABLE", "false")
+	t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE", "false")
+	t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT", "false")
+	t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS", "false")
+	write := func(path, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	proof := func() string {
+		t.Helper()
+		value, err := openCodePluginProof(cwd, "fixture", nil, nil)
+		if err != nil || value == "" {
+			t.Fatalf("startup proof: %v", err)
+		}
+		return value
+	}
+
+	agents := filepath.Join(cwd, "AGENTS.md")
+	fallback := filepath.Join(cwd, "CLAUDE.md")
+	globalFallback := filepath.Join(home, ".claude", "CLAUDE.md")
+	write(agents, "original project instructions")
+	write(fallback, "shadowed project instructions")
+	write(globalFallback, "original global fallback")
+	original := proof()
+	write(fallback, "changed shadowed project instructions")
+	if got := proof(); got != original {
+		t.Fatal("a shadowed CLAUDE.md changed the proof")
+	}
+	write(agents, "replacement project instructions")
+	changed := proof()
+	if changed == original {
+		t.Fatal("changed AGENTS.md retained the original proof")
+	}
+	write(filepath.Join(home, "AGENTS.md"), "new selected ancestor file")
+	if got := proof(); got == changed {
+		t.Fatal("a newly discovered instruction file did not change the proof")
+	}
+
+	t.Setenv("OPENCODE_CONFIG_PROJECT_DISABLE", "true")
+	globalOnly := proof()
+	write(agents, "ignored with project discovery disabled")
+	if got := proof(); got != globalOnly {
+		t.Fatal("disabled project discovery still reads project instructions")
+	}
+	write(globalFallback, "changed global fallback")
+	if got := proof(); got == globalOnly {
+		t.Fatal("global fallback must remain active with project discovery disabled")
+	}
+	t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT", "true")
+	promptDisabled := proof()
+	write(globalFallback, "ignored with Claude prompt discovery disabled")
+	if got := proof(); got != promptDisabled {
+		t.Fatal("disabled Claude compatibility still reads global fallback")
+	}
+	t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS", "true")
+	if got := proof(); got == promptDisabled {
+		t.Fatal("changed Claude skills discovery policy retained the original proof")
+	}
+}

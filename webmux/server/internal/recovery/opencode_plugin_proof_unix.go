@@ -61,7 +61,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v13\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v14\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
@@ -75,7 +75,11 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	if !set {
 		projectDisable = os.Getenv("OPENCODE_DISABLE_PROJECT_CONFIG")
 	}
-	if err := inputs.encoder.Encode(projectDisable == "1" || strings.EqualFold(projectDisable, "true")); err != nil {
+	projectDisabled := openCodeTruthy(projectDisable)
+	claudeDisabled := openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE"))
+	claudePrompt := !claudeDisabled && !openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"))
+	claudeSkills := !claudeDisabled && !openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS"))
+	if err := inputs.encoder.Encode([]bool{projectDisabled, claudePrompt, claudeSkills}); err != nil {
 		return "", err
 	}
 	// OpenCode's native HTTP client can route a model request through an
@@ -114,6 +118,9 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 		}
 	}
 	if err := inputs.addProjectIdentity(cwd); err != nil {
+		return "", err
+	}
+	if err := inputs.addDefaultInstructions(configRoot, projectDisabled, claudePrompt); err != nil {
 		return "", err
 	}
 	tuiRoots, err := inputs.addTUIConfiguration(configRoot, cwd)
@@ -176,11 +183,17 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 }
 
 type openCodeInputProof struct {
-	digest    hash.Hash
-	encoder   *json.Encoder
-	entries   int
-	bytes     int64
-	systemGit *openCodeGitSystemSelection
+	digest      hash.Hash
+	encoder     *json.Encoder
+	entries     int
+	bytes       int64
+	systemGit   *openCodeGitSystemSelection
+	workdir     string
+	projectRoot string
+}
+
+func openCodeTruthy(value string) bool {
+	return value == "1" || strings.EqualFold(value, "true")
 }
 
 func (p *openCodeInputProof) addConfig(path string) error {
@@ -201,6 +214,7 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 	if err != nil {
 		return err
 	}
+	p.workdir, p.projectRoot = base, base
 	for dir := base; ; dir = filepath.Dir(dir) {
 		for _, marker := range []string{".git", ".hg"} {
 			path := filepath.Join(dir, marker)
@@ -219,6 +233,7 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 			} else if !info.IsDir() {
 				return ErrOpenCodeNotDispatched
 			}
+			p.projectRoot = dir
 			helper := "git"
 			if marker == ".hg" {
 				helper = "hg"
@@ -539,23 +554,28 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 }
 
 func (p *openCodeInputProof) addStandaloneFile(path string, content io.Writer) error {
+	_, err := p.addStandaloneFileWithPresence(path, content)
+	return err
+}
+
+func (p *openCodeInputProof) addStandaloneFileWithPresence(path string, content io.Writer) (bool, error) {
 	_ = p.encoder.Encode(path)
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
-		return p.encoder.Encode(nil)
+		return false, p.encoder.Encode(nil)
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !info.Mode().IsRegular() {
-		return ErrOpenCodeNotDispatched
+		return false, ErrOpenCodeNotDispatched
 	}
 	parent, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer parent.Close()
-	return p.addFile(parent, filepath.Base(path), content)
+	return true, p.addFile(parent, filepath.Base(path), content)
 }
 
 func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
