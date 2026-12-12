@@ -22,6 +22,7 @@ var errOpenCodeAutomaticMCP = errors.New("automatic continuation cannot verify a
 var errOpenCodeAutomaticPlugin = errors.New("automatic continuation cannot verify the active OpenCode plugins")
 var errOpenCodeAutomaticProvider = errors.New("automatic continuation cannot verify an external OpenCode provider package")
 var errOpenCodeAutomaticSkill = errors.New("automatic continuation cannot verify a remote OpenCode skill source")
+var errOpenCodeAutomaticInstruction = errors.New("automatic continuation cannot verify configured OpenCode instruction sources")
 var errOpenCodeAutomaticLoader = errors.New("automatic continuation cannot verify OpenCode dynamic loader overrides")
 
 func verifyOpenCodeLoaderEnvironment() error {
@@ -44,11 +45,15 @@ func verifyOpenCodeLoaderEnvironment() error {
 	return nil
 }
 
-const openCodeProfilePrefix = "v6:"
+const openCodeProfilePrefix = "v7:"
 
 func currentOpenCodeProfile(proof string) bool {
 	digest, ok := strings.CutPrefix(proof, openCodeProfilePrefix)
 	return ok && validBootDigest(digest)
+}
+
+func validStoredOpenCodeProfile(proof string) bool {
+	return currentOpenCodeProfile(proof) || validBootDigest(strings.TrimPrefix(proof, "v6:"))
 }
 
 func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
@@ -56,9 +61,9 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		return "", ErrOpenCodeNotDispatched
 	}
 	proof := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(proof, "webmux-opencode-profile/v6\n")
+	_, _ = io.WriteString(proof, "webmux-opencode-profile/v7\n")
 	withoutExtraDenials := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v6\n")
+	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v7\n")
 	extraDenials := false
 	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin", "/api/provider", "/api/model", "/api/skill"} {
 		// Keep list order and canonicalize object keys before hashing. The
@@ -190,6 +195,17 @@ func verifyOpenCodeStartupConfiguration(entries []any) error {
 		if raw, present := info["skills"]; present {
 			if err := verifyOpenCodeSkillSources(raw); err != nil {
 				return err
+			}
+		}
+		if raw, present := info["instructions"]; present {
+			// The config route lists sources, not the instruction content.
+			// The native backend also fetches URL sources during startup.
+			sources, ok := raw.([]any)
+			if !ok {
+				return ErrOpenCodeNotDispatched
+			}
+			if len(sources) != 0 {
+				return errOpenCodeAutomaticInstruction
 			}
 		}
 		raw, present := info["mcp"]

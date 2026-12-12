@@ -114,7 +114,7 @@ func (c *NativeConfiguration) Validate(cli string) error {
 	if c.Version < 0 || c.Version > 2 {
 		return errors.New("unsupported native configuration version")
 	}
-	if proof := c.OpenCodeProfile; proof != "" && (cli != "opencode" || c.Version != 2 || (!validBootDigest(proof) && !currentOpenCodeProfile(proof))) {
+	if proof := c.OpenCodeProfile; proof != "" && (cli != "opencode" || c.Version != 2 || !validStoredOpenCodeProfile(proof)) {
 		return errors.New("invalid OpenCode configuration proof")
 	}
 	if proof := c.OpenCodePluginProof; proof != "" && (cli != "opencode" || c.Version != 2 || !validBootDigest(proof)) {

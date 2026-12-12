@@ -245,6 +245,28 @@ func TestOpenCodeProfileRefusesRemoteSkillSources(t *testing.T) {
 	}
 }
 
+func TestOpenCodeProfileRefusesUnverifiedInstructionSources(t *testing.T) {
+	for _, sample := range []struct {
+		label, config string
+		want          error
+	}{
+		{"empty", `[]`, nil},
+		{"configured local glob", `["docs/**/*.md"]`, errOpenCodeAutomaticInstruction},
+		{"configured remote", `["https://fixture.invalid/instructions.md"]`, errOpenCodeAutomaticInstruction},
+		{"malformed", `"docs/instructions.md"`, ErrOpenCodeNotDispatched},
+	} {
+		t.Run(sample.label, func(t *testing.T) {
+			var docs []any
+			if err := json.Unmarshal([]byte(`[{"type":"document","info":{"instructions":`+sample.config+`}}]`), &docs); err != nil {
+				t.Fatal(err)
+			}
+			if err := verifyOpenCodeStartupConfiguration(docs); !errors.Is(err, sample.want) {
+				t.Fatalf("instruction source admission = %v; want %v", err, sample.want)
+			}
+		})
+	}
+}
+
 func TestOpenCodeProfileMCPPrecedence(t *testing.T) {
 	const enabled = `{"type":"document","info":{"mcp":{"servers":{"fixture":{"type":"local"}}}}}`
 	const disabled = `{"type":"document","info":{"mcp":{"servers":{"fixture":{"type":"local","disabled":true}}}}}`

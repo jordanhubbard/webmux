@@ -168,9 +168,11 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	}
 	legacy := activity
 	legacy.Configuration = activity.Configuration.Clone()
-	legacy.Configuration.OpenCodeProfile = strings.Repeat("b", 64)
-	if !legacy.NativeRecoverable() || inProgress.AllowsAutomaticNativeOnHost(&legacy, waiting) {
-		t.Fatal("a legacy profile must stay available for manual review only")
+	for _, prefix := range []string{"", "v6:"} {
+		legacy.Configuration.OpenCodeProfile = prefix + strings.Repeat("b", 64)
+		if !legacy.NativeRecoverable() || inProgress.AllowsAutomaticNativeOnHost(&legacy, waiting) {
+			t.Fatalf("legacy profile %q must stay available for manual review only", prefix)
+		}
 	}
 	t.Run("loader override before preflight", func(t *testing.T) {
 		t.Setenv("LD_LIBRARY_PATH", cwd)
