@@ -231,7 +231,7 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 				if p.systemGit != nil && p.systemGit.capture != nil {
 					p.systemGit.capture.Executable = executable
 				}
-				if err := p.addGitSystemConfig(executable); err != nil {
+				if err := p.addGitSystemConfig(executable.Path); err != nil {
 					return err
 				}
 				if err := p.addGitUserConfig(); err != nil {
@@ -303,10 +303,10 @@ func (p *openCodeInputProof) addGitUserConfig() error {
 
 // Bind the project's VCS helper without running it. OpenCode can invoke Git
 // during project discovery even when it has a cached project ID.
-func (p *openCodeInputProof) addProjectHelper(name string) (string, error) {
+func (p *openCodeInputProof) addProjectHelper(name string) (*NativeExecutable, error) {
 	path, err := exec.LookPath(name)
 	if err != nil || !filepath.IsAbs(path) {
-		return "", ErrOpenCodeNotDispatched
+		return nil, ErrOpenCodeNotDispatched
 	}
 	if runtime.GOOS == "darwin" && path == "/usr/bin/git" {
 		// OpenCode bypasses the system Git shim and searches the selected
@@ -328,18 +328,18 @@ func (p *openCodeInputProof) addProjectHelper(name string) (string, error) {
 			}
 		}
 		if path == "" {
-			return "", ErrOpenCodeNotDispatched
+			return nil, ErrOpenCodeNotDispatched
 		}
 	}
 	identity, err := readNativeExecutable(context.Background(), path)
 	if err != nil || runtime.GOOS == "darwin" && identity.Path == "/usr/bin/git" {
-		return "", ErrOpenCodeNotDispatched
+		return nil, ErrOpenCodeNotDispatched
 	}
 	// A script can source code outside the observed file on startup.
 	if runtime.GOOS == "linux" {
 		file, err := elf.Open(identity.Path)
 		if err != nil {
-			return "", ErrOpenCodeNotDispatched
+			return nil, ErrOpenCodeNotDispatched
 		}
 		_ = file.Close()
 	} else if file, err := macho.Open(identity.Path); err == nil {
@@ -347,11 +347,11 @@ func (p *openCodeInputProof) addProjectHelper(name string) (string, error) {
 	} else {
 		fat, err := macho.OpenFat(identity.Path)
 		if err != nil {
-			return "", ErrOpenCodeNotDispatched
+			return nil, ErrOpenCodeNotDispatched
 		}
 		_ = fat.Close()
 	}
-	return identity.Path, p.encoder.Encode([]any{"vcs", name, path, identity})
+	return identity, p.encoder.Encode([]any{"vcs", name, path, identity})
 }
 
 var openCodeGitSystemInclude = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:includeif|include)(?:[.\t "\]]|$)`)

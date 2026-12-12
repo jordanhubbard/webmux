@@ -34,6 +34,11 @@ func (e *NativeExecutable) validate() error {
 }
 
 func readNativeExecutable(ctx context.Context, path string) (*NativeExecutable, error) {
+	return readNativeExecutableInto(ctx, path, nil)
+}
+
+// Hash and optionally copy the same bytes from an open executable.
+func readNativeExecutableInto(ctx context.Context, path string, destination io.Writer) (*NativeExecutable, error) {
 	// A cold read of a stock Windows Codex executable can exceed two seconds.
 	// Bound the full digest read and honor any earlier caller deadline.
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -64,6 +69,10 @@ func readNativeExecutable(ctx context.Context, path string) (*NativeExecutable, 
 		return nil, errors.New("native executable is unavailable or too large")
 	}
 	hash := sha256.New()
+	var output io.Writer = hash
+	if destination != nil {
+		output = io.MultiWriter(hash, destination)
+	}
 	// Larger reads reduce the cost of verifying stock binaries on compressed
 	// Windows volumes. Keep smaller allocations for small executables.
 	buf := make([]byte, min(1<<20, max(64<<10, before.Size())))
@@ -77,7 +86,9 @@ func readNativeExecutable(ctx context.Context, path string) (*NativeExecutable, 
 		if total > limit {
 			return nil, errors.New("native executable is too large")
 		}
-		_, _ = hash.Write(buf[:n])
+		if _, err := output.Write(buf[:n]); err != nil {
+			return nil, err
+		}
 		if readErr == io.EOF {
 			break
 		}

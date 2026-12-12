@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,15 +29,16 @@ const (
 var errOpenCodeSnapshotIsolation = errors.New("OpenCode continuation needs manual review: snapshot Git protection could not be established")
 
 type openCodeSnapshotGitRoutes struct {
-	Root   string
-	Git    string
-	Global string
-	System string
-	Common map[string]string
+	Root    string
+	Git     string
+	GitArg0 string
+	Global  string
+	System  string
+	Common  map[string]string
 }
 
 func sealOpenCodeSnapshotLaunch(plan *openCodeSnapshotLaunch) (*os.File, error) {
-	if !filepath.IsAbs(plan.Git.Executable) || len(plan.Git.Global) < 1 || len(plan.Git.Global) > 2 {
+	if plan.Git.Executable.validate() != nil || len(plan.Git.Global) < 1 || len(plan.Git.Global) > 2 {
 		return nil, errOpenCodeSnapshotIsolation
 	}
 	data, err := json.Marshal(plan)
@@ -47,12 +49,29 @@ func sealOpenCodeSnapshotLaunch(plan *openCodeSnapshotLaunch) (*os.File, error) 
 }
 
 func openCodeSealedFile(data []byte) (*os.File, error) {
+	return writeOpenCodeSealedFile(func(file *os.File) error {
+		_, err := file.Write(data)
+		return err
+	})
+}
+
+func sealOpenCodeGitExecutable(expected *NativeExecutable) (*os.File, error) {
+	return writeOpenCodeSealedFile(func(file *os.File) error {
+		identity, err := readNativeExecutableInto(context.Background(), expected.Path, file)
+		if err != nil || *identity != *expected {
+			return errOpenCodeSnapshotIsolation
+		}
+		return nil
+	})
+}
+
+func writeOpenCodeSealedFile(write func(*os.File) error) (*os.File, error) {
 	fd, err := unix.MemfdCreate("webmux-opencode-snapshot", unix.MFD_ALLOW_SEALING|unix.MFD_CLOEXEC)
 	if err != nil {
 		return nil, err
 	}
 	file := os.NewFile(uintptr(fd), "webmux-opencode-snapshot")
-	if _, err = file.Write(data); err == nil {
+	if err = write(file); err == nil {
 		_, err = unix.FcntlInt(file.Fd(), unix.F_ADD_SEALS, openCodeSnapshotSeals)
 	}
 	if err == nil {
@@ -92,7 +111,7 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd) (*exec.Cmd, func(), error) {
 	if _, err := os.Stat(bwrap); err != nil || os.Getenv("GIT_OBJECT_DIRECTORY") != "" {
 		return nil, nil, errOpenCodeSnapshotIsolation
 	}
-	if !filepath.IsAbs(plan.Git.Executable) || len(plan.Git.Global) < 1 || len(plan.Git.Global) > 2 {
+	if plan.Git.Executable.validate() != nil || len(plan.Git.Global) < 1 || len(plan.Git.Global) > 2 {
 		return nil, nil, errOpenCodeSnapshotIsolation
 	}
 	token, err := NewInstance()
@@ -158,12 +177,20 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd) (*exec.Cmd, func(), error) {
 	}
 	bin := filepath.Join(slot, "bin")
 	args = append(args, "--dir", slot, "--dir", bin, "--ro-bind", "/proc/self/fd/3", filepath.Join(bin, "git"))
+	git, err := sealOpenCodeGitExecutable(plan.Git.Executable)
+	if err != nil {
+		return fail(err)
+	}
+	nativeGit := filepath.Join(slot, "native-git")
+	args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativeGit)
+	extra = append(extra, git)
 	routes := openCodeSnapshotGitRoutes{
-		Root:   filepath.Join(plan.Root, "snapshot"),
-		Git:    plan.Git.Executable,
-		Global: filepath.Join(slot, "global.gitconfig"),
-		System: filepath.Join(slot, "system.gitconfig"),
-		Common: make(map[string]string, len(plan.Files)),
+		Root:    filepath.Join(plan.Root, "snapshot"),
+		Git:     nativeGit,
+		GitArg0: plan.Git.Executable.Path,
+		Global:  filepath.Join(slot, "global.gitconfig"),
+		System:  filepath.Join(slot, "system.gitconfig"),
+		Common:  make(map[string]string, len(plan.Files)),
 	}
 	if err := addData(routes.System, []byte(plan.Git.System)); err != nil {
 		return fail(err)
@@ -241,7 +268,7 @@ func RunOpenCodeSnapshotGit(args []string) error {
 	file.Close()
 	var routes openCodeSnapshotGitRoutes
 	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &routes) != nil ||
-		!filepath.IsAbs(routes.Git) || !filepath.IsAbs(routes.Root) ||
+		!filepath.IsAbs(routes.Git) || !filepath.IsAbs(routes.GitArg0) || !filepath.IsAbs(routes.Root) ||
 		!filepath.IsAbs(routes.Global) || !filepath.IsAbs(routes.System) {
 		return errOpenCodeSnapshotIsolation
 	}
@@ -265,7 +292,8 @@ func RunOpenCodeSnapshotGit(args []string) error {
 			}
 		}
 	}
-	return syscall.Exec(routes.Git, append([]string{routes.Git}, args...), os.Environ())
+	// Git uses argv[0] to discover native helpers on some distributions.
+	return syscall.Exec(routes.Git, append([]string{routes.GitArg0}, args...), os.Environ())
 }
 
 // Only the global option prefix can select a repository. Arguments to a Git

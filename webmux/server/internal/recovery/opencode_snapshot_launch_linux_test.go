@@ -29,6 +29,43 @@ func TestOpenCodeSnapshotLaunchSealsTheCapturedBytes(t *testing.T) {
 	}
 }
 
+func TestOpenCodeSnapshotLaunchPinsVerifiedGitExecutable(t *testing.T) {
+	const original = "original fixture executable"
+	path := filepath.Join(t.TempDir(), "git")
+	if err := os.WriteFile(path, []byte(original), 0700); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := readNativeExecutable(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := sealOpenCodeGitExecutable(identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sealed.Close()
+	replacement := path + ".replacement"
+	if err := os.WriteFile(replacement, []byte("replacement fixture executable"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(sealed)
+	if err != nil || string(data) != original {
+		t.Fatalf("sealed executable changed after replacement: %q, %v", data, err)
+	}
+	if _, err := sealed.WriteAt([]byte("changed"), 0); !errors.Is(err, unix.EPERM) {
+		t.Fatalf("sealed executable remained writable: %v", err)
+	}
+	if file, err := sealOpenCodeGitExecutable(identity); !errors.Is(err, errOpenCodeSnapshotIsolation) {
+		if file != nil {
+			file.Close()
+		}
+		t.Fatalf("replacement executable was admitted: %v", err)
+	}
+}
+
 func TestOpenCodeSnapshotGitDirectory(t *testing.T) {
 	data := t.TempDir()
 	root := filepath.Join(data, "snapshot")

@@ -65,7 +65,7 @@ type openCodeSnapshotFiles struct {
 }
 
 type openCodeGitConfigFiles struct {
-	Executable string
+	Executable *NativeExecutable
 	Global     []string
 	System     string
 }

@@ -449,7 +449,7 @@ func TestOpenCodeStartupProofBindsGitUserConfig(t *testing.T) {
 		return digest, files
 	}
 	defaultProof, files := capture(t)
-	if !filepath.IsAbs(files.Executable) || !slices.Equal(files.Global, []string{xdg, homeConfig}) {
+	if files.Executable.validate() != nil || !slices.Equal(files.Global, []string{xdg, homeConfig}) {
 		t.Fatal("default Git configuration was not captured in native precedence order")
 	}
 	t.Run("explicit empty bypasses defaults", func(t *testing.T) {
