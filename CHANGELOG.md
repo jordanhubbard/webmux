@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.15] - 2026-12-12
+
+### Other
+- Trace failing settings dialog test phases (#1383)
+- Drive handoff retries during recipient proof tests (#1394)
+- Cover ambiguous Claude Monitor expiry notifications (#1303)
+- Recognize Claude Monitor and Agent background launches (#1303)
+- Keep Claude checkpoints unsettled during background work (#1303)
+- Refresh outdated waiting recovery helpers on reattach (#1395)
+- Authorize recovery after a verified Linux Codex writer exit (#1391)
+- Retain verified Codex task status in a waiting terminal (#1391)
+- Point waiting terminal panes to the Recover button (#1387)
+- Read the recovery receipt when the browser loses its response (#1384)
+
 ## [1.9.14] - 2026-12-12
 
 ### Other
