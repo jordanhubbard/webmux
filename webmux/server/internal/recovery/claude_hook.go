@@ -209,18 +209,24 @@ func ClaudeSessionHook(args []string, input io.Reader) error {
 	return nil
 }
 
-func observeClaudeSession(event *Event, observation claudeSessionObservation, originalCwd string) {
+func observeClaudeSession(event *Event, observation claudeSessionObservation, originalCwd, reviewID string) bool {
 	if observation.Event != "SessionStart" || !observation.valid() {
-		return
+		return false
+	}
+	// An interactive /resume first starts an empty conversation. Its startup
+	// hook can arrive after the saved conversation's authenticated resume hook.
+	if reviewID != "" && observation.Source == "startup" && observation.SessionID != reviewID {
+		return false
 	}
 	if !sameDirectory(observation.Cwd, originalCwd) {
 		// Relative invocation roots and cross-project policy need separate recovery
 		// validation. Retain the last known conversation only as a manual choice.
 		event.NativeEvidence = "unavailable"
-		return
+		return false
 	}
 	event.SessionID, event.StateFile, event.NativeEvidence = observation.SessionID, "", "native-hook"
 	event.StateFile = claudeObservedStateFile(observation.SessionID, originalCwd, observation.Transcript)
+	return true
 }
 
 func claudeObservedStateFile(id, cwd, expected string) string {

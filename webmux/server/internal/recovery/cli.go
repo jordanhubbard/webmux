@@ -443,8 +443,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			}
 			claudeReviewDeadline = nil
 		}
-		observeClaudeSession(&event, observation, cwd)
-		claudeHookTranscript = observation.Transcript
+		if observeClaudeSession(&event, observation, cwd, claudeReviewID) {
+			claudeHookTranscript = observation.Transcript
+		}
 	}
 	for {
 		select {
