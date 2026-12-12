@@ -80,18 +80,16 @@ before starting work. A fresh shell prompt does not establish recovered work.
 
 ## Restarting an unresponsive local application (#693)
 
-Opening **Recover** displays a history preview. A connected provider proves that
-its terminal exists, not that the application is consuming input. The dialog
-separates the user-assigned window label from the last observed working directory.
+The toolbar's **Recover** button reconnects a running terminal or opens saved
+work after provider loss. An application can still be unresponsive inside a
+connected terminal.
 
-For an ordinary local Unix terminal with one verified tmux pane, **Restart
-terminal** is available after explicit confirmation. This ends work in that
+For an ordinary local Unix terminal with one verified tmux pane, the recovery API
+offers a preview-bound, explicitly confirmed restart. This ends work in that
 terminal, discards pending input, and starts a fresh PTY in the existing window.
 Retained transcripts and saved native conversations remain available. Automatic
-resume is disabled for this restart. Refresh the dialog once the replacement is
-ready, then choose a verified native conversation or **Start a shell**. If no
-reliable conversation ID was recorded, use the coding tool's session picker.
-Starting a shell or a new CLI is not reported as resuming the old conversation.
+resume is disabled for this restart. Once the replacement is ready, use
+**Recover** to reopen a saved conversation or return to a shell.
 
 Restart binds the owner, broker and host revisions, and the selected tmux server,
 session, window, pane and root process. A final tmux-side comparison refuses a
@@ -126,8 +124,9 @@ than replaying clipboard/browser requests from disk.
 The terminal toolbar's **Recover** button acts on one click. It reopens a saved
 conversation, opens the supported native picker, or starts a shell according to
 the execution host's recovery state. It reattaches disconnected terminals and
-keeps running providers in place. The toolbar reads `?view=summary`, which
-omits transcript excerpts. The click authorizes session recovery only.
+keeps running providers in place. The click authorizes session recovery and
+starts it immediately. The toolbar shows a short status message while the
+terminal opens. The toolbar reads `?view=summary`, which omits transcript excerpts.
 
 `POST` on the same path submits a preview-bound native resume, approved command
 replay or new-shell choice. It binds the owner, broker revision, execution-host
@@ -206,10 +205,9 @@ recording pause is separate and remains respected. Enabling recording now cannot
 reconstruct an interrupted task that was never checkpointed. Logs can contain
 commands, output and secrets, so enable recording deliberately.
 
-**Recover** reports when recording is off. A reattached terminal provider only
-establishes a terminal connection; it does not prove that a coding conversation
-or unfinished task resumed. Automatic continuation also requires the exact
-verified native conversation/runtime and a valid unfinished task checkpoint.
+The recovery API reports when recording is off. Reattachment restores the
+terminal view. Automatic continuation requires the exact verified native
+conversation and runtime, plus a valid unfinished task checkpoint.
 Missing or unverified identities remain available for manual recovery rather
 than guessing a conversation from its working directory.
 
