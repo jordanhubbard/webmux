@@ -61,7 +61,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v14\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v15\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
@@ -79,7 +79,9 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	claudeDisabled := openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE"))
 	claudePrompt := !claudeDisabled && !openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"))
 	claudeSkills := !claudeDisabled && !openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS"))
-	if err := inputs.encoder.Encode([]bool{projectDisabled, claudePrompt, claudeSkills}); err != nil {
+	// The native server selects a separate backend service graph for simulation.
+	simulation := openCodeTruthy(os.Getenv("OPENCODE_SIMULATE"))
+	if err := inputs.encoder.Encode([]bool{projectDisabled, claudePrompt, claudeSkills, simulation}); err != nil {
 		return "", err
 	}
 	// OpenCode's native HTTP client can route a model request through an

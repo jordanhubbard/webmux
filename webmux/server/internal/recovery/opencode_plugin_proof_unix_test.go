@@ -185,6 +185,31 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 	}
 }
 
+func TestOpenCodeStartupProofBindsSimulationMode(t *testing.T) {
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	cwd := t.TempDir()
+	capture := func(value string) string {
+		t.Helper()
+		t.Setenv("OPENCODE_SIMULATE", value)
+		proof, err := openCodePluginProof(cwd, "fixture", nil, nil)
+		if err != nil || !validBootDigest(proof) {
+			t.Fatal("invalid startup proof", err)
+		}
+		return proof
+	}
+	live, simulated := capture(""), capture("1")
+	if live == simulated {
+		t.Fatal("simulated execution inherited live recovery authority")
+	}
+	if capture("TrUe") != simulated || capture("false") != live {
+		t.Fatal("equivalent native settings generated different recovery proofs")
+	}
+	configuration := &NativeConfiguration{OpenCodePluginProof: simulated}
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil); err == nil {
+		t.Fatal("live execution inherited simulated recovery authority")
+	}
+}
+
 func TestOpenCodeStartupProofBindsInheritedTransportRouting(t *testing.T) {
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	cwd := t.TempDir()
