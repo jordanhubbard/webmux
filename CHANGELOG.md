@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.13] - 2026-12-12
+
+### Fixed
+
+- Keep one-click Recover working when a saved setting changes just before the request. [#1376](https://github.com/jordanhubbard/webmux/pull/1376)
+- Stop a stalled macOS permission helper during WebMux shutdown so the controller can restart and reattach terminals. [#1374](https://github.com/jordanhubbard/webmux/pull/1374)
+- Keep terminal scroll buttons working with retained alternate-screen output and applications that handle mouse scrolling. [#1373](https://github.com/jordanhubbard/webmux/pull/1373)
+
+### Changed
+
+- Support native steering in official OpenCode 2.5.1. [#1372](https://github.com/jordanhubbard/webmux/pull/1372)
+- Report why startup recovery could not verify a task checkpoint. [#1371](https://github.com/jordanhubbard/webmux/pull/1371)
+
+### Other
+
+- Verify delayed peer snapshot admission in the revocation test. [#1375](https://github.com/jordanhubbard/webmux/pull/1375)
+- Make the storage symlink permission test independent of umask. [#1380](https://github.com/jordanhubbard/webmux/pull/1380)
+
 ## [1.9.12] - 2026-12-12
 
 ### Changed
