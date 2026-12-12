@@ -75,35 +75,12 @@ func restartLiveProviderWithHelper(ctx context.Context, request RPCRequest, help
 		if err != nil {
 			return err
 		}
-		quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-		fields := strings.Split(target, "|")
-		pane := fields[4]
-		// Start a fresh PTY with the same scoped identity. Old terminal-driver input
-		// cannot cross this boundary. No old command or native conversation is run.
-		args := []string{"respawn-pane", "-k", "-t", pane}
-		for _, env := range []string{
-			"WEBMUX_RECOVERY_SESSION=" + request.SessionID, "WEBMUX_RECOVERY_KEY=" + request.Key,
-			"WEBMUX_RECOVERY_CACHE_HOME=" + cache, "WEBMUX_RECOVERY_WAIT=1", "WEBMUX_RECOVERY_SEED=",
-			"WEBMUX_COORDINATION_FILE=", "WEBMUX_COORDINATION_EXPECTED_SESSION=" + request.SessionID,
-			"WEBMUX_COORDINATION_CLI=" + helper, "WEBMUX_COORDINATION_CACHE_HOME=" + os.Getenv("WEBMUX_COORDINATION_CACHE_HOME"),
-		} {
-			args = append(args, "-e", env)
-		}
-		args = append(args, "--", helper, "--browser-shell")
-		for i := range args {
-			args[i] = quote(args[i])
-		}
-		command := strings.Join(args, " ")
-		condition := "#{==:" + restartFormat + "," + target + "}"
-		// A changed target emits a marker so it cannot be mistaken for a restart.
-		dispatch := exec.CommandContext(ctx, "tmux", "source-file", "-")
-		dispatch.Stdin = strings.NewReader("if-shell -F -t " + quote(pane) + " " + quote(condition) + " " + quote(command) + " " + quote("display-message -p 'restart-target-changed'") + "\n")
-		output, err := dispatch.CombinedOutput()
+		changed, err := respawnLiveProvider(ctx, request.SessionID, request.Key, cache, helper, target, nil)
 		if err != nil {
 			outcome = "uncertain"
-			return errors.New("terminal restart was not confirmed; refresh before continuing")
+			return err
 		}
-		if strings.TrimSpace(string(output)) != "" {
+		if !changed {
 			return errors.New("terminal changed; refresh the restart preview")
 		}
 		state.Control = &Event{Kind: "control", Mode: "waiting", Instance: "restart-pending", Helper: helper, Ready: false}
@@ -123,4 +100,38 @@ func restartLiveProviderWithHelper(ctx context.Context, request RPCRequest, help
 		}
 	}
 	return RPCResponse{Outcome: outcome}, err
+}
+
+// respawnLiveProvider compares the terminal identity in the same tmux queue
+// that replaces the PTY. The caller holds the authenticated host-state lock.
+func respawnLiveProvider(ctx context.Context, sessionID, key, cache, helper, target string, environment []string) (bool, error) {
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+	fields := strings.Split(target, "|")
+	pane := fields[4]
+	// Start a fresh PTY with the same scoped identity. Old terminal-driver input
+	// cannot cross this boundary. No old command or native conversation is run.
+	args := []string{"respawn-pane", "-k", "-t", pane}
+	for _, env := range []string{
+		"WEBMUX_RECOVERY_SESSION=" + sessionID, "WEBMUX_RECOVERY_KEY=" + key,
+		"WEBMUX_RECOVERY_CACHE_HOME=" + cache, "WEBMUX_RECOVERY_WAIT=1", "WEBMUX_RECOVERY_SEED=",
+		"WEBMUX_COORDINATION_FILE=", "WEBMUX_COORDINATION_EXPECTED_SESSION=" + sessionID,
+		"WEBMUX_COORDINATION_CLI=" + helper, "WEBMUX_COORDINATION_CACHE_HOME=" + os.Getenv("WEBMUX_COORDINATION_CACHE_HOME"),
+	} {
+		args = append(args, "-e", env)
+	}
+	args = append(args, "--", helper, "--browser-shell")
+	for i := range args {
+		args[i] = quote(args[i])
+	}
+	command := strings.Join(args, " ")
+	condition := "#{==:" + restartFormat + "," + target + "}"
+	// A changed target emits a marker so it cannot be mistaken for a restart.
+	dispatch := exec.CommandContext(ctx, "tmux", "source-file", "-")
+	dispatch.Env = environment
+	dispatch.Stdin = strings.NewReader("if-shell -F -t " + quote(pane) + " " + quote(condition) + " " + quote(command) + " " + quote("display-message -p 'restart-target-changed'") + "\n")
+	output, err := dispatch.CombinedOutput()
+	if err != nil {
+		return false, errors.New("terminal restart was not confirmed; refresh before continuing")
+	}
+	return strings.TrimSpace(string(output)) == "", nil
 }
