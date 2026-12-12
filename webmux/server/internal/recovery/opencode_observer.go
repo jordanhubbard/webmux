@@ -148,7 +148,12 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 	return append(out, "OPENCODE_PASSWORD="+password, "OPENCODE_SERVER_PASSWORD="+password)
 }
 
-func newOpenCodeObserver(binary, version, cwd string, args, environment []string, waitForOwner bool, snapshotLaunch *openCodeSnapshotLaunch) (*openCodeObserver, []string, error) {
+type openCodeBackendLaunch struct {
+	snapshots  *openCodeSnapshotLaunch
+	executable *os.File
+}
+
+func newOpenCodeObserver(binary, version, cwd string, args, environment []string, waitForOwner bool, backendLaunch *openCodeBackendLaunch) (*openCodeObserver, []string, error) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" || !openCodeObserverEligible(version, args) {
 		return nil, args, nil
 	}
@@ -168,7 +173,7 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	output := &openCodeStartup{url: make(chan string, 1)}
 	var ready *os.File
-	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output, snapshotLaunch)
+	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output, backendLaunch)
 	if err != nil {
 		return nil, args, err
 	}

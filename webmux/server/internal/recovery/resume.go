@@ -109,7 +109,17 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if err != nil {
 		return nil, err
 	}
-	version, err := cliTextContext(ctx, a.Cwd, binary, false, "--version")
+	var executable *os.File
+	if request.Task != nil && a.CLI == "opencode" {
+		executable, err = sealOpenCodeExecutable(ctx, a.Configuration.Executable)
+		if err != nil {
+			return nil, err
+		}
+		if executable != nil {
+			defer executable.Close()
+		}
+	}
+	version, err := cliTextWithExecutable(ctx, a.Cwd, binary, executable, false, "--version")
 	if err != nil || version == "" {
 		return nil, errors.New("cannot verify the installed coding CLI version")
 	}
@@ -122,7 +132,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if a.CLI == "opencode" {
 		selector = "--session"
 	}
-	help, err := cliTextContext(ctx, a.Cwd, binary, true, helpArgs...)
+	help, err := cliTextWithExecutable(ctx, a.Cwd, binary, executable, true, helpArgs...)
 	if err != nil || !strings.Contains(help, selector) {
 		return nil, errors.New("the installed coding CLI does not support the required native resume selector")
 	}

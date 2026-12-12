@@ -66,6 +66,44 @@ func TestOpenCodeSnapshotLaunchPinsVerifiedGitExecutable(t *testing.T) {
 	}
 }
 
+func TestOpenCodeRecoveryRunsTheSealedExecutableAfterPathReplacement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opencode")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, original, 0700); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := readNativeExecutable(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executable, err := sealOpenCodeExecutable(t.Context(), identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer executable.Close()
+	replacement := path + ".new"
+	if err := os.WriteFile(replacement, []byte("#!/bin/sh\necho path-replacement\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
+	const argument = "--test-opencode-sealed-image"
+	if output, err := cliTextContext(t.Context(), "", path, false, argument); err != nil || output != "path-replacement" {
+		t.Fatalf("replacement path control: %q, %v", output, err)
+	}
+	if output, err := cliTextWithExecutable(t.Context(), "", path, executable, false, argument); err != nil || output != "original-executable" {
+		t.Fatalf("verified executable: %q, %v", output, err)
+	}
+}
+
 func TestOpenCodeSnapshotGitDirectory(t *testing.T) {
 	data := t.TempDir()
 	root := filepath.Join(data, "snapshot")

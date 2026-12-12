@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
+	"strconv"
 )
 
 type openCodeContinuation struct {
@@ -25,6 +27,13 @@ const OpenCodeContinuationEvent = "opencode-continuation"
 var errOpenCodeSnapshotChanged = errors.New("OpenCode continuation needs manual review: native snapshot Git configuration changed during startup")
 
 const openCodeRecoveryInstruction = "Continue the interrupted task in this native conversation from its latest durable state. Verify work already completed before acting. Do not repeat side effects that may already have succeeded; if their outcome is uncertain, stop and report it. Do not start a different task."
+
+func pinOpenCodeCommand(cmd *exec.Cmd, executable *os.File) {
+	if executable != nil {
+		cmd.Path = "/proc/self/fd/" + strconv.Itoa(3+len(cmd.ExtraFiles))
+		cmd.ExtraFiles = append(cmd.ExtraFiles, executable)
+	}
+}
 
 func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration, gitConfig *openCodeGitConfigFiles) error {
 	if configuration == nil {

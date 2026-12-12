@@ -27,8 +27,11 @@ func TestMain(m *testing.M) {
 	}
 
 	switch os.Args[1] {
+	case "--test-opencode-sealed-image":
+		fmt.Fprintln(os.Stdout, "original-executable")
+		os.Exit(0)
 	case "--recovery-opencode-backend":
-		if err := RunOpenCodeBackend(os.Args[2], false); err != nil {
+		if err := RunOpenCodeBackend(os.Args[2], false, false); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)

@@ -55,9 +55,14 @@ func cliTextAt(cwd, binary string, includeStderr bool, args ...string) (string, 
 }
 
 func cliTextContext(parent context.Context, cwd, binary string, includeStderr bool, args ...string) (string, error) {
+	return cliTextWithExecutable(parent, cwd, binary, nil, includeStderr, args...)
+}
+
+func cliTextWithExecutable(parent context.Context, cwd, binary string, executable *os.File, includeStderr bool, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
+	pinOpenCodeCommand(cmd, executable)
 	cmd.Dir = cwd
 	cmd.Env = cmd.Environ()
 	var output boundedCLIOutput
@@ -166,7 +171,17 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	if err != nil {
 		return err
 	}
-	version, versionErr := cliOutput(binary, "--version")
+	var executable *os.File
+	if continuation != nil {
+		executable, err = sealOpenCodeExecutable(context.Background(), continuation.activity.Configuration.Executable)
+		if err != nil {
+			return err
+		}
+		if executable != nil {
+			defer executable.Close()
+		}
+	}
+	version, versionErr := cliTextWithExecutable(context.Background(), "", binary, executable, false, "--version")
 	if versionErr != nil {
 		version = "unknown"
 	}
@@ -206,7 +221,12 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		event.StateFile = codexStateFile(id, cwd, "")
 	}
 	event.Configuration = captureNativeInvocationConfiguration(cli, event.Argv)
-	bindNativeExecutable(event.Configuration, binary)
+	if executable != nil {
+		event.Configuration.Version = 2
+		event.Configuration.Executable = continuation.activity.Configuration.Executable
+	} else {
+		bindNativeExecutable(event.Configuration, binary)
+	}
 	event.NativeEvidence = "unavailable"
 	if id != "" {
 		event.NativeEvidence = "launch-selector"
@@ -340,14 +360,15 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			systemGit.observe = false
 		}
 		backendEnv := cliProcessEnvironment(cli, os.Environ(), instance)
-		var snapshotLaunch *openCodeSnapshotLaunch
+		var backendLaunch *openCodeBackendLaunch
 		if continuation != nil {
+			backendLaunch = &openCodeBackendLaunch{executable: executable}
 			continuation.snapshots = make(map[string]openCodeSnapshotFiles)
 			if err := openCodeAutomaticStartup(context.Background(), continuation.activity, continuation.snapshots); err != nil {
 				return err
 			}
 			if runtime.GOOS == "linux" && len(continuation.snapshots) > 0 {
-				snapshotLaunch = &openCodeSnapshotLaunch{
+				backendLaunch.snapshots = &openCodeSnapshotLaunch{
 					Root:  filepath.Dir(continuation.activity.NativeStateFile),
 					Files: continuation.snapshots,
 					Git:   *gitConfig,
@@ -358,7 +379,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			// change those routes between verification and the native wake.
 			backendEnv = append(backendEnv, "OPENCODE_DISABLE_MODELS_FETCH=true")
 		}
-		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, backendEnv, restoreOpenCodeV2, snapshotLaunch)
+		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, backendEnv, restoreOpenCodeV2, backendLaunch)
 		if err != nil {
 			return err
 		}
@@ -407,6 +428,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		}
 	}
 	cmd := exec.Command(binary, launchArgs...)
+	pinOpenCodeCommand(cmd, executable)
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground
 	// recovery identity. A new provider's distinct instance remains independent.

@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -14,8 +15,16 @@ func sealOpenCodeSnapshotLaunch(*openCodeSnapshotLaunch) (*os.File, error) {
 	return nil, errOpenCodeSnapshotIsolation
 }
 
-func protectOpenCodeSnapshotGit(*exec.Cmd) (*exec.Cmd, func(), error) {
+func protectOpenCodeSnapshotGit(*exec.Cmd, *os.File) (*exec.Cmd, func(), error) {
 	return nil, nil, errOpenCodeSnapshotIsolation
+}
+
+func sealOpenCodeExecutable(context.Context, *NativeExecutable) (*os.File, error) {
+	return nil, nil
+}
+
+func readSealedOpenCodeExecutable(uintptr) (*os.File, error) {
+	return nil, errOpenCodeSnapshotIsolation
 }
 
 func RunOpenCodeSnapshotGit([]string) error { return errOpenCodeSnapshotIsolation }

@@ -56,13 +56,38 @@ func openCodeSealedFile(data []byte) (*os.File, error) {
 }
 
 func sealOpenCodeGitExecutable(expected *NativeExecutable) (*os.File, error) {
+	file, err := sealOpenCodeExecutable(context.Background(), expected)
+	if err != nil {
+		return nil, errOpenCodeSnapshotIsolation
+	}
+	return file, nil
+}
+
+func sealOpenCodeExecutable(ctx context.Context, expected *NativeExecutable) (*os.File, error) {
+	if err := expected.validate(); err != nil {
+		return nil, err
+	}
 	return writeOpenCodeSealedFile(func(file *os.File) error {
-		identity, err := readNativeExecutableInto(context.Background(), expected.Path, file)
+		identity, err := readNativeExecutableInto(ctx, expected.Path, file)
 		if err != nil || *identity != *expected {
-			return errOpenCodeSnapshotIsolation
+			return errors.New("the original executable changed before OpenCode recovery")
 		}
 		return nil
 	})
+}
+
+// Validate and forward the sealed executable through the backend supervisor.
+func readSealedOpenCodeExecutable(fd uintptr) (*os.File, error) {
+	file := os.NewFile(fd, "webmux-opencode-executable")
+	if file != nil {
+		seals, err := unix.FcntlInt(file.Fd(), unix.F_GET_SEALS, 0)
+		if err == nil && seals&openCodeSnapshotSeals == openCodeSnapshotSeals {
+			unix.CloseOnExec(int(fd))
+			return file, nil
+		}
+		file.Close()
+	}
+	return nil, errors.New("OpenCode recovery requires a sealed executable")
 }
 
 func writeOpenCodeSealedFile(write func(*os.File) error) (*os.File, error) {
@@ -102,7 +127,7 @@ func readOpenCodeSnapshotLaunch() (openCodeSnapshotLaunch, error) {
 
 // Put the verified configuration behind the backend's private mount namespace.
 // Git's index and objects still belong to the original snapshot repository.
-func protectOpenCodeSnapshotGit(native *exec.Cmd) (*exec.Cmd, func(), error) {
+func protectOpenCodeSnapshotGit(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), error) {
 	plan, err := readOpenCodeSnapshotLaunch()
 	if err != nil {
 		return nil, nil, err
@@ -247,8 +272,14 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd) (*exec.Cmd, func(), error) {
 	if err := addData(routesPath, data); err != nil {
 		return fail(err)
 	}
+	nativePath := native.Path
+	if executable != nil {
+		nativePath = filepath.Join(slot, "opencode")
+		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativePath, "--argv0", native.Args[0])
+		extra = append(extra, executable)
+	}
 	args = append(args, "--setenv", openCodeSnapshotGitRoutesEnv, routesPath, "--setenv", "PATH", bin+":"+os.Getenv("PATH"),
-		"--remount-ro", "/", "--chdir", currentDirectory, "--", native.Path)
+		"--remount-ro", "/", "--chdir", currentDirectory, "--", nativePath)
 	args = append(args, native.Args[1:]...)
 	protected := exec.Command(bwrap, args...)
 	protected.ExtraFiles = extra
