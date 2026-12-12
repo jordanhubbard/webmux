@@ -351,7 +351,7 @@ func (s *Server) maintainNativeTaskReceipts(parent context.Context) {
 	if !s.coordinatorEnabled() {
 		return
 	}
-	s.maintainOpenCodeSteps(parent)
+	defer s.maintainOpenCodeSteps(parent)
 	ctx, stop := context.WithTimeout(parent, 8*time.Second)
 	defer stop()
 	node, err := s.coordinationNode()
