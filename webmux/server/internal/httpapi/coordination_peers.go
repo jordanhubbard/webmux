@@ -190,13 +190,16 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var started time.Time
-	var inventory, bindings, projection time.Duration
+	var inventory, bindings, projection, inputsElapsed, authorityElapsed time.Duration
+	var brokerTiming session.CoordinationSnapshotTiming
 	if trace := r.Header.Get(coordinationclient.RequestTraceHeader); coordinationclient.ValidRequestTrace(trace) && s.logger.Enabled(r.Context(), slog.LevelDebug) {
 		started = time.Now()
 		defer func() {
 			s.logger.DebugContext(r.Context(), "coordination snapshot export", "trace", trace,
 				"inventory_ns", inventory.Nanoseconds(), "bindings_ns", bindings.Nanoseconds(),
-				"projection_ns", projection.Nanoseconds(), "total_ns", time.Since(started).Nanoseconds(),
+				"projection_ns", projection.Nanoseconds(), "broker_lock_wait_ns", brokerTiming.LockWait.Nanoseconds(),
+				"broker_clone_ns", brokerTiming.Clone.Nanoseconds(), "input_projection_ns", inputsElapsed.Nanoseconds(),
+				"authority_ns", authorityElapsed.Nanoseconds(), "total_ns", time.Since(started).Nanoseconds(),
 				"canceled", r.Context().Err() != nil)
 		}()
 	}
@@ -228,18 +231,32 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	var view plane.View
 	var work *plane.PeerWorkSnapshot
 	var workAt time.Time
-	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
-		var e error
+	project := func(all []session.Session) error {
+		var inputStarted, authorityStarted time.Time
+		if !started.IsZero() {
+			inputStarted = time.Now()
+		}
 		inputs := s.coordinationInputs(node, all)
+		if !started.IsZero() {
+			authorityStarted = time.Now()
+			inputsElapsed = authorityStarted.Sub(inputStarted)
+		}
+		var e error
 		view, e = s.sessionCoord.service.OwnerView(node, owner, inputs)
 		if e == nil && view.Enabled && grant.CoordinationWork && r.Header.Get(coordinationWorkHeader) == "v1" {
 			var offers plane.PeerWorkSnapshot
 			offers, workAt, e = s.sessionCoord.service.PeerWorkOffers(node, owner, selector.Project, inputs)
 			work = &offers
 		}
+		if !started.IsZero() {
+			authorityElapsed = time.Since(authorityStarted)
+		}
 		return e
-	})
-	if !started.IsZero() {
+	}
+	if started.IsZero() {
+		err = s.sessions.WithCoordinationSnapshot(project)
+	} else {
+		brokerTiming, err = s.sessions.WithCoordinationSnapshotTiming(project)
 		projection = time.Since(started) - inventory - bindings
 	}
 	if err != nil {
