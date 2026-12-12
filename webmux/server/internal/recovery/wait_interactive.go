@@ -19,31 +19,47 @@ func prepareWaitingAction(state HostState, action RecoveryAction) (preparedActio
 }
 
 func WaitForRecovery(ctx context.Context) error {
+	_, err := waitForRecovery(ctx, nil)
+	return err
+}
+
+// A foreground CLI wrapper must still own its console when the waiting
+// worker is published. Recheck its admission under the host lock.
+func waitForRecovery(ctx context.Context, admit func(*HostState) error) (bool, error) {
 	id, key, instance := os.Getenv("WEBMUX_RECOVERY_SESSION"), os.Getenv("WEBMUX_RECOVERY_KEY"), os.Getenv("WEBMUX_RECOVERY_INSTANCE")
 	if instance == "" {
-		return errors.New("recovery startup identity is missing")
+		return false, errors.New("recovery startup identity is missing")
 	}
-	if _, err := updateHostState(id, key, false, nil); err != nil {
-		return err
+	state, err := updateHostState(id, key, false, nil)
+	if err != nil {
+		return false, err
+	}
+	if admit != nil {
+		if err := admit(&state); err != nil {
+			return false, err
+		}
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return err
+		return false, err
 	}
+	var admitted bool
 	var refused *openCodeContinuation
 	for {
-		prepared, err := waitForRecoveryAction(ctx, id, key, instance, refused)
+		prepared, published, err := waitForRecoveryAction(ctx, id, key, instance, refused, admit)
+		admitted = admitted || published
 		if err != nil {
-			return err
+			return admitted, err
 		}
+		admit = nil
 		switch prepared.Kind {
 		case "replay":
-			return ExitStatusError(10)
+			return admitted, ExitStatusError(10)
 		case "native":
 			err := os.Chdir(prepared.Cwd)
 			continuation := prepared.OpenCode
 			if err != nil && continuation == nil {
-				return err
+				return admitted, err
 			}
 			if continuation != nil {
 				continuation.confirm = func() error {
@@ -60,28 +76,28 @@ func WaitForRecovery(ctx context.Context) error {
 				switch continuation.outcome {
 				case "refused":
 					if err := os.Chdir(cwd); err != nil {
-						return err
+						return admitted, err
 					}
 					refused = continuation
 					continue
 				case "uncertain":
-					return recordOpenCodeContinuation(id, key, instance, continuation, nil)
+					return admitted, recordOpenCodeContinuation(id, key, instance, continuation, nil)
 				}
 			}
 		}
-		return nil
+		return admitted, nil
 	}
 }
 
-func waitForRecoveryAction(ctx context.Context, id, key, instance string, refused *openCodeContinuation) (preparedAction, error) {
+func waitForRecoveryAction(ctx context.Context, id, key, instance string, refused *openCodeContinuation, admit func(*HostState) error) (preparedAction, bool, error) {
 	listener, endpoint, cleanup, err := newWaitingSocket()
 	if err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, false, err
 	}
 	defer cleanup()
 	restore, err := discardWaitingInput(os.Stdin)
 	if err != nil {
-		return preparedAction{}, err
+		return preparedAction{}, false, err
 	}
 	control := Event{Kind: "control", Mode: "waiting", Endpoint: endpoint, Instance: instance, Helper: os.Getenv("WEBMUX_RECOVERY_HELPER"), Platform: runtime.GOOS}
 	boot := currentExecutionBoot()
@@ -89,6 +105,11 @@ func waitForRecoveryAction(ctx context.Context, id, key, instance string, refuse
 		err = recordOpenCodeContinuation(id, key, instance, refused, &control)
 	} else {
 		_, err = updateHostState(id, key, false, func(state *HostState) error {
+			if admit != nil {
+				if err := admit(state); err != nil {
+					return err
+				}
+			}
 			if state.CLI != nil && state.CLI.ExecutionBoot != nil {
 				control.ExecutionBoot = boot
 			}
@@ -97,7 +118,7 @@ func waitForRecoveryAction(ctx context.Context, id, key, instance string, refuse
 		})
 	}
 	if err != nil {
-		return preparedAction{}, errors.Join(err, restore())
+		return preparedAction{}, false, errors.Join(err, restore())
 	}
 	// The cache already holds the authenticated control state. The terminal
 	// hint uses the old packet shape; the RPC snapshot negotiates boot fields.
@@ -107,7 +128,7 @@ func waitForRecoveryAction(ctx context.Context, id, key, instance string, refuse
 	fmt.Fprint(os.Stdout, "\r\n[WebMux] Previous work was interrupted. Open Recover work to review and continue.\r\n")
 	prepared, err := serveWaiting(ctx, listener, id, key, instance, prepareWaitingAction)
 	_ = listener.Close()
-	return prepared, errors.Join(err, restore())
+	return prepared, true, errors.Join(err, restore())
 }
 
 func recordOpenCodeContinuation(id, key, instance string, continuation *openCodeContinuation, waiting *Event) error {

@@ -313,6 +313,11 @@ func TestBrokerRecoveryBindsPreviewOwnerAndConsumesOnlyOnce(t *testing.T) {
 	if _, err := b.Recover("owner", s.ID, stale); !errors.Is(err, ErrRecoveryConflict) {
 		t.Fatal("accepted stale host preview", err)
 	}
+	stale = input
+	stale.Revision--
+	if _, err := b.Recover("owner", s.ID, stale); !errors.Is(err, ErrRecoveryPreviewStale) {
+		t.Fatal("stale broker revision was not identified before dispatch", err)
+	}
 	if err := b.Input("owner", s.ID, "unapproved draft"); !errors.Is(err, ErrRecoveryWaiting) {
 		t.Fatal("waiting provider accepted terminal input", err)
 	}

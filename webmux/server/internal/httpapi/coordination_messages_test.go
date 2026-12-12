@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -150,12 +151,31 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
 		_, _ = w.Write(recorded.Body.Bytes())
 	})
 	p.messaging(t, true)
+	target := p.remote[1].Subject
+	// A successful poll can briefly publish a partial snapshot while the
+	// recipient's project is being verified. Wait for the recipient before
+	// sending the single request whose reply this test will interrupt.
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		view := p.view(t, 0)
+		if slices.ContainsFunc(view.Peers, func(peer plane.PeerView) bool {
+			return peer.State == "current" && peer.Snapshot != nil && peer.Snapshot.Messaging &&
+				slices.ContainsFunc(peer.Snapshot.Members, func(member plane.Member) bool {
+					return member.Ref == target && member.Active && member.Present && member.Revoked == nil
+				})
+		}) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("recipient did not appear in a current messaging snapshot")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	arrivals, _, _, _, err := p.b.sessions.SubscribeEvents("owner", 0, "", session.EventFilter{Types: []string{"coordination."}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer arrivals.Close()
-	target := p.remote[1].Subject
 	operation := plane.Request{ID: "https-remote-handoff", Action: "message", Target: &target, Kind: "handoff", Text: "Remote inbox task: review ownership."}
 	response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
 	requireStatus(t, response, 200)

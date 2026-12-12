@@ -98,7 +98,12 @@ func RunCLI(name string, args []string) error {
 }
 
 func runCLI(name string, args []string, binary string) error {
-	return runNativeCLI(name, args, binary, false, nil)
+	err := runNativeCLI(name, args, binary, false, nil)
+	var interrupted *claudeProcessExit
+	if !errors.As(err, &interrupted) {
+		return err
+	}
+	return recoverAfterClaudeExit(interrupted)
 }
 
 func localCodexExec(args []string) bool {
@@ -585,8 +590,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			}
 			claudeReviewDeadline = nil
 		}
-		observeClaudeSession(&event, observation, cwd)
-		claudeHookTranscript = observation.Transcript
+		if observeClaudeSession(&event, observation, cwd, claudeReviewID) {
+			claudeHookTranscript = observation.Transcript
+		}
 	}
 	for {
 		select {
@@ -610,6 +616,10 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 						return errors.Join(errors.New("Claude exited before confirming the original conversation"), err)
 					}
 					emit()
+					if runtime.GOOS == "windows" && !recovering && cli == "claude" &&
+						event.NativeEvidence == "native-hook" && term.IsTerminal(int(os.Stdin.Fd())) {
+						return &claudeProcessExit{event: event, cause: err}
+					}
 					_ = Emit(Event{Kind: "complete", Instance: event.Instance, Cwd: cwd}, os.Stdout)
 					return err
 				}

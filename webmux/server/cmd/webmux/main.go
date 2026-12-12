@@ -109,9 +109,14 @@ func run() (resultErr error) {
 		return terminal.RunNativeProviderHelper(context.Background(), os.Args[1], os.Stdin, os.Stdout)
 	}
 	// Recovery helpers also run through the browser companion's CLI aliases.
-	// Handle the private hook mode before dispatching by executable basename.
+	// Handle private hooks and preflight before dispatching by executable basename.
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-claude-hook" {
 		return recovery.ClaudeSessionHook(os.Args[2:], os.Stdin)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--recovery-preflight" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return recovery.ServeNativePreflightContext(ctx, os.Stdin, os.Stdout)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--macos-permission-probe" {
 		return macsetup.ProbeWorker(os.Stdout)
@@ -170,11 +175,6 @@ func run() (resultErr error) {
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--recovery-rpc" {
 		return recovery.ServeRPC(context.Background(), os.Stdin, os.Stdout)
-	}
-	if len(os.Args) == 2 && os.Args[1] == "--recovery-preflight" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		return recovery.ServeNativePreflightContext(ctx, os.Stdin, os.Stdout)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--recovery-capabilities" {
 		fmt.Println("1")
