@@ -32,6 +32,27 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)
+	case "--recovery-opencode-snapshot-guard":
+		if err := RunOpenCodeSnapshotGuard(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	case "--test-opencode-snapshot-guard":
+		owner, _, err := startOpenCodeSnapshotGuard()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		child := exec.Command("/bin/sleep", "60")
+		if err := child.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stdout, child.Process.Pid)
+		_ = child.Wait()
+		_ = owner.Close()
+		os.Exit(0)
 	case "--test-opencode-exact-restore":
 		raw, err := os.ReadFile(os.Args[2])
 		if err != nil {

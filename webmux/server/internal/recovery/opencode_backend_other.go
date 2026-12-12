@@ -17,6 +17,8 @@ func launchOpenCodeBackend(string, string, []string, io.Writer, *openCodeSnapsho
 
 func RunOpenCodeBackend(string, bool) error { return errOpenCodeBackendUnavailable }
 
+func RunOpenCodeSnapshotGuard() error { return errOpenCodeBackendUnavailable }
+
 func reserveOpenCodeWake(Activity, string) error { return errOpenCodeBackendUnavailable }
 
 func openCodePluginProof(string, string, []string, *openCodeGitSystemSelection) (string, error) {

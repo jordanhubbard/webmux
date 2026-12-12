@@ -111,11 +111,19 @@ func RunOpenCodeBackend(binary string, protectSnapshots bool) error {
 	}
 	cmd := exec.Command(binary, "serve", "--hostname", "127.0.0.1", "--port", "0")
 	var releaseSnapshotMountFiles func()
+	var snapshotOwner *os.File
+	var guardExited <-chan struct{}
 	if protectSnapshots {
 		cmd, releaseSnapshotMountFiles, err = protectOpenCodeSnapshotGit(cmd)
 		if err != nil {
 			return err
 		}
+		snapshotOwner, guardExited, err = startOpenCodeSnapshotGuard()
+		if err != nil {
+			releaseSnapshotMountFiles()
+			return err
+		}
+		defer snapshotOwner.Close()
 	}
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	cmd.SysProcAttr = openCodeBackendLifetime()
@@ -129,6 +137,10 @@ func RunOpenCodeBackend(binary string, protectSnapshots bool) error {
 		releaseSnapshotMountFiles()
 	}
 	if err != nil {
+		if snapshotOwner != nil {
+			// No backend was started, so the guard can exit normally.
+			_, _ = snapshotOwner.Write([]byte{0})
+		}
 		return err
 	}
 	backendExited := make(chan struct{})
@@ -139,6 +151,7 @@ func RunOpenCodeBackend(binary string, protectSnapshots bool) error {
 	select {
 	case <-ownerExited:
 	case <-backendExited:
+	case <-guardExited:
 	case <-signals:
 	}
 
@@ -147,6 +160,62 @@ func RunOpenCodeBackend(binary string, protectSnapshots bool) error {
 	_ = syscall.Kill(-group, syscall.SIGINT)
 	time.Sleep(time.Second)
 	return syscall.Kill(-group, syscall.SIGKILL)
+}
+
+// Bubblewrap can be killed during setup before its children arm their
+// parent-death signals. A sibling in the private group owns the fallback.
+func startOpenCodeSnapshotGuard() (*os.File, <-chan struct{}, error) {
+	reader, owner, err := os.Pipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer reader.Close()
+
+	guard := exec.Command("/proc/self/exe", "--recovery-opencode-snapshot-guard")
+	guard.Args[0] = "webmux"
+	guard.Env = []string{}
+	guard.ExtraFiles = []*os.File{reader}
+	if err := guard.Start(); err != nil {
+		_ = owner.Close()
+		return nil, nil, err
+	}
+	exited := make(chan struct{})
+	go func() {
+		_ = guard.Wait()
+		close(exited)
+	}()
+	return owner, exited, nil
+}
+
+// RunOpenCodeSnapshotGuard keeps the process group safe from PID reuse
+// while waiting for the supervisor to close its only copy of the writer.
+func RunOpenCodeSnapshotGuard() error {
+	group := syscall.Getpgrp()
+	session, err := unix.Getsid(0)
+	if runtime.GOOS != "linux" || err != nil || group <= 1 || group != session || group == os.Getpid() {
+		return errors.New("OpenCode snapshot guard requires a private supervisor group")
+	}
+	owner := os.NewFile(3, "opencode-snapshot-supervisor")
+	if owner == nil {
+		return errors.New("OpenCode snapshot guard requires a supervisor pipe")
+	}
+	defer owner.Close()
+	info, err := owner.Stat()
+	if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+		return errors.New("OpenCode snapshot guard requires a supervisor pipe")
+	}
+	// The supervisor first offers the backend a graceful group shutdown.
+	signal.Ignore(syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	var cancel [1]byte
+	n, err := owner.Read(cancel[:])
+	switch {
+	case n == 1 && cancel[0] == 0:
+		return nil
+	case errors.Is(err, io.EOF):
+		return syscall.Kill(-group, syscall.SIGKILL)
+	default:
+		return errors.New("OpenCode snapshot guard received an invalid supervisor signal")
+	}
 }
 
 func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, release <-chan struct{}) {
