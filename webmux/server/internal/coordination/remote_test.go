@@ -265,7 +265,21 @@ func TestRemoteMessageLostReplyReopenAndExplicitReceipts(t *testing.T) {
 		}
 	}
 	for _, action := range []string{"delivered", "acknowledge", "complete"} {
-		got, err := r.receiver.Execute(r.node, r.token, r.inputs, Request{ID: "receipt-" + action, Action: action, Record: w.ID})
+		request := Request{ID: "receipt-" + action, Action: action, Record: w.ID}
+		if action == "acknowledge" {
+			unverified := r.inputs[0]
+			unverified.Project = nil
+			unverified.ProjectStatus = "repository-unverified"
+			got, err := r.receiver.Execute(r.node, r.token, []MemberInput{unverified}, request)
+			if err != nil || got.Status != "project-unavailable" || got.Record != "" || got.State != "" {
+				t.Fatal("unverified recipient receipt", got, err)
+			}
+			latest, err := r.receiver.Exchange(r.node, r.scope, r.inputs, "status", w)
+			if err != nil || latest.State != "delivered" {
+				t.Fatal("unverified receipt changed the durable message", latest, err)
+			}
+		}
+		got, err := r.receiver.Execute(r.node, r.token, r.inputs, request)
 		if err != nil || got.Status != "recorded" {
 			t.Fatal(got, err)
 		}
