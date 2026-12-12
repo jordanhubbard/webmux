@@ -205,6 +205,11 @@ func (s *Service) Exchange(node string, scope SenderScope, inputs []MemberInput,
 		if err != nil {
 			return err
 		}
+		if found {
+			if err := s.admit(scope.ReceiverOwner, target.Project, "message"); err != nil {
+				return err
+			}
+		}
 		active := found && target.Ref == w.To && target.Present && target.Active && target.Revoked == nil
 		if active && w.Overlap == nil && target.Project == nil && target.ProjectStatus == "repository-unverified" {
 			out.State = "recipient-project-unavailable"
@@ -340,6 +345,11 @@ func (s *Service) BeginRemoteAttempt(node, id string, inputs []MemberInput) (boo
 		actor, exists, err := get[Member](bucket(tx, "members"), record.Envelope.From.Key())
 		if err != nil {
 			return err
+		}
+		if exists {
+			if err := s.admit(actor.Ref.Owner, actor.Project, "message"); err != nil {
+				return err
+			}
 		}
 		// A live sender with a temporarily unverified repository cannot send.
 		// An overlap waits within its claim; other messages have a fixed window.

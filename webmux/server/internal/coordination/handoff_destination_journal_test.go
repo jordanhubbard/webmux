@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -33,6 +34,57 @@ func destinationJournalFixture(t *testing.T) (*harness, *Service, CoordinatorTas
 	m.SupervisorID = strings.Repeat("c", 32)
 	m.SupervisorDirectory = launch.SupervisorDirectory
 	return h, d, source, ready, r, m
+}
+
+func TestDestinationPolicyRefusesNewReservationPreparationAndStart(t *testing.T) {
+	h, d, source, ready, r, m := destinationJournalFixture(t)
+	node, owner := r.Node, r.Owner
+	fresh := New(t.TempDir())
+	t.Cleanup(func() { _ = fresh.Close() })
+	if _, err := fresh.PinTaskAuthority(node, owner, source.Project, source.Authority); err != nil {
+		t.Fatal(err)
+	}
+	fresh.AdmissionGate = externalGate
+	if _, err := fresh.ReserveHandoffDestination(node, owner, source, r.Checkpoint, r.Launch); !errors.Is(err, ErrExternalAuthority) {
+		t.Fatal("peer pin alone granted a destination reservation", err)
+	}
+	d.AdmissionGate = externalGate
+	if _, once, err := d.BeginDestinationPreparation(node, owner, r.ID, r.Revision); !errors.Is(err, ErrExternalAuthority) || once {
+		t.Fatal("retained reservation granted new native preparation", once, err)
+	}
+	d.AdmissionGate = nil
+	r, once, err := d.BeginDestinationPreparation(node, owner, r.ID, r.Revision)
+	if err != nil || !once {
+		t.Fatal("earlier preparation grant missing", once, err)
+	}
+	d.AdmissionGate = externalGate
+	r, err = d.RecordDestinationPrepared(node, owner, r.ID, r.Revision, m, ready.Continuation)
+	if err != nil {
+		t.Fatal("could not reconcile preparation already performed", err)
+	}
+	sourceReady, err := h.s.RecordHandoffDestinationReady(testNode, owner, ready)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := HandoffDestinationCommand{
+		Request: "backend-gate-source-start", Task: source.ID, ID: source.Handoff.ID, Revision: sourceReady.Task.Revision,
+		Fence: source.Fence, Continuation: ready.Continuation.Digest(),
+	}
+	h.s.AdmissionGate = externalGate
+	if _, err = h.s.AuthorizeHandoffDestinationStart(testNode, owner, command); !errors.Is(err, ErrExternalAuthority) {
+		t.Fatal("source issued new custody under external authority", err)
+	}
+	h.s.AdmissionGate = nil
+	start, err := h.s.AuthorizeHandoffDestinationStart(testNode, owner, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, once, err = d.RetainDestinationStart(node, owner, r.ID, r.Revision, start.Task); !errors.Is(err, ErrExternalAuthority) || once {
+		t.Fatal("old source authorization granted a new native start", once, err)
+	}
+	if readback, err := d.DestinationHandoff(owner, r.ID); err != nil || !reflect.DeepEqual(readback, r) || readback.Published() {
+		t.Fatal("refusal altered prepared custody or made it writable", readback, err)
+	}
 }
 func TestDestinationJournalQuarantineAndRestartedOncePermits(t *testing.T) {
 	h, d, source, ready, r, m := destinationJournalFixture(t)

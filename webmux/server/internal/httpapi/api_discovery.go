@@ -234,6 +234,13 @@ var catalogOperations = append([]apiOperation{
 	{Method: "GET", Path: "/api/session-coordination", ID: "getSessionCoordination", Summary: "List the caller's coordination members, claims and messages", Bearer: true,
 		Description: "Owner view of the durable coordination ledger. Each member has a `ref` ({node_id, owner, session_id, incarnation}); pass one as `target` to POST /api/session-coordination/messages.",
 		Responses:   []apiResponse{{Status: 200, Description: "Coordination view.", Mime: jsonMime, Schema: typ("object")}, unauthorized()}},
+	{Method: "GET", Path: "/api/session-coordination/projects/{id}", ID: "getMACProject", Summary: "Read the configured MAC project for an owned session", Bearer: true,
+		Params:      []apiParam{idParam(), {Name: "offset", In: "query", Description: "Task page offset from 0 through 200. Pages can reflect newer observations.", Schema: typ("integer")}},
+		Description: "Uses the current session owner and the verified repository binding. The response includes scoped tasks, dependencies, participant observations, and coverage. A read grants no execution or lease authority.",
+		Responses: []apiResponse{{Status: 200, Description: "Scoped MAC project observation.", Mime: jsonMime, Schema: typ("object")}, unauthorized(),
+			{Status: 400, Description: "Invalid page offset or query.", Mime: jsonMime, Schema: errorSchema},
+			{Status: 404, Description: "Session or configured project observation unavailable.", Mime: jsonMime, Schema: errorSchema},
+			{Status: 503, Description: "Project observation unavailable.", Mime: jsonMime, Schema: errorSchema}}},
 	{Method: "POST", Path: "/api/session-coordination/messages", ID: "sendSessionMessage", Summary: "Leave a durable message for one of the caller's sessions", Bearer: true,
 		Description: "Admits a message from the authenticated account (sender session_id \"owner-api\") into the target session's inbox. Nothing is typed into the terminal: the session reads it with `webmux coordinate view` or the MCP tool, then advances receipt state. " +
 			"`request_id` (8-128 chars) makes retries idempotent; reusing it with different content is refused with 400. The target must be a present, project-verified session of this server owned by the caller, otherwise status is `recipient-unavailable` or `project-unavailable` (HTTP 200). " +

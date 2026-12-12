@@ -167,6 +167,34 @@ func preparedTask(t *testing.T) (*harness, CoordinatorTask) {
 	task = executeTask(t, h, c).Task
 	return h, task
 }
+
+func TestTaskBackendRefusesRegistrationAndRetainedDispatch(t *testing.T) {
+	h, task := preparedTask(t)
+	begin := taskCommand(task, "begin-before-mac", "begin-dispatch")
+	begin.Record = task.Pending.ID
+	claimed := executeTask(t, h, begin).Task
+	h.s.AdmissionGate = externalGate
+	changed := task.Spec
+	changed.Key = "new-work-under-mac"
+	register := TaskCommand{ID: "new-mac-branch", Action: "register", Project: task.Project, Spec: &changed}
+	if _, err := h.s.ExecuteTask(testNode, task.Owner, h.inputs, register); !errors.Is(err, ErrExternalAuthority) {
+		t.Fatal("registration crossed the backend boundary", err)
+	}
+	renew := taskCommand(claimed, "renew-under-mac", "renew")
+	for _, request := range []TaskCommand{renew, begin} {
+		if _, err := h.s.ExecuteTask(testNode, task.Owner, h.inputs, request); !errors.Is(err, ErrExternalAuthority) {
+			t.Fatal("task command crossed the backend boundary", request.Action, err)
+		}
+	}
+	begin.Revision = claimed.Revision
+	if _, err := h.s.CheckTaskDispatch(testNode, task.Owner, claimed.ID, begin); !errors.Is(err, ErrExternalAuthority) {
+		t.Fatal("retained dispatch still granted a send", err)
+	}
+	retained, _, err := h.s.NativeTaskRecord(testNode, task.Owner, task.Project, task.Spec, "")
+	if err != nil || !reflect.DeepEqual(retained.Pending, claimed.Pending) {
+		t.Fatal("historical task no longer reconciles", retained, err)
+	}
+}
 func TestTaskDispatchIntentIsOnceOnlyAndUncertaintySurvivesLeaseExpiry(t *testing.T) {
 	h, task := preparedTask(t)
 	begin := taskCommand(task, "begin-native-intervention", "begin-dispatch")

@@ -48,7 +48,7 @@ func (s *Service) PreparePeerWork(node, owner, id string, route RemoteRoute, off
 		if err = checkTaskAuthority(tx, node, owner, a.Project); err != nil {
 			return err
 		}
-		if err = peerWorkSourceParent(tx, node, owner, a, native, context, now); err != nil {
+		if err = s.peerWorkSourceParent(tx, node, owner, a, native, context, now); err != nil {
 			return err
 		}
 		if route.Project != a.Project || offer.Context != a.Spec.ContextDigest {
@@ -90,7 +90,7 @@ func (s *Service) PreparePeerWork(node, owner, id string, route RemoteRoute, off
 	return out, err
 }
 
-func peerWorkSourceParent(tx *bolt.Tx, node, owner string, a WorkAssignment, native NativeTaskInput, context WorkerContext, now time.Time) error {
+func (s *Service) peerWorkSourceParent(tx *bolt.Tx, node, owner string, a WorkAssignment, native NativeTaskInput, context WorkerContext, now time.Time) error {
 	parent, found, err := get[CoordinatorTask](bucket(tx, "tasks"), a.Spec.Parent)
 	if err != nil {
 		return err
@@ -98,7 +98,10 @@ func peerWorkSourceParent(tx *bolt.Tx, node, owner string, a WorkAssignment, nat
 	if !found || parent.Handoff != nil || !nativeTaskSubject(native, parent.Spec, owner, node, a.Project) || parent.Custodian != parent.Spec.Original || a.ParentScope != parent.Spec.Scope || a.ParentRuntime != native.Runtime || a.ParentNativeSession != native.NativeSession || a.ParentNativeRevision != native.NativeRevision || !freshWorkContext(context, now) || !context.Local || context.ExecutionHost != node || context.Ref != native.Ref || context.Project != a.Project || context.Worktree != a.SourceWorktree || native.Project.Worktree != a.SourceWorktree || context.ContextDigest != a.Spec.ContextDigest {
 		return ErrAssignmentConflict
 	}
-	return checkTaskAuthority(tx, node, owner, a.Project)
+	if err := checkTaskAuthority(tx, node, owner, a.Project); err != nil {
+		return err
+	}
+	return s.admit(owner, native.Project, "work-admit")
 }
 
 // BeginPeerWorkAdmission repeats fresh original-parent proof before any first or
@@ -113,7 +116,7 @@ func (s *Service) BeginPeerWorkAdmission(node, owner, id string, route RemoteRou
 		if err != nil {
 			return err
 		}
-		if err = peerWorkSourceParent(tx, node, owner, a, native, context, now); err != nil {
+		if err = s.peerWorkSourceParent(tx, node, owner, a, native, context, now); err != nil {
 			return err
 		}
 		if a.State != "peer-pending" || a.PeerExecution.CancelRequested || a.PeerExecution.Receipt == nil || a.PeerExecution.Receipt.State != "absent" || a.PeerExecution.Transport == "history-changed" {

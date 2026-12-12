@@ -27,6 +27,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 	"github.com/jordanhubbard/webmux/server/internal/hostmetrics"
 	"github.com/jordanhubbard/webmux/server/internal/macbridge"
+	"github.com/jordanhubbard/webmux/server/internal/maccoord"
 	"github.com/jordanhubbard/webmux/server/internal/macsetup"
 	"github.com/jordanhubbard/webmux/server/internal/netguard"
 	"github.com/jordanhubbard/webmux/server/internal/resourcestats"
@@ -37,6 +38,7 @@ import (
 )
 
 type Server struct {
+	macObserver         *maccoord.Runtime
 	migrations          migrationRuntime
 	statistics          *resourcestats.Collector
 	hardware            hardwareSampler
@@ -143,6 +145,8 @@ func New(store *storage.Store, options Options) (*Server, error) {
 		return nil, err
 	}
 	result := &Server{hardware: &hostmetrics.Sampler{}, nativeBridgeSecret: nativeSecret, sessionCoord: sessionCoordination{service: coordination.New(store.Home), bindings: map[string]coordinationProjectObservation{}}, usbLeases: usbforward.LeaseManager{Store: store}, restart: options.Restart, store: store, auth: service, name: options.Name, secure: options.SecureMode, webDir: options.WebDir, webFS: options.WebFS, passwordSlots: make(chan struct{}, 2), logger: logger, sessions: sessions, vnc: vnc, rdp: rdp, targets: netguard.New(os.Getenv("WEBMUX_ALLOW_LOCAL_TARGETS") == "1"), uploads: upload.New(store), ai: ai.New(options.AIEnvironment, options.AIHTTPClient), credentialVault: credentialhub.New(store.Home), peerRoots: options.PeerRoots, clientSockets: make(map[string]*clientConnection), clientFacts: make(map[string]clientSnapshot)}
+	result.macObserver = maccoord.OpenRuntime(store.ConfigPath("mac-observation.json"), nil)
+	result.sessionCoord.service.AdmissionGate = result.standaloneAdmission
 	result.statistics = resourcestats.New(store.Home, logger)
 	result.sessionCoord.service.Policy = result.coordinatorEnabled
 	result.resetCoordinatorEpoch(result.coordinatorEnabled())
@@ -220,6 +224,7 @@ func (s *Server) routes() *router {
 	s.registerPresentation(mux)
 	s.registerCommonPeers(mux)
 	mux.Handle("GET /api/saved-connections", s.protected(false, s.listSavedConnections))
+	mux.Handle("GET /api/session-coordination/projects/{id}", s.protected(false, s.getMACProject))
 	s.registerMacBridge(mux)
 	s.registerCredentialHub(mux)
 	mux.Handle("GET /api/session-coordination", s.protected(false, s.coordinatorHandler(s.getSessionCoordination)))
