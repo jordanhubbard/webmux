@@ -130,7 +130,7 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 	var snapshotOwner *os.File
 	var guardExited <-chan struct{}
 	if protectSnapshots {
-		cmd, releaseSnapshotMountFiles, err = protectOpenCodeSnapshotGit(cmd, executable)
+		cmd, releaseSnapshotMountFiles, err = protectOpenCodeLaunch(cmd, executable)
 		if err != nil {
 			return err
 		}

@@ -112,9 +112,10 @@ type openCodeGitConfigFiles struct {
 }
 
 type openCodeSnapshotLaunch struct {
-	Root  string
-	Files map[string]openCodeSnapshotFiles
-	Git   openCodeGitConfigFiles
+	Root         string
+	Files        map[string]openCodeSnapshotFiles
+	Git          openCodeGitConfigFiles
+	ModelCatalog []byte
 }
 
 func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {

@@ -15,7 +15,7 @@ func sealOpenCodeSnapshotLaunch(*openCodeSnapshotLaunch) (*os.File, error) {
 	return nil, errOpenCodeSnapshotIsolation
 }
 
-func protectOpenCodeSnapshotGit(*exec.Cmd, *os.File) (*exec.Cmd, func(), error) {
+func protectOpenCodeLaunch(*exec.Cmd, *os.File) (*exec.Cmd, func(), error) {
 	return nil, nil, errOpenCodeSnapshotIsolation
 }
 

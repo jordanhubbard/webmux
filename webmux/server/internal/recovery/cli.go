@@ -345,12 +345,12 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		key := os.Getenv("WEBMUX_RECOVERY_KEY")
 		var startupProof string
 		systemGit := &openCodeGitSystemSelection{observe: continuation == nil}
-		var gitConfig *openCodeGitConfigFiles
+		var protectedLaunch *openCodeSnapshotLaunch
 		if continuation != nil {
 			if runtime.GOOS == "linux" {
-				gitConfig = &openCodeGitConfigFiles{}
+				protectedLaunch = &openCodeSnapshotLaunch{Root: filepath.Dir(continuation.activity.NativeStateFile)}
 			}
-			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, gitConfig); err != nil {
+			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, protectedLaunch); err != nil {
 				return err
 			}
 			systemGit.path = continuation.activity.Configuration.OpenCodeGitSystemPath
@@ -369,12 +369,10 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			}
 			// OpenCode runs Git to discover its worktree even when the user
 			// disables snapshots. Use the verified helper in either case.
-			if gitConfig != nil && (gitConfig.Executable != nil || len(continuation.snapshots) > 0) {
-				backendLaunch.snapshots = &openCodeSnapshotLaunch{
-					Root:  filepath.Dir(continuation.activity.NativeStateFile),
-					Files: continuation.snapshots,
-					Git:   *gitConfig,
-				}
+			if protectedLaunch != nil && (protectedLaunch.Git.Executable != nil ||
+				len(continuation.snapshots) > 0 || len(protectedLaunch.ModelCatalog) > 0) {
+				protectedLaunch.Files = continuation.snapshots
+				backendLaunch.snapshots = protectedLaunch
 			}
 			// Automatic continuation verifies the cached, bundled or local
 			// catalog the replacement loads. A background download must not

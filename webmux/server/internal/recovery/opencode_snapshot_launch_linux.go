@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,7 +27,7 @@ const (
 	openCodeSnapshotGitRoutesEnv = "WEBMUX_OPENCODE_GIT_ROUTES"
 )
 
-var errOpenCodeSnapshotIsolation = errors.New("OpenCode continuation needs manual review: snapshot Git protection could not be established")
+var errOpenCodeSnapshotIsolation = errors.New("OpenCode continuation needs manual review: verified startup files could not be isolated")
 
 type openCodeSnapshotGitRoutes struct {
 	Root    string
@@ -38,7 +39,7 @@ type openCodeSnapshotGitRoutes struct {
 }
 
 func sealOpenCodeSnapshotLaunch(plan *openCodeSnapshotLaunch) (*os.File, error) {
-	if plan.Git.Executable.validate() != nil || len(plan.Git.Global) < 1 || len(plan.Git.Global) > 2 {
+	if !plan.validInputs() {
 		return nil, errOpenCodeSnapshotIsolation
 	}
 	data, err := json.Marshal(plan)
@@ -117,15 +118,27 @@ func readOpenCodeSnapshotLaunch(file *os.File) (openCodeSnapshotLaunch, error) {
 	}
 	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
 	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &plan) != nil ||
-		!filepath.IsAbs(plan.Root) || filepath.Clean(plan.Root) != plan.Root || len(plan.Files) > 1024 {
+		!filepath.IsAbs(plan.Root) || filepath.Clean(plan.Root) != plan.Root || len(plan.Files) > 1024 || !plan.validInputs() {
 		return plan, errOpenCodeSnapshotIsolation
 	}
 	return plan, nil
 }
 
+func (plan *openCodeSnapshotLaunch) validInputs() bool {
+	catalog := bytes.TrimSpace(plan.ModelCatalog)
+	if len(plan.ModelCatalog) != 0 && (len(plan.ModelCatalog) > maxOpenCodeProofBytes ||
+		len(catalog) == 0 || catalog[0] != '{' || !json.Valid(catalog)) {
+		return false
+	}
+	if plan.Git.Executable == nil {
+		return len(catalog) > 0 && len(plan.Files) == 0 && len(plan.Git.Global) == 0 && plan.Git.System == ""
+	}
+	return plan.Git.Executable.validate() == nil && len(plan.Git.Global) >= 1 && len(plan.Git.Global) <= 2
+}
+
 // Put the verified configuration behind the backend's private mount namespace.
 // Git's index and objects still belong to the original snapshot repository.
-func protectOpenCodeSnapshotGit(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), error) {
+func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), error) {
 	planFile := os.NewFile(5, "webmux-opencode-snapshot")
 	defer planFile.Close()
 	plan, err := readOpenCodeSnapshotLaunch(planFile)
@@ -133,10 +146,7 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd, executable *os.File) (*exec.Cm
 		return nil, nil, err
 	}
 	bwrap := "/usr/bin/bwrap"
-	if _, err := os.Stat(bwrap); err != nil || os.Getenv("GIT_OBJECT_DIRECTORY") != "" {
-		return nil, nil, errOpenCodeSnapshotIsolation
-	}
-	if plan.Git.Executable.validate() != nil || len(plan.Git.Global) < 1 || len(plan.Git.Global) > 2 {
+	if _, err := os.Stat(bwrap); err != nil || plan.Git.Executable != nil && os.Getenv("GIT_OBJECT_DIRECTORY") != "" {
 		return nil, nil, errOpenCodeSnapshotIsolation
 	}
 	token, err := NewInstance()
@@ -176,13 +186,7 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd, executable *os.File) (*exec.Cm
 		}
 	}
 
-	// The descriptor refers to the running WebMux inode. A replacement at its
-	// installation path cannot change which executable the Git alias runs.
-	self, err := os.Open("/proc/self/exe")
-	if err != nil {
-		return nil, nil, err
-	}
-	extra := []*os.File{self}
+	var extra []*os.File
 	cleanup := func() {
 		for _, file := range extra {
 			_ = file.Close()
@@ -201,76 +205,94 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd, executable *os.File) (*exec.Cm
 		extra = append(extra, file)
 		return nil
 	}
-	bin := filepath.Join(slot, "bin")
-	args = append(args, "--dir", slot, "--dir", bin, "--ro-bind", "/proc/self/fd/3", filepath.Join(bin, "git"))
-	git, err := sealOpenCodeGitExecutable(plan.Git.Executable)
-	if err != nil {
-		return fail(err)
-	}
-	nativeGit := filepath.Join(slot, "native-git")
-	args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativeGit)
-	extra = append(extra, git)
-	routes := openCodeSnapshotGitRoutes{
-		Root:    filepath.Join(plan.Root, "snapshot"),
-		Git:     nativeGit,
-		GitArg0: plan.Git.Executable.Path,
-		Global:  filepath.Join(slot, "global.gitconfig"),
-		System:  filepath.Join(slot, "system.gitconfig"),
-		Common:  make(map[string]string, len(plan.Files)),
-	}
-	if err := addData(routes.System, []byte(plan.Git.System)); err != nil {
-		return fail(err)
-	}
-	// Git reads XDG settings before the home file. Include the two sealed
-	// sources separately so an unterminated section cannot span both files.
-	var includes strings.Builder
-	for i, contents := range plan.Git.Global {
-		source := filepath.Join(slot, fmt.Sprintf("global-%d.gitconfig", i))
-		if err := addData(source, []byte(contents)); err != nil {
+	args = append(args, "--dir", slot)
+	if len(plan.ModelCatalog) > 0 {
+		catalog := filepath.Join(slot, "model-catalog.json")
+		if err := addData(catalog, plan.ModelCatalog); err != nil {
 			return fail(err)
 		}
-		fmt.Fprintf(&includes, "[include]\n\tpath = %s\n", source)
+		args = append(args, "--setenv", "OPENCODE_MODELS_PATH", catalog)
 	}
-	if err := addData(routes.Global, []byte(includes.String())); err != nil {
-		return fail(err)
-	}
-	for i, name := range slices.Sorted(maps.Keys(plan.Files)) {
-		parts := strings.Split(name, "/")
-		files := plan.Files[name]
-		if len(parts) != 3 || parts[0] != "snapshot" || parts[1] == "" || parts[2] == "" ||
-			!openCodeOverlayLeaf(parts[1]) || !openCodeOverlayLeaf(parts[2]) ||
-			!openCodeSnapshotConfig.MatchString(files.Config) || !validOpenCodeSnapshotSettings([]byte(files.Settings)) {
-			return fail(errOpenCodeSnapshotIsolation)
+	if plan.Git.Executable != nil {
+		// The descriptor refers to the running WebMux inode, even if the installed path changes.
+		self, err := os.Open("/proc/self/exe")
+		if err != nil {
+			return fail(err)
 		}
-		snapshot := filepath.Join(plan.Root, name)
-		common := filepath.Join(slot, strconv.Itoa(i))
-		routes.Common[snapshot] = common
-		args = append(args, "--dir", common, "--dir", filepath.Join(common, "refs"))
-		for _, name := range []string{"refs", "packed-refs"} {
-			path := filepath.Join(snapshot, name)
-			info, err := os.Lstat(path)
-			if os.IsNotExist(err) {
-				continue
+		bin := filepath.Join(slot, "bin")
+		selfPath := "/proc/self/fd/" + strconv.Itoa(len(extra)+3)
+		extra = append(extra, self)
+		args = append(args, "--dir", bin, "--ro-bind", selfPath, filepath.Join(bin, "git"))
+		git, err := sealOpenCodeGitExecutable(plan.Git.Executable)
+		if err != nil {
+			return fail(err)
+		}
+		nativeGit := filepath.Join(slot, "native-git")
+		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativeGit)
+		extra = append(extra, git)
+		routes := openCodeSnapshotGitRoutes{
+			Root:    filepath.Join(plan.Root, "snapshot"),
+			Git:     nativeGit,
+			GitArg0: plan.Git.Executable.Path,
+			Global:  filepath.Join(slot, "global.gitconfig"),
+			System:  filepath.Join(slot, "system.gitconfig"),
+			Common:  make(map[string]string, len(plan.Files)),
+		}
+		if err := addData(routes.System, []byte(plan.Git.System)); err != nil {
+			return fail(err)
+		}
+		// Git reads XDG settings before the home file. Include the two sealed
+		// sources separately so an unterminated section cannot span both files.
+		var includes strings.Builder
+		for i, contents := range plan.Git.Global {
+			source := filepath.Join(slot, fmt.Sprintf("global-%d.gitconfig", i))
+			if err := addData(source, []byte(contents)); err != nil {
+				return fail(err)
 			}
-			if err != nil || name == "refs" && !info.IsDir() || name == "packed-refs" && !info.Mode().IsRegular() {
+			fmt.Fprintf(&includes, "[include]\n\tpath = %s\n", source)
+		}
+		if err := addData(routes.Global, []byte(includes.String())); err != nil {
+			return fail(err)
+		}
+		for i, name := range slices.Sorted(maps.Keys(plan.Files)) {
+			parts := strings.Split(name, "/")
+			files := plan.Files[name]
+			if len(parts) != 3 || parts[0] != "snapshot" || parts[1] == "" || parts[2] == "" ||
+				!openCodeOverlayLeaf(parts[1]) || !openCodeOverlayLeaf(parts[2]) ||
+				!openCodeSnapshotConfig.MatchString(files.Config) || !validOpenCodeSnapshotSettings([]byte(files.Settings)) {
 				return fail(errOpenCodeSnapshotIsolation)
 			}
-			args = append(args, "--ro-bind", path, filepath.Join(common, name))
+			snapshot := filepath.Join(plan.Root, name)
+			common := filepath.Join(slot, strconv.Itoa(i))
+			routes.Common[snapshot] = common
+			args = append(args, "--dir", common, "--dir", filepath.Join(common, "refs"))
+			for _, name := range []string{"refs", "packed-refs"} {
+				path := filepath.Join(snapshot, name)
+				info, err := os.Lstat(path)
+				if os.IsNotExist(err) {
+					continue
+				}
+				if err != nil || name == "refs" && !info.IsDir() || name == "packed-refs" && !info.Mode().IsRegular() {
+					return fail(errOpenCodeSnapshotIsolation)
+				}
+				args = append(args, "--ro-bind", path, filepath.Join(common, name))
+			}
+			if err := addData(filepath.Join(common, "config"), []byte(files.Config)); err != nil {
+				return fail(err)
+			}
+			if err := addData(filepath.Join(common, "opencode.gitconfig"), []byte(files.Settings)); err != nil {
+				return fail(err)
+			}
 		}
-		if err := addData(filepath.Join(common, "config"), []byte(files.Config)); err != nil {
+		routesPath := filepath.Join(slot, "routes.json")
+		data, err := json.Marshal(routes)
+		if err != nil {
 			return fail(err)
 		}
-		if err := addData(filepath.Join(common, "opencode.gitconfig"), []byte(files.Settings)); err != nil {
+		if err := addData(routesPath, data); err != nil {
 			return fail(err)
 		}
-	}
-	routesPath := filepath.Join(slot, "routes.json")
-	data, err := json.Marshal(routes)
-	if err != nil {
-		return fail(err)
-	}
-	if err := addData(routesPath, data); err != nil {
-		return fail(err)
+		args = append(args, "--setenv", openCodeSnapshotGitRoutesEnv, routesPath, "--setenv", "PATH", bin+":"+os.Getenv("PATH"))
 	}
 	nativePath := native.Path
 	if executable != nil {
@@ -278,8 +300,7 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd, executable *os.File) (*exec.Cm
 		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativePath, "--argv0", native.Args[0])
 		extra = append(extra, executable)
 	}
-	args = append(args, "--setenv", openCodeSnapshotGitRoutesEnv, routesPath, "--setenv", "PATH", bin+":"+os.Getenv("PATH"),
-		"--remount-ro", "/", "--chdir", currentDirectory, "--", nativePath)
+	args = append(args, "--remount-ro", "/", "--chdir", currentDirectory, "--", nativePath)
 	args = append(args, native.Args[1:]...)
 	protected := exec.Command(bwrap, args...)
 	protected.ExtraFiles = extra

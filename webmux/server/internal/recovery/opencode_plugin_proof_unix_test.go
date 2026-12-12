@@ -232,14 +232,22 @@ func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
 		}
 		return got
 	}
-	write(`{"fixture":{"models":{"coder":{"api":{"chat-completions":{"base_url":"https://original.invalid"}}}}}}`)
+	const originalCatalog = `{"fixture":{"models":{"coder":{"api":{"chat-completions":{"base_url":"https://original.invalid"}}}}}}`
+	write(originalCatalog)
 	original := proof()
+	var launch openCodeSnapshotLaunch
+	if err := verifyOpenCodeStartupProof(cwd, "fixture-key", &NativeConfiguration{OpenCodePluginProof: original}, &launch); err != nil {
+		t.Fatal(err)
+	}
 	if proof() != original {
 		t.Fatal("unchanged native catalog did not reproduce its proof")
 	}
 	write(`{"fixture":{"models":{"coder":{"api":{"chat-completions":{"base_url":"https://other.invalid"}}}}}}`)
 	if proof() == original {
 		t.Fatal("a catalog endpoint changed without invalidating the proof")
+	}
+	if string(launch.ModelCatalog) != originalCatalog {
+		t.Fatal("replacing the catalog changed the previously verified launch input")
 	}
 	write(`{"fixture":`)
 	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); err == nil {
@@ -441,12 +449,12 @@ func TestOpenCodeStartupProofBindsGitUserConfig(t *testing.T) {
 	write(homeConfig)
 	capture := func(t *testing.T) (string, openCodeGitConfigFiles) {
 		t.Helper()
-		files := openCodeGitConfigFiles{}
-		digest, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &files})
+		var plan openCodeSnapshotLaunch
+		digest, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &plan})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return digest, files
+		return digest, plan.Git
 	}
 	defaultProof, files := capture(t)
 	if files.Executable.validate() != nil || !slices.Equal(files.Global, []string{xdg, homeConfig}) {
@@ -502,9 +510,9 @@ func TestOpenCodeStartupProofBindsGitSystemConfig(t *testing.T) {
 	const systemConfig = "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n"
 	write(systemConfig)
 	configured := proof()
-	var files openCodeGitConfigFiles
-	digest, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &files})
-	if err != nil || digest != configured || files.System != systemConfig {
+	var capture openCodeSnapshotLaunch
+	digest, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &capture})
+	if err != nil || digest != configured || capture.Git.System != systemConfig {
 		t.Fatalf("system config capture did not match the startup proof: %v", err)
 	}
 	if configured == missing || configured != proof() {

@@ -116,6 +116,10 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 		if len(data) == 0 || data[0] != '{' || !json.Valid(data) {
 			return "", ErrOpenCodeNotDispatched
 		}
+		if systemGit != nil && systemGit.capture != nil {
+			// Pass the same bytes that contributed to the proof.
+			systemGit.capture.ModelCatalog = catalog.Bytes()
+		}
 	}
 	if err := inputs.addProjectIdentity(cwd); err != nil {
 		return "", err
@@ -244,7 +248,7 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 			}
 			if marker == ".git" {
 				if p.systemGit != nil && p.systemGit.capture != nil {
-					p.systemGit.capture.Executable = executable
+					p.systemGit.capture.Git.Executable = executable
 				}
 				if err := p.addGitSystemConfig(executable.Path); err != nil {
 					return err
@@ -310,7 +314,7 @@ func (p *openCodeInputProof) addGitUserConfig() error {
 			}
 		}
 		if p.systemGit != nil && p.systemGit.capture != nil {
-			p.systemGit.capture.Global = append(p.systemGit.capture.Global, text)
+			p.systemGit.capture.Git.Global = append(p.systemGit.capture.Git.Global, text)
 		}
 	}
 	return nil
@@ -412,7 +416,7 @@ func (p *openCodeInputProof) addGitSystemConfig(git string) error {
 		return errOpenCodeGitSystemConfig
 	}
 	if p.systemGit != nil && p.systemGit.capture != nil {
-		p.systemGit.capture.System = config
+		p.systemGit.capture.Git.System = config
 	}
 	return nil
 }

@@ -89,6 +89,24 @@ func TestOpenCodeSnapshotLaunchAcceptsProjectGitWithoutSnapshots(t *testing.T) {
 	}
 }
 
+func TestOpenCodeSnapshotLaunchAcceptsCatalogWithoutGit(t *testing.T) {
+	const catalog = `{"fixture":{}}`
+	plan := &openCodeSnapshotLaunch{Root: t.TempDir(), ModelCatalog: []byte(catalog)}
+	file, err := sealOpenCodeSnapshotLaunch(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	got, err := readOpenCodeSnapshotLaunch(file)
+	if err != nil || string(got.ModelCatalog) != catalog || got.Git.Executable != nil {
+		t.Fatal("catalog-only launch lost the verified input", err)
+	}
+	plan.ModelCatalog = []byte(`[]`)
+	if plan.validInputs() {
+		t.Fatal("an invalid model catalog was accepted")
+	}
+}
+
 func TestOpenCodeRecoveryRunsTheSealedExecutableAfterPathReplacement(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode")
 	self, err := os.Executable()

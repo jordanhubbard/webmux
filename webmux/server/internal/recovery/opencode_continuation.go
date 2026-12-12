@@ -35,11 +35,11 @@ func pinOpenCodeCommand(cmd *exec.Cmd, executable *os.File) {
 	}
 }
 
-func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration, gitConfig *openCodeGitConfigFiles) error {
+func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration, launch *openCodeSnapshotLaunch) error {
 	if configuration == nil {
 		return ErrOpenCodeNotDispatched
 	}
-	systemGit := &openCodeGitSystemSelection{path: configuration.OpenCodeGitSystemPath, capture: gitConfig}
+	systemGit := &openCodeGitSystemSelection{path: configuration.OpenCodeGitSystemPath, capture: launch}
 	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots, systemGit)
 	if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
 		return errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
