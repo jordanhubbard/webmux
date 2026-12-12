@@ -314,9 +314,13 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		if openCode != nil {
 			defer openCode.close()
 			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
-			openCodeStateFile = openCodeV2Store(event.Configuration)
-			if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
-				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
+			if version == openCodeV2Version {
+				openCodeStateFile = openCodeV2Store(event.Configuration)
+				if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
+					event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
+				}
+			} else if event.Configuration.ManualReason == "" {
+				event.Configuration.ManualReason = "This OpenCode version requires opening the original conversation in OpenCode."
 			}
 		}
 	}

@@ -161,7 +161,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 			if request.Context != "" {
 				return nil, errors.New("OpenCode V2 exact recovery does not accept startup prompts")
 			}
-			if !openCodeObserverEligible(version, args[1:]) {
+			if version != openCodeV2Version || !openCodeObserverEligible(version, args[1:]) {
 				return nil, errors.New("this OpenCode V2 version or invocation is unavailable for exact recovery")
 			}
 			if err := validateOpenCodeV2State(ctx, a); err != nil {

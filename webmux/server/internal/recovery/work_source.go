@@ -85,7 +85,7 @@ func (s WorkSourceSnapshot) Valid() bool {
 	if s.Pi != nil && (s.CLI != "pi" || s.Version != "0.84.2" || !s.Pi.valid() || s.Pi.Session != s.NativeSession || s.NativeEvidence != "native-hook") {
 		return false
 	}
-	if s.OpenCode != nil && (s.CLI != "opencode" || s.Version != "opencode v2.4.1" || !s.OpenCode.valid() || s.OpenCode.Session != s.NativeSession || !sameDirectory(s.OpenCode.Directory, s.Directory) || s.NativeEvidence != "native-api") {
+	if s.OpenCode != nil && (s.CLI != "opencode" || !openCodeSteeringVersion(s.Version) || !s.OpenCode.valid() || s.OpenCode.Session != s.NativeSession || !sameDirectory(s.OpenCode.Directory, s.Directory) || s.NativeEvidence != "native-api") {
 		return false
 	}
 	return s.NativeEvidence == "unavailable" || s.NativeEvidence == "launch-selector" || s.NativeEvidence == "process-state" || s.NativeEvidence == "native-hook" || s.NativeEvidence == "native-selection" || s.NativeEvidence == "native-api"
