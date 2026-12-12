@@ -60,10 +60,11 @@ type openCodeAdviceWatches struct {
 }
 
 type openCodeAdviceWatch struct {
-	entry  string
-	cancel context.CancelFunc
-	mu     sync.Mutex
-	result *OpenCodeStepReceipt
+	entry     string
+	cancel    context.CancelFunc
+	mu        sync.Mutex
+	result    *OpenCodeStepReceipt
+	connected bool
 }
 
 func (w *openCodeAdviceWatches) close() {
@@ -76,7 +77,7 @@ func (w *openCodeAdviceWatches) close() {
 	w.watch = nil
 }
 
-func (w *openCodeAdviceWatches) receipt(entry string) *OpenCodeStepReceipt {
+func (w *openCodeAdviceWatches) receipt(entry string) (*OpenCodeStepReceipt, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, watch := range w.watch {
@@ -85,12 +86,12 @@ func (w *openCodeAdviceWatches) receipt(entry string) *OpenCodeStepReceipt {
 			defer watch.mu.Unlock()
 			if watch.result != nil {
 				copy := *watch.result
-				return &copy
+				return &copy, true
 			}
-			break
+			return nil, watch.connected
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // Begin before the native POST, so even an immediate delivery can be seen.
@@ -120,6 +121,11 @@ func (w *openCodeAdviceWatches) begin(ctx context.Context, o *openCodeObserver, 
 	go func() {
 		defer close(finished)
 		defer cancel()
+		defer func() {
+			watch.mu.Lock()
+			watch.connected = false
+			watch.mu.Unlock()
+		}()
 		watch.observe(streamCtx, o, ready)
 	}()
 	// Keep the existing dispatch available when the event route is slow or
@@ -193,6 +199,9 @@ func (w *openCodeAdviceWatch) observe(ctx context.Context, o *openCodeObserver, 
 		if !connected {
 			if event.Type == "server.connected" {
 				connected = true
+				w.mu.Lock()
+				w.connected = true
+				w.mu.Unlock()
 				close(ready)
 			}
 			continue

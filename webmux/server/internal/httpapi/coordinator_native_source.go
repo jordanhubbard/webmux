@@ -48,10 +48,11 @@ type nativeSteeringReceipt struct {
 	NativeCode *int                    `json:"native_code,omitempty"`
 }
 type nativeSteeringReadback struct {
-	Receipt      nativeSteeringReceipt
-	MessageID    string
-	Next         *string
-	OpenCodeStep *recovery.OpenCodeStepReceipt `json:"opencode_step,omitempty"`
+	Receipt              nativeSteeringReceipt
+	MessageID            string
+	Next                 *string
+	OpenCodeStep         *recovery.OpenCodeStepReceipt `json:"opencode_step,omitempty"`
+	WatchingOpenCodeStep bool                          `json:"watching_opencode_step,omitempty"`
 }
 type codexTaskCoordinator interface {
 	CoordinatorTask(context.Context, string, codexNativeThread, func() error) (nativeCoordinatorTask, error)
