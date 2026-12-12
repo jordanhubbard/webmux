@@ -29,6 +29,19 @@ describe('independent evaluator pane', () => {
   expect(mock.askEvaluator).not.toHaveBeenCalled();
   expect(mock.repairEvaluator).not.toHaveBeenCalled();
  });
+ it('shows the existing OpenCode receipt as delivery with an unconfirmed model result', async () => {
+  const at = '2026-12-06T12:00:00Z';
+  mock.getEvaluator.mockResolvedValue({ ...view, entries: [
+   { sequence: 1, at, kind: 'steering_queued', target: 'opencode:owned', text: 'Steering queued.' },
+   { sequence: 2, at, kind: 'native_receipt', target: 'opencode:owned', text: 'Native transcript confirmed the earlier input was accepted.', receipt: 'OpenCode delivery receipt' },
+   { sequence: 3, at, kind: 'native_receipt', target: 'codex:owned', text: 'Codex acknowledgement.', receipt: 'Codex evidence' },
+  ] });
+  render(<EvaluatorPane />);
+  expect(await screen.findByText(/steering delivered · opencode:owned/)).toBeVisible();
+  expect(screen.getByText('Model-step result unconfirmed.')).toBeVisible();
+  expect(screen.getByText(/steering queued · opencode:owned/)).toBeVisible();
+  expect(screen.getByText(/native receipt · codex:owned/)).toBeVisible();
+ });
  it('opens server Settings for an unconfigured worker without asking for keys in the pane', async () => {
   mock.getEvaluator.mockResolvedValue({ ...view, status: 'blocked', blocker_code: 'not_configured', blocker: 'Evaluator model connection is not configured.' });
   const configure = vi.fn();
