@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"io"
 	"os"
@@ -14,9 +15,10 @@ import (
 )
 
 const (
-	claudeCompleteReason        = "native-claude-turn-complete"
-	claudePromptPendingReason   = "native-claude-prompt-awaiting-model"
-	claudeFollowupPendingReason = "native-claude-tool-result-awaiting-model"
+	claudeCompleteReason          = "native-claude-turn-complete"
+	claudePromptPendingReason     = "native-claude-prompt-awaiting-model"
+	claudeFollowupPendingReason   = "native-claude-tool-result-awaiting-model"
+	claudeBackgroundPendingReason = "native-claude-background-work-pending"
 )
 
 // Bind the latest authenticated hook to committed records for the same prompt.
@@ -75,7 +77,7 @@ func inspectClaudeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	interrupted := sameTurn && a.claudeTurn.Interrupted
 	complete := sameTurn && a.claudeTurn.Quiescent && evidence.settledOffset > 0
 	pending := sameTurn && a.claudeTurn.Event == "UserPromptSubmit" && evidence.pendingOffset > 0
-	if err != nil || !evidence.unmatched && !interrupted && !complete && !pending {
+	if err != nil || !evidence.unmatched && !evidence.background && !interrupted && !complete && !pending {
 		return checkpoint
 	}
 	if pending && !evidence.unmatched && previous != nil && previous.Provider == a.CLI &&
@@ -99,6 +101,8 @@ func inspectClaudeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	switch {
 	case evidence.unmatched:
 		checkpoint.Reason = "native-claude-tool-outcome-uncertain"
+	case evidence.background:
+		checkpoint.Reason = claudeBackgroundPendingReason
 	case interrupted:
 		checkpoint.Reason = "native-claude-user-interrupt-recorded"
 	case complete:
@@ -134,6 +138,7 @@ func copyClaudePrefix(ctx context.Context, file *os.File, size int64, destinatio
 type claudeJournalEvidence struct {
 	promptID        string
 	unmatched       bool
+	background      bool
 	settledOffset   int64
 	settledSequence uint64
 	pendingOffset   int64
@@ -151,9 +156,12 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 	var sequence uint64
 	type toolObservation struct {
 		prompt  string
+		name    string
 		matched bool
 	}
 	tools := make(map[string]toolObservation)
+	background := make(map[string]string)
+	pendingAgents := 0
 	for {
 		line, complete, err := taskRecord(ctx, reader)
 		if !complete {
@@ -179,7 +187,17 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 			Cwd                   string            `json:"cwd"`
 			IsSidechain           bool              `json:"isSidechain"`
 			PromptID              string            `json:"promptId"`
-			Attachment            struct {
+			ToolUseResult         json.RawMessage   `json:"toolUseResult"`
+			PendingAgents         int               `json:"pendingBackgroundAgentCount"`
+			PromptSource          string            `json:"promptSource"`
+			RowSource             string            `json:"rowSource"`
+			TurnOrigin            string            `json:"turnOrigin"`
+			Origin                struct {
+				Kind     string `json:"kind"`
+				Producer string `json:"producer"`
+				RunID    string `json:"runId"`
+			} `json:"origin"`
+			Attachment struct {
 				Type string `json:"type"`
 			} `json:"attachment"`
 			Message struct {
@@ -223,6 +241,7 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 					stopSummary = record.UUID
 				}
 			case "turn_duration":
+				pendingAgents = record.PendingAgents
 				evidence.settledOffset = 0
 				if stopSummary != "" && record.ParentUUID == stopSummary && record.IsMeta != nil && !*record.IsMeta &&
 					record.Duration != nil && *record.Duration >= 0 {
@@ -236,6 +255,14 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 				assistantEnded = false
 			}
 			continue
+		}
+		if record.Type == "user" && record.PromptSource == "system" && record.RowSource == "recorded" &&
+			record.TurnOrigin == "task_notification" && record.Origin.Kind == "task-notification" &&
+			record.Origin.Producer == "session-task" && validTaskID(record.Origin.RunID) {
+			taskID, toolID := claudeCompletedBackgroundTask(record.Message.Content)
+			if toolID != "" && background[taskID] == toolID {
+				delete(background, taskID)
+			}
 		}
 		evidence.settledOffset = 0
 		stopSummary = ""
@@ -253,6 +280,7 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 		var parts []struct {
 			Type      string `json:"type"`
 			ID        string `json:"id"`
+			Name      string `json:"name"`
 			ToolUseID string `json:"tool_use_id"`
 		}
 		if len(record.Message.Content) != 0 && record.Message.Content[0] == '[' {
@@ -273,7 +301,7 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 				if _, found := tools[part.ID]; found || len(tools) >= 10000 || !validTaskID(part.ID) {
 					return claudeJournalEvidence{}, errors.New("ambiguous Claude tool invocation")
 				}
-				tool := toolObservation{}
+				tool := toolObservation{name: part.Name}
 				if follows && record.Message.StopReason == "tool_use" {
 					tool.prompt = pendingPrompt
 				}
@@ -286,6 +314,18 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 				allPendingToolResults = allPendingToolResults && tool.prompt != "" && tool.prompt == pendingPrompt
 				tool.matched = true
 				tools[part.ToolUseID] = tool
+				if len(parts) == 1 {
+					id, err := claudeBackgroundTaskID(tool.name, record.ToolUseResult)
+					if err != nil {
+						return claudeJournalEvidence{}, err
+					}
+					if id != "" {
+						if _, exists := background[id]; exists || !validTaskID(id) {
+							return claudeJournalEvidence{}, errors.New("ambiguous Claude background task")
+						}
+						background[id] = part.ToolUseID
+					}
+				}
 			}
 		}
 		plainPrompt := len(record.Message.Content) != 0 && record.Message.Content[0] == '"'
@@ -312,7 +352,62 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 			}
 		}
 	}
+	evidence.background = len(background) != 0 || pendingAgents > 0
 	return evidence, nil
+}
+
+// Each qualified Claude tool reports a different structured launch receipt.
+func claudeBackgroundTaskID(tool string, raw json.RawMessage) (string, error) {
+	if len(raw) == 0 || raw[0] != '{' {
+		return "", nil
+	}
+	switch tool {
+	case "Bash", "Monitor", "Agent":
+	default:
+		return "", nil
+	}
+	var result struct {
+		BackgroundTaskID string `json:"backgroundTaskId"`
+		TaskID           string `json:"taskId"`
+		Persistent       *bool  `json:"persistent"`
+		TimeoutMS        *int64 `json:"timeoutMs"`
+		AgentID          string `json:"agentId"`
+		IsAsync          bool   `json:"isAsync"`
+		Status           string `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return "", err
+	}
+	switch {
+	case tool == "Bash":
+		return result.BackgroundTaskID, nil
+	case tool == "Monitor" && result.Persistent != nil && result.TimeoutMS != nil && *result.TimeoutMS > 0:
+		return result.TaskID, nil
+	case tool == "Agent" && result.IsAsync && result.Status == "async_launched":
+		return result.AgentID, nil
+	default:
+		return "", nil
+	}
+}
+
+// The caller verifies the notification origin. Only a terminal notification
+// with both provider-assigned IDs can settle an observed background command.
+func claudeCompletedBackgroundTask(content json.RawMessage) (string, string) {
+	var message string
+	if json.Unmarshal(content, &message) != nil || !strings.HasPrefix(strings.TrimSpace(message), "<task-notification>") {
+		return "", ""
+	}
+	var notice struct {
+		XMLName xml.Name `xml:"task-notification"`
+		Tasks   []string `xml:"task-id"`
+		Tools   []string `xml:"tool-use-id"`
+		Status  []string `xml:"status"`
+	}
+	if xml.Unmarshal([]byte(message), &notice) != nil || len(notice.Tasks) != 1 || len(notice.Tools) != 1 ||
+		len(notice.Status) != 1 || notice.Status[0] != "completed" {
+		return "", ""
+	}
+	return notice.Tasks[0], notice.Tools[0]
 }
 
 func claudePendingContextAttachment(kind string) bool {
