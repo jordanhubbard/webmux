@@ -49,6 +49,55 @@ test('a normally closed viewer reconnects to the same live terminal', async ({ p
   }
 });
 
+test('a viewer that stops receiving frames reconnects to the same live terminal', async ({ page, request }) => {
+  test.skip(process.platform === 'win32', 'Native tmux lifecycle qualification requires Unix');
+  const created = await request.post('/api/sessions', { data: { transport: 'local', cols: 100, rows: 30 } });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  const target = `webmux-${id}`;
+  const endpoint = `/api/term/${encodeURIComponent(id)}`;
+  const panePid = () => execFileSync('tmux', ['display-message', '-p', '-t', target, '#{pane_pid}'], { encoding: 'utf8' }).trim();
+  let connections = 0;
+  let heartbeatReceived = false;
+  let dropFrames = false;
+  await page.routeWebSocket(url => url.pathname === endpoint, route => {
+    const original = ++connections === 1;
+    const upstream = route.connectToServer();
+    upstream.onMessage(message => {
+      if (original && dropFrames) return;
+      route.send(message);
+      if (original && typeof message === 'string' && JSON.parse(message).type === 'viewer_heartbeat') {
+        heartbeatReceived = true;
+      }
+    });
+  });
+  await page.clock.install();
+  try {
+    await page.goto('/');
+    const tile = page.getByTestId(`tile-cell-${id}`);
+    await expect(tile.locator('.xterm-helper-textarea')).toBeVisible();
+    await expect.poll(async () => (await (await request.get(`/api/session-recovery/${id}`)).json()).shell_ready).toBe(true);
+    await expect.poll(() => heartbeatReceived, { timeout: 10_000 }).toBe(true);
+    const originalPid = panePid();
+    expect(connections).toBe(1);
+
+    // Leave both transports open while the first viewer receives no frames.
+    dropFrames = true;
+    await page.clock.fastForward(20_100);
+    await page.clock.runFor(1_100);
+    await expect.poll(() => connections).toBe(2);
+    expect((await (await request.get(`/api/sessions/${id}`)).json()).state).toBe('connected');
+    await expect(tile.getByRole('button', { name: 'Reconnect viewer', exact: true })).toHaveCount(0);
+    await tile.locator('.xterm-helper-textarea').focus();
+    await page.keyboard.type("printf '\\nSTALLED_%s\\n' RECOVERED");
+    await page.keyboard.press('Enter');
+    await expect(tile.locator('.xterm-rows')).toContainText('STALLED_RECOVERED');
+    expect(panePid()).toBe(originalPid);
+  } finally {
+    await request.delete(`/api/sessions/${id}`);
+  }
+});
+
 test('local recovery keeps surviving jobs, requires explicit replay, and restores a terminal with one click', async ({ page, request }, info) => {
   test.skip(process.platform === 'win32', 'Native tmux lifecycle qualification requires Unix');
   test.setTimeout(90_000);

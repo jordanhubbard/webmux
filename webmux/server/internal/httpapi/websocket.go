@@ -107,6 +107,8 @@ func inputErrorMessage(err error) string {
 	}
 }
 
+const viewerHeartbeatQuery = "viewer_heartbeat"
+
 func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	// Register before upgrading so shutdown also waits for in-flight handshakes.
 	s.socketMu.Lock()
@@ -200,6 +202,7 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		closing.Reject(message)
 		return
 	}
+	heartbeat := !nativeSelected && r.URL.Query().Get(viewerHeartbeatQuery) == "1"
 	var toggles sync.WaitGroup
 	var lastInputNotice time.Time
 	toggleSlots := make(chan struct{}, 16)
@@ -214,6 +217,13 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		}()
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
+		write := func(payload []byte) error {
+			if err := connection.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
+				return err
+			}
+			// Keep each JSON value in one message even when output exceeds the write buffer.
+			return connection.WriteMessage(websocket.TextMessage, payload)
+		}
 		for {
 			if closing.Active() {
 				return
@@ -239,6 +249,11 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 					closing.Begin(1008, "Unauthorized")
 					return
 				}
+				if heartbeat && !closing.Active() {
+					if err := write([]byte(`{"type":"viewer_heartbeat"}`)); err != nil {
+						return
+					}
+				}
 			case <-viewer.Ready():
 				if closing.Active() {
 					return
@@ -252,12 +267,7 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 				if err != nil {
 					return
 				}
-				if err := connection.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
-					return
-				}
-				// WriteMessage sends the complete JSON value in one frame even
-				// when PTY output exceeds the connection's small write buffer.
-				if err := connection.WriteMessage(websocket.TextMessage, payload); err != nil {
+				if err := write(payload); err != nil {
 					return
 				}
 			}

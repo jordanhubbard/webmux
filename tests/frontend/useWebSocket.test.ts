@@ -75,7 +75,7 @@ describe('useWebSocket', () => {
       useWebSocket({ sessionId: 'abc', onMessage: vi.fn() })
     );
     expect(MockWebSocket.instances.length).toBe(1);
-    expect(MockWebSocket.instances[0].url).toBe('ws://localhost/api/term/abc');
+    expect(MockWebSocket.instances[0].url).toBe('ws://localhost/api/term/abc?viewer_heartbeat=1');
   });
 
   it('calls onOpen when connection opens', async () => {
@@ -109,6 +109,31 @@ describe('useWebSocket', () => {
       MockWebSocket.instances[0].simulateMessage({ type: 'output', data: 'hello' });
     });
     expect(onMessage).toHaveBeenCalledWith({ type: 'output', data: 'hello' });
+  });
+
+  it('only times out sockets that have advertised a heartbeat', async () => {
+    const useWebSocket = await importHook();
+    const onMessage = vi.fn();
+    const onClose = vi.fn();
+    renderHook(() => useWebSocket({ sessionId: 's1', onMessage, onClose }));
+    const first = MockWebSocket.instances[0];
+    act(() => first.simulateOpen());
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(first.closeCalled).toBe(false);
+
+    act(() => first.simulateMessage({ type: 'viewer_heartbeat' }));
+    expect(onMessage).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(19_999));
+    act(() => first.simulateMessage({ type: 'output', data: 'hello' }));
+    act(() => vi.advanceTimersByTime(19_999));
+    expect(first.closeCalled).toBe(false);
+    act(() => vi.advanceTimersByTime(1));
+    expect(first.closeCode).toBe(4000);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(MockWebSocket.instances).toHaveLength(2);
+    act(() => first.simulateClose());
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('ignores malformed messages', async () => {
