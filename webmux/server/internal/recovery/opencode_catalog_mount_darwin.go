@@ -119,7 +119,9 @@ func RunOpenCodeCatalogGuard() (result error) {
 		return err
 	}
 	image := filepath.Join(stage, "catalog.dmg")
-	if err := openCodeDiskImage("create", "-quiet", "-srcfolder", input, "-fs", "HFS+", "-format", "UDRO", image); err != nil {
+	// Build the HFS+ image directly. The mount checks below still verify that
+	// the catalog has its original owner and bytes on a read-only volume.
+	if err := openCodeDiskImage("makehybrid", "-quiet", "-hfs", "-o", image, input); err != nil {
 		return fmt.Errorf("%w: image creation failed", errOpenCodeCatalogMount)
 	}
 	mount, err := os.MkdirTemp(openCodeCatalogMountParent, openCodeCatalogMountPrefix)
