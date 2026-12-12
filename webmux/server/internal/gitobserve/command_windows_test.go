@@ -38,7 +38,7 @@ func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
 	}
 	wait := timing.WindowsWait
 	if wait == nil || wait.ExitObservedAfter == nil || *wait.ExitObservedAfter < 0 || wait.OutputDrain < 0 ||
-		wait.JobCleanup < 0 || wait.OutputDrain+wait.JobCleanup > timing.Wait {
+		wait.JobCleanup < 0 || wait.OutputDrain+wait.JobCleanup > timing.Start+timing.Wait {
 		t.Fatalf("Windows wait timing was lost or outside the wait interval: %+v", wait)
 	}
 }
@@ -78,5 +78,42 @@ func TestWindowsOwnedGitCancellationStopsDescendants(t *testing.T) {
 	time.Sleep(2200 * time.Millisecond)
 	if _, err := os.Stat(filepath.Join(command.Dir, "child-late")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Git child survived cancellation: %v", err)
+	}
+}
+
+func TestWindowsOwnedGitFinishesJobBeforeJoin(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	command, preparation := CommandContext(ctx, "-c", "alias.webmuxprobe=!f() { ( echo ready > child-ready; sleep 3; echo late > child-late ) </dev/null >/dev/null 2>&1 & while [ ! -f child-ready ]; do sleep 0.01; done; echo started; }; f", "webmuxprobe")
+	command.Dir = t.TempDir()
+	command.WaitDelay = 200 * time.Millisecond
+	var stdout bytes.Buffer
+	command.Stdout = &stdout
+	wait := Start(ctx, "test.windows-owned-git", time.Now(), command, preparation)
+	if command.Process == nil {
+		t.Fatalf("Git did not start: %v", wait())
+	}
+	// The caller may be joining another command while this job exits.
+	// Give a surviving descendant enough time to write its marker.
+	ready := filepath.Join(command.Dir, "child-ready")
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatalf("Git descendant did not start: %v", wait())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(3500 * time.Millisecond)
+	_, markerErr := os.Stat(filepath.Join(command.Dir, "child-late"))
+	if err := wait(); err != nil {
+		t.Fatalf("owned Git exit: %v", err)
+	}
+	if strings.TrimSpace(stdout.String()) != "started" {
+		t.Fatalf("owned Git output changed: %q", stdout.String())
+	}
+	if !errors.Is(markerErr, os.ErrNotExist) {
+		t.Fatalf("descendant survived until the caller joined Git: %v", markerErr)
 	}
 }

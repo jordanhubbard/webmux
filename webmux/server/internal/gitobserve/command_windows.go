@@ -147,13 +147,19 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 	copies := streams.copyOutput()
 	closeJob := sync.OnceFunc(func() { _ = windows.CloseHandle(job) })
 	stopWatching := context.AfterFunc(ctx, closeJob)
-	return func() error {
+	// Parallel witnesses may be joined in a different order than they exit.
+	// Observe each process and finish its job independently of the caller.
+	type result struct {
+		state *os.ProcessState
+		err   error
+	}
+	finished := make(chan result, 1)
+	go func() {
 		state, waitErr := command.Process.Wait()
 		var exitObserved, outputDrained time.Time
 		if trace != nil {
 			exitObserved = time.Now()
 		}
-		command.ProcessState = state
 		copyErr := waitGitOutput(closeJob, copies, len(streams.readers), command.WaitDelay)
 		if trace != nil {
 			outputDrained = time.Now()
@@ -169,16 +175,23 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 				trace.WindowsWait.ExitObservedAfter = &process.AfterExit
 			}
 		}
+		err := waitErr
+		if err == nil {
+			if state.Success() {
+				err = copyErr
+			} else {
+				err = &exec.ExitError{ProcessState: state}
+			}
+		}
+		finished <- result{state: state, err: err}
+	}()
+	return func() error {
+		result := <-finished
+		command.ProcessState = result.state
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if waitErr != nil {
-			return waitErr
-		}
-		if !state.Success() {
-			return &exec.ExitError{ProcessState: state}
-		}
-		return copyErr
+		return result.err
 	}, nil
 }
 

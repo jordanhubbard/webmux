@@ -46,6 +46,14 @@ func coordinationInspectionTrace(ctx context.Context, logger *slog.Logger, reque
 					slog.Int64("cpu_ns", timing.CPU.Nanoseconds()),
 					slog.Int64("after_exit_ns", timing.AfterExit.Nanoseconds())))
 			}
+			if timing := event.WindowsWait; timing != nil {
+				wait := []any{slog.Int64("output_drain_ns", timing.OutputDrain.Nanoseconds()),
+					slog.Int64("job_cleanup_ns", timing.JobCleanup.Nanoseconds())}
+				if timing.ExitObservedAfter != nil {
+					wait = append(wait, slog.Int64("exit_observed_after_ns", timing.ExitObservedAfter.Nanoseconds()))
+				}
+				fields = append(fields, slog.Group("windows_wait", wait...))
+			}
 			logger.DebugContext(ctx, "coordination repository witness", fields...)
 		}
 		if overflow != 0 {

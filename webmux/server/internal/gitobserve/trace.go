@@ -90,7 +90,7 @@ func Run(ctx context.Context, phase string, preparedAt time.Time, command *exec.
 }
 
 // Start launches a command on the caller's thread. The returned function must
-// be called once to reap it and publish its observation on the waiting thread.
+// be called once to collect its result and publish its observation on the waiting thread.
 // Wait includes time spent running another command before joining this one.
 func Start(ctx context.Context, phase string, preparedAt time.Time, command *exec.Cmd, preparation ...Preparation) func() error {
 	observe, _ := ctx.Value(traceKey{}).(func(Event))
