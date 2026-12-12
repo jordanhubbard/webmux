@@ -148,6 +148,7 @@ func (s *Server) openCodeSource(ctx context.Context, owner string, observed sess
 		if e == nil && r.Outcome == "journaled" {
 			out.Receipt.Outcome = "acknowledged"
 			out.MessageID = r.Entry
+			out.OpenCodeStep = r.Step
 		}
 		return out, e
 	}

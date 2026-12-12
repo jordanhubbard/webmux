@@ -10,6 +10,7 @@ import (
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
@@ -47,9 +48,10 @@ type nativeSteeringReceipt struct {
 	NativeCode *int                    `json:"native_code,omitempty"`
 }
 type nativeSteeringReadback struct {
-	Receipt   nativeSteeringReceipt
-	MessageID string
-	Next      *string
+	Receipt      nativeSteeringReceipt
+	MessageID    string
+	Next         *string
+	OpenCodeStep *recovery.OpenCodeStepReceipt `json:"opencode_step,omitempty"`
 }
 type codexTaskCoordinator interface {
 	CoordinatorTask(context.Context, string, codexNativeThread, func() error) (nativeCoordinatorTask, error)
