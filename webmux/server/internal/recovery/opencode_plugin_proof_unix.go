@@ -662,6 +662,10 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.Fil
 		current.Size() > maxOpenCodeProofBytes-p.bytes {
 		return ErrOpenCodeNotDispatched
 	}
+	var before unix.Stat_t
+	if err := unix.Fstat(fd, &before); err != nil || before.Size != current.Size() {
+		return ErrOpenCodeNotDispatched
+	}
 	_ = p.encoder.Encode(current.Size())
 	writer := io.Writer(p.digest)
 	if content != nil {
@@ -669,6 +673,19 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.Fil
 	}
 	n, err := io.Copy(writer, io.LimitReader(file, current.Size()+1))
 	if err != nil || n != current.Size() {
+		return ErrOpenCodeNotDispatched
+	}
+	// Bytes read through the descriptor are only a valid observation of the
+	// startup namespace if the same file still occupies the discovered name.
+	// A same-size in-place edit must also invalidate the capture.
+	var after unix.Stat_t
+	if err := unix.Fstatat(int(parent.Fd()), filepath.Base(path), &after, unix.AT_SYMLINK_NOFOLLOW); err != nil ||
+		after.Dev != before.Dev || after.Ino != before.Ino || after.Mode != before.Mode ||
+		after.Size != before.Size || after.Mtim != before.Mtim || after.Ctim != before.Ctim {
+		return ErrOpenCodeNotDispatched
+	}
+	named, err := root.Lstat(path)
+	if err != nil || !named.Mode().IsRegular() || !os.SameFile(current, named) {
 		return ErrOpenCodeNotDispatched
 	}
 	p.bytes += n

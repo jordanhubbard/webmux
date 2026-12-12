@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestOpenCodeAutomaticLaunchDoesNotProbeWithLoaderOverrides(t *testing.T) {
@@ -79,6 +80,64 @@ func TestOpenCodeStartupProofRefusesReplacedDiscoveredFile(t *testing.T) {
 	}
 	if contents, err := read(); err == nil || len(contents) != 0 {
 		t.Fatalf("symlink to original inode: %q, %v", contents, err)
+	}
+}
+
+type openCodeProofMutation func() error
+
+func (mutate openCodeProofMutation) Write(data []byte) (int, error) {
+	if err := mutate(); err != nil {
+		return 0, err
+	}
+	return len(data), nil
+}
+
+func TestOpenCodeStartupProofRefusesChangesDuringRead(t *testing.T) {
+	for _, change := range []string{"same-size write with restored modification time", "replaced parent"} {
+		t.Run(change, func(t *testing.T) {
+			dir := t.TempDir()
+			name := filepath.Join("startup", "opencode.json")
+			path := filepath.Join(dir, name)
+			if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(`{"model":"old"}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			mtime := time.Unix(1_700_000_000, 0)
+			if err := os.Chtimes(path, mtime, mtime); err != nil {
+				t.Fatal(err)
+			}
+			observed, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+
+			mutate := openCodeProofMutation(func() error {
+				if change == "replaced parent" {
+					if err := os.Rename(filepath.Dir(path), filepath.Join(dir, "old-startup")); err != nil {
+						return err
+					}
+					if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+						return err
+					}
+				}
+				if err := os.WriteFile(path, []byte(`{"model":"new"}`), 0600); err != nil {
+					return err
+				}
+				return os.Chtimes(path, mtime, mtime)
+			})
+			digest := sha256.New()
+			proof := openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
+			if err := proof.addFile(root, name, observed, mutate); !errors.Is(err, ErrOpenCodeNotDispatched) {
+				t.Fatalf("startup proof accepted an input that changed during read: %v", err)
+			}
+		})
 	}
 }
 
