@@ -69,7 +69,8 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
 		TaskEvidence: true, OpenCodeTaskEvidence: true, ClaudeTaskEvidence: true, ClaudePendingEvidence: true,
-		ExecutionBootEvidence: true, WindowsRebootEvidence: true, OpenCodeBootEvidence: true, OpenCodeRecoveryEvidence: true,
+		ExecutionBootEvidence: true, WindowsRebootEvidence: true, CodexWriterExitEvidence: true,
+		OpenCodeBootEvidence: true, OpenCodeRecoveryEvidence: true,
 	})
 	cancel()
 	b.mu.Lock()

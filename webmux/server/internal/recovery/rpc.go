@@ -29,6 +29,7 @@ type RPCRequest struct {
 	ExecutionBootEvidence    bool                       `json:"execution_boot_evidence,omitempty"`
 	ClaudeTaskEvidence       bool                       `json:"claude_task_evidence,omitempty"`
 	ClaudePendingEvidence    bool                       `json:"claude_pending_evidence,omitempty"`
+	CodexWriterExitEvidence  bool                       `json:"codex_writer_exit_evidence,omitempty"`
 	OpenCodeBootEvidence     bool                       `json:"opencode_boot_evidence,omitempty"`
 	OpenCodeTaskEvidence     bool                       `json:"opencode_task_evidence,omitempty"`
 	OpenCodeRecoveryEvidence bool                       `json:"opencode_recovery_evidence,omitempty"`
@@ -380,6 +381,9 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	wireState := state
 	if !request.OpenCodeRecoveryEvidence {
 		wireState.OpenCodeContinuation = nil
+	}
+	if cli := state.waitingCodexWriterCLI(request.Key, request.TaskEvidence && request.CodexWriterExitEvidence); cli != nil {
+		wireState.CLI = cli
 	}
 	if request.TaskEvidence && request.ExecutionBootEvidence && request.WindowsRebootEvidence && state.WindowsRebootCheckpoint != nil && state.Control != nil && state.Control.Mode == "waiting" {
 		if verified := state.rebootCheckpointCLI(request.Key, currentExecutionBoot()); verified != nil {

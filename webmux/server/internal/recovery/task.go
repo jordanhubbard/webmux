@@ -49,7 +49,8 @@ func (t *TaskCheckpoint) UnknownDiagnosticReason() string {
 		return ""
 	}
 	switch t.Reason {
-	case "incomplete-or-unreadable-task-record",
+	case claudeBackgroundPendingReason,
+		"incomplete-or-unreadable-task-record",
 		"malformed-task-record",
 		"native-configuration-unavailable",
 		"native-goal-binding-mismatch",
@@ -139,7 +140,9 @@ func (t *TaskCheckpoint) AllowsAutomaticNativeOnHost(a *Activity, control *Event
 		control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
 	windowsRestart := a.Platform == "windows" && a.NativeEvidence == rebootCheckpointEvidence &&
 		control != nil && control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
-	return t.Provider == "codex" && (a.CanAutoResumeNative() || sharedRestart || windowsRestart)
+	linuxExit := a.Platform == "linux" && a.NativeEvidence == codexWriterExitEvidence &&
+		control != nil && control.Mode == "waiting" && control.Instance != a.ShellInstance
+	return t.Provider == "codex" && (a.CanAutoResumeNative() || sharedRestart || windowsRestart || linuxExit)
 }
 
 func (t *TaskCheckpoint) Validate() error {
@@ -208,10 +211,15 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		return unknownTask(a, "provider-task-evidence-unavailable")
 	}
 	trustedIdentity := a.NativeEvidence == "process-state" || a.NativeEvidence == "native-selection"
-	// A short-lived exact-ID resume can exit before the process observer samples
-	// its descriptor. Read its previously authenticated exact journal, but never
-	// promote the selector into automatic execution confidence.
-	continuity := (a.NativeEvidence == "launch-selector" || a.NativeEvidence == rebootCheckpointEvidence) && previous != nil && previous.Provider == a.CLI && previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
+	// An exact-ID launch or a waiting worker can retain the previously
+	// authenticated journal after the observer loses the writer. Reconcile the
+	// task history without granting authority to resume it automatically.
+	readOnlyIdentity := a.NativeEvidence == "launch-selector" ||
+		a.NativeEvidence == rebootCheckpointEvidence ||
+		a.NativeEvidence == codexWriterExitEvidence ||
+		(a.NativeEvidence == "unavailable" && a.waiting)
+	continuity := readOnlyIdentity && previous != nil && previous.Provider == a.CLI &&
+		previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
 	if !ValidNativeID(a.CLI, a.NativeSessionID) || !trustedIdentity && !continuity {
 		return unknownTask(a, "native-identity-unavailable")
 	}
@@ -252,6 +260,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	before, err := file.Stat()
 	if err != nil || !before.Mode().IsRegular() {
 		return unknownTask(a, "native-journal-unavailable")
+	}
+	if a.codexWriter != nil && !matchesCodexWriterJournal(*a.codexWriter, before) {
+		return unknownTask(a, "native-journal-binding-mismatch")
 	}
 	reader := bufio.NewReaderSize(file, 64<<10)
 	header, complete, err := taskRecord(ctx, reader)

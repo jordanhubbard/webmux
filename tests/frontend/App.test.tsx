@@ -292,17 +292,41 @@ describe('App', () => {
     expect(screen.getByRole('button',{name:/^Add server$/})).toBeVisible();
   });
 
-  it('opens application settings from the gear in trusted mode', async () => {
+  it('opens application settings from the gear in trusted mode', async ({ onTestFailed }) => {
+    const startedAt = performance.now();
+    const cpuAtStart = process.cpuUsage();
+    const timings: Record<string, { elapsedMs: number; processCpuMs: number }> = {};
+    const mark = (phase: string) => {
+      const cpu = process.cpuUsage(cpuAtStart);
+      timings[phase] = {
+        elapsedMs: Math.round(performance.now() - startedAt),
+        processCpuMs: Math.round((cpu.user + cpu.system) / 1000),
+      };
+    };
+    onTestFailed(() => {
+      mark('failure reported');
+      console.error('Settings dialog test timings', JSON.stringify(timings));
+    });
+
     mockAuth.isLoading = false;
     mockAuth.isAuthenticated = true;
     mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
     render(<App />);
+    mark('App rendered');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    const more = await screen.findByRole('button', { name: 'More' });
+    mark('More button found');
+    fireEvent.click(more);
+    mark('More clicked');
+    const settings = await screen.findByRole('button', { name: 'Settings' });
+    mark('Settings button found');
+    fireEvent.click(settings);
+    mark('Settings clicked');
 
     expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeDefined();
+    mark('Settings dialog found');
     expect(await screen.findByText('Log terminal sessions to disk')).toBeDefined();
+    mark('Settings content found');
   });
 
   it('shows a blocking timeout dialog and returns to sign in', async () => {
