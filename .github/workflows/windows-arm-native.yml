@@ -68,20 +68,24 @@ jobs:
         shell: pwsh
         working-directory: webmux/server
         run: |
-          # #1194 reproduced an HTTP API timeout when NTFS recovery tests ran alongside it.
+          # Keep the HTTP API and NTFS recovery suites separate from the other
+          # server packages to reduce contention under the same deadlines (#1194, #1340).
           $packages = @(go list ./...)
           if ($LASTEXITCODE -ne 0) { throw 'Could not enumerate native ARM64 server packages' }
+          $httpapi = 'github.com/jordanhubbard/webmux/server/internal/httpapi'
           $recovery = 'github.com/jordanhubbard/webmux/server/internal/recovery'
-          $serverPackages = @($packages | Where-Object { $_ -cne $recovery })
-          if ($serverPackages.Count -eq 0 -or $serverPackages.Count -ne ($packages.Count - 1)) {
-            throw 'Expected the recovery package once in the native ARM64 server inventory'
+          $serverPackages = @($packages | Where-Object { $_ -cne $httpapi -and $_ -cne $recovery })
+          if ($serverPackages.Count -eq 0 -or $serverPackages.Count -ne ($packages.Count - 2) -or $packages -cnotcontains $httpapi -or $packages -cnotcontains $recovery) {
+            throw 'Expected the HTTP API and recovery packages once each in the native ARM64 server inventory'
           }
           $receipt = Join-Path $env:WEBMUX_ARM_RECEIPTS 'server-tests.jsonl'
-          go test -json @serverPackages -timeout=8m | Tee-Object -FilePath $receipt
+          go test -json $httpapi -timeout=8m | Tee-Object -FilePath $receipt
+          $httpapiExit = $LASTEXITCODE
+          go test -json @serverPackages -timeout=8m | Tee-Object -FilePath $receipt -Append
           $serverExit = $LASTEXITCODE
           go test -json $recovery -timeout=8m | Tee-Object -FilePath $receipt -Append
           $recoveryExit = $LASTEXITCODE
-          if ($serverExit -ne 0 -or $recoveryExit -ne 0) { throw 'Native ARM64 server tests failed' }
+          if ($httpapiExit -ne 0 -or $serverExit -ne 0 -or $recoveryExit -ne 0) { throw 'Native ARM64 server tests failed' }
           go vet ./...
           if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 server vet failed' }
       - name: Verify source provenance
