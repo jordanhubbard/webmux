@@ -1,0 +1,180 @@
+//go:build linux
+
+package recovery
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+func codexProcessState(pid int) (birth, state string, err error) {
+	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return "", "", err
+	}
+	end := strings.LastIndexByte(string(data), ')')
+	if end < 0 {
+		return "", "", errors.New("missing process name boundary")
+	}
+	fields := strings.Fields(string(data[end+1:]))
+	if len(fields) <= 19 {
+		return "", "", errors.New("missing process start time")
+	}
+	if _, err := strconv.ParseUint(fields[19], 10, 64); err != nil {
+		return "", "", err
+	}
+	return fields[19], fields[0], nil
+}
+
+func codexDescriptorCanWrite(descriptor string) bool {
+	info := filepath.Join(filepath.Dir(filepath.Dir(descriptor)), "fdinfo", filepath.Base(descriptor))
+	data, err := os.ReadFile(info)
+	if err != nil {
+		return false
+	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if value, ok := strings.CutPrefix(line, "flags:"); ok {
+			flags, err := strconv.ParseUint(strings.TrimSpace(value), 8, 64)
+			return err == nil && flags&unix.O_ACCMODE != unix.O_RDONLY
+		}
+	}
+	return false
+}
+
+func codexPIDNamespace() (string, error) {
+	pid, err := os.Readlink("/proc/self")
+	if err != nil || pid != strconv.Itoa(os.Getpid()) {
+		return "", errors.New("procfs does not describe the current PID namespace")
+	}
+	return os.Readlink("/proc/self/ns/pid")
+}
+
+func observeCodexWriter(launcher int, journal string) *codexWriterProcesses {
+	boot := currentExecutionBoot()
+	namespace, namespaceErr := codexPIDNamespace()
+	real, pathErr := filepath.EvalSymlinks(journal)
+	info, statErr := os.Stat(real)
+	started, state, birthErr := codexProcessState(launcher)
+	if !boot.valid() || namespaceErr != nil || pathErr != nil || statErr != nil || !info.Mode().IsRegular() || birthErr != nil || state == "Z" {
+		return nil
+	}
+	journalStat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || journalStat.Ino == 0 {
+		return nil
+	}
+	var writer codexProcessStamp
+	var ambiguous bool
+	files := processTreeOpenFilesWithOwner(launcher, func(path string) bool { return path == real }, func(pid int, descriptor string) {
+		birth, state, err := codexProcessState(pid)
+		if err != nil || state == "Z" || !codexDescriptorCanWrite(descriptor) {
+			return
+		}
+		opened, err := os.Stat(descriptor)
+		if err != nil || !os.SameFile(info, opened) {
+			return
+		}
+		if now, state, err := codexProcessState(pid); err != nil || state == "Z" || now != birth {
+			return
+		}
+		if writer.PID != 0 && writer.PID != pid {
+			ambiguous = true
+		}
+		writer = codexProcessStamp{PID: pid, Birth: birth}
+	})
+	if now, state, err := codexProcessState(launcher); err != nil || state == "Z" || now != started || len(files) == 0 || writer.PID == 0 || ambiguous {
+		return nil
+	}
+	return &codexWriterProcesses{
+		Boot: boot, Namespace: namespace, Launcher: codexProcessStamp{PID: launcher, Birth: started}, Writer: writer,
+		Device: uint64(journalStat.Dev), Inode: journalStat.Ino,
+	}
+}
+
+func exitedCodexProcess(stamp codexProcessStamp) bool {
+	if stamp.PID <= 1 || stamp.Birth == "" {
+		return false
+	}
+	birth, state, err := codexProcessState(stamp.PID)
+	if err == nil {
+		return birth != stamp.Birth || state == "Z" || state == "X"
+	}
+	// A missing proc entry is insufficient when PID visibility is restricted.
+	return errors.Is(err, os.ErrNotExist) && errors.Is(unix.Kill(stamp.PID, 0), unix.ESRCH)
+}
+
+func codexWriterExited(processes codexWriterProcesses, journal string) bool {
+	current := currentExecutionBoot()
+	namespace, namespaceErr := codexPIDNamespace()
+	if !current.valid() || !processes.Boot.valid() || current.Host != processes.Boot.Host ||
+		processes.Launcher.PID <= 1 || processes.Writer.PID <= 1 || processes.Launcher.Birth == "" || processes.Writer.Birth == "" ||
+		processes.Inode == 0 || namespaceErr != nil {
+		return false
+	}
+	if *current == *processes.Boot &&
+		(namespace != processes.Namespace || !exitedCodexProcess(processes.Launcher) || !exitedCodexProcess(processes.Writer)) {
+		return false
+	}
+	info, err := os.Stat(journal)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	return matchesCodexWriterJournal(processes, info) && !liveCodexJournalWriter(info)
+}
+
+func matchesCodexWriterJournal(processes codexWriterProcesses, info os.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && uint64(stat.Dev) == processes.Device && stat.Ino == processes.Inode
+}
+
+// A replacement writer may have taken ownership while the original launcher
+// was exiting. Refuse on an open journal or unreadable same-user Codex
+// process rather than create a second writer for the saved conversation.
+func liveCodexJournalWriter(info os.FileInfo) bool {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return true
+	}
+	for _, entry := range entries {
+		if _, err := strconv.Atoi(entry.Name()); err != nil {
+			continue
+		}
+		root := filepath.Join("/proc", entry.Name())
+		process, err := os.Stat(root)
+		if err != nil {
+			continue
+		}
+		stat, ok := process.Sys().(*syscall.Stat_t)
+		if !ok || stat.Uid != uint32(os.Geteuid()) {
+			continue
+		}
+		exe, err := os.Readlink(filepath.Join(root, "exe"))
+		if err != nil {
+			name, _ := os.ReadFile(filepath.Join(root, "comm"))
+			if strings.HasPrefix(string(name), "codex") && !errors.Is(err, os.ErrNotExist) {
+				return true
+			}
+			continue
+		}
+		if !strings.HasPrefix(filepath.Base(exe), "codex") {
+			continue
+		}
+		descriptors, err := os.ReadDir(filepath.Join(root, "fd"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		for _, descriptor := range descriptors {
+			path := filepath.Join(root, "fd", descriptor.Name())
+			candidate, err := os.Stat(path)
+			if err != nil && !errors.Is(err, os.ErrNotExist) || err == nil && os.SameFile(info, candidate) {
+				return true
+			}
+		}
+	}
+	return false
+}
