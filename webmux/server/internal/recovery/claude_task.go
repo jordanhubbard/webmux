@@ -314,14 +314,12 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 				allPendingToolResults = allPendingToolResults && tool.prompt != "" && tool.prompt == pendingPrompt
 				tool.matched = true
 				tools[part.ToolUseID] = tool
-				if tool.name == "Bash" && len(parts) == 1 && len(record.ToolUseResult) != 0 && record.ToolUseResult[0] == '{' {
-					var result struct {
-						BackgroundTaskID string `json:"backgroundTaskId"`
-					}
-					if err := json.Unmarshal(record.ToolUseResult, &result); err != nil {
+				if len(parts) == 1 {
+					id, err := claudeBackgroundTaskID(tool.name, record.ToolUseResult)
+					if err != nil {
 						return claudeJournalEvidence{}, err
 					}
-					if id := result.BackgroundTaskID; id != "" {
+					if id != "" {
 						if _, exists := background[id]; exists || !validTaskID(id) {
 							return claudeJournalEvidence{}, errors.New("ambiguous Claude background task")
 						}
@@ -356,6 +354,40 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 	}
 	evidence.background = len(background) != 0 || pendingAgents > 0
 	return evidence, nil
+}
+
+// Each qualified Claude tool reports a different structured launch receipt.
+func claudeBackgroundTaskID(tool string, raw json.RawMessage) (string, error) {
+	if len(raw) == 0 || raw[0] != '{' {
+		return "", nil
+	}
+	switch tool {
+	case "Bash", "Monitor", "Agent":
+	default:
+		return "", nil
+	}
+	var result struct {
+		BackgroundTaskID string `json:"backgroundTaskId"`
+		TaskID           string `json:"taskId"`
+		Persistent       *bool  `json:"persistent"`
+		TimeoutMS        *int64 `json:"timeoutMs"`
+		AgentID          string `json:"agentId"`
+		IsAsync          bool   `json:"isAsync"`
+		Status           string `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return "", err
+	}
+	switch {
+	case tool == "Bash":
+		return result.BackgroundTaskID, nil
+	case tool == "Monitor" && result.Persistent != nil && result.TimeoutMS != nil && *result.TimeoutMS > 0:
+		return result.TaskID, nil
+	case tool == "Agent" && result.IsAsync && result.Status == "async_launched":
+		return result.AgentID, nil
+	default:
+		return "", nil
+	}
 }
 
 // The caller verifies the notification origin. Only a terminal notification

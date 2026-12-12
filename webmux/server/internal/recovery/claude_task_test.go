@@ -40,6 +40,12 @@ func TestClaudeTaskMatchesToolResultsWithinProvenConversation(t *testing.T) {
 	providerNotice := strings.TrimSuffix(backgroundNotice, "}\n") +
 		`,"promptSource":"system","rowSource":"recorded","turnOrigin":"task_notification","origin":{"kind":"task-notification","producer":"session-task","runId":"native-run"}}` + "\n"
 	backgroundJournal := prompt + backgroundInvocation + backgroundResult
+	monitorJournal := prompt + strings.ReplaceAll(backgroundInvocation, "Bash", "Monitor") +
+		strings.ReplaceAll(backgroundResult, `"backgroundTaskId":"background-task"`, `"taskId":"background-task","persistent":false,"timeoutMs":10000`)
+	agentJournal := prompt + strings.ReplaceAll(backgroundInvocation, "Bash", "Agent") +
+		strings.ReplaceAll(backgroundResult, `"backgroundTaskId":"background-task"`, `"agentId":"background-task","isAsync":true,"status":"async_launched"`)
+	scopedSearch := prompt + strings.ReplaceAll(backgroundInvocation, "Bash", "Monitor") +
+		strings.ReplaceAll(backgroundResult, `"backgroundTaskId":"background-task"`, `"matches":[],"query":"Monitor","total_deferred_tools":20`)
 	const unknown = "provider-task-evidence-unavailable"
 	const uncertain = "native-claude-tool-outcome-uncertain"
 
@@ -56,6 +62,11 @@ func TestClaudeTaskMatchesToolResultsWithinProvenConversation(t *testing.T) {
 		{name: "untrusted notice does not finish the task", journal: backgroundJournal + backgroundNotice, reason: claudeBackgroundPendingReason},
 		{name: "wrong native tool id does not finish the task", journal: backgroundJournal + strings.ReplaceAll(providerNotice, "toolu_background", "wrong-tool"), reason: claudeBackgroundPendingReason},
 		{name: "provider notice settles matching background command", journal: backgroundJournal + providerNotice, reason: unknown},
+		{name: "monitor launch remains outstanding", journal: monitorJournal, reason: claudeBackgroundPendingReason},
+		{name: "agent launch remains outstanding", journal: agentJournal, reason: claudeBackgroundPendingReason},
+		{name: "monitor search result does not start a task", journal: scopedSearch, reason: unknown},
+		{name: "monitor receipt settles matching task", journal: monitorJournal + providerNotice, reason: unknown},
+		{name: "agent receipt settles matching task", journal: agentJournal + providerNotice, reason: unknown},
 		{name: "wrong journal session", journal: strings.ReplaceAll(prompt+invocations, id, "foreign-session"), reason: unknown},
 		{name: "wrong project", journal: prompt + invocations, reason: unknown,
 			adjust: func(a *Activity) { a.Cwd = t.TempDir() }},
