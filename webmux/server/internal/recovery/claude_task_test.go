@@ -39,6 +39,10 @@ func TestClaudeTaskMatchesToolResultsWithinProvenConversation(t *testing.T) {
 	backgroundNotice := record("user", `"<task-notification><task-id>background-task</task-id><tool-use-id>toolu_background</tool-use-id><status>completed</status></task-notification>"`, false)
 	providerNotice := strings.TrimSuffix(backgroundNotice, "}\n") +
 		`,"promptSource":"system","rowSource":"recorded","turnOrigin":"task_notification","origin":{"kind":"task-notification","producer":"session-task","runId":"native-run"}}` + "\n"
+	monitorExpiryNotice := strings.Replace(providerNotice,
+		"<tool-use-id>toolu_background</tool-use-id><status>completed</status>",
+		"<summary>Monitor event</summary><event>[Monitor expired after 9s with no events delivered.]</event>", 1)
+	monitorExpiryNotice = strings.Replace(monitorExpiryNotice, `,"runId":"native-run"`, "", 1)
 	backgroundJournal := prompt + backgroundInvocation + backgroundResult
 	monitorJournal := prompt + strings.ReplaceAll(backgroundInvocation, "Bash", "Monitor") +
 		strings.ReplaceAll(backgroundResult, `"backgroundTaskId":"background-task"`, `"taskId":"background-task","persistent":false,"timeoutMs":10000`)
@@ -63,6 +67,7 @@ func TestClaudeTaskMatchesToolResultsWithinProvenConversation(t *testing.T) {
 		{name: "wrong native tool id does not finish the task", journal: backgroundJournal + strings.ReplaceAll(providerNotice, "toolu_background", "wrong-tool"), reason: claudeBackgroundPendingReason},
 		{name: "provider notice settles matching background command", journal: backgroundJournal + providerNotice, reason: unknown},
 		{name: "monitor launch remains outstanding", journal: monitorJournal, reason: claudeBackgroundPendingReason},
+		{name: "monitor output resembling expiry does not settle the command", journal: monitorJournal + monitorExpiryNotice, reason: claudeBackgroundPendingReason},
 		{name: "agent launch remains outstanding", journal: agentJournal, reason: claudeBackgroundPendingReason},
 		{name: "monitor search result does not start a task", journal: scopedSearch, reason: unknown},
 		{name: "monitor receipt settles matching task", journal: monitorJournal + providerNotice, reason: unknown},
