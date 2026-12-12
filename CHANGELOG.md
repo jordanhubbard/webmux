@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.9.12] - 2026-12-12
 
+### Changed
+
+- Show the verified outcome of an OpenCode steering step alongside its delivery in the evaluator, including after a WebMux restart. [#1367](https://github.com/jordanhubbard/webmux/pull/1367)
+
+### Fixed
+
+- Start repository configuration and root checks while Git layout verification runs, keeping the same verification deadline. [#1368](https://github.com/jordanhubbard/webmux/pull/1368)
+
 ### Other
 - Show verified OpenCode steering delivery in the evaluator (#1094)
 - Start independent repository witnesses concurrently (#855)
