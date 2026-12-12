@@ -3,11 +3,14 @@ package recovery
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -52,9 +55,14 @@ func cliTextAt(cwd, binary string, includeStderr bool, args ...string) (string, 
 }
 
 func cliTextContext(parent context.Context, cwd, binary string, includeStderr bool, args ...string) (string, error) {
+	return cliTextWithExecutable(parent, cwd, binary, nil, includeStderr, args...)
+}
+
+func cliTextWithExecutable(parent context.Context, cwd, binary string, executable *os.File, includeStderr bool, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
+	pinOpenCodeCommand(cmd, executable)
 	cmd.Dir = cwd
 	cmd.Env = cmd.Environ()
 	var output boundedCLIOutput
@@ -90,7 +98,7 @@ func RunCLI(name string, args []string) error {
 }
 
 func runCLI(name string, args []string, binary string) error {
-	err := runNativeCLI(name, args, binary, false)
+	err := runNativeCLI(name, args, binary, false, nil)
 	var interrupted *claudeProcessExit
 	if !errors.As(err, &interrupted) {
 		return err
@@ -128,7 +136,7 @@ func codexExecCoordinationAvailable() bool {
 	return coordinationclient.Request(ctx, access, "GET", "/view", nil, io.Discard) == nil
 }
 
-func runNativeCLI(name string, args []string, binary string, recovering bool) error {
+func runNativeCLI(name string, args []string, binary string, recovering bool, continuation *openCodeContinuation) error {
 	cli := CLIName(name)
 	if cli == "" {
 		return errors.New("unknown coding CLI")
@@ -144,7 +152,16 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		}
 	}
 	bypass := instance == "" || os.Getenv("WEBMUX_RECOVERY_NATIVE_PARENT") == instance
-	if commandOnly(cli, args) {
+	command := commandOnly(cli, args)
+	if continuation != nil && (!recoverOpenCode || command) {
+		return errors.New("invalid OpenCode task continuation")
+	}
+	if continuation != nil {
+		if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+			return err
+		}
+	}
+	if command {
 		return executeCLI(cli, binary, args)
 	}
 	if bypass && !recoverOpenCode && claudeReviewID == "" {
@@ -159,11 +176,24 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	if err != nil {
 		return err
 	}
-	version, versionErr := cliOutput(binary, "--version")
+	var executable *os.File
+	if continuation != nil {
+		executable, err = sealOpenCodeExecutable(context.Background(), continuation.activity.Configuration.Executable)
+		if err != nil {
+			return err
+		}
+		if executable != nil {
+			defer executable.Close()
+		}
+	}
+	version, versionErr := cliTextWithExecutable(context.Background(), "", binary, executable, false, "--version")
 	if versionErr != nil {
 		version = "unknown"
 	}
 	restoreOpenCodeV2 := recoverOpenCode && version == openCodeV2Version
+	if continuation != nil && !restoreOpenCodeV2 {
+		return errors.New("the original OpenCode continuation version is unavailable")
+	}
 	if bypass && !restoreOpenCodeV2 && claudeReviewID == "" {
 		return executeCLI(cli, binary, args)
 	}
@@ -196,7 +226,12 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		event.StateFile = codexStateFile(id, cwd, "")
 	}
 	event.Configuration = captureNativeInvocationConfiguration(cli, event.Argv)
-	bindNativeExecutable(event.Configuration, binary)
+	if executable != nil {
+		event.Configuration.Version = 2
+		event.Configuration.Executable = continuation.activity.Configuration.Executable
+	} else {
+		bindNativeExecutable(event.Configuration, binary)
+	}
 	event.NativeEvidence = "unavailable"
 	if id != "" {
 		event.NativeEvidence = "launch-selector"
@@ -312,7 +347,56 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		return errors.New("the exact OpenCode recovery settings changed before launch")
 	}
 	if openCodeCoordination || restoreOpenCodeV2 {
-		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, cliProcessEnvironment(cli, os.Environ(), instance))
+		key := os.Getenv("WEBMUX_RECOVERY_KEY")
+		var startupProof string
+		systemGit := &openCodeGitSystemSelection{observe: continuation == nil}
+		var protectedLaunch *openCodeSnapshotLaunch
+		if continuation != nil {
+			continuation.catalog, err = readOpenCodeStartupCatalog(context.Background(), continuation.activity)
+			if err != nil {
+				return fmt.Errorf("OpenCode continuation needs manual review: the cached model catalog could not be verified: %w", err)
+			}
+			protectedLaunch = &openCodeSnapshotLaunch{
+				Root: filepath.Dir(continuation.activity.NativeStateFile), ModelCatalog: continuation.catalog,
+			}
+			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, protectedLaunch, continuation.catalog); err != nil {
+				return err
+			}
+			systemGit.path = continuation.activity.Configuration.OpenCodeGitSystemPath
+		}
+		if version == openCodeV2Version && openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {
+			startupProof, _ = openCodePluginProof(cwd, key, nil, systemGit)
+			systemGit.observe = false
+		}
+		backendEnv := cliProcessEnvironment(cli, os.Environ(), instance)
+		var backendLaunch *openCodeBackendLaunch
+		if continuation != nil {
+			backendLaunch = &openCodeBackendLaunch{executable: executable}
+			continuation.snapshots = make(map[string]openCodeSnapshotFiles)
+			if err := openCodeAutomaticStartup(context.Background(), continuation.activity, continuation.snapshots); err != nil {
+				return err
+			}
+			// OpenCode runs Git to discover its worktree even when the user
+			// disables snapshots. Use the verified helper in either case.
+			if runtime.GOOS == "linux" && (protectedLaunch.Git.Executable != nil ||
+				len(continuation.snapshots) > 0 || len(protectedLaunch.ModelCatalog) > 0) {
+				protectedLaunch.Files = continuation.snapshots
+				backendLaunch.snapshots = protectedLaunch
+			}
+			if runtime.GOOS == "darwin" && len(protectedLaunch.ModelCatalog) > 0 {
+				path, closeMount, err := mountOpenCodeCatalog(protectedLaunch.ModelCatalog)
+				if err != nil {
+					return err
+				}
+				defer closeMount()
+				backendEnv = append(backendEnv, "OPENCODE_MODELS_PATH="+path)
+			}
+			// Automatic continuation verifies the cached, bundled or local
+			// catalog the replacement loads. A background download must not
+			// change those routes between verification and the native wake.
+			backendEnv = append(backendEnv, "OPENCODE_DISABLE_MODELS_FETCH=true")
+		}
+		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, backendEnv, restoreOpenCodeV2, backendLaunch)
 		if err != nil {
 			return err
 		}
@@ -321,6 +405,44 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
 			if version == openCodeV2Version {
 				openCodeStateFile = openCodeV2Store(event.Configuration)
+				if openCodeStateFile != "" {
+					event.ExecutionBoot = currentExecutionBoot()
+					ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+					activity := Activity{
+						CLIVersion: version, Cwd: cwd, NativeSessionID: openCode.session,
+						NativeStateFile: openCodeStateFile, Configuration: event.Configuration,
+					}
+					var catalog []byte
+					var catalogErr error
+					if startupProof != "" {
+						if continuation == nil {
+							catalog, catalogErr = readOpenCodeStartupCatalog(ctx, activity)
+						} else {
+							catalog = continuation.catalog
+						}
+					}
+					event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "", activity)
+					if catalogErr == nil && len(catalog) != 0 && continuation == nil {
+						after, err := readOpenCodeStartupCatalog(ctx, activity)
+						if err != nil || !bytes.Equal(catalog, after) {
+							catalogErr = errOpenCodeStoreUnavailable
+						}
+					}
+					if catalogErr != nil {
+						startupProof = ""
+					}
+					if startupProof != "" {
+						configured, rootsErr := openCode.configuredPluginRoots(ctx, cwd)
+						if current, err := openCodePluginProof(cwd, key, nil, systemGit); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
+							if proof, err := openCodePluginProof(cwd, key, configured, systemGit); err == nil {
+								event.Configuration.OpenCodePluginProof = bindOpenCodeCatalogProof(key, proof, catalog)
+								event.Configuration.OpenCodePluginRoots = configured
+								event.Configuration.OpenCodeGitSystemPath = systemGit.path
+							}
+						}
+					}
+					cancel()
+				}
 				if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
 					event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
 				}
@@ -332,7 +454,24 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	if restoreOpenCodeV2 && openCode == nil {
 		return errors.New("the private OpenCode backend is unavailable for exact recovery")
 	}
+	if continuation != nil {
+		if openCode == nil || !restoreOpenCodeV2 || openCodeStateFile == "" {
+			return errors.New("the original OpenCode recovery backend is unavailable")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		err := openCode.continueInterruptedTask(ctx, continuation)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("OpenCode continuation needs manual review: %w", err)
+		}
+		if err := continuation.confirm(); err != nil {
+			// Delivery was acknowledged. A receipt write failure must never
+			// rearm automatic recovery or invite duplicate input.
+			fmt.Fprintln(os.Stderr, "\r\n[WebMux] Could not record OpenCode recovery acknowledgement:", err)
+		}
+	}
 	cmd := exec.Command(binary, launchArgs...)
+	pinOpenCodeCommand(cmd, executable)
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground
 	// recovery identity. A new provider's distinct instance remains independent.
@@ -434,6 +573,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		record := event
 		if openCodeStateFile != "" {
 			record.StateFile = openCodeStateFile
+			if record.NativeEvidence != "native-api" {
+				record.ExecutionBoot = nil
+			}
 		}
 		_ = Emit(record, os.Stdout)
 	}

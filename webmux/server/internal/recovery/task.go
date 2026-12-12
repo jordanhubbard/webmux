@@ -121,15 +121,25 @@ func (t *TaskCheckpoint) AllowsAutomaticNative(a *Activity) bool {
 }
 
 func (t *TaskCheckpoint) AllowsAutomaticNativeOnHost(a *Activity, control *Event) bool {
+	if t == nil || !a.NativeRecoverable() || a.Configuration == nil || a.Configuration.Version != 2 ||
+		a.Configuration.Validate(a.CLI) != nil || t.Status != "in-progress" || t.Validate() != nil ||
+		t.Provider != a.CLI || t.NativeSessionID != a.NativeSessionID {
+		return false
+	}
+	if t.Provider == "opencode" {
+		return (a.Platform == "linux" || a.Platform == "darwin") && a.CLIVersion == openCodeV2Version &&
+			a.NativeEvidence == "native-api" && currentOpenCodeProfile(a.Configuration.OpenCodeProfile) && a.Configuration.OpenCodePluginProof != "" &&
+			t.NativeOpenCode != nil && t.SourceFile == a.NativeStateFile && t.Reason != openCodeSnapshotDurabilityUnavailable &&
+			control != nil && control.Mode == "waiting" && a.ExecutionBoot.valid() &&
+			control.ExecutionBoot.valid() && a.ExecutionBoot.Host == control.ExecutionBoot.Host
+	}
 	// Legacy snapshots can still be reviewed and resumed manually, but cannot
 	// identify which runtime an unattended continuation would execute.
-	sharedRestart := a != nil && a.NativeEvidence == "native-selection" && control != nil &&
+	sharedRestart := a.NativeEvidence == "native-selection" && control != nil &&
 		control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
-	windowsRestart := a != nil && a.Platform == "windows" && a.NativeEvidence == rebootCheckpointEvidence &&
+	windowsRestart := a.Platform == "windows" && a.NativeEvidence == rebootCheckpointEvidence &&
 		control != nil && control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
-	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart || windowsRestart) &&
-		a.Configuration != nil && a.Configuration.Version == 2 && a.Configuration.Validate(a.CLI) == nil &&
-		t.Status == "in-progress" && t.Validate() == nil && t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
+	return t.Provider == "codex" && (a.CanAutoResumeNative() || sharedRestart || windowsRestart)
 }
 
 func (t *TaskCheckpoint) Validate() error {

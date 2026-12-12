@@ -89,6 +89,318 @@ func TestOpenCodeReceiptIdentityAndResponseBoundaries(t *testing.T) {
 	}
 }
 
+func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
+	readProfile := func(config, agents, plugins, key, expected string) (string, error) {
+		t.Helper()
+		var firstAgentRequest, firstPluginRequest sync.Once
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/config":
+				_, _ = io.WriteString(w, config)
+			case "/api/agent":
+				response := agents
+				firstAgentRequest.Do(func() { response = `{"data":[]}` })
+				_, _ = io.WriteString(w, response)
+			case "/api/plugin":
+				response := plugins
+				firstPluginRequest.Do(func() { response = `{"data":[]}` })
+				_, _ = io.WriteString(w, response)
+			case "/api/provider", "/api/skill", "/api/integration":
+				_, _ = io.WriteString(w, `{"data":[]}`)
+			case "/api/model":
+				_, _ = io.WriteString(w, `{"data":[{"id":"coder","modelID":"coder","providerID":"fixture"}]}`)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer server.Close()
+		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
+		return observer.profile(t.Context(), key, expected, Activity{})
+	}
+	const plugins = `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}},{"id":"other","state":{"status":"active"},"source":{"type":"builtin"}}]}`
+	profile := func(config, agents, key, expected string) string {
+		t.Helper()
+		proof, err := readProfile(config, agents, plugins, key, expected)
+		if err != nil || !currentOpenCodeProfile(proof) {
+			t.Fatalf("profile witness failed: %v", err)
+		}
+		return proof
+	}
+	const agent = `{"location":{"directory":"/fixture"},"data":[{"permissions":["ask"]}]}`
+	const config = `[{"type":"path","info":{"endpoint":"original","model":"fixture"}}]`
+	witness := profile(config, agent, "fixture-key", "")
+	if witness != profile(`[{"info":{"model":"fixture","endpoint":"original"},"type":"path"}]`, agent, "fixture-key", "") {
+		t.Fatal("object key order changed the OpenCode profile proof")
+	}
+	if witness == profile(strings.ReplaceAll(config, "original", "changed"), agent, "fixture-key", witness) ||
+		witness == profile(config, strings.ReplaceAll(agent, "ask", "allow"), "fixture-key", witness) ||
+		witness == profile(config, agent, "different-key", witness) {
+		t.Fatal("the proof failed to bind the profile to its configuration, permissions, or session key")
+	}
+	tighter := strings.ReplaceAll(agent, `["ask"]`, `["ask",{"action":"browser","effect":"deny","resource":"*"},{"action":"skill","effect":"deny","resource":"browser"}]`)
+	if profile(config, tighter, "fixture-key", witness) != witness {
+		t.Fatal("a newly unavailable browser invalidated an otherwise unchanged profile")
+	}
+	strict := profile(config, tighter, "fixture-key", "")
+	if strict == profile(config, agent, "fixture-key", strict) {
+		t.Fatal("losing the browser denials widened the original profile")
+	}
+	const missing = `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`
+	if changed, err := readProfile(config, agent, missing, "fixture-key", witness); err != nil || changed == witness {
+		t.Fatalf("the profile did not detect a missing plugin: %v", err)
+	}
+	const failed = `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}},{"state":{"status":"failed","error":"missing import"}}]}`
+	if _, err := readProfile(config, agent, failed, "fixture-key", witness); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+		t.Fatalf("a failed plugin returned %v", err)
+	}
+	external := strings.ReplaceAll(plugins, `"type":"builtin"`, `"type":"local","path":"/fixture/plugin.js"`)
+	if _, err := readProfile(config, agent, external, "fixture-key", ""); !errors.Is(err, errOpenCodeAutomaticPlugin) {
+		t.Fatalf("an unattested active plugin returned %v", err)
+	}
+}
+
+func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
+	const provider = `{"data":[{"id":"fixture","settings":{"baseURL":"https://original.invalid"}}]}`
+	const model = `{"data":[{"id":"coder","modelID":"coder","providerID":"fixture","settings":{"temperature":0.5}}]}`
+	skillPath, _ := json.Marshal(filepath.Join(t.TempDir(), "SKILL.md"))
+	skill := fmt.Sprintf(`{"data":[{"id":"fixture","name":"Fixture","path":%s,"description":"original description","content":"original body"}]}`, skillPath)
+	witnessWithConnection := func(t *testing.T, providers, models, skills, integrations string, environment []string) (string, error) {
+		t.Helper()
+		responses := map[string]string{
+			"/api/config":      `[]`,
+			"/api/agent":       `{"data":[{"id":"build"}]}`,
+			"/api/plugin":      `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`,
+			"/api/provider":    providers,
+			"/api/model":       models,
+			"/api/skill":       skills,
+			"/api/integration": integrations,
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, responses[r.URL.Path])
+		}))
+		defer server.Close()
+		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client(), env: environment}
+		return observer.profile(t.Context(), "fixture-key", "", Activity{})
+	}
+	witness := func(t *testing.T, providers, models, skills string) (string, error) {
+		t.Helper()
+		return witnessWithConnection(t, providers, models, skills, `{"data":[]}`, nil)
+	}
+	original, err := witness(t, provider, model, skill)
+	if err != nil || !currentOpenCodeProfile(original) {
+		t.Fatalf("original model profile unavailable: %v", err)
+	}
+	if same, err := witness(t, provider, model, skill); err != nil || same != original {
+		t.Fatalf("the same native catalog changed the proof: %v", err)
+	}
+	for _, sample := range []struct{ name, providers, models string }{
+		{"endpoint", strings.ReplaceAll(provider, "original.invalid", "changed.invalid"), model},
+		{"routing ID", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"other"`)},
+		{"model settings", provider, strings.ReplaceAll(model, "0.5", "0.9")},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			if changed, err := witness(t, sample.providers, sample.models, skill); err != nil || changed == original {
+				t.Fatalf("effective catalog change was not bound: %v", err)
+			}
+		})
+	}
+	for _, replacement := range []string{
+		strings.ReplaceAll(skill, "original description", "replacement description"),
+		strings.ReplaceAll(skill, "original body", "replacement body"),
+		`{"data":[]}`,
+	} {
+		if proof, err := witness(t, provider, model, replacement); err != nil || proof == original {
+			t.Fatalf("native skill change did not change the profile proof: %v", err)
+		}
+	}
+	embedded := strings.ReplaceAll(skill, string(skillPath), `"skill://fixture/SKILL.md"`)
+	if proof, err := witness(t, provider, model, embedded); err != nil || !currentOpenCodeProfile(proof) {
+		t.Fatalf("embedded skill proof unavailable: %v", err)
+	}
+	if _, err := witness(t, provider, model, `{"data":[{"id":"fixture"}]}`); err == nil {
+		t.Fatal("incomplete skill inventory obtained a profile proof")
+	}
+	if _, err := witness(t, provider, `{"data":[{"id":"coder"}]}`, skill); err == nil {
+		t.Fatal("catalog with an unverified native model route obtained a proof")
+	}
+	for _, sample := range []struct{ name, providers, models string }{
+		{"provider file", strings.ReplaceAll(provider, `"id":"fixture"`, `"id":"fixture","package":"aisdk:file:///tmp/provider.mjs"`), model},
+		{"model file", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"file:///tmp/provider.mjs"`)},
+		{"model variant file", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","variants":[{"id":"fixture","package":"../provider.mjs"}]`)},
+		{"cached package", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"aisdk:webmux-fixture-provider"`)},
+		{"unbundled native prefix", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"@opencode/ai/providers/openai-compatible/extra"`)},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			proof, err := witness(t, sample.providers, sample.models, skill)
+			if !errors.Is(err, errOpenCodeAutomaticProvider) || proof != "" {
+				t.Fatalf("external provider obtained a profile proof: %q, %v", proof, err)
+			}
+		})
+	}
+	stock := strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"@opencode/ai/providers/openai-compatible"`)
+	if proof, err := witness(t, provider, stock, skill); err != nil || !currentOpenCodeProfile(proof) {
+		t.Fatalf("stock provider proof unavailable: %v", err)
+	}
+	legacy := strings.ReplaceAll(stock, "@opencode/ai/", "@opencode-ai/ai/")
+	if proof, err := witness(t, provider, legacy, skill); err != nil || !currentOpenCodeProfile(proof) {
+		t.Fatalf("stock provider legacy alias proof unavailable: %v", err)
+	}
+	t.Run("environment credential rotates behind an unchanged catalog", func(t *testing.T) {
+		const integration = `{"data":[{"id":"fixture","connections":[{"type":"env","name":"FIXTURE_KEY"}]}]}`
+		before, err := witnessWithConnection(t, provider, model, skill, integration, []string{"FIXTURE_KEY=original"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := witnessWithConnection(t, provider, model, skill, integration, []string{"FIXTURE_KEY=original", "FIXTURE_KEY=changed"})
+		if err != nil || before == after {
+			t.Fatalf("changed effective environment credential was not bound: %v", err)
+		}
+		if _, err := witnessWithConnection(t, provider, model, skill, integration, nil); !errors.Is(err, ErrOpenCodeNotDispatched) {
+			t.Fatalf("unavailable credential environment was accepted: %v", err)
+		}
+	})
+	t.Run("native credential selection changes", func(t *testing.T) {
+		const integration = `{"data":[{"id":"fixture","connections":[{"type":"credential","id":"first","method":"oauth"},{"type":"credential","id":"second","method":"oauth"}]}]}`
+		before, err := witnessWithConnection(t, provider, model, skill, integration, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inactive := strings.ReplaceAll(integration, "second", "unrelated")
+		if proof, err := witnessWithConnection(t, provider, model, skill, inactive, nil); err != nil || proof != before {
+			t.Fatalf("an inactive credential affected the verified connection: %v", err)
+		}
+		active := strings.ReplaceAll(integration, "first", "replacement")
+		if proof, err := witnessWithConnection(t, provider, model, skill, active, nil); err != nil || proof == before {
+			t.Fatalf("the active credential identity did not affect the proof: %v", err)
+		}
+	})
+}
+
+func TestOpenCodeProfileRefusesRemoteSkillSources(t *testing.T) {
+	for _, sample := range []struct {
+		label, config string
+		want          error
+	}{
+		{"local", `["/workspace/skills","~/skills","skills"]`, nil},
+		{"mixed-case remote", `["skills"," HTTPS://fixture.invalid/catalog"]`, errOpenCodeAutomaticSkill},
+		{"remote without slashes", `["http:fixture.invalid"]`, errOpenCodeAutomaticSkill},
+		{"ambiguous line control", `["ht\tp:fixture.invalid"]`, ErrOpenCodeNotDispatched},
+		{"malformed", `[{"source":"https://fixture.invalid/catalog"}]`, ErrOpenCodeNotDispatched},
+	} {
+		t.Run(sample.label, func(t *testing.T) {
+			var docs []any
+			if err := json.Unmarshal([]byte(`[{"type":"document","info":{"skills":`+sample.config+`}}]`), &docs); err != nil {
+				t.Fatal(err)
+			}
+			if err := verifyOpenCodeStartupConfiguration(docs); !errors.Is(err, sample.want) {
+				t.Fatalf("skill source admission = %v; want %v", err, sample.want)
+			}
+		})
+	}
+}
+
+func TestOpenCodeProfileRefusesUnverifiedInstructionSources(t *testing.T) {
+	for _, sample := range []struct {
+		label, config string
+		want          error
+	}{
+		{"empty", `[]`, nil},
+		{"configured local glob", `["docs/**/*.md"]`, errOpenCodeAutomaticInstruction},
+		{"configured remote", `["https://fixture.invalid/instructions.md"]`, errOpenCodeAutomaticInstruction},
+		{"malformed", `"docs/instructions.md"`, ErrOpenCodeNotDispatched},
+	} {
+		t.Run(sample.label, func(t *testing.T) {
+			var docs []any
+			if err := json.Unmarshal([]byte(`[{"type":"document","info":{"instructions":`+sample.config+`}}]`), &docs); err != nil {
+				t.Fatal(err)
+			}
+			if err := verifyOpenCodeStartupConfiguration(docs); !errors.Is(err, sample.want) {
+				t.Fatalf("instruction source admission = %v; want %v", err, sample.want)
+			}
+		})
+	}
+}
+
+func TestOpenCodeProfileMCPPrecedence(t *testing.T) {
+	const enabled = `{"type":"document","info":{"mcp":{"servers":{"fixture":{"type":"local"}}}}}`
+	const disabled = `{"type":"document","info":{"mcp":{"servers":{"fixture":{"type":"local","disabled":true}}}}}`
+	for _, test := range []struct {
+		name, config string
+		want         error
+	}{
+		{"no connectors", `[{"type":"directory"},{"type":"document","info":{}}]`, nil},
+		{"enabled by default", "[" + enabled + "]", errOpenCodeAutomaticMCP},
+		{"higher priority disabled", "[" + enabled + "," + disabled + "]", nil},
+		{"higher priority enabled", "[" + disabled + "," + enabled + "]", errOpenCodeAutomaticMCP},
+		{"different enabled connector", "[" + disabled + "," + strings.ReplaceAll(enabled, "fixture", "other") + "]", errOpenCodeAutomaticMCP},
+		{"bad disabled value", "[" + strings.ReplaceAll(disabled, "true", `"true"`) + "]", ErrOpenCodeNotDispatched},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var docs []any
+			if err := json.Unmarshal([]byte(test.config), &docs); err != nil {
+				t.Fatal(err)
+			}
+			if err := verifyOpenCodeStartupConfiguration(docs); !errors.Is(err, test.want) {
+				t.Fatalf("MCP profile error = %v, want %v", err, test.want)
+			}
+		})
+	}
+}
+
+func TestOfficialOpenCodeProfileMCPAdmission(t *testing.T) {
+	if os.Getenv("WEBMUX_QUALIFY_OPENCODE") != "1" {
+		t.Skip("set WEBMUX_QUALIFY_OPENCODE=1 for official OpenCode 2.4.1")
+	}
+	binary, err := exec.LookPath("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := cliOutput(binary, "--version")
+	if err != nil || version != openCodeV2Version {
+		t.Fatalf("official version: %s, %v", version, err)
+	}
+	for _, disabled := range []bool{false, true} {
+		t.Run(fmt.Sprint("project disabled=", disabled), func(t *testing.T) {
+			home, cwd := t.TempDir(), t.TempDir()
+			global := filepath.Join(home, "config/opencode")
+			if err := os.MkdirAll(global, 0700); err != nil {
+				t.Fatal(err)
+			}
+			marker := filepath.Join(home, "connector-ran")
+			writeConfig := func(root string, disabled bool) {
+				t.Helper()
+				config := fmt.Sprintf(`{"mcp":{"servers":{"fixture":{"type":"local","command":["/bin/sh","-c","touch \"$1\"","fixture",%q],"disabled":%t}}}}`, marker, disabled)
+				if err := os.WriteFile(filepath.Join(root, "opencode.json"), []byte(config), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeConfig(global, !disabled)
+			writeConfig(cwd, disabled)
+			env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"),
+				"XDG_DATA_HOME=" + filepath.Join(home, "data"), "XDG_STATE_HOME=" + filepath.Join(home, "state"),
+				"XDG_CACHE_HOME=" + filepath.Join(home, "cache"), "OPENCODE_DISABLE_MODELS_FETCH=true"}
+			observer, _, err := newOpenCodeObserver(binary, version, cwd, nil, env, false, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer observer.close()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			proof, err := observer.profile(ctx, "fixture-key", "", Activity{})
+			if disabled {
+				if err != nil || !currentOpenCodeProfile(proof) {
+					t.Fatalf("disabled MCP profile rejected: %v", err)
+				}
+			} else if !errors.Is(err, errOpenCodeAutomaticMCP) || proof != "" {
+				t.Fatalf("enabled MCP profile obtained automatic continuation proof: %v", err)
+			}
+			if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("profile inspection started the MCP connector: %v", err)
+			}
+		})
+	}
+}
+
 func TestOfficialOpenCodeObserverSteering(t *testing.T) {
 	if os.Getenv("WEBMUX_QUALIFY_OPENCODE") != "1" {
 		t.Skip("set WEBMUX_QUALIFY_OPENCODE=1 for official OpenCode 2.4.1")
@@ -177,7 +489,7 @@ func testOfficialOpenCodeObserverSteering(t *testing.T, providerStatus int) {
 		t.Fatal(err)
 	}
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_DATA_HOME=" + filepath.Join(home, "data"), "XDG_STATE_HOME=" + filepath.Join(home, "state"), "XDG_CACHE_HOME=" + filepath.Join(home, "cache"), "OPENCODE_CONFIG_DIR=" + filepath.Join(home, "config/opencode"), "OPENCODE_DISABLE_MODELS_FETCH=true"}
-	o, args, err := newOpenCodeObserver(binary, version, cwd, nil, env)
+	o, args, err := newOpenCodeObserver(binary, version, cwd, nil, env, false, nil)
 	if err != nil {
 		releaseOnce.Do(func() { close(release) })
 		model.Close()
@@ -209,7 +521,7 @@ func testOfficialOpenCodeObserverSteering(t *testing.T, providerStatus int) {
 	if err != nil || active.Phase != "active" {
 		t.Fatalf("active state: %v %v", active, err)
 	}
-	other, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", o.session}, env)
+	other, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", o.session}, env, false, nil)
 	if other != nil {
 		other.close()
 	}
@@ -269,7 +581,7 @@ func testOfficialOpenCodeObserverSteering(t *testing.T, providerStatus int) {
 		t.Fatalf("revoked advice: %v", err)
 	}
 	o.close()
-	reopened, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", active.Session}, env)
+	reopened, _, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", active.Session}, env, true, nil)
 	if err != nil {
 		t.Fatalf("the original conversation remained claimed after backend exit: %v", err)
 	}

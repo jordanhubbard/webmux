@@ -1,0 +1,409 @@
+//go:build linux
+
+package recovery
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+const (
+	openCodeSnapshotSeals        = unix.F_SEAL_GROW | unix.F_SEAL_SHRINK | unix.F_SEAL_WRITE | unix.F_SEAL_SEAL
+	openCodeSnapshotPlanLimit    = 64 << 20
+	openCodeSnapshotGitRoutesEnv = "WEBMUX_OPENCODE_GIT_ROUTES"
+)
+
+var errOpenCodeSnapshotIsolation = errors.New("OpenCode continuation needs manual review: verified startup files could not be isolated")
+
+type openCodeSnapshotGitRoutes struct {
+	Root    string
+	Git     string
+	GitArg0 string
+	Global  string
+	System  string
+	Common  map[string]string
+}
+
+func sealOpenCodeSnapshotLaunch(plan *openCodeSnapshotLaunch) (*os.File, error) {
+	if !plan.validInputs() {
+		return nil, errOpenCodeSnapshotIsolation
+	}
+	data, err := json.Marshal(plan)
+	if err != nil || len(data) > openCodeSnapshotPlanLimit {
+		return nil, errOpenCodeSnapshotIsolation
+	}
+	return openCodeSealedFile(data)
+}
+
+func openCodeSealedFile(data []byte) (*os.File, error) {
+	return writeOpenCodeSealedFile(func(file *os.File) error {
+		_, err := file.Write(data)
+		return err
+	})
+}
+
+func sealOpenCodeGitExecutable(expected *NativeExecutable) (*os.File, error) {
+	file, err := sealOpenCodeExecutable(context.Background(), expected)
+	if err != nil {
+		return nil, errOpenCodeSnapshotIsolation
+	}
+	return file, nil
+}
+
+func sealOpenCodeExecutable(ctx context.Context, expected *NativeExecutable) (*os.File, error) {
+	if err := expected.validate(); err != nil {
+		return nil, err
+	}
+	return writeOpenCodeSealedFile(func(file *os.File) error {
+		identity, err := readNativeExecutableInto(ctx, expected.Path, file)
+		if err != nil || *identity != *expected {
+			return errors.New("the original executable changed before OpenCode recovery")
+		}
+		return nil
+	})
+}
+
+// Validate and forward the sealed executable through the backend supervisor.
+func readSealedOpenCodeExecutable(fd uintptr) (*os.File, error) {
+	file := os.NewFile(fd, "webmux-opencode-executable")
+	if file != nil {
+		seals, err := unix.FcntlInt(file.Fd(), unix.F_GET_SEALS, 0)
+		if err == nil && seals&openCodeSnapshotSeals == openCodeSnapshotSeals {
+			unix.CloseOnExec(int(fd))
+			return file, nil
+		}
+		file.Close()
+	}
+	return nil, errors.New("OpenCode recovery requires a sealed executable")
+}
+
+func writeOpenCodeSealedFile(write func(*os.File) error) (*os.File, error) {
+	fd, err := unix.MemfdCreate("webmux-opencode-snapshot", unix.MFD_ALLOW_SEALING|unix.MFD_CLOEXEC)
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), "webmux-opencode-snapshot")
+	if err = write(file); err == nil {
+		_, err = unix.FcntlInt(file.Fd(), unix.F_ADD_SEALS, openCodeSnapshotSeals)
+	}
+	if err == nil {
+		_, err = file.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+	return file, nil
+}
+
+func readOpenCodeSnapshotLaunch(file *os.File) (openCodeSnapshotLaunch, error) {
+	var plan openCodeSnapshotLaunch
+	seals, err := unix.FcntlInt(file.Fd(), unix.F_GET_SEALS, 0)
+	if err != nil || seals != openCodeSnapshotSeals {
+		return plan, errOpenCodeSnapshotIsolation
+	}
+	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
+	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &plan) != nil ||
+		!filepath.IsAbs(plan.Root) || filepath.Clean(plan.Root) != plan.Root || len(plan.Files) > 1024 || !plan.validInputs() {
+		return plan, errOpenCodeSnapshotIsolation
+	}
+	return plan, nil
+}
+
+func (plan *openCodeSnapshotLaunch) validInputs() bool {
+	catalog := bytes.TrimSpace(plan.ModelCatalog)
+	if len(plan.ModelCatalog) != 0 && string(plan.ModelCatalog) != openCodeBundledCatalog && (len(plan.ModelCatalog) > maxOpenCodeProofBytes ||
+		len(catalog) == 0 || catalog[0] != '{' || !json.Valid(catalog)) {
+		return false
+	}
+	if plan.Git.Executable == nil {
+		return len(catalog) > 0 && len(plan.Files) == 0 && len(plan.Git.Global) == 0 && plan.Git.System == ""
+	}
+	return plan.Git.Executable.validate() == nil && len(plan.Git.Global) >= 1 && len(plan.Git.Global) <= 2
+}
+
+// Put the verified configuration behind the backend's private mount namespace.
+// Git's index and objects still belong to the original snapshot repository.
+func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), error) {
+	planFile := os.NewFile(5, "webmux-opencode-snapshot")
+	defer planFile.Close()
+	plan, err := readOpenCodeSnapshotLaunch(planFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	bwrap := "/usr/bin/bwrap"
+	if _, err := os.Stat(bwrap); err != nil || plan.Git.Executable != nil && os.Getenv("GIT_OBJECT_DIRECTORY") != "" {
+		return nil, nil, errOpenCodeSnapshotIsolation
+	}
+	token, err := NewInstance()
+	if err != nil {
+		return nil, nil, err
+	}
+	slot := "/webmux-opencode-" + token
+	if _, err := os.Lstat(slot); !os.IsNotExist(err) {
+		return nil, nil, errOpenCodeSnapshotIsolation
+	}
+	currentDirectory, err := os.Getwd()
+	if err != nil {
+		return nil, nil, err
+	}
+	rootEntries, err := os.ReadDir("/")
+	if err != nil {
+		return nil, nil, err
+	}
+	// The namespace init owns every descendant of the protected backend.
+	args := []string{"--unshare-user", "--uid", strconv.Itoa(os.Getuid()), "--gid", strconv.Itoa(os.Getgid()),
+		"--disable-userns", "--unshare-pid", "--die-with-parent"}
+	for _, entry := range rootEntries {
+		path := "/" + entry.Name()
+		switch {
+		case path == "/proc":
+			args = append(args, "--proc", path)
+		case path == "/dev":
+			args = append(args, "--dev-bind", path, path)
+		case entry.Type()&os.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			if err != nil {
+				return nil, nil, err
+			}
+			args = append(args, "--symlink", target, path)
+		case entry.IsDir() || entry.Type().IsRegular():
+			args = append(args, "--bind-try", path, path)
+		}
+	}
+
+	var extra []*os.File
+	cleanup := func() {
+		for _, file := range extra {
+			_ = file.Close()
+		}
+	}
+	fail := func(err error) (*exec.Cmd, func(), error) {
+		cleanup()
+		return nil, nil, err
+	}
+	addData := func(path string, data []byte) error {
+		file, err := openCodeSealedFile(data)
+		if err != nil {
+			return err
+		}
+		args = append(args, "--perms", "0444", "--ro-bind-data", strconv.Itoa(len(extra)+3), path)
+		extra = append(extra, file)
+		return nil
+	}
+	args = append(args, "--dir", slot)
+	if len(plan.ModelCatalog) > 0 {
+		catalog := filepath.Join(slot, "model-catalog.json")
+		if err := addData(catalog, plan.ModelCatalog); err != nil {
+			return fail(err)
+		}
+		args = append(args, "--setenv", "OPENCODE_MODELS_PATH", catalog)
+	}
+	if plan.Git.Executable != nil {
+		// The descriptor refers to the running WebMux inode, even if the installed path changes.
+		self, err := os.Open("/proc/self/exe")
+		if err != nil {
+			return fail(err)
+		}
+		bin := filepath.Join(slot, "bin")
+		selfPath := "/proc/self/fd/" + strconv.Itoa(len(extra)+3)
+		extra = append(extra, self)
+		args = append(args, "--dir", bin, "--ro-bind", selfPath, filepath.Join(bin, "git"))
+		git, err := sealOpenCodeGitExecutable(plan.Git.Executable)
+		if err != nil {
+			return fail(err)
+		}
+		nativeGit := filepath.Join(slot, "native-git")
+		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativeGit)
+		extra = append(extra, git)
+		routes := openCodeSnapshotGitRoutes{
+			Root:    filepath.Join(plan.Root, "snapshot"),
+			Git:     nativeGit,
+			GitArg0: plan.Git.Executable.Path,
+			Global:  filepath.Join(slot, "global.gitconfig"),
+			System:  filepath.Join(slot, "system.gitconfig"),
+			Common:  make(map[string]string, len(plan.Files)),
+		}
+		if err := addData(routes.System, []byte(plan.Git.System)); err != nil {
+			return fail(err)
+		}
+		// Git reads XDG settings before the home file. Include the two sealed
+		// sources separately so an unterminated section cannot span both files.
+		var includes strings.Builder
+		for i, contents := range plan.Git.Global {
+			source := filepath.Join(slot, fmt.Sprintf("global-%d.gitconfig", i))
+			if err := addData(source, []byte(contents)); err != nil {
+				return fail(err)
+			}
+			fmt.Fprintf(&includes, "[include]\n\tpath = %s\n", source)
+		}
+		if err := addData(routes.Global, []byte(includes.String())); err != nil {
+			return fail(err)
+		}
+		for i, name := range slices.Sorted(maps.Keys(plan.Files)) {
+			parts := strings.Split(name, "/")
+			files := plan.Files[name]
+			if len(parts) != 3 || parts[0] != "snapshot" || parts[1] == "" || parts[2] == "" ||
+				!openCodeOverlayLeaf(parts[1]) || !openCodeOverlayLeaf(parts[2]) ||
+				!openCodeSnapshotConfig.MatchString(files.Config) || !validOpenCodeSnapshotSettings([]byte(files.Settings)) {
+				return fail(errOpenCodeSnapshotIsolation)
+			}
+			snapshot := filepath.Join(plan.Root, name)
+			common := filepath.Join(slot, strconv.Itoa(i))
+			routes.Common[snapshot] = common
+			args = append(args, "--dir", common, "--dir", filepath.Join(common, "refs"))
+			for _, name := range []string{"refs", "packed-refs"} {
+				path := filepath.Join(snapshot, name)
+				info, err := os.Lstat(path)
+				if os.IsNotExist(err) {
+					continue
+				}
+				if err != nil || name == "refs" && !info.IsDir() || name == "packed-refs" && !info.Mode().IsRegular() {
+					return fail(errOpenCodeSnapshotIsolation)
+				}
+				args = append(args, "--ro-bind", path, filepath.Join(common, name))
+			}
+			if err := addData(filepath.Join(common, "config"), []byte(files.Config)); err != nil {
+				return fail(err)
+			}
+			if err := addData(filepath.Join(common, "opencode.gitconfig"), []byte(files.Settings)); err != nil {
+				return fail(err)
+			}
+		}
+		routesPath := filepath.Join(slot, "routes.json")
+		data, err := json.Marshal(routes)
+		if err != nil {
+			return fail(err)
+		}
+		if err := addData(routesPath, data); err != nil {
+			return fail(err)
+		}
+		args = append(args, "--setenv", openCodeSnapshotGitRoutesEnv, routesPath, "--setenv", "PATH", bin+":"+os.Getenv("PATH"))
+	}
+	nativePath := native.Path
+	if executable != nil {
+		nativePath = filepath.Join(slot, "opencode")
+		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativePath, "--argv0", native.Args[0])
+		extra = append(extra, executable)
+	}
+	args = append(args, "--remount-ro", "/", "--chdir", currentDirectory, "--", nativePath)
+	args = append(args, native.Args[1:]...)
+	protected := exec.Command(bwrap, args...)
+	protected.ExtraFiles = extra
+	return protected, cleanup, nil
+}
+
+// RunOpenCodeSnapshotGit is the Git alias in a private OpenCode backend.
+func RunOpenCodeSnapshotGit(args []string) error {
+	routesPath := os.Getenv(openCodeSnapshotGitRoutesEnv)
+	if !filepath.IsAbs(routesPath) {
+		return errOpenCodeSnapshotIsolation
+	}
+	file, err := os.Open(routesPath)
+	if err != nil {
+		return errOpenCodeSnapshotIsolation
+	}
+	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
+	file.Close()
+	var routes openCodeSnapshotGitRoutes
+	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &routes) != nil ||
+		!filepath.IsAbs(routes.Git) || !filepath.IsAbs(routes.GitArg0) || !filepath.IsAbs(routes.Root) ||
+		!filepath.IsAbs(routes.Global) || !filepath.IsAbs(routes.System) {
+		return errOpenCodeSnapshotIsolation
+	}
+	gitDir, err := openCodeSnapshotGitDirectory(args, routes.Root)
+	if err != nil {
+		return err
+	}
+	if gitDir != "" {
+		common := routes.Common[gitDir]
+		if !filepath.IsAbs(common) {
+			return errOpenCodeSnapshotIsolation
+		}
+		for name, value := range map[string]string{
+			"GIT_COMMON_DIR":       common,
+			"GIT_OBJECT_DIRECTORY": filepath.Join(gitDir, "objects"),
+			"GIT_CONFIG_GLOBAL":    routes.Global,
+			"GIT_CONFIG_SYSTEM":    routes.System,
+		} {
+			if err := os.Setenv(name, value); err != nil {
+				return err
+			}
+		}
+	}
+	// Git uses argv[0] to discover native helpers on some distributions.
+	return syscall.Exec(routes.Git, append([]string{routes.GitArg0}, args...), os.Environ())
+}
+
+// Only the global option prefix can select a repository. Arguments to a Git
+// subcommand can contain strings that resemble repository options.
+func openCodeSnapshotGitDirectory(args []string, root string) (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	directories := []string{}
+	if directory := os.Getenv("GIT_DIR"); directory != "" {
+		directories = append(directories, directory)
+	}
+	for i := 0; i < len(args); i++ {
+		name, value, assigned := strings.Cut(args[i], "=")
+		if !strings.HasPrefix(name, "-") || name == "--" {
+			break
+		}
+		switch name {
+		case "--git-dir", "-C", "-c", "--work-tree", "--namespace", "--super-prefix", "--config-env":
+			if !assigned {
+				i++
+				if i == len(args) {
+					return "", errOpenCodeSnapshotIsolation
+				}
+				value = args[i]
+			}
+		}
+		switch name {
+		case "--git-dir":
+			directories = append(directories, value)
+		case "-C":
+			if value != "" {
+				cwd = openCodeRelativePath(cwd, value)
+			}
+		}
+	}
+	inside := func(path string) bool {
+		return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+	}
+	for _, directory := range directories {
+		path := openCodeRelativePath(cwd, directory)
+		if inside(path) {
+			if len(directories) != 1 {
+				return "", errOpenCodeSnapshotIsolation
+			}
+			return path, nil
+		}
+		if real, err := filepath.EvalSymlinks(path); err == nil && inside(real) {
+			return "", errOpenCodeSnapshotIsolation
+		}
+	}
+	if len(directories) == 0 {
+		real, _ := filepath.EvalSymlinks(cwd)
+		if inside(cwd) || inside(real) {
+			return "", fmt.Errorf("%w: missing explicit snapshot directory", errOpenCodeSnapshotIsolation)
+		}
+	}
+	return "", nil
+}

@@ -1,0 +1,30 @@
+//go:build !linux
+
+package recovery
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+)
+
+var errOpenCodeSnapshotIsolation = errors.New("OpenCode snapshot Git protection is unavailable on this platform")
+
+func sealOpenCodeSnapshotLaunch(*openCodeSnapshotLaunch) (*os.File, error) {
+	return nil, errOpenCodeSnapshotIsolation
+}
+
+func protectOpenCodeLaunch(*exec.Cmd, *os.File) (*exec.Cmd, func(), error) {
+	return nil, nil, errOpenCodeSnapshotIsolation
+}
+
+func sealOpenCodeExecutable(context.Context, *NativeExecutable) (*os.File, error) {
+	return nil, nil
+}
+
+func readSealedOpenCodeExecutable(uintptr) (*os.File, error) {
+	return nil, errOpenCodeSnapshotIsolation
+}
+
+func RunOpenCodeSnapshotGit([]string) error { return errOpenCodeSnapshotIsolation }

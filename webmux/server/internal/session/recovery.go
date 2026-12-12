@@ -175,6 +175,9 @@ func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryVi
 	if s.Recovery.Disposition == "execution-uncertain" {
 		view.Message = "The previous recovery request may have started before the connection was lost. Refresh the host state before choosing another action."
 	}
+	if s.Recovery.Disposition == "manual-review" {
+		view.Message = "WebMux stopped automatic OpenCode recovery before dispatch. Review the recorded work and choose how to continue."
+	}
 	if live && !view.Waiting && view.LifecycleOwner == "webmux" {
 		view.Message += " This is a history preview. A connected terminal does not prove the application is responding. Restarting ends the current terminal work; it does not resume a conversation."
 	}
@@ -268,7 +271,7 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 				b.restoreRecoveryHistoryLocked(e, r)
 			}
 		}
-		if state != nil && state.Pending && event.Survived && event.Mode != "waiting" {
+		if state != nil && state.Pending && !hasOpenCodeRecoveryIntent(state) && event.Survived && event.Mode != "waiting" {
 			state.Pending, state.Disposition = false, "reattached"
 			state.Revision++
 			if err := b.persistLocked(); err != nil {
@@ -318,7 +321,6 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 		command, replayable := recovery.SafeCommand(event.Command)
 		replayable = replayable && !event.Redacted
 		state.Activity = &recovery.Activity{Platform: event.Platform, Replayable: replayable, ShellInstance: event.Instance, Command: command, Cwd: event.Cwd, Source: "shell-integration", ObservedAt: now(), Running: true}
-		state.Pending, state.Disposition = false, "active"
 	case "cli":
 		e.shellReady = false
 		a := state.Activity
@@ -336,7 +338,6 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 		if a.Command == "" {
 			a.Command = strings.Join(event.Argv, " ")
 		}
-		state.Pending, state.Disposition = false, "active"
 	case "complete":
 		if state.Activity != nil && state.Activity.ShellInstance != event.Instance {
 			return
@@ -346,6 +347,11 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 		}
 	default:
 		return
+	}
+	// Terminal hints describe current activity. Only the signed host outcome
+	// can settle an OpenCode continuation action.
+	if (event.Kind == "command" || event.Kind == "cli") && !hasOpenCodeRecoveryIntent(state) {
+		state.Pending, state.Disposition = false, "active"
 	}
 	if reflect.DeepEqual(previous, state) {
 		return

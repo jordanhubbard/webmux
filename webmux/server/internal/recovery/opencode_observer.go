@@ -81,6 +81,7 @@ type openCodeObserver struct {
 	base       string
 	session    string
 	directory  string
+	env        []string
 	owner      *os.File
 	done       <-chan struct{}
 	once       sync.Once
@@ -159,7 +160,12 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 	return append(out, "OPENCODE_PASSWORD="+password, "OPENCODE_SERVER_PASSWORD="+password)
 }
 
-func newOpenCodeObserver(binary, version, cwd string, args, environment []string) (*openCodeObserver, []string, error) {
+type openCodeBackendLaunch struct {
+	snapshots  *openCodeSnapshotLaunch
+	executable *os.File
+}
+
+func newOpenCodeObserver(binary, version, cwd string, args, environment []string, waitForOwner bool, backendLaunch *openCodeBackendLaunch) (*openCodeObserver, []string, error) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" || !openCodeObserverEligible(version, args) {
 		return nil, args, nil
 	}
@@ -177,9 +183,10 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	}
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true}
 	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, advice: &openCodeAdviceWatches{}, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	o.env = openCodePrivateEnvironment(environment, o.password)
 	output := &openCodeStartup{url: make(chan string, 1)}
 	var ready *os.File
-	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output)
+	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, o.env, output, backendLaunch)
 	if err != nil {
 		return nil, args, err
 	}
@@ -210,7 +217,7 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	if !ValidNativeID("opencode", id) || native.ID != id || !sameDirectory(native.Location.Directory, cwd) {
 		return fail()
 	}
-	if err := assignOpenCodeConversation(o.owner, ready, id); err != nil {
+	if err := assignOpenCodeConversation(o.owner, ready, id, waitForOwner); err != nil {
 		o.close()
 		return nil, args, err
 	}
@@ -227,9 +234,14 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	return o, launch, nil
 }
 
-func assignOpenCodeConversation(owner, ready *os.File, id string) error {
+const openCodeWaitForOwnerPrefix = "wait "
+
+func assignOpenCodeConversation(owner, ready *os.File, id string, waitForOwner bool) error {
 	if err := ready.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		return errOpenCodeConversationOwner
+	}
+	if waitForOwner {
+		id = openCodeWaitForOwnerPrefix + id
 	}
 	if _, err := io.WriteString(owner, id+"\n"); err != nil {
 		return errOpenCodeConversationOwner
@@ -265,31 +277,42 @@ type openCodeSessionState struct {
 	} `json:"location"`
 }
 
-func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+func (o *openCodeObserver) openRequest(parent context.Context, method, path string, input any) (*http.Response, error) {
 	select {
 	case <-o.done:
-		return 0, ErrOpenCodeNotDispatched
+		return nil, ErrOpenCodeNotDispatched
 	default:
 	}
 	var body io.Reader
 	if input != nil {
 		raw, err := json.Marshal(input)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		body = bytes.NewReader(raw)
 	}
 	req, err := http.NewRequestWithContext(parent, method, o.base+path, body)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	req.SetBasicAuth("opencode", o.password)
 	req.Header.Set("Content-Type", "application/json")
 	response, err := o.client.Do(req)
 	if err != nil {
-		return 0, ErrOpenCodeDeliveryUnknown
+		return nil, ErrOpenCodeDeliveryUnknown
+	}
+	return response, nil
+}
+
+func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+	response, err := o.openRequest(parent, method, path, input)
+	if err != nil {
+		return 0, err
 	}
 	defer response.Body.Close()
+	if output == nil && response.StatusCode == http.StatusNoContent {
+		return response.StatusCode, nil
+	}
 	if response.StatusCode != 200 {
 		return response.StatusCode, ErrOpenCodeNotDispatched
 	}

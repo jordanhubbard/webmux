@@ -32,6 +32,50 @@ type controlProcess struct {
 	task           *recovery.TaskCheckpoint
 }
 
+func TestOpenCodeRecoveryDispositionRequiresOutcomeForTheSameClaim(t *testing.T) {
+	const action = "c5429c7e-63ad-4ca5-8752-cdc772ed8f59"
+	const otherAction = "60af80cd-abf8-4569-ac6e-9ff8582a8397"
+	for _, test := range []struct {
+		name, control, intent, receipt, receiptID, want string
+		pending                                         bool
+	}{
+		{"claim alone", "consumed", "consumed", "claimed", action, "continuing", false},
+		{"refused after lost claim reply", "waiting", "uncertain", "refused", action, "manual-review", true},
+		{"acknowledged", "active", "consumed", "confirmed", action, "resumed", false},
+		{"lost wake reply", "active", "consumed", "uncertain", action, "execution-uncertain", false},
+		{"worker exited without an outcome", "active", "consumed", "claimed", action, "execution-uncertain", false},
+		{"other action", "active", "consumed", "confirmed", otherAction, "execution-uncertain", false},
+		{"older helper", "active", "consumed", "", "", "execution-uncertain", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			b, _, _ := fixture(t)
+			e := &entry{value: Session{ID: "open-code-claim", RecoveryKey: "test-key",
+				Recovery: &recovery.State{Version: 1, Intent: &recovery.Intent{
+					ID: action, Kind: recovery.OpenCodeContinuationEvent, Outcome: test.intent,
+				}},
+			}}
+			r := &run{}
+			host := recovery.HostState{Control: &recovery.Event{Kind: "control", Mode: test.control, Instance: "replacement-shell"}}
+			if test.receipt != "" {
+				host.OpenCodeContinuation = &recovery.Event{
+					Kind: recovery.OpenCodeContinuationEvent, Instance: test.receiptID, Mode: test.receipt,
+				}
+			}
+			events, err := recovery.SignedHostEvents(host, e.value.RecoveryKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.mu.Lock()
+			b.applyRecoverySnapshotLocked(e, r, recovery.RPCResponse{Revision: 1, Events: events})
+			b.mu.Unlock()
+			state := e.value.Recovery
+			if state.Disposition != test.want || state.Pending != test.pending || state.Intent.Outcome != "consumed" {
+				t.Fatalf("got disposition %q pending %t outcome %q", state.Disposition, state.Pending, state.Intent.Outcome)
+			}
+		})
+	}
+}
+
 func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequest) recovery.RPCResponse {
 	p.mu.Lock()
 	defer p.mu.Unlock()

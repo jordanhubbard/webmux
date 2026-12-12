@@ -21,27 +21,29 @@ const recoveryWorkerTimeout = 25 * time.Second
 // RPCRequest travels through a local pipe or authenticated SSH stdin. Keys must
 // never appear in a URL, command-line argument, terminal input or transcript.
 type RPCRequest struct {
-	OpenCodeAction        *OpenCodeAdviceAction      `json:"opencode_action,omitempty"`
-	PiAction              *PiAdviceAction            `json:"pi_action,omitempty"`
-	WorkerInstance        string                     `json:"worker_instance,omitempty"`
-	TaskEvidence          bool                       `json:"task_evidence,omitempty"`
-	WindowsRebootEvidence bool                       `json:"windows_reboot_evidence,omitempty"`
-	ExecutionBootEvidence bool                       `json:"execution_boot_evidence,omitempty"`
-	ClaudeTaskEvidence    bool                       `json:"claude_task_evidence,omitempty"`
-	ClaudePendingEvidence bool                       `json:"claude_pending_evidence,omitempty"`
-	OpenCodeTaskEvidence  bool                       `json:"opencode_task_evidence,omitempty"`
-	CoordinationAccess    *coordinationclient.Access `json:"coordination_access,omitempty"`
-	CoordinationChannel   string                     `json:"coordination_channel,omitempty"`
-	CoordinationDirectory string                     `json:"coordination_directory,omitempty"`
-	BrowserControl        bool                       `json:"browser_control,omitempty"`
-	BrowserAck            string                     `json:"browser_ack,omitempty"`
-	Protocol              int                        `json:"protocol"`
-	SessionID             string                     `json:"session_id"`
-	Key                   string                     `json:"key"`
-	Operation             string                     `json:"operation"`
-	Recording             *bool                      `json:"recording,omitempty"`
-	Action                *RecoveryAction            `json:"action,omitempty"`
-	Seed                  *Activity                  `json:"seed,omitempty"`
+	OpenCodeAction           *OpenCodeAdviceAction      `json:"opencode_action,omitempty"`
+	PiAction                 *PiAdviceAction            `json:"pi_action,omitempty"`
+	WorkerInstance           string                     `json:"worker_instance,omitempty"`
+	TaskEvidence             bool                       `json:"task_evidence,omitempty"`
+	WindowsRebootEvidence    bool                       `json:"windows_reboot_evidence,omitempty"`
+	ExecutionBootEvidence    bool                       `json:"execution_boot_evidence,omitempty"`
+	ClaudeTaskEvidence       bool                       `json:"claude_task_evidence,omitempty"`
+	ClaudePendingEvidence    bool                       `json:"claude_pending_evidence,omitempty"`
+	OpenCodeBootEvidence     bool                       `json:"opencode_boot_evidence,omitempty"`
+	OpenCodeTaskEvidence     bool                       `json:"opencode_task_evidence,omitempty"`
+	OpenCodeRecoveryEvidence bool                       `json:"opencode_recovery_evidence,omitempty"`
+	CoordinationAccess       *coordinationclient.Access `json:"coordination_access,omitempty"`
+	CoordinationChannel      string                     `json:"coordination_channel,omitempty"`
+	CoordinationDirectory    string                     `json:"coordination_directory,omitempty"`
+	BrowserControl           bool                       `json:"browser_control,omitempty"`
+	BrowserAck               string                     `json:"browser_ack,omitempty"`
+	Protocol                 int                        `json:"protocol"`
+	SessionID                string                     `json:"session_id"`
+	Key                      string                     `json:"key"`
+	Operation                string                     `json:"operation"`
+	Recording                *bool                      `json:"recording,omitempty"`
+	Action                   *RecoveryAction            `json:"action,omitempty"`
+	Seed                     *Activity                  `json:"seed,omitempty"`
 }
 
 // NativeTaskAction is versioned so old workers reject instead of ignoring task evidence.
@@ -376,6 +378,9 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		}
 	}
 	wireState := state
+	if !request.OpenCodeRecoveryEvidence {
+		wireState.OpenCodeContinuation = nil
+	}
 	if request.TaskEvidence && request.ExecutionBootEvidence && request.WindowsRebootEvidence && state.WindowsRebootCheckpoint != nil && state.Control != nil && state.Control.Mode == "waiting" {
 		if verified := state.rebootCheckpointCLI(request.Key, currentExecutionBoot()); verified != nil {
 			wireState.CLI = verified
@@ -386,6 +391,9 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		// optional field from the copy before signing their response.
 		wireState.CLI = withoutExecutionBoot(wireState.CLI)
 		wireState.Control = withoutExecutionBoot(wireState.Control)
+	}
+	if !request.OpenCodeBootEvidence && wireState.CLI != nil && wireState.CLI.CLI == "opencode" {
+		wireState.CLI = withoutOpenCodeProfile(withoutExecutionBoot(wireState.CLI))
 	}
 	if !request.TaskEvidence {
 		// Older readers cannot verify signatures on an unknown event schema.
@@ -411,6 +419,19 @@ func withoutExecutionBoot(event *Event) *Event {
 	}
 	legacy := *event
 	legacy.ExecutionBoot = nil
+	return &legacy
+}
+
+func withoutOpenCodeProfile(event *Event) *Event {
+	if event == nil || event.Configuration == nil || (event.Configuration.OpenCodeProfile == "" && event.Configuration.OpenCodePluginProof == "") {
+		return event
+	}
+	legacy := *event
+	legacy.Configuration = event.Configuration.Clone()
+	legacy.Configuration.OpenCodeProfile = ""
+	legacy.Configuration.OpenCodePluginProof = ""
+	legacy.Configuration.OpenCodePluginRoots = nil
+	legacy.Configuration.OpenCodeGitSystemPath = ""
 	return &legacy
 }
 

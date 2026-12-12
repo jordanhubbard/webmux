@@ -8,7 +8,9 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -18,22 +20,34 @@ import (
 // A non-nil snapshot also records absence: unset roots must not inherit a
 // different terminal's override when the provider is recreated.
 type NativeConfiguration struct {
-	Version      int               `json:"version,omitempty" yaml:"version,omitempty"`
-	Roots        map[string]string `json:"roots" yaml:"roots"`
-	Executable   *NativeExecutable `json:"executable,omitempty" yaml:"executable,omitempty"`
-	ManualReason string            `json:"manual_reason,omitempty" yaml:"manual_reason,omitempty"`
+	OpenCodeGitSystemPath string            `json:"opencode_git_system_path,omitempty" yaml:"opencode_git_system_path,omitempty"`
+	OpenCodePluginRoots   []string          `json:"opencode_plugin_roots,omitempty" yaml:"opencode_plugin_roots,omitempty"`
+	OpenCodePluginProof   string            `json:"opencode_plugin_proof,omitempty" yaml:"opencode_plugin_proof,omitempty"`
+	OpenCodeProfile       string            `json:"opencode_profile,omitempty" yaml:"opencode_profile,omitempty"`
+	Version               int               `json:"version,omitempty" yaml:"version,omitempty"`
+	Roots                 map[string]string `json:"roots" yaml:"roots"`
+	Executable            *NativeExecutable `json:"executable,omitempty" yaml:"executable,omitempty"`
+	ManualReason          string            `json:"manual_reason,omitempty" yaml:"manual_reason,omitempty"`
+}
+
+type openCodeGitSystemSelection struct {
+	path    string
+	observe bool
+	capture *openCodeSnapshotLaunch
 }
 
 func (c *NativeConfiguration) Clone() *NativeConfiguration {
 	if c == nil {
 		return nil
 	}
-	copy := &NativeConfiguration{Version: c.Version, Roots: maps.Clone(c.Roots), ManualReason: c.ManualReason}
+	copy := *c
+	copy.Roots = maps.Clone(c.Roots)
+	copy.OpenCodePluginRoots = slices.Clone(c.OpenCodePluginRoots)
 	if c.Executable != nil {
 		executable := *c.Executable
 		copy.Executable = &executable
 	}
-	return copy
+	return &copy
 }
 
 // Version zero predates USERPROFILE capture. Its missing entry is unknown,
@@ -99,6 +113,24 @@ func (c *NativeConfiguration) Validate(cli string) error {
 	}
 	if c.Version < 0 || c.Version > 2 {
 		return errors.New("unsupported native configuration version")
+	}
+	if proof := c.OpenCodeProfile; proof != "" && (cli != "opencode" || c.Version != 2 || !validStoredOpenCodeProfile(proof)) {
+		return errors.New("invalid OpenCode configuration proof")
+	}
+	if proof := c.OpenCodePluginProof; proof != "" && (cli != "opencode" || c.Version != 2 || !validBootDigest(proof)) {
+		return errors.New("invalid OpenCode plugin proof")
+	}
+	if len(c.OpenCodePluginRoots) > 16 || (len(c.OpenCodePluginRoots) != 0 && c.OpenCodePluginProof == "") {
+		return errors.New("invalid OpenCode configured plugin roots")
+	}
+	if path := c.OpenCodeGitSystemPath; path != "" && (cli != "opencode" || c.OpenCodePluginProof == "" ||
+		!filepath.IsAbs(path) || len(path) > 4096 || strings.ContainsFunc(path, unicode.IsControl)) {
+		return errors.New("invalid OpenCode Git system configuration path")
+	}
+	for i, root := range c.OpenCodePluginRoots {
+		if !validOpenCodePluginRoot(root) || (i > 0 && root <= c.OpenCodePluginRoots[i-1]) {
+			return errors.New("invalid OpenCode configured plugin root")
+		}
 	}
 	if c.Version == 2 {
 		if c.Executable == nil || c.Executable.validate() != nil {
@@ -266,8 +298,15 @@ func ServeNativePreflightContext(ctx context.Context, input io.Reader, output io
 // the controller and parent login shell are separate processes. Keeping RunCLI
 // in this process also preserves its terminal/signal ownership.
 func RunConfiguredCLI(args []string, cli string, configuration *NativeConfiguration) error {
+	return runConfiguredCLI(args, cli, configuration, nil)
+}
+
+func runConfiguredCLI(args []string, cli string, configuration *NativeConfiguration, continuation *openCodeContinuation) error {
 	if len(args) == 0 {
 		return errors.New("native continuation is missing")
+	}
+	if continuation != nil && configuration == nil {
+		return errors.New("the original OpenCode configuration is unavailable")
 	}
 	if configuration == nil && cli != "claude" {
 		return RunCLI(args[0], args[1:])
@@ -278,6 +317,21 @@ func RunConfiguredCLI(args []string, cli string, configuration *NativeConfigurat
 		}
 		if configuration.ManualReason != "" {
 			return errors.New(configuration.ManualReason)
+		}
+		if continuation != nil {
+			// A pre-dispatch refusal can return this execution helper to its
+			// waiting loop. Restore the worker's environment for explicit choices.
+			names := append(configuration.rootNames(cli), "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION")
+			for _, name := range names {
+				value, exists := os.LookupEnv(name)
+				defer func() {
+					if exists {
+						_ = os.Setenv(name, value)
+					} else {
+						_ = os.Unsetenv(name)
+					}
+				}()
+			}
 		}
 		for _, name := range configuration.rootNames(cli) {
 			var err error
@@ -299,5 +353,5 @@ func RunConfiguredCLI(args []string, cli string, configuration *NativeConfigurat
 	if err != nil {
 		return err
 	}
-	return runNativeCLI(args[0], args[1:], binary, true)
+	return runNativeCLI(args[0], args[1:], binary, true, continuation)
 }

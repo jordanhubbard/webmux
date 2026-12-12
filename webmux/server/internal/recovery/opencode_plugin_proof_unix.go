@@ -1,0 +1,676 @@
+//go:build darwin || linux
+
+package recovery
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"debug/elf"
+	"debug/macho"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"hash"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// openCodePluginProof covers conventional startup files and discovery inputs.
+// External plugin code and its dependency graph are not attested by them.
+func openCodePluginProof(cwd, key string, configured []string, systemGit *openCodeGitSystemSelection) (string, error) {
+	if key == "" || !filepath.IsAbs(cwd) {
+		return "", ErrOpenCodeNotDispatched
+	}
+	if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+		return "", err
+	}
+	if len(configured) != 0 {
+		return "", errOpenCodeAutomaticPlugin
+	}
+	configRoot := os.Getenv("OPENCODE_CONFIG_DIR")
+	if configRoot == "" {
+		xdg := os.Getenv("XDG_CONFIG_HOME")
+		if xdg == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", err
+			}
+			xdg = filepath.Join(home, ".config")
+		}
+		configRoot = filepath.Join(xdg, "opencode")
+	}
+	if !filepath.IsAbs(configRoot) {
+		return "", ErrOpenCodeNotDispatched
+	}
+	systemRoot := "/etc/opencode"
+	if runtime.GOOS == "darwin" {
+		systemRoot = "/Library/Application Support/opencode"
+	}
+	digest := hmac.New(sha256.New, []byte(key))
+	// Earlier receipts could authorize a launch with unattested extensions.
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v16\n")
+	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit}
+	// Native launch settings can change which files run during startup even
+	// when all of those files are unchanged.
+	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_TUI_CHANNEL", "OPENCODE_FLAGS"} {
+		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
+			return "", err
+		}
+	}
+	// OpenCode 2.4.1 gives the newer name precedence even when it is empty.
+	projectDisable, set := os.LookupEnv("OPENCODE_CONFIG_PROJECT_DISABLE")
+	if !set {
+		projectDisable = os.Getenv("OPENCODE_DISABLE_PROJECT_CONFIG")
+	}
+	projectDisabled := openCodeTruthy(projectDisable)
+	claudeDisabled := openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE"))
+	claudePrompt := !claudeDisabled && !openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"))
+	claudeSkills := !claudeDisabled && !openCodeTruthy(os.Getenv("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS"))
+	// The native server selects a separate backend service graph for simulation.
+	simulation := openCodeTruthy(os.Getenv("OPENCODE_SIMULATE"))
+	if err := inputs.encoder.Encode([]bool{projectDisabled, claudePrompt, claudeSkills, simulation}); err != nil {
+		return "", err
+	}
+	// OpenCode's native HTTP client can route a model request through an
+	// inherited proxy that does not appear in /api/config. Bind the transport
+	// inputs without persisting endpoints, credentials, or exclusion lists.
+	for _, name := range []string{
+		"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy",
+		"ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
+	} {
+		if err := inputs.addEnvironment(name, os.Getenv(name)); err != nil {
+			return "", err
+		}
+	}
+	// A local catalog can supply a provider endpoint alongside the project
+	// configuration. Capture the bytes the backend will use for recovery.
+	if catalogPath := os.Getenv("OPENCODE_MODELS_PATH"); catalogPath != "" {
+		if err := inputs.addEnvironment("OPENCODE_MODELS_PATH", catalogPath); err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(catalogPath) {
+			// Resolve symlinks before cleaning a relative parent component.
+			catalogPath = cwd + string(filepath.Separator) + catalogPath
+		}
+		resolved, err := filepath.EvalSymlinks(catalogPath)
+		if err != nil {
+			return "", err
+		}
+		var catalog bytes.Buffer
+		if err := inputs.addStandaloneFile(resolved, &catalog); err != nil {
+			return "", err
+		}
+		data := bytes.TrimLeft(catalog.Bytes(), " \t\r\n")
+		if len(data) == 0 || data[0] != '{' || !json.Valid(data) {
+			return "", ErrOpenCodeNotDispatched
+		}
+		if systemGit != nil && systemGit.capture != nil {
+			// Pass the same bytes that contributed to the proof.
+			systemGit.capture.ModelCatalog = catalog.Bytes()
+		}
+	} else {
+		// OpenCode keys its cached catalog by source, even with fetching disabled.
+		// Its local-file path skips that cache entirely.
+		if err := inputs.addEnvironment("OPENCODE_MODELS_URL", openCodeCatalogSource()); err != nil {
+			return "", err
+		}
+	}
+	if err := inputs.addProjectIdentity(cwd); err != nil {
+		return "", err
+	}
+	if err := inputs.addDefaultInstructions(configRoot, projectDisabled, claudePrompt); err != nil {
+		return "", err
+	}
+	tuiRoots, err := inputs.addTUIConfiguration(configRoot, cwd)
+	if err != nil {
+		return "", err
+	}
+	if len(tuiRoots) != 0 {
+		return "", errOpenCodeAutomaticPlugin
+	}
+	if err := inputs.addPersonalProjectOverlays(filepath.Join(configRoot, "project")); err != nil {
+		return "", err
+	}
+	if runtime.GOOS == "darwin" {
+		account, err := user.Current()
+		if err != nil || account.Username == "" || filepath.Base(account.Username) != account.Username {
+			return "", ErrOpenCodeNotDispatched
+		}
+		const preferences = "/Library/Managed Preferences"
+		const profile = "ai.opencode.managed.plist"
+		for _, directory := range []string{filepath.Join(preferences, account.Username), preferences} {
+			if err := inputs.addManagedPreferences(filepath.Join(directory, profile)); err != nil {
+				return "", err
+			}
+		}
+	}
+	configDirs := []string{configRoot, systemRoot}
+	pluginDirs := make([]string, 0, len(configDirs))
+	pluginDirs = append(pluginDirs, configDirs...)
+	for directory := cwd; ; directory = filepath.Dir(directory) {
+		pluginRoot := filepath.Join(directory, ".opencode")
+		configDirs = append(configDirs, directory, pluginRoot)
+		pluginDirs = append(pluginDirs, pluginRoot)
+		if filepath.Dir(directory) == directory {
+			break
+		}
+	}
+	for _, dir := range configDirs {
+		for _, name := range []string{"opencode.json", "opencode.jsonc"} {
+			if err := inputs.addConfig(filepath.Join(dir, name)); err != nil {
+				return "", err
+			}
+		}
+	}
+	if explicit := os.Getenv("OPENCODE_CONFIG"); explicit != "" {
+		if !filepath.IsAbs(explicit) {
+			explicit = filepath.Join(cwd, explicit)
+		}
+		if err := inputs.addConfig(explicit); err != nil {
+			return "", err
+		}
+	}
+	for _, dir := range pluginDirs {
+		for _, name := range []string{"plugin", "plugins"} {
+			if err := inputs.addTree(filepath.Join(dir, name), name == "plugins" && dir != systemRoot); err != nil {
+				return "", err
+			}
+		}
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
+}
+
+type openCodeInputProof struct {
+	digest      hash.Hash
+	encoder     *json.Encoder
+	entries     int
+	bytes       int64
+	systemGit   *openCodeGitSystemSelection
+	workdir     string
+	projectRoot string
+}
+
+func openCodeTruthy(value string) bool {
+	return value == "1" || strings.EqualFold(value, "true")
+}
+
+func (p *openCodeInputProof) addConfig(path string) error {
+	var text bytes.Buffer
+	if err := p.addStandaloneFile(path, &text); err != nil {
+		return err
+	}
+	return p.addConfigReferences(filepath.Dir(path), text.String())
+}
+
+// A cached OpenCode project ID can choose a directory under the global
+// project's overlay root. Prove that it cannot address a different root.
+func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
+	if os.Getenv("GIT_DIR") != "" || os.Getenv("GIT_WORK_TREE") != "" {
+		return ErrOpenCodeNotDispatched
+	}
+	base, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return err
+	}
+	p.workdir, p.projectRoot = base, base
+	for dir := base; ; dir = filepath.Dir(dir) {
+		for _, marker := range []string{".git", ".hg"} {
+			path := filepath.Join(dir, marker)
+			info, err := os.Lstat(path)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if marker == ".git" {
+				path, err = p.openCodeGitCommonDirectory(path, info)
+				if err != nil {
+					return err
+				}
+			} else if !info.IsDir() {
+				return ErrOpenCodeNotDispatched
+			}
+			p.projectRoot = dir
+			helper := "git"
+			if marker == ".hg" {
+				helper = "hg"
+			}
+			executable, err := p.addProjectHelper(helper)
+			if err != nil {
+				return err
+			}
+			if marker == ".git" {
+				if p.systemGit != nil && p.systemGit.capture != nil {
+					p.systemGit.capture.Git.Executable = executable
+				}
+				if err := p.addGitSystemConfig(executable.Path); err != nil {
+					return err
+				}
+				if err := p.addGitUserConfig(); err != nil {
+					return err
+				}
+			}
+			cached, err := p.startupInputText(filepath.Join(path, "opencode"))
+			if err != nil || !openCodeOverlayLeaf(strings.TrimSpace(cached)) {
+				return ErrOpenCodeNotDispatched
+			}
+			return nil
+		}
+		if filepath.Dir(dir) == dir {
+			return p.encoder.Encode(nil)
+		}
+	}
+}
+
+var errOpenCodeGitUserConfig = errors.New("automatic continuation cannot verify executable Git user configuration")
+var errOpenCodeGitSystemConfig = errors.New("automatic continuation cannot verify Git system configuration")
+
+var openCodeGitExternalConfig = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:filter|includeif|include)(?:[.\t "\]]|$)`)
+
+// OpenCode's snapshot Git process reads the user's Git configuration before
+// the next model request. Keep its effective search paths in the startup proof
+// and leave external filter programs and included configuration for manual use.
+func (p *openCodeInputProof) addGitUserConfig() error {
+	override, explicit := os.LookupEnv("GIT_CONFIG_GLOBAL")
+	paths := []string{override}
+	if !explicit {
+		home, err := os.UserHomeDir()
+		if err != nil || !filepath.IsAbs(home) {
+			return errOpenCodeGitUserConfig
+		}
+		config := os.Getenv("XDG_CONFIG_HOME")
+		if config == "" {
+			config = filepath.Join(home, ".config")
+		}
+		paths = []string{filepath.Join(config, "git", "config"), filepath.Join(home, ".gitconfig")}
+	}
+	if err := p.encoder.Encode([]any{"git-user-config", explicit}); err != nil {
+		return err
+	}
+	for _, path := range paths {
+		var text string
+		if path == "" || path == "/dev/null" {
+			if err := p.encoder.Encode(path); err != nil {
+				return err
+			}
+		} else {
+			if !filepath.IsAbs(path) {
+				return errOpenCodeGitUserConfig
+			}
+			var err error
+			text, err = p.startupInputText(path)
+			if err != nil {
+				return err
+			}
+			if openCodeGitExternalConfig.MatchString(strings.TrimPrefix(text, "\ufeff")) {
+				return errOpenCodeGitUserConfig
+			}
+		}
+		if p.systemGit != nil && p.systemGit.capture != nil {
+			p.systemGit.capture.Git.Global = append(p.systemGit.capture.Git.Global, text)
+		}
+	}
+	return nil
+}
+
+// Bind the project's VCS helper without running it. OpenCode can invoke Git
+// during project discovery even when it has a cached project ID.
+func (p *openCodeInputProof) addProjectHelper(name string) (*NativeExecutable, error) {
+	path, err := exec.LookPath(name)
+	if err != nil || !filepath.IsAbs(path) {
+		return nil, ErrOpenCodeNotDispatched
+	}
+	if runtime.GOOS == "darwin" && path == "/usr/bin/git" {
+		// OpenCode bypasses the system Git shim and searches the selected
+		// developer directory, Xcode and Command Line Tools in that order.
+		dirs := []string{"/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"}
+		if override := strings.TrimSpace(os.Getenv("DEVELOPER_DIR")); override != "" {
+			dirs = []string{override}
+		} else if selected, err := filepath.EvalSymlinks("/var/db/xcode_select_link"); err == nil {
+			dirs = append([]string{selected}, dirs...)
+		}
+		path = ""
+		for _, dir := range dirs {
+			if filepath.IsAbs(dir) {
+				candidate := filepath.Join(dir, "usr/bin/git")
+				if _, err := os.Stat(candidate); err == nil && candidate != "/usr/bin/git" {
+					path = candidate
+					break
+				}
+			}
+		}
+		if path == "" {
+			return nil, ErrOpenCodeNotDispatched
+		}
+	}
+	identity, err := readNativeExecutable(context.Background(), path)
+	if err != nil || runtime.GOOS == "darwin" && identity.Path == "/usr/bin/git" {
+		return nil, ErrOpenCodeNotDispatched
+	}
+	// A script can source code outside the observed file on startup.
+	if runtime.GOOS == "linux" {
+		file, err := elf.Open(identity.Path)
+		if err != nil {
+			return nil, ErrOpenCodeNotDispatched
+		}
+		_ = file.Close()
+	} else if file, err := macho.Open(identity.Path); err == nil {
+		_ = file.Close()
+	} else {
+		fat, err := macho.OpenFat(identity.Path)
+		if err != nil {
+			return nil, ErrOpenCodeNotDispatched
+		}
+		_ = fat.Close()
+	}
+	return identity, p.encoder.Encode([]any{"vcs", name, path, identity})
+}
+
+var openCodeGitSystemInclude = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:includeif|include)(?:[.\t "\]]|$)`)
+
+// Replay uses the default path measured during the explicit launch. It never
+// executes a Git command to discover which system file it should verify.
+func (p *openCodeInputProof) addGitSystemConfig(git string) error {
+	disabled := strings.ToLower(os.Getenv("GIT_CONFIG_NOSYSTEM"))
+	switch disabled {
+	case "true", "yes", "on":
+		return p.encoder.Encode([]any{"git-system-config", false})
+	case "", "false", "no", "off":
+	default:
+		value, err := strconv.Atoi(disabled)
+		if err != nil {
+			return errOpenCodeGitSystemConfig
+		}
+		if value != 0 {
+			return p.encoder.Encode([]any{"git-system-config", false})
+		}
+	}
+	path, explicit := os.LookupEnv("GIT_CONFIG_SYSTEM")
+	if !explicit && p.systemGit != nil {
+		if p.systemGit.observe {
+			p.systemGit.path = detectOpenCodeGitSystemPath(git)
+		}
+		path = p.systemGit.path
+		if path == "" {
+			return errOpenCodeGitSystemConfig
+		}
+	}
+	if err := p.encoder.Encode([]any{"git-system-config", true, explicit}); err != nil {
+		return err
+	}
+	if path == "" || path == "/dev/null" {
+		return p.encoder.Encode(path)
+	}
+	if !filepath.IsAbs(path) {
+		return errOpenCodeGitSystemConfig
+	}
+	config, err := p.startupInputText(path)
+	if err != nil || openCodeGitSystemInclude.MatchString(strings.TrimPrefix(config, "\ufeff")) {
+		return errOpenCodeGitSystemConfig
+	}
+	if p.systemGit != nil && p.systemGit.capture != nil {
+		p.systemGit.capture.Git.System = config
+	}
+	return nil
+}
+
+// Called during an explicit launch. Older Git builds can report the source
+// through config --show-origin, or in the error for an absent default file.
+func detectOpenCodeGitSystemPath(git string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	probe := func(args ...string) (string, string, error) {
+		cmd := exec.CommandContext(ctx, git, args...)
+		cmd.Dir = "/"
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C", "HOME=/var/empty", "GIT_CONFIG_GLOBAL=/dev/null"}
+		var output, diagnostic boundedCLIOutput
+		cmd.Stdout, cmd.Stderr = &output, &diagnostic
+		err := cmd.Run()
+		if output.exceeded || diagnostic.exceeded {
+			return "", "", errOpenCodeGitSystemConfig
+		}
+		return output.buffer.String(), diagnostic.buffer.String(), err
+	}
+	valid := func(path string) bool {
+		return filepath.IsAbs(path) && len(path) <= 4096 && !strings.ContainsAny(path, "\r\n\t\x00")
+	}
+	output, _, err := probe("--no-pager", "var", "GIT_CONFIG_SYSTEM")
+	if path := strings.TrimSuffix(output, "\n"); err == nil && valid(path) {
+		return path
+	}
+	output, diagnostic, err := probe("--no-pager", "config", "--system", "--no-includes", "--null", "--list", "--show-origin")
+	if err == nil {
+		first, _, _ := strings.Cut(output, "\x00")
+		path, ok := strings.CutPrefix(first, "file:")
+		if ok && valid(path) {
+			return path
+		}
+	} else {
+		path, ok := strings.CutPrefix(strings.TrimSuffix(diagnostic, "\n"), "fatal: unable to read config file '")
+		path, missing := strings.CutSuffix(path, "': No such file or directory")
+		if ok && missing && valid(path) {
+			return path
+		}
+	}
+	return ""
+}
+
+func openCodeOverlayLeaf(id string) bool {
+	return id != "." && id != ".." && strings.IndexFunc(id, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_')
+	}) < 0
+}
+
+func (p *openCodeInputProof) openCodeGitCommonDirectory(dotGit string, info fs.FileInfo) (string, error) {
+	gitDir := dotGit
+	if info.Mode().IsRegular() {
+		pointer, err := p.startupInputText(dotGit)
+		target, ok := strings.CutPrefix(strings.TrimRight(pointer, "\r\n"), "gitdir: ")
+		if err != nil || !ok || target == "" || strings.ContainsAny(target, "\r\n\x00") {
+			return "", ErrOpenCodeNotDispatched
+		}
+		gitDir = openCodeRelativePath(filepath.Dir(dotGit), target)
+	} else if !info.IsDir() {
+		return "", ErrOpenCodeNotDispatched
+	}
+	canonical, err := filepath.EvalSymlinks(gitDir)
+	if err != nil || canonical != gitDir {
+		return "", ErrOpenCodeNotDispatched
+	}
+	if common := os.Getenv("GIT_COMMON_DIR"); common != "" {
+		if !filepath.IsAbs(common) {
+			return "", ErrOpenCodeNotDispatched
+		}
+		if err := p.addEnvironment("GIT_COMMON_DIR", common); err != nil {
+			return "", err
+		}
+		return filepath.Clean(common), nil
+	}
+	common, err := p.startupInputText(filepath.Join(gitDir, "commondir"))
+	common = strings.TrimRight(common, "\r\n")
+	if err != nil || common == "" {
+		return gitDir, err
+	}
+	if strings.ContainsAny(common, "\r\n\x00") {
+		return "", ErrOpenCodeNotDispatched
+	}
+	return openCodeRelativePath(gitDir, common), nil
+}
+
+func openCodeRelativePath(dir, path string) string {
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(dir, path)
+}
+
+func (p *openCodeInputProof) startupInputText(path string) (string, error) {
+	var text bytes.Buffer
+	err := p.addStandaloneFile(path, &text)
+	return text.String(), err
+}
+
+// The selected ID can change with Git origin or history, so cover every
+// eligible personal overlay inside the verified root.
+func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
+	directory, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if os.IsNotExist(err) {
+		return p.encoder.Encode([]any{path, nil})
+	}
+	if err != nil {
+		return err
+	}
+	defer directory.Close()
+	const maxDirectories = 256
+	entries, err := directory.ReadDir(maxDirectories + 1)
+	if err != nil && err != io.EOF || len(entries) > maxDirectories {
+		return ErrOpenCodeNotDispatched
+	}
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	_ = p.encoder.Encode([]any{path, len(entries)})
+	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 {
+			return ErrOpenCodeNotDispatched
+		}
+		if !entry.IsDir() {
+			continue
+		}
+		root := filepath.Join(path, entry.Name())
+		for _, name := range []string{"opencode.json", "opencode.jsonc"} {
+			if err := p.addConfig(filepath.Join(root, name)); err != nil {
+				return err
+			}
+		}
+		for _, name := range []string{"plugin", "plugins"} {
+			if err := p.addTree(filepath.Join(root, name), false); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (p *openCodeInputProof) addStandaloneFile(path string, content io.Writer) error {
+	_, err := p.addStandaloneFileWithPresence(path, content)
+	return err
+}
+
+func (p *openCodeInputProof) addStandaloneFileWithPresence(path string, content io.Writer) (bool, error) {
+	_ = p.encoder.Encode(path)
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return false, p.encoder.Encode(nil)
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, ErrOpenCodeNotDispatched
+	}
+	parent, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return false, err
+	}
+	defer parent.Close()
+	return true, p.addFile(parent, filepath.Base(path), info, content)
+}
+
+func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
+	_ = p.encoder.Encode(path)
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return p.encoder.Encode(nil)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return ErrOpenCodeNotDispatched
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			// A directory here can supply a TUI-only plugin that is
+			// invisible to the backend's authenticated plugin inventory.
+			if discoversTUI && path != "." {
+				return errOpenCodeAutomaticPlugin
+			}
+			p.entries++
+			if p.entries > 256 {
+				return ErrOpenCodeNotDispatched
+			}
+			_ = p.encoder.Encode(path)
+			return p.encoder.Encode("directory")
+		}
+		if !entry.Type().IsRegular() {
+			return ErrOpenCodeNotDispatched
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		return p.addFile(root, path, info, nil)
+	})
+}
+
+const maxOpenCodeProofBytes = 16 << 20
+
+func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.FileInfo, content io.Writer) error {
+	p.entries++
+	if p.entries > 256 {
+		return ErrOpenCodeNotDispatched
+	}
+	_ = p.encoder.Encode(path)
+	// Root.OpenFile can follow an in-root symlink even with O_NOFOLLOW.
+	// Keep the parent rooted and open the leaf relative to its descriptor.
+	parent, err := root.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	fd, err := unix.Openat(int(parent.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return &fs.PathError{Op: "openat", Path: filepath.Join(root.Name(), path), Err: err}
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer file.Close()
+	current, err := file.Stat()
+	if err != nil || !current.Mode().IsRegular() || !os.SameFile(observed, current) ||
+		current.Size() > maxOpenCodeProofBytes-p.bytes {
+		return ErrOpenCodeNotDispatched
+	}
+	_ = p.encoder.Encode(current.Size())
+	writer := io.Writer(p.digest)
+	if content != nil {
+		writer = io.MultiWriter(writer, content)
+	}
+	n, err := io.Copy(writer, io.LimitReader(file, current.Size()+1))
+	if err != nil || n != current.Size() {
+		return ErrOpenCodeNotDispatched
+	}
+	p.bytes += n
+	return nil
+}

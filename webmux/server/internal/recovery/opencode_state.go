@@ -3,6 +3,7 @@ package recovery
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -57,6 +58,96 @@ func validateOpenCodeV2State(parent context.Context, activity Activity) error {
 
 var errOpenCodeStoreUnavailable = errors.New("the original OpenCode V2 conversation or project could not be verified")
 var errOpenCodeStorePublication = errors.New("the OpenCode V2 store could not be made durable")
+var errOpenCodeAutomaticRemote = errors.New("OpenCode continuation needs manual review: the original store has remote startup configuration")
+
+func bindOpenCodeStoredKeys(ctx context.Context, activity Activity, connections map[string]openCodeProfileConnection, key string) error {
+	needsStore := false
+	for _, connection := range connections {
+		if connection.Method == "key" {
+			needsStore = true
+			break
+		}
+	}
+	if !needsStore {
+		return nil
+	}
+	return readOpenCodeV2Store(ctx, activity, false, func(ctx context.Context, tx *sql.Tx) error {
+		for integration, connection := range connections {
+			if connection.Method != "key" {
+				continue
+			}
+			var id string
+			var raw []byte
+			// Recheck the active selection and read only its bounded key
+			// record. The native API lists connections in this order.
+			err := tx.QueryRowContext(ctx, `SELECT id,
+				CASE WHEN length(CAST(value AS BLOB)) <= 65536 THEN value END
+				FROM credential WHERE integration_id = ?
+				ORDER BY active DESC, time_created DESC, id DESC LIMIT 1`, integration).Scan(&id, &raw)
+			var stored struct {
+				Type string `json:"type"`
+				Key  string `json:"key"`
+			}
+			if err != nil || id != connection.Reference || json.Unmarshal(raw, &stored) != nil ||
+				stored.Type != "key" || stored.Key == "" {
+				return ErrOpenCodeNotDispatched
+			}
+			// Key metadata can also affect model resolution.
+			connection.KeyProof = openCodeConnectionKeyProof(key, connection.Kind, raw)
+			connections[integration] = connection
+		}
+		return nil
+	})
+}
+
+type openCodeSnapshotFiles struct {
+	Config   string
+	Settings string
+}
+
+type openCodeGitConfigFiles struct {
+	Executable *NativeExecutable
+	Global     []string
+	System     string
+}
+
+type openCodeSnapshotLaunch struct {
+	Root         string
+	Files        map[string]openCodeSnapshotFiles
+	Git          openCodeGitConfigFiles
+	ModelCatalog []byte
+}
+
+func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {
+	return openCodeAutomaticStartup(ctx, activity, nil)
+}
+
+func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots map[string]openCodeSnapshotFiles) error {
+	// The OS runs injected libraries even for a version or help probe.
+	if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+		return err
+	}
+	store := openCodeV2Store(activity.Configuration)
+	if activity.NativeEvidence != "native-api" || store == "" {
+		return errOpenCodeStoreUnavailable
+	}
+	var noRemoteSources bool
+	err := readOpenCodeV2Store(ctx, activity, false, func(ctx context.Context, tx *sql.Tx) error {
+		// OpenCode fetches registered well-known sources during server startup.
+		// Only read whether the native JSON inventory is empty.
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(
+			(SELECT COALESCE(value = '[]', 0) FROM kv WHERE key = 'wellknown:sources'), 1)
+			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`).
+			Scan(&noRemoteSources)
+	})
+	if err != nil {
+		return err
+	}
+	if !noRemoteSources {
+		return errOpenCodeAutomaticRemote
+	}
+	return readOpenCodeSnapshotConfig(ctx, filepath.Dir(store), false, snapshots)
+}
 
 // On Unix, closing any descriptor for a SQLite database can release the
 // process's advisory locks on that file. Keep our publication descriptors

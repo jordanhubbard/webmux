@@ -69,7 +69,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
 		TaskEvidence: true, OpenCodeTaskEvidence: true, ClaudeTaskEvidence: true, ClaudePendingEvidence: true,
-		ExecutionBootEvidence: true, WindowsRebootEvidence: true,
+		ExecutionBootEvidence: true, WindowsRebootEvidence: true, OpenCodeBootEvidence: true, OpenCodeRecoveryEvidence: true,
 	})
 	cancel()
 	b.mu.Lock()
@@ -94,6 +94,10 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
 			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
+			if hasOpenCodeRecoveryIntent(state) &&
+				(state.Disposition == "manual-review" || state.Disposition == "execution-uncertain") {
+				intentOpen = false
+			}
 			if r.recoveryError == "" && recording && response.Recording && resumable && waiting && intentOpen && (optIn || b.uncleanExit || r.startupTaskRecovery || refresh) {
 				r.autoAttempted = control.Instance
 				r.autoRefresh = nil
@@ -142,7 +146,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			return
 		}
 	}
-	var command, native, complete, shell, provider, control, task *recovery.Event
+	var command, native, complete, shell, provider, control, task, continuation *recovery.Event
 	for _, event := range response.Events {
 		copy := event
 		switch event.Kind {
@@ -160,6 +164,8 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			control = &copy
 		case "task":
 			task = &copy
+		case recovery.OpenCodeContinuationEvent:
+			continuation = &copy
 		}
 	}
 	// A terminal hint can arrive after the last host poll. Even an unchanged
@@ -253,6 +259,29 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	if control != nil && control.Mode != "waiting" && state.Intent != nil && state.Intent.Kind == "native-picker" && state.Intent.Outcome == "consumed" && (state.Activity == nil || state.Activity.NativeSessionID == "") {
 		state.Pending, state.Disposition = false, "native-selection"
 	}
+	if hasOpenCodeRecoveryIntent(state) {
+		if continuation != nil && continuation.Instance == state.Intent.ID {
+			state.Intent.Outcome = "consumed"
+			switch continuation.Mode {
+			case "refused":
+				state.Pending = control != nil && control.Mode == "waiting"
+				state.Disposition = "manual-review"
+			case "confirmed":
+				state.Pending, state.Disposition = false, "resumed"
+			case "uncertain":
+				state.Pending, state.Disposition = false, "execution-uncertain"
+			case "claimed":
+				if control != nil && control.Mode == "consumed" {
+					state.Pending, state.Disposition = false, "continuing"
+				} else {
+					state.Pending, state.Disposition = false, "execution-uncertain"
+				}
+			}
+		} else if (state.Intent.Outcome == "consumed" || state.Intent.Outcome == "uncertain") && control != nil && control.Mode != "consumed" {
+			// A legacy helper or lost outcome cannot establish delivery.
+			state.Pending, state.Disposition = false, "execution-uncertain"
+		}
+	}
 	if reflect.DeepEqual(previous, state) {
 		return
 	}
@@ -261,6 +290,10 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		b.logger.Warn("save host recovery snapshot", "error", err)
 	}
 	b.broadcastLocked(e, Event{"type": "recovery_status", "session_id": e.value.ID, "recovery": state.Clone()})
+}
+
+func hasOpenCodeRecoveryIntent(state *recovery.State) bool {
+	return state != nil && state.Intent != nil && state.Intent.Kind == recovery.OpenCodeContinuationEvent
 }
 
 type RecoveryRequest struct {
@@ -368,6 +401,9 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 	intentKind := ""
 	if input.Kind == "native-picker" {
 		intentKind = input.Kind
+	}
+	if input.automaticTask != nil && input.automaticTask.Provider == "opencode" {
+		intentKind = recovery.OpenCodeContinuationEvent
 	}
 	state.Intent = &recovery.Intent{ID: input.ID, Hash: hash, Outcome: "requested", Kind: intentKind}
 	state.Disposition = "requested"
