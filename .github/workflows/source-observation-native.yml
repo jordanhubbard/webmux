@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       samples:
-        description: 'Original full-suite samples in one invocation; any failure fails qualification'
+        description: 'Independent full-suite samples; any failure fails qualification'
         type: choice
         options: ['1', '2']
         default: '1'
@@ -87,10 +87,10 @@ jobs:
         run: |
           $sampleCount = [int]$env:SOURCE_SAMPLE_COUNT
           if ($sampleCount -notin @(1, 2)) { throw 'Unsupported qualification sample count.' }
-          # One invocation, original per-observation deadlines and package concurrency.
-          # This is diagnostic sampling, never an automatic retry after a failure.
-          $arguments = @('test', "-count=$sampleCount", '-json', './...')
+          # Each sample retains the original package deadline and concurrency.
+          $arguments = @('test', '-count=1', '-json', './...')
           if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
+          $sampleExitCodes = [System.Collections.Generic.List[int]]::new()
           $observeTree = $env:SOURCE_PROCESS_TREE -eq 'true'
           $traceStarted = $false
           $traceSession = 'WebMuxGit-' + [guid]::NewGuid().ToString('N')
@@ -101,8 +101,11 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw 'Could not start the requested Windows process trace.' }
               $traceStarted = $true
             }
-            go @arguments | Tee-Object -FilePath "$env:SOURCE_RECEIPTS/tests.jsonl"
-            $testExit = $LASTEXITCODE
+            for ($sample = 1; $sample -le $sampleCount; $sample++) {
+              Write-Host "Running native sample $sample of $sampleCount"
+              go @arguments | Tee-Object -FilePath "$env:SOURCE_RECEIPTS/tests.jsonl" -Append
+              $sampleExitCodes.Add($LASTEXITCODE)
+            }
           } finally {
             if ($traceStarted) {
               logman stop $traceSession -ets
@@ -126,7 +129,9 @@ jobs:
               $passes[[string]$event.Test]++
             }
           }
-          @{ testExit = $testExit; sampleCount = $sampleCount; originalTestPassCounts = $passes; timings = $timings } |
+          $testExit = $sampleExitCodes | Where-Object { $_ -ne 0 } | Select-Object -First 1
+          if ($null -eq $testExit) { $testExit = 0 }
+          @{ testExit = $testExit; sampleCount = $sampleCount; sampleExitCodes = $sampleExitCodes.ToArray(); originalTestPassCounts = $passes; timings = $timings } |
             ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$env:SOURCE_RECEIPTS/phases.json"
           # All four original tests construct and validate real repositories.
           # Require all three batched witness commands, including independent roots.
