@@ -47,12 +47,16 @@ export function EvaluatorPane({ onConfigure }: { onConfigure?: () => void }) {
     <div className="evaluator-body">
       <div ref={transcript} className="evaluator-transcript" role="log" aria-label="Evaluator audit and conversation" aria-live="polite">
         {view?.omitted ? <p>Showing recent entries; {view.omitted} earlier entries remain in the server audit journal.</p> : null}
-        {view?.entries.map(entry => <article key={entry.sequence} className={`evaluator-entry evaluator-entry-${entry.kind}`}>
-          <div className="evaluator-entry-meta"><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time> · {entry.kind.replace(/_/g, ' ')}{entry.target ? ` · ${entry.target}` : ''}</div>
-          <p>{entry.text}</p>
-          {entry.input && <><strong>Exact steering input</strong><pre>{entry.input}</pre></>}
-          {entry.receipt && <details><summary>Delivery evidence (not proof of execution)</summary><pre>{entry.receipt}</pre></details>}
-        </article>)}
+        {view?.entries.map(entry => {
+          const openCodeDelivery = entry.kind === 'native_receipt' && entry.target?.startsWith('opencode:');
+          return <article key={entry.sequence} className={`evaluator-entry evaluator-entry-${entry.kind}`}>
+            <div className="evaluator-entry-meta"><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time> · {openCodeDelivery ? 'steering delivered' : entry.kind.replace(/_/g, ' ')}{entry.target ? ` · ${entry.target}` : ''}</div>
+            <p>{entry.text}</p>
+            {openCodeDelivery && <p>Model-step result unconfirmed.</p>}
+            {entry.input && <><strong>Exact steering input</strong><pre>{entry.input}</pre></>}
+            {entry.receipt && <details><summary>{openCodeDelivery ? 'Delivery evidence' : 'Delivery evidence (not proof of execution)'}</summary><pre>{entry.receipt}</pre></details>}
+          </article>;
+        })}
         {view && view.entries.length === 0 && <p>Watching this account’s sessions. No review or steering has been applied.</p>}
       </div>
       <div className="evaluator-controls">
