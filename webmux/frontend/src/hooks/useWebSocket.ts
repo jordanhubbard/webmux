@@ -112,8 +112,12 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         if (event.code === 1008 && event.reason) {
           onSendErrorRef.current?.(`Terminal viewer rejected: ${event.reason}`);
         }
-        // 1000 = intentional close (component unmount, session deleted)
-        if (event.code === 1000) return;
+        // A relay can close a viewer normally while its terminal is still
+        // running. Local closes are handled by closedRef and the socket guard.
+        if (event.code === 1000 && event.reason === 'Session deleted') {
+          closedRef.current = true;
+          return;
+        }
         const delay = Math.min(INITIAL_DELAY_MS * Math.pow(2, attemptRef.current), MAX_DELAY_MS);
         attemptRef.current++;
         reconnectTimerRef.current = setTimeout(connect, delay);
