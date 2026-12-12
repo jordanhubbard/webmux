@@ -173,4 +173,36 @@ test.describe('terminal touch scroll buttons', () => {
       expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true);
     }
   });
+
+  test('an app that reports mouse events owns scrolling even with retained alternate rows', async ({ page, request }) => {
+    const response = await request.post('/api/sessions', { data: {
+      hostname: 'localhost', username: 'touch-app-scroll-test', transport: 'exec',
+      exec_command: `"${process.execPath}" "${path.resolve(__dirname, 'scroll-terminal-fixture.mts')}" alternate-mouse`,
+    } });
+    expect(response.ok()).toBe(true);
+    const { id } = await response.json();
+    const inputs: string[] = [];
+    page.on('websocket', socket => socket.on('framesent', frame => {
+      const message = JSON.parse(frame.payload.toString());
+      if (socket.url().includes(id) && message.type === 'input') inputs.push(message.data);
+    }));
+    try {
+      await page.goto('/');
+      const tile = page.getByTestId(`tile-cell-${id}`);
+      const rows = tile.locator('.xterm-rows');
+      await expect(rows).toContainText('ALT FIXTURE READY');
+      await tile.locator('.xterm-helper-textarea').focus();
+      await page.keyboard.press('Control+g');
+      await expect(rows).toContainText('ALT WHEEL READY');
+      await expect(rows).not.toContainText('ALT OUTPUT START');
+      await tile.getByRole('button', { name: 'Scroll up', exact: true }).tap();
+      await expect.poll(() => inputs.some(input => /\x1b\[<64;/.test(input))).toBe(true);
+      await tile.getByRole('button', { name: 'Scroll down', exact: true }).tap();
+      await expect.poll(() => inputs.some(input => /\x1b\[<65;/.test(input))).toBe(true);
+      expect(inputs.some(input => /\x1b\[(?:[56]~|[AB])/.test(input))).toBe(false);
+    } finally {
+      expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true);
+    }
+  });
+
 });

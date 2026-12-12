@@ -1,7 +1,9 @@
 if (!process.stdin.isTTY) throw new Error('Scroll fixture requires a PTY');
 process.stdin.setRawMode(true);
 process.stdin.resume();
-const alternate = process.argv[2] === 'alternate';
+const mouse = process.argv[2] === 'alternate-mouse';
+const alternate = mouse || process.argv[2] === 'alternate';
+if (mouse) process.stdout.write('\x1b[?1003h\x1b[?1006h');
 if (alternate) process.stdout.write('\x1b[?1049hALT FIXTURE READY\r\n');
 else {
   for (let line = 0; line < 120; line++) process.stdout.write(`SCROLL-LINE-${line}\r\n`);
