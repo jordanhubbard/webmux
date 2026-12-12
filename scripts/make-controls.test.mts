@@ -414,3 +414,44 @@ test('test-unit invokes each Go module once and keeps frontend tests behind Go f
     assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [`${root}/webmux/server|test -race ./...`]);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('macOS client source install preserves a certificate-backed destination', { skip: process.platform !== 'darwin' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-client-signing-'));
+  const project = path.join(root, 'source');
+  const installDir = path.join(root, 'installed');
+  const candidate = path.join(project, 'bin', 'webmux-client');
+  const installed = path.join(installDir, 'webmux-client');
+  try {
+    fs.mkdirSync(path.dirname(candidate), { recursive: true });
+    fs.mkdirSync(installDir);
+    fs.mkdirSync(path.join(project, 'server'));
+    fs.copyFileSync(path.resolve(import.meta.dirname, '../webmux/server/go.mod'), path.join(project, 'server/go.mod'));
+    fs.copyFileSync('/usr/bin/true', candidate);
+    fs.copyFileSync('/usr/bin/true', installed);
+    const before = fs.readFileSync(installed);
+    const sign = spawnSync('/usr/bin/codesign', ['--force', '--sign', '-', candidate], { encoding: 'utf8', timeout: 10000 });
+    assert.ifError(sign.error);
+    assert.equal(sign.status, 0, sign.stderr);
+    const install = () => spawnSync('make', [
+      '--no-print-directory', '-o', 'build-client', 'install-client',
+      `WEBMUX_DIR=${project}`, `CLIENT_BINDIR=${installDir}`,
+    ], {
+      cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8', timeout: 15000,
+      env: { ...process.env, WEBMUX_MACOS_SIGN_IDENTITY: '', WEBMUX_MACOS_REQUIRE_STABLE_SIGN: '' },
+    });
+    const rejected = install();
+    assert.ifError(rejected.error);
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, /replacement does not match the installed WebMux client signing identity/);
+    assert.deepEqual(fs.readFileSync(installed), before);
+    assert.deepEqual(fs.readdirSync(installDir), ['webmux-client']);
+
+    fs.unlinkSync(installed);
+    const fresh = install();
+    assert.ifError(fresh.error);
+    assert.equal(fresh.status, 0, fresh.stderr);
+    assert.deepEqual(fs.readFileSync(installed), fs.readFileSync(candidate));
+    assert.equal(fs.statSync(installed).mode & 0o777, 0o755);
+    assert.deepEqual(fs.readdirSync(installDir), ['webmux-client']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
