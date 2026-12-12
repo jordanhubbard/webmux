@@ -36,6 +36,11 @@ func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
 		*launch.CreateProcess < 0 || launch.BeforeCreate+*launch.CreateProcess > timing.Start {
 		t.Fatalf("Windows launch timing was lost or outside the start interval: %+v", launch)
 	}
+	wait := timing.WindowsWait
+	if wait == nil || wait.ExitObservedAfter == nil || *wait.ExitObservedAfter < 0 || wait.OutputDrain < 0 ||
+		wait.JobCleanup < 0 || wait.OutputDrain+wait.JobCleanup > timing.Wait {
+		t.Fatalf("Windows wait timing was lost or outside the wait interval: %+v", wait)
+	}
 }
 
 func TestWindowsOwnedGitCancellationStopsDescendants(t *testing.T) {

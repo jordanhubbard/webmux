@@ -54,7 +54,7 @@ func startCommand(ctx context.Context, command *exec.Cmd, ownedGit bool, trace *
 		streams.closeReaders()
 		return nil, err
 	}
-	wait, err := startGitJob(ctx, command, job, streams, launch, launchStarted)
+	wait, err := startGitJob(ctx, command, job, streams, trace, launch, launchStarted)
 	if err != nil {
 		_ = windows.CloseHandle(job)
 		streams.closeReaders()
@@ -62,7 +62,7 @@ func startCommand(ctx context.Context, command *exec.Cmd, ownedGit bool, trace *
 	return wait, err
 }
 
-func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, streams *gitStreams, launch *WindowsLaunchTiming, launchStarted time.Time) (func() error, error) {
+func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, streams *gitStreams, trace *Event, launch *WindowsLaunchTiming, launchStarted time.Time) (func() error, error) {
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
@@ -149,10 +149,26 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 	stopWatching := context.AfterFunc(ctx, closeJob)
 	return func() error {
 		state, waitErr := command.Process.Wait()
+		var exitObserved, outputDrained time.Time
+		if trace != nil {
+			exitObserved = time.Now()
+		}
 		command.ProcessState = state
 		copyErr := waitGitOutput(closeJob, copies, len(streams.readers), command.WaitDelay)
+		if trace != nil {
+			outputDrained = time.Now()
+		}
 		stopWatching()
 		closeJob()
+		if trace != nil {
+			trace.WindowsWait = &WindowsWaitTiming{
+				OutputDrain: outputDrained.Sub(exitObserved),
+				JobCleanup:  time.Since(outputDrained),
+			}
+			if process := windowsProcessTiming(state, exitObserved); process != nil {
+				trace.WindowsWait.ExitObservedAfter = &process.AfterExit
+			}
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}

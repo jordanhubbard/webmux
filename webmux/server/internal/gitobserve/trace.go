@@ -25,6 +25,7 @@ type Event struct {
 	ExitCode             int                   `json:"exit_code"`
 	WindowsLaunch        *WindowsLaunchTiming  `json:"windows_launch,omitempty"`
 	WindowsProcess       *WindowsProcessTiming `json:"windows_process,omitempty"`
+	WindowsWait          *WindowsWaitTiming    `json:"windows_wait,omitempty"`
 }
 
 // WindowsLaunchTiming separates application-side setup from the CreateProcess
@@ -45,6 +46,15 @@ type WindowsProcessTiming struct {
 	Elapsed           time.Duration `json:"elapsed_ns"`
 	CPU               time.Duration `json:"cpu_ns"`
 	AfterExit         time.Duration `json:"after_exit_ns"`
+}
+
+// WindowsWaitTiming separates observing the root process exit from draining
+// its output and closing the job. A nil exit observation means Windows did
+// not supply valid process times.
+type WindowsWaitTiming struct {
+	ExitObservedAfter *time.Duration `json:"exit_observed_after_ns,omitempty"`
+	OutputDrain       time.Duration  `json:"output_drain_ns"`
+	JobCleanup        time.Duration  `json:"job_cleanup_ns"`
 }
 
 type traceKey struct{}
