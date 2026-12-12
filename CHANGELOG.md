@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.13] - 2026-12-12
+
+### Other
+- Verify delayed peer snapshot admission in revocation test (#722)
+- Route terminal scroll buttons to native mouse-reporting apps (#661)
+- Use retained alternate-screen history for touch scrolling (#661)
+- Support official OpenCode 2.5.1 native steering (#1094)
+- Report bounded reasons for unknown startup checkpoints (#895)
+
 ## [1.9.12] - 2026-12-12
 
 ### Changed
