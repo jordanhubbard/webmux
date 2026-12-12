@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode"
 )
@@ -101,7 +102,9 @@ func claudeHookEligible(version string, args []string) bool {
 	switch fields[0] {
 	case "2.1.322", "2.1.326", claudeTaskObservationVersion:
 	default:
-		return false
+		if !claudeReviewCommandSupported(runtime.GOOS, runtime.GOARCH, version) {
+			return false
+		}
 	}
 	for _, arg := range args {
 		key, _, _ := strings.Cut(arg, "=")
@@ -118,10 +121,13 @@ func claudeHookEligible(version string, args []string) bool {
 func claudeReviewCommandSupported(platform, architecture, version string) bool {
 	release, _, _ := strings.Cut(version, " ")
 	switch platform {
-	case "linux", "darwin":
+	case "linux":
+		return release == "2.1.326" || release == claudeTaskObservationVersion ||
+			(architecture == "arm64" && release == "2.1.345")
+	case "darwin":
 		return release == "2.1.326" || release == claudeTaskObservationVersion
 	case "windows":
-		return architecture == "amd64" && release == claudeTaskObservationVersion
+		return (architecture == "amd64" || architecture == "arm64") && release == claudeTaskObservationVersion
 	default:
 		return false
 	}
