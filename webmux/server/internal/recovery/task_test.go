@@ -692,3 +692,38 @@ func TestExactJournalContinuityAfterShortLivedResumeIsReadOnly(t *testing.T) {
 		t.Fatal("continuity borrowed a different source", got)
 	}
 }
+
+func TestWaitingCodexReconcilesPreviouslyVerifiedJournalWithoutExecutionAuthority(t *testing.T) {
+	hostFixture(t)
+	a, source := taskJournalFixture(t, taskBoundary("task_started", "one"))
+	installTaskActivity(t, a)
+	request := RPCRequest{Protocol: 1, Operation: "snapshot", SessionID: testHostSession, Key: testHostKey}
+	if got := taskFromRPC(t, request); got.Status != "in-progress" {
+		t.Fatal(got)
+	}
+	a.NativeEvidence = "unavailable"
+	installTaskActivity(t, a)
+	if got := taskFromRPC(t, request); got.Status != "unknown" {
+		t.Fatal("identity loss for a live provider must remain unknown", got)
+	}
+	if err := RecordHostEvent(Event{Kind: "control", Mode: "waiting", Instance: "waiting-worker"}); err != nil {
+		t.Fatal(err)
+	}
+	current := cachedActivity(hostSnapshot(t))
+	waiting := taskFromRPC(t, request)
+	if waiting.Status != "in-progress" || waiting.TaskID != "one" || !authenticTaskCheckpoint(waiting, testHostKey) || waiting.AllowsAutomaticNative(&current) {
+		t.Fatal("waiting worker lost a signed task or gained execution authority", waiting)
+	}
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_complete", "one")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := taskFromRPC(t, request); got.Status != "complete" {
+		t.Fatal("waiting worker did not reconcile a later completion", got)
+	}
+	if err := os.WriteFile(a.NativeStateFile, []byte(source+taskBoundary("task_complete", "two")+taskBoundary("task_started", "three")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := taskFromRPC(t, request); got.Status != "unknown" || got.Reason != "native-journal-history-conflict" {
+		t.Fatal("a rewritten journal prefix supplied waiting task evidence", got)
+	}
+}
