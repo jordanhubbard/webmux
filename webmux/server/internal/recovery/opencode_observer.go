@@ -79,6 +79,7 @@ type openCodeObserver struct {
 	base       string
 	session    string
 	directory  string
+	env        []string
 	owner      *os.File
 	done       <-chan struct{}
 	once       sync.Once
@@ -171,9 +172,10 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	}
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true}
 	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	o.env = openCodePrivateEnvironment(environment, o.password)
 	output := &openCodeStartup{url: make(chan string, 1)}
 	var ready *os.File
-	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output, backendLaunch)
+	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, o.env, output, backendLaunch)
 	if err != nil {
 		return nil, args, err
 	}

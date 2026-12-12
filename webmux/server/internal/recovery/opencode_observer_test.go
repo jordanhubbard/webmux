@@ -85,7 +85,7 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 				response := plugins
 				firstPluginRequest.Do(func() { response = `{"data":[]}` })
 				_, _ = io.WriteString(w, response)
-			case "/api/provider", "/api/skill":
+			case "/api/provider", "/api/skill", "/api/integration":
 				_, _ = io.WriteString(w, `{"data":[]}`)
 			case "/api/model":
 				_, _ = io.WriteString(w, `{"data":[{"id":"coder","modelID":"coder","providerID":"fixture"}]}`)
@@ -144,22 +144,27 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 	const model = `{"data":[{"id":"coder","modelID":"coder","providerID":"fixture","settings":{"temperature":0.5}}]}`
 	skillPath, _ := json.Marshal(filepath.Join(t.TempDir(), "SKILL.md"))
 	skill := fmt.Sprintf(`{"data":[{"id":"fixture","name":"Fixture","path":%s,"description":"original description","content":"original body"}]}`, skillPath)
-	witness := func(t *testing.T, providers, models, skills string) (string, error) {
+	witnessWithConnection := func(t *testing.T, providers, models, skills, integrations string, environment []string) (string, error) {
 		t.Helper()
 		responses := map[string]string{
-			"/api/config":   `[]`,
-			"/api/agent":    `{"data":[{"id":"build"}]}`,
-			"/api/plugin":   `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`,
-			"/api/provider": providers,
-			"/api/model":    models,
-			"/api/skill":    skills,
+			"/api/config":      `[]`,
+			"/api/agent":       `{"data":[{"id":"build"}]}`,
+			"/api/plugin":      `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`,
+			"/api/provider":    providers,
+			"/api/model":       models,
+			"/api/skill":       skills,
+			"/api/integration": integrations,
 		}
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, responses[r.URL.Path])
 		}))
 		defer server.Close()
-		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
+		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client(), env: environment}
 		return observer.profile(t.Context(), "fixture-key", "")
+	}
+	witness := func(t *testing.T, providers, models, skills string) (string, error) {
+		t.Helper()
+		return witnessWithConnection(t, providers, models, skills, `{"data":[]}`, nil)
 	}
 	original, err := witness(t, provider, model, skill)
 	if err != nil || !currentOpenCodeProfile(original) {
@@ -220,6 +225,35 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 	if proof, err := witness(t, provider, legacy, skill); err != nil || !currentOpenCodeProfile(proof) {
 		t.Fatalf("stock provider legacy alias proof unavailable: %v", err)
 	}
+	t.Run("environment credential rotates behind an unchanged catalog", func(t *testing.T) {
+		const integration = `{"data":[{"id":"fixture","connections":[{"type":"env","name":"FIXTURE_KEY"}]}]}`
+		before, err := witnessWithConnection(t, provider, model, skill, integration, []string{"FIXTURE_KEY=original"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := witnessWithConnection(t, provider, model, skill, integration, []string{"FIXTURE_KEY=original", "FIXTURE_KEY=changed"})
+		if err != nil || before == after {
+			t.Fatalf("changed effective environment credential was not bound: %v", err)
+		}
+		if _, err := witnessWithConnection(t, provider, model, skill, integration, nil); !errors.Is(err, ErrOpenCodeNotDispatched) {
+			t.Fatalf("unavailable credential environment was accepted: %v", err)
+		}
+	})
+	t.Run("native credential selection changes", func(t *testing.T) {
+		const integration = `{"data":[{"id":"fixture","connections":[{"type":"credential","id":"first","method":"key"},{"type":"credential","id":"second","method":"key"}]}]}`
+		before, err := witnessWithConnection(t, provider, model, skill, integration, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inactive := strings.ReplaceAll(integration, "second", "unrelated")
+		if proof, err := witnessWithConnection(t, provider, model, skill, inactive, nil); err != nil || proof != before {
+			t.Fatalf("an inactive credential affected the verified connection: %v", err)
+		}
+		active := strings.ReplaceAll(integration, "first", "replacement")
+		if proof, err := witnessWithConnection(t, provider, model, skill, active, nil); err != nil || proof == before {
+			t.Fatalf("the active credential identity did not affect the proof: %v", err)
+		}
+	})
 }
 
 func TestOpenCodeProfileRefusesRemoteSkillSources(t *testing.T) {

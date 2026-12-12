@@ -45,7 +45,7 @@ func verifyOpenCodeLoaderEnvironment() error {
 	return nil
 }
 
-const openCodeProfilePrefix = "v7:"
+const openCodeProfilePrefix = "v8:"
 
 func currentOpenCodeProfile(proof string) bool {
 	digest, ok := strings.CutPrefix(proof, openCodeProfilePrefix)
@@ -53,7 +53,13 @@ func currentOpenCodeProfile(proof string) bool {
 }
 
 func validStoredOpenCodeProfile(proof string) bool {
-	return currentOpenCodeProfile(proof) || validBootDigest(strings.TrimPrefix(proof, "v6:"))
+	if currentOpenCodeProfile(proof) {
+		return true
+	}
+	if prefix, digest, ok := strings.Cut(proof, ":"); ok {
+		return (prefix == "v6" || prefix == "v7") && validBootDigest(digest)
+	}
+	return validBootDigest(proof)
 }
 
 func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
@@ -61,11 +67,12 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		return "", ErrOpenCodeNotDispatched
 	}
 	proof := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(proof, "webmux-opencode-profile/v7\n")
+	_, _ = io.WriteString(proof, "webmux-opencode-profile/v8\n")
 	withoutExtraDenials := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v7\n")
+	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v8\n")
 	extraDenials := false
-	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin", "/api/provider", "/api/model", "/api/skill"} {
+	var providers []any
+	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin", "/api/provider", "/api/model", "/api/skill", "/api/integration"} {
 		// Keep list order and canonicalize object keys before hashing. The
 		// config includes native substitutions, which can contain credentials
 		// and must never be saved.
@@ -75,7 +82,7 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 				return "", err
 			}
 		}
-		if path != "/api/config" && path != "/api/provider" && path != "/api/skill" && err == nil && len(entries) == 0 {
+		if path != "/api/config" && path != "/api/provider" && path != "/api/skill" && path != "/api/integration" && err == nil && len(entries) == 0 {
 			// The native backend can answer before it loads its catalogs.
 			// An empty available-provider or registered-skill list is valid.
 			readyContext, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
@@ -94,6 +101,15 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		}
 		if path == "/api/provider" || path == "/api/model" {
 			if err := verifyOpenCodeProviderPackages(entries); err != nil {
+				return "", err
+			}
+		}
+		if path == "/api/provider" {
+			providers = entries
+		}
+		if path == "/api/integration" {
+			payload, err = o.profileConnections(providers, entries, key)
+			if err != nil {
 				return "", err
 			}
 		}
@@ -128,6 +144,91 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		return expected, nil
 	}
 	return openCodeProfilePrefix + hex.EncodeToString(proof.Sum(nil)), nil
+}
+
+type openCodeProfileConnection struct {
+	Kind             string
+	Reference        string
+	Method           string
+	EnvironmentProof string
+}
+
+// Stock OpenCode 2.4.1 resolves a model's credential from the first connection
+// of its integration. The catalog can stay identical when that account changes.
+// Only the session-keyed profile leaves this process.
+func (o *openCodeObserver) profileConnections(providers, integrations []any, key string) (map[string]openCodeProfileConnection, error) {
+	wanted := make(map[string]bool, len(providers))
+	for _, raw := range providers {
+		row := raw.(map[string]any)
+		id := row["id"].(string)
+		if value, present := row["integrationID"]; present {
+			var ok bool
+			id, ok = value.(string)
+			if !ok || id == "" {
+				return nil, ErrOpenCodeNotDispatched
+			}
+		}
+		wanted[id] = true
+	}
+	result := make(map[string]openCodeProfileConnection)
+	for _, raw := range integrations {
+		row := raw.(map[string]any)
+		id, ok := row["id"].(string)
+		if !ok || id == "" {
+			return nil, ErrOpenCodeNotDispatched
+		}
+		if !wanted[id] {
+			continue
+		}
+		if _, duplicate := result[id]; duplicate {
+			return nil, ErrOpenCodeNotDispatched
+		}
+		rows, ok := row["connections"].([]any)
+		if !ok {
+			return nil, ErrOpenCodeNotDispatched
+		}
+		if len(rows) == 0 {
+			result[id] = openCodeProfileConnection{}
+			continue
+		}
+		active, ok := rows[0].(map[string]any)
+		if !ok {
+			return nil, ErrOpenCodeNotDispatched
+		}
+		kind, _ := active["type"].(string)
+		binding := openCodeProfileConnection{Kind: kind}
+		switch kind {
+		case "credential":
+			binding.Reference, _ = active["id"].(string)
+			binding.Method, _ = active["method"].(string)
+			if binding.Reference == "" || (binding.Method != "key" && binding.Method != "oauth" && binding.Method != "external") {
+				return nil, ErrOpenCodeNotDispatched
+			}
+		case "env":
+			binding.Reference, _ = active["name"].(string)
+			if binding.Reference == "" || strings.ContainsAny(binding.Reference, "=\x00") {
+				return nil, ErrOpenCodeNotDispatched
+			}
+			for _, entry := range slices.Backward(o.env) {
+				if value, found := strings.CutPrefix(entry, binding.Reference+"="); found {
+					if value != "" {
+						proof := hmac.New(sha256.New, []byte(key))
+						_, _ = io.WriteString(proof, "webmux-opencode-connection/v1\n")
+						_, _ = io.WriteString(proof, value)
+						binding.EnvironmentProof = hex.EncodeToString(proof.Sum(nil))
+					}
+					break
+				}
+			}
+			if binding.EnvironmentProof == "" {
+				return nil, ErrOpenCodeNotDispatched
+			}
+		default:
+			return nil, ErrOpenCodeNotDispatched
+		}
+		result[id] = binding
+	}
+	return result, nil
 }
 
 func verifyOpenCodeProviderPackages(entries []any) error {

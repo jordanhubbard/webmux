@@ -168,7 +168,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	}
 	legacy := activity
 	legacy.Configuration = activity.Configuration.Clone()
-	for _, prefix := range []string{"", "v6:"} {
+	for _, prefix := range []string{"", "v6:", "v7:"} {
 		legacy.Configuration.OpenCodeProfile = prefix + strings.Repeat("b", 64)
 		if !legacy.NativeRecoverable() || inProgress.AllowsAutomaticNativeOnHost(&legacy, waiting) {
 			t.Fatalf("legacy profile %q must stay available for manual review only", prefix)
@@ -229,6 +229,8 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 				_, _ = io.WriteString(w, `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`)
 			case "GET /api/model":
 				_, _ = io.WriteString(w, `{"data":[{"id":"fixture","modelID":"fixture","providerID":"fixture"}]}`)
+			case "GET /api/integration":
+				_, _ = io.WriteString(w, `{"data":[]}`)
 			case "GET " + base + "/inbox":
 				if staged.Load() {
 					write([]openCodeInboxItem{item})
