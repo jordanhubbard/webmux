@@ -29,6 +29,12 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	}
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 	defer cancel()
+	unavailable := func() error {
+		if cause := ctx.Err(); cause != nil {
+			return errors.Join(ErrRepository, cause)
+		}
+		return ErrRepository
+	}
 	ctx = gitobserve.EnsureCommandScope(ctx)
 	env := []string{}
 	for _, entry := range os.Environ() {
@@ -63,8 +69,8 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	// Validate the layout before reading config and history. All three reads
 	// share the same deadline, including executable resolution.
 	layout, err := start("repository.layout", "rev-parse", "--is-shallow-repository", "--show-toplevel", "--abbrev-ref", "HEAD")()
-	if err != nil {
-		return nil, ErrRepository
+	if err != nil || ctx.Err() != nil {
+		return nil, unavailable()
 	}
 	parts := strings.Split(layout, "\n")
 	if len(parts) != 3 || strings.TrimSpace(parts[0]) != "false" {
@@ -84,11 +90,15 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	remote, folded, configOK := repositoryConfigValues(config)
 	canonical, remoteOK := canonicalRepositoryRemote(remote)
 	if err != nil || !configOK || !remoteOK {
+		failure := unavailable()
+		// Capture the cause before stopping the outstanding read ourselves.
 		cancel()
+		_, _ = waitHistory()
+		return nil, failure
 	}
 	history, err := waitHistory()
 	if err != nil || ctx.Err() != nil {
-		return nil, ErrRepository
+		return nil, unavailable()
 	}
 	witnesses := strings.Fields(history)
 	if len(witnesses) == 0 || len(witnesses) > 32 {
@@ -103,7 +113,7 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	binding := &Binding{ID: digest([]byte("webmux-repository/v1\n" + canonical + "\n" + strings.Join(witnesses, "\n"))), Repository: canonical, Worktree: root, Branch: branch, Source: "verified-git", CaseFold: folded == "true"}
 	// A completed final command must not turn cancellation into an identity.
 	if ctx.Err() != nil || !validBinding(binding) {
-		return nil, ErrRepository
+		return nil, unavailable()
 	}
 	return binding, nil
 }

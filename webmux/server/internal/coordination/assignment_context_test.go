@@ -2,6 +2,7 @@ package coordination
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -56,6 +57,27 @@ func TestWorkContextBindsCommittedInputsAndRefusesDirtySource(t *testing.T) {
 		t.Fatal("dirty tracked source accepted")
 	}
 }
+func TestWorkContextPreservesRepositoryCancellation(t *testing.T) {
+	repo := repositoryFixture(t)
+	binding, err := InspectRepository(repositoryContext(t), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := membersFixture()[0]
+	input.Project = binding
+	parent, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ctx := gitobserve.WithTrace(parent, func(event gitobserve.Event) {
+		if event.Phase == "repository.layout" {
+			cancel()
+		}
+	})
+	got, err := InspectWorkContext(ctx, input, repo, true)
+	if got.ContextDigest != "" || !errors.Is(err, ErrRepository) || !errors.Is(err, context.Canceled) {
+		t.Fatal("work input observation lost its repository cancellation", got, err)
+	}
+}
+
 func TestWorkContextRefusesProxyPathsAndCancelledObservation(t *testing.T) {
 	input := membersFixture()[0]
 	if _, err := InspectWorkContext(context.Background(), input, t.TempDir(), false); err == nil {
