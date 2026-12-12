@@ -5,6 +5,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.12] - 2026-12-12
+
+### Changed
+
+- Show the verified outcome of an OpenCode steering step alongside its delivery in the evaluator, including after a WebMux restart. [#1367](https://github.com/jordanhubbard/webmux/pull/1367)
+
+### Fixed
+
+- Start repository configuration and root checks while Git layout verification runs, keeping the same verification deadline. [#1368](https://github.com/jordanhubbard/webmux/pull/1368)
+- Retry discovery five seconds after startup so peers still opening their DNS-SD sockets can respond. [#1369](https://github.com/jordanhubbard/webmux/pull/1369)
+
+### Other
+- Show verified OpenCode steering delivery in the evaluator (#1094)
+- Start independent repository witnesses concurrently (#855)
+- Keep coordination maintenance provisioning outside the broker lock (#844)
+- Reap Windows Git jobs before joining their results (#855)
+- Split Windows Git wait timing at process exit (#855)
+- Check the current CLI wait state as the event stream opens (#1265)
+- Describe the one-click recovery controls (#1358)
+- Cancel the CLI test event stream after early failures (#1359)
+- Give each Windows source diagnostic sample its own deadline (#855)
+- Keep repository witness causes in work input verification (#855)
+- Distinguish zero-duration Windows Git launch samples (#1355)
+- Verify viewer heartbeats traverse a real federation relay (#1234)
+- Preserve Git repository verification deadline causes (#855)
+- Allow receipt retries after recipient repository proof returns (#1351)
+- Reconnect terminal viewers after a stalled WebSocket (#1234)
+- Reconnect live terminal viewers after a normal socket close (#1234)
+
 ## [1.9.11] - 2026-12-11
 
 ### Fixed
