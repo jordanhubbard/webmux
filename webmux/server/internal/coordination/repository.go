@@ -52,7 +52,6 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 		command.WaitDelay = 200 * time.Millisecond
 		var out bytes.Buffer
 		command.Stdout = &limitedRepositoryOutput{buffer: &out}
-		command.Stderr = &bytes.Buffer{}
 		wait := gitobserve.Start(ctx, phase, preparedAt, command, preparation)
 		return func() (string, error) {
 			if err := wait(); err != nil {

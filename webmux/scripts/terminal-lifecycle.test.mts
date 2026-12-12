@@ -92,11 +92,15 @@ test('browser cleanup ends only the selected viewer lease and does not claim ano
   assert.deepEqual(f.calls, [{ method: 'DELETE', endpoint: '/api/sessions/fixture/browser', data: { viewer: 'original-viewer', controlToken: 'original-lease' } }]);
 });
 
-for (const available of [true, false]) test(`released browser cleanup respects current availability=${available}`, async () => {
+for (const [available, finalStatus] of [[true, 204], [false, 204], [true, 409]] as const) test(`released browser cleanup respects current availability=${available}, final status=${finalStatus}`, async () => {
   const calls: { method: string; data: object }[] = []; let deletes = 0;
   const response = (status: number, body: unknown) => ({ status: () => status, json: async () => body });
   const request = {
-    delete: async (_endpoint: string, { data }: { data: object }) => { calls.push({ method: 'DELETE', data }); return response(++deletes === 1 ? 409 : 204, null); },
+    delete: async (_endpoint: string, { data }: { data: object }) => {
+      calls.push({ method: 'DELETE', data });
+      if (++deletes === 1) return response(409, { error: 'This viewer does not control the browser. Take control here before changing it.' });
+      return response(finalStatus, { error: 'Browser worker exited with an error; private-file cleanup could not be confirmed on the terminal host', token: 'private-lease' });
+    },
     post: async (_endpoint: string, { data }: { data: { action: string } }) => {
       calls.push({ method: 'POST', data });
       return response(200, { control: data.action === 'frame' ? { available } : { owned: true, token: 'new-lease' } });
@@ -110,7 +114,12 @@ for (const available of [true, false]) test(`released browser cleanup respects c
     json: async () => ({ control: { owned: true, token: 'old-lease' } }),
   });
   if (available) {
-    await close();
+    if (finalStatus === 204) await close();
+    else await assert.rejects(close(), (error: Error) => {
+      assert.match(error.message, /initial DELETE: viewer lease refused; final DELETE: worker cleanup unconfirmed/);
+      assert.doesNotMatch(error.message, /private-lease/);
+      return true;
+    });
     assert.deepEqual(calls.map(x => x.method), ['DELETE', 'POST', 'POST', 'DELETE']);
     assert.deepEqual(calls[2].data, { action: 'claim', viewer: 'original-viewer', controlToken: 'old-lease' });
     assert.deepEqual(calls[3].data, { viewer: 'original-viewer', controlToken: 'new-lease' });
