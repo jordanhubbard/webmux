@@ -132,3 +132,45 @@ test('wheel scrolls alternate-screen output without sending shell history keys',
     }
   } finally { for (const id of ids) expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true); }
 });
+
+test.describe('terminal touch scroll buttons', () => {
+  test.use({ hasTouch: true });
+
+  test('retained alternate-screen output scrolls locally', async ({ page, request }) => {
+    const response = await request.post('/api/sessions', { data: {
+      hostname: 'localhost', username: 'touch-scroll-test', transport: 'exec',
+      exec_command: `"${process.execPath}" "${path.resolve(__dirname, 'scroll-terminal-fixture.mts')}" alternate`,
+    } });
+    expect(response.ok()).toBe(true);
+    const { id } = await response.json();
+    const pageKeys: string[] = [];
+    page.on('websocket', socket => socket.on('framesent', frame => {
+      const message = JSON.parse(frame.payload.toString());
+      if (socket.url().includes(id) && message.type === 'input' && /\x1b\[[56]~/.test(message.data)) {
+        pageKeys.push(message.data);
+      }
+    }));
+    try {
+      await page.goto('/');
+      const tile = page.getByTestId(`tile-cell-${id}`);
+      const rows = tile.locator('.xterm-rows');
+      const up = tile.getByRole('button', { name: 'Scroll up', exact: true });
+      const down = tile.getByRole('button', { name: 'Scroll down', exact: true });
+      await expect(rows).toContainText('ALT FIXTURE READY');
+      await up.tap();
+      await expect(rows).toContainText('INPUT:1b5b357e;');
+      await tile.locator('.xterm-helper-textarea').focus();
+      await page.keyboard.press('Control+g');
+      await expect(rows).toContainText('ALT WHEEL READY');
+      await expect(rows).not.toContainText('ALT OUTPUT START');
+      const liveRows = await rows.innerText();
+      await up.tap();
+      await expect(rows).not.toContainText('ALT WHEEL READY');
+      await down.tap();
+      await expect(rows).toHaveText(liveRows, { useInnerText: true });
+      expect(pageKeys).toEqual(['\x1b[5~']);
+    } finally {
+      expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true);
+    }
+  });
+});

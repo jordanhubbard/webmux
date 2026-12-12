@@ -53,12 +53,8 @@ export const PAGE_DOWN = '\x1b[6~';
  * Scroll the terminal by whole pages, picking the right mechanism for the
  * current screen:
  *
- * - Alternate screen (a full-screen app like Claude Code, vim, less, tmux): the
- *   app owns the display and xterm keeps no scrollback here, so send Page Up /
- *   Page Down to the session and let the app scroll its own history.
- * - Normal screen (a plain shell): scroll xterm's own scrollback buffer, and
- *   keep the "user has scrolled up" flag (which pauses auto-scroll-on-output)
- *   consistent with the wheel handler.
+ * Scroll the viewer's retained history on either screen. A full-screen app
+ * with no retained history can still handle Page Up and Page Down itself.
  *
  * `delta` is in pages: -1 = one screenful up, +1 = one screenful down.
  */
@@ -69,7 +65,8 @@ export function scrollTerminalPages(
   sendInput: (data: string) => void,
 ): void {
   if (delta === 0) return;
-  if (term.buffer.active.type === 'alternate') {
+  const buffer = term.buffer.active;
+  if (buffer.type === 'alternate' && buffer.baseY === 0) {
     sendInput(delta < 0 ? PAGE_UP : PAGE_DOWN);
     return;
   }
