@@ -42,6 +42,46 @@ type TaskCheckpoint struct {
 	Sequence        uint64                `json:"sequence,omitempty" yaml:"sequence,omitempty"`
 }
 
+// UnknownDiagnosticReason returns a known reason code safe for the server log.
+// A checkpoint received from a worker may contain free-form reason text.
+func (t *TaskCheckpoint) UnknownDiagnosticReason() string {
+	if t.Status != "unknown" {
+		return ""
+	}
+	switch t.Reason {
+	case "incomplete-or-unreadable-task-record",
+		"malformed-task-record",
+		"native-configuration-unavailable",
+		"native-goal-binding-mismatch",
+		"native-goal-history-conflict",
+		"native-goal-later-turn-ambiguous",
+		"native-goal-store-unavailable",
+		"native-identity-unavailable",
+		"native-journal-behind-checkpoint",
+		"native-journal-binding-mismatch",
+		"native-journal-changed-during-observation",
+		"native-journal-durability-unavailable",
+		"native-journal-history-conflict",
+		"native-journal-outside-account",
+		"native-journal-unavailable",
+		"native-opencode-history-conflict",
+		"native-opencode-identity-unavailable",
+		"native-opencode-store-durability-unavailable",
+		"native-opencode-store-unavailable",
+		"native-opencode-task-boundary-unavailable",
+		"no-structured-task-boundary",
+		"provider-goal-status-unavailable",
+		"provider-history-rolled-back",
+		"provider-task-evidence-unavailable",
+		"recording-paused",
+		"task-checkpoint-integrity-unavailable",
+		"task-identity-unavailable":
+		return t.Reason
+	default:
+		return "unclassified"
+	}
+}
+
 func sealTaskCheckpoint(checkpoint *TaskCheckpoint, key string) *TaskCheckpoint {
 	copy := checkpoint.Clone()
 	copy.Signature = ""
