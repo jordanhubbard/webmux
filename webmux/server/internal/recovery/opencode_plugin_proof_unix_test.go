@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,10 +84,10 @@ func TestOpenCodeStartupProofRefusesReplacedDiscoveredFile(t *testing.T) {
 	}
 }
 
-type openCodeProofMutation func() error
+type openCodeProofMutation func([]byte) error
 
 func (mutate openCodeProofMutation) Write(data []byte) (int, error) {
-	if err := mutate(); err != nil {
+	if err := mutate(data); err != nil {
 		return 0, err
 	}
 	return len(data), nil
@@ -118,7 +119,7 @@ func TestOpenCodeStartupProofRefusesChangesDuringRead(t *testing.T) {
 			}
 			defer root.Close()
 
-			mutate := openCodeProofMutation(func() error {
+			mutate := openCodeProofMutation(func([]byte) error {
 				if change == "replaced parent" {
 					if err := os.Rename(filepath.Dir(path), filepath.Join(dir, "old-startup")); err != nil {
 						return err
@@ -545,6 +546,52 @@ func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 	write(filepath.Join(alternate, "opencode"), "..\n")
 	if _, err := openCodePluginProof(cwd, "fixture-key", nil, nil); err == nil {
 		t.Fatal("out-of-tree cached identity from GIT_COMMON_DIR was attested")
+	}
+}
+
+func TestOpenCodeStartupProofRefusesChangingOverlayDirectory(t *testing.T) {
+	for _, change := range []string{"replace root after listing", "replace overlay with symlink", "add config during capture"} {
+		t.Run(change, func(t *testing.T) {
+			dir := t.TempDir()
+			root := filepath.Join(dir, "project")
+			overlay := filepath.Join(root, "fixture")
+			settings := filepath.Join(overlay, "opencode.json")
+			if err := os.MkdirAll(overlay, 0700); err != nil {
+				t.Fatal(err)
+			}
+			didChange := false
+			mutate := openCodeProofMutation(func(encoded []byte) error {
+				if didChange {
+					return nil
+				}
+				if change == "add config during capture" {
+					want, _ := json.Marshal(settings)
+					if !bytes.Equal(bytes.TrimSpace(encoded), want) {
+						return nil
+					}
+					didChange = true
+					return os.WriteFile(settings, []byte("{}"), 0600)
+				}
+				didChange = true
+				if change == "replace overlay with symlink" {
+					old := filepath.Join(dir, "original-overlay")
+					if err := os.Rename(overlay, old); err != nil {
+						return err
+					}
+					return os.Symlink(old, overlay)
+				}
+				if err := os.Rename(root, filepath.Join(dir, "original-project")); err != nil {
+					return err
+				}
+				return os.MkdirAll(overlay, 0700)
+			})
+			digest := sha256.New()
+			proof := openCodeInputProof{digest: digest, encoder: json.NewEncoder(io.MultiWriter(digest, mutate))}
+			err := proof.addPersonalProjectOverlays(root)
+			if !didChange || !errors.Is(err, ErrOpenCodeNotDispatched) {
+				t.Fatalf("changed directory captured: mutated=%t, err=%v", didChange, err)
+			}
+		})
 	}
 }
 

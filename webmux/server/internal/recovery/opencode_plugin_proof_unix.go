@@ -537,6 +537,10 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 		return err
 	}
 	defer directory.Close()
+	var before unix.Stat_t
+	if err := unix.Fstat(int(directory.Fd()), &before); err != nil {
+		return err
+	}
 	const maxDirectories = 256
 	entries, err := directory.ReadDir(maxDirectories + 1)
 	if err != nil && err != io.EOF || len(entries) > maxDirectories {
@@ -551,17 +555,42 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 		if !entry.IsDir() {
 			continue
 		}
-		root := filepath.Join(path, entry.Name())
-		for _, name := range []string{"opencode.json", "opencode.jsonc"} {
-			if err := p.addConfig(filepath.Join(root, name)); err != nil {
-				return err
-			}
+		if err := p.addPersonalProjectOverlay(directory, path, entry.Name()); err != nil {
+			return err
 		}
-		for _, name := range []string{"plugin", "plugins"} {
-			if err := p.addTree(filepath.Join(root, name), false); err != nil {
-				return err
-			}
+	}
+	var after unix.Stat_t
+	if err := unix.Lstat(path, &after); err != nil || !sameOpenCodeInputStat(before, after) {
+		return ErrOpenCodeNotDispatched
+	}
+	return nil
+}
+
+func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.File, directory, name string) error {
+	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return ErrOpenCodeNotDispatched
+	}
+	defer unix.Close(fd)
+	var before unix.Stat_t
+	if err := unix.Fstat(fd, &before); err != nil {
+		return err
+	}
+	root := filepath.Join(directory, name)
+	for _, file := range []string{"opencode.json", "opencode.jsonc"} {
+		if err := p.addConfig(filepath.Join(root, file)); err != nil {
+			return err
 		}
+	}
+	for _, tree := range []string{"plugin", "plugins"} {
+		if err := p.addTree(filepath.Join(root, tree), false); err != nil {
+			return err
+		}
+	}
+	var after unix.Stat_t
+	if err := unix.Fstatat(int(parent.Fd()), name, &after, unix.AT_SYMLINK_NOFOLLOW); err != nil ||
+		!sameOpenCodeInputStat(before, after) {
+		return ErrOpenCodeNotDispatched
 	}
 	return nil
 }
@@ -680,8 +709,7 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.Fil
 	// A same-size in-place edit must also invalidate the capture.
 	var after unix.Stat_t
 	if err := unix.Fstatat(int(parent.Fd()), filepath.Base(path), &after, unix.AT_SYMLINK_NOFOLLOW); err != nil ||
-		after.Dev != before.Dev || after.Ino != before.Ino || after.Mode != before.Mode ||
-		after.Size != before.Size || after.Mtim != before.Mtim || after.Ctim != before.Ctim {
+		!sameOpenCodeInputStat(before, after) {
 		return ErrOpenCodeNotDispatched
 	}
 	named, err := root.Lstat(path)
@@ -690,4 +718,9 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.Fil
 	}
 	p.bytes += n
 	return nil
+}
+
+func sameOpenCodeInputStat(before, after unix.Stat_t) bool {
+	return after.Dev == before.Dev && after.Ino == before.Ino && after.Mode == before.Mode &&
+		after.Size == before.Size && after.Mtim == before.Mtim && after.Ctim == before.Ctim
 }
