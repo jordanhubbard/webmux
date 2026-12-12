@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { RecoveryButton } from '@frontend/components/RecoveryButton';
-import { api } from '@frontend/utils/api';
+import { ApiError, api } from '@frontend/utils/api';
 import type { Session, SessionRecovery } from '@frontend/types';
 
 function waiting(overrides: Partial<SessionRecovery> = {}): SessionRecovery {
@@ -48,6 +48,39 @@ it('opens a disconnected terminal and recovers after its helper becomes ready', 
   fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
   expect(await screen.findByRole('status')).toHaveTextContent('Opening the saved conversation in the terminal.');
   expect(reconnect).toHaveBeenCalledExactlyOnceWith('one');
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
+it('retries a refused broker revision once on the same waiting worker', async () => {
+  const view = waiting();
+  vi.spyOn(api, 'getSessionRecovery')
+    .mockResolvedValueOnce(view)
+    .mockResolvedValueOnce(waiting({ state: { ...view.state!, revision: 5 } }));
+  const recover = vi.spyOn(api, 'recoverSession')
+    .mockRejectedValueOnce(new ApiError('Recovery state changed.', 409, { code: 'recovery-preview-stale' }))
+    .mockResolvedValueOnce({ outcome: 'consumed' });
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Opening the saved conversation in the terminal.');
+  expect(recover).toHaveBeenCalledTimes(2);
+  expect(recover).toHaveBeenNthCalledWith(2, 'one', { ...recover.mock.calls[0][1], revision: 5 });
+});
+
+const otherConversation = {
+  source: 'host', observed_at: '', running: false, replayable: false, native_session_id: 'other',
+};
+it.each<{ title: string; change: Partial<NonNullable<SessionRecovery['state']>> }>([
+  { title: 'a changed conversation', change: { activity: otherConversation } },
+  { title: 'another recovery request', change: { intent: { outcome: 'requested' } } },
+])('does not retry with $title', async ({ change }) => {
+  const view = waiting();
+  const fresh = waiting({ state: { ...view.state!, revision: 5, ...change } });
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(view).mockResolvedValueOnce(fresh);
+  const recover = vi.spyOn(api, 'recoverSession')
+    .mockRejectedValueOnce(new ApiError('Recovery state changed.', 409, { code: 'recovery-preview-stale' }));
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Recovery state changed.');
   expect(recover).toHaveBeenCalledTimes(1);
 });
 

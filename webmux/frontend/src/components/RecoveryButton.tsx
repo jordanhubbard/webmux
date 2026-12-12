@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { api } from '../utils/api';
+import type { RecoveryRequest, SessionRecovery } from '../types';
+import { ApiError, api } from '../utils/api';
 
 function recoveryID(): string {
   // Recover is also available over HTTP on trusted LAN hosts.
@@ -8,6 +9,10 @@ function recoveryID(): string {
   bytes[8] = (bytes[8] & 63) | 128;
   const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function recoveryKind(view: SessionRecovery): RecoveryRequest['kind'] {
+  return view.can_resume_cli ? 'native' : view.can_choose_native ? 'native-picker' : 'shell';
 }
 
 async function recover(sessionId: string, signal: AbortSignal): Promise<string> {
@@ -41,11 +46,28 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
     return reconnected ? 'Terminal reconnected.' : 'Terminal is already connected.';
   }
 
-  const kind = view.can_resume_cli ? 'native' : view.can_choose_native ? 'native-picker' : 'shell';
-  const result = await api.recoverSession(sessionId, {
+  const kind = recoveryKind(view);
+  const input = {
     id: recoveryID(), kind, revision: view.state.revision, host_revision: view.host_revision,
     instance: view.instance, confirm: true,
-  });
+  };
+  let result;
+  try {
+    result = await api.recoverSession(sessionId, input);
+  } catch (error) {
+    // This response confirms that the broker never dispatched the action.
+    if (!(error instanceof ApiError && error.status === 409 &&
+      (error.body as { code?: string } | null)?.code === 'recovery-preview-stale')) throw error;
+    if (signal.aborted) return '';
+    const fresh = await api.getSessionRecovery(sessionId);
+    if (signal.aborted) return '';
+    if (!fresh.waiting || !fresh.state || fresh.state.revision <= input.revision ||
+      fresh.instance !== input.instance || fresh.host_revision !== input.host_revision ||
+      fresh.lifecycle_owner !== view.lifecycle_owner || recoveryKind(fresh) !== kind ||
+      JSON.stringify(fresh.state.activity) !== JSON.stringify(view.state.activity) ||
+      JSON.stringify(fresh.state.intent) !== JSON.stringify(view.state.intent)) throw error;
+    result = await api.recoverSession(sessionId, { ...input, revision: fresh.state.revision });
+  }
   if (result.outcome !== 'consumed') throw new Error('Recovery may have started. Check the terminal before continuing.');
   // Consumption confirms the worker has accepted the request. Provider startup follows.
   if (kind === 'native') return 'Opening the saved conversation in the terminal.';
