@@ -351,10 +351,8 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			if err != nil {
 				return fmt.Errorf("OpenCode continuation needs manual review: the cached model catalog could not be verified: %w", err)
 			}
-			if runtime.GOOS == "linux" {
-				protectedLaunch = &openCodeSnapshotLaunch{
-					Root: filepath.Dir(continuation.activity.NativeStateFile), ModelCatalog: continuation.catalog,
-				}
+			protectedLaunch = &openCodeSnapshotLaunch{
+				Root: filepath.Dir(continuation.activity.NativeStateFile), ModelCatalog: continuation.catalog,
 			}
 			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, protectedLaunch, continuation.catalog); err != nil {
 				return err
@@ -375,10 +373,18 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			}
 			// OpenCode runs Git to discover its worktree even when the user
 			// disables snapshots. Use the verified helper in either case.
-			if protectedLaunch != nil && (protectedLaunch.Git.Executable != nil ||
+			if runtime.GOOS == "linux" && (protectedLaunch.Git.Executable != nil ||
 				len(continuation.snapshots) > 0 || len(protectedLaunch.ModelCatalog) > 0) {
 				protectedLaunch.Files = continuation.snapshots
 				backendLaunch.snapshots = protectedLaunch
+			}
+			if runtime.GOOS == "darwin" && len(protectedLaunch.ModelCatalog) > 0 {
+				path, closeMount, err := mountOpenCodeCatalog(protectedLaunch.ModelCatalog)
+				if err != nil {
+					return err
+				}
+				defer closeMount()
+				backendEnv = append(backendEnv, "OPENCODE_MODELS_PATH="+path)
 			}
 			// Automatic continuation verifies the cached, bundled or local
 			// catalog the replacement loads. A background download must not

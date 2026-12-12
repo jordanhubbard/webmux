@@ -41,7 +41,7 @@ func openCodeCatalogCacheKey(source string) string {
 }
 
 func readOpenCodeStartupCatalog(ctx context.Context, activity Activity) ([]byte, error) {
-	if runtime.GOOS != "linux" || os.Getenv("OPENCODE_MODELS_PATH") != "" {
+	if (runtime.GOOS != "linux" && runtime.GOOS != "darwin") || os.Getenv("OPENCODE_MODELS_PATH") != "" {
 		return nil, nil
 	}
 	key := openCodeCatalogCacheKey(openCodeCatalogSource())

@@ -41,6 +41,12 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 		os.Exit(0)
+	case "--recovery-opencode-catalog-guard":
+		if err := RunOpenCodeCatalogGuard(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
 	case "--test-opencode-snapshot-guard":
 		owner, _, err := startOpenCodeSnapshotGuard()
 		if err != nil {

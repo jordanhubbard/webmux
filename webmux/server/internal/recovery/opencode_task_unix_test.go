@@ -103,7 +103,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		CREATE TABLE session_part (message_id TEXT, session_id TEXT, type TEXT, data TEXT);
 		CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
 	execute(`INSERT INTO session_v2 VALUES (?, ?, NULL, 'succeeded')`, id, cwd)
-	if runtime.GOOS == "linux" {
+	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
 		t.Run("catalog proof follows the actual cache entry", func(t *testing.T) {
 			t.Setenv("OPENCODE_MODELS_PATH", "")
 			t.Setenv("OPENCODE_MODELS_URL", "http://127.0.0.1:2345")
