@@ -117,3 +117,63 @@ it('leaves a connected terminal alone and does not make another uncertain reques
   expect(recover).not.toHaveBeenCalled();
   expect(reconnect).not.toHaveBeenCalled();
 });
+
+it.each([false, true])('reads the exact consumed receipt after a lost reply with stale retry %s', async (stale) => {
+  const view = waiting();
+  let acceptedID = '';
+  const preview = vi.spyOn(api, 'getSessionRecovery').mockImplementation(async () =>
+    waiting({ waiting: false, state: { ...view.state!, intent: { id: acceptedID, outcome: 'consumed' } } }));
+  preview.mockResolvedValueOnce(view);
+  const recover = vi.spyOn(api, 'recoverSession');
+  if (stale) {
+    preview.mockResolvedValueOnce(waiting({ state: { ...view.state!, revision: 5 } }));
+    recover.mockRejectedValueOnce(new ApiError('Recovery state changed.', 409, { code: 'recovery-preview-stale' }));
+  }
+  recover.mockImplementationOnce(async (_, input) => {
+    acceptedID = input.id;
+    throw new Error('Cannot reach server');
+  });
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Opening the saved conversation in the terminal.');
+  expect(preview).toHaveBeenCalledTimes(stale ? 3 : 2);
+  expect(recover).toHaveBeenCalledTimes(stale ? 2 : 1);
+  expect(new Set(recover.mock.calls.map(([, request]) => request.id))).toEqual(new Set([acceptedID]));
+});
+
+it.each([
+  { title: 'a foreign consumed action', intent: { id: 'another-action', outcome: 'consumed' } },
+  { title: 'an old receipt without an action ID', intent: { outcome: 'consumed' } },
+  { title: 'an unavailable receipt', intent: null },
+])('reports an uncertain outcome for $title without resending', async ({ intent }) => {
+  const view = waiting();
+  const preview = vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(view);
+  if (intent) {
+    preview.mockResolvedValueOnce(waiting({ state: { ...view.state!, intent } }));
+  } else {
+    preview.mockRejectedValueOnce(new Error('Cannot reach server'));
+  }
+  const recover = vi.spyOn(api, 'recoverSession').mockRejectedValueOnce(new Error('Cannot reach server'));
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Recovery may have started.');
+  expect(preview).toHaveBeenCalledTimes(2);
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
+it('reports that its own request is pending after a lost reply without resending', async () => {
+  const view = waiting();
+  let requestedID = '';
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(view).mockImplementationOnce(async () =>
+    waiting({ state: { ...view.state!, intent: { id: requestedID, outcome: 'requested' } } }));
+  const recover = vi.spyOn(api, 'recoverSession').mockImplementationOnce(async (_, input) => {
+    requestedID = input.id;
+    throw new Error('Cannot reach server');
+  });
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Recovery is already in progress.');
+  expect(recover).toHaveBeenCalledTimes(1);
+});

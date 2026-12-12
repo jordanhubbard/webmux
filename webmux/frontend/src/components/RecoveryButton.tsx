@@ -15,6 +15,21 @@ function recoveryKind(view: SessionRecovery): RecoveryRequest['kind'] {
   return view.can_resume_cli ? 'native' : view.can_choose_native ? 'native-picker' : 'shell';
 }
 
+const recoveryUncertain = 'Recovery may have started. Check the terminal before continuing.';
+
+async function submitRecovery(sessionId: string, input: RecoveryRequest, signal: AbortSignal): Promise<string> {
+  try {
+    return (await api.recoverSession(sessionId, input)).outcome;
+  } catch (error) {
+    if (error instanceof ApiError || signal.aborted) throw error;
+    // A lost reply can follow a durable acceptance. Read the receipt for this
+    // action without dispatching it again or treating another action as ours.
+    const status = await api.getSessionRecovery(sessionId).catch(() => null);
+    const receipt = status?.state?.intent;
+    return receipt?.id === input.id ? receipt.outcome : 'uncertain';
+  }
+}
+
 async function recover(sessionId: string, signal: AbortSignal): Promise<string> {
   let view = await api.getSessionRecovery(sessionId);
   if (signal.aborted) return '';
@@ -38,7 +53,7 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
   }
   if (signal.aborted) return '';
   if (view.state?.intent?.outcome === 'requested') return 'Recovery is already in progress.';
-  if (view.state?.intent?.outcome === 'uncertain') throw new Error('Recovery may have started. Check the terminal before continuing.');
+  if (view.state?.intent?.outcome === 'uncertain') throw new Error(recoveryUncertain);
   if (!view.waiting || !view.instance || !view.state || view.host_revision == null) {
     if (!view.live || view.state?.pending || helperStarting()) {
       throw new Error('The recovery helper is still unavailable. Try Recover again shortly.');
@@ -51,9 +66,9 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
     id: recoveryID(), kind, revision: view.state.revision, host_revision: view.host_revision,
     instance: view.instance, confirm: true,
   };
-  let result;
+  let outcome;
   try {
-    result = await api.recoverSession(sessionId, input);
+    outcome = await submitRecovery(sessionId, input, signal);
   } catch (error) {
     // This response confirms that the broker never dispatched the action.
     if (!(error instanceof ApiError && error.status === 409 &&
@@ -66,9 +81,11 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
       fresh.lifecycle_owner !== view.lifecycle_owner || recoveryKind(fresh) !== kind ||
       JSON.stringify(fresh.state.activity) !== JSON.stringify(view.state.activity) ||
       JSON.stringify(fresh.state.intent) !== JSON.stringify(view.state.intent)) throw error;
-    result = await api.recoverSession(sessionId, { ...input, revision: fresh.state.revision });
+    outcome = await submitRecovery(sessionId, { ...input, revision: fresh.state.revision }, signal);
   }
-  if (result.outcome !== 'consumed') throw new Error('Recovery may have started. Check the terminal before continuing.');
+  if (signal.aborted) return '';
+  if (outcome === 'requested') return 'Recovery is already in progress.';
+  if (outcome !== 'consumed') throw new Error(recoveryUncertain);
   // Consumption confirms the worker has accepted the request. Provider startup follows.
   if (kind === 'native') return 'Opening the saved conversation in the terminal.';
   if (kind === 'native-picker') return 'Select your saved conversation in the terminal.';
