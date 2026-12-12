@@ -543,8 +543,10 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			if observeCodex != nil {
 				currentID, currentFile := observeCodex(cwd)
 				observeProcessState(&event, currentID, currentFile)
+				event.codexWriter = nil
 				if event.NativeEvidence == "process-state" {
 					event.ExecutionBoot = codexProcessBoot
+					event.codexWriter = observeCodexWriter(cmd.Process.Pid, currentFile)
 				}
 			}
 			// Keep the fast polls briefly while the verified selection or

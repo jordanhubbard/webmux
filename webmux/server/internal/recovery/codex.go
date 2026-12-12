@@ -81,6 +81,10 @@ func codexSessionFromFiles(files []string, cwd string) (string, string) {
 // processTreeOpenFiles lists bounded open-file paths accepted by keep for pid
 // and its descendants. It returns nothing where open files cannot be observed.
 func processTreeOpenFiles(pid int, keep func(string) bool) []string {
+	return processTreeOpenFilesWithOwner(pid, keep, nil)
+}
+
+func processTreeOpenFilesWithOwner(pid int, keep func(string) bool, found func(int, string)) []string {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
@@ -112,6 +116,9 @@ func processTreeOpenFiles(pid int, keep func(string) bool) []string {
 			}
 			pids = append(pids, descendants...)
 		}
+	} else if found != nil {
+		// Recovery ownership cannot be inferred from a partial tree census.
+		return nil
 	}
 	var files []string
 	if runtime.GOOS == "linux" {
@@ -119,14 +126,24 @@ func processTreeOpenFiles(pid int, keep func(string) bool) []string {
 			dir := "/proc/" + strconv.Itoa(child) + "/fd"
 			entries, err := os.ReadDir(dir)
 			if err != nil {
+				if found != nil && !os.IsNotExist(err) {
+					return nil
+				}
 				continue
+			}
+			if found != nil && len(entries) > 256 {
+				return nil
 			}
 			for i, entry := range entries {
 				if i >= 256 {
 					break
 				}
-				if file, err := os.Readlink(filepath.Join(dir, entry.Name())); err == nil && keep(file) {
+				descriptor := filepath.Join(dir, entry.Name())
+				if file, err := os.Readlink(descriptor); err == nil && keep(file) {
 					files = append(files, file)
+					if found != nil {
+						found(child, descriptor)
+					}
 				}
 			}
 		}

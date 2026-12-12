@@ -70,6 +70,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
 		TaskEvidence: true, OpenCodeTaskEvidence: true, ClaudeTaskEvidence: true, ClaudePendingEvidence: true,
 		ExecutionBootEvidence: true, WindowsRebootEvidence: true,
+		CodexWriterExitEvidence: true,
 	})
 	cancel()
 	b.mu.Lock()

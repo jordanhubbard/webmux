@@ -127,7 +127,9 @@ func (t *TaskCheckpoint) AllowsAutomaticNativeOnHost(a *Activity, control *Event
 		control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
 	windowsRestart := a != nil && a.Platform == "windows" && a.NativeEvidence == rebootCheckpointEvidence &&
 		control != nil && control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
-	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart || windowsRestart) &&
+	linuxExit := a != nil && a.Platform == "linux" && a.NativeEvidence == codexWriterExitEvidence &&
+		control != nil && control.Mode == "waiting" && control.Instance != a.ShellInstance
+	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart || windowsRestart || linuxExit) &&
 		a.Configuration != nil && a.Configuration.Version == 2 && a.Configuration.Validate(a.CLI) == nil &&
 		t.Status == "in-progress" && t.Validate() == nil && t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
 }
@@ -203,6 +205,7 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	// task history without granting authority to resume it automatically.
 	readOnlyIdentity := a.NativeEvidence == "launch-selector" ||
 		a.NativeEvidence == rebootCheckpointEvidence ||
+		a.NativeEvidence == codexWriterExitEvidence ||
 		(a.NativeEvidence == "unavailable" && a.waiting)
 	continuity := readOnlyIdentity && previous != nil && previous.Provider == a.CLI &&
 		previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
@@ -246,6 +249,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	before, err := file.Stat()
 	if err != nil || !before.Mode().IsRegular() {
 		return unknownTask(a, "native-journal-unavailable")
+	}
+	if a.codexWriter != nil && !matchesCodexWriterJournal(*a.codexWriter, before) {
+		return unknownTask(a, "native-journal-binding-mismatch")
 	}
 	reader := bufio.NewReaderSize(file, 64<<10)
 	header, complete, err := taskRecord(ctx, reader)
