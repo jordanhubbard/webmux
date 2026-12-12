@@ -95,7 +95,7 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 		}))
 		defer server.Close()
 		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
-		return observer.profile(t.Context(), key, expected)
+		return observer.profile(t.Context(), key, expected, Activity{})
 	}
 	const plugins = `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}},{"id":"other","state":{"status":"active"},"source":{"type":"builtin"}}]}`
 	profile := func(config, agents, key, expected string) string {
@@ -160,7 +160,7 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		}))
 		defer server.Close()
 		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client(), env: environment}
-		return observer.profile(t.Context(), "fixture-key", "")
+		return observer.profile(t.Context(), "fixture-key", "", Activity{})
 	}
 	witness := func(t *testing.T, providers, models, skills string) (string, error) {
 		t.Helper()
@@ -240,7 +240,7 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		}
 	})
 	t.Run("native credential selection changes", func(t *testing.T) {
-		const integration = `{"data":[{"id":"fixture","connections":[{"type":"credential","id":"first","method":"key"},{"type":"credential","id":"second","method":"key"}]}]}`
+		const integration = `{"data":[{"id":"fixture","connections":[{"type":"credential","id":"first","method":"oauth"},{"type":"credential","id":"second","method":"oauth"}]}]}`
 		before, err := witnessWithConnection(t, provider, model, skill, integration, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -366,7 +366,7 @@ func TestOfficialOpenCodeProfileMCPAdmission(t *testing.T) {
 			defer observer.close()
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			proof, err := observer.profile(ctx, "fixture-key", "")
+			proof, err := observer.profile(ctx, "fixture-key", "", Activity{})
 			if disabled {
 				if err != nil || !currentOpenCodeProfile(proof) {
 					t.Fatalf("disabled MCP profile rejected: %v", err)

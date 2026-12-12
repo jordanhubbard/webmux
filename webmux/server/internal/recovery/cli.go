@@ -392,7 +392,11 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			if openCodeStateFile != "" {
 				event.ExecutionBoot = currentExecutionBoot()
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "")
+				activity := Activity{
+					CLIVersion: version, Cwd: cwd, NativeSessionID: openCode.session,
+					NativeStateFile: openCodeStateFile, Configuration: event.Configuration,
+				}
+				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "", activity)
 				if startupProof != "" {
 					configured, rootsErr := openCode.configuredPluginRoots(ctx, cwd)
 					if current, err := openCodePluginProof(cwd, key, nil, systemGit); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {

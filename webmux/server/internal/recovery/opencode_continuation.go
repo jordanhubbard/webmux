@@ -69,7 +69,7 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	}
 	verifyProfile := func() error {
 		expected := a.Configuration.OpenCodeProfile
-		current, err := o.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), expected)
+		current, err := o.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), expected, a)
 		if errors.Is(err, errOpenCodeAutomaticMCP) || errors.Is(err, errOpenCodeAutomaticPlugin) ||
 			errors.Is(err, errOpenCodeAutomaticProvider) || errors.Is(err, errOpenCodeAutomaticSkill) ||
 			errors.Is(err, errOpenCodeAutomaticInstruction) {

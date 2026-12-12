@@ -150,6 +150,40 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	inProgress := refresh("in-progress", "msg_later_turn")
 	activity := cachedActivity(state)
 	activity.Platform = runtime.GOOS
+	t.Run("stored provider key changes under the same connection", func(t *testing.T) {
+		write := func(query string) {
+			t.Helper()
+			if _, err := db.ExecContext(t.Context(), query); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(`CREATE TABLE credential (id TEXT, integration_id TEXT, value TEXT, active INTEGER, time_created INTEGER)`)
+		write(`INSERT INTO credential VALUES ('active', 'fixture', '{"type":"key","key":"original"}', 1, 1),
+		  ('other', 'fixture', '{"type":"key","key":"inactive"}', 0, 2)`)
+		connections := map[string]openCodeProfileConnection{
+			"fixture": {Kind: "credential", Reference: "active", Method: "key"},
+		}
+		bind := func() string {
+			t.Helper()
+			if err := bindOpenCodeStoredKeys(t.Context(), activity, connections, testHostKey); err != nil {
+				t.Fatal(err)
+			}
+			return connections["fixture"].KeyProof
+		}
+		first := bind()
+		write(`UPDATE credential SET value='{"type":"key","key":"inactive-changed"}' WHERE id='other'`)
+		if !validBootDigest(first) || bind() != first {
+			t.Fatal("inactive keys affected the verified active credential")
+		}
+		write(`UPDATE credential SET value='{"type":"key","key":"replacement"}' WHERE id='active'`)
+		if bind() == first {
+			t.Fatal("replacing the key under the same identity preserved the proof")
+		}
+		write(`UPDATE credential SET active=(id='other')`)
+		if err := bindOpenCodeStoredKeys(t.Context(), activity, connections, testHostKey); !errors.Is(err, errOpenCodeStoreUnavailable) {
+			t.Fatalf("changed native selection was not refused: %v", err)
+		}
+	})
 	waiting := &Event{Mode: "waiting", ExecutionBoot: hashExecutionBoot("fixture-host", "after")}
 	if inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
 		t.Fatal("a legacy OpenCode checkpoint without supervised ownership gained automatic recovery")
@@ -168,7 +202,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	}
 	legacy := activity
 	legacy.Configuration = activity.Configuration.Clone()
-	for _, prefix := range []string{"", "v6:", "v7:"} {
+	for _, prefix := range []string{"", "v6:", "v7:", "v8:"} {
 		legacy.Configuration.OpenCodeProfile = prefix + strings.Repeat("b", 64)
 		if !legacy.NativeRecoverable() || inProgress.AllowsAutomaticNativeOnHost(&legacy, waiting) {
 			t.Fatalf("legacy profile %q must stay available for manual review only", prefix)
@@ -254,7 +288,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		}))
 		defer api.Close()
 		observer := &openCodeObserver{base: api.URL, done: make(chan struct{}), client: api.Client(), directory: cwd, session: id}
-		config.OpenCodeProfile, err = observer.profile(t.Context(), testHostKey, "")
+		config.OpenCodeProfile, err = observer.profile(t.Context(), testHostKey, "", recovery)
 		if err != nil {
 			t.Fatal(err)
 		}
