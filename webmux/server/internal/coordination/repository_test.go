@@ -174,10 +174,19 @@ func TestRepositoryIdentityRefusesLateCancellation(t *testing.T) {
 			if !observed {
 				t.Fatal("did not reach late witness phase")
 			}
-			if !errors.Is(err, ErrRepository) || binding != nil {
+			if !errors.Is(err, ErrRepository) || !errors.Is(err, context.Canceled) || binding != nil {
 				t.Fatal("canceled witness published repository identity", binding, err)
 			}
 		})
+	}
+}
+
+func TestRepositoryIdentityInvalidConfigIsNotCancellation(t *testing.T) {
+	directory := repositoryFixture(t)
+	gitFixture(t, directory, "config", "--local", "--unset", "remote.origin.url")
+	binding, err := InspectRepository(t.Context(), directory)
+	if binding != nil || !errors.Is(err, ErrRepository) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("invalid repository config reported as an interruption", binding, err)
 	}
 }
 
