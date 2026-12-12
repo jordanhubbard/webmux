@@ -45,7 +45,24 @@ type Manager struct {
 	mu         sync.Mutex
 	local, ssh Result
 	// Serialize probes: repeated requests must not accumulate blocked helpers.
-	running bool
+	running     bool
+	closed      bool
+	localCancel context.CancelFunc
+	localDone   <-chan struct{}
+}
+
+// Close cancels and reaps an outstanding local permission helper before the
+// server exits or replaces itself. Closing the HTTP listener alone cannot
+// interrupt a helper blocked in a system permission check.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.closed = true
+	cancel, done := m.localCancel, m.localDone
+	m.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
 }
 
 func (m *Manager) Status() Status {
@@ -115,22 +132,32 @@ func (m *Manager) Check(ctx context.Context, transport string) (Result, error) {
 		return Result{}, errors.New("choose local or ssh")
 	}
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return Result{}, errors.New("the permission manager is shutting down")
+	}
 	if m.running {
 		m.mu.Unlock()
 		return Result{}, errors.New("a permission check is already running")
 	}
 	m.running = true
-	m.mu.Unlock()
 	if transport == "local" {
 		// The HTTP request only starts the check. Desktop approval can take minutes;
 		// disconnecting the browser must not kill the prompt or start another one.
-		m.mu.Lock()
+		probeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		done := make(chan struct{})
+		m.localCancel, m.localDone = cancel, done
 		m.local = Result{State: "waiting", Folders: []Folder{{Name: "Desktop", State: "waiting"}, {Name: "Documents", State: "waiting"}, {Name: "Downloads", State: "waiting"}}}
 		initial := m.local
 		m.mu.Unlock()
-		go m.checkLocal()
+		go func() {
+			defer close(done)
+			defer cancel()
+			m.checkLocal(probeCtx)
+		}()
 		return initial, nil
 	}
+	m.mu.Unlock()
 	defer func() { m.mu.Lock(); m.running = false; m.mu.Unlock() }()
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
@@ -146,9 +173,7 @@ func (m *Manager) Check(ctx context.Context, transport string) (Result, error) {
 }
 
 // Keep exactly one bounded helper alive while publishing decisions for polling clients.
-func (m *Manager) checkLocal() {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
+func (m *Manager) checkLocal(ctx context.Context) {
 	exe, err := os.Executable()
 	result := Result{State: "error", Detail: "The permission helper could not start."}
 	if err == nil {
