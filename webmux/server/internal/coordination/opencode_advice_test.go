@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 func TestOpenCodePermitBindsRetainedInputAndLeaseWithoutGrantingExecution(t *testing.T) {
@@ -89,10 +91,28 @@ func TestOpenCodePermitBindsRetainedInputAndLeaseWithoutGrantingExecution(t *tes
 	}
 	h.s = New(h.home)
 	h.s.Now = func() time.Time { return h.now }
+	db, err := h.s.database()
+	if err != nil {
+		t.Fatal(err)
+	}
+	readRevision := func() int {
+		t.Helper()
+		var rev int
+		if err := db.View(func(tx *bolt.Tx) error { rev = tx.ID(); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return rev
+	}
+	originalRevision := readRevision()
+
 	queue, err := h.s.PendingOpenCodeSteps(testNode)
 	if err != nil || len(queue) != 1 || queue[0].Dispatch.OpenCodeStep != "pending" || queue[0].Task.Revision != task.Revision {
 		t.Fatal("pending outcome disappeared across database reopen", len(queue), err)
 	}
+	if originalRevision != readRevision() {
+		t.Fatal("step polling wrote to the shared coordination ledger")
+	}
+
 	if err := h.s.CheckOpenCodeDispatchPermit(testNode, "owner", permit); err != nil {
 		t.Fatal("new lease blocked read-only reconciliation", err)
 	}

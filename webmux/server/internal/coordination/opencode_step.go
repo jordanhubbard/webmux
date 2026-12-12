@@ -19,8 +19,25 @@ type OpenCodeStepWork struct {
 // PendingOpenCodeSteps uses a separate queue so a model step never holds a
 // steering lease or blocks the next independently admitted delivery.
 func (s *Service) PendingOpenCodeSteps(node string) ([]OpenCodeStepWork, error) {
+	if !validHex(node, 16) {
+		return nil, ErrInvalid
+	}
+	db, err := s.database()
+	if err != nil {
+		return nil, err
+	}
 	var out []OpenCodeStepWork
-	err := s.taskUpdate(node, func(tx *bolt.Tx, _ time.Time) error {
+	err = db.View(func(tx *bolt.Tx) error {
+		meta := bucket(tx, "meta")
+		if meta == nil {
+			return nil
+		}
+		if string(meta.Get([]byte("node"))) != node {
+			return ErrIdentity
+		}
+		if !enabled(tx) {
+			return ErrDisabled
+		}
 		queue := bucket(tx, "opencode_step_queue")
 		if queue == nil {
 			return nil
