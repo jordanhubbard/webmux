@@ -40,8 +40,20 @@ func (p *taskControlProcess) RecoveryRPC(ctx context.Context, request recovery.R
 }
 
 func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
-	for _, status := range []string{"complete", "paused", "blocked", "unknown", "in-progress"} {
-		t.Run(status, func(t *testing.T) {
+	const privateReason = "private checkpoint detail"
+	for _, test := range []struct {
+		name, status, reason, loggedReason string
+	}{
+		{"complete", "complete", privateReason, `""`},
+		{"paused", "paused", privateReason, `""`},
+		{"blocked", "blocked", privateReason, `""`},
+		{"unknown-private", "unknown", privateReason, "unclassified"},
+		{"unknown-provider", "unknown", "provider-task-evidence-unavailable", "provider-task-evidence-unavailable"},
+		{"unknown-identity", "unknown", "native-identity-unavailable", "native-identity-unavailable"},
+		{"in-progress", "in-progress", privateReason, `""`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			status := test.status
 			log, err := os.CreateTemp(t.TempDir(), "recovery-*.log")
 			if err != nil {
 				t.Fatal(err)
@@ -52,7 +64,7 @@ func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
 			enableLogging(t, store)
 			p := &controlProcess{fakeProcess: fake(), revision: 7, mode: "waiting", nativeEvidence: "process-state", configuration: boundTaskConfiguration(t)}
 			checkpoint := &recovery.TaskCheckpoint{Provider: "codex", NativeSessionID: "cadc08a9-0d73-4b44-af10-084a60b44f5b", TaskID: "turn-one", Status: status,
-				Reason:     "private checkpoint detail",
+				Reason:     test.reason,
 				SourceFile: filepath.Join(t.TempDir(), "owned.jsonl"), SourceBytes: 1, BoundaryOffset: 1, Sequence: 2, SourceDigest: strings.Repeat("0", 64)}
 			wrapped := &taskControlProcess{controlProcess: p, task: checkpoint}
 			b.launch = func(request terminal.LaunchRequest, _ string) (process, error) {
@@ -95,7 +107,8 @@ func TestTaskCheckpointFencesAutomaticRecovery(t *testing.T) {
 			if strings.Count(lines, "automatic startup recovery evaluated") != 1 ||
 				!strings.Contains(lines, "checkpoint_status="+status) ||
 				!strings.Contains(lines, "request_prepared="+strconv.FormatBool(want == 1)) ||
-				strings.Contains(lines, checkpoint.Reason) {
+				strings.Contains(lines, privateReason) ||
+				!strings.Contains(lines, "checkpoint_reason="+test.loggedReason+" ") {
 				t.Fatalf("unexpected startup diagnostic: %s", output)
 			}
 			view, err := b.Recovery("owner", s.ID)
