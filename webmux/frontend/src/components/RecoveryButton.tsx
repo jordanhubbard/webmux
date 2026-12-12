@@ -47,9 +47,10 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
     instance: view.instance, confirm: true,
   });
   if (result.outcome !== 'consumed') throw new Error('Recovery may have started. Check the terminal before continuing.');
-  if (kind === 'native') return 'Saved conversation reopened.';
+  // Consumption confirms the worker has accepted the request. Provider startup follows.
+  if (kind === 'native') return 'Opening the saved conversation in the terminal.';
   if (kind === 'native-picker') return 'Select your saved conversation in the terminal.';
-  return 'Terminal reopened. No saved conversation was available.';
+  return 'Opening a shell in the terminal.';
 }
 
 export function RecoveryButton({ sessionId }: { sessionId: string }) {
