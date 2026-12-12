@@ -367,7 +367,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			if err := openCodeAutomaticStartup(context.Background(), continuation.activity, continuation.snapshots); err != nil {
 				return err
 			}
-			if runtime.GOOS == "linux" && len(continuation.snapshots) > 0 {
+			// OpenCode runs Git to discover its worktree even when the user
+			// disables snapshots. Use the verified helper in either case.
+			if gitConfig != nil && (gitConfig.Executable != nil || len(continuation.snapshots) > 0) {
 				backendLaunch.snapshots = &openCodeSnapshotLaunch{
 					Root:  filepath.Dir(continuation.activity.NativeStateFile),
 					Files: continuation.snapshots,

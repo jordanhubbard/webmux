@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -63,6 +64,28 @@ func TestOpenCodeSnapshotLaunchPinsVerifiedGitExecutable(t *testing.T) {
 			file.Close()
 		}
 		t.Fatalf("replacement executable was admitted: %v", err)
+	}
+}
+
+func TestOpenCodeSnapshotLaunchAcceptsProjectGitWithoutSnapshots(t *testing.T) {
+	plan := &openCodeSnapshotLaunch{
+		Root: t.TempDir(),
+		Git: openCodeGitConfigFiles{
+			Executable: &NativeExecutable{Path: "/usr/bin/git", SHA256: strings.Repeat("a", 64)},
+			Global:     []string{""},
+		},
+	}
+	file, err := sealOpenCodeSnapshotLaunch(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	got, err := readOpenCodeSnapshotLaunch(file)
+	if err != nil {
+		t.Fatalf("read verified Git plan without snapshot repositories: %v", err)
+	}
+	if got.Root != plan.Root || len(got.Files) != 0 || got.Git.Executable == nil || *got.Git.Executable != *plan.Git.Executable {
+		t.Fatalf("unexpected plan after reopening: %+v", got)
 	}
 }
 

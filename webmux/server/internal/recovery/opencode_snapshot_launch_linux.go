@@ -109,17 +109,15 @@ func writeOpenCodeSealedFile(write func(*os.File) error) (*os.File, error) {
 	return file, nil
 }
 
-func readOpenCodeSnapshotLaunch() (openCodeSnapshotLaunch, error) {
+func readOpenCodeSnapshotLaunch(file *os.File) (openCodeSnapshotLaunch, error) {
 	var plan openCodeSnapshotLaunch
-	file := os.NewFile(5, "webmux-opencode-snapshot")
-	defer file.Close()
 	seals, err := unix.FcntlInt(file.Fd(), unix.F_GET_SEALS, 0)
 	if err != nil || seals != openCodeSnapshotSeals {
 		return plan, errOpenCodeSnapshotIsolation
 	}
 	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
 	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &plan) != nil ||
-		!filepath.IsAbs(plan.Root) || filepath.Clean(plan.Root) != plan.Root || len(plan.Files) == 0 || len(plan.Files) > 1024 {
+		!filepath.IsAbs(plan.Root) || filepath.Clean(plan.Root) != plan.Root || len(plan.Files) > 1024 {
 		return plan, errOpenCodeSnapshotIsolation
 	}
 	return plan, nil
@@ -128,7 +126,9 @@ func readOpenCodeSnapshotLaunch() (openCodeSnapshotLaunch, error) {
 // Put the verified configuration behind the backend's private mount namespace.
 // Git's index and objects still belong to the original snapshot repository.
 func protectOpenCodeSnapshotGit(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), error) {
-	plan, err := readOpenCodeSnapshotLaunch()
+	planFile := os.NewFile(5, "webmux-opencode-snapshot")
+	defer planFile.Close()
+	plan, err := readOpenCodeSnapshotLaunch(planFile)
 	if err != nil {
 		return nil, nil, err
 	}
