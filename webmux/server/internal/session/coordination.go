@@ -35,6 +35,40 @@ func (b *Broker) provisionCoordinationLaunch(e *entry, generation uint64, provis
 	return provision(all, current)
 }
 
+// RefreshCoordinationInterfaces synchronizes membership with session changes,
+// then provisions individual interfaces without holding the broker lock.
+// Serialize publication with launches so an old refresh cannot overwrite a
+// newer launch's interface. Admission still checks the current live session.
+func (b *Broker) RefreshCoordinationInterfaces(syncMembers func([]Session) error, provision func([]Session, Session) error) error {
+	b.provisionMu.Lock()
+	defer b.provisionMu.Unlock()
+
+	var snapshots []Session
+	if err := b.WithCoordinationSnapshot(func(all []Session) error {
+		snapshots = all
+		return syncMembers(all)
+	}); err != nil {
+		return err
+	}
+	for _, snapshot := range snapshots {
+		if !snapshot.CoordinationLive {
+			continue
+		}
+		b.mu.Lock()
+		e := b.entries[snapshot.ID]
+		current := !b.closed && e != nil && e.run != nil && e.run.generation == snapshot.CoordinationRun &&
+			e.value.Owner == snapshot.Owner && e.value.CreatedAt == snapshot.CreatedAt &&
+			(e.value.State == "connected" || e.value.State == "connecting")
+		b.mu.Unlock()
+		if current {
+			if err := provision(snapshots, snapshot); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // InspectCoordinationRepository binds a fixed, read-only SSH/mosh RPC to the
 // broker's current live session and authenticated directory observation. Network
 // and Git work never hold the broker lock. A response from a replaced run,

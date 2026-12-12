@@ -461,22 +461,18 @@ func (s *Server) maintainSessionCoordination(parent context.Context) error {
 		cancel()
 		s.sessionCoord.bindingRefreshMu.Unlock()
 	}
-	enabled = false
-	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
-		if err := s.sessionCoord.service.Sync(node, s.coordinationInputs(node, all)); err != nil {
-			return err
-		}
-		for _, current := range all {
-			if current.CoordinationLive {
-				if _, err := s.provisionCoordination(node, all, current, false); err != nil {
-					return err
-				}
-			}
-		}
-		view, e := s.sessionCoord.service.OwnerView(node, "", s.coordinationInputs(node, all))
-		enabled = view.Enabled
-		return e
+	err = s.sessions.RefreshCoordinationInterfaces(func(all []session.Session) error {
+		return s.sessionCoord.service.Sync(node, s.coordinationInputs(node, all))
+	}, func(all []session.Session, current session.Session) error {
+		_, err := s.provisionCoordination(node, all, current, false)
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	// Membership has already been synchronized. Read the committed policy
+	// outside the broker lock without building an owner view or syncing again.
+	enabled, err = s.sessionCoord.service.Enabled(node)
 	if err != nil {
 		return err
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -20,6 +21,10 @@ var ErrRepository = errors.New("verified repository identity is unavailable; an 
 // contacts a remote, fetches, runs a hook, or uses a folder basename as identity.
 // Shallow/unborn/remote-less or ambiguous repositories require an explicit map.
 func InspectRepository(parent context.Context, directory string) (*Binding, error) {
+	return inspectRepository(parent, directory, gitobserve.Start)
+}
+
+func inspectRepository(parent context.Context, directory string, startCommand func(context.Context, string, time.Time, *exec.Cmd, ...gitobserve.Preparation) func() error) (*Binding, error) {
 	if !filepath.IsAbs(directory) {
 		return nil, ErrRepository
 	}
@@ -29,6 +34,12 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	}
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 	defer cancel()
+	unavailable := func() error {
+		if cause := ctx.Err(); cause != nil {
+			return errors.Join(ErrRepository, cause)
+		}
+		return ErrRepository
+	}
 	ctx = gitobserve.EnsureCommandScope(ctx)
 	env := []string{}
 	for _, entry := range os.Environ() {
@@ -52,7 +63,7 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 		command.WaitDelay = 200 * time.Millisecond
 		var out bytes.Buffer
 		command.Stdout = &limitedRepositoryOutput{buffer: &out}
-		wait := gitobserve.Start(ctx, phase, preparedAt, command, preparation)
+		wait := startCommand(ctx, phase, preparedAt, command, preparation)
 		return func() (string, error) {
 			if err := wait(); err != nil {
 				return "", ErrRepository
@@ -63,8 +74,8 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	// Validate the layout before reading config and history. All three reads
 	// share the same deadline, including executable resolution.
 	layout, err := start("repository.layout", "rev-parse", "--is-shallow-repository", "--show-toplevel", "--abbrev-ref", "HEAD")()
-	if err != nil {
-		return nil, ErrRepository
+	if err != nil || ctx.Err() != nil {
+		return nil, unavailable()
 	}
 	parts := strings.Split(layout, "\n")
 	if len(parts) != 3 || strings.TrimSpace(parts[0]) != "false" {
@@ -77,18 +88,26 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	if branch == "HEAD" {
 		branch = "(detached)"
 	}
-	// The local config and history reads are independent after layout. A slow
-	// config lookup should not consume the budget for starting the history walk.
-	waitHistory := start("repository.roots", "rev-list", "--max-parents=0", "--max-count=33", "HEAD")
+	// Launch the independent reads concurrently. Starting a Windows process
+	// can itself take much of the shared deadline. Reap on this goroutine so
+	// trace callbacks stay serialized and retain config-before-history order.
+	historyStarted := make(chan func() (string, error), 1)
+	go func() {
+		historyStarted <- start("repository.roots", "rev-list", "--max-parents=0", "--max-count=33", "HEAD")
+	}()
 	config, err := start("repository.config", "config", "--local", "--null", "--get-regexp", `^(remote\.origin\.url|core\.ignorecase)$`)()
 	remote, folded, configOK := repositoryConfigValues(config)
 	canonical, remoteOK := canonicalRepositoryRemote(remote)
 	if err != nil || !configOK || !remoteOK {
+		failure := unavailable()
+		// Capture the cause before stopping the outstanding read ourselves.
 		cancel()
+		_, _ = (<-historyStarted)()
+		return nil, failure
 	}
-	history, err := waitHistory()
+	history, err := (<-historyStarted)()
 	if err != nil || ctx.Err() != nil {
-		return nil, ErrRepository
+		return nil, unavailable()
 	}
 	witnesses := strings.Fields(history)
 	if len(witnesses) == 0 || len(witnesses) > 32 {
@@ -103,7 +122,7 @@ func InspectRepository(parent context.Context, directory string) (*Binding, erro
 	binding := &Binding{ID: digest([]byte("webmux-repository/v1\n" + canonical + "\n" + strings.Join(witnesses, "\n"))), Repository: canonical, Worktree: root, Branch: branch, Source: "verified-git", CaseFold: folded == "true"}
 	// A completed final command must not turn cancellation into an identity.
 	if ctx.Err() != nil || !validBinding(binding) {
-		return nil, ErrRepository
+		return nil, unavailable()
 	}
 	return binding, nil
 }

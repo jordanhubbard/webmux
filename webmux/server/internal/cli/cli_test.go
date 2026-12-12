@@ -99,6 +99,7 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 
 	// events sees a session created after it connects.
 	evCtx, stop := context.WithCancel(ctx)
+	defer stop()
 	var evOut bytes.Buffer
 	evDone := make(chan int, 1)
 	go func() {
@@ -469,6 +470,23 @@ func TestWaitInterruptedBySignalContext(t *testing.T) {
 	code, _, _ := run(t, ctx, map[string]string{"WEBMUX_SERVER": srv.URL, "WEBMUX_TOKEN": "secret-token"}, "session", "wait", "s1", "--state", "connected", "--timeout", "30s")
 	if code != cli.ExitInterrupted {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestWaitChecksCurrentStateBeforeEventStreamOpens(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/events", func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	})
+	mux.HandleFunc("GET /api/sessions/s1", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"id":"s1","state":"connected"}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	env := map[string]string{"WEBMUX_SERVER": srv.URL, "WEBMUX_TOKEN": "secret-token"}
+	code, out, stderr := run(t, t.Context(), env, "session", "wait", "s1", "--state", "connected", "--timeout", "2s", "--json")
+	if code != 0 || !strings.Contains(out, `"state":"connected"`) {
+		t.Fatalf("wait for current state: exit %d, output %q, stderr %q", code, out, stderr)
 	}
 }
 

@@ -19,8 +19,10 @@ func windowsProcessTiming(state *os.ProcessState, finished time.Time) *WindowsPr
 		return nil
 	}
 	return &WindowsProcessTiming{
-		Elapsed:   time.Duration(exited - created),
-		CPU:       state.UserTime() + state.SystemTime(),
-		AfterExit: max(0, finished.Sub(time.Unix(0, exited))),
+		PID:               state.Pid(),
+		CreatedUnixMillis: time.Unix(0, created).UnixMilli(),
+		Elapsed:           time.Duration(exited - created),
+		CPU:               state.UserTime() + state.SystemTime(),
+		AfterExit:         max(0, finished.Sub(time.Unix(0, exited))),
 	}
 }

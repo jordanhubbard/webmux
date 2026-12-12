@@ -135,6 +135,24 @@ func TestSourceUsesActualRepositoryAndAccount(t *testing.T) {
 	}
 }
 
+func TestSourcePreservesInnerRepositoryDeadline(t *testing.T) {
+	_, bindings, repo := sourceFixture(t)
+	parent := t.Context()
+	observed := false
+	ctx := gitobserve.WithTrace(parent, func(event gitobserve.Event) {
+		if event.Phase == "repository.layout" {
+			observed = true
+			// Expire the inner repository budget before either remaining read.
+			time.Sleep(2 * time.Second)
+		}
+	})
+	got, err := bindings.ObserveSource(ctx, "alice", repo)
+	if !observed || parent.Err() != nil || got.Schema != "" ||
+		!errors.Is(err, ErrSource) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("source observation lost its inner repository deadline", got, err)
+	}
+}
+
 func TestSourceDoesNotFollowInheritedGitRouting(t *testing.T) {
 	directory, bindings, repo := sourceFixture(t)
 	otherDirectory, _, _ := sourceFixture(t)

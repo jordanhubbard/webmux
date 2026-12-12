@@ -20,7 +20,7 @@ import (
 // ProcThreadAttributeValue(ProcThreadAttributeJobList, FALSE, TRUE, FALSE).
 const jobListAttribute = 0x2000d
 
-func startCommand(ctx context.Context, command *exec.Cmd, ownedGit bool) (func() error, error) {
+func startCommand(ctx context.Context, command *exec.Cmd, ownedGit bool, trace *Event) (func() error, error) {
 	if !ownedGit {
 		return command.Wait, command.Start()
 	}
@@ -33,7 +33,17 @@ func startCommand(ctx context.Context, command *exec.Cmd, ownedGit bool) (func()
 	if command.Process != nil || command.SysProcAttr != nil {
 		return nil, errors.New("invalid Windows Git witness command")
 	}
+	var launch *WindowsLaunchTiming
+	var launchStarted time.Time
+	if trace != nil {
+		launch = &WindowsLaunchTiming{}
+		trace.WindowsLaunch = launch
+		launchStarted = time.Now()
+	}
 	streams, err := newGitStreams(command)
+	if launch != nil {
+		launch.Streams = time.Since(launchStarted)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +54,7 @@ func startCommand(ctx context.Context, command *exec.Cmd, ownedGit bool) (func()
 		streams.closeReaders()
 		return nil, err
 	}
-	wait, err := startGitJob(ctx, command, job, streams)
+	wait, err := startGitJob(ctx, command, job, streams, trace, launch, launchStarted)
 	if err != nil {
 		_ = windows.CloseHandle(job)
 		streams.closeReaders()
@@ -52,7 +62,7 @@ func startCommand(ctx context.Context, command *exec.Cmd, ownedGit bool) (func()
 	return wait, err
 }
 
-func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, streams *gitStreams) (func() error, error) {
+func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, streams *gitStreams, trace *Event, launch *WindowsLaunchTiming, launchStarted time.Time) (func() error, error) {
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
@@ -110,7 +120,16 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 	}
 	var info windows.ProcessInformation
 	const flags = windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_UNICODE_ENVIRONMENT | windows.CREATE_NO_WINDOW
+	var createStarted time.Time
+	if launch != nil {
+		createStarted = time.Now()
+		launch.BeforeCreate = createStarted.Sub(launchStarted)
+	}
 	err = windows.CreateProcess(application, line, nil, nil, true, flags, &env[0], directory, &startup.StartupInfo, &info)
+	if launch != nil {
+		elapsed := time.Since(createStarted)
+		launch.CreateProcess = &elapsed
+	}
 	runtime.KeepAlive(&job)
 	runtime.KeepAlive(&handles)
 	if err != nil {
@@ -128,22 +147,51 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 	copies := streams.copyOutput()
 	closeJob := sync.OnceFunc(func() { _ = windows.CloseHandle(job) })
 	stopWatching := context.AfterFunc(ctx, closeJob)
-	return func() error {
+	// Parallel witnesses may be joined in a different order than they exit.
+	// Observe each process and finish its job independently of the caller.
+	type result struct {
+		state *os.ProcessState
+		err   error
+	}
+	finished := make(chan result, 1)
+	go func() {
 		state, waitErr := command.Process.Wait()
-		command.ProcessState = state
+		var exitObserved, outputDrained time.Time
+		if trace != nil {
+			exitObserved = time.Now()
+		}
 		copyErr := waitGitOutput(closeJob, copies, len(streams.readers), command.WaitDelay)
+		if trace != nil {
+			outputDrained = time.Now()
+		}
 		stopWatching()
 		closeJob()
+		if trace != nil {
+			trace.WindowsWait = &WindowsWaitTiming{
+				OutputDrain: outputDrained.Sub(exitObserved),
+				JobCleanup:  time.Since(outputDrained),
+			}
+			if process := windowsProcessTiming(state, exitObserved); process != nil {
+				trace.WindowsWait.ExitObservedAfter = &process.AfterExit
+			}
+		}
+		err := waitErr
+		if err == nil {
+			if state.Success() {
+				err = copyErr
+			} else {
+				err = &exec.ExitError{ProcessState: state}
+			}
+		}
+		finished <- result{state: state, err: err}
+	}()
+	return func() error {
+		result := <-finished
+		command.ProcessState = result.state
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if waitErr != nil {
-			return waitErr
-		}
-		if !state.Success() {
-			return &exec.ExitError{ProcessState: state}
-		}
-		return copyErr
+		return result.err
 	}, nil
 }
 
