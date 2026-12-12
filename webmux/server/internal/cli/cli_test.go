@@ -99,6 +99,7 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 
 	// events sees a session created after it connects.
 	evCtx, stop := context.WithCancel(ctx)
+	defer stop()
 	var evOut bytes.Buffer
 	evDone := make(chan int, 1)
 	go func() {
