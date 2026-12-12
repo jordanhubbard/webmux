@@ -254,7 +254,7 @@ describe('useWebSocket', () => {
     expect(ws2.sentMessages).toEqual([]);
   });
 
-  it('calls onClose and reconnects with backoff on abnormal close', async () => {
+  it.each([1000, 1006])('calls onClose and reconnects with backoff after a viewer close with code %i', async code => {
     const useWebSocket = await importHook();
     const onClose = vi.fn();
     renderHook(() =>
@@ -263,7 +263,7 @@ describe('useWebSocket', () => {
     const ws1 = MockWebSocket.instances[0];
     act(() => {
       ws1.simulateOpen();
-      ws1.simulateClose(1006); // abnormal
+      ws1.simulateClose(code);
     });
     expect(onClose).toHaveBeenCalledTimes(1);
 
@@ -272,14 +272,14 @@ describe('useWebSocket', () => {
     expect(MockWebSocket.instances.length).toBe(2);
   });
 
-  it('does not reconnect on intentional close (code 1000)', async () => {
+  it('does not reconnect when the server reports that the session was deleted', async () => {
     const useWebSocket = await importHook();
     renderHook(() =>
       useWebSocket({ sessionId: 's1', onMessage: vi.fn() })
     );
     act(() => {
       MockWebSocket.instances[0].simulateOpen();
-      MockWebSocket.instances[0].simulateClose(1000);
+      MockWebSocket.instances[0].simulateClose(1000, 'Session deleted');
     });
     act(() => { vi.advanceTimersByTime(5000); });
     expect(MockWebSocket.instances.length).toBe(1);
@@ -326,12 +326,15 @@ describe('useWebSocket', () => {
     const { result } = renderHook(() =>
       useWebSocket({ sessionId: 's1', onMessage: vi.fn() })
     );
-    act(() => MockWebSocket.instances[0].simulateOpen());
+    const ws = MockWebSocket.instances[0];
+    act(() => ws.simulateOpen());
     act(() => result.current.close());
-    expect(MockWebSocket.instances[0].closeCalled).toBe(true);
+    expect(ws.closeCalled).toBe(true);
 
-    // Simulate an abnormal close after manual close — should not reconnect
-    act(() => { vi.advanceTimersByTime(5000); });
+    act(() => {
+      ws.simulateClose(1000);
+      vi.advanceTimersByTime(5000);
+    });
     expect(MockWebSocket.instances.length).toBe(1);
   });
 
