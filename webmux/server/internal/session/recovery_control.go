@@ -106,14 +106,16 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			if r.recoveryError == "" && (control != nil && (control.Mode == "waiting" || control.Ready) || state != nil && state.Disposition == "reattached") {
 				if r.startupTaskRecovery {
 					status := "missing"
+					reason := ""
 					if state != nil && state.Task != nil {
 						status = "invalid"
 						if state.Task.Validate() == nil {
 							status = state.Task.Status
+							reason = state.Task.UnknownDiagnosticReason()
 						}
 					}
 					b.logger.Info("automatic startup recovery evaluated",
-						"session_id", id, "checkpoint_status", status, "checkpoint_eligible", resumable,
+						"session_id", id, "checkpoint_status", status, "checkpoint_reason", reason, "checkpoint_eligible", resumable,
 						"recording", recording && response.Recording, "waiting_worker_available", waiting,
 						"intent_available", intentOpen, "reattached", state != nil && state.Disposition == "reattached",
 						"request_prepared", automatic != nil)

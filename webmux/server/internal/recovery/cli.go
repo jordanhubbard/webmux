@@ -359,7 +359,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			}
 			systemGit.path = continuation.activity.Configuration.OpenCodeGitSystemPath
 		}
-		if openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {
+		if version == openCodeV2Version && openCodeObserverEligible(version, launchArgs) && event.Configuration.ManualReason == "" {
 			startupProof, _ = openCodePluginProof(cwd, key, nil, systemGit)
 			systemGit.observe = false
 		}
@@ -398,47 +398,51 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		if openCode != nil {
 			defer openCode.close()
 			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
-			openCodeStateFile = openCodeV2Store(event.Configuration)
-			if openCodeStateFile != "" {
-				event.ExecutionBoot = currentExecutionBoot()
-				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-				activity := Activity{
-					CLIVersion: version, Cwd: cwd, NativeSessionID: openCode.session,
-					NativeStateFile: openCodeStateFile, Configuration: event.Configuration,
-				}
-				var catalog []byte
-				var catalogErr error
-				if startupProof != "" {
-					if continuation == nil {
-						catalog, catalogErr = readOpenCodeStartupCatalog(ctx, activity)
-					} else {
-						catalog = continuation.catalog
+			if version == openCodeV2Version {
+				openCodeStateFile = openCodeV2Store(event.Configuration)
+				if openCodeStateFile != "" {
+					event.ExecutionBoot = currentExecutionBoot()
+					ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+					activity := Activity{
+						CLIVersion: version, Cwd: cwd, NativeSessionID: openCode.session,
+						NativeStateFile: openCodeStateFile, Configuration: event.Configuration,
 					}
-				}
-				event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "", activity)
-				if catalogErr == nil && len(catalog) != 0 && continuation == nil {
-					after, err := readOpenCodeStartupCatalog(ctx, activity)
-					if err != nil || !bytes.Equal(catalog, after) {
-						catalogErr = errOpenCodeStoreUnavailable
-					}
-				}
-				if catalogErr != nil {
-					startupProof = ""
-				}
-				if startupProof != "" {
-					configured, rootsErr := openCode.configuredPluginRoots(ctx, cwd)
-					if current, err := openCodePluginProof(cwd, key, nil, systemGit); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
-						if proof, err := openCodePluginProof(cwd, key, configured, systemGit); err == nil {
-							event.Configuration.OpenCodePluginProof = bindOpenCodeCatalogProof(key, proof, catalog)
-							event.Configuration.OpenCodePluginRoots = configured
-							event.Configuration.OpenCodeGitSystemPath = systemGit.path
+					var catalog []byte
+					var catalogErr error
+					if startupProof != "" {
+						if continuation == nil {
+							catalog, catalogErr = readOpenCodeStartupCatalog(ctx, activity)
+						} else {
+							catalog = continuation.catalog
 						}
 					}
+					event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "", activity)
+					if catalogErr == nil && len(catalog) != 0 && continuation == nil {
+						after, err := readOpenCodeStartupCatalog(ctx, activity)
+						if err != nil || !bytes.Equal(catalog, after) {
+							catalogErr = errOpenCodeStoreUnavailable
+						}
+					}
+					if catalogErr != nil {
+						startupProof = ""
+					}
+					if startupProof != "" {
+						configured, rootsErr := openCode.configuredPluginRoots(ctx, cwd)
+						if current, err := openCodePluginProof(cwd, key, nil, systemGit); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
+							if proof, err := openCodePluginProof(cwd, key, configured, systemGit); err == nil {
+								event.Configuration.OpenCodePluginProof = bindOpenCodeCatalogProof(key, proof, catalog)
+								event.Configuration.OpenCodePluginRoots = configured
+								event.Configuration.OpenCodeGitSystemPath = systemGit.path
+							}
+						}
+					}
+					cancel()
 				}
-				cancel()
-			}
-			if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
-				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
+				if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
+					event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
+				}
+			} else if event.Configuration.ManualReason == "" {
+				event.Configuration.ManualReason = "This OpenCode version requires opening the original conversation in OpenCode."
 			}
 		}
 	}
