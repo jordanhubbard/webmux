@@ -383,3 +383,53 @@ func TestPendingTerminalLaunchKeepsLatestGeometry(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCoordinationRefreshDoesNotHoldBrokerDuringProvision(t *testing.T) {
+	b, _, launched := fixture(t)
+	first := create(t, b, "owner")
+	<-launched
+	second := create(t, b, "owner")
+	<-launched
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	refreshed := make(chan error, 1)
+	go func() {
+		refreshed <- b.RefreshCoordinationInterfaces(func([]Session) error { return nil }, func(_ []Session, current Session) error {
+			if current.ID == first.ID {
+				close(started)
+				<-release
+			} else if current.ID == second.ID {
+				return errors.New("refresh provisioned a deleted session")
+			}
+			return nil
+		})
+	}()
+	defer unblock()
+	select {
+	case <-started:
+	case err := <-refreshed:
+		t.Fatalf("refresh stopped before provisioning: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh did not start provisioning")
+	}
+	deleted := make(chan error, 1)
+	go func() { deleted <- b.Delete("owner", second.ID) }()
+	select {
+	case err := <-deleted:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("interface provisioning blocked broker deletion")
+	}
+	unblock()
+	select {
+	case err := <-refreshed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh did not finish after provisioning")
+	}
+}
