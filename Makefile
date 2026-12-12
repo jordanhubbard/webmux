@@ -361,7 +361,11 @@ install: install-client
 
 install-client: build-client
 	@mkdir -p "$(CLIENT_BINDIR)"
+ifeq ($(OS),Darwin)
+	@sh scripts/install-macos-client.sh "$(WEBMUX_DIR)/bin/webmux-client" "$(CLIENT_BINDIR)/webmux-client"
+else
 	@install -m 0755 "$(WEBMUX_DIR)/bin/webmux-client" "$(CLIENT_BINDIR)/webmux-client"
+endif
 	@printf "$(C_GRN)✓$(C_RST) Installed client: %s/webmux-client\n" "$(CLIENT_BINDIR)"
 	@printf "  Discover the server's advertised port, then enroll:\n"
 	@printf "  %s/webmux-client --server WEBMUX_HOST --background\n" "$(CLIENT_BINDIR)"

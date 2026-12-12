@@ -130,8 +130,9 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd) (*exec.Cmd, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	// The namespace init owns every descendant of the protected backend.
 	args := []string{"--unshare-user", "--uid", strconv.Itoa(os.Getuid()), "--gid", strconv.Itoa(os.Getgid()),
-		"--disable-userns", "--die-with-parent"}
+		"--disable-userns", "--unshare-pid", "--die-with-parent"}
 	for _, entry := range rootEntries {
 		path := "/" + entry.Name()
 		switch {

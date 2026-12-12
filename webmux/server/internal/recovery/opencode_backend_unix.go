@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -117,6 +118,12 @@ func RunOpenCodeBackend(binary string, protectSnapshots bool) error {
 		}
 	}
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.SysProcAttr = openCodeBackendLifetime()
+	if cmd.SysProcAttr != nil {
+		// Keep the launching thread alive for the Linux death signal.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+	}
 	err = cmd.Start()
 	if releaseSnapshotMountFiles != nil {
 		releaseSnapshotMountFiles()
