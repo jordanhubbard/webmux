@@ -210,6 +210,45 @@ func TestOpenCodeStartupProofBindsSimulationMode(t *testing.T) {
 	}
 }
 
+func TestOpenCodeStartupProofBindsCachedModelCatalogSource(t *testing.T) {
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("OPENCODE_MODELS_PATH", "")
+	cwd := t.TempDir()
+	capture := func(source string) string {
+		t.Helper()
+		t.Setenv("OPENCODE_MODELS_URL", source)
+		proof, err := openCodePluginProof(cwd, "fixture", nil, nil)
+		if err != nil || !validBootDigest(proof) {
+			t.Fatal("invalid startup proof", err)
+		}
+		return proof
+	}
+	defaultProof := capture("")
+	if capture("https://models.opencode.ai") != defaultProof {
+		t.Fatal("equivalent native catalog sources produced different proofs")
+	}
+	t.Setenv("OPENCODE_DISABLE_MODELS_FETCH", "true")
+	if capture("") != defaultProof {
+		t.Fatal("the recovery-imposed refresh policy changed the source proof")
+	}
+	if capture("http://127.0.0.1:2345") == defaultProof {
+		t.Fatal("a changed cache source retained the original proof")
+	}
+	configuration := &NativeConfiguration{OpenCodePluginProof: defaultProof}
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil); err == nil {
+		t.Fatal("a changed cache source remained eligible for recovery")
+	}
+
+	catalog := filepath.Join(t.TempDir(), "catalog.json")
+	if err := os.WriteFile(catalog, []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENCODE_MODELS_PATH", catalog)
+	if capture("") != capture("http://127.0.0.1:2345") {
+		t.Fatal("a cache source changed the proof for an explicit local catalog")
+	}
+}
+
 func TestOpenCodeStartupProofBindsInheritedTransportRouting(t *testing.T) {
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	cwd := t.TempDir()

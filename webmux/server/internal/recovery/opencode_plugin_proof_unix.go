@@ -61,7 +61,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v15\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v16\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
@@ -95,9 +95,8 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 			return "", err
 		}
 	}
-	// The native catalog can supply a provider endpoint without changing the
-	// project config or selected model name. Refuse an override that would
-	// fall back to a different catalog because the file cannot be read.
+	// A local catalog can supply a provider endpoint alongside the project
+	// configuration. Capture the bytes the backend will use for recovery.
 	if catalogPath := os.Getenv("OPENCODE_MODELS_PATH"); catalogPath != "" {
 		if err := inputs.addEnvironment("OPENCODE_MODELS_PATH", catalogPath); err != nil {
 			return "", err
@@ -121,6 +120,16 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 		if systemGit != nil && systemGit.capture != nil {
 			// Pass the same bytes that contributed to the proof.
 			systemGit.capture.ModelCatalog = catalog.Bytes()
+		}
+	} else {
+		// OpenCode keys its cached catalog by source, even with fetching disabled.
+		// Its local-file path skips that cache entirely.
+		source := os.Getenv("OPENCODE_MODELS_URL")
+		if source == "" {
+			source = "https://models.opencode.ai"
+		}
+		if err := inputs.addEnvironment("OPENCODE_MODELS_URL", source); err != nil {
+			return "", err
 		}
 	}
 	if err := inputs.addProjectIdentity(cwd); err != nil {
