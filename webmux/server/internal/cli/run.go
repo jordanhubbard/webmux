@@ -366,10 +366,9 @@ func (e *env) wait(args []string) error {
 	return e.printSession(s)
 }
 
-// waitFor subscribes to the event feed first, then (re)checks the session
-// after the stream opens and whenever a relevant event or resync arrives, so
-// no transition is missed. A rate-limited feed also triggers a session read
-// on each subscription attempt. Checks are coalesced and rate limited.
+// waitFor checks the current session while opening the event feed. Rechecking
+// on subscription, relevant events and resyncs covers changes during setup.
+// A rate-limited feed also triggers a read on each subscription attempt.
 func (e *env) waitFor(id string, timeout time.Duration, met func(Session) bool) (Session, error) {
 	ctx, cancel := context.WithCancel(e.ctx)
 	defer cancel()
@@ -394,6 +393,7 @@ func (e *env) waitFor(id string, timeout time.Duration, met func(Session) bool) 
 			RateLimited: poke,
 		})
 	}()
+	poke()
 	last := "unknown"
 	for {
 		select {

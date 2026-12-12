@@ -472,6 +472,23 @@ func TestWaitInterruptedBySignalContext(t *testing.T) {
 	}
 }
 
+func TestWaitChecksCurrentStateBeforeEventStreamOpens(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/events", func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	})
+	mux.HandleFunc("GET /api/sessions/s1", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"id":"s1","state":"connected"}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	env := map[string]string{"WEBMUX_SERVER": srv.URL, "WEBMUX_TOKEN": "secret-token"}
+	code, out, stderr := run(t, t.Context(), env, "session", "wait", "s1", "--state", "connected", "--timeout", "2s", "--json")
+	if code != 0 || !strings.Contains(out, `"state":"connected"`) {
+		t.Fatalf("wait for current state: exit %d, output %q, stderr %q", code, out, stderr)
+	}
+}
+
 func TestHumanOutputStripsEscapesAndNeverLeaksToken(t *testing.T) {
 	f := &fakeServer{sessions: `{"id":"s1","kind":"terminal","hostname":"h\u001b]0;pwn\u0007","transport":"exec","state":"connected","title":"a‮b\u001b[2Jc\nd","program_status":{"state":"working","source":"reported","message":"\u009b31m"}}`}
 	f.script = func(n int, w http.ResponseWriter, r *http.Request, flush func()) { <-r.Context().Done() }
