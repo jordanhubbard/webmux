@@ -85,7 +85,7 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 				response := plugins
 				firstPluginRequest.Do(func() { response = `{"data":[]}` })
 				_, _ = io.WriteString(w, response)
-			case "/api/provider":
+			case "/api/provider", "/api/skill":
 				_, _ = io.WriteString(w, `{"data":[]}`)
 			case "/api/model":
 				_, _ = io.WriteString(w, `{"data":[{"id":"coder","modelID":"coder","providerID":"fixture"}]}`)
@@ -142,7 +142,9 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 	const provider = `{"data":[{"id":"fixture","settings":{"baseURL":"https://original.invalid"}}]}`
 	const model = `{"data":[{"id":"coder","modelID":"coder","providerID":"fixture","settings":{"temperature":0.5}}]}`
-	witness := func(t *testing.T, providers, models string) (string, error) {
+	skillPath, _ := json.Marshal(filepath.Join(t.TempDir(), "SKILL.md"))
+	skill := fmt.Sprintf(`{"data":[{"id":"fixture","name":"Fixture","path":%s,"description":"original description","content":"original body"}]}`, skillPath)
+	witness := func(t *testing.T, providers, models, skills string) (string, error) {
 		t.Helper()
 		responses := map[string]string{
 			"/api/config":   `[]`,
@@ -150,6 +152,7 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 			"/api/plugin":   `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}}]}`,
 			"/api/provider": providers,
 			"/api/model":    models,
+			"/api/skill":    skills,
 		}
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, responses[r.URL.Path])
@@ -158,11 +161,11 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
 		return observer.profile(t.Context(), "fixture-key", "")
 	}
-	original, err := witness(t, provider, model)
+	original, err := witness(t, provider, model, skill)
 	if err != nil || !validBootDigest(original) {
 		t.Fatalf("original model profile unavailable: %v", err)
 	}
-	if same, err := witness(t, provider, model); err != nil || same != original {
+	if same, err := witness(t, provider, model, skill); err != nil || same != original {
 		t.Fatalf("the same native catalog changed the proof: %v", err)
 	}
 	for _, sample := range []struct{ name, providers, models string }{
@@ -171,12 +174,28 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		{"model settings", provider, strings.ReplaceAll(model, "0.5", "0.9")},
 	} {
 		t.Run(sample.name, func(t *testing.T) {
-			if changed, err := witness(t, sample.providers, sample.models); err != nil || changed == original {
+			if changed, err := witness(t, sample.providers, sample.models, skill); err != nil || changed == original {
 				t.Fatalf("effective catalog change was not bound: %v", err)
 			}
 		})
 	}
-	if _, err := witness(t, provider, `{"data":[{"id":"coder"}]}`); err == nil {
+	for _, replacement := range []string{
+		strings.ReplaceAll(skill, "original description", "replacement description"),
+		strings.ReplaceAll(skill, "original body", "replacement body"),
+		`{"data":[]}`,
+	} {
+		if proof, err := witness(t, provider, model, replacement); err != nil || proof == original {
+			t.Fatalf("native skill change did not change the profile proof: %v", err)
+		}
+	}
+	embedded := strings.ReplaceAll(skill, string(skillPath), `"skill://fixture/SKILL.md"`)
+	if proof, err := witness(t, provider, model, embedded); err != nil || !validBootDigest(proof) {
+		t.Fatalf("embedded skill proof unavailable: %v", err)
+	}
+	if _, err := witness(t, provider, model, `{"data":[{"id":"fixture"}]}`); err == nil {
+		t.Fatal("incomplete skill inventory obtained a profile proof")
+	}
+	if _, err := witness(t, provider, `{"data":[{"id":"coder"}]}`, skill); err == nil {
 		t.Fatal("catalog with an unverified native model route obtained a proof")
 	}
 	for _, sample := range []struct{ name, providers, models string }{
@@ -187,18 +206,18 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		{"unbundled native prefix", provider, strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"@opencode/ai/providers/openai-compatible/extra"`)},
 	} {
 		t.Run(sample.name, func(t *testing.T) {
-			proof, err := witness(t, sample.providers, sample.models)
+			proof, err := witness(t, sample.providers, sample.models, skill)
 			if !errors.Is(err, errOpenCodeAutomaticProvider) || proof != "" {
 				t.Fatalf("external provider obtained a profile proof: %q, %v", proof, err)
 			}
 		})
 	}
 	stock := strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"@opencode/ai/providers/openai-compatible"`)
-	if proof, err := witness(t, provider, stock); err != nil || !validBootDigest(proof) {
+	if proof, err := witness(t, provider, stock, skill); err != nil || !validBootDigest(proof) {
 		t.Fatalf("stock provider proof unavailable: %v", err)
 	}
 	legacy := strings.ReplaceAll(stock, "@opencode/ai/", "@opencode-ai/ai/")
-	if proof, err := witness(t, provider, legacy); err != nil || !validBootDigest(proof) {
+	if proof, err := witness(t, provider, legacy, skill); err != nil || !validBootDigest(proof) {
 		t.Fatalf("stock provider legacy alias proof unavailable: %v", err)
 	}
 }

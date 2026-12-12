@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -47,11 +48,11 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		return "", ErrOpenCodeNotDispatched
 	}
 	proof := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(proof, "webmux-opencode-profile/v4\n")
+	_, _ = io.WriteString(proof, "webmux-opencode-profile/v5\n")
 	withoutExtraDenials := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v4\n")
+	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v5\n")
 	extraDenials := false
-	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin", "/api/provider", "/api/model"} {
+	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin", "/api/provider", "/api/model", "/api/skill"} {
 		// Keep list order and canonicalize object keys before hashing. The
 		// config includes native substitutions, which can contain credentials
 		// and must never be saved.
@@ -61,9 +62,9 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 				return "", err
 			}
 		}
-		if path != "/api/config" && path != "/api/provider" && err == nil && len(entries) == 0 {
+		if path != "/api/config" && path != "/api/provider" && path != "/api/skill" && err == nil && len(entries) == 0 {
 			// The native backend can answer before it loads its catalogs.
-			// An empty available-provider list is valid for built-in free models.
+			// An empty available-provider or registered-skill list is valid.
 			readyContext, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 			for err == nil && len(entries) == 0 {
 				select {
@@ -227,6 +228,10 @@ func (o *openCodeObserver) readProfileRoute(ctx context.Context, path string) (a
 		// Effective routes can come from the bundled, cached or fetched catalog
 		// even when the configuration documents and selected model ID are unchanged.
 		limit = 16 << 20
+	} else if path == "/api/skill" {
+		// The native inventory includes full skill text. Hash it in memory
+		// with the rest of the profile and never persist the raw response.
+		limit = 16 << 20
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	_ = response.Body.Close()
@@ -260,6 +265,16 @@ func (o *openCodeObserver) readProfileRoute(ctx context.Context, path string) (a
 		if path == "/api/provider" || path == "/api/model" {
 			id, _ := row["id"].(string)
 			if id == "" {
+				return nil, nil, ErrOpenCodeNotDispatched
+			}
+		}
+		if path == "/api/skill" {
+			id, _ := row["id"].(string)
+			name, _ := row["name"].(string)
+			file, _ := row["path"].(string)
+			_, content := row["content"].(string)
+			embedded := file == "skill://"+id+"/SKILL.md"
+			if id == "" || name == "" || (!embedded && !filepath.IsAbs(file)) || !content {
 				return nil, nil, ErrOpenCodeNotDispatched
 			}
 		}

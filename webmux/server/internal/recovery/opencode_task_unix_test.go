@@ -213,7 +213,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 				write(map[string]any{})
 			case "GET /api/config":
 				_, _ = io.WriteString(w, "[]")
-			case "GET /api/provider":
+			case "GET /api/provider", "GET /api/skill":
 				write([]any{})
 			case "GET /api/agent":
 				_, _ = io.WriteString(w, `{"data":[{"permissions":["ask"]}]}`)
