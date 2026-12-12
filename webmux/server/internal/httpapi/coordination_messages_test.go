@@ -331,18 +331,48 @@ func TestCoordinationRemoteHandoffSurvivesCanceledRepositoryProof(t *testing.T) 
 }
 
 func TestCoordinationRemoteHandoffSurvivesCanceledRecipientProof(t *testing.T) {
-	var exchanges atomic.Int64
-	var reachedRoots atomic.Bool
+	t.Run("one refusal", func(t *testing.T) { testCoordinationHandoffRecipientProofRetry(t, 1) })
+	t.Run("repeated refusal", func(t *testing.T) { testCoordinationHandoffRecipientProofRetry(t, 2) })
+}
+
+func testCoordinationHandoffRecipientProofRetry(t *testing.T, cancellations int64) {
+	t.Helper()
+	var exchanges, admissions, reachedRoots atomic.Int64
 	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != coordinationMessagesPath || exchanges.Add(1) != 1 {
+		if r.URL.Path != coordinationMessagesPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+		number := exchanges.Add(1)
+		data, err := io.ReadAll(io.LimitReader(r.Body, coordinationMessageExchangeLimit+1))
+		if err != nil {
+			t.Error("could not read handoff exchange", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var input coordinationMessageExchange
+		if err := json.Unmarshal(data, &input); err != nil {
+			t.Error("could not decode handoff exchange", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(data))
+		expected := "status"
+		if number%2 == 1 {
+			expected = "admit"
+		}
+		if input.Operation != expected {
+			t.Errorf("exchange %d used %s, expected %s", number, input.Operation, expected)
+		}
+		if input.Operation != "admit" || admissions.Add(1) > cancellations {
 			next.ServeHTTP(w, r)
 			return
 		}
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		observed := gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
-			if event.Phase == "repository.roots" {
-				reachedRoots.Store(true)
+			if event.Phase == "repository.roots" && ctx.Err() == nil {
+				reachedRoots.Add(1)
 				cancel()
 			}
 		})
@@ -377,15 +407,31 @@ func TestCoordinationRemoteHandoffSurvivesCanceledRecipientProof(t *testing.T) {
 	}
 	records, err = p.a.sessionCoord.service.RemoteRecords(node)
 	if err != nil || len(records) != 1 || records[0].Envelope.Hash() != original || !records[0].Attempted ||
-		records[0].Admitted || records[0].Transport != "recipient-project-unavailable" || !reachedRoots.Load() || exchanges.Load() != 1 {
-		t.Fatalf("canceled recipient proof did not retain the original handoff: records=%d roots=%t exchanges=%d err=%v", len(records), reachedRoots.Load(), exchanges.Load(), err)
+		records[0].Admitted || records[0].Transport != "recipient-project-unavailable" || reachedRoots.Load() != 1 || exchanges.Load() != 1 {
+		t.Fatalf("canceled recipient proof did not retain the original handoff: records=%d roots=%d exchanges=%d err=%v", len(records), reachedRoots.Load(), exchanges.Load(), err)
 	}
-	if err := p.a.maintainCoordinationMessages(t.Context()); err != nil {
-		t.Fatal(err)
+	// The background workers are stopped for this test. Drive each maintenance
+	// pass here so a second temporary refusal does not strand the test outbox.
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		if err := p.a.maintainCoordinationMessages(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		records, err = p.a.sessionCoord.service.RemoteRecords(node)
+		if err != nil || len(records) != 1 || records[0].Envelope.Hash() != original {
+			t.Fatalf("retry changed the original handoff: records=%d err=%v", len(records), err)
+		}
+		if records[0].Admitted && records[0].Transport == "remote-admitted" {
+			break
+		}
+		if records[0].Transport != "recipient-project-unavailable" || time.Now().After(deadline) {
+			t.Fatalf("handoff remained %s after %d exchanges", records[0].Transport, exchanges.Load())
+		}
+		time.Sleep(30 * time.Millisecond)
 	}
-	coordinationMessageWait(t, p, result.Record, "admitted", "remote-admitted")
-	if exchanges.Load() != 3 {
-		t.Fatalf("expected initial admission, status lookup and admission of the original handoff: got %d exchanges", exchanges.Load())
+	if reachedRoots.Load() != cancellations || exchanges.Load() < 2*cancellations+1 ||
+		exchanges.Load() != 2*admissions.Load()-1 {
+		t.Fatalf("unexpected retry exchange counts: admissions=%d exchanges=%d cancellations=%d", admissions.Load(), exchanges.Load(), reachedRoots.Load())
 	}
 }
 
