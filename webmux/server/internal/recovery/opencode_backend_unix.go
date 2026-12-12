@@ -17,7 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer) (*os.File, *os.File, <-chan struct{}, error) {
+func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer, snapshots *openCodeSnapshotLaunch) (*os.File, *os.File, <-chan struct{}, error) {
 	helper, err := os.Executable()
 	if err != nil {
 		return nil, nil, nil, err
@@ -40,6 +40,17 @@ func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer) (
 	cmd.Dir, cmd.Env = cwd, env
 	cmd.Stdout, cmd.Stderr = output, output
 	cmd.ExtraFiles = []*os.File{reader, readyWriter}
+	if snapshots != nil {
+		plan, err := sealOpenCodeSnapshotLaunch(snapshots)
+		if err != nil {
+			owner.Close()
+			ready.Close()
+			return nil, nil, nil, err
+		}
+		defer plan.Close()
+		cmd.ExtraFiles = append(cmd.ExtraFiles, plan)
+		cmd.Args = append(cmd.Args, "--protect-snapshot-config")
+	}
 	cmd.WaitDelay = time.Second
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -58,7 +69,7 @@ func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer) (
 // RunOpenCodeBackend supervises one private official backend. The kernel closes
 // the wrapper's end of the pipe even after SIGKILL. A viewer or controller does
 // not own that pipe, so losing either of them leaves the running job alone.
-func RunOpenCodeBackend(binary string) error {
+func RunOpenCodeBackend(binary string, protectSnapshots bool) error {
 	group := syscall.Getpgrp()
 	session, err := unix.Getsid(0)
 	if err != nil || group != os.Getpid() || session != group || !filepath.IsAbs(binary) {
@@ -98,8 +109,19 @@ func RunOpenCodeBackend(binary string) error {
 	default:
 	}
 	cmd := exec.Command(binary, "serve", "--hostname", "127.0.0.1", "--port", "0")
+	var releaseSnapshotMountFiles func()
+	if protectSnapshots {
+		cmd, releaseSnapshotMountFiles, err = protectOpenCodeSnapshotGit(cmd)
+		if err != nil {
+			return err
+		}
+	}
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	if releaseSnapshotMountFiles != nil {
+		releaseSnapshotMountFiles()
+	}
+	if err != nil {
 		return err
 	}
 	backendExited := make(chan struct{})

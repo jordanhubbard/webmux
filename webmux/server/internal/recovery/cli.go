@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -335,17 +336,23 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			systemGit.observe = false
 		}
 		backendEnv := cliProcessEnvironment(cli, os.Environ(), instance)
+		var snapshotLaunch *openCodeSnapshotLaunch
 		if continuation != nil {
 			continuation.snapshots = make(map[string]openCodeSnapshotFiles)
 			if err := openCodeAutomaticStartup(context.Background(), continuation.activity, continuation.snapshots); err != nil {
 				return err
+			}
+			if runtime.GOOS == "linux" && len(continuation.snapshots) > 0 {
+				snapshotLaunch = &openCodeSnapshotLaunch{
+					Root: filepath.Dir(continuation.activity.NativeStateFile), Files: continuation.snapshots,
+				}
 			}
 			// Automatic continuation verifies the cached, bundled or local
 			// catalog the replacement loads. A background download must not
 			// change those routes between verification and the native wake.
 			backendEnv = append(backendEnv, "OPENCODE_DISABLE_MODELS_FETCH=true")
 		}
-		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, backendEnv, restoreOpenCodeV2)
+		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, backendEnv, restoreOpenCodeV2, snapshotLaunch)
 		if err != nil {
 			return err
 		}

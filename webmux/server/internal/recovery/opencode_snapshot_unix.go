@@ -81,7 +81,7 @@ func readOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool, 
 				return errOpenCodeSnapshotConfig
 			}
 			if snapshots != nil {
-				snapshots[path] = openCodeSnapshotFiles{config: string(config), settings: string(settings)}
+				snapshots[path] = openCodeSnapshotFiles{Config: string(config), Settings: string(settings)}
 			}
 			if publish && syncOpenCodeSnapshotDirectory(root, path) != nil {
 				return errOpenCodeSnapshotConfig

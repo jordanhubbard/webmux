@@ -62,6 +62,9 @@ func main() {
 }
 
 func run() (resultErr error) {
+	if filepath.Base(os.Args[0]) == "git" {
+		return recovery.RunOpenCodeSnapshotGit(os.Args[1:])
+	}
 	manualEnabled := os.Getenv("WEBMUX_MANUAL_CONTROL") == "1"
 	_ = os.Unsetenv("WEBMUX_MANUAL_CONTROL")
 	var manual *manualcontrol.Owner
@@ -142,8 +145,15 @@ func run() (resultErr error) {
 	if len(os.Args) >= 2 && os.Args[1] == "--browser-open" {
 		return browseropen.Open(os.Args[2:])
 	}
-	if len(os.Args) == 3 && os.Args[1] == "--recovery-opencode-backend" {
-		return recovery.RunOpenCodeBackend(os.Args[2])
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-backend" {
+		switch {
+		case len(os.Args) == 3:
+			return recovery.RunOpenCodeBackend(os.Args[2], false)
+		case len(os.Args) == 4 && os.Args[3] == "--protect-snapshot-config":
+			return recovery.RunOpenCodeBackend(os.Args[2], true)
+		default:
+			return errors.New("invalid OpenCode backend arguments")
+		}
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-event" {
 		return recovery.ShellEvent(os.Args[2:], os.Stdout)

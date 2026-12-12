@@ -28,7 +28,7 @@ func TestMain(m *testing.M) {
 
 	switch os.Args[1] {
 	case "--recovery-opencode-backend":
-		if err := RunOpenCodeBackend(os.Args[2]); err != nil {
+		if err := RunOpenCodeBackend(os.Args[2], false); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)
@@ -58,7 +58,7 @@ func TestMain(m *testing.M) {
 		if len(os.Args) == 3 {
 			binary = os.Args[2]
 		}
-		owner, ready, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout)
+		owner, ready, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout, nil)
 		if err != nil {
 			panic(err)
 		}
@@ -379,7 +379,7 @@ func TestOfficialOpenCodeV2ExactRestore(t *testing.T) {
 	official := owner.Args[2]
 	ctx, stop := context.WithTimeout(t.Context(), 30*time.Second)
 	defer stop()
-	source, _, err := newOpenCodeObserver(official, openCodeV2Version, owner.Dir, nil, os.Environ(), false)
+	source, _, err := newOpenCodeObserver(official, openCodeV2Version, owner.Dir, nil, os.Environ(), false, nil)
 	if err != nil || source == nil {
 		t.Fatalf("start official V2 fixture: %v", err)
 	}

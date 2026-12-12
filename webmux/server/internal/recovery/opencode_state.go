@@ -60,8 +60,13 @@ var errOpenCodeStorePublication = errors.New("the OpenCode V2 store could not be
 var errOpenCodeAutomaticRemote = errors.New("OpenCode continuation needs manual review: the original store has remote startup configuration")
 
 type openCodeSnapshotFiles struct {
-	config   string
-	settings string
+	Config   string
+	Settings string
+}
+
+type openCodeSnapshotLaunch struct {
+	Root  string
+	Files map[string]openCodeSnapshotFiles
 }
 
 func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {
