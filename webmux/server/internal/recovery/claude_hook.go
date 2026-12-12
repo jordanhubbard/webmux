@@ -123,7 +123,7 @@ func claudeReviewCommandSupported(platform, architecture, version string) bool {
 	switch platform {
 	case "linux":
 		return release == "2.1.326" || release == claudeTaskObservationVersion ||
-			(architecture == "arm64" && release == "2.1.345")
+			(architecture == "arm64" && (release == "2.1.333" || release == "2.1.345"))
 	case "darwin":
 		return release == "2.1.326" || release == claudeTaskObservationVersion
 	case "windows":
@@ -209,18 +209,24 @@ func ClaudeSessionHook(args []string, input io.Reader) error {
 	return nil
 }
 
-func observeClaudeSession(event *Event, observation claudeSessionObservation, originalCwd string) {
+func observeClaudeSession(event *Event, observation claudeSessionObservation, originalCwd, reviewID string) bool {
 	if observation.Event != "SessionStart" || !observation.valid() {
-		return
+		return false
+	}
+	// An interactive /resume first starts an empty conversation. Its startup
+	// hook can arrive after the saved conversation's authenticated resume hook.
+	if reviewID != "" && observation.Source == "startup" && observation.SessionID != reviewID {
+		return false
 	}
 	if !sameDirectory(observation.Cwd, originalCwd) {
 		// Relative invocation roots and cross-project policy need separate recovery
 		// validation. Retain the last known conversation only as a manual choice.
 		event.NativeEvidence = "unavailable"
-		return
+		return false
 	}
 	event.SessionID, event.StateFile, event.NativeEvidence = observation.SessionID, "", "native-hook"
 	event.StateFile = claudeObservedStateFile(observation.SessionID, originalCwd, observation.Transcript)
+	return true
 }
 
 func claudeObservedStateFile(id, cwd, expected string) string {

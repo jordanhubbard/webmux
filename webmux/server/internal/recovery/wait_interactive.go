@@ -19,21 +19,34 @@ func prepareWaitingAction(state HostState, action RecoveryAction) (preparedActio
 }
 
 func WaitForRecovery(ctx context.Context) error {
+	_, err := waitForRecovery(ctx, nil)
+	return err
+}
+
+// A foreground CLI wrapper can retain input after its native child exits.
+// Check its authority under the host lock before publishing a waiting worker.
+func waitForRecovery(ctx context.Context, admit func(*HostState) error) (bool, error) {
 	id, key, instance := os.Getenv("WEBMUX_RECOVERY_SESSION"), os.Getenv("WEBMUX_RECOVERY_KEY"), os.Getenv("WEBMUX_RECOVERY_INSTANCE")
 	if instance == "" {
-		return errors.New("recovery startup identity is missing")
+		return false, errors.New("recovery startup identity is missing")
 	}
-	if _, err := updateHostState(id, key, false, nil); err != nil {
-		return err
+	state, err := updateHostState(id, key, false, nil)
+	if err != nil {
+		return false, err
+	}
+	if admit != nil {
+		if err := admit(&state); err != nil {
+			return false, err
+		}
 	}
 	listener, endpoint, cleanup, err := newWaitingSocket()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer cleanup()
 	restore, err := discardWaitingInput(os.Stdin)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() {
 		if restore != nil {
@@ -43,6 +56,11 @@ func WaitForRecovery(ctx context.Context) error {
 	control := Event{Kind: "control", Mode: "waiting", Endpoint: endpoint, Instance: instance, Helper: os.Getenv("WEBMUX_RECOVERY_HELPER"), Platform: runtime.GOOS}
 	boot := currentExecutionBoot()
 	_, err = updateHostState(id, key, false, func(state *HostState) error {
+		if admit != nil {
+			if err := admit(state); err != nil {
+				return err
+			}
+		}
 		if state.CLI != nil && state.CLI.ExecutionBoot != nil {
 			control.ExecutionBoot = boot
 		}
@@ -50,7 +68,7 @@ func WaitForRecovery(ctx context.Context) error {
 		return nil
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	// The cache already holds the authenticated control state. The terminal
 	// hint uses the old packet shape; the RPC snapshot negotiates boot fields.
@@ -63,18 +81,18 @@ func WaitForRecovery(ctx context.Context) error {
 	restoreErr := restore()
 	restore = nil
 	if err != nil || restoreErr != nil {
-		return errors.Join(err, restoreErr)
+		return true, errors.Join(err, restoreErr)
 	}
 	switch prepared.Kind {
 	case "replay":
-		return ExitStatusError(10)
+		return true, ExitStatusError(10)
 	case "native":
 		if err := os.Chdir(prepared.Cwd); err != nil {
-			return err
+			return true, err
 		}
 		if err := RunConfiguredCLI(prepared.Argv, prepared.CLI, prepared.Configuration); err != nil {
 			fmt.Fprintln(os.Stderr, "\r\n[WebMux] Native recovery exited:", err)
 		}
 	}
-	return nil
+	return true, nil
 }

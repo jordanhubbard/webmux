@@ -82,7 +82,7 @@ func claudeObservationFixture(t *testing.T) (claudeSessionObservation, string) {
 func TestClaudeHookReportsChangedNativeSessionAndRetainsManualConfidence(t *testing.T) {
 	observation, project := claudeObservationFixture(t)
 	event := Event{Kind: "cli", CLI: "claude", SessionID: "18bbfe0e-d31c-4cb6-9d18-546eea56a08c", NativeEvidence: "launch-selector"}
-	observeClaudeSession(&event, observation, project)
+	observeClaudeSession(&event, observation, project, "")
 	if event.SessionID != observation.SessionID || event.StateFile != observation.Transcript || event.NativeEvidence != "native-hook" {
 		t.Fatal("native selection did not replace launch selector", event)
 	}
@@ -101,7 +101,7 @@ func TestClaudeHookReportsChangedNativeSessionAndRetainsManualConfidence(t *test
 	}
 	foreign := observation
 	foreign.Cwd = t.TempDir()
-	observeClaudeSession(&event, foreign, project)
+	observeClaudeSession(&event, foreign, project, "")
 	if event.SessionID != observation.SessionID || event.NativeEvidence != "unavailable" {
 		t.Fatal("cross-project observation kept active confidence or erased last evidence", event)
 	}
@@ -116,7 +116,7 @@ func TestClaudeHookRejectsSubagentsUnknownEventsAndForeignTranscriptPaths(t *tes
 		bad := observation
 		change(&bad)
 		event := original
-		observeClaudeSession(&event, bad, project)
+		observeClaudeSession(&event, bad, project, "")
 		if event.SessionID != original.SessionID || event.NativeEvidence != original.NativeEvidence {
 			t.Fatal("untrusted observation changed native state", event)
 		}
@@ -183,12 +183,51 @@ func TestClaudeReviewRequiresOriginalResumeReceipt(t *testing.T) {
 	}
 }
 
+func TestClaudeReviewRetainsOriginalAfterDelayedStartup(t *testing.T) {
+	resume, project := claudeObservationFixture(t)
+	startup := resume
+	startup.Source = "startup"
+	startup.SessionID = "18bbfe0e-d31c-4cb6-9d18-546eea56a08c"
+	startup.Transcript = filepath.Join(filepath.Dir(resume.Transcript), startup.SessionID+".jsonl")
+	data, _ := json.Marshal(map[string]string{"sessionId": startup.SessionID, "cwd": project})
+	if err := os.WriteFile(startup.Transcript, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	event := Event{Kind: "cli", CLI: "claude"}
+	if !resume.confirmsReview(resume.SessionID, project) {
+		t.Fatal("fixture did not verify original conversation")
+	}
+	if !observeClaudeSession(&event, resume, project, resume.SessionID) {
+		t.Fatal("verified resume was ignored")
+	}
+	if observeClaudeSession(&event, startup, project, resume.SessionID) {
+		t.Fatal("delayed startup supplied a new transcript for review")
+	}
+	if event.SessionID != resume.SessionID || event.StateFile != resume.Transcript {
+		t.Fatal("delayed startup replaced the verified conversation", event.SessionID)
+	}
+	fork := startup
+	fork.Source = "fork"
+	if !observeClaudeSession(&event, fork, project, resume.SessionID) {
+		t.Fatal("explicit conversation change did not supply a new transcript")
+	}
+	if event.SessionID != fork.SessionID || event.StateFile != fork.Transcript {
+		t.Fatal("explicit conversation change was ignored", event.SessionID)
+	}
+	ordinary := Event{Kind: "cli", CLI: "claude"}
+	if !observeClaudeSession(&ordinary, startup, project, "") || ordinary.SessionID != startup.SessionID {
+		t.Fatal("ordinary startup lost its first conversation", ordinary.SessionID)
+	}
+}
+
 func TestClaudeReviewCommandUsesQualifiedNativeBuilds(t *testing.T) {
 	for _, test := range []struct {
 		platform, architecture, version string
 		supported                       bool
 	}{
 		{"linux", "amd64", "2.1.341 (Claude Code)", true},
+		{"linux", "arm64", "2.1.333 (Claude Code)", true},
+		{"linux", "amd64", "2.1.333 (Claude Code)", false},
 		{"linux", "arm64", "2.1.345 (Claude Code)", true},
 		{"linux", "amd64", "2.1.345 (Claude Code)", false},
 		{"darwin", "arm64", "2.1.345 (Claude Code)", false},
