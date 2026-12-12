@@ -189,10 +189,13 @@ func TestClaudeReviewCommandUsesQualifiedNativeBuilds(t *testing.T) {
 		supported                       bool
 	}{
 		{"linux", "amd64", "2.1.341 (Claude Code)", true},
+		{"linux", "arm64", "2.1.345 (Claude Code)", true},
+		{"linux", "amd64", "2.1.345 (Claude Code)", false},
+		{"darwin", "arm64", "2.1.345 (Claude Code)", false},
 		{"darwin", "arm64", "2.1.326 (Claude Code)", true},
 		{"windows", "amd64", "2.1.341 (Claude Code)", true},
 		{"windows", "amd64", "2.1.326 (Claude Code)", false},
-		{"windows", "arm64", "2.1.341 (Claude Code)", false},
+		{"windows", "arm64", "2.1.341 (Claude Code)", true},
 	} {
 		if got := claudeReviewCommandSupported(test.platform, test.architecture, test.version); got != test.supported {
 			t.Errorf("%s/%s %s qualified = %v, want %v", test.platform, test.architecture, test.version, got, test.supported)

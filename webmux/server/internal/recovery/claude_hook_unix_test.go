@@ -12,6 +12,28 @@ import (
 	"time"
 )
 
+func TestClaudeReviewDoesNotFallBackToUnverifiedStartup(t *testing.T) {
+	observation, project := claudeObservationFixture(t)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	versionProbe := `#!/bin/sh
+case "$1" in
+	--version) echo '2.1.340 (Claude Code)' ;;
+	--help) echo '--resume --settings' ;;
+	*) exit 99 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(versionProbe), 0700); err != nil {
+		t.Fatal(err)
+	}
+	args, err := prepareNativeResumeCurrent(NativeResume{Activity: Activity{
+		CLI: "claude", NativeSessionID: observation.SessionID, Cwd: project, Argv: []string{"claude"},
+	}})
+	if len(args) != 0 || err == nil || !strings.Contains(err.Error(), "cannot verify idle recovery") {
+		t.Fatalf("unverified Claude review returned %v, %v", args, err)
+	}
+}
+
 func TestClaudeHookPrivateChannelBindsTokenProcessAndLifetime(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SAFE_MODE", "")
 	observation, _ := claudeObservationFixture(t)
