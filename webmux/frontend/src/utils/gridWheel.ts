@@ -1,4 +1,5 @@
 const otherModifier = (event: WheelEvent) => event.ctrlKey || event.metaKey || event.altKey;
+const ownedWheelEvents = new WeakSet<Event>();
 const wheelRemainder = new WeakMap<HTMLElement, { x: number; y: number }>();
 
 function gridPosition(requested: number, content: number, viewport: number): number {
@@ -24,15 +25,33 @@ export function panGridWheel(root: HTMLElement, event: WheelEvent): boolean {
   return true;
 }
 
+// An already-targeted gesture must reach this surface even if its tile is
+// outside the selection that normally owns unmodified grid wheel events.
+export function dispatchOwnedWheel(surface: HTMLElement, init: WheelEventInit, original?: WheelEvent): void {
+  const rect = surface.getBoundingClientRect();
+  const routed = new WheelEvent('wheel', {
+    ...init, bubbles: true, cancelable: true, composed: true,
+    clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+  });
+  // Preserve legacy wheel deltas when forwarding a real browser event.
+  if (original) {
+    for (const key of ['wheelDelta', 'wheelDeltaX', 'wheelDeltaY']) {
+      const value: unknown = Reflect.get(original, key);
+      if (typeof value === 'number') Object.defineProperty(routed, key, { value });
+    }
+  }
+  ownedWheelEvents.add(routed);
+  surface.dispatchEvent(routed);
+}
+
 // Wheel ownership is decided before terminal/application mouse handlers run.
 // Ordinary browser scroll chaining happens after bubbling, so stop it there.
 export function installGridWheel(root: HTMLElement, selectedSession: () => string | null): () => void {
-  const forwarded = new WeakSet<Event>();
   const nativeControl = (event: WheelEvent) => event.target instanceof Element
     && !event.target.closest('[data-terminal-session]')
     && Boolean(event.target.closest('input, textarea, select'));
   const capture = (event: WheelEvent) => {
-    if (forwarded.has(event) || otherModifier(event)) return;
+    if (ownedWheelEvents.has(event) || otherModifier(event)) return;
     if (panGridWheel(root, event)) return;
     if (nativeControl(event) || (event.target instanceof Element && event.target.closest('[data-wheel-native]'))) return;
     const id = selectedSession();
@@ -44,21 +63,10 @@ export function installGridWheel(root: HTMLElement, selectedSession: () => strin
     // grid gap. Native viewer handlers still own scrollback and remote mouse input.
     event.preventDefault();
     event.stopImmediatePropagation();
-    const rect = surface.getBoundingClientRect();
-    const routed = new WheelEvent('wheel', {
-      bubbles: true, cancelable: true, composed: true, view: event.view,
-      deltaX: event.deltaX, deltaY: event.deltaY, deltaZ: event.deltaZ, deltaMode: event.deltaMode,
-      clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
-    });
-    // Chromium synthesizes legacy wheelDelta fields from constructor deltas
-    // with different semantics than real input. Preserve the original fields
-    // for consumers that still normalize through those browser properties.
-    for (const key of ['wheelDelta', 'wheelDeltaX', 'wheelDeltaY']) {
-      const value: unknown = Reflect.get(event, key);
-      if (typeof value === 'number') Object.defineProperty(routed, key, { value });
-    }
-    forwarded.add(routed);
-    surface.dispatchEvent(routed);
+    dispatchOwnedWheel(surface, {
+      view: event.view, deltaX: event.deltaX, deltaY: event.deltaY,
+      deltaZ: event.deltaZ, deltaMode: event.deltaMode,
+    }, event);
   };
   const contain = (event: WheelEvent) => {
     if (!event.shiftKey && !otherModifier(event) && !nativeControl(event)) event.preventDefault();

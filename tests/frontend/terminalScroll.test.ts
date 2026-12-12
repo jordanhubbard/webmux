@@ -6,6 +6,7 @@ import { scrollTerminalPages, PAGE_UP, PAGE_DOWN } from '@frontend/utils/termina
 function stubTerm(type: 'normal' | 'alternate', viewportY: number, baseY: number) {
   return {
     scrollPages: vi.fn(),
+    modes: { mouseTrackingMode: 'none' },
     buffer: { active: { type, viewportY, baseY } },
   } as unknown as Terminal;
 }
