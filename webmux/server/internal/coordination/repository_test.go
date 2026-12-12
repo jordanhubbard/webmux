@@ -157,7 +157,7 @@ func TestRepositoryWitnessTraceRetainsIdentityAndDeadline(t *testing.T) {
 	}
 }
 
-func TestRepositoryConfigLaunchDoesNotWaitForHistoryLaunch(t *testing.T) {
+func TestRepositoryWitnessesLaunchIndependently(t *testing.T) {
 	directory := repositoryFixture(t)
 	original, err := InspectRepository(t.Context(), directory)
 	if err != nil {
@@ -167,6 +167,14 @@ func TestRepositoryConfigLaunchDoesNotWaitForHistoryLaunch(t *testing.T) {
 	configLaunching := make(chan struct{})
 	binding, err := inspectRepository(t.Context(), directory, func(ctx context.Context, phase string, prepared time.Time, command *exec.Cmd, preparation ...gitobserve.Preparation) func() error {
 		switch phase {
+		case "repository.layout":
+			for _, launching := range []<-chan struct{}{configLaunching, historyLaunching} {
+				select {
+				case <-launching:
+				case <-ctx.Done():
+					return ctx.Err
+				}
+			}
 		case "repository.roots":
 			close(historyLaunching)
 			select {
@@ -175,9 +183,9 @@ func TestRepositoryConfigLaunchDoesNotWaitForHistoryLaunch(t *testing.T) {
 				return ctx.Err
 			}
 		case "repository.config":
+			close(configLaunching)
 			select {
 			case <-historyLaunching:
-				close(configLaunching)
 			case <-ctx.Done():
 				return ctx.Err
 			}
@@ -185,7 +193,7 @@ func TestRepositoryConfigLaunchDoesNotWaitForHistoryLaunch(t *testing.T) {
 		return gitobserve.Start(ctx, phase, prepared, command, preparation...)
 	})
 	if err != nil {
-		t.Fatalf("config and history did not launch independently: %v", err)
+		t.Fatalf("config and history did not launch while layout was pending: %v", err)
 	}
 	if *binding != *original {
 		t.Fatalf("concurrent launches changed repository identity: got %+v, want %+v", binding, original)

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/gitobserve"
@@ -54,7 +55,7 @@ func inspectRepository(parent context.Context, directory string, startCommand fu
 	}
 	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+null, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
 		"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
-	start := func(phase string, args ...string) func() (string, error) {
+	prepare := func(phase string, args ...string) func() func() (string, error) {
 		fixed := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-C", directory}
 		fixed = append(fixed, args...)
 		preparedAt := time.Now()
@@ -63,17 +64,37 @@ func inspectRepository(parent context.Context, directory string, startCommand fu
 		command.WaitDelay = 200 * time.Millisecond
 		var out bytes.Buffer
 		command.Stdout = &limitedRepositoryOutput{buffer: &out}
-		wait := startCommand(ctx, phase, preparedAt, command, preparation)
-		return func() (string, error) {
-			if err := wait(); err != nil {
-				return "", ErrRepository
+		return func() func() (string, error) {
+			wait := startCommand(ctx, phase, preparedAt, command, preparation)
+			return func() (string, error) {
+				if err := wait(); err != nil {
+					return "", ErrRepository
+				}
+				return strings.TrimSpace(out.String()), nil
 			}
-			return strings.TrimSpace(out.String()), nil
 		}
 	}
-	// Validate the layout before reading config and history. All three reads
-	// share the same deadline, including executable resolution.
-	layout, err := start("repository.layout", "rev-parse", "--is-shallow-repository", "--show-toplevel", "--abbrev-ref", "HEAD")()
+	launchLayout := prepare("repository.layout", "rev-parse", "--is-shallow-repository", "--show-toplevel", "--abbrev-ref", "HEAD")
+	if ctx.Err() != nil {
+		_, _ = launchLayout()()
+		return nil, unavailable()
+	}
+	launchAsync := func(launch func() func() (string, error)) func() (string, error) {
+		started := make(chan func() (string, error), 1)
+		go func() { started <- launch() }()
+		return sync.OnceValues(func() (string, error) { return (<-started)() })
+	}
+	// These bounded local reads share one deadline. Start config and history
+	// while layout is pending, but verify layout before accepting either result.
+	// Collect on this goroutine to keep trace callbacks ordered.
+	waitConfig := launchAsync(prepare("repository.config", "config", "--local", "--null", "--get-regexp", `^(remote\.origin\.url|core\.ignorecase)$`))
+	waitHistory := launchAsync(prepare("repository.roots", "rev-list", "--max-parents=0", "--max-count=33", "HEAD"))
+	defer func() {
+		cancel()
+		_, _ = waitConfig()
+		_, _ = waitHistory()
+	}()
+	layout, err := launchLayout()()
 	if err != nil || ctx.Err() != nil {
 		return nil, unavailable()
 	}
@@ -88,24 +109,13 @@ func inspectRepository(parent context.Context, directory string, startCommand fu
 	if branch == "HEAD" {
 		branch = "(detached)"
 	}
-	// Launch the independent reads concurrently. Starting a Windows process
-	// can itself take much of the shared deadline. Reap on this goroutine so
-	// trace callbacks stay serialized and retain config-before-history order.
-	historyStarted := make(chan func() (string, error), 1)
-	go func() {
-		historyStarted <- start("repository.roots", "rev-list", "--max-parents=0", "--max-count=33", "HEAD")
-	}()
-	config, err := start("repository.config", "config", "--local", "--null", "--get-regexp", `^(remote\.origin\.url|core\.ignorecase)$`)()
+	config, err := waitConfig()
 	remote, folded, configOK := repositoryConfigValues(config)
 	canonical, remoteOK := canonicalRepositoryRemote(remote)
 	if err != nil || !configOK || !remoteOK {
-		failure := unavailable()
-		// Capture the cause before stopping the outstanding read ourselves.
-		cancel()
-		_, _ = (<-historyStarted)()
-		return nil, failure
+		return nil, unavailable()
 	}
-	history, err := (<-historyStarted)()
+	history, err := waitHistory()
 	if err != nil || ctx.Err() != nil {
 		return nil, unavailable()
 	}
