@@ -33,11 +33,12 @@ type OpenCodeStatus struct {
 }
 
 type OpenCodeAdviceReceipt struct {
-	ID         string `json:"id"`
-	Generation string `json:"generation"`
-	Entry      string `json:"entry"`
-	Outcome    string `json:"outcome"`
-	Digest     string `json:"digest"`
+	ID         string               `json:"id"`
+	Generation string               `json:"generation"`
+	Entry      string               `json:"entry"`
+	Outcome    string               `json:"outcome"`
+	Digest     string               `json:"digest"`
+	Step       *OpenCodeStepReceipt `json:"step,omitempty"`
 }
 
 var ErrOpenCodeNotDispatched = errors.New("native OpenCode input was not dispatched")
@@ -83,6 +84,7 @@ type openCodeObserver struct {
 	done       <-chan struct{}
 	once       sync.Once
 	client     *http.Client
+	advice     *openCodeAdviceWatches
 }
 
 func (s OpenCodeStatus) valid() bool {
@@ -100,7 +102,9 @@ func OpenCodeAdviceDigest(text string) string {
 }
 func openCodeMessageID(id string) string { return "msg_webmux_" + OpenCodeAdviceDigest(id) }
 func VerifyOpenCodeAdviceReceipt(r OpenCodeAdviceReceipt, expected OpenCodeStatus, id, text string) bool {
-	return expected.valid() && validPiAdvice(id, text) && r.ID == id && r.Generation == expected.Generation && r.Entry == openCodeMessageID(id) && r.Digest == OpenCodeAdviceDigest(text) && (r.Outcome == "queued" || r.Outcome == "journaled")
+	return expected.valid() && validPiAdvice(id, text) && r.ID == id && r.Generation == expected.Generation && r.Entry == openCodeMessageID(id) &&
+		r.Digest == OpenCodeAdviceDigest(text) && (r.Outcome == "queued" || r.Outcome == "journaled") &&
+		(r.Step == nil || r.Outcome == "journaled" && r.Step.valid())
 }
 
 // Only the qualified root TUI path is adapted. External servers, last-session
@@ -165,7 +169,7 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 		return nil, args, err
 	}
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true}
-	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, advice: &openCodeAdviceWatches{}, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	output := &openCodeStartup{url: make(chan string, 1)}
 	var ready *os.File
 	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output)
@@ -235,6 +239,9 @@ func (o *openCodeObserver) close() {
 		return
 	}
 	o.once.Do(func() {
+		if o.advice != nil {
+			o.advice.close()
+		}
 		_ = o.owner.Close()
 		select {
 		case <-o.done:
@@ -347,6 +354,11 @@ func (o *openCodeObserver) adviceReceipt(ctx context.Context, expected OpenCodeS
 	receipt := OpenCodeAdviceReceipt{ID: id, Generation: o.generation, Entry: entry, Digest: OpenCodeAdviceDigest(text)}
 	if err == nil && message.ID == entry && message.Type == "synthetic" && message.Text == text {
 		receipt.Outcome = "journaled"
+		if o.advice != nil {
+			if step := o.advice.receipt(entry); step != nil && o.confirmAdviceStep(ctx, *step) {
+				receipt.Step = step
+			}
+		}
 		return receipt, nil
 	}
 	if status != 404 {
@@ -369,18 +381,24 @@ func (o *openCodeObserver) sendAdvice(ctx context.Context, expected OpenCodeStat
 	if permit == nil || permit() != nil || !expected.valid() || expected.Phase != "active" || !validPiAdvice(id, text) {
 		return OpenCodeAdviceReceipt{}, ErrOpenCodeNotDispatched
 	}
+	entry := openCodeMessageID(id)
+	stop := func() {}
+	if o.advice != nil {
+		stop = o.advice.begin(ctx, o, entry)
+	}
 	current, err := o.read(ctx)
 	if err != nil || current != expected || permit() != nil {
+		stop()
 		return OpenCodeAdviceReceipt{}, ErrOpenCodeNotDispatched
 	}
 	var item openCodeInboxItem
 	// Never start an idle conversation in the observation/write race. This is
 	// conversation-scoped advice; no exact-turn execution claim is made.
-	_, err = o.request(ctx, "POST", "/api/session/"+url.PathEscape(o.session)+"/synthetic", map[string]any{"id": openCodeMessageID(id), "text": text, "description": "WebMux independent evaluator", "delivery": "steer", "resume": false}, &item)
+	_, err = o.request(ctx, "POST", "/api/session/"+url.PathEscape(o.session)+"/synthetic", map[string]any{"id": entry, "text": text, "description": "WebMux independent evaluator", "delivery": "steer", "resume": false}, &item)
 	if err != nil {
 		return OpenCodeAdviceReceipt{}, ErrOpenCodeDeliveryUnknown
 	}
-	if item.ID != openCodeMessageID(id) || item.Session != expected.Session || item.Type != "synthetic" || item.Delivery != "steer" || item.Payload.Text != text {
+	if item.ID != entry || item.Session != expected.Session || item.Type != "synthetic" || item.Delivery != "steer" || item.Payload.Text != text {
 		return OpenCodeAdviceReceipt{}, ErrOpenCodeDeliveryUnknown
 	}
 	return OpenCodeAdviceReceipt{ID: id, Generation: expected.Generation, Entry: item.ID, Outcome: "queued", Digest: OpenCodeAdviceDigest(text)}, nil
