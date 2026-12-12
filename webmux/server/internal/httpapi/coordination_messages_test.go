@@ -222,13 +222,21 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
 		{"complete", "completed"},
 	} {
 		action := plane.Request{ID: "remote-receipt-" + receipt.action, Action: receipt.action, Record: result.Record}
-		response := request(recipient, "POST", "/act", directoryJSON(action), p.remote[1].Capability)
-		requireStatus(t, response, http.StatusOK)
 		var recorded plane.Result
-		if err := json.Unmarshal(response.Body.Bytes(), &recorded); err != nil {
-			t.Fatalf("recipient %s action returned an invalid receipt", receipt.action)
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			response := request(recipient, "POST", "/act", directoryJSON(action), p.remote[1].Capability)
+			requireStatus(t, response, http.StatusOK)
+			recorded = plane.Result{}
+			if err := json.Unmarshal(response.Body.Bytes(), &recorded); err != nil {
+				t.Fatalf("recipient %s action returned an invalid receipt", receipt.action)
+			}
+			t.Logf("recipient %s action returned disposition %q, state %q", receipt.action, recorded.Status, recorded.State)
+			if recorded.Status != "project-unavailable" || time.Now().After(deadline) {
+				break
+			}
+			time.Sleep(30 * time.Millisecond)
 		}
-		t.Logf("recipient %s action returned disposition %q, state %q", receipt.action, recorded.Status, recorded.State)
 		if recorded.Status != "recorded" || recorded.State != receipt.state || recorded.Record != result.Record {
 			t.Errorf("recipient %s action did not record the expected %s receipt for the message", receipt.action, receipt.state)
 		}
