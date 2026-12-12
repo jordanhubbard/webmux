@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Start repository configuration and root checks while Git layout verification runs, keeping the same verification deadline. [#1368](https://github.com/jordanhubbard/webmux/pull/1368)
+- Retry discovery five seconds after startup so peers still opening their DNS-SD sockets can respond. [#1369](https://github.com/jordanhubbard/webmux/pull/1369)
 
 ### Other
 - Show verified OpenCode steering delivery in the evaluator (#1094)
