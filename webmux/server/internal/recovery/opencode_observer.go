@@ -33,12 +33,13 @@ type OpenCodeStatus struct {
 }
 
 type OpenCodeAdviceReceipt struct {
-	ID         string               `json:"id"`
-	Generation string               `json:"generation"`
-	Entry      string               `json:"entry"`
-	Outcome    string               `json:"outcome"`
-	Digest     string               `json:"digest"`
-	Step       *OpenCodeStepReceipt `json:"step,omitempty"`
+	ID           string               `json:"id"`
+	Generation   string               `json:"generation"`
+	Entry        string               `json:"entry"`
+	Outcome      string               `json:"outcome"`
+	Digest       string               `json:"digest"`
+	Step         *OpenCodeStepReceipt `json:"step,omitempty"`
+	WatchingStep bool                 `json:"watching_step,omitempty"`
 }
 
 var ErrOpenCodeNotDispatched = errors.New("native OpenCode input was not dispatched")
@@ -104,7 +105,7 @@ func openCodeMessageID(id string) string { return "msg_webmux_" + OpenCodeAdvice
 func VerifyOpenCodeAdviceReceipt(r OpenCodeAdviceReceipt, expected OpenCodeStatus, id, text string) bool {
 	return expected.valid() && validPiAdvice(id, text) && r.ID == id && r.Generation == expected.Generation && r.Entry == openCodeMessageID(id) &&
 		r.Digest == OpenCodeAdviceDigest(text) && (r.Outcome == "queued" || r.Outcome == "journaled") &&
-		(r.Step == nil || r.Outcome == "journaled" && r.Step.valid())
+		(r.Step == nil || r.Outcome == "journaled" && !r.WatchingStep && r.Step.valid()) && (!r.WatchingStep || r.Outcome == "journaled")
 }
 
 // Only the qualified root TUI path is adapted. External servers, last-session
@@ -355,8 +356,11 @@ func (o *openCodeObserver) adviceReceipt(ctx context.Context, expected OpenCodeS
 	if err == nil && message.ID == entry && message.Type == "synthetic" && message.Text == text {
 		receipt.Outcome = "journaled"
 		if o.advice != nil {
-			if step := o.advice.receipt(entry); step != nil && o.confirmAdviceStep(ctx, *step) {
+			step, watching := o.advice.receipt(entry)
+			if step != nil && o.confirmAdviceStep(ctx, *step) {
 				receipt.Step = step
+			} else {
+				receipt.WatchingStep = watching
 			}
 		}
 		return receipt, nil

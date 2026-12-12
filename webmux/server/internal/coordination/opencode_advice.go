@@ -53,7 +53,16 @@ func (s *Service) CheckOpenCodeDispatchPermit(node, owner string, p OpenCodeDisp
 			return err
 		}
 		d := task.Pending
-		if task.Spec.Runtime != "opencode" || task.Spec.Transport != "native-opencode-advice" || task.Spec.ScopeKind != "conversation_advice" || task.Spec.Key != p.Binding.SourceKey() || task.Spec.NativeSession != p.Binding.Session || d == nil || d.OpenCode == nil || *d.OpenCode != p.Binding || d.State != "uncertain" || d.InputDigest != p.InputDigest || d.ID != p.Command.Record || d.BeginRequest != p.Command.ID || d.Fence != p.Command.Fence || task.Project != p.Command.Project {
+		if p.Operation == "receipt" && (d == nil || d.ID != p.Command.Record) {
+			row, exists, err := get[TaskDispatch](bucket(tx, "task_dispatches"), task.ID+":"+p.Command.Record)
+			if err != nil {
+				return err
+			}
+			if exists && row.State == "acknowledged" && row.OpenCodeStep == "pending" {
+				d = &row
+			}
+		}
+		if task.Spec.Runtime != "opencode" || task.Spec.Transport != "native-opencode-advice" || task.Spec.ScopeKind != "conversation_advice" || task.Spec.Key != p.Binding.SourceKey() || task.Spec.NativeSession != p.Binding.Session || d == nil || d.OpenCode == nil || *d.OpenCode != p.Binding || (d.State != "uncertain" && (p.Operation != "receipt" || d.State != "acknowledged" || d.OpenCodeStep != "pending")) || d.InputDigest != p.InputDigest || d.ID != p.Command.Record || d.BeginRequest != p.Command.ID || d.Fence != p.Command.Fence || task.Project != p.Command.Project {
 			return ErrTaskConflict
 		}
 		if p.Operation == "steer" && (!liveTaskLease(task, p.Command, string(bucket(tx, "meta").Get([]byte("history_epoch"))), now) || task.Revision != p.Command.Revision) {

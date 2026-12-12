@@ -105,11 +105,11 @@ func (s *Server) openCodeSource(ctx context.Context, owner string, observed sess
 		return plane.TaskDispatch{ID: request, Action: "steer", InputDigest: recovery.OpenCodeAdviceDigest(text), AdviceText: text, OpenCode: &b}, nil
 	}
 	makeAction := func(request, text, operation string) (recovery.OpenCodeAdviceAction, error) {
-		retained, _, e := s.sessionCoord.service.NativeTaskRecord(node, owner, project.ID, spec, request)
-		if e != nil || retained.Pending == nil || retained.Pending.ID != request || retained.Pending.OpenCode == nil || retained.Pending.AdviceText != text {
+		retained, d, e := s.sessionCoord.service.NativeTaskRecord(node, owner, project.ID, spec, request)
+		if e != nil || d == nil || d.OpenCode == nil || *d.OpenCode != binding || d.AdviceText != text ||
+			operation == "steer" && (retained.Pending == nil || retained.Pending.ID != request) {
 			return recovery.OpenCodeAdviceAction{}, errors.New("retained OpenCode dispatch unavailable")
 		}
-		d := retained.Pending
 		claim := plane.TaskCommand{ID: d.BeginRequest, Task: retained.ID, Project: retained.Project, Revision: retained.Revision, Fence: d.Fence, Record: d.ID}
 		if retained.Lease != nil {
 			claim.Lease = retained.Lease.ID
@@ -149,6 +149,7 @@ func (s *Server) openCodeSource(ctx context.Context, owner string, observed sess
 			out.Receipt.Outcome = "acknowledged"
 			out.MessageID = r.Entry
 			out.OpenCodeStep = r.Step
+			out.WatchingOpenCodeStep = r.WatchingStep
 		}
 		return out, e
 	}
