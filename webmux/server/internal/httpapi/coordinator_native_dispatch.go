@@ -12,13 +12,17 @@ import (
 
 func (s *Server) recordNativeTaskReceipt(owner string, source coordinatorNativeSource, task plane.CoordinatorTask, dispatch plane.TaskDispatch, state string, evidence any) error {
 	operation := dispatch.NativeTurn
+	var step string
 	if operation == "" {
 		operation = dispatch.ID
 		if readback, ok := evidence.(nativeSteeringReadback); ok && readback.MessageID != "" {
 			operation = readback.MessageID
+			if dispatch.OpenCode != nil && state == "acknowledged" {
+				step = openCodeStepOutcome(readback)
+			}
 		}
 	}
-	_, err := s.sessionCoord.service.RecordTaskNativeReceipt(source.node, owner, task.ID, plane.TaskNativeReceipt{Dispatch: dispatch.ID, Target: dispatch.Target, InputDigest: dispatch.InputDigest, NativeTurn: dispatch.NativeTurn, Operation: operation, NativeSession: task.Spec.NativeSession, NativeTask: task.Spec.NativeTask, NativeRevision: task.Spec.NativeRevision, State: state, EvidenceDigest: evaluatorDigest(nativeTaskJSON(evidence))})
+	_, err := s.sessionCoord.service.RecordTaskNativeReceipt(source.node, owner, task.ID, plane.TaskNativeReceipt{Dispatch: dispatch.ID, Target: dispatch.Target, InputDigest: dispatch.InputDigest, NativeTurn: dispatch.NativeTurn, Operation: operation, NativeSession: task.Spec.NativeSession, NativeTask: task.Spec.NativeTask, NativeRevision: task.Spec.NativeRevision, State: state, EvidenceDigest: evaluatorDigest(nativeTaskJSON(evidence)), OpenCodeStep: step})
 	return err
 }
 
@@ -347,6 +351,7 @@ func (s *Server) maintainNativeTaskReceipts(parent context.Context) {
 	if !s.coordinatorEnabled() {
 		return
 	}
+	defer s.maintainOpenCodeSteps(parent)
 	ctx, stop := context.WithTimeout(parent, 8*time.Second)
 	defer stop()
 	node, err := s.coordinationNode()

@@ -52,12 +52,12 @@ func (p *openCodeNativeTestProvider) RecoveryRPC(ctx context.Context, r recovery
 
 func TestOfficialOpenCodeCoordinatorEndToEnd(t *testing.T) {
 	for _, lost := range []bool{false, true} {
-		t.Run(fmt.Sprintf("lost_reply=%t", lost), func(t *testing.T) { officialOpenCodeCoordinatorEndToEnd(t, lost, false) })
+		t.Run(fmt.Sprintf("lost_reply=%t", lost), func(t *testing.T) { officialOpenCodeCoordinatorEndToEnd(t, lost, false, lost) })
 	}
-	t.Run("platform_launcher", func(t *testing.T) { officialOpenCodeCoordinatorEndToEnd(t, false, true) })
+	t.Run("platform_launcher", func(t *testing.T) { officialOpenCodeCoordinatorEndToEnd(t, false, true, false) })
 }
 
-func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bool) {
+func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher, stepFails bool) {
 	if os.Getenv("WEBMUX_TEST_NATIVE_OPENCODE") != "1" {
 		t.Skip("requires opt-in official OpenCode and a freshly built WebMux helper")
 	}
@@ -111,7 +111,8 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 	coordinationGit(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "fixture")
 	coordinationGit(t, repo, "remote", "add", "origin", "https://example.test/fixture/opencode-controller.git")
 	gate := make(chan struct{})
-	var release sync.Once
+	stepGate := make(chan struct{})
+	var release, releaseStep sync.Once
 	var nativeCalls atomic.Int32
 	var providerRoutes sync.Map
 	var adviceCalls atomic.Int32
@@ -136,12 +137,24 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 			n = nativeCalls.Add(1)
 			requests <- string(raw)
 		}
+		var hold <-chan struct{}
 		if n == 2 {
+			hold = gate
+		} else if n == 3 {
+			hold = stepGate
+		}
+		if hold != nil {
 			select {
-			case <-gate:
+			case <-hold:
 			case <-time.After(15 * time.Second):
 				return
 			}
+		}
+		if n == 3 && stepFails {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"message":"fixture model step failed","type":"invalid_request_error"}}`)
+			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Fixture response.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
@@ -253,7 +266,10 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 	}))
 	t.Cleanup(listener.Close)
 	s.EnableSessionCoordination(listener.URL)
-	t.Cleanup(func() { release.Do(func() { close(gate) }) })
+	t.Cleanup(func() {
+		release.Do(func() { close(gate) })
+		releaseStep.Do(func() { close(stepGate) })
+	})
 	var sid string
 	value, err := s.sessions.Create("owner", session.CreateRequest{Transport: "local"})
 	if err != nil {
@@ -451,6 +467,37 @@ func officialOpenCodeCoordinatorEndToEnd(t *testing.T, lost, platformLauncher bo
 		v, e := s.sessionCoord.service.TaskInventory(node, "owner", "", "", 100)
 		return e == nil && len(v.Tasks) == 1 && v.Tasks[0].Pending == nil
 	})
+	queue, err := s.sessionCoord.service.PendingOpenCodeSteps(node)
+	if err != nil || len(queue) != 1 || queue[0].Dispatch.ID != dispatch.ID || queue[0].Dispatch.OpenCodeStep != "pending" {
+		t.Fatal("delivery must be acknowledged while model step is held", len(queue), err)
+	}
+	readPermit := permit
+	readPermit.Operation = "receipt"
+	if got := probePermit(readPermit, access.Capability, permit.Binding.Invocation); got != http.StatusOK {
+		t.Fatalf("delivered dispatch rejected exact readback: %d", got)
+	}
+	readPermit.Command.Fence++
+	if got := probePermit(readPermit, access.Capability, permit.Binding.Invocation); got == http.StatusOK {
+		t.Fatal("delivered dispatch accepted readback with another fence")
+	}
+	releaseStep.Do(func() { close(stepGate) })
+	wantStep := "completed"
+	if stepFails {
+		wantStep = "failed"
+	}
+	wait(func() bool {
+		s.maintainNativeTaskReceipts(ctx)
+		for _, entry := range engine.View().Entries {
+			if entry.Target == "opencode:"+sid && entry.Kind == "opencode_model_step" && strings.Contains(entry.Receipt, `"opencode_step":"`+wantStep+`"`) {
+				return true
+			}
+		}
+		return false
+	})
+	after, err := s.sessionCoord.service.PendingOpenCodeSteps(node)
+	if err != nil || len(after) != 0 {
+		t.Fatal("audited step retained its polling obligation", len(after), err)
+	}
 	wait(func() bool {
 		text, _ := s.sessions.Scrollback("owner", value.ID)
 		return strings.Contains(terminalReviewText(text, false), "WebMux independent evaluator")

@@ -29,6 +29,7 @@ type sessionCoordination struct {
 	bindingRefreshMu       sync.Mutex // Serializes binding refreshes and their cursor updates.
 	bindingCursor          int
 	receiptCursor          int // Rotates native readback fairly across the bounded ledger.
+	openCodeStepCursor     int // Rotates follow-up independently of delivery.
 	workResultCursor       int // Completed results rotate independently of model admission.
 	workPeerCursor         int // Peer receipt readback rotates without model calls.
 	handoffSteeringCursor  int
