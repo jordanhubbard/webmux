@@ -26,6 +26,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // openCodePluginProof covers conventional startup files and discovery inputs.
@@ -586,7 +588,7 @@ func (p *openCodeInputProof) addStandaloneFileWithPresence(path string, content 
 		return false, err
 	}
 	defer parent.Close()
-	return true, p.addFile(parent, filepath.Base(path), content)
+	return true, p.addFile(parent, filepath.Base(path), info, content)
 }
 
 func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
@@ -626,25 +628,38 @@ func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 		if !entry.Type().IsRegular() {
 			return ErrOpenCodeNotDispatched
 		}
-		return p.addFile(root, path, nil)
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		return p.addFile(root, path, info, nil)
 	})
 }
 
 const maxOpenCodeProofBytes = 16 << 20
 
-func (p *openCodeInputProof) addFile(root *os.Root, path string, content io.Writer) error {
+func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.FileInfo, content io.Writer) error {
 	p.entries++
 	if p.entries > 256 {
 		return ErrOpenCodeNotDispatched
 	}
 	_ = p.encoder.Encode(path)
-	file, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	// Root.OpenFile can follow an in-root symlink even with O_NOFOLLOW.
+	// Keep the parent rooted and open the leaf relative to its descriptor.
+	parent, err := root.Open(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
+	defer parent.Close()
+	fd, err := unix.Openat(int(parent.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return &fs.PathError{Op: "openat", Path: filepath.Join(root.Name(), path), Err: err}
+	}
+	file := os.NewFile(uintptr(fd), path)
 	defer file.Close()
 	current, err := file.Stat()
-	if err != nil || !current.Mode().IsRegular() || current.Size() > maxOpenCodeProofBytes-p.bytes {
+	if err != nil || !current.Mode().IsRegular() || !os.SameFile(observed, current) ||
+		current.Size() > maxOpenCodeProofBytes-p.bytes {
 		return ErrOpenCodeNotDispatched
 	}
 	_ = p.encoder.Encode(current.Size())

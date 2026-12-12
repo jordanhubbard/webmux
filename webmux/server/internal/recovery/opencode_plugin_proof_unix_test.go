@@ -3,6 +3,9 @@
 package recovery
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -27,6 +30,55 @@ func TestOpenCodeAutomaticLaunchDoesNotProbeWithLoaderOverrides(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("automatic launch probed an unverified runtime: %v", err)
+	}
+}
+
+func TestOpenCodeStartupProofRefusesReplacedDiscoveredFile(t *testing.T) {
+	dir := t.TempDir()
+	const name = "opencode.json"
+	path := filepath.Join(dir, name)
+	original := []byte("{}")
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	observed, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	read := func() ([]byte, error) {
+		digest := sha256.New()
+		proof := openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
+		var content bytes.Buffer
+		err := proof.addFile(root, name, observed, &content)
+		return content.Bytes(), err
+	}
+	if contents, err := read(); err != nil || !bytes.Equal(contents, original) {
+		t.Fatalf("unchanged input: %q, %v", contents, err)
+	}
+	saved := filepath.Join(dir, "original.json")
+	if err := os.Rename(path, saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if contents, err := read(); !errors.Is(err, ErrOpenCodeNotDispatched) || len(contents) != 0 {
+		t.Fatalf("replacement inode: %q, %v", contents, err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Base(saved), path); err != nil {
+		t.Fatal(err)
+	}
+	if contents, err := read(); err == nil || len(contents) != 0 {
+		t.Fatalf("symlink to original inode: %q, %v", contents, err)
 	}
 }
 
