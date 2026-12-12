@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -98,6 +99,12 @@ func RunOpenCodeBackend(binary string) error {
 	}
 	cmd := exec.Command(binary, "serve", "--hostname", "127.0.0.1", "--port", "0")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.SysProcAttr = openCodeBackendLifetime()
+	if cmd.SysProcAttr != nil {
+		// Linux ties the death signal to the thread that started the child.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
