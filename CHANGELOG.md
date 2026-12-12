@@ -22,6 +22,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Packaging
 
+- Preserve the Developer ID signing identity when reinstalling the macOS client from source. [#1336](https://github.com/jordanhubbard/webmux/pull/1336)
 - Support Developer ID signatures and notarization for the standalone macOS server and client when distribution credentials are configured. [#1268](https://github.com/jordanhubbard/webmux/pull/1268)
 - Report Windows MSI fixture verification, clean installation, and upgrade as separate packaging steps with their own deadlines. [#1321](https://github.com/jordanhubbard/webmux/pull/1321)
 
