@@ -57,7 +57,7 @@ func WaitForRecovery(ctx context.Context) error {
 	if packet, err := Packet(*withoutExecutionBoot(&control)); err == nil {
 		_ = SendPacket(packet, os.Stdout)
 	}
-	fmt.Fprint(os.Stdout, "\r\n[WebMux] Previous work was interrupted. Open Recover work to review and continue.\r\n")
+	fmt.Fprint(os.Stdout, "\r\n[WebMux] Click Recover to reopen this terminal.\r\n")
 	prepared, err := serveWaiting(ctx, listener, id, key, instance, prepareWaitingAction)
 	_ = listener.Close()
 	restoreErr := restore()
