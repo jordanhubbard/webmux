@@ -39,7 +39,6 @@ const config = {
       output: {
         codeSplitting: {
           groups: [
-            { name: 'xterm', test: /[\\/]node_modules[\\/]@xterm[\\/]/ },
             { name: 'novnc', test: /[\\/]node_modules[\\/]@novnc[\\/]/ },
           ],
         },

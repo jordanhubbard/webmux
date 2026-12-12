@@ -1,0 +1,84 @@
+import { describe, it, expect } from 'vitest';
+import {
+  computeNormalizedRects,
+  equalizeSplits,
+  findDirectionalNeighbor,
+  listSessionIds,
+  moveSessionToZone,
+  reconcileTree,
+  removeSession,
+  setSplitRatio,
+  splitSession,
+  type LayoutNode,
+} from '../../webmux/frontend/src/layout/tilingTree';
+
+describe('tilingTree BSP window manager', () => {
+  it('splits, resizes, equalizes, and closes panes cleanly', () => {
+    let tree: LayoutNode | null = reconcileTree(null, ['s1']);
+    expect(tree).toEqual({ kind: 'leaf', sessionId: 's1' });
+
+    tree = splitSession(tree, 's1', 'horizontal', 's2');
+    expect(listSessionIds(tree)).toEqual(['s1', 's2']);
+    expect(tree.kind).toBe('split');
+    const splitId = tree.kind === 'split' ? tree.id : '';
+
+    // Resize split with clamping
+    tree = setSplitRatio(tree, splitId, 0.72)!;
+    expect(tree.kind === 'split' && tree.ratio).toBeCloseTo(0.72);
+    tree = setSplitRatio(tree, splitId, 0.01)!;
+    expect(tree.kind === 'split' && tree.ratio).toBeCloseTo(0.12);
+
+    // Split s2 horizontally -> 3 side-by-side panes, then equalize to 1/3 each
+    tree = splitSession(tree, 's2', 'horizontal', 's3');
+    tree = equalizeSplits(tree)!;
+    const rects = computeNormalizedRects(tree);
+    expect(rects.get('s1')!.w).toBeCloseTo(1 / 3, 2);
+    expect(rects.get('s2')!.w).toBeCloseTo(1 / 3, 2);
+    expect(rects.get('s3')!.w).toBeCloseTo(1 / 3, 2);
+
+    // Closing s2 collapses parent split cleanly
+    tree = removeSession(tree, 's2');
+    expect(listSessionIds(tree)).toEqual(['s1', 's3']);
+  });
+
+  it('supports drag-to-dock drop zones and center swaps', () => {
+    let tree: LayoutNode | null = reconcileTree(null, ['a', 'b', 'c']);
+    // Swap a and c
+    const swapped = moveSessionToZone(tree, 'a', 'c', 'center')!;
+    const origRects = computeNormalizedRects(tree);
+    const swapRects = computeNormalizedRects(swapped);
+    expect(swapRects.get('a')).toEqual(origRects.get('c'));
+    expect(swapRects.get('c')).toEqual(origRects.get('a'));
+
+    // Dock c to the top of a
+    const docked = moveSessionToZone(tree, 'c', 'a', 'top')!;
+    const dRects = computeNormalizedRects(docked);
+    expect(dRects.get('c')!.y).toBeLessThan(dRects.get('a')!.y);
+    expect(dRects.get('c')!.x).toBeCloseTo(dRects.get('a')!.x);
+  });
+
+  it('finds directional neighbors for keyboard focus navigation', () => {
+    let tree: LayoutNode = { kind: 'leaf', sessionId: 'tl' };
+    tree = splitSession(tree, 'tl', 'horizontal', 'tr');
+    tree = splitSession(tree, 'tl', 'vertical', 'bl');
+    tree = splitSession(tree, 'tr', 'vertical', 'br');
+
+    expect(findDirectionalNeighbor(tree, 'tl', 'right')).toBe('tr');
+    expect(findDirectionalNeighbor(tree, 'tl', 'down')).toBe('bl');
+    expect(findDirectionalNeighbor(tree, 'tl', 'left')).toBeNull();
+    expect(findDirectionalNeighbor(tree, 'br', 'up')).toBe('tr');
+    expect(findDirectionalNeighbor(tree, 'br', 'left')).toBe('bl');
+  });
+
+  it('reconciles added and removed sessions while preserving existing split ratios', () => {
+    let tree: LayoutNode = splitSession({ kind: 'leaf', sessionId: 'a' }, 'a', 'horizontal', 'b', 'after', 0.3);
+    // Add c -> preserves a/b split
+    const withC = reconcileTree(tree, ['a', 'b', 'c']);
+    expect(listSessionIds(withC)).toEqual(['a', 'b', 'c']);
+    expect(withC?.kind === 'split' && withC.ratio).toBeCloseTo(0.3);
+
+    // Remove b -> collapses cleanly to a + c
+    const withoutB = reconcileTree(withC, ['a', 'c']);
+    expect(listSessionIds(withoutB)).toEqual(['a', 'c']);
+  });
+});
