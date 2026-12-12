@@ -5,6 +5,7 @@ package recovery
 type Activity struct {
 	waiting         bool
 	claudeTurn      *claudeTurnReceipt
+	codexWriter     *codexWriterProcesses
 	ExecutionBoot   *ExecutionBoot       `json:"execution_boot,omitempty" yaml:"execution_boot,omitempty"`
 	Coordination    string               `json:"coordination,omitempty" yaml:"coordination,omitempty"`
 	Configuration   *NativeConfiguration `json:"configuration,omitempty" yaml:"configuration,omitempty"`

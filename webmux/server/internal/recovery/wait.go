@@ -72,6 +72,9 @@ func cachedActivity(state HostState) Activity {
 }
 
 func checkpointActivity(state HostState, key string) Activity {
+	if cli := state.waitingCodexWriterCLI(key, true); cli != nil {
+		state.CLI = cli
+	}
 	if state.WindowsRebootCheckpoint != nil && state.CLI != nil && state.CLI.NativeEvidence == "unavailable" && state.Control != nil && state.Control.Mode == "waiting" {
 		if verified := state.rebootCheckpointCLI(key, currentExecutionBoot()); verified != nil {
 			state.CLI = verified
@@ -79,6 +82,9 @@ func checkpointActivity(state HostState, key string) Activity {
 	}
 	activity := cachedActivity(state)
 	activity.waiting = state.Control != nil && state.Control.Mode == "waiting"
+	if activity.NativeEvidence == codexWriterExitEvidence && state.CodexWriter != nil {
+		activity.codexWriter = &state.CodexWriter.Processes
+	}
 	if state.Recording && activity.CLI == "claude" && activity.NativeEvidence == "native-hook" &&
 		state.ClaudeTurn != nil && state.ClaudeTurn.binds(activity, key) {
 		activity.claudeTurn = state.ClaudeTurn
@@ -218,6 +224,11 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 		return preparedAction{}, stagedRefusal{err, refusalCheckpointObservation}
 	}
 	preparedState := state
+	if action.Task != nil {
+		if cli := state.waitingCodexWriterCLI(key, true); cli != nil {
+			preparedState.CLI = cli
+		}
+	}
 	if action.Task != nil && state.WindowsRebootCheckpoint != nil {
 		if verified := state.rebootCheckpointCLI(key, currentExecutionBoot()); verified != nil {
 			preparedState.CLI = verified

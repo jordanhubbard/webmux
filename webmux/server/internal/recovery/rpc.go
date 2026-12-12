@@ -21,6 +21,8 @@ const recoveryWorkerTimeout = 25 * time.Second
 // RPCRequest travels through a local pipe or authenticated SSH stdin. Keys must
 // never appear in a URL, command-line argument, terminal input or transcript.
 type RPCRequest struct {
+	CodexWriterExitEvidence bool `json:"codex_writer_exit_evidence,omitempty"`
+
 	OpenCodeAction        *OpenCodeAdviceAction      `json:"opencode_action,omitempty"`
 	PiAction              *PiAdviceAction            `json:"pi_action,omitempty"`
 	WorkerInstance        string                     `json:"worker_instance,omitempty"`
@@ -376,6 +378,9 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		}
 	}
 	wireState := state
+	if cli := state.waitingCodexWriterCLI(request.Key, request.TaskEvidence && request.CodexWriterExitEvidence); cli != nil {
+		wireState.CLI = cli
+	}
 	if request.TaskEvidence && request.ExecutionBootEvidence && request.WindowsRebootEvidence && state.WindowsRebootCheckpoint != nil && state.Control != nil && state.Control.Mode == "waiting" {
 		if verified := state.rebootCheckpointCLI(request.Key, currentExecutionBoot()); verified != nil {
 			wireState.CLI = verified

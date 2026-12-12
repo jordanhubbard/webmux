@@ -18,6 +18,7 @@ import (
 // HostState is scoped to an execution-host account and a stable WebMux session.
 // Control survives logging pause; activity capture is gated by Recording.
 type HostState struct {
+	CodexWriter             *codexWriterWitness       `json:"codex_writer,omitempty"`
 	WorkSources             map[string]WorkSourceInfo `json:"work_sources,omitempty"`
 	BrowserControl          bool                      `json:"browser_control,omitempty"`
 	BrowserRequest          *BrowserRequest           `json:"browser_request,omitempty"`
@@ -193,6 +194,7 @@ func publishHostState(root *os.Root, cache, id string, state *HostState, missing
 	}
 	if !state.Recording {
 		state.ClaudeTurn = nil
+		state.CodexWriter = nil
 	}
 	after, err := json.Marshal(state)
 	if err != nil {
@@ -300,8 +302,8 @@ func RecordHostEvent(event Event) error {
 	if id == "" || key == "" {
 		return nil
 	}
-	if event.NativeEvidence == rebootCheckpointEvidence {
-		return errors.New("reboot checkpoint evidence is derived from host state")
+	if event.NativeEvidence == rebootCheckpointEvidence || event.NativeEvidence == codexWriterExitEvidence {
+		return errors.New("process exit evidence is derived from host state")
 	}
 	if err := event.Validate(); err != nil {
 		return err
@@ -311,6 +313,8 @@ func RecordHostEvent(event Event) error {
 	}
 	_, err := updateHostState(id, key, false, func(state *HostState) error {
 		event.Signature = ""
+		writer := event.codexWriter
+		event.codexWriter = nil
 		if event.Instance != "" && (event.Kind == "shell" || event.Kind == "command" || event.Kind == "cli") && (state.Control == nil || event.Instance == state.Control.Instance || event.Kind == "shell") {
 			state.Control = &Event{Kind: "control", Mode: "active", Instance: event.Instance, Helper: event.Helper, Platform: event.Platform, Ready: event.Kind == "shell"}
 		}
@@ -334,11 +338,13 @@ func RecordHostEvent(event Event) error {
 				event.Redacted = event.Redacted || !replayable
 				state.Command, state.CLI, state.Complete = &event, nil, nil
 				state.ClaudeTurn = nil
+				state.CodexWriter = nil
 				state.Task = nil
 			}
 		case "cli":
 			if state.Recording {
 				event.Argv = safeArgv(event.Argv)
+				state.recordCodexWriter(event, writer, key)
 				if turn := state.ClaudeTurn; turn != nil && (event.CLI != "claude" || event.Instance != turn.Instance ||
 					ValidNativeID("claude", event.SessionID) && event.SessionID != turn.SessionID) {
 					state.ClaudeTurn = nil

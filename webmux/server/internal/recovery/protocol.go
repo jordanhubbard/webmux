@@ -18,6 +18,7 @@ const MaxPacket = 32 << 10
 // Event is emitted by the shell/CLI helper on the execution host. It is
 // evidence for a recovery preview, never an instruction to execute a command.
 type Event struct {
+	codexWriter    *codexWriterProcesses
 	ExecutionBoot  *ExecutionBoot       `json:"execution_boot,omitempty"`
 	Task           *TaskCheckpoint      `json:"task,omitempty"`
 	Coordination   string               `json:"coordination,omitempty"`
@@ -56,6 +57,10 @@ func (e Event) Validate() error {
 		return errors.New("unknown coordination interface evidence")
 	}
 	switch e.NativeEvidence {
+	case codexWriterExitEvidence:
+		if e.Kind != "cli" || e.CLI != "codex" || e.Platform != "linux" {
+			return errors.New("invalid Codex writer exit evidence")
+		}
 	case rebootCheckpointEvidence:
 		if e.Kind != "cli" || e.CLI != "codex" || e.Platform != "windows" {
 			return errors.New("invalid reboot checkpoint evidence")
