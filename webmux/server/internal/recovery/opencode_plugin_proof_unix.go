@@ -541,12 +541,10 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 	if err := unix.Fstat(int(directory.Fd()), &before); err != nil {
 		return err
 	}
-	const maxDirectories = 256
-	entries, err := directory.ReadDir(maxDirectories + 1)
-	if err != nil && err != io.EOF || len(entries) > maxDirectories {
-		return ErrOpenCodeNotDispatched
+	entries, err := readOpenCodeDirectoryEntries(int(directory.Fd()))
+	if err != nil {
+		return err
 	}
-	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	_ = p.encoder.Encode([]any{path, len(entries)})
 	for _, entry := range entries {
 		if entry.Type()&os.ModeSymlink != 0 {
@@ -558,6 +556,9 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 		if err := p.addPersonalProjectOverlay(directory, path, entry.Name()); err != nil {
 			return err
 		}
+	}
+	if err := verifyOpenCodeDirectoryEntries(int(directory.Fd()), entries); err != nil {
+		return err
 	}
 	var after unix.Stat_t
 	if err := unix.Lstat(path, &after); err != nil || !sameOpenCodeInputStat(before, after) {
@@ -576,6 +577,10 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.File, director
 	if err := unix.Fstat(fd, &before); err != nil {
 		return err
 	}
+	entries, err := readOpenCodeOverlayInputs(fd)
+	if err != nil {
+		return err
+	}
 	root := filepath.Join(directory, name)
 	for _, file := range []string{"opencode.json", "opencode.jsonc"} {
 		if err := p.addConfig(filepath.Join(root, file)); err != nil {
@@ -587,9 +592,59 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.File, director
 			return err
 		}
 	}
+	if current, err := readOpenCodeOverlayInputs(fd); err != nil || current != entries {
+		return ErrOpenCodeNotDispatched
+	}
 	var after unix.Stat_t
 	if err := unix.Fstatat(int(parent.Fd()), name, &after, unix.AT_SYMLINK_NOFOLLOW); err != nil ||
 		!sameOpenCodeInputStat(before, after) {
+		return ErrOpenCodeNotDispatched
+	}
+	return nil
+}
+
+type openCodeOverlayInput struct {
+	device uint64
+	inode  uint64
+	mode   uint32
+}
+
+func readOpenCodeOverlayInputs(fd int) ([4]openCodeOverlayInput, error) {
+	var inputs [4]openCodeOverlayInput
+	for i, name := range [...]string{"opencode.json", "opencode.jsonc", "plugin", "plugins"} {
+		var stat unix.Stat_t
+		err := unix.Fstatat(fd, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
+		if err != nil && err != unix.ENOENT {
+			return inputs, err
+		}
+		inputs[i] = openCodeOverlayInput{device: uint64(stat.Dev), inode: stat.Ino, mode: uint32(stat.Mode)}
+	}
+	return inputs, nil
+}
+
+// A fresh directory stream avoids reusing buffered entries from the first
+// read. Multiple changes can share the same filesystem timestamp.
+func readOpenCodeDirectoryEntries(fd int) ([]fs.DirEntry, error) {
+	listFD, err := unix.Openat(fd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	directory := os.NewFile(uintptr(listFD), "OpenCode startup directory")
+	defer directory.Close()
+	const maxEntries = 256
+	entries, err := directory.ReadDir(maxEntries + 1)
+	if err != nil && err != io.EOF || len(entries) > maxEntries {
+		return nil, ErrOpenCodeNotDispatched
+	}
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return entries, nil
+}
+
+func verifyOpenCodeDirectoryEntries(fd int, before []fs.DirEntry) error {
+	after, err := readOpenCodeDirectoryEntries(fd)
+	if err != nil || !slices.EqualFunc(before, after, func(a, b fs.DirEntry) bool {
+		return a.Name() == b.Name() && a.Type() == b.Type()
+	}) {
 		return ErrOpenCodeNotDispatched
 	}
 	return nil
@@ -696,12 +751,20 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.Fil
 		return ErrOpenCodeNotDispatched
 	}
 	_ = p.encoder.Encode(current.Size())
-	writer := io.Writer(p.digest)
+	captured := sha256.New()
+	writer := io.MultiWriter(p.digest, captured)
 	if content != nil {
 		writer = io.MultiWriter(writer, content)
 	}
 	n, err := io.Copy(writer, io.LimitReader(file, current.Size()+1))
 	if err != nil || n != current.Size() {
+		return ErrOpenCodeNotDispatched
+	}
+	// Re-read even when the filesystem reports identical timestamps for
+	// multiple writes within the same clock tick.
+	verified := sha256.New()
+	size, err := io.Copy(verified, io.NewSectionReader(file, 0, current.Size()+1))
+	if err != nil || size != n || !bytes.Equal(captured.Sum(nil), verified.Sum(nil)) {
 		return ErrOpenCodeNotDispatched
 	}
 	// Bytes read through the descriptor are only a valid observation of the
