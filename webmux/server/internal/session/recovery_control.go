@@ -20,6 +20,10 @@ type recoveryController interface {
 
 var ErrRecoveryConflict = errors.New("recovery state changed; refresh the preview before continuing")
 
+// ErrRecoveryPreviewStale identifies a stale broker revision on the original
+// waiting worker. The action was refused before recording or dispatch.
+var ErrRecoveryPreviewStale = fmt.Errorf("%w: broker revision changed", ErrRecoveryConflict)
+
 func (b *Broker) startRecoveryPollingLocked(e *entry, r *run) {
 	if b.closed || r.recoveryPolling || e.value.Transport == "exec" || e.value.Agent() || e.value.HasSavedFields() {
 		return
@@ -344,9 +348,13 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}
-	if !retry && (!r.recoveryReady || state == nil || state.Revision != input.Revision || r.recoveryRevision != input.HostRevision || r.recoveryControl == nil || r.recoveryControl.Mode != "waiting" || r.recoveryControl.Instance != input.Instance) {
+	if !retry && (!r.recoveryReady || state == nil || r.recoveryRevision != input.HostRevision || r.recoveryControl == nil || r.recoveryControl.Mode != "waiting" || r.recoveryControl.Instance != input.Instance) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
+	}
+	if !retry && state.Revision != input.Revision {
+		b.mu.Unlock()
+		return RecoveryResult{}, ErrRecoveryPreviewStale
 	}
 	if state == nil {
 		b.mu.Unlock()

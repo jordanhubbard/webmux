@@ -174,9 +174,22 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     }).toBe(true);
     const summary = await (await request.get(`/api/session-recovery/${session.id}?view=summary`)).json();
     expect(summary.history).toBe('');
+    const replies: number[] = [];
+    await page.route(url => url.pathname === `/api/session-recovery/${session.id}`, async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      if (replies.length === 0) {
+        // Saving the existing setting changes only the broker revision between
+        // the button's summary read and its first action.
+        expect((await request.patch(`/api/session-recovery/${session.id}`, { data: { auto_resume: false } })).ok()).toBe(true);
+      }
+      const response = await route.fetch();
+      replies.push(response.status());
+      await route.fulfill({ response });
+    });
     await page.reload();
     await tile.getByRole('button', { name: 'Recover work', exact: true }).click();
     await expect(tile.getByText('Opening a shell in the terminal.')).toBeVisible();
+    expect(replies).toEqual([409, 200]);
     await expect(page.getByRole('dialog', { name: 'Recover work', exact: true })).toHaveCount(0);
     await expect.poll(async () => (await recovery()).shell_ready).toBe(true);
     expect(count()).toBe(2);
