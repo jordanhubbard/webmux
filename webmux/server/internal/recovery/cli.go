@@ -133,6 +133,13 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	instance := os.Getenv("WEBMUX_RECOVERY_INSTANCE")
 	recoverOpenCode := recovering && cli == "opencode"
 	reviewClaude := recovering && cli == "claude"
+	var claudeReviewID string
+	if reviewClaude && len(args) > 0 {
+		claudeReviewID, _ = strings.CutPrefix(args[0], "/resume ")
+		if claudeReviewID != "" && !ValidNativeID("claude", claudeReviewID) {
+			return errors.New("Claude recovery requires a valid original conversation")
+		}
+	}
 	bypass := instance == "" || os.Getenv("WEBMUX_RECOVERY_NATIVE_PARENT") == instance
 	command := commandOnly(cli, args)
 	if continuation != nil && (!recoverOpenCode || command) {
@@ -146,7 +153,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	if command {
 		return executeCLI(cli, binary, args)
 	}
-	if bypass && !recoverOpenCode {
+	if bypass && !recoverOpenCode && claudeReviewID == "" {
 		return executeCLI(cli, binary, claudeLaunchArgs(args, nil, reviewClaude))
 	}
 	// Other products also install an executable named agent. Never inject
@@ -166,12 +173,12 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	if continuation != nil && !restoreOpenCodeV2 {
 		return errors.New("the original OpenCode continuation version is unavailable")
 	}
-	if bypass && !restoreOpenCodeV2 {
+	if bypass && !restoreOpenCodeV2 && claudeReviewID == "" {
 		return executeCLI(cli, binary, args)
 	}
 	id := SelectedNativeID(cli, args)
 	launchArgs := append([]string(nil), args...)
-	if id == "" && cli == "claude" && !hasSessionSelection(cli, args) {
+	if id == "" && cli == "claude" && claudeReviewID == "" && !hasSessionSelection(cli, args) {
 		help, err := cliHelpAt(cwd, binary, "--help")
 		if err == nil && strings.Contains(help, "--session-id") {
 			id, err = newNativeUUID()
@@ -218,6 +225,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 				}
 			}
 		}
+	}
+	if claudeReviewID != "" && (observer == nil || !claudeReviewCommandSupported(runtime.GOOS, runtime.GOARCH, version)) {
+		return errors.New("WebMux could not verify this Claude recovery launch")
 	}
 	launchArgs = claudeLaunchArgs(launchArgs, observer, reviewClaude)
 	priorWorkerInstance, hadWorkerInstance := os.LookupEnv(coordinationclient.WorkerInstanceEnv)
@@ -464,7 +474,18 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			}
 		}
 	}
+	var claudeReviewDeadline <-chan time.Time
+	if claudeReviewID != "" {
+		timer := time.NewTimer(30 * time.Second)
+		defer timer.Stop()
+		claudeReviewDeadline = timer.C
+	}
 	emit := func() {
+		// Retain the interrupted conversation until the exact restoration is
+		// confirmed. In particular, do not publish the transient startup.
+		if claudeReviewDeadline != nil {
+			return
+		}
 		if workSource != nil {
 			workSource.update(event)
 		}
@@ -483,8 +504,22 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	if observer != nil {
 		observer.start(cmd.Process.Pid)
 	}
+	observeClaude := func(observation claudeSessionObservation) {
+		if claudeReviewDeadline != nil {
+			if !observation.confirmsReview(claudeReviewID, cwd) {
+				return
+			}
+			claudeReviewDeadline = nil
+		}
+		observeClaudeSession(&event, observation, cwd)
+		claudeHookTranscript = observation.Transcript
+	}
 	for {
 		select {
+		case <-claudeReviewDeadline:
+			_ = cmd.Process.Kill()
+			<-completed
+			return errors.New("Claude did not reopen the original conversation. Open it in Claude to recover manually.")
 		case err := <-completed:
 			// Native hooks can finish just before the CLI exits. Preserve any
 			// already authenticated observations queued before completion.
@@ -495,8 +530,11 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 				case selection := <-codexSelections:
 					observeCodexSelection(&event, selection, cwd)
 				case observation := <-observations:
-					observeClaudeSession(&event, observation, cwd)
+					observeClaude(observation)
 				default:
+					if claudeReviewDeadline != nil {
+						return errors.Join(errors.New("Claude exited before confirming the original conversation"), err)
+					}
 					emit()
 					_ = Emit(Event{Kind: "complete", Instance: event.Instance, Cwd: cwd}, os.Stdout)
 					return err
@@ -516,8 +554,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			observeCodexSelection(&event, selection, cwd)
 			emit()
 		case observation := <-observations:
-			observeClaudeSession(&event, observation, cwd)
-			claudeHookTranscript = observation.Transcript
+			observeClaude(observation)
 			emit()
 		case <-ticker.C:
 			if openCode != nil {
