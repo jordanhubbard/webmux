@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -404,7 +405,11 @@ func TestOpenCodeStartupProofBindsGitUserConfig(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "true")
 	t.Setenv("GIT_CONFIG_GLOBAL", "")
+	if err := os.Unsetenv("GIT_CONFIG_GLOBAL"); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir(filepath.Join(cwd, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -424,6 +429,42 @@ func TestOpenCodeStartupProofBindsGitUserConfig(t *testing.T) {
 	if err != nil || changed == original {
 		t.Fatalf("benign Git configuration did not change the proof: %v", err)
 	}
+	const xdg = "[user]\n name = XDG fixture\n"
+	const homeConfig = "[user]\n name = Home fixture\n"
+	xdgPath := filepath.Join(home, ".config", "git", "config")
+	if err := os.MkdirAll(filepath.Dir(xdgPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(xdgPath, []byte(xdg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	write(homeConfig)
+	capture := func(t *testing.T) (string, openCodeGitConfigFiles) {
+		t.Helper()
+		files := openCodeGitConfigFiles{}
+		digest, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &files})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return digest, files
+	}
+	defaultProof, files := capture(t)
+	if !filepath.IsAbs(files.Executable) || !slices.Equal(files.Global, []string{xdg, homeConfig}) {
+		t.Fatal("default Git configuration was not captured in native precedence order")
+	}
+	t.Run("explicit empty bypasses defaults", func(t *testing.T) {
+		t.Setenv("GIT_CONFIG_GLOBAL", "")
+		emptyProof, files := capture(t)
+		if emptyProof == defaultProof || !slices.Equal(files.Global, []string{""}) {
+			t.Fatal("an explicitly empty override reused the default Git configuration")
+		}
+		if err := os.WriteFile(path, []byte(homeConfig+"# ignored\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if unchanged, _ := capture(t); unchanged != emptyProof {
+			t.Fatal("the bypassed home file changed the explicitly empty proof")
+		}
+	})
 	for _, section := range []string{`[FiLtEr "fixture"]`, `[filter.fixture]`, "[include]", `[includeIf "gitdir:fixture"]`} {
 		write(section + "\n")
 		if _, err := openCodePluginProof(cwd, "fixture", nil, nil); !errors.Is(err, errOpenCodeGitUserConfig) {
@@ -458,8 +499,14 @@ func TestOpenCodeStartupProofBindsGitSystemConfig(t *testing.T) {
 		return digest
 	}
 	missing := proof()
-	write("[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n")
+	const systemConfig = "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n"
+	write(systemConfig)
 	configured := proof()
+	var files openCodeGitConfigFiles
+	digest, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &files})
+	if err != nil || digest != configured || files.System != systemConfig {
+		t.Fatalf("system config capture did not match the startup proof: %v", err)
+	}
 	if configured == missing || configured != proof() {
 		t.Fatal("existing system settings must change the proof and then remain stable")
 	}
@@ -515,17 +562,17 @@ func TestOpenCodeStartupProofUsesRecordedDefaultGitSystemConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	configuration := &NativeConfiguration{OpenCodePluginProof: proof, OpenCodeGitSystemPath: path}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration); err != nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil); err != nil {
 		t.Fatalf("could not verify recorded Git system configuration: %v", err)
 	}
 	legacy := &NativeConfiguration{OpenCodePluginProof: proof}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", legacy); err == nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", legacy, nil); err == nil {
 		t.Fatal("a missing recorded system config path authorized continuation")
 	}
 	if err := os.WriteFile(path, []byte("[filter \"fixture\"]\n\tclean = /fixture/replacement\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration); err == nil {
+	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil); err == nil {
 		t.Fatal("a changed default system filter inherited the original proof")
 	}
 }

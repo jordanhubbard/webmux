@@ -64,9 +64,16 @@ type openCodeSnapshotFiles struct {
 	Settings string
 }
 
+type openCodeGitConfigFiles struct {
+	Executable string
+	Global     []string
+	System     string
+}
+
 type openCodeSnapshotLaunch struct {
 	Root  string
 	Files map[string]openCodeSnapshotFiles
+	Git   openCodeGitConfigFiles
 }
 
 func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {

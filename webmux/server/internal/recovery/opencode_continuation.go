@@ -26,11 +26,11 @@ var errOpenCodeSnapshotChanged = errors.New("OpenCode continuation needs manual 
 
 const openCodeRecoveryInstruction = "Continue the interrupted task in this native conversation from its latest durable state. Verify work already completed before acting. Do not repeat side effects that may already have succeeded; if their outcome is uncertain, stop and report it. Do not start a different task."
 
-func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration) error {
+func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration, gitConfig *openCodeGitConfigFiles) error {
 	if configuration == nil {
 		return ErrOpenCodeNotDispatched
 	}
-	systemGit := &openCodeGitSystemSelection{path: configuration.OpenCodeGitSystemPath}
+	systemGit := &openCodeGitSystemSelection{path: configuration.OpenCodeGitSystemPath, capture: gitConfig}
 	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots, systemGit)
 	if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
 		return errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
@@ -116,7 +116,7 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	}
 	// The backend may still report its cached profile after a startup input
 	// changed. Verify the files and native store again before waking the task.
-	if err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration); err != nil {
+	if err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration, nil); err != nil {
 		return err
 	}
 	snapshots := make(map[string]openCodeSnapshotFiles)

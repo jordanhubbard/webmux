@@ -30,10 +30,15 @@ var errOpenCodeSnapshotIsolation = errors.New("OpenCode continuation needs manua
 type openCodeSnapshotGitRoutes struct {
 	Root   string
 	Git    string
+	Global string
+	System string
 	Common map[string]string
 }
 
 func sealOpenCodeSnapshotLaunch(plan *openCodeSnapshotLaunch) (*os.File, error) {
+	if !filepath.IsAbs(plan.Git.Executable) || len(plan.Git.Global) < 1 || len(plan.Git.Global) > 2 {
+		return nil, errOpenCodeSnapshotIsolation
+	}
 	data, err := json.Marshal(plan)
 	if err != nil || len(data) > openCodeSnapshotPlanLimit {
 		return nil, errOpenCodeSnapshotIsolation
@@ -87,8 +92,7 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd) (*exec.Cmd, func(), error) {
 	if _, err := os.Stat(bwrap); err != nil || os.Getenv("GIT_OBJECT_DIRECTORY") != "" {
 		return nil, nil, errOpenCodeSnapshotIsolation
 	}
-	git, err := exec.LookPath("git")
-	if err != nil || !filepath.IsAbs(git) {
+	if !filepath.IsAbs(plan.Git.Executable) || len(plan.Git.Global) < 1 || len(plan.Git.Global) > 2 {
 		return nil, nil, errOpenCodeSnapshotIsolation
 	}
 	token, err := NewInstance()
@@ -155,7 +159,27 @@ func protectOpenCodeSnapshotGit(native *exec.Cmd) (*exec.Cmd, func(), error) {
 	bin := filepath.Join(slot, "bin")
 	args = append(args, "--dir", slot, "--dir", bin, "--ro-bind", "/proc/self/fd/3", filepath.Join(bin, "git"))
 	routes := openCodeSnapshotGitRoutes{
-		Root: filepath.Join(plan.Root, "snapshot"), Git: git, Common: make(map[string]string, len(plan.Files)),
+		Root:   filepath.Join(plan.Root, "snapshot"),
+		Git:    plan.Git.Executable,
+		Global: filepath.Join(slot, "global.gitconfig"),
+		System: filepath.Join(slot, "system.gitconfig"),
+		Common: make(map[string]string, len(plan.Files)),
+	}
+	if err := addData(routes.System, []byte(plan.Git.System)); err != nil {
+		return fail(err)
+	}
+	// Git reads XDG settings before the home file. Include the two sealed
+	// sources separately so an unterminated section cannot span both files.
+	var includes strings.Builder
+	for i, contents := range plan.Git.Global {
+		source := filepath.Join(slot, fmt.Sprintf("global-%d.gitconfig", i))
+		if err := addData(source, []byte(contents)); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(&includes, "[include]\n\tpath = %s\n", source)
+	}
+	if err := addData(routes.Global, []byte(includes.String())); err != nil {
+		return fail(err)
 	}
 	for i, name := range slices.Sorted(maps.Keys(plan.Files)) {
 		parts := strings.Split(name, "/")
@@ -217,7 +241,8 @@ func RunOpenCodeSnapshotGit(args []string) error {
 	file.Close()
 	var routes openCodeSnapshotGitRoutes
 	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &routes) != nil ||
-		!filepath.IsAbs(routes.Git) || !filepath.IsAbs(routes.Root) {
+		!filepath.IsAbs(routes.Git) || !filepath.IsAbs(routes.Root) ||
+		!filepath.IsAbs(routes.Global) || !filepath.IsAbs(routes.System) {
 		return errOpenCodeSnapshotIsolation
 	}
 	gitDir, err := openCodeSnapshotGitDirectory(args, routes.Root)
@@ -229,11 +254,15 @@ func RunOpenCodeSnapshotGit(args []string) error {
 		if !filepath.IsAbs(common) {
 			return errOpenCodeSnapshotIsolation
 		}
-		if err := os.Setenv("GIT_COMMON_DIR", common); err != nil {
-			return err
-		}
-		if err := os.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(gitDir, "objects")); err != nil {
-			return err
+		for name, value := range map[string]string{
+			"GIT_COMMON_DIR":       common,
+			"GIT_OBJECT_DIRECTORY": filepath.Join(gitDir, "objects"),
+			"GIT_CONFIG_GLOBAL":    routes.Global,
+			"GIT_CONFIG_SYSTEM":    routes.System,
+		} {
+			if err := os.Setenv(name, value); err != nil {
+				return err
+			}
 		}
 	}
 	return syscall.Exec(routes.Git, append([]string{routes.Git}, args...), os.Environ())

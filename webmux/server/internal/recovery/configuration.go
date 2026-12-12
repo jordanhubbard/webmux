@@ -33,6 +33,7 @@ type NativeConfiguration struct {
 type openCodeGitSystemSelection struct {
 	path    string
 	observe bool
+	capture *openCodeGitConfigFiles
 }
 
 func (c *NativeConfiguration) Clone() *NativeConfiguration {

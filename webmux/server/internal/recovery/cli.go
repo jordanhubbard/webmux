@@ -325,8 +325,12 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		key := os.Getenv("WEBMUX_RECOVERY_KEY")
 		var startupProof string
 		systemGit := &openCodeGitSystemSelection{observe: continuation == nil}
+		var gitConfig *openCodeGitConfigFiles
 		if continuation != nil {
-			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration); err != nil {
+			if runtime.GOOS == "linux" {
+				gitConfig = &openCodeGitConfigFiles{}
+			}
+			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, gitConfig); err != nil {
 				return err
 			}
 			systemGit.path = continuation.activity.Configuration.OpenCodeGitSystemPath
@@ -344,7 +348,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			}
 			if runtime.GOOS == "linux" && len(continuation.snapshots) > 0 {
 				snapshotLaunch = &openCodeSnapshotLaunch{
-					Root: filepath.Dir(continuation.activity.NativeStateFile), Files: continuation.snapshots,
+					Root:  filepath.Dir(continuation.activity.NativeStateFile),
+					Files: continuation.snapshots,
+					Git:   *gitConfig,
 				}
 			}
 			// Automatic continuation verifies the cached, bundled or local

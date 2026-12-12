@@ -61,7 +61,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v12\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v13\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
@@ -228,6 +228,9 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 				return err
 			}
 			if marker == ".git" {
+				if p.systemGit != nil && p.systemGit.capture != nil {
+					p.systemGit.capture.Executable = executable
+				}
 				if err := p.addGitSystemConfig(executable); err != nil {
 					return err
 				}
@@ -256,8 +259,9 @@ var openCodeGitExternalConfig = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:filte
 // the next model request. Keep its effective search paths in the startup proof
 // and leave external filter programs and included configuration for manual use.
 func (p *openCodeInputProof) addGitUserConfig() error {
-	paths := []string{os.Getenv("GIT_CONFIG_GLOBAL")}
-	if paths[0] == "" {
+	override, explicit := os.LookupEnv("GIT_CONFIG_GLOBAL")
+	paths := []string{override}
+	if !explicit {
 		home, err := os.UserHomeDir()
 		if err != nil || !filepath.IsAbs(home) {
 			return errOpenCodeGitUserConfig
@@ -268,25 +272,30 @@ func (p *openCodeInputProof) addGitUserConfig() error {
 		}
 		paths = []string{filepath.Join(config, "git", "config"), filepath.Join(home, ".gitconfig")}
 	}
-	if err := p.encoder.Encode("git-user-config"); err != nil {
+	if err := p.encoder.Encode([]any{"git-user-config", explicit}); err != nil {
 		return err
 	}
 	for _, path := range paths {
-		if !filepath.IsAbs(path) {
-			return errOpenCodeGitUserConfig
-		}
-		if path == "/dev/null" {
+		var text string
+		if path == "" || path == "/dev/null" {
 			if err := p.encoder.Encode(path); err != nil {
 				return err
 			}
-			continue
+		} else {
+			if !filepath.IsAbs(path) {
+				return errOpenCodeGitUserConfig
+			}
+			var err error
+			text, err = p.startupInputText(path)
+			if err != nil {
+				return err
+			}
+			if openCodeGitExternalConfig.MatchString(strings.TrimPrefix(text, "\ufeff")) {
+				return errOpenCodeGitUserConfig
+			}
 		}
-		text, err := p.startupInputText(path)
-		if err != nil {
-			return err
-		}
-		if openCodeGitExternalConfig.MatchString(strings.TrimPrefix(text, "\ufeff")) {
-			return errOpenCodeGitUserConfig
+		if p.systemGit != nil && p.systemGit.capture != nil {
+			p.systemGit.capture.Global = append(p.systemGit.capture.Global, text)
 		}
 	}
 	return nil
@@ -386,6 +395,9 @@ func (p *openCodeInputProof) addGitSystemConfig(git string) error {
 	config, err := p.startupInputText(path)
 	if err != nil || openCodeGitSystemInclude.MatchString(strings.TrimPrefix(config, "\ufeff")) {
 		return errOpenCodeGitSystemConfig
+	}
+	if p.systemGit != nil && p.systemGit.capture != nil {
+		p.systemGit.capture.System = config
 	}
 	return nil
 }
