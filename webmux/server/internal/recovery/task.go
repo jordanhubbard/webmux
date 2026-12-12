@@ -49,7 +49,8 @@ func (t *TaskCheckpoint) UnknownDiagnosticReason() string {
 		return ""
 	}
 	switch t.Reason {
-	case "incomplete-or-unreadable-task-record",
+	case claudeBackgroundPendingReason,
+		"incomplete-or-unreadable-task-record",
 		"malformed-task-record",
 		"native-configuration-unavailable",
 		"native-goal-binding-mismatch",
