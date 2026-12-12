@@ -16,6 +16,20 @@ type Lifecycle = { contract?: string; state?: string; selection?: string; operat
 type FixtureSession = { id?: string; local_lifecycle?: Lifecycle };
 type BrowserFrame = { control?: { owned?: boolean; available?: boolean; token?: string } };
 
+async function browserCleanupOutcome(response: Reply): Promise<string> {
+  const body = await response.json().catch(() => undefined) as { error?: unknown } | undefined;
+  switch (body?.error) {
+    case 'This viewer does not control the browser. Take control here before changing it.':
+      return 'viewer lease refused';
+    case 'Browser worker exited with an error; private-file cleanup could not be confirmed on the terminal host':
+      return 'worker cleanup unconfirmed';
+    case 'Browser is still stopping; wait before reopening its saved profile':
+      return 'worker still stopping';
+    default:
+      return 'reason unavailable';
+  }
+}
+
 // A browser fixture owns its session, not every terminal in the workspace.
 // Keep the exact lease issued to this viewer; cleanup must not steal another one.
 export function observeFixtureBrowser(page: FixturePage, request: FixtureRequest, id: string) {
@@ -37,7 +51,9 @@ export function observeFixtureBrowser(page: FixturePage, request: FixtureRequest
     await Promise.all([...pending]);
     if (!lease) return;
     let response = await request.delete(endpoint, { data: lease });
+    let initialConflict: Reply | undefined;
     if (response.status() === 409) {
+      initialConflict = response;
       // Return to terminal releases its viewer lease but retains the browser.
       // Claim only an actually available lease, using the same fixture viewer.
       // A concurrent owner's claim remains authoritative; never force takeover.
@@ -52,7 +68,13 @@ export function observeFixtureBrowser(page: FixturePage, request: FixtureRequest
       lease = { viewer: lease.viewer, controlToken: result.control.token };
       response = await request.delete(endpoint, { data: lease });
     }
-    assert.equal(response.status(), 204, 'fixture browser lease could not be ended; retain its session');
+    if (response.status() !== 204) {
+      const outcome = await browserCleanupOutcome(response);
+      const diagnostic = initialConflict
+        ? `initial DELETE: ${await browserCleanupOutcome(initialConflict)}; final DELETE: ${outcome}`
+        : `DELETE: ${outcome}`;
+      assert.equal(response.status(), 204, `fixture browser lease could not be ended; retain its session (${diagnostic})`);
+    }
   };
 }
 

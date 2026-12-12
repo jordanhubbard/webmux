@@ -17,9 +17,9 @@ function waiting(overrides: Partial<SessionRecovery> = {}): SessionRecovery {
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
-  { options: {}, kind: 'native', message: 'Saved conversation reopened.' },
+  { options: {}, kind: 'native', message: 'Opening the saved conversation in the terminal.' },
   { options: { can_resume_cli: false, can_choose_native: true }, kind: 'native-picker', message: 'Select your saved conversation in the terminal.' },
-  { options: { can_resume_cli: false }, kind: 'shell', message: 'Terminal reopened. No saved conversation was available.' },
+  { options: { can_resume_cli: false }, kind: 'shell', message: 'Opening a shell in the terminal.' },
 ])('recovers through $kind on one click without forwarding history', async ({ options, kind, message }) => {
   const preview = vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting(options));
   const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
@@ -46,7 +46,7 @@ it('opens a disconnected terminal and recovers after its helper becomes ready', 
   const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
   render(<RecoveryButton sessionId="one" />);
   fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
-  expect(await screen.findByRole('status')).toHaveTextContent('Saved conversation reopened.');
+  expect(await screen.findByRole('status')).toHaveTextContent('Opening the saved conversation in the terminal.');
   expect(reconnect).toHaveBeenCalledExactlyOnceWith('one');
   expect(recover).toHaveBeenCalledTimes(1);
 });

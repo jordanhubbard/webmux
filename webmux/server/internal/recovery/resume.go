@@ -11,6 +11,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -138,6 +140,17 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	case "claude":
 		if !findClaudeState(a.NativeSessionID, a.Cwd) {
 			return nil, errors.New("the native Claude conversation is missing or belongs to a different project")
+		}
+		if request.Context == "" {
+			if !claudeReviewCommandSupported(runtime.GOOS, runtime.GOARCH, version) {
+				return nil, errors.New("WebMux cannot verify idle recovery with this Claude version. Open the original conversation in Claude.")
+			}
+			if !claudeHookEligible(version, options) || slices.Contains(options, "--disable-slash-commands") {
+				return nil, errors.New("Claude settings prevent WebMux from verifying recovery. Open the original conversation in Claude.")
+			}
+			// Put the startup command before variadic CLI options, which would
+			// otherwise consume it as a restriction value.
+			args = append([]string{"claude", "/resume " + a.NativeSessionID}, options...)
 		}
 	case "cursor":
 		if cursorStateFile(a.NativeSessionID, a.Cwd) == "" {

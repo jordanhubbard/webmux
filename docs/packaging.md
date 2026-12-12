@@ -284,7 +284,10 @@ Setting `WEBMUX_MACOS_REQUIRE_STABLE_SIGN=1` selects distribution signature
 checks during assembly. Setting `WEBMUX_MACOS_NOTARY_PROFILE` applies the same
 checks before submission. The app and the standalone server and client binaries
 must have Apple Developer ID Application signatures, hardened runtime, and secure
-timestamps. The standalone binaries use their own stable signing identifiers.
+timestamps. The standalone binaries use their own stable signing identifiers. On macOS,
+`make install-client` signs the staged source build when
+`WEBMUX_MACOS_SIGN_IDENTITY` is set and verifies compatibility with an installed
+certificate-backed client before replacing it.
 
 Enable `requireNotarization` in `packaging/macos/release-policy.json` once the
 owner's release runner has signing and notarization access. Set the repository
