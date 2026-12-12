@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.14] - 2026-12-12
+
+### Other
+- Qualify manual Claude 2.1.333 recovery on Linux ARM64 (#1387)
+- Wait for recipient visibility in lost coordination reply tests (#1312)
+- Offer Claude recovery when the Windows terminal worker survives (#1381)
+- Preserve Claude review identity after a delayed startup hook (#1358)
+
 ## [1.9.13] - 2026-12-12
 
 ### Fixed
