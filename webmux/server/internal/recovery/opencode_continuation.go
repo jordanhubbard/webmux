@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,10 +16,13 @@ type openCodeContinuation struct {
 	actionID   string
 	outcome    string
 	confirm    func() error
+	snapshots  map[string]openCodeSnapshotFiles
 }
 
 // OpenCodeContinuationEvent is a signed host observation tied to a consumed action ID.
 const OpenCodeContinuationEvent = "opencode-continuation"
+
+var errOpenCodeSnapshotChanged = errors.New("OpenCode continuation needs manual review: native snapshot Git configuration changed during startup")
 
 const openCodeRecoveryInstruction = "Continue the interrupted task in this native conversation from its latest durable state. Verify work already completed before acting. Do not repeat side effects that may already have succeeded; if their outcome is uncertain, stop and report it. Do not start a different task."
 
@@ -115,8 +119,12 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	if err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration); err != nil {
 		return err
 	}
-	if err := verifyOpenCodeAutomaticStartup(ctx, a); err != nil {
+	snapshots := make(map[string]openCodeSnapshotFiles)
+	if err := openCodeAutomaticStartup(ctx, a, snapshots); err != nil {
 		return err
+	}
+	if !maps.Equal(continuation.snapshots, snapshots) {
+		return errOpenCodeSnapshotChanged
 	}
 	if status, err := o.request(ctx, http.MethodPatch, path+"/inbox/"+entry, map[string]string{"delivery": "steer"}, nil); err != nil || status != http.StatusNoContent {
 		return ErrOpenCodeDeliveryUnknown

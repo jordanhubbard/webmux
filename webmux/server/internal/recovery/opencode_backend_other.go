@@ -23,6 +23,10 @@ func openCodePluginProof(string, string, []string, *openCodeGitSystemSelection) 
 	return "", errOpenCodeBackendUnavailable
 }
 
+func readOpenCodeSnapshotConfig(context.Context, string, bool, map[string]openCodeSnapshotFiles) error {
+	return errOpenCodeBackendUnavailable
+}
+
 func verifyOpenCodeSnapshotConfig(context.Context, string, bool) error {
 	return errOpenCodeBackendUnavailable
 }

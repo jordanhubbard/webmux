@@ -27,6 +27,10 @@ var openCodeSnapshotConfig = regexp.MustCompile(
 		`(?:\[extensions\]\n\tobjectformat = sha256\n)?\n\[include\]\n\tpath = opencode\.gitconfig\n$`)
 
 func verifyOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool) error {
+	return readOpenCodeSnapshotConfig(ctx, data, publish, nil)
+}
+
+func readOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool, snapshots map[string]openCodeSnapshotFiles) error {
 	if !publish {
 		if count := os.Getenv("GIT_CONFIG_COUNT"); count != "" && count != "0" {
 			return errOpenCodeSnapshotConfig
@@ -68,11 +72,16 @@ func verifyOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool
 			if _, err := root.Lstat(filepath.Join(path, "commondir")); !os.IsNotExist(err) {
 				return errOpenCodeSnapshotConfig
 			}
-			if err := checkOpenCodeSnapshotFile(root, filepath.Join(path, "config"), publish, openCodeSnapshotConfig.Match); err != nil {
+			config, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "config"), publish, openCodeSnapshotConfig.Match)
+			if err != nil {
 				return errOpenCodeSnapshotConfig
 			}
-			if err := checkOpenCodeSnapshotFile(root, filepath.Join(path, "opencode.gitconfig"), publish, validOpenCodeSnapshotSettings); err != nil {
+			settings, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "opencode.gitconfig"), publish, validOpenCodeSnapshotSettings)
+			if err != nil {
 				return errOpenCodeSnapshotConfig
+			}
+			if snapshots != nil {
+				snapshots[path] = openCodeSnapshotFiles{config: string(config), settings: string(settings)}
 			}
 			if publish && syncOpenCodeSnapshotDirectory(root, path) != nil {
 				return errOpenCodeSnapshotConfig
@@ -120,32 +129,32 @@ func openCodeSnapshotDirectories(root *os.Root, path string, remaining *int) ([]
 	return entries, nil
 }
 
-func checkOpenCodeSnapshotFile(root *os.Root, path string, publish bool, valid func([]byte) bool) error {
+func readOpenCodeSnapshotFile(root *os.Root, path string, publish bool, valid func([]byte) bool) ([]byte, error) {
 	file, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer file.Close()
 	const limit = 4096
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return errOpenCodeSnapshotConfig
+		return nil, errOpenCodeSnapshotConfig
 	}
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil || int64(len(data)) != info.Size() || !valid(data) {
-		return errOpenCodeSnapshotConfig
+		return nil, errOpenCodeSnapshotConfig
 	}
 	if publish {
 		if err := file.Sync(); err != nil {
-			return err
+			return nil, err
 		}
 		if err := syncPublicationFileDevice(file); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	after, err := root.Lstat(path)
 	if err != nil || !os.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
-		return errOpenCodeSnapshotConfig
+		return nil, errOpenCodeSnapshotConfig
 	}
-	return nil
+	return data, nil
 }

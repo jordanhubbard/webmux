@@ -175,7 +175,11 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			t.Fatalf("preflight with an external loader search path: %v", err)
 		}
 	})
-	t.Run("remote inventory changes after the native item is staged", func(t *testing.T) {
+	const snapshotConfig = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tworktree = /fixture/worktree\n\n[include]\n\tpath = opencode.gitconfig\n"
+	const snapshotSettings = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tsymlinks = true\n\tfsmonitor = false\n\tuntrackedCache = true\n" +
+		"\t# A split index cannot name its shared file once manyFiles skips index checksums.\n\tsplitIndex = false\n[feature]\n\tmanyFiles = true\n[index]\n\tversion = 4\n\tthreads = true\n"
+	checkStartupChange := func(t *testing.T, expected error, change func() error) {
+		t.Helper()
 		t.Setenv("WEBMUX_RECOVERY_KEY", testHostKey)
 		t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 		proof, err := openCodePluginProof(cwd, testHostKey, nil, nil)
@@ -186,10 +190,10 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		config.OpenCodePluginProof = proof
 		recovery := activity
 		recovery.Configuration = &config
-		if err := verifyOpenCodeAutomaticStartup(t.Context(), recovery); err != nil {
+		snapshots := make(map[string]openCodeSnapshotFiles)
+		if err := openCodeAutomaticStartup(t.Context(), recovery, snapshots); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { execute(`DELETE FROM kv WHERE key = 'wellknown:sources'`) })
 
 		entry := openCodeMessageID("webmux-recovery/v1:" + id + ":" + inProgress.TaskID)
 		var item openCodeInboxItem
@@ -224,7 +228,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 					write([]openCodeInboxItem{})
 				}
 			case "POST " + base + "/synthetic":
-				if _, err := db.Exec(`INSERT INTO kv VALUES ('wellknown:sources', '["https://fixture.invalid"]')`); err != nil {
+				if err := change(); err != nil {
 					t.Error(err)
 					w.WriteHeader(http.StatusInternalServerError)
 					return
@@ -244,9 +248,9 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		attempt := &openCodeContinuation{activity: recovery, checkpoint: inProgress}
+		attempt := &openCodeContinuation{activity: recovery, checkpoint: inProgress, snapshots: snapshots}
 		err = observer.continueInterruptedTask(t.Context(), attempt)
-		if !errors.Is(err, errOpenCodeAutomaticRemote) || !staged.Load() || wakeRequests.Load() != 0 || attempt.outcome != "uncertain" {
+		if !errors.Is(err, expected) || !staged.Load() || wakeRequests.Load() != 0 || attempt.outcome != "uncertain" {
 			t.Fatalf("late native configuration change: err=%v, staged=%v, wake requests=%d, outcome=%q",
 				err, staged.Load(), wakeRequests.Load(), attempt.outcome)
 		}
@@ -257,6 +261,44 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		if err := reserveOpenCodeWake(recovery, entry); err == nil {
 			t.Fatal("a replacement worker acquired an already reserved native wake")
 		}
+		t.Cleanup(func() {
+			if err := os.Remove(marker); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	t.Run("remote inventory changes after the native item is staged", func(t *testing.T) {
+		t.Cleanup(func() { execute(`DELETE FROM kv WHERE key = 'wellknown:sources'`) })
+		checkStartupChange(t, errOpenCodeAutomaticRemote, func() error {
+			_, err := db.Exec(`INSERT INTO kv VALUES ('wellknown:sources', '["https://fixture.invalid"]')`)
+			return err
+		})
+	})
+	t.Run("verified snapshot configuration changes after the native item is staged", func(t *testing.T) {
+		snapshotRoot := filepath.Join(filepath.Dir(path), "snapshot")
+		if err := os.Mkdir(snapshotRoot, 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(snapshotRoot); err != nil {
+				t.Error(err)
+			}
+		})
+		dir := filepath.Join(snapshotRoot, "fixture", "worktree")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		configPath := filepath.Join(dir, "config")
+		if err := os.WriteFile(configPath, []byte(snapshotConfig), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "opencode.gitconfig"), []byte(snapshotSettings), 0600); err != nil {
+			t.Fatal(err)
+		}
+		checkStartupChange(t, errOpenCodeSnapshotChanged, func() error {
+			validChange := strings.Replace(snapshotConfig, "filemode = true", "filemode = false", 1)
+			return os.WriteFile(configPath, []byte(validChange), 0600)
+		})
 	})
 	t.Run("snapshot Git configuration before preflight", func(t *testing.T) {
 		dir := filepath.Join(filepath.Dir(path), "snapshot", "fixture", "worktree")
@@ -269,11 +311,8 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		const config = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tworktree = /fixture/worktree\n\n[include]\n\tpath = opencode.gitconfig\n"
-		const settings = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tsymlinks = true\n\tfsmonitor = false\n\tuntrackedCache = true\n" +
-			"\t# A split index cannot name its shared file once manyFiles skips index checksums.\n\tsplitIndex = false\n[feature]\n\tmanyFiles = true\n[index]\n\tversion = 4\n\tthreads = true\n"
-		write("config", config)
-		write("opencode.gitconfig", settings)
+		write("config", snapshotConfig)
+		write("opencode.gitconfig", snapshotSettings)
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
 			t.Fatalf("native snapshot: %v", err)
 		}
@@ -315,7 +354,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 				t.Fatalf("published redirected snapshot configuration: %v", err)
 			}
 		})
-		write("config", config+"\n[core]\n\tfsmonitor = /fixture/hook\n")
+		write("config", snapshotConfig+"\n[core]\n\tfsmonitor = /fixture/hook\n")
 		_, err := prepareNativeResumeContext(t.Context(), NativeResume{
 			Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,
 		})
@@ -335,12 +374,12 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			durable.AllowsAutomaticNativeOnHost(&onHost, &waitingOnHost) {
 			t.Fatalf("failed snapshot publication lost the task or authorized automatic execution: %+v", durable)
 		}
-		write("config", config)
-		write("opencode.gitconfig", settings+"\n")
+		write("config", snapshotConfig)
+		write("opencode.gitconfig", snapshotSettings+"\n")
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); !errors.Is(err, errOpenCodeSnapshotConfig) {
 			t.Fatalf("changed native settings: %v", err)
 		}
-		write("opencode.gitconfig", settings)
+		write("opencode.gitconfig", snapshotSettings)
 		resolved := inspectOpenCodeTask(t.Context(), onHost, durable, true)
 		if resolved.TaskID != durable.TaskID || !resolved.AllowsAutomaticNativeOnHost(&onHost, &waitingOnHost) {
 			t.Fatalf("verified snapshot publication could not restore eligibility: %+v", resolved)

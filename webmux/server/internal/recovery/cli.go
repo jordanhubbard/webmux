@@ -336,7 +336,8 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		}
 		backendEnv := cliProcessEnvironment(cli, os.Environ(), instance)
 		if continuation != nil {
-			if err := verifyOpenCodeAutomaticStartup(context.Background(), continuation.activity); err != nil {
+			continuation.snapshots = make(map[string]openCodeSnapshotFiles)
+			if err := openCodeAutomaticStartup(context.Background(), continuation.activity, continuation.snapshots); err != nil {
 				return err
 			}
 			// Automatic continuation verifies the cached, bundled or local

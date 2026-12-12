@@ -59,7 +59,16 @@ var errOpenCodeStoreUnavailable = errors.New("the original OpenCode V2 conversat
 var errOpenCodeStorePublication = errors.New("the OpenCode V2 store could not be made durable")
 var errOpenCodeAutomaticRemote = errors.New("OpenCode continuation needs manual review: the original store has remote startup configuration")
 
+type openCodeSnapshotFiles struct {
+	config   string
+	settings string
+}
+
 func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {
+	return openCodeAutomaticStartup(ctx, activity, nil)
+}
+
+func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots map[string]openCodeSnapshotFiles) error {
 	// The OS runs injected libraries even for a version or help probe.
 	if err := verifyOpenCodeLoaderEnvironment(); err != nil {
 		return err
@@ -83,7 +92,7 @@ func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) erro
 	if !noRemoteSources {
 		return errOpenCodeAutomaticRemote
 	}
-	return verifyOpenCodeSnapshotConfig(ctx, filepath.Dir(store), false)
+	return readOpenCodeSnapshotConfig(ctx, filepath.Dir(store), false, snapshots)
 }
 
 // On Unix, closing any descriptor for a SQLite database can release the
