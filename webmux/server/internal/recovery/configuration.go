@@ -114,10 +114,11 @@ func (c *NativeConfiguration) Validate(cli string) error {
 	if c.Version < 0 || c.Version > 2 {
 		return errors.New("unsupported native configuration version")
 	}
-	for _, proof := range []string{c.OpenCodeProfile, c.OpenCodePluginProof} {
-		if proof != "" && (cli != "opencode" || c.Version != 2 || !validBootDigest(proof)) {
-			return errors.New("invalid OpenCode configuration proof")
-		}
+	if proof := c.OpenCodeProfile; proof != "" && (cli != "opencode" || c.Version != 2 || (!validBootDigest(proof) && !currentOpenCodeProfile(proof))) {
+		return errors.New("invalid OpenCode configuration proof")
+	}
+	if proof := c.OpenCodePluginProof; proof != "" && (cli != "opencode" || c.Version != 2 || !validBootDigest(proof)) {
+		return errors.New("invalid OpenCode plugin proof")
 	}
 	if len(c.OpenCodePluginRoots) > 16 || (len(c.OpenCodePluginRoots) != 0 && c.OpenCodePluginProof == "") {
 		return errors.New("invalid OpenCode configured plugin roots")

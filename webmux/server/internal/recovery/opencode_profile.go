@@ -21,6 +21,7 @@ import (
 var errOpenCodeAutomaticMCP = errors.New("automatic continuation cannot verify an enabled OpenCode MCP server")
 var errOpenCodeAutomaticPlugin = errors.New("automatic continuation cannot verify the active OpenCode plugins")
 var errOpenCodeAutomaticProvider = errors.New("automatic continuation cannot verify an external OpenCode provider package")
+var errOpenCodeAutomaticSkill = errors.New("automatic continuation cannot verify a remote OpenCode skill source")
 var errOpenCodeAutomaticLoader = errors.New("automatic continuation cannot verify OpenCode dynamic loader overrides")
 
 func verifyOpenCodeLoaderEnvironment() error {
@@ -43,14 +44,21 @@ func verifyOpenCodeLoaderEnvironment() error {
 	return nil
 }
 
+const openCodeProfilePrefix = "v6:"
+
+func currentOpenCodeProfile(proof string) bool {
+	digest, ok := strings.CutPrefix(proof, openCodeProfilePrefix)
+	return ok && validBootDigest(digest)
+}
+
 func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (string, error) {
 	if key == "" {
 		return "", ErrOpenCodeNotDispatched
 	}
 	proof := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(proof, "webmux-opencode-profile/v5\n")
+	_, _ = io.WriteString(proof, "webmux-opencode-profile/v6\n")
 	withoutExtraDenials := hmac.New(sha256.New, []byte(key))
-	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v5\n")
+	_, _ = io.WriteString(withoutExtraDenials, "webmux-opencode-profile/v6\n")
 	extraDenials := false
 	for _, path := range []string{"/api/config", "/api/agent", "/api/plugin", "/api/provider", "/api/model", "/api/skill"} {
 		// Keep list order and canonicalize object keys before hashing. The
@@ -58,7 +66,7 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 		// and must never be saved.
 		payload, entries, err := o.readProfileRoute(ctx, path)
 		if path == "/api/config" && err == nil {
-			if err := verifyOpenCodeMCPConfiguration(entries); err != nil {
+			if err := verifyOpenCodeStartupConfiguration(entries); err != nil {
 				return "", err
 			}
 		}
@@ -111,10 +119,10 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string) (s
 			}
 		}
 	}
-	if extraDenials && hmac.Equal([]byte(expected), []byte(hex.EncodeToString(withoutExtraDenials.Sum(nil)))) {
+	if extraDenials && hmac.Equal([]byte(expected), []byte(openCodeProfilePrefix+hex.EncodeToString(withoutExtraDenials.Sum(nil)))) {
 		return expected, nil
 	}
-	return hex.EncodeToString(proof.Sum(nil)), nil
+	return openCodeProfilePrefix + hex.EncodeToString(proof.Sum(nil)), nil
 }
 
 func verifyOpenCodeProviderPackages(entries []any) error {
@@ -166,7 +174,7 @@ func verifyOpenCodeProviderPackage(route map[string]any) error {
 	return nil
 }
 
-func verifyOpenCodeMCPConfiguration(entries []any) error {
+func verifyOpenCodeStartupConfiguration(entries []any) error {
 	// Stock 2.4.1 loads config documents from lowest to highest priority.
 	// Each later server definition replaces the whole earlier entry.
 	servers := make(map[string]bool)
@@ -178,6 +186,11 @@ func verifyOpenCodeMCPConfiguration(entries []any) error {
 		info, ok := entry["info"].(map[string]any)
 		if !ok {
 			return ErrOpenCodeNotDispatched
+		}
+		if raw, present := info["skills"]; present {
+			if err := verifyOpenCodeSkillSources(raw); err != nil {
+				return err
+			}
 		}
 		raw, present := info["mcp"]
 		if !present {
@@ -213,6 +226,26 @@ func verifyOpenCodeMCPConfiguration(entries []any) error {
 	for _, disabled := range servers {
 		if !disabled {
 			return errOpenCodeAutomaticMCP
+		}
+	}
+	return nil
+}
+
+// Stock OpenCode loads URL skill sources when it initializes the location.
+// An effective profile comparison alone runs after those network requests.
+func verifyOpenCodeSkillSources(raw any) error {
+	sources, ok := raw.([]any)
+	if !ok {
+		return ErrOpenCodeNotDispatched
+	}
+	for _, value := range sources {
+		source, ok := value.(string)
+		if !ok || strings.ContainsFunc(source, func(r rune) bool { return r < ' ' }) {
+			return ErrOpenCodeNotDispatched
+		}
+		kind, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(source)), ":")
+		if kind == "http" || kind == "https" {
+			return errOpenCodeAutomaticSkill
 		}
 	}
 	return nil

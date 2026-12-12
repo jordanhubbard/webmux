@@ -158,13 +158,19 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	if inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
 		t.Fatal("an OpenCode checkpoint without a native profile gained automatic recovery")
 	}
-	activity.Configuration.OpenCodeProfile = strings.Repeat("b", 64)
+	activity.Configuration.OpenCodeProfile = openCodeProfilePrefix + strings.Repeat("b", 64)
 	if inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
 		t.Fatal("an OpenCode checkpoint without a startup plugin proof gained automatic recovery")
 	}
 	activity.Configuration.OpenCodePluginProof = strings.Repeat("c", 64)
 	if !inProgress.AllowsAutomaticNativeOnHost(&activity, waiting) {
 		t.Fatal("the original supervised OpenCode task could not recover on the same host")
+	}
+	legacy := activity
+	legacy.Configuration = activity.Configuration.Clone()
+	legacy.Configuration.OpenCodeProfile = strings.Repeat("b", 64)
+	if !legacy.NativeRecoverable() || inProgress.AllowsAutomaticNativeOnHost(&legacy, waiting) {
+		t.Fatal("a legacy profile must stay available for manual review only")
 	}
 	t.Run("loader override before preflight", func(t *testing.T) {
 		t.Setenv("LD_LIBRARY_PATH", cwd)

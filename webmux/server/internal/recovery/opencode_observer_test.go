@@ -101,7 +101,7 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 	profile := func(config, agents, key, expected string) string {
 		t.Helper()
 		proof, err := readProfile(config, agents, plugins, key, expected)
-		if err != nil || !validBootDigest(proof) {
+		if err != nil || !currentOpenCodeProfile(proof) {
 			t.Fatalf("profile witness failed: %v", err)
 		}
 		return proof
@@ -162,7 +162,7 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		return observer.profile(t.Context(), "fixture-key", "")
 	}
 	original, err := witness(t, provider, model, skill)
-	if err != nil || !validBootDigest(original) {
+	if err != nil || !currentOpenCodeProfile(original) {
 		t.Fatalf("original model profile unavailable: %v", err)
 	}
 	if same, err := witness(t, provider, model, skill); err != nil || same != original {
@@ -189,7 +189,7 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		}
 	}
 	embedded := strings.ReplaceAll(skill, string(skillPath), `"skill://fixture/SKILL.md"`)
-	if proof, err := witness(t, provider, model, embedded); err != nil || !validBootDigest(proof) {
+	if proof, err := witness(t, provider, model, embedded); err != nil || !currentOpenCodeProfile(proof) {
 		t.Fatalf("embedded skill proof unavailable: %v", err)
 	}
 	if _, err := witness(t, provider, model, `{"data":[{"id":"fixture"}]}`); err == nil {
@@ -213,12 +213,35 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		})
 	}
 	stock := strings.ReplaceAll(model, `"modelID":"coder"`, `"modelID":"coder","package":"@opencode/ai/providers/openai-compatible"`)
-	if proof, err := witness(t, provider, stock, skill); err != nil || !validBootDigest(proof) {
+	if proof, err := witness(t, provider, stock, skill); err != nil || !currentOpenCodeProfile(proof) {
 		t.Fatalf("stock provider proof unavailable: %v", err)
 	}
 	legacy := strings.ReplaceAll(stock, "@opencode/ai/", "@opencode-ai/ai/")
-	if proof, err := witness(t, provider, legacy, skill); err != nil || !validBootDigest(proof) {
+	if proof, err := witness(t, provider, legacy, skill); err != nil || !currentOpenCodeProfile(proof) {
 		t.Fatalf("stock provider legacy alias proof unavailable: %v", err)
+	}
+}
+
+func TestOpenCodeProfileRefusesRemoteSkillSources(t *testing.T) {
+	for _, sample := range []struct {
+		label, config string
+		want          error
+	}{
+		{"local", `["/workspace/skills","~/skills","skills"]`, nil},
+		{"mixed-case remote", `["skills"," HTTPS://fixture.invalid/catalog"]`, errOpenCodeAutomaticSkill},
+		{"remote without slashes", `["http:fixture.invalid"]`, errOpenCodeAutomaticSkill},
+		{"ambiguous line control", `["ht\tp:fixture.invalid"]`, ErrOpenCodeNotDispatched},
+		{"malformed", `[{"source":"https://fixture.invalid/catalog"}]`, ErrOpenCodeNotDispatched},
+	} {
+		t.Run(sample.label, func(t *testing.T) {
+			var docs []any
+			if err := json.Unmarshal([]byte(`[{"type":"document","info":{"skills":`+sample.config+`}}]`), &docs); err != nil {
+				t.Fatal(err)
+			}
+			if err := verifyOpenCodeStartupConfiguration(docs); !errors.Is(err, sample.want) {
+				t.Fatalf("skill source admission = %v; want %v", err, sample.want)
+			}
+		})
 	}
 }
 
@@ -241,7 +264,7 @@ func TestOpenCodeProfileMCPPrecedence(t *testing.T) {
 			if err := json.Unmarshal([]byte(test.config), &docs); err != nil {
 				t.Fatal(err)
 			}
-			if err := verifyOpenCodeMCPConfiguration(docs); !errors.Is(err, test.want) {
+			if err := verifyOpenCodeStartupConfiguration(docs); !errors.Is(err, test.want) {
 				t.Fatalf("MCP profile error = %v, want %v", err, test.want)
 			}
 		})
@@ -289,7 +312,7 @@ func TestOfficialOpenCodeProfileMCPAdmission(t *testing.T) {
 			defer cancel()
 			proof, err := observer.profile(ctx, "fixture-key", "")
 			if disabled {
-				if err != nil || !validBootDigest(proof) {
+				if err != nil || !currentOpenCodeProfile(proof) {
 					t.Fatalf("disabled MCP profile rejected: %v", err)
 				}
 			} else if !errors.Is(err, errOpenCodeAutomaticMCP) || proof != "" {
