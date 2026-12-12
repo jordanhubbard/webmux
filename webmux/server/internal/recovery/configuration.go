@@ -269,24 +269,26 @@ func RunConfiguredCLI(args []string, cli string, configuration *NativeConfigurat
 	if len(args) == 0 {
 		return errors.New("native continuation is missing")
 	}
-	if configuration == nil {
+	if configuration == nil && cli != "claude" {
 		return RunCLI(args[0], args[1:])
 	}
-	if err := configuration.Validate(cli); err != nil {
-		return err
-	}
-	if configuration.ManualReason != "" {
-		return errors.New(configuration.ManualReason)
-	}
-	for _, name := range configuration.rootNames(cli) {
-		var err error
-		if value, exists := configuration.Roots[name]; exists {
-			err = os.Setenv(name, value)
-		} else {
-			err = os.Unsetenv(name)
-		}
-		if err != nil {
+	if configuration != nil {
+		if err := configuration.Validate(cli); err != nil {
 			return err
+		}
+		if configuration.ManualReason != "" {
+			return errors.New(configuration.ManualReason)
+		}
+		for _, name := range configuration.rootNames(cli) {
+			var err error
+			if value, exists := configuration.Roots[name]; exists {
+				err = os.Setenv(name, value)
+			} else {
+				err = os.Unsetenv(name)
+			}
+			if err != nil {
+				return err
+			}
 		}
 	}
 	if cli == "opencode" {

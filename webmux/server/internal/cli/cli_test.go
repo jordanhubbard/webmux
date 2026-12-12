@@ -20,6 +20,7 @@ import (
 
 	"github.com/jordanhubbard/webmux/server/internal/cli"
 	"github.com/jordanhubbard/webmux/server/internal/httpapi"
+	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
@@ -32,6 +33,11 @@ func run(t *testing.T, ctx context.Context, env map[string]string, args ...strin
 
 // realServer starts the real httpapi handler and returns its URL and an owner token.
 func realServer(t *testing.T) (url, token string, create func() string) {
+	t.Helper()
+	return realServerWithHandler(t, nil)
+}
+
+func realServerWithHandler(t *testing.T, wrap func(http.Handler) http.Handler) (url, token string, create func() string) {
 	t.Helper()
 	t.Setenv("WEBMUX_EXEC_COMMAND", "")
 	defaults := t.TempDir()
@@ -47,7 +53,11 @@ func realServer(t *testing.T) (url, token string, create func() string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	srv := httptest.NewServer(s.Handler())
+	handler := s.Handler()
+	if wrap != nil {
+		handler = wrap(handler)
+	}
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	password := rand.Text()
 	post := func(path, body, tok string) []byte {
@@ -89,6 +99,7 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 
 	// events sees a session created after it connects.
 	evCtx, stop := context.WithCancel(ctx)
+	defer stop()
 	var evOut bytes.Buffer
 	evDone := make(chan int, 1)
 	go func() {
@@ -166,20 +177,56 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 }
 
 func TestWaitStateSeenViaEventsOnRealServer(t *testing.T) {
-	url, token, create := realServer(t)
+	started := time.Now()
+	trace := func(format string, values ...any) {
+		t.Logf("%s: %s", time.Since(started).Round(time.Millisecond), fmt.Sprintf(format, values...))
+	}
+	url, token, create := realServerWithHandler(t, func(handler http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var phase string
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/api/events":
+				phase = "event subscription"
+			case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/sessions/"):
+				phase = "session read"
+			case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/sessions/"):
+				phase = "session deletion"
+			default:
+				handler.ServeHTTP(w, r)
+				return
+			}
+			trace("%s started", phase)
+			handler.ServeHTTP(&waitResponseTrace{ResponseWriter: w, phase: phase, trace: trace}, r)
+		})
+	})
 	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
 	id := create()
-	// Waiting for deletion-less transition: the session goes away => not found.
+	// Deleting the session while waiting for a state must yield not found.
 	done := make(chan int, 1)
+	stopped := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() {
+		cancel()
+		<-stopped
+	}()
 	go func() {
-		code, _, _ := run(t, context.Background(), env, "session", "wait", id, "--state", "never-a-state", "--timeout", "10s")
+		defer close(stopped)
+		trace("CLI wait started")
+		code, _, stderr := run(t, ctx, env, "session", "wait", id, "--state", "never-a-state", "--timeout", "10s")
+		trace("CLI wait exited with %d: %s", code, strings.TrimSpace(stderr))
 		done <- code
 	}()
 	time.Sleep(400 * time.Millisecond)
 	req, _ := http.NewRequest("DELETE", url+"/api/sessions/"+id, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 204 {
-		t.Fatalf("delete: %v %v", resp, err)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	trace("deletion response received with status %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete: got HTTP %d", resp.StatusCode)
 	}
 	select {
 	case code := <-done:
@@ -189,6 +236,64 @@ func TestWaitStateSeenViaEventsOnRealServer(t *testing.T) {
 	case <-time.After(8 * time.Second):
 		t.Fatal("wait did not observe deletion")
 	}
+}
+
+func TestWaitFindsDeletedSessionWithFullEventFeed(t *testing.T) {
+	url, token, create := realServer(t)
+	id := create()
+	request := func(method, path string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, url+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = resp.Body.Close() })
+		return resp
+	}
+	for range session.MaxEventSubsPerOwner {
+		if status := request(http.MethodGet, "/api/events").StatusCode; status != http.StatusOK {
+			t.Fatalf("fill event feed: HTTP %d", status)
+		}
+	}
+	if status := request(http.MethodGet, "/api/events").StatusCode; status != http.StatusTooManyRequests {
+		t.Fatalf("event feed should be full: HTTP %d", status)
+	}
+	if status := request(http.MethodDelete, "/api/sessions/"+id).StatusCode; status != http.StatusNoContent {
+		t.Fatalf("delete session: HTTP %d", status)
+	}
+	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
+	code, _, stderr := run(t, t.Context(), env, "session", "wait", id, "--state", "never-a-state", "--timeout", "3s", "--json")
+	if code != cli.ExitNotFound || !strings.Contains(stderr, `"code":"not_found"`) {
+		t.Fatalf("wait after deletion: exit %d, %s", code, stderr)
+	}
+}
+
+type waitResponseTrace struct {
+	http.ResponseWriter
+	phase string
+	trace func(string, ...any)
+}
+
+func (w *waitResponseTrace) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *waitResponseTrace) Flush() { w.ResponseWriter.(http.Flusher).Flush() }
+
+func (w *waitResponseTrace) WriteHeader(status int) {
+	w.trace("%s responded with status %d", w.phase, status)
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *waitResponseTrace) Write(data []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(data)
+	if err == nil && bytes.Contains(data, []byte("\nevent: session.deleted\n")) {
+		w.trace("deletion event written to the stream")
+	}
+	return n, err
 }
 
 // fakeServer scripts the API for resume, resync and sanitizing tests.
@@ -365,6 +470,23 @@ func TestWaitInterruptedBySignalContext(t *testing.T) {
 	code, _, _ := run(t, ctx, map[string]string{"WEBMUX_SERVER": srv.URL, "WEBMUX_TOKEN": "secret-token"}, "session", "wait", "s1", "--state", "connected", "--timeout", "30s")
 	if code != cli.ExitInterrupted {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestWaitChecksCurrentStateBeforeEventStreamOpens(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/events", func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	})
+	mux.HandleFunc("GET /api/sessions/s1", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"id":"s1","state":"connected"}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	env := map[string]string{"WEBMUX_SERVER": srv.URL, "WEBMUX_TOKEN": "secret-token"}
+	code, out, stderr := run(t, t.Context(), env, "session", "wait", "s1", "--state", "connected", "--timeout", "2s", "--json")
+	if code != 0 || !strings.Contains(out, `"state":"connected"`) {
+		t.Fatalf("wait for current state: exit %d, output %q, stderr %q", code, out, stderr)
 	}
 }
 

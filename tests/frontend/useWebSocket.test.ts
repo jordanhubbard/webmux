@@ -75,7 +75,7 @@ describe('useWebSocket', () => {
       useWebSocket({ sessionId: 'abc', onMessage: vi.fn() })
     );
     expect(MockWebSocket.instances.length).toBe(1);
-    expect(MockWebSocket.instances[0].url).toBe('ws://localhost/api/term/abc');
+    expect(MockWebSocket.instances[0].url).toBe('ws://localhost/api/term/abc?viewer_heartbeat=1');
   });
 
   it('calls onOpen when connection opens', async () => {
@@ -109,6 +109,31 @@ describe('useWebSocket', () => {
       MockWebSocket.instances[0].simulateMessage({ type: 'output', data: 'hello' });
     });
     expect(onMessage).toHaveBeenCalledWith({ type: 'output', data: 'hello' });
+  });
+
+  it('only times out sockets that have advertised a heartbeat', async () => {
+    const useWebSocket = await importHook();
+    const onMessage = vi.fn();
+    const onClose = vi.fn();
+    renderHook(() => useWebSocket({ sessionId: 's1', onMessage, onClose }));
+    const first = MockWebSocket.instances[0];
+    act(() => first.simulateOpen());
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(first.closeCalled).toBe(false);
+
+    act(() => first.simulateMessage({ type: 'viewer_heartbeat' }));
+    expect(onMessage).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(19_999));
+    act(() => first.simulateMessage({ type: 'output', data: 'hello' }));
+    act(() => vi.advanceTimersByTime(19_999));
+    expect(first.closeCalled).toBe(false);
+    act(() => vi.advanceTimersByTime(1));
+    expect(first.closeCode).toBe(4000);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(MockWebSocket.instances).toHaveLength(2);
+    act(() => first.simulateClose());
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('ignores malformed messages', async () => {
@@ -254,7 +279,7 @@ describe('useWebSocket', () => {
     expect(ws2.sentMessages).toEqual([]);
   });
 
-  it('calls onClose and reconnects with backoff on abnormal close', async () => {
+  it.each([1000, 1006])('calls onClose and reconnects with backoff after a viewer close with code %i', async code => {
     const useWebSocket = await importHook();
     const onClose = vi.fn();
     renderHook(() =>
@@ -263,7 +288,7 @@ describe('useWebSocket', () => {
     const ws1 = MockWebSocket.instances[0];
     act(() => {
       ws1.simulateOpen();
-      ws1.simulateClose(1006); // abnormal
+      ws1.simulateClose(code);
     });
     expect(onClose).toHaveBeenCalledTimes(1);
 
@@ -272,14 +297,14 @@ describe('useWebSocket', () => {
     expect(MockWebSocket.instances.length).toBe(2);
   });
 
-  it('does not reconnect on intentional close (code 1000)', async () => {
+  it('does not reconnect when the server reports that the session was deleted', async () => {
     const useWebSocket = await importHook();
     renderHook(() =>
       useWebSocket({ sessionId: 's1', onMessage: vi.fn() })
     );
     act(() => {
       MockWebSocket.instances[0].simulateOpen();
-      MockWebSocket.instances[0].simulateClose(1000);
+      MockWebSocket.instances[0].simulateClose(1000, 'Session deleted');
     });
     act(() => { vi.advanceTimersByTime(5000); });
     expect(MockWebSocket.instances.length).toBe(1);
@@ -326,12 +351,15 @@ describe('useWebSocket', () => {
     const { result } = renderHook(() =>
       useWebSocket({ sessionId: 's1', onMessage: vi.fn() })
     );
-    act(() => MockWebSocket.instances[0].simulateOpen());
+    const ws = MockWebSocket.instances[0];
+    act(() => ws.simulateOpen());
     act(() => result.current.close());
-    expect(MockWebSocket.instances[0].closeCalled).toBe(true);
+    expect(ws.closeCalled).toBe(true);
 
-    // Simulate an abnormal close after manual close — should not reconnect
-    act(() => { vi.advanceTimersByTime(5000); });
+    act(() => {
+      ws.simulateClose(1000);
+      vi.advanceTimersByTime(5000);
+    });
     expect(MockWebSocket.instances.length).toBe(1);
   });
 

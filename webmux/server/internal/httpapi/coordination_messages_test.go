@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -47,52 +48,106 @@ func coordinationMessageWait(t *testing.T, p *coordinationPair, id, state, trans
 	t.Fatalf("message did not reach %s/%s: %+v", state, transport, p.view(t, 0).Outbox)
 }
 func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t *testing.T) {
-	var lost atomic.Bool
-	var admits, statuses atomic.Int64
+	testCoordinationRemoteMessageLostReply(t, false)
+}
+
+func TestCoordinationRemoteMessageAbsentWhileOriginalAdmissionIsPending(t *testing.T) {
+	testCoordinationRemoteMessageLostReply(t, true)
+}
+
+func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
+	t.Helper()
+	var admits, statuses, absent atomic.Int64
+	var original atomic.Pointer[plane.WireMessage]
+	firstAdmissionDone := make(chan struct{})
+	replayDone := make(chan struct{})
+	dropReply := func(w http.ResponseWriter) {
+		connection, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = connection.Close()
+	}
 	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == coordinationMessagesPath {
-			var body coordinationMessageExchange
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Error(err)
-				return
-			}
-			data, _ := json.Marshal(body)
-			r.Body = io.NopCloser(bytes.NewReader(data))
-			if body.Operation == "admit" {
-				admits.Add(1)
-				if lost.CompareAndSwap(false, true) {
-					recorded := httptest.NewRecorder()
-					next.ServeHTTP(recorded, r)
-					if recorded.Code != 200 {
-						t.Errorf("admission before dropped reply: %d %s", recorded.Code, recorded.Body.String())
-					}
-					connection, _, err := w.(http.Hijacker).Hijack()
-					if err != nil {
-						t.Error(err)
+		if r.URL.Path != coordinationMessagesPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+		var body coordinationMessageExchange
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		data, _ := json.Marshal(body)
+		r.Body = io.NopCloser(bytes.NewReader(data))
+		if body.Operation == "admit" {
+			attempt := admits.Add(1)
+			if attempt == 1 {
+				original.Store(&body.Envelope)
+				defer close(firstAdmissionDone)
+				if beforeCommit {
+					// Let a status request see absence while the first handler still
+					// owns the request. The recipient can finish after the wire closes.
+					dropReply(w)
+					t.Log("disconnected before first admission committed")
+					select {
+					case <-replayDone:
+					case <-t.Context().Done():
 						return
 					}
-					_ = connection.Close()
-					return
+					ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+					defer cancel()
+					r = r.WithContext(ctx)
 				}
-			} else {
-				statuses.Add(1)
 				recorded := httptest.NewRecorder()
 				next.ServeHTTP(recorded, r)
 				var receipt plane.RemoteReceipt
-				if recorded.Code == http.StatusOK && json.Unmarshal(recorded.Body.Bytes(), &receipt) == nil {
-					t.Logf("recipient HTTPS status exchange returned HTTP %d, receipt state %q", recorded.Code, receipt.State)
-				} else {
-					t.Logf("recipient HTTPS status exchange returned HTTP %d without a decoded receipt", recorded.Code)
+				if err := json.Unmarshal(recorded.Body.Bytes(), &receipt); recorded.Code != 200 || err != nil || !receipt.Valid(body.Envelope) || receipt.State != "admitted" {
+					t.Errorf("first admission returned HTTP %d, receipt state %q, decode error %v", recorded.Code, receipt.State, err)
 				}
-				for key, values := range recorded.Header() {
-					w.Header()[key] = values
+				t.Log("first admission returned its durable receipt")
+				if !beforeCommit {
+					dropReply(w)
+					t.Log("disconnected after first admission committed")
 				}
-				w.WriteHeader(recorded.Code)
-				_, _ = w.Write(recorded.Body.Bytes())
+				return
+			}
+			if first := original.Load(); first == nil || first.ID != body.Envelope.ID || first.Hash() != body.Envelope.Hash() {
+				t.Error("replayed admission changed the durable envelope")
+			}
+			next.ServeHTTP(w, r)
+			if attempt == 2 && beforeCommit {
+				close(replayDone)
+			}
+			return
+		}
+		if !beforeCommit {
+			// This case drops a committed reply. A slow admission can outlive
+			// the sender's wire deadline, so hold status at the commit boundary.
+			select {
+			case <-firstAdmissionDone:
+			case <-r.Context().Done():
 				return
 			}
 		}
-		next.ServeHTTP(w, r)
+		statuses.Add(1)
+		recorded := httptest.NewRecorder()
+		next.ServeHTTP(recorded, r)
+		var receipt plane.RemoteReceipt
+		if recorded.Code == http.StatusOK && json.Unmarshal(recorded.Body.Bytes(), &receipt) == nil {
+			if receipt.State == "absent" {
+				absent.Add(1)
+			}
+			t.Logf("recipient HTTPS status exchange returned HTTP %d, receipt state %q", recorded.Code, receipt.State)
+		} else {
+			t.Logf("recipient HTTPS status exchange returned HTTP %d without a decoded receipt", recorded.Code)
+		}
+		for key, values := range recorded.Header() {
+			w.Header()[key] = values
+		}
+		w.WriteHeader(recorded.Code)
+		_, _ = w.Write(recorded.Body.Bytes())
 	})
 	p.messaging(t, true)
 	arrivals, _, _, _, err := p.b.sessions.SubscribeEvents("owner", 0, "", session.EventFilter{Types: []string{"coordination."}})
@@ -110,18 +165,32 @@ func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t 
 	}
 	coordinationMessageWait(t, p, result.Record, "admitted", "remote-admitted")
 	select {
-	case ev := <-arrivals.C:
-		if ev.Type != "coordination.message" || ev.SessionID != target.Session || ev.Data["record_id"] != result.Record {
-			t.Fatalf("arrival event = %+v", ev)
-		}
-		if _, leaked := ev.Data["text"]; leaked {
-			t.Fatal("arrival event carries message text")
-		}
+	case <-firstAdmissionDone:
 	case <-time.After(5 * time.Second):
-		t.Fatal("receiving server published no coordination.message event")
+		t.Fatal("first admission did not settle")
 	}
-	if admits.Load() != 1 || statuses.Load() < 1 {
-		t.Fatal("lost reply replayed admission instead of querying status", admits.Load(), statuses.Load())
+	wantAdmits := int64(1)
+	if beforeCommit {
+		wantAdmits = 2
+	}
+	if admits.Load() != wantAdmits || statuses.Load() < 1 || (absent.Load() > 0) != beforeCommit {
+		t.Fatalf("admission/status/absent exchanges = %d/%d/%d; want %d admits, at least one status, absent=%v",
+			admits.Load(), statuses.Load(), absent.Load(), wantAdmits, beforeCommit)
+	}
+	// An idempotent replay can issue another arrival notice. Each notice
+	// carries the same record identity and no message content.
+	for range wantAdmits {
+		select {
+		case ev := <-arrivals.C:
+			if ev.Type != "coordination.message" || ev.SessionID != target.Session || ev.Data["record_id"] != result.Record {
+				t.Fatalf("arrival event = %+v", ev)
+			}
+			if _, leaked := ev.Data["text"]; leaked {
+				t.Fatal("arrival event carries message text")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("receiving server published no coordination.message event")
+		}
 	}
 	recipient := p.b.CoordinationAgentHandler()
 	viewResponse := request(recipient, "GET", "/view", "", p.remote[1].Capability)
@@ -153,13 +222,21 @@ func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t 
 		{"complete", "completed"},
 	} {
 		action := plane.Request{ID: "remote-receipt-" + receipt.action, Action: receipt.action, Record: result.Record}
-		response := request(recipient, "POST", "/act", directoryJSON(action), p.remote[1].Capability)
-		requireStatus(t, response, http.StatusOK)
 		var recorded plane.Result
-		if err := json.Unmarshal(response.Body.Bytes(), &recorded); err != nil {
-			t.Fatalf("recipient %s action returned an invalid receipt", receipt.action)
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			response := request(recipient, "POST", "/act", directoryJSON(action), p.remote[1].Capability)
+			requireStatus(t, response, http.StatusOK)
+			recorded = plane.Result{}
+			if err := json.Unmarshal(response.Body.Bytes(), &recorded); err != nil {
+				t.Fatalf("recipient %s action returned an invalid receipt", receipt.action)
+			}
+			t.Logf("recipient %s action returned disposition %q, state %q", receipt.action, recorded.Status, recorded.State)
+			if recorded.Status != "project-unavailable" || time.Now().After(deadline) {
+				break
+			}
+			time.Sleep(30 * time.Millisecond)
 		}
-		t.Logf("recipient %s action returned disposition %q, state %q", receipt.action, recorded.Status, recorded.State)
 		if recorded.Status != "recorded" || recorded.State != receipt.state || recorded.Record != result.Record {
 			t.Errorf("recipient %s action did not record the expected %s receipt for the message", receipt.action, receipt.state)
 		}
@@ -233,6 +310,65 @@ func TestCoordinationRemoteHandoffSurvivesCanceledRepositoryProof(t *testing.T) 
 	}
 }
 
+func TestCoordinationRemoteHandoffSurvivesCanceledRecipientProof(t *testing.T) {
+	var exchanges atomic.Int64
+	var reachedRoots atomic.Bool
+	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != coordinationMessagesPath || exchanges.Add(1) != 1 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		observed := gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
+			if event.Phase == "repository.roots" {
+				reachedRoots.Store(true)
+				cancel()
+			}
+		})
+		next.ServeHTTP(w, r.WithContext(observed))
+	})
+	for _, server := range []*Server{p.a, p.b} {
+		server.sessionCoord.cancel()
+		<-server.sessionCoord.done
+		server.sessionCoord.cancel = nil
+	}
+	p.messaging(t, true)
+
+	target := p.remote[1].Subject
+	operation := plane.Request{ID: "handoff-after-recipient-proof", Action: "message", Target: &target, Kind: "handoff", Text: "Review after recipient repository verification."}
+	response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
+	requireStatus(t, response, http.StatusOK)
+	var result plane.Result
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Transport != "pending" {
+		t.Fatal("handoff was not queued", err)
+	}
+	node, err := p.a.coordinationNode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := p.a.sessionCoord.service.RemoteRecords(node)
+	if err != nil || len(records) != 1 {
+		t.Fatal("original handoff is missing from the outbox", err)
+	}
+	original := records[0].Envelope.Hash()
+	if err := p.a.maintainCoordinationMessages(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	records, err = p.a.sessionCoord.service.RemoteRecords(node)
+	if err != nil || len(records) != 1 || records[0].Envelope.Hash() != original || !records[0].Attempted ||
+		records[0].Admitted || records[0].Transport != "recipient-project-unavailable" || !reachedRoots.Load() || exchanges.Load() != 1 {
+		t.Fatalf("canceled recipient proof did not retain the original handoff: records=%d roots=%t exchanges=%d err=%v", len(records), reachedRoots.Load(), exchanges.Load(), err)
+	}
+	if err := p.a.maintainCoordinationMessages(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	coordinationMessageWait(t, p, result.Record, "admitted", "remote-admitted")
+	if exchanges.Load() != 3 {
+		t.Fatalf("expected initial admission, status lookup and admission of the original handoff: got %d exchanges", exchanges.Load())
+	}
+}
+
 func TestCoordinationRemoteMessagePermissionsAndRevocation(t *testing.T) {
 	p := peerPair(t)
 	// Quiesce the isolated source before establishing fresh snapshots. Canceling
@@ -284,6 +420,153 @@ func TestCoordinationRemoteMessagePermissionsAndRevocation(t *testing.T) {
 	p.share(t, false)
 	wire := plane.WireMessage{}
 	requireStatus(t, request(p.bh, "POST", coordinationMessagesPath, directoryJSON(coordinationMessageExchange{"admit", wire}), p.secret), 403)
+}
+
+func TestCoordinationRemoteMessageRequiresTargetInCurrentPeerSnapshot(t *testing.T) {
+	p := peerPair(t)
+	// Drive both sides explicitly so the cached snapshot matches each control.
+	for _, server := range []*Server{p.a, p.b} {
+		server.sessionCoord.cancel()
+		<-server.sessionCoord.done
+		server.sessionCoord.cancel = nil
+	}
+	target := p.remote[1].Subject
+	snapshots, err := p.b.coordinationSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gitLink string
+	for _, snapshot := range snapshots {
+		if snapshot.ID == target.Session {
+			gitLink = filepath.Join(snapshot.ExecCwd, ".git")
+			break
+		}
+	}
+	if gitLink == "" {
+		t.Fatal("missing recipient worktree")
+	}
+	link, err := os.ReadFile(gitLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoreLink := func() {
+		if err := os.WriteFile(gitLink, link, 0600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(restoreLink)
+	// A broken gitdir stops Git from falling back to the enclosing repository.
+	if err := os.WriteFile(gitLink, []byte("gitdir: ./unavailable-worktree-gitdir\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p.messaging(t, true)
+	view := p.view(t, 0)
+	if len(view.Peers) != 1 || view.Peers[0].State != "current" || view.Peers[0].Snapshot == nil ||
+		len(view.Peers[0].Snapshot.Members) != 1 || view.Peers[0].Snapshot.Members[0].Ref != p.remote[0].Subject {
+		t.Fatal("expected an authorized current snapshot containing only the other recipient")
+	}
+	send := func(id string) plane.Result {
+		t.Helper()
+		operation := plane.Request{ID: id, Action: "message", Target: &target, Kind: "handoff", Text: "Review after peer verification."}
+		response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
+		requireStatus(t, response, 200)
+		var result plane.Result
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if denied := send("missing-recipient"); denied.Status != "peer-unavailable" || denied.Record != "" {
+		t.Fatal("a missing recipient acquired a route")
+	}
+	restoreLink()
+	p.refresh(t)
+	if queued := send("verified-recipient"); queued.Transport != "pending" || queued.Record == "" {
+		t.Fatal("a fresh verified recipient did not acquire a route")
+	}
+}
+
+func TestCoordinationRemoteMessageIgnoresOlderUnavailableSnapshot(t *testing.T) {
+	var delay, unavailable atomic.Bool
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	defer once.Do(func() { close(release) })
+	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == coordinationSnapshotPath {
+			if delay.CompareAndSwap(true, false) {
+				close(started)
+				select {
+				case <-release:
+				case <-r.Context().Done():
+					return
+				}
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			if unavailable.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+	// Drive both refreshes explicitly so their completion order is controlled.
+	p.a.sessionCoord.cancel()
+	<-p.a.sessionCoord.done
+	p.a.sessionCoord.cancel = nil
+	p.messaging(t, true)
+	node, err := p.a.coordinationNode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := p.a.coordinationSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := p.a.coordinationInputs(node, snapshots)
+	refresh := func() error { return p.a.refreshCoordinationPeers(t.Context(), inputs) }
+	done := make(chan error, 1)
+	delay.Store(true)
+	go func() { done <- refresh() }()
+	select {
+	case <-started:
+	case <-time.After(coordinationPeerRequestTimeout):
+		t.Fatal("older refresh did not reach the peer")
+	}
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	once.Do(func() { close(release) })
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(coordinationPeerRequestTimeout):
+		t.Fatal("older refresh did not finish")
+	}
+	target := p.remote[1].Subject
+	send := func(id string) plane.Result {
+		t.Helper()
+		operation := plane.Request{ID: id, Action: "message", Target: &target, Kind: "handoff", Text: "Review the current peer snapshot."}
+		response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
+		requireStatus(t, response, http.StatusOK)
+		var result plane.Result
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if result := send("handoff-after-older-fetch"); result.Transport != "pending" || result.Record == "" {
+		t.Fatalf("older transient failure blocked the newer route: %s", result.Status)
+	}
+	unavailable.Store(true)
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if result := send("handoff-after-newer-fetch"); result.Status != "peer-unavailable" || result.Record != "" {
+		t.Fatalf("newer transient failure left a usable route: %s", result.Status)
+	}
 }
 
 func TestCoordinationMessageRevocationDuringStatusPreventsAdmission(t *testing.T) {

@@ -278,9 +278,8 @@ export const api = {
   createUSBForwarding: (spec: USBForwardingSpec) => request<USBForwardingTicket>('/usb-forwardings', { method: 'POST', body: JSON.stringify(spec) }),
   stopUSBForwarding: (id: string) => request<USBForwardingLease>(`/usb-forwardings/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
 
-  getSessionRecovery: (id: string, signal?: AbortSignal) => request<SessionRecovery>(`/session-recovery/${encodeURIComponent(id)}`, { signal, cache: 'no-store' }),
+  getSessionRecovery: (id: string) => request<SessionRecovery>(`/session-recovery/${encodeURIComponent(id)}?view=summary`, { cache: 'no-store' }),
   recoverSession: (id: string, input: RecoveryRequest) => request<{ outcome: string; code?: string }>(`/session-recovery/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(input) }),
-  setAutoRecovery: (id: string, enabled: boolean) => request<{ auto_resume: boolean }>(`/session-recovery/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ auto_resume: enabled }) }),
   verifyServerIdentity: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}/verify-identity`, { method: 'POST', body: '{}' }),
   getDiscoveredNodes: () => request<NodeDiscovery>('/discovered-nodes'),
   credentialAIChat: (message: string) => request<{ reply: string; model: string; source: string }>('/ai/chat', { method: 'POST', body: JSON.stringify({ message, history: [] }) }),
@@ -358,6 +357,9 @@ export const api = {
   deleteSession: (id: string) =>
     request<void>(`/sessions/${id}`, { method: 'DELETE' }),
   getExternalAttachment: (id: string) => request<ExternalTmuxPreview>(`/session-external-attachments/${id}`),
+  reconnectInactiveSession: (id: string) => request<Session>(`/sessions/${encodeURIComponent(id)}/reconnect`, {
+    method: 'POST', body: JSON.stringify({ onlyIfInactive: true }),
+  }),
   reconnectSession: (id: string, password?: string, externalSelection?: string) =>
     request<Session>(`/sessions/${id}/reconnect`, {
       method: 'POST',

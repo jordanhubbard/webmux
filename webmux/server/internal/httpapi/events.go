@@ -17,6 +17,12 @@ var eventKeepalive = 20 * time.Second
 
 const eventWriteTimeout = 10 * time.Second
 
+// CloseEventStreams ends the owner event feeds so they cannot hold the HTTP
+// drain open while the server waits for ordinary requests to finish.
+func (s *Server) CloseEventStreams() {
+	s.sessions.CloseEventStreams()
+}
+
 // parseEventPosition reads the resume position from ?after (and ?epoch) or the
 // Last-Event-ID header, whose value is "<epoch>:<seq>" as sent in `id:` lines
 // (a bare "<seq>" is also accepted).

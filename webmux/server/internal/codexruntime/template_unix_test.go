@@ -193,6 +193,39 @@ func TestCoordinationTemplateRuntimeVersionIsExactAndFrontendNameIsIndependent(t
 	}
 }
 
+func TestSharedViewerDaemonMatchesTheLaunchedCLI(t *testing.T) {
+	osName := runtime.GOOS
+	if osName == "darwin" {
+		osName = "macos"
+	}
+	for _, test := range []struct {
+		cliVersion, daemonVersion, expectedHome string
+		allowed                                 bool
+	}{
+		{"0.174.0", "0.174.0", "/private/home", true},
+		{"0.177.0", "0.177.0", "/private/home", true},
+		{"0.177.0", "0.174.0", "/private/home", false},
+		{"0.174.0", "0.177.0", "/private/home", false},
+		{"0.177.1", "0.177.1", "/private/home", true},
+		{"0.177.1", "0.177.0", "/private/home", false},
+		{"0.177.0", "0.177.1", "/private/home", false},
+		{"0.177.2", "0.177.2", "/private/home", false},
+		{"0.177.0-preview", "0.177.0", "/private/home", false},
+		{"0.177.0", "0.177.0", "/another/home", false},
+	} {
+		client := &Client{
+			nativeHome: "/private/home", nativeAgent: "fixture/" + test.daemonVersion + " (test)",
+			nativeFamily: "unix", nativeOS: osName,
+		}
+		if err := client.VerifyViewerDaemon(test.expectedHome, "codex-cli "+test.cliVersion); (err == nil) != test.allowed {
+			t.Errorf("CLI %s, daemon %s, home %s: VerifyViewerDaemon = %v", test.cliVersion, test.daemonVersion, test.expectedHome, err)
+		}
+		if (test.daemonVersion == "0.177.0" || test.daemonVersion == "0.177.1") && client.qualifiedTemplateHome("/private/home") {
+			t.Error("viewer qualification enabled coordination configuration")
+		}
+	}
+}
+
 func (s *templateFixture) ensure(helper string, upgrade bool, permit func() error) error {
 	helper = filepath.Join(s.home, strings.TrimPrefix(helper, "/"))
 	if err := os.MkdirAll(filepath.Dir(helper), 0700); err != nil {

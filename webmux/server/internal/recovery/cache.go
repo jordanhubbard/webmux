@@ -23,6 +23,7 @@ type HostState struct {
 	BrowserRequest          *BrowserRequest           `json:"browser_request,omitempty"`
 	KeyDigest               string                    `json:"key_digest"`
 	Recording               bool                      `json:"recording"`
+	ClaudeTurn              *claudeTurnReceipt        `json:"claude_turn,omitempty"`
 	Revision                uint64                    `json:"revision"`
 	Command                 *Event                    `json:"command,omitempty"`
 	CLI                     *Event                    `json:"cli,omitempty"`
@@ -190,6 +191,9 @@ func publishHostState(root *os.Root, cache, id string, state *HostState, missing
 			return nil, err
 		}
 	}
+	if !state.Recording {
+		state.ClaudeTurn = nil
+	}
 	after, err := json.Marshal(state)
 	if err != nil {
 		return nil, err
@@ -329,11 +333,16 @@ func RecordHostEvent(event Event) error {
 				event.Command, replayable = SafeCommand(event.Command)
 				event.Redacted = event.Redacted || !replayable
 				state.Command, state.CLI, state.Complete = &event, nil, nil
+				state.ClaudeTurn = nil
 				state.Task = nil
 			}
 		case "cli":
 			if state.Recording {
 				event.Argv = safeArgv(event.Argv)
+				if turn := state.ClaudeTurn; turn != nil && (event.CLI != "claude" || event.Instance != turn.Instance ||
+					ValidNativeID("claude", event.SessionID) && event.SessionID != turn.SessionID) {
+					state.ClaudeTurn = nil
+				}
 				for _, checkpoint := range []*TaskCheckpoint{state.TaskCheckpoint, state.TaskHistory} {
 					if checkpoint != nil && ValidNativeID(event.CLI, event.SessionID) &&
 						(checkpoint.Provider != event.CLI || checkpoint.NativeSessionID != event.SessionID) {

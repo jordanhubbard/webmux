@@ -35,11 +35,26 @@ func coordinationInspectionTrace(ctx context.Context, logger *slog.Logger, reque
 		overflow := dropped
 		mu.Unlock()
 		for _, event := range snapshot {
-			logger.DebugContext(ctx, "coordination repository witness", "request", request,
+			fields := []any{"request", request,
 				"phase", event.Phase, "executable_resolution", event.ExecutableResolution,
 				"prepare_ns", event.Prepare.Nanoseconds(), "start_ns", event.Start.Nanoseconds(),
 				"wait_ns", event.Wait.Nanoseconds(), "remaining_ns", event.Remaining.Nanoseconds(),
-				"has_deadline", event.HasDeadline, "outcome", event.Outcome, "exit_code", event.ExitCode)
+				"has_deadline", event.HasDeadline, "outcome", event.Outcome, "exit_code", event.ExitCode}
+			if timing := event.WindowsProcess; timing != nil {
+				fields = append(fields, slog.Group("windows_process",
+					slog.Int64("elapsed_ns", timing.Elapsed.Nanoseconds()),
+					slog.Int64("cpu_ns", timing.CPU.Nanoseconds()),
+					slog.Int64("after_exit_ns", timing.AfterExit.Nanoseconds())))
+			}
+			if timing := event.WindowsWait; timing != nil {
+				wait := []any{slog.Int64("output_drain_ns", timing.OutputDrain.Nanoseconds()),
+					slog.Int64("job_cleanup_ns", timing.JobCleanup.Nanoseconds())}
+				if timing.ExitObservedAfter != nil {
+					wait = append(wait, slog.Int64("exit_observed_after_ns", timing.ExitObservedAfter.Nanoseconds()))
+				}
+				fields = append(fields, slog.Group("windows_wait", wait...))
+			}
+			logger.DebugContext(ctx, "coordination repository witness", fields...)
 		}
 		if overflow != 0 {
 			logger.DebugContext(ctx, "coordination repository witnesses truncated", "request", request, "dropped", overflow)

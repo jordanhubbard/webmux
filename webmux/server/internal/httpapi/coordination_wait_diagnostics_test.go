@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -87,7 +88,7 @@ func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
 		seen[msg] = true
 		fields := []string{"broker_lock_ns", "publication_ns"}
 		if msg == "coordination admission timing" {
-			fields = []string{"broker_snapshot_ns", "input_projection_ns", "authority_ns", "release_ns", "total_ns"}
+			fields = []string{"broker_snapshot_ns", "broker_lock_wait_ns", "broker_clone_ns", "input_projection_ns", "authority_ns", "release_ns", "total_ns"}
 			if entry["snapshot_acquired"] != true || entry["canceled"] != false {
 				t.Fatal("admission diagnostics lost snapshot/cancellation state", entry)
 			}
@@ -109,6 +110,78 @@ func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
 	for _, private := range []string{access.Capability, created.ID, s.store.Home} {
 		if strings.Contains(logs.String(), private) {
 			t.Fatal("wait diagnostics exposed capability, session or path metadata")
+		}
+	}
+}
+
+func TestCoordinationSnapshotExportMeasuresProjectionOutsideLog(t *testing.T) {
+	server, _ := fixture(t, "local")
+	federationAccounts(t, server)
+	var logs bytes.Buffer
+	blocked := false
+	server.logger = slog.New(slog.NewJSONHandler(coordinationDiagnosticWriter(func(data []byte) (int, error) {
+		if bytes.Contains(data, []byte(`"msg":"coordination snapshot export"`)) {
+			done := make(chan struct{})
+			go func() {
+				_ = server.sessions.WithCoordinationSnapshot(func([]session.Session) error { return nil })
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				blocked = true
+			}
+		}
+		return logs.Write(data)
+	}), &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	const nonce = "0123456789abcdef0123456789abcdef"
+	const project = "private-snapshot-project"
+	const credential = "private-snapshot-credential"
+	req := httptest.NewRequest(http.MethodPost, "https://peer"+coordinationSnapshotPath,
+		strings.NewReader(`{"project_id":"`+project+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(coordinationclient.RequestTraceHeader, nonce)
+	ctx := context.WithValue(req.Context(), federationContextKey{}, serverGrant{
+		Owner: "owner", Coordination: true, Credential: credential,
+	})
+	w := httptest.NewRecorder()
+	server.exportCoordinationSnapshot(w, req.WithContext(ctx), "owner")
+	requireStatus(t, w, http.StatusOK)
+	if blocked {
+		t.Fatal("export logged while holding the broker lock")
+	}
+
+	var export map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatal(err)
+		}
+		if entry["msg"] == "coordination snapshot export" {
+			if export != nil {
+				t.Fatal("multiple reports for one export")
+			}
+			export = entry
+		}
+	}
+	if export["trace"] != nonce || export["canceled"] != false {
+		t.Fatal("export timing lost correlation or cancellation state", export)
+	}
+	var measured float64
+	for _, key := range []string{"broker_lock_wait_ns", "broker_clone_ns", "input_projection_ns", "authority_ns"} {
+		value, ok := export[key].(float64)
+		if !ok || value < 0 {
+			t.Fatal("missing or invalid export duration", key, export)
+		}
+		measured += value
+	}
+	if projection, ok := export["projection_ns"].(float64); !ok || projection < measured {
+		t.Fatal("projection total does not cover measured phases", export)
+	}
+	for _, private := range []string{project, credential, server.store.Home} {
+		if strings.Contains(logs.String(), private) {
+			t.Fatal("export timing exposed private request data")
 		}
 	}
 }

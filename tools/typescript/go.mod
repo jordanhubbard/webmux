@@ -1,6 +1,6 @@
 module webmux.local/typescript-toolchain
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/microsoft/typescript-go v0.0.0-20260708042240-2bd066d87f5b

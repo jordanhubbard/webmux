@@ -1,17 +1,20 @@
 #!/usr/bin/env node
-// Read-only release gate. Displays WebMux.app twice and never signs it.
+// Verify the installed app and optionally compare it with a previous version.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   assertCDHashUnchanged,
   assertDisplayArgsAreReadOnly,
-  assertReleaseSignature,
+  assertDistributionSignature,
+  developerIDApplicationRequirement,
   missingStableSignatureCredential,
+  officialReleaseRequirement,
   signatureDisplayArgs,
+  verifyCompatibleUpgrade,
 } from './macos-app.mts';
+import type { MacReleaseArtifact } from './macos-app.mts';
 
 function display(target: string): string {
   const args = signatureDisplayArgs(target);
@@ -28,18 +31,32 @@ function fail(message: string): never {
 
 function main(): void {
   if (process.platform !== 'darwin') {
-    fail(`macOS signature check cannot succeed on ${process.platform}. Run it on macOS against WebMux.app. It only displays the signature and does not sign.`);
+    fail(`macOS signature check cannot succeed on ${process.platform}. Run it on macOS against WebMux.app.`);
   }
-  const target = path.resolve(process.argv[2] ?? path.join(os.homedir(), 'Applications', 'WebMux.app'));
-  if (!fs.existsSync(target)) fail(`No WebMux.app at ${target}.`);
+  const [first, second, third, ...extra] = process.argv.slice(2);
+  let releaseArtifact: MacReleaseArtifact | undefined;
+  if (first === '--official-release') {
+    if ((second !== 'app' && second !== 'server' && second !== 'client') || !third || extra.length) {
+      fail('Usage: check-macos-signature.mts --official-release <app|server|client> <path>');
+    }
+    releaseArtifact = second;
+  }
+  const target = path.resolve((releaseArtifact ? third : first) ?? path.join(os.homedir(), 'Applications', 'WebMux.app'));
+  const previous = releaseArtifact ? undefined : second;
+  if (!fs.existsSync(target)) fail(`No signed artifact at ${target}.`);
   try {
-    const first = display(target);
-    assertReleaseSignature(first);
-    assertCDHashUnchanged(first, display(target));
+    const signed = display(target);
+    assertDistributionSignature(signed);
+    const requirement = releaseArtifact ? officialReleaseRequirement(releaseArtifact) : developerIDApplicationRequirement;
+    const verification = !releaseArtifact || releaseArtifact === 'app' ? '--deep' : '--check-notarization';
+    execFileSync('/usr/bin/codesign', ['--verify', '--strict', verification, `-R=${requirement}`, target], { stdio: 'pipe' });
+    if (previous) verifyCompatibleUpgrade(path.resolve(previous), target);
+    assertCDHashUnchanged(signed, display(target));
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
   }
-  console.log(`Stable signature at ${target}. CDHash unchanged across two read-only checks.`);
+  console.log(`Verified Developer ID signature at ${target}. CDHash unchanged across two read-only checks.`);
+  if (previous) console.log('Both apps satisfy the same macOS code identity checks.');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main();
+main();

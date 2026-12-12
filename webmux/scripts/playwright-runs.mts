@@ -1,5 +1,12 @@
 import path from 'node:path';
 
+export function canIsolatePlaywrightFiles(args: readonly string[]): boolean {
+  // Exact file invocations preserve complete spec selection. Leave line
+  // selectors, regex filters and options such as shards to Playwright.
+  return args.length === 0 || (args.length > 1 &&
+    args.every(arg => /^[\w./\\][\w./\\-]*\.spec\.[cm]?[jt]sx?$/.test(arg)));
+}
+
 /** Turn Playwright's own discovery into complete, isolated file invocations. */
 export function isolatedPlaywrightRuns(report: unknown, outputRoot = 'test-results'): string[][] {
   if (!report || typeof report !== 'object') throw new Error('Invalid Playwright discovery');

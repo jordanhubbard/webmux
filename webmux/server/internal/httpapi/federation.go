@@ -462,12 +462,17 @@ func (s *Server) serverTerminal(w http.ResponseWriter, r *http.Request) {
 	if commonStream {
 		target.Path = plan.path
 	}
-	// Renderer selection belongs to the viewer, while the destination and
-	// credential belong to this controller. Match terminalSocket's first-value
-	// semantics without forwarding any browser credentials or other query keys.
-	if profile := r.URL.Query().Get("snapshot_profile"); profile != "" {
-		target.RawQuery = url.Values{"snapshot_profile": {profile}}.Encode()
+	// Forward only the supported viewer options. The controller owns the
+	// upstream destination and credential.
+	viewerQuery := r.URL.Query()
+	upstreamQuery := url.Values{}
+	if profile := viewerQuery.Get("snapshot_profile"); profile != "" {
+		upstreamQuery.Set("snapshot_profile", profile)
 	}
+	if !commonStream && r.Context().Value(nativeBridgeRouteKey{}) != true && viewerQuery.Get(viewerHeartbeatQuery) == "1" {
+		upstreamQuery.Set(viewerHeartbeatQuery, "1")
+	}
+	target.RawQuery = upstreamQuery.Encode()
 	dialer := &websocket.Dialer{HandshakeTimeout: 5 * time.Second}
 	if peer.Identity != (nodeIdentity{}) {
 		dialer.NetDialTLSContext = s.nodePeerDialer(peer, token)

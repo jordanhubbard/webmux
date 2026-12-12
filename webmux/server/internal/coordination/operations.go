@@ -3,6 +3,7 @@ package coordination
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 	"unicode"
@@ -10,6 +11,8 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 )
+
+var errReceiptProjectUnverified = errors.New("recipient repository is unverified")
 
 func validateRequest(r Request) bool {
 	if !validText(r.ID, 128) || len(r.ID) < 8 {
@@ -130,6 +133,12 @@ func (s *Service) ExecuteWithPeers(node, token string, inputs []MemberInput, req
 		} else {
 			result, err = apply(tx, member, request, now)
 		}
+		if err == errReceiptProjectUnverified {
+			// A receipt still needs current repository proof. Keep this request
+			// ID available for a retry after the same binding is verified.
+			result = Result{Status: "project-unavailable"}
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -228,7 +237,13 @@ func receiptMessage(tx *bolt.Tx, actor Member, r Request, now time.Time) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	if !exists || message.To != actor.Ref || !visibleToMember(message, actor) {
+	if !exists || message.To != actor.Ref {
+		return Result{Status: "not-owned"}, nil
+	}
+	if message.Project != "" && actor.Project == nil && actor.ProjectStatus == "repository-unverified" {
+		return Result{}, errReceiptProjectUnverified
+	}
+	if !visibleToMember(message, actor) {
 		return Result{Status: "not-owned"}, nil
 	}
 	ranks := map[string]int{"admitted": 0, "delivered": 1, "acknowledged": 2, "completed": 3}

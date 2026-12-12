@@ -3,12 +3,15 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"sort"
 	"sync"
@@ -16,6 +19,7 @@ import (
 	"time"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 )
 
@@ -24,6 +28,15 @@ const coordinationPeerAge = 30 * time.Second
 const coordinationPeerRequestTimeout = 5 * time.Second
 const coordinationWorkHeader = "X-WebMux-Work-Offers"
 const coordinationNativeContextHeader = "X-WebMux-Native-Project-Context"
+
+type coordinationPeerWireTraceKey struct{}
+
+const (
+	peerTLSReady = 1 << iota
+	peerIdentityVerified
+	peerRequestWritten
+	peerResponseStarted
+)
 
 type coordinationPeerCache struct {
 	policy *coordinationPeerScope // Invalidates preparation across global policy withdrawal.
@@ -38,8 +51,9 @@ type coordinationPeerCache struct {
 // Pointer identity distinguishes continuous authorization from a later identical
 // mapping. Keeping the key also makes these tokens nonzero-sized allocations.
 type coordinationPeerScope struct {
-	key    string
-	serial uint64
+	key         string
+	serial      uint64
+	lastCurrent time.Time // Start of the request that supplied the cached snapshot, protected by cache.mu.
 }
 
 var coordinationPeerScopeSerial atomic.Uint64
@@ -175,6 +189,20 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 		writeError(w, 400, "A verified project selector is required")
 		return
 	}
+	var started time.Time
+	var inventory, bindings, projection, inputsElapsed, authorityElapsed time.Duration
+	var brokerTiming session.CoordinationSnapshotTiming
+	if trace := r.Header.Get(coordinationclient.RequestTraceHeader); coordinationclient.ValidRequestTrace(trace) && s.logger.Enabled(r.Context(), slog.LevelDebug) {
+		started = time.Now()
+		defer func() {
+			s.logger.DebugContext(r.Context(), "coordination snapshot export", "trace", trace,
+				"inventory_ns", inventory.Nanoseconds(), "bindings_ns", bindings.Nanoseconds(),
+				"projection_ns", projection.Nanoseconds(), "broker_lock_wait_ns", brokerTiming.LockWait.Nanoseconds(),
+				"broker_clone_ns", brokerTiming.Clone.Nanoseconds(), "input_projection_ns", inputsElapsed.Nanoseconds(),
+				"authority_ns", authorityElapsed.Nanoseconds(), "total_ns", time.Since(started).Nanoseconds(),
+				"canceled", r.Context().Err() != nil)
+		}()
+	}
 	snapshots, err := s.coordinationSnapshots()
 	if err != nil {
 		s.coordinationError(w, err)
@@ -188,7 +216,13 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
+	if !started.IsZero() {
+		inventory = time.Since(started)
+	}
 	s.refreshCoordinationBindings(ctx, own)
+	if !started.IsZero() {
+		bindings = time.Since(started) - inventory
+	}
 	node, err := s.coordinationNode()
 	if err != nil {
 		s.coordinationError(w, err)
@@ -197,17 +231,34 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	var view plane.View
 	var work *plane.PeerWorkSnapshot
 	var workAt time.Time
-	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
-		var e error
+	project := func(all []session.Session) error {
+		var inputStarted, authorityStarted time.Time
+		if !started.IsZero() {
+			inputStarted = time.Now()
+		}
 		inputs := s.coordinationInputs(node, all)
+		if !started.IsZero() {
+			authorityStarted = time.Now()
+			inputsElapsed = authorityStarted.Sub(inputStarted)
+		}
+		var e error
 		view, e = s.sessionCoord.service.OwnerView(node, owner, inputs)
 		if e == nil && view.Enabled && grant.CoordinationWork && r.Header.Get(coordinationWorkHeader) == "v1" {
 			var offers plane.PeerWorkSnapshot
 			offers, workAt, e = s.sessionCoord.service.PeerWorkOffers(node, owner, selector.Project, inputs)
 			work = &offers
 		}
+		if !started.IsZero() {
+			authorityElapsed = time.Since(authorityStarted)
+		}
 		return e
-	})
+	}
+	if started.IsZero() {
+		err = s.sessions.WithCoordinationSnapshot(project)
+	} else {
+		brokerTiming, err = s.sessions.WithCoordinationSnapshotTiming(project)
+		projection = time.Since(started) - inventory - bindings
+	}
 	if err != nil {
 		s.coordinationError(w, err)
 		return
@@ -244,8 +295,7 @@ func (s *Server) exportCoordinationSnapshot(w http.ResponseWriter, r *http.Reque
 	}
 	writeJSON(w, 200, snapshot)
 }
-func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordinationPeerJob) (plane.ProjectSnapshot, string) {
-	var snapshot plane.ProjectSnapshot
+func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordinationPeerJob) (snapshot plane.ProjectSnapshot, outcome string) {
 	if !validSavedCredential(job.token) {
 		return snapshot, "unauthorized"
 	}
@@ -266,6 +316,32 @@ func (s *Server) fetchCoordinationSnapshot(ctx context.Context, job coordination
 	request.Header.Set(coordinationNativeContextHeader, "v1")
 	if job.peer.CoordinationWork {
 		request.Header.Set(coordinationWorkHeader, "v1")
+	}
+	if s.logger.Enabled(ctx, slog.LevelDebug) {
+		var nonce [16]byte
+		_, _ = rand.Read(nonce[:])
+		trace := hex.EncodeToString(nonce[:])
+		started := time.Now()
+		var stages atomic.Uint32
+		dialCtx := context.WithValue(ctx, coordinationPeerWireTraceKey{}, &stages)
+		request = request.WithContext(httptrace.WithClientTrace(dialCtx, &httptrace.ClientTrace{
+			GotConn: func(httptrace.GotConnInfo) { stages.Or(peerIdentityVerified) },
+			WroteRequest: func(info httptrace.WroteRequestInfo) {
+				if info.Err == nil {
+					stages.Or(peerRequestWritten)
+				}
+			},
+			GotFirstResponseByte: func() { stages.Or(peerResponseStarted) },
+		}))
+		request.Header.Set(coordinationclient.RequestTraceHeader, trace)
+		defer func() {
+			observed := stages.Load()
+			s.logger.DebugContext(ctx, "coordination snapshot request", "trace", trace,
+				"tls_ready", observed&peerTLSReady != 0, "identity_verified", observed&peerIdentityVerified != 0,
+				"request_written", observed&peerRequestWritten != 0, "response_started", observed&peerResponseStarted != 0,
+				"outcome", outcome, "members", len(snapshot.Members), "claims", len(snapshot.Claims),
+				"elapsed_ns", time.Since(started).Nanoseconds(), "canceled", ctx.Err() != nil)
+		}()
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
@@ -387,7 +463,7 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 				attempted.Add(1)
 				// Anchor remote lease duration before network I/O. Cache authorization
 				// uses scope identity independently of this clock observation.
-				started := time.Now().UTC()
+				started := time.Now()
 				requestCtx, stop := context.WithTimeout(ctx, coordinationPeerRequestTimeout)
 				snapshot, state := s.fetchCoordinationSnapshot(requestCtx, job)
 				stop()
@@ -405,11 +481,18 @@ func (s *Server) refreshCoordinationPeers(parent context.Context, inputs []plane
 				}
 				if state == "current" {
 					expires := now.Add(coordinationPeerAge)
-					observation.Requested = &started
+					requested := started.UTC()
+					observation.Requested = &requested
 					observation.Observed = &now
 					observation.Expires = &expires
 					observation.Snapshot = &snapshot
+					job.scope.lastCurrent = started
 				} else if old, ok := cache.values[job.key]; ok && state == "unavailable" && old.Expires != nil && now.Before(*old.Expires) && old.Snapshot != nil {
+					// An older transport failure cannot invalidate the newer observation.
+					if old.State == "current" && started.Before(job.scope.lastCurrent) {
+						cache.mu.Unlock()
+						continue
+					}
 					observation = old
 					observation.State = "stale"
 				}

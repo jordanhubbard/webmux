@@ -23,10 +23,16 @@ export interface WebSocketHandle {
 const MAX_PENDING_BYTES = 512 * 1024;
 const INITIAL_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30_000;
+const VIEWER_TIMEOUT_MS = 20_000;
 
 export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heartbeatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearHeartbeat = useCallback(() => {
+    if (heartbeatTimerRef.current !== null) clearTimeout(heartbeatTimerRef.current);
+    heartbeatTimerRef.current = null;
+  }, []);
   const attemptRef = useRef(0);
   const closedRef = useRef(false);
   // Messages sent before the socket reaches OPEN (e.g. the initial terminal
@@ -56,11 +62,12 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       closedRef.current = true;
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
+      clearHeartbeat();
       wsRef.current?.close(1000);
     };
     window.addEventListener('webmux:auth-expired', closeExpiredConnection);
     return () => window.removeEventListener('webmux:auth-expired', closeExpiredConnection);
-  }, []);
+  }, [clearHeartbeat]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -72,7 +79,11 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       if (closedRef.current) return;
 
       const base = buildWsUrl(sessionId, presentationOperation);
-      const url = snapshotProfile ? `${base}${base.includes("?") ? "&" : "?"}snapshot_profile=${encodeURIComponent(snapshotProfile)}` : base;
+      const query = new URLSearchParams();
+      if (snapshotProfile) query.set('snapshot_profile', snapshotProfile);
+      // Older presentation endpoints reject additional query keys.
+      if (!presentationOperation) query.set('viewer_heartbeat', '1');
+      const url = query.size ? `${base}${base.includes('?') ? '&' : '?'}${query}` : base;
       const ws = new WebSocket(url);
       wsRef.current = ws;
 
@@ -90,34 +101,54 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         onOpenRef.current?.();
       };
 
-      ws.onclose = (event) => {
+      function disconnected({ code, reason }: Pick<CloseEvent, 'code' | 'reason'>) {
         if (closedRef.current || wsRef.current !== ws) return;
+        clearHeartbeat();
         wsRef.current = null;
         if (pendingInputRef.current) onSendErrorRef.current?.('Connection closed before queued input was sent. Please retry.');
         pendingInputRef.current = false;
         pendingRef.current = [];
         pendingBytesRef.current = 0;
         onCloseRef.current?.();
-        if (event.code === 1008 && event.reason === 'Unauthorized') {
+        if (code === 1008 && reason === 'Unauthorized') {
           closedRef.current = true;
           onUnauthorizedRef.current?.();
           signalAuthExpired();
           return;
         }
-        if (event.code === 1008 && event.reason.startsWith('Reload WebMux to restore')) {
+        if (code === 1008 && reason.startsWith('Reload WebMux to restore')) {
           closedRef.current = true;
-          onSendErrorRef.current?.(event.reason);
+          onSendErrorRef.current?.(reason);
           return;
         }
-        if (event.code === 1008 && event.reason) {
-          onSendErrorRef.current?.(`Terminal viewer rejected: ${event.reason}`);
+        if (code === 1008 && reason) {
+          onSendErrorRef.current?.(`Terminal viewer rejected: ${reason}`);
         }
-        // 1000 = intentional close (component unmount, session deleted)
-        if (event.code === 1000) return;
+        // A relay can close a viewer normally while its terminal is still
+        // running. Local closes are handled by closedRef and the socket guard.
+        if (code === 1000 && reason === 'Session deleted') {
+          closedRef.current = true;
+          return;
+        }
         const delay = Math.min(INITIAL_DELAY_MS * Math.pow(2, attemptRef.current), MAX_DELAY_MS);
         attemptRef.current++;
         reconnectTimerRef.current = setTimeout(connect, delay);
-      };
+      }
+      ws.onclose = disconnected;
+
+      function renewHeartbeat() {
+        clearHeartbeat();
+        heartbeatTimerRef.current = setTimeout(() => {
+          if (closedRef.current || wsRef.current !== ws) return;
+          if (document.hidden) {
+            renewHeartbeat();
+            return;
+          }
+          // The old socket may never finish its close handshake.
+          disconnected({ code: 1006, reason: '' });
+          ws.close(4000, 'Viewer heartbeat timed out');
+        }, VIEWER_TIMEOUT_MS);
+      }
 
       ws.onerror = (e) => console.error('WebSocket error', e);
 
@@ -125,6 +156,11 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         if (closedRef.current || wsRef.current !== ws) return;
         try {
           const msg = JSON.parse(event.data) as WebSocketMessage;
+          if (msg.type === 'viewer_heartbeat') {
+            renewHeartbeat();
+            return;
+          }
+          if (heartbeatTimerRef.current !== null && typeof msg.type === 'string') renewHeartbeat();
           onMessageRef.current(msg);
         } catch {
           // ignore malformed messages
@@ -140,6 +176,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
       }
+      clearHeartbeat();
       wsRef.current?.close(1000);
       wsRef.current = null;
       // Drop anything still queued so a torn-down component can't leak
@@ -148,7 +185,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       pendingBytesRef.current = 0;
       pendingInputRef.current = false;
     };
-  }, [sessionId, enabled, snapshotProfile, presentationOperation]);
+  }, [sessionId, enabled, snapshotProfile, presentationOperation, clearHeartbeat]);
 
   const send = useCallback((msg: WebSocketMessage) => {
     const serialized = JSON.stringify(msg);
@@ -179,8 +216,9 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
     }
+    clearHeartbeat();
     wsRef.current?.close(1000);
-  }, []);
+  }, [clearHeartbeat]);
 
   return { send, close };
 }

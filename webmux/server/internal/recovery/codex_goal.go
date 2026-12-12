@@ -3,6 +3,7 @@ package recovery
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -25,8 +26,8 @@ type NativeGoalState struct {
 	CreatedAt int64  `json:"created_at" yaml:"created_at"`
 	UpdatedAt int64  `json:"updated_at" yaml:"updated_at"`
 	Status    string `json:"status" yaml:"status"`
-	// The attributed native turn and end offset of its start record, observed
-	// while this exact durable goal was active. Never infer this from a stop.
+	// The attributed native turn and end offset of its start record, linked
+	// to this exact durable goal by an active observation or a native result.
 	ObservedTurnID     string `json:"observed_turn_id,omitempty" yaml:"observed_turn_id,omitempty"`
 	ObservedTurnOffset int64  `json:"observed_turn_offset,omitempty" yaml:"observed_turn_offset,omitempty"`
 }
@@ -50,12 +51,12 @@ func (g *NativeGoalState) validate(id string) error {
 // mode=ro and query_only protect the goal data; SQLite's existing WAL locking
 // machinery may update its shared-memory read marks. Never use immutable mode,
 // which could ignore committed WAL state. Schema drift and missing state refuse.
-func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoalState, error) {
+func readCodexGoal(parent context.Context, a Activity, home string, publish bool) (*NativeGoalState, error) {
 	// A future runtime may retain an obsolete goals_1 beside a newer store.
 	// Matching columns alone must never select that stale database as authority.
 	switch a.CLIVersion {
-	case "codex-cli 0.172.0", "codex-cli 0.174.0":
-		// Both admitted runtimes use goals_1 and its checked revision schema.
+	case "codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0", "codex-cli 0.177.1":
+		// The admitted runtimes use goals_1 and its checked revision schema.
 	default:
 		return nil, errors.New("unqualified native goal store version")
 	}
@@ -87,6 +88,14 @@ func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoal
 		if _, err := os.Lstat(path + "-shm"); err != nil {
 			return nil, errors.New("native goal WAL has no readable shared memory")
 		}
+	}
+	var store *codexGoalPublication
+	if publish {
+		store, err = pinCodexGoalPublication(root, before)
+		if err != nil {
+			return nil, err
+		}
+		defer store.close()
 	}
 	uriPath := filepath.ToSlash(path)
 	if volume := filepath.VolumeName(path); volume != "" && !strings.HasPrefix(uriPath, "/") {
@@ -135,22 +144,79 @@ func readCodexGoal(parent context.Context, a Activity, home string) (*NativeGoal
 			return nil, errors.New("unsupported native goal store schema")
 		}
 	}
-	goal := &NativeGoalState{Store: path}
-	if tx.QueryRowContext(ctx, "SELECT thread_id,goal_id,status,created_at_ms,updated_at_ms FROM thread_goals WHERE thread_id = ?", a.NativeSessionID).Scan(&goal.ThreadID, &goal.ID, &goal.Status, &goal.CreatedAt, &goal.UpdatedAt) != nil {
-		return nil, errors.New("native goal row unavailable")
+	const lookup = "SELECT thread_id,goal_id,status,created_at_ms,updated_at_ms FROM thread_goals WHERE thread_id = ?"
+	readGoal := func(row *sql.Row) (NativeGoalState, error) {
+		goal := NativeGoalState{Store: path}
+		if err := row.Scan(&goal.ThreadID, &goal.ID, &goal.Status, &goal.CreatedAt, &goal.UpdatedAt); err != nil {
+			return goal, err
+		}
+		return goal, goal.validate(a.NativeSessionID)
 	}
-	if goal.validate(a.NativeSessionID) != nil {
-		return nil, errors.New("invalid native goal row")
+	goal, err := readGoal(tx.QueryRowContext(ctx, lookup, a.NativeSessionID))
+	if err != nil {
+		return nil, errors.New("native goal row unavailable or invalid")
 	}
 	after, err := os.Lstat(path)
 	if err != nil || !os.SameFile(before, after) {
 		return nil, errors.New("native goal store replaced during observation")
 	}
-	return goal, nil
+	if publish {
+		// Keep SQLite's read transaction open while flushing the files so its
+		// snapshot is pinned. Then release it and compare a new snapshot.
+		if err := store.sync(ctx); err != nil {
+			return nil, err
+		}
+		if err := tx.Rollback(); err != nil {
+			return nil, err
+		}
+		fresh, err := readGoal(db.QueryRowContext(ctx, lookup, a.NativeSessionID))
+		if err != nil || fresh != goal || store.verify() != nil {
+			return nil, errors.New("native goal store changed during publication")
+		}
+	}
+	return &goal, nil
 }
 
-func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *TaskCheckpoint, hintOffset int64, hintSequence uint64, hintTurn, turnTrigger, lastTurn string, turnOffset int64, home string) *TaskCheckpoint {
-	goal, err := readCodexGoal(ctx, a, home)
+// Stock Codex's goal tool reports timestamps in seconds. A result must match
+// both the previously witnessed exact store identity and the current store.
+type codexGoalCompletion struct {
+	ThreadID  string `json:"threadId"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedAt int64  `json:"updatedAt"`
+	Status    string `json:"status"`
+}
+
+func codexGoalCompleteRequest(arguments json.RawMessage) bool {
+	var encoded string
+	var request struct {
+		Status string `json:"status"`
+	}
+	return json.Unmarshal(arguments, &encoded) == nil &&
+		json.Unmarshal([]byte(encoded), &request) == nil && request.Status == "complete"
+}
+
+func decodeCodexGoalCompletion(line []byte) codexGoalCompletion {
+	var record struct {
+		Payload struct {
+			Output string `json:"output"`
+		} `json:"payload"`
+	}
+	var result struct {
+		Goal codexGoalCompletion `json:"goal"`
+	}
+	if json.Unmarshal(line, &record) != nil || json.Unmarshal([]byte(record.Payload.Output), &result) != nil {
+		return codexGoalCompletion{}
+	}
+	return result.Goal
+}
+
+func (c codexGoalCompletion) matches(goal *NativeGoalState) bool {
+	return c.Status == "complete" && goal.Status == "complete" && c.CreatedAt > 0 &&
+		c.ThreadID == goal.ThreadID && c.CreatedAt == goal.CreatedAt/1000 && c.UpdatedAt == goal.UpdatedAt/1000
+}
+
+func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *TaskCheckpoint, hintOffset int64, hintSequence uint64, hintTurn, turnTrigger, lastTurn string, turnOffset int64, completion codexGoalCompletion, home string, publish bool) *TaskCheckpoint {
+	goal, err := readCodexGoal(ctx, a, home, publish)
 	if err != nil {
 		checkpoint.Status, checkpoint.Reason = "unknown", "native-goal-store-unavailable"
 		return checkpoint
@@ -165,11 +231,12 @@ func reconcileCodexGoal(ctx context.Context, a Activity, checkpoint, previous *T
 			goal.ObservedTurnID, goal.ObservedTurnOffset = old.ObservedTurnID, old.ObservedTurnOffset
 		}
 	}
-	// Only an active, exact-store observation establishes the turn-to-goal
-	// witness. A later stop, missing hint or arbitrary goal-attributed turn alone
-	// cannot manufacture it. The enclosing checkpoint authenticates this journal
-	// prefix, and its continuity fence is checked before reconciliation.
-	if goal.Status == "active" && turnTrigger == "goal" && validTaskID(lastTurn) && turnOffset > hintOffset &&
+	// The previous checkpoint authenticates the journal before this turn. A
+	// completion between observations also requires the native turn's matched
+	// tool result and successful completion boundary.
+	completedByTurn := checkpoint.Status == "complete" && checkpoint.Scope == "turn" &&
+		checkpoint.TaskID == lastTurn && completion.matches(goal)
+	if (goal.Status == "active" || completedByTurn) && turnTrigger == "goal" && validTaskID(lastTurn) && turnOffset > hintOffset &&
 		previous != nil && previous.Status == "in-progress" && previous.Scope == "goal" && previous.NativeGoal != nil &&
 		previous.NativeGoal.ID == goal.ID && previous.NativeGoal.CreatedAt == goal.CreatedAt && previous.NativeGoal.Store == goal.Store &&
 		previous.NativeGoal.Status == "active" && turnOffset > previous.SourceBytes {

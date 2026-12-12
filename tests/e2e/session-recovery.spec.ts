@@ -1,10 +1,104 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type WebSocketRoute } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
 
-test('local recovery preserves a surviving job and replays an interrupted command once after approval', async ({ page, request }, info) => {
+test('a normally closed viewer reconnects to the same live terminal', async ({ page, request }) => {
+  test.skip(process.platform === 'win32', 'Native tmux lifecycle qualification requires Unix');
+  const created = await request.post('/api/sessions', { data: { transport: 'local', cols: 100, rows: 30 } });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  const target = `webmux-${id}`;
+  const endpoint = `/api/term/${encodeURIComponent(id)}`;
+  const panePid = () => execFileSync('tmux', ['display-message', '-p', '-t', target, '#{pane_pid}'], { encoding: 'utf8' }).trim();
+  let viewer: WebSocketRoute | undefined;
+  let connections = 0;
+  await page.routeWebSocket(url => url.pathname === endpoint, route => {
+    viewer = route;
+    connections++;
+    route.connectToServer();
+  });
+  await page.clock.install();
+  try {
+    await page.goto('/');
+    const tile = page.getByTestId(`tile-cell-${id}`);
+    await expect(tile.locator('.xterm-helper-textarea')).toBeVisible();
+    await expect.poll(async () => (await (await request.get(`/api/session-recovery/${id}`)).json()).shell_ready).toBe(true);
+    const originalPid = panePid();
+    await expect.poll(() => connections).toBe(1);
+
+    // Only the viewer closes. Its provider and shell remain owned by WebMux.
+    await viewer!.close({ code: 1000 });
+    expect((await (await request.get(`/api/sessions/${id}`)).json()).state).toBe('connected');
+    await expect.poll(() => connections, { timeout: 6000 }).toBe(2);
+    await expect(tile.getByRole('button', { name: 'Reconnect viewer', exact: true })).toHaveCount(0);
+    await tile.locator('.xterm-helper-textarea').focus();
+    await page.keyboard.type("printf '\\nVIEWER_%s\\n' RECOVERED");
+    await page.keyboard.press('Enter');
+    await expect(tile.locator('.xterm-rows')).toContainText('VIEWER_RECOVERED');
+    expect(panePid()).toBe(originalPid);
+
+    await viewer!.close({ code: 1000, reason: 'Session deleted' });
+    await expect(tile.getByRole('button', { name: 'Reconnect viewer', exact: true })).toBeVisible();
+    await page.clock.runFor(1500);
+    expect(connections).toBe(2);
+  } finally {
+    await request.delete(`/api/sessions/${id}`);
+  }
+});
+
+test('a viewer that stops receiving frames reconnects to the same live terminal', async ({ page, request }) => {
+  test.skip(process.platform === 'win32', 'Native tmux lifecycle qualification requires Unix');
+  const created = await request.post('/api/sessions', { data: { transport: 'local', cols: 100, rows: 30 } });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  const target = `webmux-${id}`;
+  const endpoint = `/api/term/${encodeURIComponent(id)}`;
+  const panePid = () => execFileSync('tmux', ['display-message', '-p', '-t', target, '#{pane_pid}'], { encoding: 'utf8' }).trim();
+  let connections = 0;
+  let heartbeatReceived = false;
+  let dropFrames = false;
+  await page.routeWebSocket(url => url.pathname === endpoint, route => {
+    const original = ++connections === 1;
+    const upstream = route.connectToServer();
+    upstream.onMessage(message => {
+      if (original && dropFrames) return;
+      route.send(message);
+      if (original && typeof message === 'string' && JSON.parse(message).type === 'viewer_heartbeat') {
+        heartbeatReceived = true;
+      }
+    });
+  });
+  await page.clock.install();
+  try {
+    await page.goto('/');
+    const tile = page.getByTestId(`tile-cell-${id}`);
+    await expect(tile.locator('.xterm-helper-textarea')).toBeVisible();
+    await expect.poll(async () => (await (await request.get(`/api/session-recovery/${id}`)).json()).shell_ready).toBe(true);
+    await expect.poll(() => heartbeatReceived, { timeout: 10_000 }).toBe(true);
+    const originalPid = panePid();
+    expect(connections).toBe(1);
+
+    // Leave both transports open while the first viewer receives no frames.
+    dropFrames = true;
+    await page.clock.fastForward(20_100);
+    await page.clock.runFor(1_100);
+    await expect.poll(() => connections).toBe(2);
+    expect((await (await request.get(`/api/sessions/${id}`)).json()).state).toBe('connected');
+    await expect(tile.getByRole('button', { name: 'Reconnect viewer', exact: true })).toHaveCount(0);
+    await tile.locator('.xterm-helper-textarea').focus();
+    await page.keyboard.type("printf '\\nSTALLED_%s\\n' RECOVERED");
+    await page.keyboard.press('Enter');
+    await expect(tile.locator('.xterm-rows')).toContainText('STALLED_RECOVERED');
+    expect(panePid()).toBe(originalPid);
+  } finally {
+    await request.delete(`/api/sessions/${id}`);
+  }
+});
+
+test('local recovery keeps surviving jobs, requires explicit replay, and restores a terminal with one click', async ({ page, request }, info) => {
   test.skip(process.platform === 'win32', 'Native tmux lifecycle qualification requires Unix');
   test.setTimeout(90_000);
   const previous = (await (await request.get('/api/config')).json()).app.session_logging?.enabled ?? false;
@@ -39,6 +133,8 @@ test('local recovery preserves a surviving job and replays an interrupted comman
     await expect.poll(async () => (await recovery()).state?.activity?.command ?? '').toContain(marker);
 
     // Client replacement must retain the original process and running job.
+    expect((await request.post(`/api/sessions/${session.id}/reconnect`, { data: { onlyIfInactive: true } })).ok()).toBe(true);
+    expect(panePid()).toBe(originalPid);
     expect((await request.post(`/api/sessions/${session.id}/reconnect`, { data: {} })).ok()).toBe(true);
     await expect.poll(panePid).toBe(originalPid);
     await expect.poll(async () => (await recovery()).state?.disposition).toBe('reattached');
@@ -53,25 +149,36 @@ test('local recovery preserves a surviving job and replays an interrupted comman
     expect(count()).toBe(1);
     const replacementPid = panePid();
     expect(replacementPid).not.toBe(originalPid);
-    await page.reload();
-    await tile.getByRole('button', { name: 'Recover work', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Recover work', exact: true });
-    await expect(dialog.getByLabel('Previous terminal output')).toContainText(marker);
-    const run = dialog.getByRole('button', { name: 'Run recorded command', exact: true });
-    await expect(run).toBeDisabled();
+    const preview = await recovery();
+    const action = {
+      id: randomUUID(), kind: 'replay', instance: preview.instance, host_revision: preview.host_revision,
+      revision: preview.state.revision, confirm: true,
+    };
+    const unconfirmed = await request.post(`/api/session-recovery/${session.id}`, { data: { ...action, confirm: false } });
+    expect(unconfirmed.ok()).toBe(false);
     expect(count()).toBe(1);
-    await dialog.getByLabel(/I approve running the displayed command again/).check();
-    await page.screenshot({ path: 'test-results/session-recovery.png' });
-    const actionResponse = page.waitForResponse(response => response.url().endsWith(`/api/session-recovery/${session.id}`) && response.request().method() === 'POST');
-    await run.click();
-    const response = await actionResponse;
+    const response = await request.post(`/api/session-recovery/${session.id}`, { data: action });
     expect(response.ok(), await response.text()).toBe(true);
-    const action = response.request().postDataJSON();
     await expect.poll(count).toBe(2);
     // Repeating the exact request is a receipt lookup, not another execution.
     expect((await request.post(`/api/session-recovery/${session.id}`, { data: action })).ok()).toBe(true);
     expect((await request.post(`/api/sessions/${session.id}/reconnect`, { data: {} })).ok()).toBe(true);
     await expect.poll(panePid).toBe(replacementPid);
+    expect(count()).toBe(2);
+
+    execFileSync('tmux', ['kill-session', '-t', target]);
+    // A viewer can reattach before the click, or Recover can reattach it.
+    await expect.poll(async () => {
+      const view = await recovery();
+      return view.waiting || !view.live;
+    }).toBe(true);
+    const summary = await (await request.get(`/api/session-recovery/${session.id}?view=summary`)).json();
+    expect(summary.history).toBe('');
+    await page.reload();
+    await tile.getByRole('button', { name: 'Recover work', exact: true }).click();
+    await expect(tile.getByText('Opening a shell in the terminal.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Recover work', exact: true })).toHaveCount(0);
+    await expect.poll(async () => (await recovery()).shell_ready).toBe(true);
     expect(count()).toBe(2);
   } catch (error) {
     // Preserve the first failure. Observe before teardown, without retrying

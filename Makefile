@@ -67,7 +67,8 @@ SERVER_COMMAND := "$(WEBMUX_DIR)/bin/webmux"
 E2E_SCRIPT := test:e2e
 NPM_WORKSPACES := --workspace=frontend --include-workspace-root
 TOOLCHAIN_DIR := $(CURDIR)/.build/toolchains
-export PATH := $(TOOLCHAIN_DIR)/node/bin:$(TOOLCHAIN_DIR)/go/bin:$(PATH)
+GO_TOOLCHAIN_DIR := $(TOOLCHAIN_DIR)/go-$(shell awk '$$1 == "go" { print $$2; exit }' "$(WEBMUX_DIR)/server/go.mod")
+export PATH := $(TOOLCHAIN_DIR)/node/bin:$(GO_TOOLCHAIN_DIR)/go/bin:$(PATH)
 # Avoid stale/root-owned host caches on newly provisioned build machines.
 # Explicit environment or command-line cache locations remain authoritative.
 export GOMODCACHE ?= $(CURDIR)/.build/go-mod
@@ -161,7 +162,7 @@ toolchain-node:
 	@sh scripts/bootstrap-toolchain.sh node "$(NODE)" "$(TOOLCHAIN_DIR)"
 
 toolchain-go:
-	@sh scripts/bootstrap-toolchain.sh go "$(GO)" "$(TOOLCHAIN_DIR)" "$(WEBMUX_DIR)/server/go.mod"
+	@sh scripts/bootstrap-toolchain.sh go "$(GO)" "$(GO_TOOLCHAIN_DIR)" "$(WEBMUX_DIR)/server/go.mod"
 
 deps: toolchain-node toolchain-go
 	@cd "$(WEBMUX_DIR)" && $(NPM) ci $(NPM_WORKSPACES) --include=dev --no-audit --no-fund
@@ -360,7 +361,11 @@ install: install-client
 
 install-client: build-client
 	@mkdir -p "$(CLIENT_BINDIR)"
+ifeq ($(OS),Darwin)
+	@sh scripts/install-macos-client.sh "$(WEBMUX_DIR)/bin/webmux-client" "$(CLIENT_BINDIR)/webmux-client"
+else
 	@install -m 0755 "$(WEBMUX_DIR)/bin/webmux-client" "$(CLIENT_BINDIR)/webmux-client"
+endif
 	@printf "$(C_GRN)✓$(C_RST) Installed client: %s/webmux-client\n" "$(CLIENT_BINDIR)"
 	@printf "  Discover the server's advertised port, then enroll:\n"
 	@printf "  %s/webmux-client --server WEBMUX_HOST --background\n" "$(CLIENT_BINDIR)"

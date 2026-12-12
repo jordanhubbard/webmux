@@ -1,7 +1,7 @@
 import { useState, type RefObject } from 'react';
 import type { TerminalHandle } from './Terminal';
-import { RecoveryDialog } from './RecoveryDialog';
 import { MACProjectDialog } from './MACProjectDialog';
+import { RecoveryButton } from './RecoveryButton';
 import './TerminalActions.css';
 
 interface TerminalActionsProps {
@@ -13,7 +13,6 @@ interface TerminalActionsProps {
 
 /** Explicit controls leave every terminal key combination available to the PTY. */
 export function TerminalActions({ sessionId, terminalRef, transcriptEnabled, connected }: TerminalActionsProps) {
-  const [showRecovery, setShowRecovery] = useState(false);
   const [showProject, setShowProject] = useState(false);
   return (
     <div className="terminal-actions">
@@ -25,10 +24,7 @@ export function TerminalActions({ sessionId, terminalRef, transcriptEnabled, con
           <circle cx="8" cy="8" r="5" /><path d="m12 12 5 5" />
         </svg>
       </button>
-      <button type="button" aria-label="Recover work" disabled={sessionId.startsWith('@')}
-        title={sessionId.startsWith('@') ? 'Open the owning server to recover this session' : 'Review previous commands, native conversations and retained terminal output'}
-        onClick={() => setShowRecovery(true)}>Recover</button>
-      {showRecovery && <RecoveryDialog sessionId={sessionId} onClose={() => setShowRecovery(false)} />}
+      <RecoveryButton key={sessionId} sessionId={sessionId} />
       <button type="button" aria-label="Project activity" disabled={sessionId.startsWith('@')}
         title={sessionId.startsWith('@') ? 'Open the owning server to view this project' : 'View MAC project tasks, workers and coordination coverage'}
         onClick={() => setShowProject(true)}>Project</button>

@@ -133,7 +133,7 @@ func main() {
 	defer server.Close()
 	cert := filepath.Join(root, "proxy-ca.pem")
 	write(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
-	fixtureMod := []byte("module owned.example/acquisition\n\ngo 1.27.4\n\nrequire golang.org/x/sys v0.47.0\n")
+	fixtureMod := []byte("module owned.example/acquisition\n\ngo 1.27.5\n\nrequire golang.org/x/sys v0.47.0\n")
 	fixtureSum := []byte(strings.Join(sums, "\n") + "\n")
 	run := func(name, debug string) ([]byte, []byte, error) {
 		dir := filepath.Join(root, name)

@@ -66,13 +66,21 @@ func (b *Bindings) ObserveSource(parent context.Context, owner string, repositor
 	if !filepath.IsAbs(repository.Worktree) || ctx.Err() != nil {
 		return unavailable()
 	}
-	inspect := func() bool {
+	inspect := func() error {
 		actual, err := coordination.InspectRepository(ctx, repository.Worktree)
-		return err == nil && actual.ID == repository.ID && actual.Repository == repository.Repository &&
-			filepath.Clean(actual.Worktree) == filepath.Clean(repository.Worktree)
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			return errors.Join(ErrSource, context.DeadlineExceeded)
+		case errors.Is(err, context.Canceled):
+			return errors.Join(ErrSource, context.Canceled)
+		case err != nil, actual.ID != repository.ID, actual.Repository != repository.Repository,
+			filepath.Clean(actual.Worktree) != filepath.Clean(repository.Worktree):
+			return ErrSource
+		}
+		return nil
 	}
-	if !inspect() {
-		return unavailable()
+	if err := inspect(); err != nil {
+		return SourceObservation{}, err
 	}
 	head := func() (commit, ref string, ok bool) {
 		headContext, cancelHead := context.WithCancel(ctx)
@@ -108,8 +116,8 @@ func (b *Bindings) ObserveSource(parent context.Context, owner string, repositor
 	if err != nil {
 		return unavailable()
 	}
-	if !inspect() {
-		return unavailable()
+	if err := inspect(); err != nil {
+		return SourceObservation{}, err
 	}
 	afterCommit, afterRef, ok := head()
 	if !ok || afterCommit != commit || afterRef != ref || ctx.Err() != nil {

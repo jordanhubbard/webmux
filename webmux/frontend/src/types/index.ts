@@ -78,6 +78,7 @@ export interface SessionRecovery {
   history: string; history_available: boolean; shell_ready: boolean; message: string;
   can_resume_cli: boolean; can_choose_native?: boolean; can_replay: boolean;
   state?: { revision: number; pending: boolean; disposition?: string; auto_resume: boolean; manager_message?: string;
+    intent?: { outcome: string };
     activity?: RecoveryActivity; transcripts?: string[];
     task?: { provider: string; native_session_id?: string; task_id?: string;
       status: 'in-progress' | 'complete' | 'paused' | 'blocked' | 'unknown'; reason?: string } };
@@ -161,7 +162,7 @@ export interface AuthUserInfo {
 export interface WebSocketMessage {
   snapshot_profile?: string;
   snapshot_token?: string;
-  type: 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error' | 'program_status';
+  type: 'viewer_heartbeat' | 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error' | 'program_status';
   session_id?: string;
   data?: string;
   cols?: number;

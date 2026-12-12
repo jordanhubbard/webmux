@@ -3,9 +3,6 @@
 package recovery
 
 import (
-	"crypto/subtle"
-	"encoding/json"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -50,14 +47,15 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 	}
 	quote := func(value string) string { return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'" }
 	command := quote(self) + " --recovery-claude-hook " + quote(endpoint) + " " + quote(token)
-	settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{"SessionStart": []any{map[string]any{"matcher": "", "hooks": []any{map[string]any{"type": "command", "command": command, "timeout": 2}}}}}})
-	o := &claudeObserver{settings: string(settings), endpoint: endpoint, token: token, observations: make(chan claudeSessionObservation, 8)}
+	hooks := claudeHookSettings(version, map[string]any{"type": "command", "command": command, "timeout": 2})
+	o := &claudeObserver{hooks: hooks, endpoint: endpoint, token: token, observations: make(chan claudeSessionObservation, 8)}
 	done := make(chan struct{})
 	var start, stop sync.Once
 	o.start = func(pid int) {
 		start.Do(func() {
 			go func() {
 				defer close(done)
+				var binding claudeSessionObservation
 				for {
 					conn, err := listener.AcceptUnix()
 					if err != nil {
@@ -66,19 +64,10 @@ func newClaudeObserver(version string, args []string) *claudeObserver {
 					func() {
 						defer conn.Close()
 						_ = conn.SetDeadline(time.Now().Add(time.Second))
-						var message claudeHookMessage
-						if json.NewDecoder(io.LimitReader(conn, 32<<10)).Decode(&message) != nil || subtle.ConstantTimeCompare([]byte(message.Token), []byte(token)) != 1 || !message.Observation.valid() {
-							return
-						}
-						peer, err := claudeHookPeerPID(conn)
-						if err != nil || !nativeProcessDescendant(peer, pid) {
-							return
-						}
-						select {
-						case o.observations <- message.Observation:
-							_, _ = conn.Write([]byte{1})
-						default:
-						}
+						o.receive(conn, &binding, func() bool {
+							peer, err := claudeHookPeerPID(conn)
+							return err == nil && nativeProcessDescendant(peer, pid)
+						})
 					}()
 				}
 			}()

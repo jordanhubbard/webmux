@@ -2,6 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type EvaluatorView } from '../utils/api';
 import './EvaluatorPane.css';
 
+function dispatchKey(entry: EvaluatorView['entries'][number]): string | undefined {
+  if (!entry.receipt || !entry.target?.startsWith('opencode:')) return;
+  try {
+    const receipt = JSON.parse(entry.receipt);
+    if (typeof receipt?.task_id === 'string' && typeof receipt.dispatch_id === 'string') {
+      return JSON.stringify([entry.target, receipt.task_id, receipt.dispatch_id]);
+    }
+  } catch {
+    // Older audit entries can contain free-form evidence.
+  }
+}
+
 export function EvaluatorPane({ onConfigure }: { onConfigure?: () => void }) {
   const [view, setView] = useState<EvaluatorView | null>(null);
   const [error, setError] = useState('');
@@ -31,6 +43,10 @@ export function EvaluatorPane({ onConfigure }: { onConfigure?: () => void }) {
     } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : 'Evaluator unavailable'); }
     finally { if (mounted.current) { setBusy(false); } }
   }
+  const observedSteps = new Set(view?.entries
+    .filter(entry => entry.kind === 'opencode_model_step')
+    .map(dispatchKey)
+    .filter(key => key !== undefined));
   return <section className="evaluator-pane" aria-label="Independent evaluator" onKeyDown={e => e.stopPropagation()}>
     <header className="evaluator-header">
       <strong>Independent evaluator</strong>
@@ -47,12 +63,20 @@ export function EvaluatorPane({ onConfigure }: { onConfigure?: () => void }) {
     <div className="evaluator-body">
       <div ref={transcript} className="evaluator-transcript" role="log" aria-label="Evaluator audit and conversation" aria-live="polite">
         {view?.omitted ? <p>Showing recent entries; {view.omitted} earlier entries remain in the server audit journal.</p> : null}
-        {view?.entries.map(entry => <article key={entry.sequence} className={`evaluator-entry evaluator-entry-${entry.kind}`}>
-          <div className="evaluator-entry-meta"><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time> · {entry.kind.replace(/_/g, ' ')}{entry.target ? ` · ${entry.target}` : ''}</div>
-          <p>{entry.text}</p>
-          {entry.input && <><strong>Exact steering input</strong><pre>{entry.input}</pre></>}
-          {entry.receipt && <details><summary>Delivery evidence (not proof of execution)</summary><pre>{entry.receipt}</pre></details>}
-        </article>)}
+        {view?.entries.map(entry => {
+          const openCodeDelivery = entry.kind === 'native_receipt' && entry.target?.startsWith('opencode:');
+          const openCodeStep = entry.kind === 'opencode_model_step';
+          const stepKey = openCodeDelivery ? dispatchKey(entry) : undefined;
+          const label = openCodeDelivery ? 'steering delivered' : openCodeStep ? 'model-step result' : entry.kind.replace(/_/g, ' ');
+          const evidenceLabel = openCodeStep ? 'Model-step evidence' : openCodeDelivery ? 'Delivery evidence' : 'Delivery evidence (not proof of execution)';
+          return <article key={entry.sequence} className={`evaluator-entry evaluator-entry-${entry.kind}`}>
+            <div className="evaluator-entry-meta"><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time> · {label}{entry.target ? ` · ${entry.target}` : ''}</div>
+            <p>{entry.text}</p>
+            {openCodeDelivery && (!stepKey || !observedSteps.has(stepKey)) && <p>Model-step result unconfirmed.</p>}
+            {entry.input && <><strong>Exact steering input</strong><pre>{entry.input}</pre></>}
+            {entry.receipt && <details><summary>{evidenceLabel}</summary><pre>{entry.receipt}</pre></details>}
+          </article>;
+        })}
         {view && view.entries.length === 0 && <p>Watching this account’s sessions. No review or steering has been applied.</p>}
       </div>
       <div className="evaluator-controls">

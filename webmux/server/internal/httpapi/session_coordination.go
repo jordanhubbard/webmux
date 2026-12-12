@@ -29,6 +29,7 @@ type sessionCoordination struct {
 	bindingRefreshMu       sync.Mutex // Serializes binding refreshes and their cursor updates.
 	bindingCursor          int
 	receiptCursor          int // Rotates native readback fairly across the bounded ledger.
+	openCodeStepCursor     int // Rotates follow-up independently of delivery.
 	workResultCursor       int // Completed results rotate independently of model admission.
 	workPeerCursor         int // Peer receipt readback rotates without model calls.
 	handoffSteeringCursor  int
@@ -462,22 +463,18 @@ func (s *Server) maintainSessionCoordination(parent context.Context) error {
 		cancel()
 		s.sessionCoord.bindingRefreshMu.Unlock()
 	}
-	enabled = false
-	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
-		if err := s.sessionCoord.service.Sync(node, s.coordinationInputs(node, all)); err != nil {
-			return err
-		}
-		for _, current := range all {
-			if current.CoordinationLive {
-				if _, err := s.provisionCoordination(node, all, current, false); err != nil {
-					return err
-				}
-			}
-		}
-		view, e := s.sessionCoord.service.OwnerView(node, "", s.coordinationInputs(node, all))
-		enabled = view.Enabled
-		return e
+	err = s.sessions.RefreshCoordinationInterfaces(func(all []session.Session) error {
+		return s.sessionCoord.service.Sync(node, s.coordinationInputs(node, all))
+	}, func(all []session.Session, current session.Session) error {
+		_, err := s.provisionCoordination(node, all, current, false)
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	// Membership has already been synchronized. Read the committed policy
+	// outside the broker lock without building an owner view or syncing again.
+	enabled, err = s.sessionCoord.service.Enabled(node)
 	if err != nil {
 		return err
 	}
@@ -783,7 +780,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	var route *plane.RemoteRoute
 	if operation.Action == "message" && operation.Target != nil && operation.Target.Node != node {
-		route = s.coordinationMessageRoute(ref, *operation.Target, s.coordinationInputs(node, snapshots))
+		route = s.coordinationMessageRoute(r.Context(), started.UnixNano(), ref, *operation.Target, s.coordinationInputs(node, snapshots))
 	}
 	if target, shared := plane.ReservationTarget(operation); shared && target != node {
 		route = s.coordinationReservationRoute(ref, operation, s.coordinationInputs(node, snapshots))

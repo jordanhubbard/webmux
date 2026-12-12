@@ -51,7 +51,7 @@ func federationPair(t *testing.T) (*Server, *Server, http.Handler, string, strin
 	return a, b, handler, remote.URL, secret
 }
 
-func TestFederationTerminalForwardsOnlyRendererCapability(t *testing.T) {
+func TestFederationTerminalForwardsOnlyViewerOptions(t *testing.T) {
 	for _, profile := range []string{"", screenstate.XtermRendererProfile, screenstate.XtermUnderlineRendererProfile, "unknown +&?#/renderer"} {
 		t.Run(profile, func(t *testing.T) {
 			a, handler := fixture(t, "local")
@@ -86,6 +86,11 @@ func TestFederationTerminalForwardsOnlyRendererCapability(t *testing.T) {
 			if profile != "" {
 				query["snapshot_profile"] = []string{profile, "ignored-second-value"}
 			}
+			// Only an exact opt-in is forwarded, with first-value semantics.
+			query[viewerHeartbeatQuery] = []string{"invalid", "1"}
+			if profile != "" {
+				query[viewerHeartbeatQuery] = []string{"1", "invalid"}
+			}
 			headers := http.Header{"Cookie": {"browser-session=private"}, "Origin": {controller.URL}}
 			connection, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(controller.URL, "http")+"/api/servers/remote/term/fixture?"+query.Encode(), headers)
 			if err != nil {
@@ -107,9 +112,10 @@ func TestFederationTerminalForwardsOnlyRendererCapability(t *testing.T) {
 			want := url.Values{}
 			if profile != "" {
 				want.Set("snapshot_profile", profile)
+				want.Set(viewerHeartbeatQuery, "1")
 			}
 			if got.Query.Encode() != want.Encode() {
-				t.Fatalf("renderer capability or query isolation changed: got %q, want %q", got.Query.Encode(), want.Encode())
+				t.Fatalf("viewer options or query isolation changed: got %q, want %q", got.Query.Encode(), want.Encode())
 			}
 			if !screenstate.RendererSupports(profile, screenstate.XtermRendererProfile) {
 				var event session.Event

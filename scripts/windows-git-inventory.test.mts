@@ -76,9 +76,11 @@ test('Windows inventory runs after its platform targets, on either target outcom
     ['ci.yml', 'Run unit tests', [/^npm run test:ui$/]],
     ['windows-arm-native.yml', 'Test native ARM64 server', [
       /go list \.\/\.\.\./,
-      /go test -json @serverPackages -timeout=8m \| Tee-Object -FilePath \$receipt/,
+      /\$_ -cne \$httpapi -and \$_ -cne \$recovery/,
+      /go test -json \$httpapi -timeout=8m \| Tee-Object -FilePath \$receipt\s*\n\s*\$httpapiExit = \$LASTEXITCODE/,
+      /go test -json @serverPackages -timeout=8m \| Tee-Object -FilePath \$receipt -Append/,
       /go test -json \$recovery -timeout=8m \| Tee-Object -FilePath \$receipt -Append/,
-      /\$serverExit -ne 0 -or \$recoveryExit -ne 0/,
+      /\$httpapiExit -ne 0 -or \$serverExit -ne 0 -or \$recoveryExit -ne 0/,
       /go vet \.\/\.\.\./,
     ]],
   ] as const) {

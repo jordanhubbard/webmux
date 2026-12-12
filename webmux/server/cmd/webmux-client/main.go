@@ -57,13 +57,13 @@ type frame struct {
 var errRevoked = errors.New("client credential was revoked")
 
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "webmux-client:", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(args []string) error {
 	flags := flag.NewFlagSet("webmux-client", flag.ContinueOnError)
 	server := flags.String("server", "", "WebMux hostname to discover, or an explicit http(s) URL")
 	statePath := flags.String("state", "", "private client identity file (optional)")
@@ -71,7 +71,9 @@ func run() error {
 	pairCode := flags.Bool("pair-code", false, "print a new one-time host pairing code")
 	allowHTTP := flags.Bool("allow-insecure-http", false, "allow cleartext HTTP for an explicitly trusted network")
 	child := flags.Bool("run-child", false, "internal background worker")
-	if err := flags.Parse(os.Args[1:]); err != nil {
+	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	if *server == "" && flags.NArg() == 1 {

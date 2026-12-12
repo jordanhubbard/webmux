@@ -1,0 +1,86 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { RecoveryButton } from '@frontend/components/RecoveryButton';
+import { api } from '@frontend/utils/api';
+import type { Session, SessionRecovery } from '@frontend/types';
+
+function waiting(overrides: Partial<SessionRecovery> = {}): SessionRecovery {
+  return {
+    session_id: 'one', hostname: 'worker.example', transport: 'local', lifecycle_owner: 'webmux',
+    live: true, waiting: true, host_revision: 8, instance: 'instance', message: '',
+    history: 'private terminal output', history_available: true, shell_ready: false,
+    can_resume_cli: true, can_replay: true, state: { revision: 4, pending: true, auto_resume: false },
+    ...overrides,
+  };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+it.each([
+  { options: {}, kind: 'native', message: 'Opening the saved conversation in the terminal.' },
+  { options: { can_resume_cli: false, can_choose_native: true }, kind: 'native-picker', message: 'Select your saved conversation in the terminal.' },
+  { options: { can_resume_cli: false }, kind: 'shell', message: 'Opening a shell in the terminal.' },
+])('recovers through $kind on one click without forwarding history', async ({ options, kind, message }) => {
+  const preview = vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting(options));
+  const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
+  render(<RecoveryButton sessionId="one" />);
+  expect(preview).not.toHaveBeenCalled();
+  const button = screen.getByRole('button', { name: 'Recover work' });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(await screen.findByRole('status')).toHaveTextContent(message);
+  expect(recover).toHaveBeenCalledExactlyOnceWith('one', {
+    id: expect.stringMatching(/^[a-f0-9-]{36}$/), kind, confirm: true, revision: 4, host_revision: 8, instance: 'instance',
+  });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+});
+
+it('opens a disconnected terminal and recovers after its helper becomes ready', async () => {
+  const notYetPending = { ...waiting().state!, pending: false };
+  vi.spyOn(api, 'getSessionRecovery')
+    .mockResolvedValueOnce(waiting({ live: false, waiting: false, state: notYetPending }))
+    .mockResolvedValueOnce(waiting({ waiting: false, state: notYetPending }))
+    .mockResolvedValueOnce(waiting());
+  const reconnect = vi.spyOn(api, 'reconnectInactiveSession').mockResolvedValue({ id: 'one' } as Session);
+  const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Opening the saved conversation in the terminal.');
+  expect(reconnect).toHaveBeenCalledExactlyOnceWith('one');
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
+it('reattaches a supervised job through its own lifecycle manager', async () => {
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting({ lifecycle_owner: 'managed-native', waiting: false }));
+  const reconnect = vi.spyOn(api, 'reconnectInactiveSession').mockResolvedValue({ id: 'replacement' } as Session);
+  const recover = vi.spyOn(api, 'recoverSession');
+  const reveal = vi.fn();
+  window.addEventListener('webmux-sessions-changed', reveal);
+  try {
+    render(<RecoveryButton sessionId="one" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Terminal reconnected.');
+    expect(reconnect).toHaveBeenCalledExactlyOnceWith('one');
+    expect(reveal).toHaveBeenCalledWith(expect.objectContaining({ detail: { sessionId: 'replacement' } }));
+    expect(recover).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('webmux-sessions-changed', reveal);
+  }
+});
+
+it('leaves a connected terminal alone and does not make another uncertain request', async () => {
+  const preview = vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(waiting({ waiting: false, state: undefined }));
+  const recover = vi.spyOn(api, 'recoverSession');
+  const reconnect = vi.spyOn(api, 'reconnectInactiveSession');
+  render(<RecoveryButton sessionId="one" />);
+  const button = screen.getByRole('button', { name: 'Recover work' });
+  fireEvent.click(button);
+  expect(await screen.findByRole('status')).toHaveTextContent('Terminal is already connected.');
+  const state = { ...waiting().state!, intent: { outcome: 'uncertain' } };
+  preview.mockResolvedValueOnce(waiting({ state }));
+  fireEvent.click(button);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Recovery may have started.');
+  expect(recover).not.toHaveBeenCalled();
+  expect(reconnect).not.toHaveBeenCalled();
+});

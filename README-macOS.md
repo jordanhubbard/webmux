@@ -26,7 +26,7 @@ source checkout.
 
 - A currently supported macOS release
 - Make, tar, curl, and shasum
-- Go 1.27.4 or newer and Node.js 24.x (>= 24.15.0) (automatically provisioned by `make`
+- Go 1.27.5 or newer and Node.js 24.x (>= 24.15.0) (automatically provisioned by `make`
   on Intel/Apple Silicon when missing or incompatible)
 - Git
 - The built-in OpenSSH client
@@ -48,10 +48,10 @@ Optional features require additional software:
 ```bash
 brew install mosh          # mosh transport
 brew install hudochenkov/sshpass/sshpass  # password-based SSH
-brew install guacamole-server             # RDP proxy
 ```
 
 SSH keys are preferred over `sshpass`. VNC support does not require a separate local proxy.
+For RDP, connect WebMux to a separate [guacd 1.6.0 or newer proxy](docs/rdp-proxy.md).
 
 ## Build and Run
 
@@ -107,9 +107,12 @@ macOS requires you to approve protected-folder access yourself. The wizard
 provides the exact installed app or executable path and these two separate steps:
 
 - **Local terminals:** add WebMux under **System Settings → Privacy & Security →
-  Full Disk Access**. Full Disk Access covers more than Downloads; grant it when
-  your terminal workflows need protected files. A downloaded app should be kept
-  at a stable location, such as `~/Applications/WebMux.app`.
+  Full Disk Access**. The **Open Full Disk Access settings** button opens this
+  pane on the WebMux Mac. Grant access to the path shown in the wizard when
+  your terminal workflows need it. A downloaded app should stay at a stable
+  location, such as `~/Applications/WebMux.app`. If macOS offers a choice of
+  folders or how often to ask, choose the access and approval frequency your
+  workflow requires.
 - **SSH to this Mac:** under **General → Sharing → Remote Login ⓘ**, enable
   **Allow full disk access for remote users** if your SSH workflows require it.
   This changes access for the users allowed by Remote Login, independently of
@@ -188,18 +191,21 @@ export WEBMUX_MACOS_NOTARY_PROFILE='webmux'
 make package
 ```
 
-The release host's Developer ID team is `ULQA4V44V5`. The private key and the
-`webmux` notary profile are not in this repository. An SSH session cannot use
-them while the login keychain is locked. The packaging helper signs with the
-hardened runtime and `packaging/macos/WebMux.entitlements` (an empty dict:
-WebMux is not sandboxed, and keychain unlock is not an entitlement), verifies the
-signature, and, when the profile is set, notarizes, staples, and checks
-Gatekeeper. Signing or notarization failures fail packaging rather than
-silently producing an unsigned substitute. Keep the same Developer ID and bundle
-identifier, install the app at a stable path, then grant Full Disk Access to
-WebMux.app once. Managed enterprise Macs can receive the privacy policy through
-MDM. CI does not have the certificate, so pull-request packages stay ad-hoc and
-`make check-macos-signature` is the release gate that fails until you sign.
+The release host's Developer ID team is `ULQA4V44V5`. Its signing key and
+notary profile live in the runner's keychain. Packaging uses the hardened
+runtime, verifies the signature, and, when the profile is set, notarizes,
+staples, and checks Gatekeeper. When replacing a certificate-backed app,
+packaging checks that both versions satisfy each other's designated
+requirements before replacing the installation.
+
+Use `make check-macos-signature` to verify the installed Developer ID app.
+To compare an upgrade with a saved copy of the installed app, run
+`node scripts/check-macos-signature.mts <new-app> <previous-app>`.
+macOS records privacy decisions against the app's code identity. Use the
+same Developer ID and bundle identifier at a stable installation path,
+and approve access in System Settings. Full Disk Access requires a macOS
+privacy decision even for a signed app. Managed enterprise Macs can use a
+Privacy Preferences Policy Control profile through MDM.
 
 Logs are written to `~/.config/webmux/logs/webmux.log` unless `WEBMUX_HOME` is overridden.
 

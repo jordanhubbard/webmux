@@ -80,18 +80,16 @@ before starting work. A fresh shell prompt does not establish recovered work.
 
 ## Restarting an unresponsive local application (#693)
 
-Opening **Recover** displays a history preview. A connected provider proves that
-its terminal exists, not that the application is consuming input. The dialog
-separates the user-assigned window label from the last observed working directory.
+The toolbar's **Recover** button reconnects a running terminal or opens saved
+work after provider loss. An application can still be unresponsive inside a
+connected terminal.
 
-For an ordinary local Unix terminal with one verified tmux pane, **Restart
-terminal** is available after explicit confirmation. This ends work in that
+For an ordinary local Unix terminal with one verified tmux pane, the recovery API
+offers a preview-bound, explicitly confirmed restart. This ends work in that
 terminal, discards pending input, and starts a fresh PTY in the existing window.
 Retained transcripts and saved native conversations remain available. Automatic
-resume is disabled for this restart. Refresh the dialog once the replacement is
-ready, then choose a verified native conversation or **Start a shell**. If no
-reliable conversation ID was recorded, use the coding tool's session picker.
-Starting a shell or a new CLI is not reported as resuming the old conversation.
+resume is disabled for this restart. Once the replacement is ready, use
+**Recover** to reopen a saved conversation or return to a shell.
 
 Restart binds the owner, broker and host revisions, and the selected tmux server,
 session, window, pane and root process. A final tmux-side comparison refuses a
@@ -123,13 +121,20 @@ logs preserve the native-session descriptor. History readers reject traversal,
 symlinks and substituted files, and remove terminal control sequences rather
 than replaying clipboard/browser requests from disk.
 
+The terminal toolbar's **Recover** button acts on one click. It reopens a saved
+conversation, opens the supported native picker, or starts a shell according to
+the execution host's recovery state. It reattaches disconnected terminals and
+keeps running providers in place. The click authorizes session recovery and
+starts it immediately. The toolbar shows a short status message while the
+terminal opens. The toolbar reads `?view=summary`, which omits transcript excerpts.
+
 `POST` on the same path submits a preview-bound native resume, approved command
 replay or new-shell choice. It binds the owner, broker revision, execution-host
 revision, waiting-worker instance and action UUID. The controller saves intent
 before dispatch; the host consumes the UUID before launch. Repeating a consumed
 request returns its receipt. A lost response is retained as an uncertain outcome.
 When Codex's selected conversation could not be observed, `can_choose_native`
-offers **Choose saved Codex conversation**. This explicit `native-picker` action
+offers its native conversation picker. This explicit `native-picker` action
 opens `codex resume` in the original account and directory, without a prompt or
 an inferred conversation ID. Opening the picker is recorded as `native-selection`,
 not verified task recovery. Command replay can start a fresh conversation.
@@ -139,10 +144,10 @@ An owner who already knows the exact conversation can instead submit `kind:
 that ID in the original account's native store and checks the original project
 before launching. Explicit selection cannot include transcript context or
 automatic task authority, and does not change a blocked or paused native goal.
-Both actions use versioned worker requests: an older waiting helper rejects them
-rather than silently ignoring the selection. Use the explicitly confirmed
-**Restart terminal** action to refresh that waiting terminal's helper before
-retrying; a server restart alone preserves existing tmux workers.
+Both actions use versioned worker requests. An older waiting helper rejects
+unsupported selections. Use the API's preview-bound, explicitly confirmed
+`restart` action to replace that helper. A server restart preserves existing
+tmux workers.
 
 `PATCH` persists the terminal's explicit automatic-native-resume preference.
 Automatic continuation requires active logging, a qualified exact native
@@ -159,6 +164,38 @@ next start treats a leftover `running` marker as an unclean exit when that
 process is gone, its start time was reused, or the boot id changed. A process
 that is still alive is not treated as killed.
 
+### Linux service shutdown deadlines
+
+When WebMux runs as a systemd user service, inspect the WebMux unit and its
+enclosing user manager from the account that runs WebMux. These commands only
+read the current settings. Use the actual user-unit name for a Homebrew or
+custom installation.
+
+```bash
+systemctl --user show webmux.service -p TimeoutStopUSec -p NRestarts
+systemctl show "user@$(id -u).service" -p TimeoutStopUSec
+```
+
+The source installer gives `webmux.service` 30 seconds to stop. WebMux can use
+up to ten seconds to drain HTTP before recording the clean exit and finishing
+cleanup. During a host shutdown, the system manager also applies the enclosing
+user-manager deadline. A shorter enclosing deadline can cause SIGKILL while
+WebMux is still draining even if the WebMux unit has time left. If it is too
+short, the administrator can configure `TimeoutStopSec` in a per-user
+`user@UID.service` drop-in during planned maintenance. Size the enclosing
+deadline for the manager's complete stop, including WebMux and its other user
+services. [systemd user manager](https://www.freedesktop.org/software/systemd/man/latest/user%40.service.html) · [systemd service timeouts](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#TimeoutStopSec=)
+
+In two disposable Ubuntu ARM64 guest reboots using the v1.9.9 preview, the
+WebMux unit stayed at 30 seconds while the enclosing manager's deadline
+changed. With an incomplete HTTP request in both cases, the five-second
+deadline caused SIGKILL and an unclean-exit warning after reboot. With a
+30-second enclosing deadline, the manager let WebMux record a clean exit
+before reboot. The next controller returned the original session ID in
+both cases. Automatic provider continuation still requires a fresh,
+authenticated task checkpoint.
+[Shutdown test results](https://github.com/jordanhubbard/webmux/issues/1257#issuecomment-7599783969)
+
 ### When windows reconnect but work does not resume
 
 Open the **Settings** gear directly in the top toolbar and check **Log terminal
@@ -168,10 +205,9 @@ recording pause is separate and remains respected. Enabling recording now cannot
 reconstruct an interrupted task that was never checkpointed. Logs can contain
 commands, output and secrets, so enable recording deliberately.
 
-**Recover** reports when recording is off. A reattached terminal provider only
-establishes a terminal connection; it does not prove that a coding conversation
-or unfinished task resumed. Automatic continuation also requires the exact
-verified native conversation/runtime and a valid unfinished task checkpoint.
+The recovery API reports when recording is off. Reattachment restores the
+terminal view. Automatic continuation requires the exact verified native
+conversation and runtime, plus a valid unfinished task checkpoint.
 Missing or unverified identities remain available for manual recovery rather
 than guessing a conversation from its working directory.
 

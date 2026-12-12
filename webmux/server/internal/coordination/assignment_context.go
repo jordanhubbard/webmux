@@ -77,7 +77,7 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 		err := gitobserve.Run(ctx, phase, time.Now(), command, prepared)
 		// No matching config entry is the one expected exit-1 result.
 		if err != nil {
-			if phase == "assignment.context-filters" && stdout.Len() == 0 && command.ProcessState != nil && command.ProcessState.ExitCode() == 1 {
+			if phase == "assignment.context-filters" && ctx.Err() == nil && stdout.Len() == 0 && command.ProcessState != nil && command.ProcessState.ExitCode() == 1 {
 				return "", nil
 			}
 			return "", ErrRepository
@@ -94,7 +94,10 @@ func inspectWorkContext(parent context.Context, input MemberInput, home string, 
 		return out, ErrRepository
 	}
 	freshBinding, verifyErr := InspectRepository(ctx, binding.Worktree)
-	if verifyErr != nil || freshBinding.ID != binding.ID || freshBinding.Repository != binding.Repository || freshBinding.Worktree != binding.Worktree {
+	if verifyErr != nil {
+		return out, verifyErr
+	}
+	if freshBinding.ID != binding.ID || freshBinding.Repository != binding.Repository || freshBinding.Worktree != binding.Worktree {
 		return out, ErrRepository
 	}
 	modes, e := run("assignment.context-modes", "ls-files", "--format=%(objectmode)")

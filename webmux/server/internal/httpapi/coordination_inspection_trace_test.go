@@ -100,9 +100,43 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 				if row["has_deadline"] != true || row["remaining_ns"].(float64) > float64((2*time.Second).Nanoseconds()) {
 					t.Fatal("repository budget changed")
 				}
+				wait := inherited[count].WindowsWait
+				if (row["windows_wait"] == nil) != (wait == nil) {
+					t.Fatal("Windows wait timing presence changed")
+				}
 				for name := range row {
 					switch name {
 					case "time", "level", "msg", "request", "phase", "executable_resolution", "prepare_ns", "start_ns", "wait_ns", "remaining_ns", "has_deadline", "outcome", "exit_code":
+					case "windows_process":
+						fields, ok := row[name].(map[string]any)
+						if !ok || len(fields) != 3 {
+							t.Fatal("invalid Windows process timing")
+						}
+						for _, duration := range []string{"elapsed_ns", "cpu_ns", "after_exit_ns"} {
+							if value, ok := fields[duration].(float64); !ok || value < 0 {
+								t.Fatal("invalid Windows process duration", duration)
+							}
+						}
+					case "windows_wait":
+						fields, ok := row[name].(map[string]any)
+						if !ok || wait == nil {
+							t.Fatal("invalid Windows wait timing")
+						}
+						want := map[string]time.Duration{
+							"output_drain_ns": wait.OutputDrain,
+							"job_cleanup_ns":  wait.JobCleanup,
+						}
+						if wait.ExitObservedAfter != nil {
+							want["exit_observed_after_ns"] = *wait.ExitObservedAfter
+						}
+						if len(fields) != len(want) {
+							t.Fatal("unexpected Windows wait timing fields")
+						}
+						for name, duration := range want {
+							if value, ok := fields[name].(float64); !ok || value != float64(duration.Nanoseconds()) {
+								t.Fatal("Windows wait duration changed", name)
+							}
+						}
 					default:
 						t.Fatal("unreviewed diagnostic field", name)
 					}

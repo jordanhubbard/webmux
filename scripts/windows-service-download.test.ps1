@@ -3,8 +3,8 @@ param(
   [string]$ServiceScript,
   [string]$NodeExecutable = (Get-Command node -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source,
   [string]$OutputDirectory,
-  [ValidateSet('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop')]
-  [string[]]$Cases = @('success', 'expiry', 'persistent-expiry', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop'),
+  [ValidateSet('success', 'expiry', 'persistent-expiry', 'gateway-502', 'gateway-503', 'gateway-504', 'persistent-gateway-504', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop')]
+  [string[]]$Cases = @('success', 'expiry', 'persistent-expiry', 'gateway-502', 'gateway-503', 'gateway-504', 'persistent-gateway-504', 'checksum', 'not-found', 'oversize', 'slow-body', 'redirect-host', 'redirect-scheme', 'redirect-loop'),
   [string]$SmokeScript
 )
 $ErrorActionPreference = 'Stop'
@@ -98,7 +98,7 @@ throw 'Installer lifecycle must never run while loading the fixture downloader.'
     $destination = Join-Path $fixture "$case.exe"
     # Every failure must preserve an existing useful destination and remove an
     # unverified partial. The success cases start with no destination.
-    $success = $case -in @('success', 'expiry')
+    $success = $case -in @('success', 'expiry', 'gateway-502', 'gateway-503', 'gateway-504')
     if (-not $success) { [IO.File]::WriteAllText($destination, 'existing-wrapper') }
     [IO.File]::WriteAllText("$destination.download", 'unverified old partial')
     $captured = [Collections.Generic.List[string]]::new()
@@ -114,7 +114,8 @@ throw 'Installer lifecycle must never run while loading the fixture downloader.'
     Assert-True (-not (Test-Path -LiteralPath "$destination.download")) "Partial remained after $case."
     $stats = Invoke-RestMethod -Uri "$base/stats" -TimeoutSec 5
     $origin = @($stats.$case | Where-Object { $_.kind -eq 'release' })
-    $expectedRequests = if ($case -in @('expiry', 'persistent-expiry')) { 2 } elseif ($case -eq 'redirect-loop') { 6 } else { 1 }
+    $retry = $case -in @('expiry', 'persistent-expiry', 'gateway-502', 'gateway-503', 'gateway-504', 'persistent-gateway-504')
+    $expectedRequests = if ($retry) { 2 } elseif ($case -eq 'redirect-loop') { 6 } else { 1 }
     Assert-True ($origin.Count -eq $expectedRequests) "Unexpected request count for $case`: $($origin.Count)."
     if ($success) {
       Assert-True ($null -eq $failure) "Verified download failed for $case`: $failure"
@@ -125,16 +126,17 @@ throw 'Installer lifecycle must never run while loading the fixture downloader.'
     }
     Assert-True (@($origin | Where-Object { -not $_.retained -or -not $_.noCache }).Count -eq 0) 'Original query/cache policy was lost.'
     Assert-True (-not $origin[0].fresh) 'First request silently changed source identity.'
-    if ($case -in @('expiry', 'persistent-expiry')) { Assert-True $origin[1].fresh 'Expired authorization did not request a fresh URL.' }
+    if ($retry) { Assert-True $origin[1].fresh 'Retry did not request a fresh release URL.' }
     if ($case -eq 'expiry') { Assert-True ($text.Contains('"jwt_exp":101')) 'Expired authorization diagnostic was lost.' }
     if ($case -eq 'persistent-expiry') { Assert-True ($failure -like '*HTTP 618*') 'Persistent expiry was misclassified.' }
+    if ($case -eq 'persistent-gateway-504') { Assert-True ($failure -like '*HTTP 504*') 'Persistent gateway failure was misclassified.' }
     if ($case -eq 'checksum') { Assert-True ($failure -like '*checksum verification failed*') 'Corrupt content was not refused by hash.' }
     if ($case -eq 'not-found') { Assert-True ($failure -like '*HTTP 404*') 'Other HTTP failure was misclassified.' }
     if ($case -like 'redirect-*') { Assert-True ($failure -like '*redirect*') 'Unexpected redirect was accepted.' }
     if ($case -eq 'slow-body') { Assert-True ($elapsed -ge 25 -and $elapsed -lt 40) 'Whole-body deadline was not enforced.' }
     $observations.Add([ordered]@{case = $case; requests = $origin.Count; expectedSuccess = $success; elapsedSeconds = $elapsed; diagnostics = @($captured); refused = $null -ne $failure})
   }
-  Write-Host 'WinSW download controls passed: expiry refresh, bound, checksum, statuses, privacy, cleanup and destination preservation.'
+  Write-Host 'WinSW download controls passed: expiry and gateway retries, bounds, checksum, privacy, cleanup and destination preservation.'
 } finally {
   if ($OutputDirectory -and $null -ne $server -and -not $server.HasExited -and $base) {
     try {

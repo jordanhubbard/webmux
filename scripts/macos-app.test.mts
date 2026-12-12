@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
@@ -8,10 +10,13 @@ import {
   assertDistributionSignature,
   assertReleaseSignature,
   classifyMacSignature,
+  codesignExecutableArgs,
   codesignSignArgs,
   entitlementsPath,
   infoPlist,
   missingStableSignatureCredential,
+  macOSSigningConfig,
+  officialReleaseRequirement,
   replacementIdentity,
   signatureDisplayArgs,
 } from './macos-app.mts';
@@ -110,6 +115,39 @@ test('entitlements do not weaken the hardened runtime', () => {
   assert.doesNotMatch(plist, /get-task-allow|disable-library-validation|keychain-access-groups/);
 });
 
+test('standalone macOS release roles have stable identifiers and require credentials', () => {
+  assert.equal(macOSSigningConfig({}).identity, '-');
+  assert.throws(() => macOSSigningConfig({ WEBMUX_MACOS_REQUIRE_STABLE_SIGN: '1' }), /Missing credential/);
+  assert.throws(() => macOSSigningConfig({ WEBMUX_MACOS_NOTARY_PROFILE: 'webmux' }), /Missing credential/);
+  for (const role of ['server', 'client'] as const) {
+    const filename = role === 'client' ? 'webmux-client' : 'webmux';
+    assert.deepEqual(codesignExecutableArgs(filename, 'Developer ID Application: Example', role), [
+      '--force', '--options', 'runtime', '--timestamp', '--identifier', `com.webmux.cli.${role}`,
+      '--sign', 'Developer ID Application: Example', filename,
+    ]);
+  }
+});
+
+test('official signing requirements bind the original release team and artifact role', () => {
+  const team = 'certificate leaf[subject.OU] = "ULQA4V44V5"';
+  const developerID = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
+  assert.equal(officialReleaseRequirement('app'), `identifier "com.webmux.server" and ${developerID} and ${team}`);
+  assert.equal(officialReleaseRequirement('server'), `identifier "com.webmux.cli.server" and ${developerID} and ${team} and notarized`);
+  assert.equal(officialReleaseRequirement('client'), `identifier "com.webmux.cli.client" and ${developerID} and ${team} and notarized`);
+});
+
+test('client-only macOS distribution fails before building without credentials', { skip: process.platform !== 'darwin' }, () => {
+  const script = path.join(import.meta.dirname, 'package-native.mts');
+  const result = spawnSync(process.execPath, [script], {
+    env: { ...process.env, WEBMUX_NATIVE_COMPONENT: 'client', WEBMUX_MACOS_REQUIRE_STABLE_SIGN: '1',
+      WEBMUX_MACOS_SIGN_IDENTITY: '', WEBMUX_MACOS_NOTARY_PROFILE: '' },
+    encoding: 'utf8', timeout: 10_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Missing credential/);
+});
+
 test('the launch path and signature check do not sign', () => {
   const checker = fs.readFileSync(new URL('./check-macos-signature.mts', import.meta.url), 'utf8');
   assert.doesNotMatch(checker, /--sign\b|--force\b|assembleApp/);
@@ -132,4 +170,22 @@ test('the launch path and signature check do not sign', () => {
   const formula = fs.readFileSync(path.join(repo, 'Formula/webmux.rb'), 'utf8');
   assert.match(formula, /run macos: \[opt_libexec\/"WebMux\.app\/Contents\/MacOS\/webmux"\]/);
   assert.match(formula, /linux: \[opt_bin\/"webmux"\]/);
+});
+
+test('macOS signing commands run when invoked through a directory symlink', { skip: process.platform === 'win32' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-signature-cli-'));
+  try {
+    const scripts = path.join(root, 'scripts');
+    fs.symlinkSync(import.meta.dirname, scripts, 'dir');
+    const missingApp = path.join(root, 'Missing.app');
+    for (const script of ['check-macos-signature.mts', 'macos-app.mts']) {
+      const result = spawnSync(process.execPath, [path.join(scripts, script), missingApp, missingApp], {
+        encoding: 'utf8', timeout: 10_000,
+      });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1, `${script} must refuse the missing input: ${result.stderr}`);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

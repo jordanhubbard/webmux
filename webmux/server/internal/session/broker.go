@@ -762,6 +762,14 @@ func (b *Broker) fallbackLocked(e *entry, password, initial string) (bool, error
 }
 
 func (b *Broker) Reconnect(owner, id, password string, externalSelection ...string) (Session, error) {
+	return b.reconnect(owner, id, password, false, nil, externalSelection...)
+}
+
+func (b *Broker) ReconnectInactive(owner, id string, invalidateHandoff func()) (Session, error) {
+	return b.reconnect(owner, id, "", true, invalidateHandoff)
+}
+
+func (b *Broker) reconnect(owner, id, password string, onlyIfInactive bool, invalidateHandoff func(), externalSelection ...string) (Session, error) {
 	b.agentMu.Lock()
 	defer b.agentMu.Unlock()
 	b.mu.Lock()
@@ -782,12 +790,20 @@ func (b *Broker) Reconnect(owner, id, password string, externalSelection ...stri
 		b.mu.Unlock()
 		return Session{}, ErrLocalStopRequired
 	}
+	if onlyIfInactive && e.run != nil {
+		value := e.value.clone()
+		b.mu.Unlock()
+		return value, nil
+	}
 	if e.value.HasSavedFields() {
 		selection := ""
 		if len(externalSelection) == 1 {
 			selection = externalSelection[0]
 		}
 		err := b.startExternalTmuxLocked(e, password, selection)
+		if err == nil && invalidateHandoff != nil {
+			invalidateHandoff()
+		}
 		value := e.value.clone()
 		b.mu.Unlock()
 		return value, err
@@ -797,6 +813,9 @@ func (b *Broker) Reconnect(owner, id, password string, externalSelection ...stri
 			b.mu.Unlock()
 			return Session{}, err
 		}
+	}
+	if invalidateHandoff != nil {
+		invalidateHandoff()
 	}
 	old := e.run
 	e.run = nil
@@ -1403,7 +1422,7 @@ func (b *Broker) Close() error {
 		return nil
 	}
 	b.closed = true
-	b.events.closeAll()
+	b.CloseEventStreams()
 	close(b.policyStop)
 	var processes []process
 	for _, e := range b.entries {
@@ -1435,12 +1454,41 @@ func (b *Broker) Close() error {
 // mutations. The callback may persist coordination state, but must not call the
 // broker or perform network/provider/repository subprocess work.
 func (b *Broker) WithCoordinationSnapshot(fn func([]Session) error) error {
+	return b.withCoordinationSnapshot(fn, nil)
+}
+
+// CoordinationSnapshotTiming separates waiting for serialized admission from
+// copying the broker inventory after the lock is acquired.
+type CoordinationSnapshotTiming struct {
+	LockWait time.Duration
+	Clone    time.Duration
+}
+
+func (b *Broker) WithCoordinationSnapshotTiming(fn func([]Session) error) (CoordinationSnapshotTiming, error) {
+	var timing CoordinationSnapshotTiming
+	err := b.withCoordinationSnapshot(fn, &timing)
+	return timing, err
+}
+
+func (b *Broker) withCoordinationSnapshot(fn func([]Session) error, timing *CoordinationSnapshotTiming) error {
+	var started, acquired time.Time
+	if timing != nil {
+		started = time.Now()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if timing != nil {
+		acquired = time.Now()
+		timing.LockWait = acquired.Sub(started)
+	}
 	if b.closed {
 		return ErrClosed
 	}
-	return fn(b.coordinationSnapshotLocked())
+	all := b.coordinationSnapshotLocked()
+	if timing != nil {
+		timing.Clone = time.Since(acquired)
+	}
+	return fn(all)
 }
 func (b *Broker) coordinationSnapshotLocked() []Session {
 	out := make([]Session, 0, len(b.order))

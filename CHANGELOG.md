@@ -5,7 +5,60 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.11] - 2026-12-11
+
+### Fixed
+
+- Recover a terminal with one click. WebMux reconnects the terminal and reopens the verified saved conversation when available. The tile shows when the terminal is opening the conversation or shell and points to the terminal for the outcome. [#1315](https://github.com/jordanhubbard/webmux/pull/1315) · [#1338](https://github.com/jordanhubbard/webmux/pull/1338)
+- Recover eligible Codex 0.177.1 work, connect to the pinned Codex socket in long home paths, and preserve evidence of a goal that finished between observations. [#1294](https://github.com/jordanhubbard/webmux/pull/1294) · [#1298](https://github.com/jordanhubbard/webmux/pull/1298) · [#1300](https://github.com/jordanhubbard/webmux/pull/1300)
+- Recognize settled Claude Code turns through authenticated hooks on Unix and Windows. Retain deliberate native recovery for interrupted sessions. [#1306](https://github.com/jordanhubbard/webmux/pull/1306) · [#1308](https://github.com/jordanhubbard/webmux/pull/1308) · [#1309](https://github.com/jordanhubbard/webmux/pull/1309)
+- Recognize verified unfinished Claude turns from the native journal. With supported Claude releases, one-click Recover verifies the original conversation and leaves it ready for input, including Claude Code 2.1.341 under Windows x64 and ARM64 managed settings, and Claude Code 2.1.345 on Linux ARM64. [#1332](https://github.com/jordanhubbard/webmux/pull/1332) · [#1334](https://github.com/jordanhubbard/webmux/pull/1334) · [#1339](https://github.com/jordanhubbard/webmux/pull/1339)
+- Stop the private OpenCode server on Linux when its WebMux supervisor exits unexpectedly. [#1342](https://github.com/jordanhubbard/webmux/pull/1342)
+- Retry removal of temporarily locked Windows service files and verify cleanup before reporting a successful uninstall. [#1318](https://github.com/jordanhubbard/webmux/pull/1318)
+- Keep remote handoffs available when an older failed refresh arrives after a newer request has verified the peer. [#1320](https://github.com/jordanhubbard/webmux/pull/1320)
+- Retry remote handoffs when the receiving session temporarily loses repository verification. [#1324](https://github.com/jordanhubbard/webmux/pull/1324)
+- Stop Windows Git child processes when repository verification is canceled or times out. [#1329](https://github.com/jordanhubbard/webmux/pull/1329)
+- Keep repository verification from waiting for unused Git error output held open by a descendant. [#1343](https://github.com/jordanhubbard/webmux/pull/1343)
+- Enforce the SSH recovery probe deadline when a child keeps the output pipe open, and reject oversized capability replies. [#1322](https://github.com/jordanhubbard/webmux/pull/1322)
+
+### Packaging
+
+- Preserve the Developer ID signing identity when reinstalling the macOS client from source. [#1336](https://github.com/jordanhubbard/webmux/pull/1336)
+- Support Developer ID signatures and notarization for the standalone macOS server and client when distribution credentials are configured. [#1268](https://github.com/jordanhubbard/webmux/pull/1268)
+- Report Windows MSI fixture verification, clean installation, and upgrade as separate packaging steps with their own deadlines. [#1321](https://github.com/jordanhubbard/webmux/pull/1321)
+
+### Diagnostics
+
+- Report automatic recovery refusal stages, Windows peer route failures, Xvfb startup failures, and Windows Git process and output-drain timings. [#1302](https://github.com/jordanhubbard/webmux/pull/1302) · [#1313](https://github.com/jordanhubbard/webmux/pull/1313) · [#1311](https://github.com/jordanhubbard/webmux/pull/1311) · [#1316](https://github.com/jordanhubbard/webmux/pull/1316)
+- Record where native Windows browser handle snapshots spend their diagnostic deadline. [#1331](https://github.com/jordanhubbard/webmux/pull/1331)
+- Measure broker lock wait, inventory copying, and authority work during peer snapshot export. [#1345](https://github.com/jordanhubbard/webmux/pull/1345)
+
+## [1.9.10] - 2026-12-10
+
+### Fixed
+
+- Restore verified Codex 0.177.0 work on shared daemons. Persist native goal evidence before publishing recovery and keep the original goal boundary across repeated hints. [#1279](https://github.com/jordanhubbard/webmux/pull/1279) · [#1280](https://github.com/jordanhubbard/webmux/pull/1280) · [#1282](https://github.com/jordanhubbard/webmux/pull/1282) · [#1286](https://github.com/jordanhubbard/webmux/pull/1286)
+- Stop accepting HTTP and HTTPS connections together during shutdown. Close idle event streams and incomplete headers while active requests finish within the existing grace period. [#1276](https://github.com/jordanhubbard/webmux/pull/1276) · [#1287](https://github.com/jordanhubbard/webmux/pull/1287) · [#1292](https://github.com/jordanhubbard/webmux/pull/1292)
+- Keep the server ready for terminal sessions and manual peers while network discovery starts. A blocked discovery call no longer delays shutdown. [#1288](https://github.com/jordanhubbard/webmux/pull/1288)
+- Recover CLI wait progress when the event feed is full by checking session state directly. [#1277](https://github.com/jordanhubbard/webmux/pull/1277)
+- Use limited rights to identify Codex descendants on Windows and retry transient WinSW gateway failures. [#1275](https://github.com/jordanhubbard/webmux/pull/1275) · [#1274](https://github.com/jordanhubbard/webmux/pull/1274)
+- Return exit status 0 from `webmux-client --help`. [#1272](https://github.com/jordanhubbard/webmux/pull/1272)
+
+### Observability
+
+- Record where coordination peer snapshots spend time, including broker lock acquisition and copying. [#1283](https://github.com/jordanhubbard/webmux/pull/1283) · [#1284](https://github.com/jordanhubbard/webmux/pull/1284)
+
+### Documentation
+
+- Correct macOS Guacamole RDP proxy installation and plugin lookup guidance. [#1289](https://github.com/jordanhubbard/webmux/pull/1289)
+- Record the scoped MCP refresh behavior verified on Codex 0.177.0. [#1278](https://github.com/jordanhubbard/webmux/pull/1278)
+
 ## [1.9.9] - 2026-12-10
+
+### Security
+
+- Build with Go 1.27.5 to incorporate upstream HTTP, MIME and JSON security fixes (#1259).
+- Update `golang.org/x/net` to v0.64.0 for GO-2026-7051 and GO-2026-7052 (#1269).
 
 ### Other
 - Discard stale alternate scrollback on full redraw (#1249)

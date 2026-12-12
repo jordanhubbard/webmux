@@ -17,7 +17,7 @@ class BootstrapTests(unittest.TestCase):
         self.bin.mkdir()
         self.cache = self.root / "toolchains"
         self.mod = self.root / "go.mod"
-        self.mod.write_text("module fixture\n\ngo 1.27.4\n")
+        self.mod.write_text("module fixture\n\ngo 1.27.5\n")
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
         # A failed/corrupt download is enough to prove missing tools reach provisioning,
         # and that unverified bytes never become an executable installation.
@@ -40,7 +40,7 @@ class BootstrapTests(unittest.TestCase):
 
     def test_compatible_tools_need_no_cache_or_download(self):
         self.executable("node", "echo v24.22.3\n")
-        self.executable("go", "echo 'go version go1.27.4 linux/amd64'\n")
+        self.executable("go", "echo 'go version go1.27.5 linux/amd64'\n")
         for tool in ["node", "go"]:
             with self.subTest(tool=tool):
                 r = self.run_tool(tool)
@@ -52,7 +52,7 @@ class BootstrapTests(unittest.TestCase):
         self.executable("node", "echo v22.22.1\n")
         self.executable("go", "exit 127\n")
         for tool, archive in [("node", "node-v24.22.3-linux-x64.tar.gz"),
-                              ("go", "go1.27.4.linux-amd64.tar.gz")]:
+                              ("go", "go1.27.5.linux-amd64.tar.gz")]:
             with self.subTest(tool=tool):
                 r = self.run_tool(tool)
                 self.assertNotEqual(r.returncode, 0)
@@ -111,7 +111,7 @@ class BootstrapTests(unittest.TestCase):
 
     def test_go_pin_cannot_silently_lag_module_requirement(self):
         self.mod.write_text("module fixture\n\ngo 1.28.0\n")
-        self.executable("go", "echo 'go version go1.27.4 linux/amd64'\n")
+        self.executable("go", "echo 'go version go1.27.5 linux/amd64'\n")
         r = self.run_tool("go")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Update the pinned Go bootstrap", r.stderr)
@@ -125,6 +125,26 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(r.stdout.count("bootstrap-toolchain.sh node"), 1)
         self.assertIn("npm ci --workspace=frontend --include-workspace-root", r.stdout)
         self.assertNotIn("npm install", r.stdout)
+
+    def test_make_ignores_older_bootstrapped_go(self):
+        server = self.root / "webmux" / "server"
+        server.mkdir(parents=True)
+        (server / "go.mod").write_text(self.mod.read_text())
+        (self.root / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+
+        legacy = self.root / ".build" / "toolchains" / "go" / "bin"
+        legacy.mkdir(parents=True)
+        old_go = legacy / "go"
+        old_go.write_text("#!/bin/sh\necho 'go version go1.27.4 linux/amd64'\n")
+        old_go.chmod(0o755)
+        self.executable("go", "echo 'go version go1.27.5 linux/amd64'\n")
+
+        result = subprocess.run(["make", "-f", str(ROOT / "Makefile"), "toolchain-go"],
+                                cwd=self.root, env=self.env, capture_output=True,
+                                text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / "download").exists())
+        self.assertTrue(old_go.is_file())
 
     def test_make_defaults_to_private_caches_and_honors_overrides(self):
         fixture = self.root / "cache.mk"

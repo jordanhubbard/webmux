@@ -175,7 +175,7 @@ func TestNodeIdentityNativeNetworkServer(t *testing.T) {
 			case "/_qualification/move":
 				_ = original.Close()
 				if os.Getenv("WEBMUX_NODE_NETWORK_DISCOVERY") == "1" {
-					if err := b.nodes.Close(); err != nil {
+					if err := b.stopNodeDiscovery(false); err != nil {
 						t.Error(err)
 						w.WriteHeader(500)
 						return
