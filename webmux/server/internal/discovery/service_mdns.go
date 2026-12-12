@@ -731,10 +731,22 @@ func queryLoop(ctx context.Context, p4 *ipv4.PacketConn, p6 *ipv6.PacketConn, if
 	send()
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
+	// A peer starting at the same time can miss our first query. Retry once
+	// before the idle cadence, unless this browser already polls sooner.
+	const startupRetryDelay = 5 * time.Second
+	var startupRetry <-chan time.Time
+	if every > startupRetryDelay {
+		timer := time.NewTimer(startupRetryDelay)
+		defer timer.Stop()
+		startupRetry = timer.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-startupRetry:
+			startupRetry = nil
+			send()
 		case <-ticker.C:
 			send()
 		case <-refresh:
