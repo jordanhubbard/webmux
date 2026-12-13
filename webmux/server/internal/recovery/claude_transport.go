@@ -2,7 +2,10 @@ package recovery
 
 import (
 	"crypto/hmac"
+	"errors"
 	"net/url"
+	"os"
+	"strings"
 )
 
 // Only the explicitly host-managed HTTP API transport can be compared using
@@ -74,6 +77,44 @@ func (inputs claudeTransportInputs) attest(key, hostSession, token, witness stri
 		!hmac.Equal([]byte(witness), []byte(inputs.witness(token, event))) {
 		return ""
 	}
-	return workSourceMAC(key, []any{"webmux/claude-transport-checkpoint/v1", hostSession, event.SessionID, event.PromptID,
+	return inputs.checkpointProof(key, hostSession, event.SessionID, event.PromptID)
+}
+
+func (inputs claudeTransportInputs) checkpointProof(key, hostSession, nativeSession, prompt string) string {
+	if !inputs.canAttest() || key == "" || hostSession == "" {
+		return ""
+	}
+	return workSourceMAC(key, []any{"webmux/claude-transport-checkpoint/v1", hostSession, nativeSession, prompt,
 		inputs.route, inputs.authToken, inputs.apiKey})
+}
+
+var (
+	errClaudeTransportUnavailable = errors.New("Claude continuation requires an authenticated original transport checkpoint")
+	errClaudeTransportChanged     = errors.New("Claude provider transport changed or could not be verified; recover manually")
+	errClaudeLaunchPolicy         = errors.New("Claude launch policy could not be verified for automatic continuation; recover manually")
+)
+
+func verifyClaudeLaunchTransport(hostSession, key string, activity Activity, task *TaskCheckpoint) error {
+	version, _, _ := strings.Cut(activity.CLIVersion, " ")
+	if task == nil || hostSession == "" || key == "" || activity.CLI != "claude" || activity.NativeEvidence != "native-hook" ||
+		version != claudeTaskObservationVersion || activity.Configuration == nil || activity.Configuration.Version != 2 ||
+		activity.Configuration.Validate("claude") != nil || activity.Configuration.ManualReason != "" ||
+		task.ClaudeTransportProof == "" || task.Validate() != nil || task.NativeSessionID != activity.NativeSessionID ||
+		task.SourceFile != activity.NativeStateFile || !authenticTaskCheckpoint(task, key) {
+		return errClaudeTransportUnavailable
+	}
+	expected := readClaudeTransportInputs(os.LookupEnv).checkpointProof(key, hostSession, task.NativeSessionID, task.TaskID)
+	if !hmac.Equal([]byte(task.ClaudeTransportProof), []byte(expected)) {
+		return errClaudeTransportChanged
+	}
+	return nil
+}
+
+// A matching transport does not verify the settings, extensions or permissions
+// that the replacement CLI would load. Keep this check ahead of native probes.
+func preflightClaudeTask(hostSession, key string, activity Activity, task *TaskCheckpoint) error {
+	if err := verifyClaudeLaunchTransport(hostSession, key, activity, task); err != nil {
+		return err
+	}
+	return errClaudeLaunchPolicy
 }
