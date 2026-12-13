@@ -26,6 +26,7 @@ type openCodeContinuation struct {
 // OpenCodeContinuationEvent is a signed host observation tied to a consumed action ID.
 const OpenCodeContinuationEvent = "opencode-continuation"
 
+var errOpenCodeStartupChanged = errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
 var errOpenCodeSnapshotChanged = errors.New("OpenCode continuation needs manual review: native snapshot Git inputs changed during startup")
 
 const openCodeRecoveryInstruction = "Continue the interrupted task in this native conversation from its latest durable state. Verify work already completed before acting. Do not repeat side effects that may already have succeeded; if their outcome is uncertain, stop and report it. Do not start a different task."
@@ -45,7 +46,7 @@ func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfigurat
 	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots, systemGit)
 	proof = bindOpenCodeCatalogProof(key, proof, catalog)
 	if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
-		return errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
+		return errOpenCodeStartupChanged
 	}
 	return nil
 }

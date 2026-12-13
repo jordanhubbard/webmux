@@ -993,3 +993,77 @@ func TestOpenCodeStartupProofBindsSelectedDefaultInstructions(t *testing.T) {
 		t.Fatal("changed Claude skills discovery policy retained the original proof")
 	}
 }
+
+func TestOpenCodeStartupProofBindsLocalGitConfiguration(t *testing.T) {
+	for _, layout := range []string{"standalone", "linked"} {
+		t.Run(layout, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+			t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+			t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			cwd := filepath.Join(root, "worktree")
+			common := filepath.Join(cwd, ".git")
+			metadata := common
+			if layout == "linked" {
+				common = filepath.Join(root, "common")
+				metadata = filepath.Join(common, "worktrees", "fixture")
+			}
+			if err := os.MkdirAll(cwd, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(metadata, 0700); err != nil {
+				t.Fatal(err)
+			}
+			write := func(path, contents string) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if layout == "linked" {
+				write(filepath.Join(cwd, ".git"), "gitdir: "+metadata+"\n")
+				write(filepath.Join(metadata, "commondir"), "../..\n")
+			}
+			write(filepath.Join(common, "opencode"), "fixture\n")
+			config := filepath.Join(common, "config")
+			worktreeConfig := filepath.Join(metadata, "config.worktree")
+			const original = "[extensions]\n worktreeConfig = true\n[core]\n bare = false\n"
+			write(config, original)
+			proof := func() string {
+				t.Helper()
+				digest, err := openCodePluginProof(cwd, "fixture", nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return digest
+			}
+			initial := proof()
+			write(filepath.Join(metadata, "index"), "live workspace index")
+			if proof() != initial {
+				t.Fatal("ordinary index edits changed startup proof")
+			}
+			write(config, original+"[core]\n ignorecase = true\n")
+			if proof() == initial {
+				t.Fatal("changed repository configuration inherited its proof")
+			}
+			write(config, original)
+			write(worktreeConfig, "[core]\n ignorecase = true\n")
+			withWorktreeConfig := proof()
+			if withWorktreeConfig == initial {
+				t.Fatal("a new worktree configuration inherited the absent input's proof")
+			}
+			write(worktreeConfig, "[core]\n ignorecase = false\n")
+			if proof() == withWorktreeConfig {
+				t.Fatal("changed worktree configuration inherited its proof")
+			}
+			write(worktreeConfig, "[include]\n path = outside\n")
+			if _, err := openCodePluginProof(cwd, "fixture", nil, nil); !errors.Is(err, errOpenCodeGitLocalConfig) {
+				t.Fatalf("an unverified include was admitted: %v", err)
+			}
+		})
+	}
+}

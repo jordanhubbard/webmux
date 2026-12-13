@@ -304,8 +304,9 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 			if err != nil {
 				return err
 			}
+			var gitDir string
 			if marker == ".git" {
-				path, err = p.openCodeGitCommonDirectory(path, info)
+				gitDir, path, err = p.openCodeGitDirectories(path, info)
 				if err != nil {
 					return err
 				}
@@ -331,6 +332,9 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 				if err := p.addGitUserConfig(); err != nil {
 					return err
 				}
+				if err := p.addGitLocalConfig(gitDir, path); err != nil {
+					return err
+				}
 			}
 			cached, err := p.startupInputText(filepath.Join(path, "opencode"))
 			if err != nil || !openCodeOverlayLeaf(strings.TrimSpace(cached)) {
@@ -344,6 +348,7 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 	}
 }
 
+var errOpenCodeGitLocalConfig = errors.New("automatic continuation cannot verify repository-local Git configuration")
 var errOpenCodeGitUserConfig = errors.New("automatic continuation cannot verify executable Git user configuration")
 var errOpenCodeGitSystemConfig = errors.New("automatic continuation cannot verify Git system configuration")
 
@@ -543,40 +548,52 @@ func openCodeOverlayLeaf(id string) bool {
 	}) < 0
 }
 
-func (p *openCodeInputProof) openCodeGitCommonDirectory(dotGit string, info fs.FileInfo) (string, error) {
+func (p *openCodeInputProof) openCodeGitDirectories(dotGit string, info fs.FileInfo) (string, string, error) {
 	gitDir := dotGit
 	if info.Mode().IsRegular() {
 		pointer, err := p.startupInputText(dotGit)
 		target, ok := strings.CutPrefix(strings.TrimRight(pointer, "\r\n"), "gitdir: ")
 		if err != nil || !ok || target == "" || strings.ContainsAny(target, "\r\n\x00") {
-			return "", ErrOpenCodeNotDispatched
+			return "", "", ErrOpenCodeNotDispatched
 		}
 		gitDir = openCodeRelativePath(filepath.Dir(dotGit), target)
 	} else if !info.IsDir() {
-		return "", ErrOpenCodeNotDispatched
+		return "", "", ErrOpenCodeNotDispatched
 	}
 	canonical, err := filepath.EvalSymlinks(gitDir)
 	if err != nil || canonical != gitDir {
-		return "", ErrOpenCodeNotDispatched
+		return "", "", ErrOpenCodeNotDispatched
 	}
 	if common := os.Getenv("GIT_COMMON_DIR"); common != "" {
 		if !filepath.IsAbs(common) {
-			return "", ErrOpenCodeNotDispatched
+			return "", "", ErrOpenCodeNotDispatched
 		}
 		if err := p.addEnvironment("GIT_COMMON_DIR", common); err != nil {
-			return "", err
+			return "", "", err
 		}
-		return filepath.Clean(common), nil
+		return gitDir, filepath.Clean(common), nil
 	}
 	common, err := p.startupInputText(filepath.Join(gitDir, "commondir"))
 	common = strings.TrimRight(common, "\r\n")
 	if err != nil || common == "" {
-		return gitDir, err
+		return gitDir, gitDir, err
 	}
 	if strings.ContainsAny(common, "\r\n\x00") {
-		return "", ErrOpenCodeNotDispatched
+		return "", "", ErrOpenCodeNotDispatched
 	}
-	return openCodeRelativePath(gitDir, common), nil
+	return gitDir, openCodeRelativePath(gitDir, common), nil
+}
+
+// Discovering a project can read both the common repository configuration and
+// the configuration of the specific worktree, including in linked worktrees.
+func (p *openCodeInputProof) addGitLocalConfig(gitDir, commonDir string) error {
+	for _, path := range []string{filepath.Join(commonDir, "config"), filepath.Join(gitDir, "config.worktree")} {
+		text, err := p.startupInputText(path)
+		if err != nil || openCodeGitExternalConfig.MatchString(strings.TrimPrefix(text, "\ufeff")) {
+			return errOpenCodeGitLocalConfig
+		}
+	}
+	return nil
 }
 
 func openCodeRelativePath(dir, path string) string {

@@ -433,6 +433,28 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			})
 		})
 	}
+	t.Run("repository-local Git config changes after staging", func(t *testing.T) {
+		t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+		directory := filepath.Join(cwd, ".git")
+		if err := os.Mkdir(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(directory); err != nil {
+				t.Error(err)
+			}
+		})
+		if err := os.WriteFile(filepath.Join(directory, "opencode"), []byte("fixture\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		config := filepath.Join(directory, "config")
+		if err := os.WriteFile(config, []byte("[core]\n bare = false\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		checkStartupChange(t, errOpenCodeStartupChanged, func() error {
+			return os.WriteFile(config, []byte("[core]\n bare = true\n"), 0600)
+		})
+	})
 	t.Run("snapshot Git configuration before preflight", func(t *testing.T) {
 		dir := filepath.Join(filepath.Dir(path), "snapshot", "fixture", "worktree")
 		if err := os.MkdirAll(dir, 0700); err != nil {
