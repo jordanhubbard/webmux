@@ -188,7 +188,12 @@ function populateA11yRow(rowEl: HTMLDivElement, cells: ReadonlyArray<{ text: str
   return fullText;
 }
 
-export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRendererUnsupported?: () => void }>(function GhosttyTerminal(
+export interface RendererHandoff {
+  pendingInput: string;
+  restoreFocus: boolean;
+}
+
+export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRendererUnsupported?: (handoff: RendererHandoff) => void }>(function GhosttyTerminal(
   {
     presentationOperation,
     onInitialView,
@@ -716,7 +721,14 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     queueInputWhileInitializing: true,
     onMessage: handleMessage,
     onSendError: setInputError,
-    onRendererUnsupported,
+    onRendererUnsupported: onRendererUnsupported
+      ? (pendingInput: string) => {
+          const restoreFocus =
+            focusedRef.current ||
+            (textareaRef.current !== null && document.activeElement === textareaRef.current);
+          onRendererUnsupported({ pendingInput, restoreFocus });
+        }
+      : undefined,
     onOpen: () => {
       onTransportChangeRef.current?.(true);
       const engine = engineRef.current;
@@ -1039,7 +1051,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
 
     // Native Ghostty selection press (handles single/double/triple click!)
     const rectMode = event.altKey && !engine.isMouseTracking();
-    engine.selectionPress(coords.col, coords.row, coords.x, coords.y, event.timeStamp || performance.now(), rectMode);
+    engine.selectionPress(coords.col, coords.row, coords.x, coords.y, event.timeStamp || performance.now(), rectMode, m.cellWidth);
     draggingSelectionRef.current = true;
     lastDragCoordsRef.current = { col: coords.col, row: coords.row, x: coords.x, y: coords.y, rect: rectMode };
     scheduleRender(true);

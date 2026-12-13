@@ -236,6 +236,30 @@ describe('useWebSocket', () => {
     expect(MockWebSocket.instances[0].sentMessages.map(message => JSON.parse(message).data)).toEqual(['replacement input']);
   });
 
+  it('carries pre-acceptance input to onRendererUnsupported when the server requires the snapshot renderer', async () => {
+    const useWebSocket = await importHook();
+    const onRendererUnsupported = vi.fn();
+    const onSendError = vi.fn();
+    const { result } = renderHook(() =>
+      useWebSocket({
+        sessionId: 'win-conpty',
+        queueInputWhileInitializing: true,
+        onMessage: vi.fn(),
+        onSendError,
+        onRendererUnsupported,
+      }),
+    );
+    const ws = MockWebSocket.instances[0];
+    act(() => {
+      result.current.send({ type: 'input', data: 'echo ' });
+      ws.simulateOpen();
+      result.current.send({ type: 'input', data: 'ok\r' });
+      ws.simulateClose(1008, 'Reload WebMux to restore this terminal; the existing job is still running');
+    });
+    expect(onRendererUnsupported).toHaveBeenCalledWith('echo ok\r');
+    expect(onSendError).not.toHaveBeenCalled();
+  });
+
   it('queues a message sent before OPEN and flushes it once the connection opens', async () => {
     const useWebSocket = await importHook();
     const { result } = renderHook(() =>

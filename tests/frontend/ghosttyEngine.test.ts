@@ -116,6 +116,21 @@ describe('GhosttyTerminalEngine (libghostty-vt 1.0 WASM)', () => {
       engine.clearSelection();
       expect(engine.hasSelection()).toBe(false);
       expect(engine.getSelectionText()).toBe('');
+
+      // Fractional cell widths (e.g. Windows Consolas 14px = 7.70px, rounding to 8)
+      // must keep exact left/right cell-half boundaries without shifting by +1 column.
+      const winCellW = 7.7;
+      engine.reset();
+      engine.write('WRAP_BEGIN\r\nREAL_NEWLINE');
+      engine.selectionPress(0, 0, 1, 8, 2000, false, winCellW);
+      engine.selectionDrag(4, 0, winCellW * 4 + 1, 8, winCellW, 200, false);
+      engine.selectionRelease(4, 0);
+      expect(engine.getSelectionText()).toBe('WRAP');
+
+      engine.selectionPress(5, 0, winCellW * 5 + 1, 8, 3000, false, winCellW);
+      engine.selectionDrag(4, 1, winCellW * 4 + 1, 24, winCellW, 200, false);
+      engine.selectionRelease(4, 1);
+      expect(engine.getSelectionText()).toBe('BEGIN\nREAL');
     } finally {
       engine.dispose();
     }

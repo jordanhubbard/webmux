@@ -16,11 +16,11 @@ import { retainActiveTerminalHyperlink } from '../utils/terminalHyperlinks';
 import { installAlternateScrollback, scrollTerminalPages } from '../utils/terminalScroll';
 import { installTerminalSelection } from '../utils/terminalSelection';
 
-import { DEFAULT_TERMINAL_THEME, type TerminalHandle, type TerminalProps } from '../terminal/GhosttyTerminal';
+import { DEFAULT_TERMINAL_THEME, type RendererHandoff, type TerminalHandle, type TerminalProps } from '../terminal/GhosttyTerminal';
 
 const SEARCH_OPTIONS = { caseSensitive: false, decorations: { matchOverviewRuler: '#7c6af7', activeMatchColorOverviewRuler: '#50fa7b', matchBackground: '#7c6af733', activeMatchBackground: '#50fa7b55' } };
 
-export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps>(function WindowsSnapshotTerminal({
+export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps & { consumeHandoff?: () => RendererHandoff }>(function WindowsSnapshotTerminal({
   presentationOperation,
   onInitialView,
   sessionId,
@@ -37,8 +37,11 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps>
   onTranscriptChange,
   onOpenLink,
   onProgramStatus,
-}: TerminalProps, ref) {
+  consumeHandoff,
+}: TerminalProps & { consumeHandoff?: () => RendererHandoff }, ref) {
   const onInitialViewRef = useRef(onInitialView); onInitialViewRef.current = onInitialView;
+  const consumeHandoffRef = useRef(consumeHandoff); consumeHandoffRef.current = consumeHandoff;
+  const pendingHandoffInputRef = useRef('');
   const stateRef = useRef(state); stateRef.current = state;
   const onTransportChangeRef = useRef(onTransportChange); onTransportChangeRef.current = onTransportChange;
   const localPasteRef = useRef(false);
@@ -301,6 +304,11 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps>
       // viewport when the socket opens, including after reconnecting a viewer.
       const term = termRef.current;
       if (term) wsHandleRef.current?.send({ type: 'resize', cols: term.cols, rows: term.rows });
+      if (pendingHandoffInputRef.current) {
+        const carried = pendingHandoffInputRef.current;
+        pendingHandoffInputRef.current = '';
+        wsHandleRef.current?.send({ type: 'input', data: carried });
+      }
       if (!onTransportChangeRef.current) onStateChangeRef.current('connected');
     },
     onClose: () => { onTransportChangeRef.current?.(false); if (!onTransportChangeRef.current) onStateChangeRef.current('disconnected'); },
@@ -365,6 +373,11 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps>
     term.loadAddon(searchAddon);
     term.open(containerRef.current);
     fitAddon.fit();
+    const handoff = consumeHandoffRef.current?.();
+    if (handoff) {
+      if (handoff.pendingInput) pendingHandoffInputRef.current += handoff.pendingInput;
+      if (handoff.restoreFocus) term.focus();
+    }
 
     term.attachCustomKeyEventHandler(event => {
       if (/Mac|iPhone|iPad/.test(navigator.platform) && event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'v') {

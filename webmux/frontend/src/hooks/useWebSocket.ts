@@ -13,7 +13,7 @@ interface UseWebSocketOptions {
   onOpen?: () => void;
   onClose?: () => void;
   onUnauthorized?: () => void;
-  onRendererUnsupported?: () => void;
+  onRendererUnsupported?: (pendingInput: string) => void;
   onSendError?: (message: string) => void;
 }
 
@@ -45,6 +45,9 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   const pendingBytesRef = useRef(0);
   const pendingRouteRef = useRef<string | undefined>(undefined);
   const pendingInputRef = useRef(false);
+  const unacceptedInputRef = useRef<string[]>([]);
+  const unacceptedBytesRef = useRef(0);
+  const viewerAcceptedRef = useRef(false);
   const connectedOnceRef = useRef(false);
   const onSendErrorRef = useRef(options.onSendError);
   onSendErrorRef.current = options.onSendError;
@@ -80,6 +83,11 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
     closedRef.current = false;
     attemptRef.current = 0;
     connectedOnceRef.current = false;
+    viewerAcceptedRef.current = false;
+    if (pendingRouteRef.current !== route) {
+      unacceptedInputRef.current = [];
+      unacceptedBytesRef.current = 0;
+    }
 
     function connect() {
       if (closedRef.current) return;
@@ -111,7 +119,13 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         if (closedRef.current || wsRef.current !== ws) return;
         clearHeartbeat();
         wsRef.current = null;
-        if (pendingInputRef.current) onSendErrorRef.current?.('Connection closed before queued input was sent. Please retry.');
+        const rendererHandoff =
+          code === 1008 &&
+          reason === 'Reload WebMux to restore this terminal; the existing job is still running' &&
+          onRendererUnsupportedRef.current;
+        if (pendingInputRef.current && !rendererHandoff) {
+          onSendErrorRef.current?.('Connection closed before queued input was sent. Please retry.');
+        }
         pendingInputRef.current = false;
         pendingRef.current = [];
         pendingBytesRef.current = 0;
@@ -124,9 +138,11 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         }
         if (code === 1008 && reason.startsWith('Reload WebMux to restore')) {
           closedRef.current = true;
-          const useSnapshotRenderer = onRendererUnsupportedRef.current;
-          if (reason === 'Reload WebMux to restore this terminal; the existing job is still running' && useSnapshotRenderer) {
-            useSnapshotRenderer();
+          if (rendererHandoff) {
+            const carried = unacceptedInputRef.current.join('');
+            unacceptedInputRef.current = [];
+            unacceptedBytesRef.current = 0;
+            rendererHandoff(carried);
           } else {
             onSendErrorRef.current?.(reason);
           }
@@ -171,6 +187,11 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
             renewHeartbeat();
             return;
           }
+          if (msg.type !== 'error') {
+            viewerAcceptedRef.current = true;
+            unacceptedInputRef.current = [];
+            unacceptedBytesRef.current = 0;
+          }
           if (heartbeatTimerRef.current !== null && typeof msg.type === 'string') renewHeartbeat();
           onMessageRef.current(msg);
         } catch {
@@ -195,6 +216,8 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       pendingRef.current = [];
       pendingBytesRef.current = 0;
       pendingInputRef.current = false;
+      unacceptedInputRef.current = [];
+      unacceptedBytesRef.current = 0;
     };
   }, [sessionId, enabled, snapshotProfile, presentationOperation, clearHeartbeat, route]);
 
@@ -213,10 +236,18 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       pendingRef.current = [];
       pendingBytesRef.current = 0;
       pendingInputRef.current = false;
+      unacceptedInputRef.current = [];
+      unacceptedBytesRef.current = 0;
     }
     if (size + pendingBytesRef.current + (ws?.bufferedAmount || 0) > MAX_PENDING_BYTES) {
       if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent: terminal is busy or paste is too large. Wait and send smaller chunks.');
       return;
+    }
+    if (msg.type === 'input' && typeof msg.data === 'string' && !viewerAcceptedRef.current && onRendererUnsupportedRef.current) {
+      if (unacceptedBytesRef.current + size <= MAX_PENDING_BYTES) {
+        unacceptedInputRef.current.push(msg.data);
+        unacceptedBytesRef.current += size;
+      }
     }
     if (ws?.readyState === WebSocket.OPEN) {
       try { ws.send(serialized); }

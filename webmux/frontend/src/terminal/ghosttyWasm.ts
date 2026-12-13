@@ -872,10 +872,13 @@ export class GhosttyTerminalEngine {
     yPx: number,
     timeMs: number,
     _rectangle = false,
+    cellWidthPx?: number,
   ): boolean {
     if (this.disposed) return false;
     const refPtr = this.scratch;
     if (!this.viewportGridRef(col, row, refPtr)) return false;
+    const cellWidthInt = cellWidthPx ? Math.max(1, Math.round(cellWidthPx)) : 0;
+    const scaledX = cellWidthPx && cellWidthPx > 0 ? (xPx / cellWidthPx) * cellWidthInt : xPx;
 
     check(this.e.ghostty_selection_gesture_event_new(0, this.slot, GESTURE_EVENT_PRESS), 'gesture_ev_press');
     const ev = this.e.ghostty_wasm_take_opaque(this.slot);
@@ -883,7 +886,7 @@ export class GhosttyTerminalEngine {
       this.e.ghostty_selection_gesture_event_set(ev, GESTURE_OPT_REF, refPtr);
 
       const posPtr = this.scratch + 32;
-      this.rt.dv().setFloat64(posPtr, xPx, true);
+      this.rt.dv().setFloat64(posPtr, scaledX, true);
       this.rt.dv().setFloat64(posPtr + 8, yPx, true);
       this.e.ghostty_selection_gesture_event_set(ev, GESTURE_OPT_POSITION, posPtr);
 
@@ -926,20 +929,23 @@ export class GhosttyTerminalEngine {
       return { hasSelection: this.hasActiveSelection, autoscroll: AUTOSCROLL_NONE };
     }
 
+    const cellWidthInt = Math.max(1, Math.round(cellWidthPx));
+    const scaledX = cellWidthPx > 0 ? (xPx / cellWidthPx) * cellWidthInt : xPx;
+
     check(this.e.ghostty_selection_gesture_event_new(0, this.slot, GESTURE_EVENT_DRAG), 'gesture_ev_drag');
     const ev = this.e.ghostty_wasm_take_opaque(this.slot);
     try {
       this.e.ghostty_selection_gesture_event_set(ev, GESTURE_OPT_REF, refPtr);
 
       const posPtr = this.scratch + 32;
-      this.rt.dv().setFloat64(posPtr, xPx, true);
+      this.rt.dv().setFloat64(posPtr, scaledX, true);
       this.rt.dv().setFloat64(posPtr + 8, yPx, true);
       this.e.ghostty_selection_gesture_event_set(ev, GESTURE_OPT_POSITION, posPtr);
 
       const geomPtr = this.scratch + 64;
       const dv = this.rt.dv();
       dv.setUint32(geomPtr, this.cols, true);
-      dv.setUint32(geomPtr + 4, Math.max(1, Math.round(cellWidthPx)), true);
+      dv.setUint32(geomPtr + 4, cellWidthInt, true);
       dv.setUint32(geomPtr + 8, 0, true);
       dv.setUint32(geomPtr + 12, Math.max(1, Math.round(screenHeightPx)), true);
       this.e.ghostty_selection_gesture_event_set(ev, GESTURE_OPT_GEOMETRY, geomPtr);
@@ -982,14 +988,17 @@ export class GhosttyTerminalEngine {
       dv.setUint32(vpPtr + 4, Math.max(0, Math.min(this.rows - 1, row)), true);
       this.e.ghostty_selection_gesture_event_set(ev, GESTURE_OPT_VIEWPORT, vpPtr);
 
+      const cellWidthInt = Math.max(1, Math.round(cellWidthPx));
+      const scaledX = cellWidthPx > 0 ? (xPx / cellWidthPx) * cellWidthInt : xPx;
+
       const posPtr = this.scratch + 32;
-      dv.setFloat64(posPtr, xPx, true);
+      dv.setFloat64(posPtr, scaledX, true);
       dv.setFloat64(posPtr + 8, yPx, true);
       this.e.ghostty_selection_gesture_event_set(ev, GESTURE_OPT_POSITION, posPtr);
 
       const geomPtr = this.scratch + 64;
       dv.setUint32(geomPtr, this.cols, true);
-      dv.setUint32(geomPtr + 4, Math.max(1, Math.round(cellWidthPx)), true);
+      dv.setUint32(geomPtr + 4, cellWidthInt, true);
       dv.setUint32(geomPtr + 8, 0, true);
       dv.setUint32(geomPtr + 12, Math.max(1, Math.round(screenHeightPx)), true);
       this.e.ghostty_selection_gesture_event_set(ev, GESTURE_OPT_GEOMETRY, geomPtr);
