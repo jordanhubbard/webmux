@@ -21,6 +21,7 @@ import (
 // different terminal's override when the provider is recreated.
 type NativeConfiguration struct {
 	OpenCodeGitSystemPath string            `json:"opencode_git_system_path,omitempty" yaml:"opencode_git_system_path,omitempty"`
+	OpenCodeSkillRoots    []string          `json:"opencode_skill_roots,omitempty" yaml:"opencode_skill_roots,omitempty"`
 	OpenCodePluginRoots   []string          `json:"opencode_plugin_roots,omitempty" yaml:"opencode_plugin_roots,omitempty"`
 	OpenCodePluginProof   string            `json:"opencode_plugin_proof,omitempty" yaml:"opencode_plugin_proof,omitempty"`
 	OpenCodeProfile       string            `json:"opencode_profile,omitempty" yaml:"opencode_profile,omitempty"`
@@ -43,6 +44,7 @@ func (c *NativeConfiguration) Clone() *NativeConfiguration {
 	copy := *c
 	copy.Roots = maps.Clone(c.Roots)
 	copy.OpenCodePluginRoots = slices.Clone(c.OpenCodePluginRoots)
+	copy.OpenCodeSkillRoots = slices.Clone(c.OpenCodeSkillRoots)
 	if c.Executable != nil {
 		executable := *c.Executable
 		copy.Executable = &executable
@@ -131,6 +133,9 @@ func (c *NativeConfiguration) Validate(cli string) error {
 		if !validOpenCodePluginRoot(root) || (i > 0 && root <= c.OpenCodePluginRoots[i-1]) {
 			return errors.New("invalid OpenCode configured plugin root")
 		}
+	}
+	if len(c.OpenCodeSkillRoots) != 0 && (c.OpenCodePluginProof == "" || !validOpenCodeSkillRoots(c.OpenCodeSkillRoots)) {
+		return errors.New("invalid OpenCode configured skill roots")
 	}
 	if c.Version == 2 {
 		if c.Executable == nil || c.Executable.validate() != nil {

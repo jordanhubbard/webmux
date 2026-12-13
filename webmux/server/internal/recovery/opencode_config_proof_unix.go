@@ -218,6 +218,13 @@ func (p *openCodeInputProof) captureConfigReference(directory, path string, root
 }
 
 func (p *openCodeInputProof) recordConfigReference(path string, present bool, content []byte) error {
+	if err := p.recordOverlayParents(path); err != nil {
+		return err
+	}
+	return p.recordStartupPath(path, present, false, false, content)
+}
+
+func (p *openCodeInputProof) recordOverlayParents(path string) error {
 	if len(p.startupRoots) > 0 {
 		// Personal overlays are projected as read-only directory trees.
 		// Keep the path to a referenced file when it lives below them.
@@ -238,7 +245,7 @@ func (p *openCodeInputProof) recordConfigReference(path string, present bool, co
 			}
 		}
 	}
-	return p.recordStartupPath(path, present, false, false, content)
+	return nil
 }
 
 func (p *openCodeInputProof) addEnvironment(input, value string) error {

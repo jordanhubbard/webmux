@@ -598,3 +598,46 @@ func TestOpenCodeSnapshotProjectsSkillAssets(t *testing.T) {
 		t.Fatal("the executable asset changed mode after capture")
 	}
 }
+
+func TestOpenCodeSnapshotProjectsConfiguredSkillRoot(t *testing.T) {
+	space := t.TempDir()
+	project := filepath.Join(space, "project")
+	config := filepath.Join(space, "config")
+	overlay := filepath.Join(config, "project", "fixture")
+	parent := filepath.Join(overlay, "custom")
+	for _, dir := range []string{project, parent} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := filepath.Join(parent, "skills")
+	alias := filepath.Join(space, "alias")
+	if err := os.Symlink(parent, alias); err != nil {
+		t.Fatal(err)
+	}
+	launch := &openCodeSnapshotLaunch{Root: space}
+	digest := sha256.New()
+	proof := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest),
+		workdir: project, projectRoot: project, startupRoots: []string{config},
+		systemGit: &openCodeGitSystemSelection{capture: launch}}
+	if err := proof.addConfiguredSkillTrees([]string{filepath.Join(alias, "skills")}, config); !errors.Is(err, ErrOpenCodeNotDispatched) {
+		t.Fatalf("aliased source received a launch proof: %v", err)
+	}
+	if err := proof.addConfiguredSkillTrees([]string{space}, config); !errors.Is(err, ErrOpenCodeNotDispatched) {
+		t.Fatalf("source covering the working directory received a launch proof: %v", err)
+	}
+	if err := proof.addConfiguredSkillTrees([]string{root}, config); err != nil {
+		t.Fatal(err)
+	}
+	inputs := launch.StartupInputs
+	if len(inputs) != 3 || inputs[0].Path != parent || !inputs[0].Directory || inputs[1].Path != overlay ||
+		!inputs[1].Directory || inputs[2].Path != root || inputs[2].Present || !inputs[2].matchesLaunchFiles() {
+		t.Fatalf("missing skill root did not retain its overlay path: %+v", inputs)
+	}
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if inputs[2].matchesLaunchFiles() {
+		t.Fatal("a skill root created during startup passed verification")
+	}
+}

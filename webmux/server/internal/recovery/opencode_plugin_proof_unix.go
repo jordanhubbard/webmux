@@ -31,7 +31,7 @@ import (
 
 // openCodePluginProof covers conventional startup files and discovery inputs.
 // External plugin code and its dependency graph are not attested by them.
-func openCodePluginProof(cwd, key string, configured []string, systemGit *openCodeGitSystemSelection) (string, error) {
+func openCodePluginProof(cwd, key string, configured []string, systemGit *openCodeGitSystemSelection, skillRoots ...string) (string, error) {
 	if key == "" || !filepath.IsAbs(cwd) {
 		return "", ErrOpenCodeNotDispatched
 	}
@@ -62,7 +62,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v17\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v18\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit,
 		startupRoots: []string{configRoot, systemRoot}}
 	// Native launch settings can change which files run during startup even
@@ -202,6 +202,9 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 				return "", err
 			}
 		}
+	}
+	if err := inputs.addConfiguredSkillTrees(skillRoots, configRoot); err != nil {
+		return "", err
 	}
 	if err := inputs.verifyNamedInputs(); err != nil {
 		return "", err

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -115,7 +116,7 @@ func TestOpenCodeProfileProofTracksConfigurationAndPermissions(t *testing.T) {
 		}))
 		defer server.Close()
 		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client()}
-		return observer.profile(t.Context(), key, expected, Activity{})
+		return observer.profile(t.Context(), key, expected, Activity{}, nil)
 	}
 	const plugins = `{"data":[{"id":"builtin","state":{"status":"active"},"source":{"type":"builtin"}},{"id":"other","state":{"status":"active"},"source":{"type":"builtin"}}]}`
 	profile := func(config, agents, key, expected string) string {
@@ -180,7 +181,7 @@ func TestOpenCodeProfileBindsEffectiveCatalog(t *testing.T) {
 		}))
 		defer server.Close()
 		observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client(), env: environment}
-		return observer.profile(t.Context(), "fixture-key", "", Activity{})
+		return observer.profile(t.Context(), "fixture-key", "", Activity{}, nil)
 	}
 	witness := func(t *testing.T, providers, models, skills string) (string, error) {
 		t.Helper()
@@ -386,7 +387,7 @@ func TestOfficialOpenCodeProfileMCPAdmission(t *testing.T) {
 			defer observer.close()
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			proof, err := observer.profile(ctx, "fixture-key", "", Activity{})
+			proof, err := observer.profile(ctx, "fixture-key", "", Activity{}, nil)
 			if disabled {
 				if err != nil || !currentOpenCodeProfile(proof) {
 					t.Fatalf("disabled MCP profile rejected: %v", err)
@@ -588,5 +589,30 @@ func testOfficialOpenCodeObserverSteering(t *testing.T, providerStatus int) {
 	defer reopened.close()
 	if reopened.session != active.Session {
 		t.Fatal("the replacement backend opened a different conversation")
+	}
+}
+
+func TestOpenCodeConfiguredSkillRootsUseTheNativeLocation(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	location := filepath.Join(home, "work", "project")
+	custom := filepath.Join(location, "custom")
+	doc := func(parent string, sources ...any) map[string]any {
+		return map[string]any{"type": "document", "path": filepath.Join(parent, "opencode.json"),
+			"info": map[string]any{"skills": sources}}
+	}
+	config := []any{
+		doc(filepath.Join(home, ".config", "opencode"), "./custom", "~/personal", custom),
+		doc("/etc/opencode", "../shared"),
+	}
+	want := []string{custom, filepath.Join(home, "personal"), filepath.Join(home, "work", "shared")}
+	slices.Sort(want)
+	if roots, err := configuredOpenCodeSkillRoots(config, location); err != nil || !slices.Equal(roots, want) {
+		t.Fatalf("resolved skill roots = %v, %v; want %v", roots, err, want)
+	}
+	config = append(config, doc(location, "https://skills.invalid/registry"))
+	if _, err := configuredOpenCodeSkillRoots(config, location); !errors.Is(err, errOpenCodeAutomaticSkill) {
+		t.Fatalf("remote skill registry was accepted: %v", err)
 	}
 }

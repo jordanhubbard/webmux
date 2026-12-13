@@ -62,7 +62,12 @@ func validStoredOpenCodeProfile(proof string) bool {
 	return validBootDigest(proof)
 }
 
-func (o *openCodeObserver) profile(ctx context.Context, key, expected string, activity Activity) (string, error) {
+type openCodeStartupPaths struct {
+	plugins []string
+	skills  []string
+}
+
+func (o *openCodeObserver) profile(ctx context.Context, key, expected string, activity Activity, startup *openCodeStartupPaths) (string, error) {
 	if key == "" {
 		return "", ErrOpenCodeNotDispatched
 	}
@@ -80,6 +85,17 @@ func (o *openCodeObserver) profile(ctx context.Context, key, expected string, ac
 		if path == "/api/config" && err == nil {
 			if err := verifyOpenCodeStartupConfiguration(entries); err != nil {
 				return "", err
+			}
+			if startup != nil {
+				startup.plugins, err = openCodeWorkspacePluginRoots(entries, activity.Cwd)
+				if err == nil {
+					startup.skills, err = configuredOpenCodeSkillRoots(entries, activity.Cwd)
+				}
+			} else if expected != "" && activity.Configuration != nil {
+				skills, err := configuredOpenCodeSkillRoots(entries, activity.Cwd)
+				if err != nil || !slices.Equal(skills, activity.Configuration.OpenCodeSkillRoots) {
+					return "", errOpenCodeStartupChanged
+				}
 			}
 		}
 		if path != "/api/config" && path != "/api/provider" && path != "/api/skill" && path != "/api/integration" && err == nil && len(entries) == 0 {

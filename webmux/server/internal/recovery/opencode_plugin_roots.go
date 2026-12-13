@@ -1,7 +1,6 @@
 package recovery
 
 import (
-	"context"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -11,16 +10,6 @@ import (
 
 func validOpenCodePluginRoot(path string) bool {
 	return path != "." && len(path) <= 512 && fs.ValidPath(path) && !strings.ContainsFunc(path, unicode.IsControl)
-}
-
-// configuredPluginRoots is called only on an already authorized native
-// invocation. The running backend may import code while serving /api/config.
-func (o *openCodeObserver) configuredPluginRoots(ctx context.Context, cwd string) ([]string, error) {
-	_, rows, err := o.readProfileRoute(ctx, "/api/config")
-	if err != nil {
-		return nil, err
-	}
-	return openCodeWorkspacePluginRoots(rows, cwd)
 }
 
 func openCodeWorkspacePluginRoots(rows []any, cwd string) ([]string, error) {

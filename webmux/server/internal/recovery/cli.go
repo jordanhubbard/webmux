@@ -429,7 +429,8 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 							catalog = continuation.catalog
 						}
 					}
-					event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "", activity)
+					var startup openCodeStartupPaths
+					event.Configuration.OpenCodeProfile, _ = openCode.profile(ctx, key, "", activity, &startup)
 					if catalogErr == nil && len(catalog) != 0 && continuation == nil {
 						after, err := readOpenCodeStartupCatalog(ctx, activity)
 						if err != nil || !bytes.Equal(catalog, after) {
@@ -439,12 +440,16 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 					if catalogErr != nil {
 						startupProof = ""
 					}
-					if startupProof != "" {
-						configured, rootsErr := openCode.configuredPluginRoots(ctx, cwd)
-						if current, err := openCodePluginProof(cwd, key, nil, systemGit); rootsErr == nil && err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
-							if proof, err := openCodePluginProof(cwd, key, configured, systemGit); err == nil {
+					if startupProof != "" && event.Configuration.OpenCodeProfile != "" {
+						if current, err := openCodePluginProof(cwd, key, nil, systemGit); err == nil && hmac.Equal([]byte(startupProof), []byte(current)) {
+							proof := current
+							if len(startup.plugins) != 0 || len(startup.skills) != 0 {
+								proof, _ = openCodePluginProof(cwd, key, startup.plugins, systemGit, startup.skills...)
+							}
+							if proof != "" {
 								event.Configuration.OpenCodePluginProof = bindOpenCodeCatalogProof(key, proof, catalog)
-								event.Configuration.OpenCodePluginRoots = configured
+								event.Configuration.OpenCodePluginRoots = startup.plugins
+								event.Configuration.OpenCodeSkillRoots = startup.skills
 								event.Configuration.OpenCodeGitSystemPath = systemGit.path
 							}
 						}

@@ -84,3 +84,40 @@ func (p *openCodeInputProof) addAbsentStartupTree(path string, capture bool) err
 	}
 	return p.recordStartupPath(path, false, false, false, nil)
 }
+
+// A declared skill directory can be pinned without replacing the working
+// directory or the profile directory with a read-only tree.
+func (p *openCodeInputProof) addConfiguredSkillTrees(roots []string, configRoot string) error {
+	if !validOpenCodeSkillRoots(roots) {
+		return ErrOpenCodeNotDispatched
+	}
+	for _, root := range roots {
+		for _, protected := range []string{p.workdir, p.projectRoot, configRoot} {
+			relative, err := filepath.Rel(root, protected)
+			if err != nil || filepath.IsLocal(relative) {
+				return ErrOpenCodeNotDispatched
+			}
+		}
+		// Refuse alias paths. The namespace must protect the same name
+		// that OpenCode resolves before loading any supporting file.
+		for ancestor := root; ; ancestor = filepath.Dir(ancestor) {
+			resolved, err := filepath.EvalSymlinks(ancestor)
+			if os.IsNotExist(err) && filepath.Dir(ancestor) != ancestor {
+				continue
+			}
+			if err != nil || resolved != ancestor {
+				return ErrOpenCodeNotDispatched
+			}
+			break
+		}
+		if p.capturesStartupPath(root) {
+			if err := p.recordOverlayParents(root); err != nil {
+				return err
+			}
+		}
+		if err := p.addStartupTree(root); err != nil {
+			return err
+		}
+	}
+	return nil
+}

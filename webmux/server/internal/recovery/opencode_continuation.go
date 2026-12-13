@@ -43,7 +43,7 @@ func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfigurat
 		return ErrOpenCodeNotDispatched
 	}
 	systemGit := &openCodeGitSystemSelection{path: configuration.OpenCodeGitSystemPath, capture: launch}
-	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots, systemGit)
+	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots, systemGit, configuration.OpenCodeSkillRoots...)
 	proof = bindOpenCodeCatalogProof(key, proof, catalog)
 	if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
 		return errOpenCodeStartupChanged
@@ -73,7 +73,7 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	}
 	verifyProfile := func() error {
 		expected := a.Configuration.OpenCodeProfile
-		current, err := o.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), expected, a)
+		current, err := o.profile(ctx, os.Getenv("WEBMUX_RECOVERY_KEY"), expected, a, nil)
 		if errors.Is(err, errOpenCodeAutomaticMCP) || errors.Is(err, errOpenCodeAutomaticPlugin) ||
 			errors.Is(err, errOpenCodeAutomaticProvider) || errors.Is(err, errOpenCodeAutomaticSkill) ||
 			errors.Is(err, errOpenCodeAutomaticInstruction) {
