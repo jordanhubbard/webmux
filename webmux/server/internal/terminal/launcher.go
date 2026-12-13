@@ -168,7 +168,7 @@ func (p planner) build(request LaunchRequest, password, keyPath, moshServer stri
 	if request.Port == 0 {
 		request.Port = 22
 	}
-	if err := dimensions(request.Cols, request.Rows); err != nil {
+	if err := ValidateDimensions(request.Cols, request.Rows); err != nil {
 		return command, err
 	}
 	command = Command{Dir: p.home, Cols: request.Cols, Rows: request.Rows, Env: append([]string{}, p.environment...)}

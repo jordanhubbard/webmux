@@ -86,6 +86,9 @@ func run() (resultErr error) {
 	if len(os.Args) >= 2 && os.Args[1] == "coordinate" {
 		return coordinationclient.Run(os.Args[2:], os.Stdin, os.Stdout)
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "prepare-local-recovery" && recovery.CLIName(filepath.Base(os.Args[0])) == "" {
+		return prepareLocalRecovery(os.Args[2:])
+	}
 	if len(os.Args) >= 2 && (os.Args[1] == "session" || os.Args[1] == "events") && recovery.CLIName(filepath.Base(os.Args[0])) == "" {
 		// Read-only headless client; exits with its own documented codes.
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

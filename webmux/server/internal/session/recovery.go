@@ -115,7 +115,7 @@ func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryVi
 		a := s.Recovery.Activity
 		view.CanResumeCLI = helper != "" && a.NativeRecoverable()
 		view.CanChooseNative = helper != "" && a.CLI == "codex" && !view.CanResumeCLI && (a.Configuration == nil || a.Configuration.ManualReason == "")
-		view.CanReplay = a.Replayable && (platform == "linux" || platform == "darwin")
+		view.CanReplay = !s.Recovery.ManualRebind && a.Replayable && (platform == "linux" || platform == "darwin")
 	}
 	if s.Recovery == nil {
 		if controlError != "" {
