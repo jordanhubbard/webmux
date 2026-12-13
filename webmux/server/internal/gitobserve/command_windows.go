@@ -145,7 +145,13 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 	}
 
 	copies := streams.copyOutput()
-	closeJob := sync.OnceFunc(func() { _ = windows.CloseHandle(job) })
+	var accounting *WindowsJobAccounting
+	closeJob := sync.OnceFunc(func() {
+		if trace != nil {
+			accounting = readGitJobAccounting(job)
+		}
+		_ = windows.CloseHandle(job)
+	})
 	stopWatching := context.AfterFunc(ctx, closeJob)
 	// Parallel witnesses may be joined in a different order than they exit.
 	// Observe each process and finish its job independently of the caller.
@@ -167,6 +173,7 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 		stopWatching()
 		closeJob()
 		if trace != nil {
+			trace.WindowsJob = accounting
 			trace.WindowsWait = &WindowsWaitTiming{
 				OutputDrain: outputDrained.Sub(exitObserved),
 				JobCleanup:  time.Since(outputDrained),
@@ -193,6 +200,23 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 		}
 		return result.err
 	}, nil
+}
+
+func readGitJobAccounting(job windows.Handle) *WindowsJobAccounting {
+	// JOBOBJECT_BASIC_ACCOUNTING_INFORMATION stores time in 100 ns ticks.
+	var stats struct {
+		UserTime, KernelTime, PeriodUserTime, PeriodKernelTime  int64
+		PageFaults, TotalProcesses, ActiveProcesses, Terminated uint32
+	}
+	err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation,
+		uintptr(unsafe.Pointer(&stats)), uint32(unsafe.Sizeof(stats)), nil)
+	if err != nil {
+		return nil
+	}
+	return &WindowsJobAccounting{
+		CPU:            time.Duration(stats.UserTime+stats.KernelTime) * 100 * time.Nanosecond,
+		TotalProcesses: stats.TotalProcesses, ActiveProcesses: stats.ActiveProcesses,
+	}
 }
 
 func gitEnvironmentBlock(entries []string) ([]uint16, error) {
