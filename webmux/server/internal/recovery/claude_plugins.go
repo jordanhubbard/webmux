@@ -17,6 +17,64 @@ type claudeMarketplace struct {
 	Location string          `json:"installLocation"`
 }
 
+// Include the ordered inline paths because an inline plugin can shadow an
+// installed plugin with the same name. Archive bytes are sampled without extraction.
+func claudePluginInputDigest(config, home string) string {
+	installed := claudeInstalledPluginDigest(config)
+	if installed == "" {
+		return ""
+	}
+	inline := os.Getenv("CLAUDE_CODE_PLUGIN_DIRS")
+	paths := filepath.SplitList(inline)
+	if len(paths) > 128 {
+		return ""
+	}
+	files := make(map[string]claudePluginFile)
+	var budget int64 = 16 << 20
+	entriesLeft := 1024
+	for _, path := range paths {
+		if path == "~" {
+			path = home
+		} else if relative, found := strings.CutPrefix(path, "~/"); found {
+			path = filepath.Join(home, relative)
+		}
+		path = filepath.Clean(path)
+		if !filepath.IsAbs(path) || filepath.Dir(path) == path {
+			return ""
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return ""
+		}
+		if info.IsDir() {
+			if !collectClaudePluginFiles(path, files, &entriesLeft, &budget) {
+				return ""
+			}
+			continue
+		}
+		if !info.Mode().IsRegular() || !strings.EqualFold(filepath.Ext(path), ".zip") {
+			return ""
+		}
+		data, ok := readClaudeSettingsFile(path, budget)
+		if !ok || data == nil {
+			return ""
+		}
+		named, err := os.Lstat(path)
+		if err != nil || !os.SameFile(info, named) || info.Mode() != named.Mode() ||
+			info.Size() != named.Size() || !info.ModTime().Equal(named.ModTime()) {
+			return ""
+		}
+		budget -= int64(len(data))
+		files[path] = claudePluginFile{Mode: info.Mode(), Digest: sumClaudePluginFile(data)}
+	}
+	data, _ := json.Marshal(struct {
+		Installed string
+		Inline    string
+		Files     map[string]claudePluginFile
+	}{installed, inline, files})
+	return sumClaudePluginFile(data)
+}
+
 // Sample the installed plugin files that a new Claude process can read.
 // External programs and mutable plugin data are outside this fingerprint.
 func claudeInstalledPluginDigest(config string) string {

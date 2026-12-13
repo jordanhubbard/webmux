@@ -111,7 +111,7 @@ func claudeSettingsFileDigest(cwd, managed string) string {
 	if !ok || !slices.Equal(managedPaths, current) {
 		return ""
 	}
-	plugins := claudeInstalledPluginDigest(config)
+	plugins := claudePluginInputDigest(config, home)
 	if plugins == "" {
 		return ""
 	}
