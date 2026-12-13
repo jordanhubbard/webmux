@@ -133,6 +133,9 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
   const surfaceRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const a11yRowsRef = useRef<HTMLDivElement>(null);
+  const viewportLinesRef = useRef<string[]>([]);
+  const lastA11yTextRef = useRef<string>('');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const engineRef = useRef<GhosttyTerminalEngine | null>(null);
@@ -220,29 +223,41 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
       forceFullPaintRef.current = false;
 
       const frame = engine.updateRenderState(force);
-      if (renderer.needsFullRepaintForCursorOrSearch(frame.cursor.y, matches) && !force) {
-        const fullFrame = engine.updateRenderState(true);
-        renderer.paint(fullFrame, {
-          focused: focusedRef.current,
-          cursorBlinkOn: cursorBlinkRef.current,
-          selectionColor: themeRef.current.selectionBackground || 'rgba(124, 106, 247, 0.35)',
-          searchMatchColor: 'rgba(124, 106, 247, 0.30)',
-          searchActiveColor: 'rgba(80, 250, 123, 0.45)',
-          searchMatches: matches,
-          hoveredHyperlinkRow: hoveredLinkRef.current?.row,
-          hoveredHyperlinkCol: hoveredLinkRef.current?.col,
-        });
-      } else {
-        renderer.paint(frame, {
-          focused: focusedRef.current,
-          cursorBlinkOn: cursorBlinkRef.current,
-          selectionColor: themeRef.current.selectionBackground || 'rgba(124, 106, 247, 0.35)',
-          searchMatchColor: 'rgba(124, 106, 247, 0.30)',
-          searchActiveColor: 'rgba(80, 250, 123, 0.45)',
-          searchMatches: matches,
-          hoveredHyperlinkRow: hoveredLinkRef.current?.row,
-          hoveredHyperlinkCol: hoveredLinkRef.current?.col,
-        });
+      const activeFrame =
+        renderer.needsFullRepaintForCursorOrSearch(frame.cursor.y, matches) && !force
+          ? engine.updateRenderState(true)
+          : frame;
+
+      renderer.paint(activeFrame, {
+        focused: focusedRef.current,
+        cursorBlinkOn: cursorBlinkRef.current,
+        selectionColor: themeRef.current.selectionBackground || 'rgba(124, 106, 247, 0.35)',
+        searchMatchColor: 'rgba(124, 106, 247, 0.30)',
+        searchActiveColor: 'rgba(80, 250, 123, 0.45)',
+        searchMatches: matches,
+        hoveredHyperlinkRow: hoveredLinkRef.current?.row,
+        hoveredHyperlinkCol: hoveredLinkRef.current?.col,
+      });
+
+      // Keep accessible DOM text mirror in sync with Ghostty's viewport rows (zero extra WASM calls)
+      if (a11yRowsRef.current && activeFrame.changedRows.length > 0) {
+        const lines = viewportLinesRef.current;
+        if (lines.length !== activeFrame.rows) {
+          lines.length = activeFrame.rows;
+          for (let i = 0; i < activeFrame.rows; i++) {
+            if (lines[i] === undefined) lines[i] = '';
+          }
+        }
+        for (const row of activeFrame.changedRows) {
+          if (row.y < lines.length) {
+            lines[row.y] = row.cells.map(c => c.text || ' ').join('').trimEnd();
+          }
+        }
+        const joined = lines.join('\n');
+        if (joined !== lastA11yTextRef.current) {
+          lastA11yTextRef.current = joined;
+          a11yRowsRef.current.textContent = joined;
+        }
       }
 
       const sb = engine.getScrollbar();
@@ -1256,6 +1271,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
       {/* Hidden native input sink for keyboard, IME composition, and OS paste */}
       <textarea
         ref={textareaRef}
+        className="ghostty-input xterm-helper-textarea"
         aria-label="Terminal input"
         autoCapitalize="off"
         autoComplete="off"
@@ -1333,6 +1349,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
       {/* Main terminal rendering surface */}
       <div
         ref={surfaceRef}
+        className="ghostty-screen xterm-screen xterm-viewport"
         data-wheel-surface="ghostty"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
@@ -1365,6 +1382,21 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
             display: 'block',
             width: '100%',
             height: '100%',
+          }}
+        />
+        {/* Accessible plain-text mirror of visible terminal rows for screen readers and DOM inspection */}
+        <div
+          ref={a11yRowsRef}
+          className="ghostty-a11y-rows xterm-rows"
+          aria-live="off"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            overflow: 'hidden',
+            whiteSpace: 'pre',
+            opacity: 0,
+            pointerEvents: 'none',
+            userSelect: 'none',
           }}
         />
       </div>

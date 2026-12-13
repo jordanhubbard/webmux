@@ -792,11 +792,15 @@ export function Workspace({
             </p>
             <button
               type="button"
+              data-testid="add-cell-0-0"
               style={styles.emptyBtn}
               onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}
             >
               + Open Terminal
             </button>
+            <span style={{ marginTop: 8, color: '#6b6b94', fontSize: 12 }}>
+              Click to add a session
+            </span>
           </div>
         )}
 
