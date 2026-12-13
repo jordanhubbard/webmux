@@ -148,7 +148,15 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			view.close()
+			if !linked {
+				// A service manager can signal the mount helper before the
+				// owning process has had a chance to close its lease.
+				if err := view.process.Signal(unix.SIGTERM); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				view.close()
+			}
 			select {
 			case <-view.done:
 			case <-time.After(5 * time.Second):
@@ -157,6 +165,9 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 			for _, route := range routes {
 				if active, err := isOpenCodeGitMounted(route.Mount); active || err != nil {
 					t.Fatalf("temporary host mount still present: %v", err)
+				}
+				if _, err := os.Stat(filepath.Dir(route.Mount)); !os.IsNotExist(err) {
+					t.Fatalf("temporary staging directory still present: %v", err)
 				}
 			}
 		})

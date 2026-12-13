@@ -4,11 +4,14 @@ package recovery
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -45,12 +48,14 @@ func gitMountContains(root, path string) bool {
 	return err == nil && filepath.IsLocal(name)
 }
 
-func startOpenCodeGitMounts(inputs []openCodeGitLocalInput, staging string) ([]openCodeGitMount, error) {
+func startOpenCodeGitMounts(ctx context.Context, inputs []openCodeGitLocalInput, staging string) ([]openCodeGitMount, error) {
 	var mounts []openCodeGitMount
 	for i, source := range openCodeGitMountRoots(inputs) {
+		if err := ctx.Err(); err != nil {
+			return mounts, err
+		}
 		if source == "/" {
-			closeOpenCodeGitMounts(mounts)
-			return nil, errOpenCodeSnapshotIsolation
+			return mounts, errOpenCodeSnapshotIsolation
 		}
 		var selected []openCodeGitLocalInput
 		for _, input := range inputs {
@@ -60,34 +65,37 @@ func startOpenCodeGitMounts(inputs []openCodeGitLocalInput, staging string) ([]o
 		}
 		target := filepath.Join(staging, strconv.Itoa(i))
 		if err := os.Mkdir(target, 0700); err != nil {
-			closeOpenCodeGitMounts(mounts)
-			return nil, err
+			return mounts, err
 		}
 		view, err := newOpenCodeGitView(source, selected)
 		if err != nil {
-			closeOpenCodeGitMounts(mounts)
-			return nil, err
+			return mounts, err
 		}
 		_, err = view.mount(target)
 		if err != nil {
 			view.backing.Close()
-			closeOpenCodeGitMounts(mounts)
-			return nil, err
+			return mounts, err
 		}
 		mounts = append(mounts, openCodeGitMount{source: source, target: target, view: view})
 	}
 	return mounts, nil
 }
 
-func closeOpenCodeGitMounts(mounts []openCodeGitMount) {
+func closeOpenCodeGitMounts(mounts []openCodeGitMount) error {
+	var result error
 	for _, mount := range mounts {
-		if mounted, err := isOpenCodeGitMounted(mount.target); err == nil && mounted {
-			_ = detachOpenCodeGitMount(mount.target)
+		mounted, err := isOpenCodeGitMounted(mount.target)
+		if err == nil && mounted {
+			err = detachOpenCodeGitMount(mount.target)
+		}
+		if err != nil {
+			result = errors.Join(result, err)
 		}
 		// The mount helper exits directly after this call. Namespace copies
 		// can outlive the parent briefly while the backend guard shuts down.
 		mount.view.backing.Close()
 	}
+	return result
 }
 
 func isOpenCodeGitMounted(path string) (bool, error) {
@@ -108,7 +116,9 @@ func isOpenCodeGitMounted(path string) (bool, error) {
 }
 
 func detachOpenCodeGitMount(path string) error {
-	cmd := exec.Command("/usr/bin/fusermount3", "-u", "-z", "--", path)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/bin/fusermount3", "-u", "-z", "--", path)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("detach temporary OpenCode view: %w (%s)", err, strings.TrimSpace(string(output)))
 	}
@@ -131,7 +141,14 @@ type openCodeGitMountState struct {
 // RunOpenCodeGitView owns the temporary mounts from creation through the
 // supervisor's final close. The supervisor can detach the host copies once a
 // private mount namespace holds its own references.
-func RunOpenCodeGitView() error {
+func RunOpenCodeGitView() (result error) {
+	// Adopt the inherited pipes as pollable files so a signal can
+	// interrupt a blocked transfer even while the owner is alive.
+	for _, fd := range []int{3, 4} {
+		if err := unix.SetNonblock(fd, true); err != nil {
+			return errOpenCodeSnapshotIsolation
+		}
+	}
 	owner := os.NewFile(3, "webmux-opencode-mount-owner")
 	status := os.NewFile(4, "webmux-opencode-mount-status")
 	manifest := os.NewFile(5, "webmux-opencode-mount-plan")
@@ -144,6 +161,13 @@ func RunOpenCodeGitView() error {
 	unix.CloseOnExec(3)
 	unix.CloseOnExec(4)
 	unix.CloseOnExec(5)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	stopReading := context.AfterFunc(ctx, func() {
+		owner.Close()
+		status.Close()
+	})
+	defer stopReading()
 	for _, pipe := range []*os.File{owner, status} {
 		info, err := pipe.Stat()
 		if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
@@ -159,14 +183,21 @@ func RunOpenCodeGitView() error {
 		return err
 	}
 	defer os.Remove(staging)
-	mounts, err := startOpenCodeGitMounts(plan.Git.Local, staging)
+	mounts, err := startOpenCodeGitMounts(ctx, plan.Git.Local, staging)
 	for i := range openCodeGitMountRoots(plan.Git.Local) {
 		defer os.Remove(filepath.Join(staging, strconv.Itoa(i)))
 	}
+	defer func() {
+		if err := closeOpenCodeGitMounts(mounts); err != nil {
+			result = errors.Join(result, err)
+		}
+	}()
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
-	defer closeOpenCodeGitMounts(mounts)
 	state := openCodeGitMountState{Inputs: slices.Clone(plan.Git.Local)}
 	for _, mount := range mounts {
 		state.Routes = append(state.Routes, openCodeGitMountRoute{Destination: mount.source, Mount: mount.target})
@@ -202,18 +233,19 @@ func RunOpenCodeGitView() error {
 	if err := writer.Encode(true); err != nil {
 		return err
 	}
-	if _, err := io.Copy(io.Discard, owner); err != nil {
+	if _, err := io.Copy(io.Discard, owner); err != nil && ctx.Err() == nil {
 		return fmt.Errorf("wait for OpenCode Git view owner: %w", err)
 	}
 	return nil
 }
 
 type openCodeGitViewProcess struct {
-	owner  *os.File
-	status *os.File
-	reply  *json.Decoder
-	state  openCodeGitMountState
-	done   chan struct{}
+	owner   *os.File
+	status  *os.File
+	reply   *json.Decoder
+	state   openCodeGitMountState
+	done    chan struct{}
+	process *os.Process
 }
 
 func startOwnedOpenCodeGitView(plan *openCodeSnapshotLaunch) (*openCodeGitViewProcess, error) {
@@ -249,6 +281,7 @@ func startOwnedOpenCodeGitView(plan *openCodeSnapshotLaunch) (*openCodeGitViewPr
 		view.close()
 		return nil, err
 	}
+	view.process = cmd.Process
 	go func() {
 		_ = cmd.Wait()
 		close(view.done)
