@@ -1,22 +1,38 @@
-import { installGridWheel, panGridWheel } from '../utils/gridWheel';
-import { movePair } from '../utils/movePair';
-import { AddSessionCell } from './AddSessionCell';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Tile } from './Tile';
+import { TilingLayout, TILING_DIVIDER_SIZE, TILING_PADDING } from './TilingLayout';
 import { SessionNavigator } from './SessionNavigator';
-import { revealSessionPane } from '../utils/revealSession';
+import { WorkspaceOverview, type WorkspaceOverviewTile } from './WorkspaceMinimap';
 import { LocalTerminalCloseDialog } from './LocalTerminalCloseDialog';
 import { ExternalAttachmentDialog } from './ExternalAttachmentDialog';
 import { ConnectionDialog } from './ConnectionDialog';
-import { WorkspaceMinimap } from './WorkspaceMinimap';
 import { api, type ExternalTmuxPreview } from '../utils/api';
+import { installGridWheel, panGridWheel } from '../utils/gridWheel';
+import { revealSessionPane } from '../utils/revealSession';
+import { useElementSize, useTouchLikeViewport } from '../utils/viewport';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { useWorkspacePane } from '../contexts/WorkspacePaneContext';
 import { sessionIdentity } from '../utils/sessionIdentity';
 import { broadcastRecipientLabels } from '../utils/broadcastProjects';
 import type { Session, CreateSessionRequest, NamedTheme, ManagedClient, HostEntry } from '../types';
 import { loadSessionThemeOverrides, saveSessionThemeOverrides } from '../utils/themes';
-import { useElementSize, useTouchLikeViewport } from '../utils/viewport';
+import {
+  computeMinTreeSize,
+  computeNormalizedRects,
+  equalizeSplits,
+  findDirectionalNeighbor,
+  loadSavedTilingTree,
+  moveSessionToZone,
+  reconcileTree,
+  saveTilingTree,
+  setSplitRatio,
+  splitRoot,
+  splitSession,
+  type DropZone,
+  type LayoutNode,
+  type NavDirection,
+  type SplitDirection,
+} from '../layout/tilingTree';
 
 interface WorkspaceProps {
   appName?: string;
@@ -39,73 +55,24 @@ interface WorkspaceProps {
   onGlobalLockChange: (on: boolean) => void;
 }
 
-const GAP = 8;
+interface PendingSplitRequest {
+  targetSessionId?: string;
+  direction: SplitDirection;
+  atRoot?: boolean;
+}
+
 const CHAR_W_RATIO = 0.602;
 const CHAR_H_RATIO = 1.2;
 const CHROME_H = 30;
 const TILE_PADDING = 24;
-const DRAG_EDGE = 48;
-const DRAG_OUTSIDE = 96;
-const DRAG_SPEED = 700; // pixels/second, independent of display refresh rate
 
-function edgeVelocity(position: number, start: number, end: number): number {
-  const band = Math.min(DRAG_EDGE, (end - start) / 2);
-  if (band <= 0) return 0;
-  if (position < start + band) return -DRAG_SPEED * Math.min(1, (start + band - position) / band);
-  if (position > end - band) return DRAG_SPEED * Math.min(1, (position - end + band) / band);
-  return 0;
-}
-
-function tilePixelSize(cols: number, rows: number, fontSize: number) {
-  const w = Math.ceil(cols * fontSize * CHAR_W_RATIO) + TILE_PADDING;
-  const h = Math.ceil(rows * fontSize * CHAR_H_RATIO) + CHROME_H + TILE_PADDING;
-  return { w, h };
-}
-
-function normalizedLimit(value?: number | null): number | undefined {
-  if (typeof value !== 'number') return undefined;
-  return Number.isInteger(value) && value > 0 ? value : undefined;
-}
-
-function isWithinTerminalGridLimit(
-  row: number,
-  col: number,
-  terminalGridLimit?: WorkspaceProps['terminalGridLimit'],
-): boolean {
-  const maxCols = normalizedLimit(terminalGridLimit?.maxCols);
-  const maxRows = normalizedLimit(terminalGridLimit?.maxRows);
-  return (maxCols === undefined || col < maxCols) && (maxRows === undefined || row < maxRows);
-}
-
-
-function getAddPositions(
-  sessions: Session[],
-  terminalGridLimit?: WorkspaceProps['terminalGridLimit'],
-): { row: number; col: number }[] {
-  const occupied = new Set(sessions.map(s => `${s.row},${s.col}`));
-  const starter = [{ row: 0, col: 0 }, { row: 0, col: 1 }, { row: 1, col: 0 }, { row: 1, col: 1 }]
-    .filter(p => isWithinTerminalGridLimit(p.row, p.col, terminalGridLimit));
-  if (sessions.every(s => s.row < 2 && s.col < 2)) {
-    const empty = starter.filter(p => !occupied.has(`${p.row},${p.col}`));
-    if (empty.length || !sessions.length) return empty;
-  }
-  const positions: { row: number; col: number }[] = [];
-  const seen = new Set<string>();
-
-  for (const s of sessions) {
-    const right = `${s.row},${s.col + 1}`;
-    if (!occupied.has(right) && !seen.has(right) && isWithinTerminalGridLimit(s.row, s.col + 1, terminalGridLimit)) {
-      positions.push({ row: s.row, col: s.col + 1 });
-      seen.add(right);
-    }
-    const below = `${s.row + 1},${s.col}`;
-    if (!occupied.has(below) && !seen.has(below) && isWithinTerminalGridLimit(s.row + 1, s.col, terminalGridLimit)) {
-      positions.push({ row: s.row + 1, col: s.col });
-      seen.add(below);
-    }
-  }
-
-  return positions;
+function minPaneDimensions(cols: number, rows: number, fontSize: number) {
+  const desiredW = Math.ceil(cols * fontSize * CHAR_W_RATIO) + TILE_PADDING;
+  const desiredH = Math.ceil(rows * fontSize * CHAR_H_RATIO) + CHROME_H + TILE_PADDING;
+  return {
+    w: Math.max(460, Math.min(desiredW, 600)),
+    h: Math.max(320, Math.min(desiredH, 420)),
+  };
 }
 
 export function Workspace({
@@ -117,7 +84,6 @@ export function Workspace({
   termRows,
   themes = [],
   globalTheme = null,
-  terminalGridLimit,
   globalAutoScroll,
   globalAutoScrollVersion,
   onGlobalAutoScrollChange,
@@ -126,39 +92,92 @@ export function Workspace({
   onGlobalLockChange,
 }: WorkspaceProps) {
   const [sessions, setSessions] = useState<Session[]>([]);
-  const { activePane,setActivePane } = useWorkspacePane();
+  const { activePane, setActivePane } = useWorkspacePane();
   const [managedClients, setManagedClients] = useState<ManagedClient[]>([]);
   const [savedHosts, setSavedHosts] = useState<HostEntry[]>([]);
-  const refreshManagedClients = useCallback(() => {
-    void Promise.all([api.getClients(), api.getHosts()]).then(([clients, hosts]) => {
-      setManagedClients(clients);
-      setSavedHosts(hosts);
-    }).catch(() => {});
+  const [loading, setLoading] = useState(true);
+  const [operationError, setOperationError] = useState('');
+
+  const [pendingSplit, setPendingSplit] = useState<PendingSplitRequest | null>(null);
+  const [localClose, setLocalClose] = useState<Session | null>(null);
+  const [externalReview, setExternalReview] = useState<{ session: Session; preview: ExternalTmuxPreview } | null>(null);
+
+  const [themeOverrides, setThemeOverrides] = useState<Map<string, string>>(() => loadSessionThemeOverrides());
+  const [autoScrollOverrides, setAutoScrollOverrides] = useState<Map<string, boolean>>(new Map());
+  const [lockOverrides, setLockOverrides] = useState<Map<string, boolean>>(new Map());
+  const [bellSessions, setBellSessions] = useState<Set<string>>(new Set());
+  const [collapsedSessions, setCollapsedSessions] = useState<Set<string>>(new Set());
+  const [zoomedSessionId, setZoomedSessionId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ id: string; seq: number } | null>(null);
+  const [sessionToReveal, setSessionToReveal] = useState<{ id: string; seq: number } | null>(null);
+
+  const [layoutTree, setLayoutTree] = useState<LayoutNode | null>(() => loadSavedTilingTree());
+
+  const sessionRequestRef = useRef(0);
+  const hasSessionInventory = useRef(false);
+  const focusSeqRef = useRef(0);
+  const sessionsRef = useRef<Session[]>([]);
+  const collapsedSessionsRef = useRef<Set<string>>(new Set());
+  const layoutTreeRef = useRef<LayoutNode | null>(layoutTree);
+  const outerRef = useRef<HTMLDivElement>(null);
+  const tileElementRefs = useRef(new Map<string, HTMLDivElement>());
+  const outerSize = useElementSize(outerRef);
+  const touchLike = useTouchLikeViewport();
+
+  useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
+  useEffect(() => { collapsedSessionsRef.current = collapsedSessions; }, [collapsedSessions]);
+  useEffect(() => {
+    layoutTreeRef.current = layoutTree;
+    saveTilingTree(layoutTree);
+  }, [layoutTree]);
+
+  const {
+    focusedSessionId,
+    setFocusedSessionId,
+    broadcastMode,
+    broadcastScope,
+    isBroadcastRecipient,
+    setBroadcastRecipients,
+    toggleBroadcastExclude,
+  } = useInputBroadcast();
+
+  const onBrowserGridWheel = useCallback((event: WheelEvent) => {
+    const root = outerRef.current;
+    return root ? panGridWheel(root, event) : false;
   }, []);
+
+  useEffect(() => {
+    const root = outerRef.current;
+    if (root) {
+      return installGridWheel(root, () => focusedSessionId && !collapsedSessions.has(focusedSessionId) ? focusedSessionId : null);
+    }
+  }, [focusedSessionId, collapsedSessions, loading]);
+
+  const refreshManagedClients = useCallback(() => {
+    void Promise.all([api.getClients(), api.getHosts()])
+      .then(([clients, hosts]) => {
+        setManagedClients(clients);
+        setSavedHosts(hosts);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!canManageHosts) return;
     refreshManagedClients();
     const timer = window.setInterval(refreshManagedClients, 10000);
     return () => window.clearInterval(timer);
   }, [canManageHosts, refreshManagedClients]);
+
   const handleSessionStateChange = useCallback((id: string, state: Session['state']) => {
-    setSessions(previous => previous.some(session => session.id === id && session.state !== state)
-      ? previous.map(session => session.id === id ? { ...session, state } : session)
-      : previous);
+    setSessions(previous =>
+      previous.some(session => session.id === id && session.state !== state)
+        ? previous.map(session => (session.id === id ? { ...session, state } : session))
+        : previous,
+    );
   }, []);
-  const [loading, setLoading] = useState(true);
-  const [dialogPos, setDialogPos] = useState<{ row: number; col: number } | null>(null);
-  const [localClose, setLocalClose] = useState<Session | null>(null);
-  const [externalReview, setExternalReview] = useState<{ session: Session; preview: ExternalTmuxPreview } | null>(null);
-  const [themeOverrides, setThemeOverrides] = useState<Map<string, string>>(() => loadSessionThemeOverrides());
-  const [autoScrollOverrides, setAutoScrollOverrides] = useState<Map<string, boolean>>(new Map());
-  const [lockOverrides, setLockOverrides] = useState<Map<string, boolean>>(new Map());
-  const [bellSessions, setBellSessions] = useState<Set<string>>(new Set());
-  const [collapsedSessions, setCollapsedSessions] = useState<Set<string>>(new Set());
-  const [sessionToReveal, setSessionToReveal] = useState<{ id: string; request: number } | null>(null);
-  const sessionRequestRef = useRef(0);
- const revealRequestRef=useRef(0);
-  const { focusedSessionId, setFocusedSessionId, broadcastMode, broadcastScope, isBroadcastRecipient, setBroadcastRecipients, toggleBroadcastExclude } = useInputBroadcast();
+
   useEffect(() => () => { document.title = appName; }, [appName]);
 
   useEffect(() => {
@@ -167,62 +186,58 @@ export function Workspace({
     if (!session) { document.title = appName; return; }
     const identity = sessionIdentity(session);
     document.title = `${identity.project ? identity.label : `Project not set / ${identity.name}`} · ${identity.host} — ${appName}`;
-    if (focusedSessionId === session.id) sessionStorage.setItem('webmux-focused-session', session.id);
+    if (focusedSessionId === session.id) {
+      sessionStorage.setItem('webmux-focused-session', session.id);
+    }
   }, [activePane, appName, focusedSessionId, sessions]);
 
-  // Drag state
-  const [operationError, setOperationError] = useState('');
-  const movePendingRef = useRef(false);
-  const [packing, setPacking] = useState(false);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ row: number; col: number } | null>(null);
-  const [ghostPos, setGhostPos] = useState({ x: 0, y: 0 });
-  const outerRef = useRef<HTMLDivElement>(null);
-  const onBrowserGridWheel = useCallback((event: WheelEvent) => {
-    const root = outerRef.current;
-    return root ? panGridWheel(root, event) : false;
-  }, []);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const outerSize = useElementSize(outerRef);
-  const touchLikeViewport = useTouchLikeViewport();
+  const viewportAspect = () => {
+    const el = outerRef.current;
+    if (!el || el.clientHeight <= 0) return 16 / 9;
+    return el.clientWidth / el.clientHeight;
+  };
 
-  // Refs for use in event handlers (avoid stale closures)
-  const sessionsRef = useRef<Session[]>([]);
-  const draggingIdRef = useRef<string | null>(null);
-  const dragPointerRef = useRef({ x: 0, y: 0 });
-  const dropTargetRef = useRef<{ row: number; col: number } | null>(null);
-  const tileElementRefs = useRef(new Map<string, HTMLDivElement>());
+  // The empty startup state is not an authoritative inventory.
   useEffect(() => {
-    const root = outerRef.current;
-    if (root) return installGridWheel(root, () => focusedSessionId && !collapsedSessions.has(focusedSessionId) ? focusedSessionId : null);
-  }, [focusedSessionId, collapsedSessions, loading]);
+    if (!hasSessionInventory.current) return;
+    const visibleIds = sessions.filter(s => !collapsedSessions.has(s.id)).map(s => s.id);
+    setLayoutTree(prev => reconcileTree(prev, visibleIds, viewportAspect(), focusedSessionId));
+    setZoomedSessionId(prev => (prev && visibleIds.includes(prev) ? prev : null));
+  }, [sessions, collapsedSessions, focusedSessionId]);
 
-  const collapsedSessionsRef = useRef<Set<string>>(new Set());
-  useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
-  useEffect(() => { draggingIdRef.current = draggingId; }, [draggingId]);
-  useEffect(() => { collapsedSessionsRef.current = collapsedSessions; }, [collapsedSessions]);
-  useEffect(() => {
-    dropTargetRef.current = dropTarget;
-  }, [dropTarget]);
-
-  const loadSessions = useCallback((requestedSessionId?: string) => {
-    const request = ++sessionRequestRef.current;
-    api.getSessions()
-      .then(loaded => {
-        if (request !== sessionRequestRef.current) return;
-        setSessions(loaded);
-        setCollapsedSessions(new Set(loaded.filter(s => s.minimized).map(s => s.id)));
-        const remembered = sessionStorage.getItem('webmux-focused-session');
-        const targetId = requestedSessionId || remembered;
-        const target = loaded.find(session => session.id === targetId);
-        if (target) {
-          setFocusedSessionId(target.id);
-          if (!target.minimized) setSessionToReveal({ id: target.id, request });
-        }
-      })
-      .catch(err => { if (request === sessionRequestRef.current) setOperationError(`Could not load sessions: ${String(err)}`); })
-      .finally(() => { if (request === sessionRequestRef.current) setLoading(false); });
-  }, [setFocusedSessionId]);
+  const loadSessions = useCallback(
+    (requestedSessionId?: string) => {
+      const request = ++sessionRequestRef.current;
+      api
+        .getSessions()
+        .then(loaded => {
+          if (request !== sessionRequestRef.current) return;
+          hasSessionInventory.current = true;
+          setSessions(loaded);
+          setCollapsedSessions(new Set(loaded.filter(s => s.minimized).map(s => s.id)));
+          const remembered = sessionStorage.getItem('webmux-focused-session');
+          const targetId = requestedSessionId || remembered;
+          const target = loaded.find(session => session.id === targetId);
+          if (target) {
+            setFocusedSessionId(target.id);
+            if (!target.minimized) {
+              const seq = ++focusSeqRef.current;
+              setFocusRequest({ id: target.id, seq });
+              setSessionToReveal({ id: target.id, seq });
+            }
+          }
+        })
+        .catch(err => {
+          if (request === sessionRequestRef.current) {
+            setOperationError(`Could not load sessions: ${String(err)}`);
+          }
+        })
+        .finally(() => {
+          if (request === sessionRequestRef.current) setLoading(false);
+        });
+    },
+    [setFocusedSessionId],
+  );
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
 
@@ -235,14 +250,7 @@ export function Workspace({
     return () => window.removeEventListener('webmux-sessions-changed', reload);
   }, [loadSessions]);
 
-  useEffect(() => {
-    if (!focusedSessionId) return;
-    const outer = outerRef.current;
-    const tileElement = tileElementRefs.current.get(focusedSessionId);
-    if (!outer || !tileElement) return;
-    revealSessionPane(outer, tileElement);
-  }, [focusedSessionId]);
-
+  // Smoothly scroll off-screen panes into the 2D virtual viewport when revealed
   useEffect(() => {
     if (!sessionToReveal) return;
     const outer = outerRef.current;
@@ -254,47 +262,124 @@ export function Workspace({
       setSessionToReveal(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [sessionToReveal, sessions, outerSize.width, outerSize.height]);
+  }, [sessionToReveal, sessions, layoutTree, outerSize.width, outerSize.height]);
 
-  const handleAddSession = useCallback(async (req: CreateSessionRequest) => {
-    const session = await api.createSession(req);
-    setSessions(prev => [...prev, session]);
-    setDialogPos(null);
-  }, []);
+  // Keyboard tiling shortcuts: Alt+Shift+Arrow to move focus between panes
+  useEffect(() => {
+    if (activePane !== 'terminals') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+      const map: Record<string, NavDirection> = {
+        ArrowLeft: 'left',
+        ArrowRight: 'right',
+        ArrowUp: 'up',
+        ArrowDown: 'down',
+      };
+      const dir = map[event.key];
+      if (!dir || !focusedSessionId) return;
+      const neighbor = findDirectionalNeighbor(layoutTreeRef.current, focusedSessionId, dir);
+      if (!neighbor) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setZoomedSessionId(null);
+      setFocusedSessionId(neighbor);
+      const seq = ++focusSeqRef.current;
+      setFocusRequest({ id: neighbor, seq });
+      setSessionToReveal({ id: neighbor, seq });
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activePane, focusedSessionId, setFocusedSessionId]);
 
-  const handleClose = useCallback((id: string) => {
-    if (movePendingRef.current) return;
-    const value = sessions.find(session => session.id === id);
-    if (value?.local_lifecycle?.contract === 'webmux-local-provider-lifecycle/v1') {
-      setLocalClose(value);
-      return;
-    }
-    api.deleteSession(id)
-      .then(() => api.getSessions())
-      .then(setSessions)
-      .catch(err => setOperationError(`Could not delete session: ${String(err)}`));
-  }, [sessions]);
+  // Cancel pane drag on global mouseup / escape / blur
+  useEffect(() => {
+    if (!draggingId) return;
+    const end = () => setDraggingId(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setDraggingId(null);
+      }
+    };
+    window.addEventListener('mouseup', end);
+    window.addEventListener('blur', end);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('mouseup', end);
+      window.removeEventListener('blur', end);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [draggingId]);
 
-  const handleReconnect = useCallback((id: string) => {
-    const value = sessions.find(session => session.id === id);
-    if (value?.external_attachment) {
-      api.getExternalAttachment(id).then(async preview => {
-        if (preview.status !== 'approved') { setExternalReview({ session: value, preview }); return; }
-        const updated = await api.reconnectSession(id);
-        setSessions(prev => prev.map(session => session.id === id ? updated : session));
-      }).catch(err => setOperationError(`Could not reconnect: ${String(err)}`));
-      return;
-    }
-    api.reconnectSession(id).then(updated => {
-      setSessions(prev => prev.map(s => s.id === id ? updated : s));
-    }).catch(err => setOperationError(`Could not reconnect: ${String(err)}`));
-  }, [sessions]);
+  const handleAddSession = useCallback(
+    async (req: CreateSessionRequest) => {
+      const session = await api.createSession(req);
+      const splitReq = pendingSplit;
+      setSessions(prev => [...prev, session]);
+      if (splitReq?.atRoot) {
+        setLayoutTree(prev => splitRoot(prev, splitReq.direction, session.id, 'after', 0.5));
+      } else if (splitReq?.targetSessionId) {
+        setLayoutTree(prev => splitSession(prev, splitReq.targetSessionId!, splitReq.direction, session.id, 'after', 0.5));
+      }
+      setPendingSplit(null);
+      setZoomedSessionId(null);
+      setFocusedSessionId(session.id);
+      const seq = ++focusSeqRef.current;
+      setFocusRequest({ id: session.id, seq });
+      setSessionToReveal({ id: session.id, seq });
+    },
+    [pendingSplit, setFocusedSessionId],
+  );
+
+  const handleClose = useCallback(
+    (id: string) => {
+      const value = sessions.find(session => session.id === id);
+      if (value?.local_lifecycle?.contract === 'webmux-local-provider-lifecycle/v1') {
+        setLocalClose(value);
+        return;
+      }
+      api
+        .deleteSession(id)
+        .then(() => api.getSessions())
+        .then(setSessions)
+        .catch(err => setOperationError(`Could not delete session: ${String(err)}`));
+    },
+    [sessions],
+  );
+
+  const handleReconnect = useCallback(
+    (id: string) => {
+      const value = sessions.find(session => session.id === id);
+      if (value?.external_attachment) {
+        api
+          .getExternalAttachment(id)
+          .then(async preview => {
+            if (preview.status !== 'approved') {
+              setExternalReview({ session: value, preview });
+              return;
+            }
+            const updated = await api.reconnectSession(id);
+            setSessions(prev => prev.map(session => (session.id === id ? updated : session)));
+          })
+          .catch(err => setOperationError(`Could not reconnect: ${String(err)}`));
+        return;
+      }
+      api
+        .reconnectSession(id)
+        .then(updated => {
+          setSessions(prev => prev.map(s => (s.id === id ? updated : s)));
+        })
+        .catch(err => setOperationError(`Could not reconnect: ${String(err)}`));
+    },
+    [sessions],
+  );
 
   const handleRename = useCallback((id: string, title: string) => {
-    setSessions(prev => prev.map(s => s.id === id ? { ...s, title } : s));
+    setSessions(prev => prev.map(s => (s.id === id ? { ...s, title } : s)));
     api.renameSession(id, title).catch(err => {
       setOperationError(`Could not rename: ${String(err)}`);
-      api.getSessions().then(setSessions).catch(err => setOperationError(String(err)));
+      api.getSessions().then(setSessions).catch(err2 => setOperationError(String(err2)));
     });
   }, []);
 
@@ -308,75 +393,54 @@ export function Workspace({
     });
   }, []);
 
-  const desiredTile = tilePixelSize(termCols, termRows, fontSize);
-  const tile = useMemo(() => {
-    if (!touchLikeViewport || outerSize.width <= 0 || outerSize.height <= 0) return desiredTile;
-    return {
-      w: Math.min(desiredTile.w, Math.max(240, outerSize.width - GAP * 2)),
-      h: Math.min(desiredTile.h, Math.max(180, outerSize.height - GAP * 4 - 30)),
-    };
-  }, [desiredTile.h, desiredTile.w, outerSize.height, outerSize.width, touchLikeViewport]);
+  // Auto-scroll overrides
+  useEffect(() => { setAutoScrollOverrides(new Map()); }, [globalAutoScrollVersion]);
 
-  // Clear all per-window overrides when user explicitly clicks global toggle
-  useEffect(() => {
-    setAutoScrollOverrides(new Map());
-  }, [globalAutoScrollVersion]); // intentionally only depends on version counter
-
-  const handleAutoScrollToggle = useCallback((sessionId: string) => {
-    setAutoScrollOverrides(prev => {
-      const next = new Map(prev);
-      for (const s of sessionsRef.current) {
-        if (!next.has(s.id)) {
-          next.set(s.id, globalAutoScroll);
+  const handleAutoScrollToggle = useCallback(
+    (sessionId: string) => {
+      setAutoScrollOverrides(prev => {
+        const next = new Map(prev);
+        for (const s of sessionsRef.current) {
+          if (!next.has(s.id)) next.set(s.id, globalAutoScroll);
         }
-      }
-      const current = next.get(sessionId)!;
-      next.set(sessionId, !current);
-      return next;
-    });
-  }, [globalAutoScroll]);
+        next.set(sessionId, !next.get(sessionId));
+        return next;
+      });
+    },
+    [globalAutoScroll],
+  );
 
-  // Sync global indicator with per-window overrides
   useEffect(() => {
     if (sessions.length === 0 || autoScrollOverrides.size === 0) return;
     const allOn = sessions.every(s => (autoScrollOverrides.get(s.id) ?? globalAutoScroll) === true);
     const anyOff = sessions.some(s => (autoScrollOverrides.get(s.id) ?? globalAutoScroll) === false);
-    if (globalAutoScroll && anyOff) {
-      onGlobalAutoScrollChange(false);
-    } else if (!globalAutoScroll && allOn) {
-      onGlobalAutoScrollChange(true);
-    }
+    if (globalAutoScroll && anyOff) onGlobalAutoScrollChange(false);
+    else if (!globalAutoScroll && allOn) onGlobalAutoScrollChange(true);
   }, [autoScrollOverrides, sessions, globalAutoScroll, onGlobalAutoScrollChange]);
 
-  // Clear lock overrides when user explicitly clicks global lock toggle
-  useEffect(() => {
-    setLockOverrides(new Map());
-  }, [globalLockVersion]); // intentionally only depends on version counter
+  // Lock overrides
+  useEffect(() => { setLockOverrides(new Map()); }, [globalLockVersion]);
 
-  const handleLockToggle = useCallback((sessionId: string) => {
-    setLockOverrides(prev => {
-      const next = new Map(prev);
-      for (const s of sessionsRef.current) {
-        if (!next.has(s.id)) {
-          next.set(s.id, globalLock);
+  const handleLockToggle = useCallback(
+    (sessionId: string) => {
+      setLockOverrides(prev => {
+        const next = new Map(prev);
+        for (const s of sessionsRef.current) {
+          if (!next.has(s.id)) next.set(s.id, globalLock);
         }
-      }
-      const current = next.get(sessionId)!;
-      next.set(sessionId, !current);
-      return next;
-    });
-  }, [globalLock]);
+        next.set(sessionId, !next.get(sessionId));
+        return next;
+      });
+    },
+    [globalLock],
+  );
 
-  // Sync global lock indicator with per-window overrides
   useEffect(() => {
     if (sessions.length === 0 || lockOverrides.size === 0) return;
     const allLocked = sessions.every(s => (lockOverrides.get(s.id) ?? globalLock) === true);
     const anyUnlocked = sessions.some(s => (lockOverrides.get(s.id) ?? globalLock) === false);
-    if (globalLock && anyUnlocked) {
-      onGlobalLockChange(false);
-    } else if (!globalLock && allLocked) {
-      onGlobalLockChange(true);
-    }
+    if (globalLock && anyUnlocked) onGlobalLockChange(false);
+    else if (!globalLock && allLocked) onGlobalLockChange(true);
   }, [lockOverrides, sessions, globalLock, onGlobalLockChange]);
 
   const handleBell = useCallback((sessionId: string) => {
@@ -388,399 +452,403 @@ export function Workspace({
   }, []);
 
   const handleToggleCollapse = useCallback((sessionId: string) => {
-    if (movePendingRef.current) return;
     const minimized = !collapsedSessionsRef.current.has(sessionId);
-    void api.setMinimized(sessionId, minimized).then(() => {
-      setCollapsedSessions(previous => { const next = new Set(previous); if (minimized) next.add(sessionId); else next.delete(sessionId); return next; });
-      setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, minimized } : session));
-    }).catch(err => setOperationError(`Could not change session visibility: ${String(err)}`));
+    void api
+      .setMinimized(sessionId, minimized)
+      .then(() => {
+        setCollapsedSessions(previous => {
+          const next = new Set(previous);
+          if (minimized) next.add(sessionId);
+          else next.delete(sessionId);
+          return next;
+        });
+        setSessions(previous => previous.map(session => (session.id === sessionId ? { ...session, minimized } : session)));
+      })
+      .catch(err => setOperationError(`Could not change session visibility: ${String(err)}`));
   }, []);
 
-  const handleRevealSession = useCallback((sessionId: string) => {
-    if (movePendingRef.current) return;
-    const request=++revealRequestRef.current;
-    const reveal = () => {
-      setCollapsedSessions(previous => { const next = new Set(previous); next.delete(sessionId); return next; });
-      setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, minimized: false } : session));
-      if(request!==revealRequestRef.current)return;
-      setActivePane('terminals');
-      setBellSessions(previous => { const next = new Set(previous); next.delete(sessionId); return next; });
-      setFocusedSessionId(sessionId);
-      setSessionToReveal({ id: sessionId, request: ++sessionRequestRef.current });
-    };
-    // Navigation restores visibility in place. It never moves or minimizes a pane.
-    // Use the state that rendered the selected entry; passive-effect refs can
-    // still describe the preceding render when visibility just changed.
-    if (collapsedSessions.has(sessionId)) {
-      void api.setMinimized(sessionId, false).then(reveal).catch(err => setOperationError(`Could not restore session: ${String(err)}`));
-    } else reveal();
-  }, [collapsedSessions,setFocusedSessionId,setActivePane]);
+  const handleRevealSession = useCallback(
+    (sessionId: string) => {
+      const reveal = () => {
+        setCollapsedSessions(previous => {
+          const next = new Set(previous);
+          next.delete(sessionId);
+          return next;
+        });
+        setSessions(previous => previous.map(session => (session.id === sessionId ? { ...session, minimized: false } : session)));
+        setActivePane('terminals');
+        setBellSessions(previous => {
+          const next = new Set(previous);
+          next.delete(sessionId);
+          return next;
+        });
+        if (zoomedSessionId && zoomedSessionId !== sessionId) {
+          setZoomedSessionId(sessionId);
+        }
+        setFocusedSessionId(sessionId);
+        const seq = ++focusSeqRef.current;
+        setFocusRequest({ id: sessionId, seq });
+        setSessionToReveal({ id: sessionId, seq });
+      };
+      if (collapsedSessions.has(sessionId)) {
+        void api
+          .setMinimized(sessionId, false)
+          .then(reveal)
+          .catch(err => setOperationError(`Could not restore session: ${String(err)}`));
+      } else {
+        reveal();
+      }
+    },
+    [collapsedSessions, setActivePane, setFocusedSessionId, zoomedSessionId],
+  );
 
-  const getGridCell = useCallback((clientX: number, clientY: number): { row: number; col: number } | null => {
-    if (!gridRef.current) return null;
-    const rect = gridRef.current.getBoundingClientRect();
-    const x = clientX - rect.left - GAP;
-    const y = clientY - rect.top - GAP;
-    if (x < 0 || y < 0) return null;
-    const col = Math.floor(x / (tile.w + GAP));
-    const row = Math.floor(y / (tile.h + GAP));
-    if (col < 0 || row < 0) return null;
-    return { row, col };
-  }, [tile.w, tile.h]);
+  const handleResizeSplit = useCallback((splitId: string, ratio: number) => {
+    setLayoutTree(prev => setSplitRatio(prev, splitId, ratio));
+  }, []);
+
+  const handleDropPane = useCallback((sourceId: string, targetId: string, zone: DropZone) => {
+    setDraggingId(null);
+    setLayoutTree(prev => moveSessionToZone(prev, sourceId, targetId, zone));
+  }, []);
 
   const handleTitleMouseDown = useCallback((sessionId: string, e: React.MouseEvent) => {
-    if (movePendingRef.current || e.button !== 0) return;
+    if (e.button !== 0) return;
     e.preventDefault();
-    dragPointerRef.current = { x: e.clientX, y: e.clientY };
     setDraggingId(sessionId);
-    draggingIdRef.current = sessionId;
-    setGhostPos({ x: e.clientX, y: e.clientY });
   }, []);
 
-  // Document-level drag handlers
-  useEffect(() => {
-    if (!draggingId) return;
+  const handleEqualize = useCallback(() => {
+    setLayoutTree(prev => equalizeSplits(prev));
+  }, []);
 
-    let frame = 0;
-    let previousTime = performance.now();
-    const viewport = () => {
-      const outer = outerRef.current;
-      if (!outer) return null;
-      const rect = outer.getBoundingClientRect();
-      const left = Math.max(0, rect.left + outer.clientLeft);
-      const top = Math.max(0, rect.top + outer.clientTop);
-      const right = Math.min(window.innerWidth, rect.left + outer.clientLeft + outer.clientWidth);
-      const bottom = Math.min(window.innerHeight, rect.top + outer.clientTop + outer.clientHeight);
-      return right > left && bottom > top ? { left, top, right, bottom } : null;
-    };
-    const nearViewport = (rect: NonNullable<ReturnType<typeof viewport>>, x: number, y: number) =>
-      x >= rect.left - DRAG_OUTSIDE && x <= rect.right + DRAG_OUTSIDE &&
-      y >= rect.top - DRAG_OUTSIDE && y <= rect.bottom + DRAG_OUTSIDE;
-    const updateTarget = () => {
-      const { x, y } = dragPointerRef.current;
-      const rect = viewport();
-      // A pointer just outside the viewport still targets its visible edge.
-      // Read the grid's current rectangle after scrolling, never a drag-start offset.
-      const cell = rect && nearViewport(rect, x, y) ? getGridCell(
-        Math.max(rect.left + 1, Math.min(rect.right - 1, x)),
-        Math.max(rect.top + 1, Math.min(rect.bottom - 1, y)),
-      ) : null;
-      if (cell && isWithinTerminalGridLimit(cell.row, cell.col, terminalGridLimit)) {
-        const sessionAtCell = sessionsRef.current.find(s =>
-          s.row === cell.row &&
-          s.col === cell.col &&
-          !collapsedSessionsRef.current.has(s.id)
-        );
-        const isSelf = sessionAtCell && sessionAtCell.id === draggingIdRef.current;
-        const newTarget = isSelf ? null : cell;
-        setDropTarget(previous => previous?.row === newTarget?.row && previous?.col === newTarget?.col ? previous : newTarget);
-        dropTargetRef.current = newTarget;
-      } else {
-        setDropTarget(null);
-        dropTargetRef.current = null;
-      }
-    };
+  const handleToggleZoom = useCallback(
+    (id: string) => {
+      setZoomedSessionId(prev => (prev === id ? null : id));
+      setFocusedSessionId(id);
+      setFocusRequest({ id, seq: ++focusSeqRef.current });
+    },
+    [setFocusedSessionId],
+  );
 
-    const cancelDrag = () => {
-      cancelAnimationFrame(frame);
-      setDraggingId(null);
-      setDropTarget(null);
-      draggingIdRef.current = null;
-      dropTargetRef.current = null;
-    };
-    const onMouseMove = (e: MouseEvent) => {
-      if (!draggingIdRef.current) return;
-      if ((e.buttons & 1) === 0) { cancelDrag(); return; }
-      dragPointerRef.current = { x: e.clientX, y: e.clientY };
-      setGhostPos(dragPointerRef.current);
-      updateTarget();
-    };
-    const tick = (time: number) => {
-      if (!draggingIdRef.current) return;
-      const elapsed = Math.min(50, Math.max(0, time - previousTime)) / 1000;
-      previousTime = time;
-      const outer = outerRef.current;
-      const rect = viewport();
-      const { x, y } = dragPointerRef.current;
-      if (outer && rect && nearViewport(rect, x, y)) {
-        outer.scrollLeft += edgeVelocity(x, rect.left, rect.right) * elapsed;
-        outer.scrollTop += edgeVelocity(y, rect.top, rect.bottom) * elapsed;
-      }
-      updateTarget();
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelDrag(); }
-    };
-    const onVisibility = () => { if (document.hidden) cancelDrag(); };
+  // Compute 2D virtual canvas dimensions so adding panes horizontally OR vertically
+  // expands the scrollable canvas instead of crushing panes below readable size.
+  const minPane = useMemo(() => minPaneDimensions(termCols, termRows, fontSize), [termCols, termRows, fontSize]);
+  const minTree = useMemo(
+    () => computeMinTreeSize(layoutTree, minPane.w, minPane.h, TILING_DIVIDER_SIZE),
+    [layoutTree, minPane.w, minPane.h],
+  );
+  const canvasWidth = Math.max(outerSize.width, minTree.width + TILING_PADDING * 2);
+  const canvasHeight = Math.max(outerSize.height, minTree.height + TILING_PADDING * 2);
 
-    const onMouseUp = async (e: MouseEvent) => {
-      if (!draggingIdRef.current) return;
-      dragPointerRef.current = { x: e.clientX, y: e.clientY };
-      updateTarget();
-      const dragId = draggingIdRef.current;
-      const target = dropTargetRef.current;
-      // End the interaction before awaiting persistence, including failed saves.
-      cancelDrag();
+  // Compute live viewport rect for fixed-position zoomed pane (so zoom fills the visible
+  // browser viewport even when scrolled deep into the 2D virtual canvas)
+  const zoomRect = useMemo(() => {
+    if (!zoomedSessionId || !outerRef.current) return null;
+    const rect = outerRef.current.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0
+      ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      : null;
+  }, [zoomedSessionId, outerSize.width, outerSize.height]);
 
-      if (dragId && target) {
-        const currentSessions = sessionsRef.current;
-        const dragged = currentSessions.find(s => s.id === dragId);
-        const targetSession = currentSessions.find(s =>
-          s.row === target.row &&
-          s.col === target.col &&
-          !collapsedSessionsRef.current.has(s.id)
-        );
+  const sessionsById = useMemo(() => new Map(sessions.map(s => [s.id, s])), [sessions]);
 
-        if (dragged && !movePendingRef.current) {
-          movePendingRef.current = true;
-          const srcRow = dragged.row;
-          const srcCol = dragged.col;
-
-          // Optimistic update
-          setSessions(prev => prev.map(s => {
-            if (s.id === dragId) return { ...s, row: target.row, col: target.col };
-            if (targetSession && s.id === targetSession.id) return { ...s, row: srcRow, col: srcCol };
-            return s;
-          }));
-
-          // Persist to backend
-          try {
-            await movePair(
-              () => api.moveSession(dragId, target.row, target.col),
-              targetSession ? () => api.moveSession(targetSession.id, srcRow, srcCol) : undefined,
-              () => api.moveSession(dragId, srcRow, srcCol));
-          } catch (err) {
-            setOperationError(`Could not save layout: ${String(err)}`);
-            try { setSessions(await api.getSessions()); }
-            catch { setOperationError('Could not reload saved layout. Reload the page before moving more sessions.'); }
-          } finally { movePendingRef.current = false; }
-        }
-      }
-
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-    document.addEventListener('keydown', onKeyDown, true);
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('blur', cancelDrag);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', onKeyDown, true);
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('blur', cancelDrag);
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
-  }, [draggingId, getGridCell, terminalGridLimit]);
+  // Exact pane rectangles for the 2D virtual viewport minimap popup
+  const overviewTiles = useMemo<WorkspaceOverviewTile[]>(() => {
+    if (!layoutTree) return [];
+    const innerW = Math.max(1, canvasWidth - TILING_PADDING * 2);
+    const innerH = Math.max(1, canvasHeight - TILING_PADDING * 2);
+    const rects = computeNormalizedRects(layoutTree);
+    const out: WorkspaceOverviewTile[] = [];
+    for (const [sid, r] of rects) {
+      const s = sessionsById.get(sid);
+      if (!s) continue;
+      out.push({
+        id: s.id,
+        title: s.title,
+        state: s.state,
+        x: TILING_PADDING + r.x * innerW,
+        y: TILING_PADDING + r.y * innerH,
+        width: r.w * innerW,
+        height: r.h * innerH,
+      });
+    }
+    return out;
+  }, [layoutTree, canvasWidth, canvasHeight, sessionsById]);
 
   const recipientLabels = broadcastRecipientLabels(sessions);
+  const minimizedSessions = sessions.filter(s => collapsedSessions.has(s.id));
 
-  const visibleSessions = sessions.filter(s => !collapsedSessions.has(s.id));
-  const hasOverlappingWindows = new Set(visibleSessions.map(s => `${s.row},${s.col}`)).size !== visibleSessions.length;
-
-  // Use occupied columns, excluding the extra column of add-session cells.
-  const packCols = Math.max(1, ...visibleSessions.map(s => s.col + 1));
-  const packMoves = [...visibleSessions]
-    .sort((a, b) => a.row - b.row || a.col - b.col)
-    .map((session, index) => ({ session, row: Math.floor(index / packCols), col: index % packCols }))
-    .filter(({ session, row, col }) => session.row !== row || session.col !== col);
-
-  const handlePack = async () => {
-    if (movePendingRef.current || draggingIdRef.current || dialogPos || packMoves.length === 0) return;
-    movePendingRef.current = true;
-    setPacking(true);
-    setOperationError('');
-    try {
-      // Save in reading order so each destination is vacated before reuse.
-      for (const { session, row, col } of packMoves) {
-        await api.moveSession(session.id, row, col);
-        setSessions(previous => previous.map(s => s.id === session.id ? { ...s, row, col } : s));
+  const renderTileForSession = (session: Session, isMinimized: boolean) => (
+    <Tile
+      session={session}
+      onGridWheel={onBrowserGridWheel}
+      canManageHosts={canManageHosts}
+      managedClient={
+        savedHosts.some(
+          host =>
+            host.id === session.host_id &&
+            host.hostname === session.hostname &&
+            host.username === session.username &&
+            (host.port || 22) === (session.port || 22),
+        )
+          ? managedClients.find(client => client.host_id && client.host_id === session.host_id)
+          : undefined
       }
-      if (outerRef.current) {
-        outerRef.current.scrollLeft = 0;
-        outerRef.current.scrollTop = 0;
+      onManagedClientChanged={refreshManagedClients}
+      onSessionUpdated={updated =>
+        setSessions(previous => previous.map(value => (value.id === updated.id ? updated : value)))
       }
-    } catch (err) {
-      setOperationError(`Could not pack layout: ${String(err)}`);
-      try { setSessions(await api.getSessions()); }
-      catch { setOperationError('Could not reload saved layout. Reload the page before moving more sessions.'); }
-    } finally {
-      movePendingRef.current = false;
-      setPacking(false);
-    }
-  };
-
-  const addPositions = getAddPositions(visibleSessions, terminalGridLimit);
-
-  const allPositions = [
-    ...visibleSessions.map(s => ({ row: s.row, col: s.col })),
-    ...addPositions,
-  ];
-  const numCols = allPositions.length > 0 ? Math.max(...allPositions.map(p => p.col)) + 1 : 1;
-  const numRows = allPositions.length > 0 ? Math.max(...allPositions.map(p => p.row)) + 1 : 1;
+      focusRequest={focusRequest?.id === session.id ? focusRequest.seq : 0}
+      onStateChange={handleSessionStateChange}
+      fontSize={fontSize}
+      fontFamily={fontFamily}
+      autoScroll={autoScrollOverrides.get(session.id) ?? globalAutoScroll}
+      onAutoScrollToggle={handleAutoScrollToggle}
+      locked={lockOverrides.get(session.id) ?? globalLock}
+      onLockToggle={handleLockToggle}
+      collapsed={isMinimized}
+      onToggleCollapse={handleToggleCollapse}
+      onBell={handleBell}
+      onFocus={() =>
+        setBellSessions(prev => {
+          if (!prev.has(session.id)) return prev;
+          const next = new Set(prev);
+          next.delete(session.id);
+          return next;
+        })
+      }
+      onClose={handleClose}
+      onReconnect={handleReconnect}
+      onRename={handleRename}
+      onTitleMouseDown={!zoomedSessionId ? handleTitleMouseDown : undefined}
+      isDragging={draggingId === session.id}
+      zoomed={zoomedSessionId === session.id}
+      onToggleZoom={handleToggleZoom}
+      onSplitHorizontal={id => setPendingSplit({ targetSessionId: id, direction: 'horizontal' })}
+      onSplitVertical={id => setPendingSplit({ targetSessionId: id, direction: 'vertical' })}
+      themes={themes}
+      globalTheme={globalTheme}
+      themeOverride={themeOverrides.get(session.id) ?? null}
+      onThemeChange={handleThemeChange}
+    />
+  );
 
   if (loading) {
     return (
-      <div style={styles.outer}>
-        <div style={styles.loading}>Loading sessions\u2026</div>
+      <div style={styles.shell}>
+        <div style={styles.loading}>Loading sessions{'\u2026'}</div>
       </div>
     );
   }
 
   return (
     <div style={styles.shell}>
-      {operationError && <div role="alert">{operationError} <button onClick={() => setOperationError('')}>Dismiss</button></div>}
-      {broadcastMode && <div role="group" aria-label="Type to All recipients" style={{ padding: '5px 10px', background: '#3a2a1a', color: '#f1d494', display: 'flex', flexWrap: 'wrap', gap: 7, alignItems: 'center' }}>
-        <strong>Type to All recipients</strong>
-        {broadcastScope === 'selected' && <span>New sessions stay unselected until you choose them.</span>}
-        <button type="button" onClick={() => setBroadcastRecipients(sessions.map(s => s.id), sessions.map(s => s.id))}>All</button>
-        <button type="button" onClick={() => setBroadcastRecipients(sessions.map(s => s.id), [])}>None</button>
-        {sessions.map(session => <label key={session.id} style={{ whiteSpace: 'nowrap' }}><input type="checkbox" checked={isBroadcastRecipient(session.id)} onChange={() => toggleBroadcastExclude(session.id)} />{recipientLabels.get(session.id)}</label>)}
-      </div>}
-      <SessionNavigator selected={focusedSessionId} disabled={packing}
-        entries={[...sessions].sort((a,b) => sessionIdentity(a).label.localeCompare(sessionIdentity(b).label)).map(session => ({
-          id: session.id, label: sessionIdentity(session).label, minimized: collapsedSessions.has(session.id), attention:bellSessions.has(session.id),
-          detail: `${session.hostname || 'localhost'} · row ${session.row + 1}, column ${session.col + 1} · ${session.state} terminal · #${session.id.slice(0,8)}`,
-        }))} onSelect={handleRevealSession}>
-        {sessions.length > 0 && <button type="button" onClick={handlePack} disabled={packing || !!draggingId || !!dialogPos || packMoves.length === 0}
-          title="Pack visible sessions from the top left, keeping the current column count">{packing ? 'Packing…' : 'Pack'}</button>}
-      </SessionNavigator>
-      <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
-        <div style={styles.hint}>Two fingers: selected window · Shift: pan grid</div>
-        {hasOverlappingWindows && <div role="status" style={styles.hint}>Some saved windows overlap. Use Pack to separate them.</div>}
+      {operationError && (
+        <div role="alert" style={styles.errorBanner}>
+          {operationError}{' '}
+          <button onClick={() => setOperationError('')}>Dismiss</button>
+        </div>
+      )}
+
+      {broadcastMode && (
         <div
-          ref={gridRef}
+          role="group"
+          aria-label="Type to All recipients"
           style={{
-            ...styles.grid,
-            gridTemplateColumns: `repeat(${numCols}, ${tile.w}px)`,
-            gridTemplateRows: `repeat(${numRows}, ${tile.h}px)`,
-            cursor: draggingId ? 'grabbing' : undefined,
+            padding: '5px 10px',
+            background: '#3a2a1a',
+            color: '#f1d494',
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 7,
+            alignItems: 'center',
           }}
         >
-          {sessions.map(session => {
-            const isMinimized = collapsedSessions.has(session.id);
-            return (
-              <div
-                key={session.id}
-                ref={element => {
-                  if (element) tileElementRefs.current.set(session.id, element);
-                  else tileElementRefs.current.delete(session.id);
-                }}
-                data-testid={`tile-cell-${session.id}`}
-                style={isMinimized ? {
-                  position: 'fixed',
-                  left: -9999,
-                  top: -9999,
-                  width: tile.w,
-                  height: tile.h,
-                  pointerEvents: 'none',
-                  visibility: 'hidden',
-                } : {
-                  gridColumn: session.col + 1,
-                  gridRow: session.row + 1,
-                  minHeight: 0,
-                  minWidth: 0,
-                  display: 'flex',
-                  isolation: 'isolate',
-                  zIndex: focusedSessionId === session.id ? 1 : 0,
-                }}
-              >
-                <Tile
-                  session={session}
-                  onGridWheel={onBrowserGridWheel}
-                  canManageHosts={canManageHosts}
-                  managedClient={savedHosts.some(host => host.id === session.host_id && host.hostname === session.hostname && host.username === session.username && (host.port || 22) === (session.port || 22))
-                    ? managedClients.find(client => client.host_id && client.host_id === session.host_id) : undefined}
-                  onManagedClientChanged={refreshManagedClients}
-                  onSessionUpdated={updated => setSessions(previous => previous.map(value => value.id === updated.id ? updated : value))}
-                  focusRequest={sessionToReveal?.id === session.id ? sessionToReveal.request : 0}
-                  onStateChange={handleSessionStateChange}
-                  fontSize={fontSize}
-                  fontFamily={fontFamily}
-                  autoScroll={autoScrollOverrides.get(session.id) ?? globalAutoScroll}
-                  onAutoScrollToggle={handleAutoScrollToggle}
-                  locked={lockOverrides.get(session.id) ?? globalLock}
-                  onLockToggle={handleLockToggle}
-                  collapsed={isMinimized}
-                  onToggleCollapse={handleToggleCollapse}
-                  onBell={handleBell}
-                  onFocus={() => setBellSessions(prev => {
-                    if (!prev.has(session.id)) return prev;
-                    const next = new Set(prev);
-                    next.delete(session.id);
-                    return next;
-                  })}
-                  onClose={handleClose}
-                  onReconnect={handleReconnect}
-                  onRename={handleRename}
-                  onTitleMouseDown={handleTitleMouseDown}
-                  isDragging={draggingId === session.id}
-                  isDropTarget={!isMinimized && dropTarget?.row === session.row && dropTarget?.col === session.col}
-                  themes={themes}
-                  globalTheme={globalTheme}
-                  themeOverride={themeOverrides.get(session.id) ?? null}
-                  onThemeChange={handleThemeChange}
-                />
-              </div>
-            );
-          })}
-
-          {addPositions.map(pos => (
-            <AddSessionCell
-              key={`add-${pos.row}-${pos.col}`}
-              row={pos.row}
-              col={pos.col}
-              isEmpty={visibleSessions.length === 0}
-              onClick={() => {
-                if (movePendingRef.current) return;
-                setDialogPos(pos);
-              }}
-            />
+          <strong>Type to All recipients</strong>
+          {broadcastScope === 'selected' && <span>New sessions stay unselected until you choose them.</span>}
+          <button
+            type="button"
+            onClick={() => setBroadcastRecipients(sessions.map(s => s.id), sessions.map(s => s.id))}
+          >
+            All
+          </button>
+          <button type="button" onClick={() => setBroadcastRecipients(sessions.map(s => s.id), [])}>
+            None
+          </button>
+          {sessions.map(session => (
+            <label key={session.id} style={{ whiteSpace: 'nowrap' }}>
+              <input
+                type="checkbox"
+                checked={isBroadcastRecipient(session.id)}
+                onChange={() => toggleBroadcastExclude(session.id)}
+              />
+              {recipientLabels.get(session.id)}
+            </label>
           ))}
+        </div>
+      )}
 
-        {/* Drag ghost */}
-        {draggingId && (
-          <div data-testid="workspace-drag-ghost" style={{
-            position: 'fixed',
-            left: ghostPos.x - tile.w / 2,
-            top: ghostPos.y - CHROME_H / 2,
-            width: tile.w,
-            height: tile.h,
-            border: '2px solid #7c6af7',
-            borderRadius: 6,
-            background: 'rgba(124, 106, 247, 0.12)',
-            pointerEvents: 'none',
-            zIndex: 1000,
-          }} />
+      <SessionNavigator
+        selected={focusedSessionId}
+        entries={[...sessions]
+          .sort((a, b) => sessionIdentity(a).label.localeCompare(sessionIdentity(b).label))
+          .map(session => ({
+            id: session.id,
+            label: sessionIdentity(session).label,
+            minimized: collapsedSessions.has(session.id),
+            attention: bellSessions.has(session.id),
+            detail: `${session.hostname || 'localhost'} · ${session.state} terminal · #${session.id.slice(0, 8)}`,
+          }))}
+        onSelect={handleRevealSession}
+      >
+        {sessions.length > 0 && (
+          <>
+            <button
+              type="button"
+              className="session-layout-action"
+              onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}
+              title="Add a new terminal pane to the right"
+            >
+              + Right
+            </button>
+            <button
+              type="button"
+              className="session-layout-action"
+              onClick={() => setPendingSplit({ direction: 'vertical', atRoot: true })}
+              title="Add a new terminal pane below (vertical axis)"
+            >
+              + Below
+            </button>
+          </>
         )}
+        {layoutTree && layoutTree.kind === 'split' && (
+          <button
+            type="button"
+            className="session-layout-action"
+            onClick={handleEqualize}
+            title="Equalize all split pane sizes"
+          >
+            Equalize
+          </button>
+        )}
+        {zoomedSessionId && (
+          <button
+            type="button"
+            onClick={() => setZoomedSessionId(null)}
+            title="Restore tiled pane layout"
+          >
+            Exit zoom
+          </button>
+        )}
+      </SessionNavigator>
 
-        {localClose && <LocalTerminalCloseDialog key={localClose.id} session={localClose} onClose={() => setLocalClose(null)}
-          onChanged={() => loadSessions()} />}
-        {externalReview && <ExternalAttachmentDialog key={externalReview.session.id} {...externalReview}
-          onClose={() => setExternalReview(null)} onReconnected={value => setSessions(prev => prev.map(s => s.id === value.id ? value : s))} />}
-        {dialogPos && (
-          <ConnectionDialog
-            localFirst
-            onConnect={handleAddSession}
-            onClose={() => setDialogPos(null)}
-            suggestedRow={dialogPos.row}
-            suggestedCol={dialogPos.col}
+      <div style={styles.hint}>
+        Scroll: selected pane · Shift+scroll: pan grid · Drag divider: resize · Drag titlebar: dock/swap
+      </div>
+
+      <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
+        {layoutTree ? (
+          <TilingLayout
+            tree={layoutTree}
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight}
+            zoomRect={zoomRect}
+            zoomedSessionId={zoomedSessionId}
+            draggingSessionId={draggingId}
+            onResizeSplit={handleResizeSplit}
+            onDropPane={handleDropPane}
+            renderPane={sid => {
+              const session = sessionsById.get(sid);
+              return session ? (
+                <div
+                  key={sid}
+                  ref={el => {
+                    if (el) tileElementRefs.current.set(sid, el);
+                    else tileElementRefs.current.delete(sid);
+                  }}
+                  data-testid={`tile-cell-${sid}`}
+                  style={styles.paneFill}
+                >
+                  {renderTileForSession(session, false)}
+                </div>
+              ) : null;
+            }}
           />
+        ) : (
+          <div style={styles.emptyState}>
+            <p style={{ margin: '0 0 14px', color: '#a8a8cc', fontSize: 14 }}>
+              {sessions.length > 0
+                ? 'All terminal panes are minimized. Select one in the bar above to restore it.'
+                : 'No active terminal panes.'}
+            </p>
+            <button
+              type="button"
+              data-testid="add-cell-0-0"
+              style={styles.emptyBtn}
+              onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}
+            >
+              + Open Terminal
+            </button>
+            <span style={{ marginTop: 8, color: '#6b6b94', fontSize: 12 }}>
+              Click to add a session
+            </span>
+          </div>
         )}
+
+        {/* Keep minimized sessions mounted off-screen so scrollback and WS survive */}
+        {minimizedSessions.map(session => (
+          <div
+            key={session.id}
+            data-testid={`tile-cell-${session.id}`}
+            style={{
+              position: 'fixed',
+              left: -9999,
+              top: -9999,
+              width: minPane.w,
+              height: minPane.h,
+              pointerEvents: 'none',
+              visibility: 'hidden',
+            }}
+          >
+            {renderTileForSession(session, true)}
+          </div>
+        ))}
       </div>
-      </div>
-      <WorkspaceMinimap
-        scrollRef={outerRef}
-        sessions={visibleSessions}
-        numCols={numCols}
-        numRows={numRows}
-        tileWidth={tile.w}
-        tileHeight={tile.h}
-        gap={GAP}
-      />
+
+      {!zoomedSessionId && (
+        <WorkspaceOverview
+          scrollRef={outerRef}
+          tiles={overviewTiles}
+          gridW={canvasWidth}
+          gridH={canvasHeight}
+          alwaysShow={!touchLike}
+          inline={touchLike}
+        />
+      )}
+
+      {localClose && (
+        <LocalTerminalCloseDialog
+          key={localClose.id}
+          session={localClose}
+          onClose={() => setLocalClose(null)}
+          onChanged={() => loadSessions()}
+        />
+      )}
+      {externalReview && (
+        <ExternalAttachmentDialog
+          key={externalReview.session.id}
+          {...externalReview}
+          onClose={() => setExternalReview(null)}
+          onReconnected={value => setSessions(prev => prev.map(s => (s.id === value.id ? value : s)))}
+        />
+      )}
+      {pendingSplit && (
+        <ConnectionDialog
+          localFirst
+          onConnect={handleAddSession}
+          onClose={() => setPendingSplit(null)}
+        />
+      )}
     </div>
   );
 }
@@ -792,31 +860,62 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     flex: 1,
     minHeight: 0,
-  },
-  outer: {
-    flex: 1,
-    overflowX: 'auto',
-    overflowY: 'scroll',
+    overflow: 'hidden',
     background: '#0d0d1a',
   },
-  grid: {
-    display: 'grid',
-    gap: GAP,
-    padding: GAP,
-    minHeight: '100%',
-    boxSizing: 'border-box',
+  outer: {
+    position: 'relative',
+    flex: 1,
+    minHeight: 0,
+    overflowX: 'auto',
+    overflowY: 'auto',
+    background: '#0d0d1a',
   },
   hint: {
-    padding: '3px 10px',
+    padding: '2px 10px',
     fontSize: 11,
-    color: '#444',
+    color: '#55557a',
+    background: '#0d0d1a',
+    borderBottom: '1px solid #181833',
     userSelect: 'none',
-    pointerEvents: 'none',
+    flexShrink: 0,
+  },
+  paneFill: {
+    width: '100%',
+    height: '100%',
+    minWidth: 0,
+    minHeight: 0,
+    display: 'flex',
+  },
+  errorBanner: {
+    padding: '6px 10px',
+    background: '#3a1620',
+    color: '#ffd0d8',
+    fontSize: 12,
   },
   loading: {
     color: '#888',
     fontSize: 14,
     padding: 32,
     textAlign: 'center',
+  },
+  emptyState: {
+    width: '100%',
+    height: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+    boxSizing: 'border-box',
+  },
+  emptyBtn: {
+    background: '#2a2a5a',
+    border: '1px solid #7c6af7',
+    borderRadius: 6,
+    color: '#e8e8ff',
+    padding: '10px 18px',
+    fontSize: 14,
+    cursor: 'pointer',
   },
 };

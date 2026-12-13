@@ -70,13 +70,16 @@ test('mode queries from two viewers never become PTY or broadcast input', async 
     for (const key of ['ArrowLeft', 'Control+f', 'Control+l', 'F1', 'Tab']) await page.keyboard.press(key);
     const keys = '\x1b[D\x06\x0c\x1bOP\t';
     for (const id of ids) await expect.poll(() => inputs.filter(i => i.viewer === 'active' && i.id === id).map(i => i.data).join('')).toBe(keys);
-    // Preserve bracketed paste, including literal bytes resembling a reply.
-    await tile(page, source).locator('.xterm-helper-textarea').evaluate(element => {
+    // Bracketed paste still reaches both PTYs. Ghostty neutralizes the ESC
+    // in clipboard text even when the surrounding paste frame is trusted.
+    const sourceTile = tile(page, source);
+    const ghostty = await sourceTile.locator('.ghostty-screen').count() > 0;
+    await sourceTile.locator('.xterm-helper-textarea').evaluate(element => {
       const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', 'literal:\x1b[?2026;2$y');
+      clipboardData.setData('text/plain', 'literal:\x1b[?2026;2$y αβ');
       element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
     });
-    const pasted = '\x1b[200~literal:\x1b[?2026;2$y\x1b[201~';
+    const pasted = '\x1b[200~literal:' + (ghostty ? ' ' : '\x1b') + '[?2026;2$y αβ\x1b[201~';
     for (const id of ids) await expect.poll(() => inputs.filter(i => i.viewer === 'active' && i.id === id).map(i => i.data).join('')).toBe(keys + pasted);
     for (const id of ids) {
       const expected = Buffer.from((id === source ? '!' : '') + keys + pasted).toString('hex');

@@ -10,3 +10,6 @@
 .session-navigation-options button:hover, .session-navigation-options button:focus-visible { background: #292746; border-color: #8b7fda; }
 .session-navigation-options button[aria-current=true] { background: #302957; }
 .session-navigation-options span { font-size: 12px; color: #b7b4cb; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .session-navigation-controls > .session-layout-action { display: none; }
+}

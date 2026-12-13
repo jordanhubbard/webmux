@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { RecoveryButton } from '@frontend/components/RecoveryButton';
-import { api } from '@frontend/utils/api';
+import { ApiError, api } from '@frontend/utils/api';
 import type { Session, SessionRecovery } from '@frontend/types';
 
 function waiting(overrides: Partial<SessionRecovery> = {}): SessionRecovery {
@@ -51,6 +51,39 @@ it('opens a disconnected terminal and recovers after its helper becomes ready', 
   expect(recover).toHaveBeenCalledTimes(1);
 });
 
+it('retries a refused broker revision once on the same waiting worker', async () => {
+  const view = waiting();
+  vi.spyOn(api, 'getSessionRecovery')
+    .mockResolvedValueOnce(view)
+    .mockResolvedValueOnce(waiting({ state: { ...view.state!, revision: 5 } }));
+  const recover = vi.spyOn(api, 'recoverSession')
+    .mockRejectedValueOnce(new ApiError('Recovery state changed.', 409, { code: 'recovery-preview-stale' }))
+    .mockResolvedValueOnce({ outcome: 'consumed' });
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Opening the saved conversation in the terminal.');
+  expect(recover).toHaveBeenCalledTimes(2);
+  expect(recover).toHaveBeenNthCalledWith(2, 'one', { ...recover.mock.calls[0][1], revision: 5 });
+});
+
+const otherConversation = {
+  source: 'host', observed_at: '', running: false, replayable: false, native_session_id: 'other',
+};
+it.each<{ title: string; change: Partial<NonNullable<SessionRecovery['state']>> }>([
+  { title: 'a changed conversation', change: { activity: otherConversation } },
+  { title: 'another recovery request', change: { intent: { outcome: 'requested' } } },
+])('does not retry with $title', async ({ change }) => {
+  const view = waiting();
+  const fresh = waiting({ state: { ...view.state!, revision: 5, ...change } });
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(view).mockResolvedValueOnce(fresh);
+  const recover = vi.spyOn(api, 'recoverSession')
+    .mockRejectedValueOnce(new ApiError('Recovery state changed.', 409, { code: 'recovery-preview-stale' }));
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Recovery state changed.');
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
 it('reattaches a supervised job through its own lifecycle manager', async () => {
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting({ lifecycle_owner: 'managed-native', waiting: false }));
   const reconnect = vi.spyOn(api, 'reconnectInactiveSession').mockResolvedValue({ id: 'replacement' } as Session);
@@ -83,4 +116,77 @@ it('leaves a connected terminal alone and does not make another uncertain reques
   expect(await screen.findByRole('alert')).toHaveTextContent('Recovery may have started.');
   expect(recover).not.toHaveBeenCalled();
   expect(reconnect).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('reads the exact consumed receipt after a lost reply with stale retry %s', async (stale) => {
+  const view = waiting();
+  let acceptedID = '';
+  const preview = vi.spyOn(api, 'getSessionRecovery').mockImplementation(async () =>
+    waiting({ waiting: false, state: { ...view.state!, intent: { id: acceptedID, outcome: 'consumed' } } }));
+  preview.mockResolvedValueOnce(view);
+  const recover = vi.spyOn(api, 'recoverSession');
+  if (stale) {
+    preview.mockResolvedValueOnce(waiting({ state: { ...view.state!, revision: 5 } }));
+    recover.mockRejectedValueOnce(new ApiError('Recovery state changed.', 409, { code: 'recovery-preview-stale' }));
+  }
+  recover.mockImplementationOnce(async (_, input) => {
+    acceptedID = input.id;
+    throw new Error('Cannot reach server');
+  });
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Opening the saved conversation in the terminal.');
+  expect(preview).toHaveBeenCalledTimes(stale ? 3 : 2);
+  expect(recover).toHaveBeenCalledTimes(stale ? 2 : 1);
+  expect(new Set(recover.mock.calls.map(([, request]) => request.id))).toEqual(new Set([acceptedID]));
+});
+
+it.each([
+  { title: 'a foreign consumed action', intent: { id: 'another-action', outcome: 'consumed' } },
+  { title: 'an old receipt without an action ID', intent: { outcome: 'consumed' } },
+  { title: 'an unavailable receipt', intent: null },
+])('reports an uncertain outcome for $title without resending', async ({ intent }) => {
+  const view = waiting();
+  const preview = vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(view);
+  if (intent) {
+    preview.mockResolvedValueOnce(waiting({ state: { ...view.state!, intent } }));
+  } else {
+    preview.mockRejectedValueOnce(new Error('Cannot reach server'));
+  }
+  const recover = vi.spyOn(api, 'recoverSession').mockRejectedValueOnce(new Error('Cannot reach server'));
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Recovery may have started.');
+  expect(preview).toHaveBeenCalledTimes(2);
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
+it('reports that its own request is pending after a lost reply without resending', async () => {
+  const view = waiting();
+  let requestedID = '';
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(view).mockImplementationOnce(async () =>
+    waiting({ state: { ...view.state!, intent: { id: requestedID, outcome: 'requested' } } }));
+  const recover = vi.spyOn(api, 'recoverSession').mockImplementationOnce(async (_, input) => {
+    requestedID = input.id;
+    throw new Error('Cannot reach server');
+  });
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Recovery is already in progress.');
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
+it('reports the native launch failure without sending another recovery request', async () => {
+  const message = 'The recovered application exited with an error. Check the terminal for details.';
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting({
+    waiting: false, shell_ready: true, message,
+    state: { ...waiting().state!, pending: false, disposition: 'native-recovery-failed' },
+  }));
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(recover).not.toHaveBeenCalled();
 });

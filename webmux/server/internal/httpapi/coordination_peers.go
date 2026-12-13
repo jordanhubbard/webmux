@@ -36,6 +36,8 @@ const (
 	peerIdentityVerified
 	peerRequestWritten
 	peerResponseStarted
+	peerIdentityProofWritten
+	peerIdentityHeadersRead
 )
 
 type coordinationPeerCache struct {

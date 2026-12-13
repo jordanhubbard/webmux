@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -147,6 +148,114 @@ func TestSessionLifecycleAndStaleGeneration(t *testing.T) {
 	}
 	if len(b.List("owner")) != 0 {
 		t.Fatal("deleted session retained")
+	}
+	assertSessionDeletionSource(t, store, s.ID, "request")
+}
+
+func TestSessionDeletionRecordedWithInventory(t *testing.T) {
+	b, store, _ := fixture(t)
+	target := create(t, b, "owner")
+	sibling := create(t, b, "owner")
+	inventoryDir := filepath.Join(store.Home, "data", "sessions")
+	temporary := inventoryDir + ".offline"
+	if err := os.Rename(inventoryDir, temporary); err != nil {
+		t.Fatal(err)
+	}
+	deleteErr := b.Delete("owner", target.ID)
+	if err := os.Rename(temporary, inventoryDir); err != nil {
+		t.Fatal(err)
+	}
+	if deleteErr == nil {
+		t.Fatal("delete succeeded without an inventory write")
+	}
+	if _, err := b.Get("owner", target.ID); err != nil {
+		t.Fatalf("failed deletion lost the session: %v", err)
+	}
+
+	// Make the independent event writer fail without affecting the inventory.
+	events := filepath.Join(store.Home, "data", "events")
+	if err := os.Rename(events, events+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(events, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Delete("owner", target.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	var saved document
+	if err := store.ReadSessions(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Sessions) != 1 || saved.Sessions[0].ID != sibling.ID {
+		t.Fatalf("unexpected persisted sibling inventory: %+v", saved.Sessions)
+	}
+	if len(saved.RecentDeletions) != 1 {
+		t.Fatalf("want one successful deletion record, got %+v", saved.RecentDeletions)
+	}
+	record := saved.RecentDeletions[0]
+	if record.SessionID != target.ID || record.Source != deleteRequested || record.DeletedAt == "" {
+		t.Fatalf("incorrect deletion record: %+v", record)
+	}
+
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// A fresh broker can persist an unrelated edit without losing the record.
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	reopened, err := newBroker(store, logger, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	title := "retained sibling"
+	if _, err := reopened.Patch("owner", sibling.ID, Patch{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	var persisted document
+	if err := store.ReadSessions(&persisted); err != nil {
+		t.Fatal(err)
+	}
+	if len(persisted.RecentDeletions) != 1 || persisted.RecentDeletions[0] != record {
+		t.Fatalf("subsequent save lost the deletion evidence: %+v", persisted.RecentDeletions)
+	}
+}
+
+func assertSessionDeletionSource(t *testing.T, store *storage.Store, id, want string) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(store.Home, "data", "events", "events-*.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, name := range files {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		for {
+			var event struct {
+				Type   string `json:"type"`
+				ID     string `json:"session_id"`
+				Source string `json:"source"`
+			}
+			err := decoder.Decode(&event)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if event.Type == "session_deleted" && event.ID == id {
+				found = append(found, event.Source)
+			}
+		}
+	}
+	if len(found) != 1 || found[0] != want {
+		t.Fatalf("deletion sources for %s = %q, want exactly [%q]", id, found, want)
 	}
 }
 

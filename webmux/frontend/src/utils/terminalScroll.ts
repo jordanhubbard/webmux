@@ -1,5 +1,6 @@
 // Helpers for scrolling a terminal by pages, used by the touch scroll strip.
 import type { IDisposable, Terminal } from '@xterm/xterm';
+import { dispatchOwnedWheel } from './gridWheel';
 
 type ScrollbackBuffer = {
   lines: { maxLength: number };
@@ -11,10 +12,7 @@ type ScrollbackBuffer = {
 export function installAlternateScrollback(term: Terminal): IDisposable {
   const core = (term as unknown as { _core?: {
     buffers?: { normal: ScrollbackBuffer; alt: ScrollbackBuffer };
-    _inputHandler?: { eraseInDisplay(params: { params: number[] }): void };
   } })._core;
-  const input = core?._inputHandler;
-  if (typeof input?.eraseInDisplay !== 'function') return { dispose() {} };
   let installed: ScrollbackBuffer | undefined;
   const extend = () => {
     const buffers = core?.buffers;
@@ -28,15 +26,7 @@ export function installAlternateScrollback(term: Terminal): IDisposable {
   extend();
   // RIS and the transport's snapshot reset replace the underlying buffers.
   const buffers = term.buffer.onBufferChange(extend);
-  const clear = term.parser.registerCsiHandler({ final: 'J' }, params => {
-    // A full alternate-screen redraw starts a fresh screen. Drop stale
-    // history before applying the erase, including when replaying a snapshot.
-    if (params[0] === 2 && term.buffer.active.type === 'alternate' && term.buffer.active.baseY > 0) {
-      input.eraseInDisplay({ params: [3] });
-    }
-    return false;
-  });
-  return { dispose() { buffers.dispose(); clear.dispose(); } };
+  return buffers;
 }
 
 // A minimal mutable holder, compatible with React's MutableRefObject<boolean>.
@@ -53,12 +43,9 @@ export const PAGE_DOWN = '\x1b[6~';
  * Scroll the terminal by whole pages, picking the right mechanism for the
  * current screen:
  *
- * - Alternate screen (a full-screen app like Claude Code, vim, less, tmux): the
- *   app owns the display and xterm keeps no scrollback here, so send Page Up /
- *   Page Down to the session and let the app scroll its own history.
- * - Normal screen (a plain shell): scroll xterm's own scrollback buffer, and
- *   keep the "user has scrolled up" flag (which pauses auto-scroll-on-output)
- *   consistent with the wheel handler.
+ * Apps that request mouse reports own their transcript scrolling. Otherwise
+ * use the viewer's retained history, with page keys as the last fallback on
+ * an alternate screen that has no history.
  *
  * `delta` is in pages: -1 = one screenful up, +1 = one screenful down.
  */
@@ -69,7 +56,17 @@ export function scrollTerminalPages(
   sendInput: (data: string) => void,
 ): void {
   if (delta === 0) return;
-  if (term.buffer.active.type === 'alternate') {
+  const mouse = term.modes.mouseTrackingMode;
+  const surface = term.element?.querySelector<HTMLElement>('.xterm-screen');
+  if (surface && mouse !== 'none' && mouse !== 'x10') {
+    // xterm encodes one mouse report per WheelEvent, regardless of its delta.
+    for (let line = 0; line < Math.max(1, term.rows - 1); line++) {
+      dispatchOwnedWheel(surface, { deltaMode: WheelEvent.DOM_DELTA_LINE, deltaY: Math.sign(delta) });
+    }
+    return;
+  }
+  const buffer = term.buffer.active;
+  if (buffer.type === 'alternate' && buffer.baseY === 0) {
     sendInput(delta < 0 ? PAGE_UP : PAGE_DOWN);
     return;
   }

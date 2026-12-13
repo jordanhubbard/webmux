@@ -13,6 +13,7 @@ import (
 )
 
 type preparedAction struct {
+	ID            string
 	CLI           string
 	Configuration *NativeConfiguration
 	Kind          string
@@ -72,12 +73,19 @@ func cachedActivity(state HostState) Activity {
 }
 
 func checkpointActivity(state HostState, key string) Activity {
+	if cli := state.waitingCodexWriterCLI(key, true); cli != nil {
+		state.CLI = cli
+	}
 	if state.WindowsRebootCheckpoint != nil && state.CLI != nil && state.CLI.NativeEvidence == "unavailable" && state.Control != nil && state.Control.Mode == "waiting" {
 		if verified := state.rebootCheckpointCLI(key, currentExecutionBoot()); verified != nil {
 			state.CLI = verified
 		}
 	}
 	activity := cachedActivity(state)
+	activity.waiting = state.Control != nil && state.Control.Mode == "waiting"
+	if activity.NativeEvidence == codexWriterExitEvidence && state.CodexWriter != nil {
+		activity.codexWriter = &state.CodexWriter.Processes
+	}
 	if state.Recording && activity.CLI == "claude" && activity.NativeEvidence == "native-hook" &&
 		state.ClaudeTurn != nil && state.ClaudeTurn.binds(activity, key) {
 		activity.claudeTurn = state.ClaudeTurn
@@ -217,6 +225,11 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 		return preparedAction{}, stagedRefusal{err, refusalCheckpointObservation}
 	}
 	preparedState := state
+	if action.Task != nil {
+		if cli := state.waitingCodexWriterCLI(key, true); cli != nil {
+			preparedState.CLI = cli
+		}
+	}
 	if action.Task != nil && state.WindowsRebootCheckpoint != nil {
 		if verified := state.rebootCheckpointCLI(key, currentExecutionBoot()); verified != nil {
 			preparedState.CLI = verified
@@ -248,6 +261,11 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 		if err := valid(state); err != nil {
 			return err
 		}
+		if action.Kind == "native" && prepared.Kind == "native" && prepared.CLI == "codex" {
+			if err := repairCodexWriterPackage(ctx, *state, key, prepared); err != nil {
+				return err
+			}
+		}
 		if fresh != nil {
 			activity := cachedActivity(*state)
 			if activity.NativeEvidence == "native-selection" {
@@ -258,6 +276,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 			state.Task = sealTaskCheckpoint(fresh, key)
 			state.TaskCheckpoint, state.TaskHistory = state.Task.Clone(), state.Task.Clone()
 		}
+		state.NativeRecoveryFailure = ""
 		state.Consumed = append(state.Consumed, action.ID)
 		if len(state.Consumed) > 64 {
 			state.Consumed = state.Consumed[len(state.Consumed)-64:]
@@ -274,6 +293,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if err != nil {
 		return prepared, stagedRefusal{err, refusalIntentPublication}
 	}
+	prepared.ID = action.ID
 	return prepared, nil
 }
 

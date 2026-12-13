@@ -44,6 +44,9 @@ type terminalInput struct {
 
 type run struct {
 	inputReady         chan struct{}
+	inputReadyOnce     sync.Once
+	inputDisplaySeen   bool
+	awaitInitialShell  bool
 	restartOldInstance string
 	inputEpoch         atomic.Uint64
 	restarting         atomic.Bool
@@ -77,6 +80,12 @@ type run struct {
 	programStatus       programStatusTracker
 	moshScreen          bool
 	moshFailed          bool
+}
+
+func (r *run) releaseStartupInput() {
+	if r.inputReady != nil {
+		r.inputReadyOnce.Do(func() { close(r.inputReady) })
+	}
 }
 
 func (r *run) stop() {
@@ -135,6 +144,7 @@ type Broker struct {
 	entries            map[string]*entry
 	events             *eventHub
 	order              []string
+	recentDeletions    []sessionDeletion
 	closed             bool
 	workers            sync.WaitGroup
 	openLog            func(string, string, bool) (transcriptSink, error)
@@ -209,6 +219,7 @@ func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*B
 	if err := store.ReadSessions(&saved); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("load terminal sessions: %w", err)
 	}
+	b.recentDeletions = saved.RecentDeletions[max(0, len(saved.RecentDeletions)-maxRecentSessionDeletions):]
 	b.uncleanExit = uncleanPrevious(saved.Lifecycle, observeProcess(saved.Lifecycle.PID))
 	for _, s := range saved.Sessions {
 		if s.ID == "" || b.entries[s.ID] != nil {
@@ -917,10 +928,30 @@ func (b *Broker) Patch(owner, id string, patch Patch) (Session, error) {
 	return e.value.clone(), nil
 }
 
-func (b *Broker) Delete(owner, id string) error {
-	return b.deleteSession(owner, id, 1000, "Session deleted")
+type deleteSource string
+
+const (
+	deleteRequested            deleteSource = "request"
+	deleteAgentAccessRevoked   deleteSource = "agent_access_revoked"
+	deleteDuplicateAgentAttach deleteSource = "duplicate_agent_attach"
+	deleteSlaveReset           deleteSource = "slave_reset"
+)
+
+// Keep enough attribution for incident investigation without retaining a
+// deleted session's recovery key, terminal history, or launch parameters.
+const maxRecentSessionDeletions = 128
+
+type sessionDeletion struct {
+	SessionID string       `yaml:"session_id"`
+	Source    deleteSource `yaml:"source"`
+	DeletedAt string       `yaml:"deleted_at"`
 }
-func (b *Broker) deleteSession(owner, id string, code int, reason string) error {
+
+func (b *Broker) Delete(owner, id string) error {
+	return b.deleteSession(owner, id, deleteRequested, 1000, "Session deleted")
+}
+
+func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, reason string) error {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
@@ -937,6 +968,10 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 	}
 	oldOrder := append([]string{}, b.order...)
 	oldPositions := map[*entry][2]int{}
+	previousDeletions := b.recentDeletions
+	deletion := sessionDeletion{SessionID: id, Source: source, DeletedAt: now()}
+	start := max(0, len(previousDeletions)-maxRecentSessionDeletions+1)
+	b.recentDeletions = append(slices.Clone(previousDeletions[start:]), deletion)
 	delete(b.entries, id)
 	b.order = slices.DeleteFunc(b.order, func(value string) bool { return value == id })
 	if !e.value.Agent() {
@@ -949,6 +984,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 	if err := b.persistLocked(); err != nil {
 		b.entries[id] = e
 		b.order = oldOrder
+		b.recentDeletions = previousDeletions
 		for item, pos := range oldPositions {
 			item.value.Row, item.value.Col = pos[0], pos[1]
 		}
@@ -982,7 +1018,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 		r.stop()
 		r.log.stop("deleted")
 	}
-	b.audit(map[string]any{"type": "session_deleted", "session_id": id})
+	b.audit(map[string]any{"type": "session_deleted", "session_id": id, "source": source})
 	b.emitLocked(e, "session.deleted", map[string]any{})
 	b.mu.Unlock()
 	if r != nil {
@@ -1287,11 +1323,21 @@ func (b *Broker) output(id string, r *run, data string) {
 	}
 	// A signed provider packet can arrive before tmux configures its PTY.
 	// Protocol-only output must not release the early-input queue.
-	if data != "" && r.inputReady != nil {
-		select {
-		case <-r.inputReady:
-		default:
-			close(r.inputReady)
+	if data != "" && r.inputReady != nil && !r.inputDisplaySeen {
+		r.inputDisplaySeen = true
+		if r.awaitInitialShell {
+			// Login profiles can ask for interactive input before their first
+			// prompt. Give the signed shell hook a head start without making
+			// those profiles unusable.
+			time.AfterFunc(2*time.Second, func() {
+				select {
+				case <-r.stopped:
+				default:
+					r.releaseStartupInput()
+				}
+			})
+		} else {
+			r.releaseStartupInput()
 		}
 	}
 	b.programStatusLocked(e, r, data)
@@ -1378,7 +1424,7 @@ func (b *Broker) persistLocked() error {
 			tiles = append(tiles, map[string]any{"session_id": s.ID, "row": s.Row, "col": s.Col})
 		}
 	}
-	if err := b.store.WriteSessions(document{Sessions: sessions, Lifecycle: b.lifecycleLocked()}); err != nil {
+	if err := b.store.WriteSessions(document{Sessions: sessions, Lifecycle: b.lifecycleLocked(), RecentDeletions: b.recentDeletions}); err != nil {
 		return err
 	}
 	// Layout is a derived view. A missing layout file must not lose sessions;

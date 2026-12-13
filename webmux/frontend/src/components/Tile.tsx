@@ -41,6 +41,10 @@ interface TileProps {
   onTitleMouseDown?: (sessionId: string, e: React.MouseEvent) => void;
   isDragging?: boolean;
   isDropTarget?: boolean;
+  zoomed?: boolean;
+  onToggleZoom?: (id: string) => void;
+  onSplitHorizontal?: (id: string) => void;
+  onSplitVertical?: (id: string) => void;
   themes?: NamedTheme[];
   globalTheme?: string | null;
   themeOverride?: string | null;
@@ -72,6 +76,10 @@ export function Tile({
   onTitleMouseDown,
   isDragging,
   isDropTarget,
+  zoomed = false,
+  onToggleZoom,
+  onSplitHorizontal,
+  onSplitVertical,
   themes = [],
   globalTheme = null,
   themeOverride = null,
@@ -271,6 +279,30 @@ export function Tile({
             onClick={() => termHandleRef.current?.scrollToBottom()}
             title="Scroll to bottom"
           >&#8595;</button>
+          {onSplitHorizontal && (
+            <button
+              style={{ ...styles.chromeBtn, color: '#9a9ae0', fontSize: 11 }}
+              onClick={() => onSplitHorizontal(session.id)}
+              aria-label="Split pane right"
+              title="Split pane right"
+            >{'\u25eb'}</button>
+          )}
+          {onSplitVertical && (
+            <button
+              style={{ ...styles.chromeBtn, color: '#9a9ae0', fontSize: 11 }}
+              onClick={() => onSplitVertical(session.id)}
+              aria-label="Split pane down"
+              title="Split pane down"
+            >{'\u2b13'}</button>
+          )}
+          {onToggleZoom && (
+            <button
+              style={{ ...styles.chromeBtn, color: zoomed ? '#7c6af7' : '#9a9ae0', fontSize: 11 }}
+              onClick={() => onToggleZoom(session.id)}
+              aria-label={zoomed ? 'Restore pane size' : 'Zoom pane'}
+              title={zoomed ? 'Restore pane size' : 'Zoom pane to full view'}
+            >{zoomed ? '\u2921' : '\u2922'}</button>
+          )}
 
           <button
             style={{ ...styles.chromeBtn, color: locked ? '#e8a030' : '#666', fontSize: 10 }}

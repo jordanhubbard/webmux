@@ -272,6 +272,26 @@ func stateCells(t vt.Terminal, state *State, colors colorWireCache, first, end i
 	state.ScrollbackWraps, state.ScrollbackPads = rowFlagBits(flags)
 }
 
+// CaptureAlternateHistory copies the mirror's bounded alternate scrollback.
+func CaptureAlternateHistory(t *vt.Emulator) ([][]CellState, []bool) {
+	history := t.AlternateScrollback()
+	if history == nil || history.Len() == 0 {
+		return nil, nil
+	}
+	rows := make([][]CellState, history.Len())
+	wraps := make([]bool, len(rows))
+	cache := colorWireCache{}
+	for i := range rows {
+		line := history.Line(i)
+		rows[i] = make([]CellState, len(line))
+		for x := range line {
+			rows[i][x] = cache.cellState(&line[x])
+		}
+		wraps[i] = history.LineWrapped(i)
+	}
+	return rows, wraps
+}
+
 // packStateCells is stateCells followed by Pack, done a row at a time through
 // one scratch row, so the cells never exist as [][]CellState. The grids are
 // packed in the order Pack packs them (screen, scrollback, main screen), which

@@ -20,6 +20,10 @@ type recoveryController interface {
 
 var ErrRecoveryConflict = errors.New("recovery state changed; refresh the preview before continuing")
 
+// ErrRecoveryPreviewStale identifies a stale broker revision on the original
+// waiting worker. The action was refused before recording or dispatch.
+var ErrRecoveryPreviewStale = fmt.Errorf("%w: broker revision changed", ErrRecoveryConflict)
+
 func (b *Broker) startRecoveryPollingLocked(e *entry, r *run) {
 	if b.closed || r.recoveryPolling || e.value.Transport == "exec" || e.value.Agent() || e.value.HasSavedFields() {
 		return
@@ -66,6 +70,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
 		TaskEvidence: true, OpenCodeTaskEvidence: true, ClaudeTaskEvidence: true, ClaudePendingEvidence: true,
 		ExecutionBootEvidence: true, WindowsRebootEvidence: true,
+		CodexWriterExitEvidence: true,
 	})
 	cancel()
 	b.mu.Lock()
@@ -86,7 +91,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			optIn := state != nil && state.AutoResume
 			// CLI liveness and a clean/unclean marker cannot establish unfinished
 			// work. Missing, completed, paused and unknown task evidence stays manual.
-			resumable := state != nil && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control)
+			resumable := state != nil && !state.ManualRebind && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control)
 			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
 			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
@@ -102,14 +107,16 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			if r.recoveryError == "" && (control != nil && (control.Mode == "waiting" || control.Ready) || state != nil && state.Disposition == "reattached") {
 				if r.startupTaskRecovery {
 					status := "missing"
+					reason := ""
 					if state != nil && state.Task != nil {
 						status = "invalid"
 						if state.Task.Validate() == nil {
 							status = state.Task.Status
+							reason = state.Task.DiagnosticReason()
 						}
 					}
 					b.logger.Info("automatic startup recovery evaluated",
-						"session_id", id, "checkpoint_status", status, "checkpoint_eligible", resumable,
+						"session_id", id, "checkpoint_status", status, "checkpoint_reason", reason, "checkpoint_eligible", resumable,
 						"recording", recording && response.Recording, "waiting_worker_available", waiting,
 						"intent_available", intentOpen, "reattached", state != nil && state.Disposition == "reattached",
 						"request_prepared", automatic != nil)
@@ -137,6 +144,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		}
 	}
 	var command, native, complete, shell, provider, control, task *recovery.Event
+	var nativeFailureID string
 	for _, event := range response.Events {
 		copy := event
 		switch event.Kind {
@@ -151,7 +159,11 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		case "provider":
 			provider = &copy
 		case "control":
-			control = &copy
+			if event.Mode == recovery.NativeRecoveryFailedControl {
+				nativeFailureID = event.Instance
+			} else {
+				control = &copy
+			}
 		case "task":
 			task = &copy
 		}
@@ -247,6 +259,12 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	if control != nil && control.Mode != "waiting" && state.Intent != nil && state.Intent.Kind == "native-picker" && state.Intent.Outcome == "consumed" && (state.Activity == nil || state.Activity.NativeSessionID == "") {
 		state.Pending, state.Disposition = false, "native-selection"
 	}
+	if nativeFailureID != "" && state.Intent != nil && state.Intent.ID == nativeFailureID && state.Intent.Outcome == "consumed" {
+		state.Disposition = recovery.NativeRecoveryFailedControl
+		if state.Activity != nil {
+			state.Activity.Running = false
+		}
+	}
 	if reflect.DeepEqual(previous, state) {
 		return
 	}
@@ -254,7 +272,11 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	if err := b.persistLocked(); err != nil {
 		b.logger.Warn("save host recovery snapshot", "error", err)
 	}
-	b.broadcastLocked(e, Event{"type": "recovery_status", "session_id": e.value.ID, "recovery": state.Clone()})
+	event := Event{"type": "recovery_status", "session_id": e.value.ID, "recovery": state.Clone()}
+	if state.Disposition == recovery.NativeRecoveryFailedControl && previous.Disposition != state.Disposition {
+		event["message"] = nativeRecoveryFailedMessage
+	}
+	b.broadcastLocked(e, event)
 }
 
 type RecoveryRequest struct {
@@ -312,6 +334,10 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		return RecoveryResult{}, &config.ValidationError{Message: "Command replay and transcript handoff require explicit approval."}
 	}
 	state := e.value.Recovery
+	if input.Kind == "replay" && state != nil && state.ManualRebind {
+		b.mu.Unlock()
+		return RecoveryResult{}, &config.ValidationError{Message: "A restored inventory entry can reopen its native conversation or shell."}
+	}
 	if input.NativeSessionID != "" && (state == nil || state.Activity == nil || !recovery.ValidNativeID(state.Activity.CLI, input.NativeSessionID)) {
 		b.mu.Unlock()
 		return RecoveryResult{}, &config.ValidationError{Message: "Invalid native conversation selection."}
@@ -337,14 +363,18 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 			return RecoveryResult{Outcome: "consumed"}, nil
 		}
 	}
-	if input.automaticTask != nil && (state == nil || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
+	if input.automaticTask != nil && (state == nil || state.ManualRebind || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
 		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNativeOnHost(state.Activity, r.recoveryControl)) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}
-	if !retry && (!r.recoveryReady || state == nil || state.Revision != input.Revision || r.recoveryRevision != input.HostRevision || r.recoveryControl == nil || r.recoveryControl.Mode != "waiting" || r.recoveryControl.Instance != input.Instance) {
+	if !retry && (!r.recoveryReady || state == nil || r.recoveryRevision != input.HostRevision || r.recoveryControl == nil || r.recoveryControl.Mode != "waiting" || r.recoveryControl.Instance != input.Instance) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
+	}
+	if !retry && state.Revision != input.Revision {
+		b.mu.Unlock()
+		return RecoveryResult{}, ErrRecoveryPreviewStale
 	}
 	if state == nil {
 		b.mu.Unlock()
@@ -450,6 +480,9 @@ func (b *Broker) SetAutoRecovery(owner, id string, enabled bool) error {
 		e.value.Recovery = &recovery.State{Version: 1}
 	}
 	e.value.Recovery.AutoResume = enabled
+	if enabled {
+		e.value.Recovery.ManualRebind = false
+	}
 	e.value.Recovery.Revision++
 	if err := b.persistLocked(); err != nil {
 		e.value.Recovery = previous

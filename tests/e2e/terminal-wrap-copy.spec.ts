@@ -1,5 +1,39 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import path from 'node:path';
+
+async function terminalGrid(tile: Locator) {
+  return tile.locator('.xterm-screen').evaluate(element => {
+    const viewport = element.querySelector('.xterm-rows');
+    if (!viewport) throw new Error('Missing terminal rows');
+    if (element.classList.contains('ghostty-screen')) {
+      const surface = element as HTMLElement;
+      const canvas = surface.querySelector('canvas')!.getBoundingClientRect();
+      const cellHeight = Number(surface.dataset.cellHeight);
+      const text = viewport.childElementCount > 0
+        ? [...viewport.children].map(row => row.textContent ?? '')
+        : (viewport.textContent ?? '').split('\n');
+      return {
+        x: canvas.x,
+        cellWidth: Number(surface.dataset.cellWidth),
+        columns: Number(surface.dataset.terminalColumns),
+        rows: text.map((text, index) => ({ text, y: canvas.y + (index + 0.5) * cellHeight })),
+      };
+    }
+    const rows = [...viewport.children];
+    const first = rows.find(row => row.textContent?.startsWith('WRAP_BEGIN'));
+    const bounds = first?.getBoundingClientRect();
+    const columns = first?.textContent?.length ?? 0;
+    return {
+      x: bounds?.x ?? 0,
+      cellWidth: columns && bounds ? bounds.width / columns : 0,
+      columns,
+      rows: rows.map(row => {
+        const rect = row.getBoundingClientRect();
+        return { text: row.textContent ?? '', y: rect.y + rect.height / 2 };
+      }),
+    };
+  });
+}
 
 const logical = 'WRAP_BEGIN ' + 'alpha beta gamma '.repeat(22) + ' WRAP_END';
 for (const stage of ['live', 'reconnected', 'reconnected-resized', 'prewrapped'] as const) {
@@ -22,15 +56,19 @@ for (const stage of ['live', 'reconnected', 'reconnected-resized', 'prewrapped']
       if (stage === 'reconnected' || stage === 'reconnected-resized') await page.reload();
       await expect(terminalRows).toContainText('REAL_NEWLINE');
       if (stage === 'reconnected-resized') {
-        const firstRowColumns = () => terminalRows.evaluate(rows => [...rows.children]
-          .find(row => row.textContent?.startsWith('WRAP_BEGIN'))?.textContent?.length ?? 0);
+        const firstRowColumns = async () => (await terminalGrid(tile)).columns;
         const originalColumns = await firstRowColumns();
         expect(originalColumns).toBeGreaterThan(0);
 
-        await page.getByRole('button', { name: 'Display', exact: true }).click();
-        const display = page.getByRole('dialog', { name: 'Terminal display' });
-        await display.getByTitle('Decrease columns', { exact: true }).click();
-        await display.getByRole('button', { name: 'Close terminal display' }).click();
+        if (await tile.locator('.ghostty-screen').count()) {
+          // The tiling canvas sizes its primary pane from the browser viewport.
+          await page.setViewportSize({ width: 980, height: 900 });
+        } else {
+          await page.getByRole('button', { name: 'Display', exact: true }).click();
+          const display = page.getByRole('dialog', { name: 'Terminal display' });
+          await display.getByTitle('Decrease columns', { exact: true }).click();
+          await display.getByRole('button', { name: 'Close terminal display' }).click();
+        }
         await expect.poll(async () => {
           const cols = await firstRowColumns();
           return cols > 0 && cols < originalColumns;
@@ -46,19 +84,14 @@ for (const stage of ['live', 'reconnected', 'reconnected-resized', 'prewrapped']
         };
         await expect.poll(queryPtyWidth).toContain(`PTY_COLUMNS:${resizedColumns};`);
       }
-      const geometry = await terminalRows.evaluate(element => {
-        const rows = [...element.children];
-        const first = rows.find(row => row.textContent?.startsWith('WRAP_BEGIN'));
-        const last = rows.find(row => row.textContent?.startsWith('REAL_NEWLINE'));
-        if (!first || !last) throw new Error('Missing logical line markers');
-        const box = first.getBoundingClientRect(), end = last.getBoundingClientRect();
-        return { x: box.x, y: box.y + box.height / 2, endY: end.y + end.height / 2,
-          cellWidth: box.width / first.textContent!.length, columns: first.textContent!.length };
-      });
+      const geometry = await terminalGrid(tile);
+      const first = geometry.rows.find(row => row.text.startsWith('WRAP_BEGIN'));
+      const last = geometry.rows.find(row => row.text.startsWith('REAL_NEWLINE'));
+      if (!first || !last) throw new Error('Missing logical line markers');
       expect(geometry.columns).toBeLessThan(logical.length);
-      await page.mouse.move(geometry.x + 1, geometry.y);
+      await page.mouse.move(geometry.x + 1, first.y);
       await page.mouse.down();
-      await page.mouse.move(geometry.x + geometry.cellWidth * 12 + 1, geometry.endY, { steps: 20 });
+      await page.mouse.move(geometry.x + geometry.cellWidth * 12 + 1, last.y, { steps: 20 });
       await page.mouse.up();
       const original = logical + '\nREAL_NEWLINE';
       if (stage === 'prewrapped') {
@@ -81,9 +114,9 @@ for (const stage of ['live', 'reconnected', 'reconnected-resized', 'prewrapped']
         await tile.getByRole('button', { name: 'Copy terminal selection', exact: true }).click();
         await expect.poll(clipboard).toBe(original);
         if (stage === 'reconnected-resized') {
-          await page.mouse.move(geometry.x + geometry.cellWidth * 5 + 1, geometry.y);
+          await page.mouse.move(geometry.x + geometry.cellWidth * 5 + 1, first.y);
           await page.mouse.down();
-          await page.mouse.move(geometry.x + geometry.cellWidth * 4 + 1, geometry.endY, { steps: 20 });
+          await page.mouse.move(geometry.x + geometry.cellWidth * 4 + 1, last.y, { steps: 20 });
           await page.mouse.up();
           await expect.poll(clipboard).toBe(logical.slice(5) + '\nREAL');
         }
@@ -111,20 +144,17 @@ test('mouse selection follows words and complete logical lines across wraps', as
     await page.keyboard.press('Control+g');
     await expect(rows).toContainText('REAL_NEWLINE');
 
-    const bounds = await rows.evaluate(element => {
-      const lines = [...element.children];
-      const first = lines.findIndex(row => row.textContent?.startsWith('WRAP_BEGIN'));
-      const second = lines.findIndex(row => row.textContent?.startsWith('SECOND_LINE'));
-      const end = lines.findIndex(row => row.textContent?.startsWith('REAL_NEWLINE'));
-      if (first < 0 || second <= first + 1 || end <= second + 2) throw new Error('Expected two wrapped logical lines');
-      const box = lines[first].getBoundingClientRect();
-      const center = (row: number) => lines[row].getBoundingClientRect().y + box.height / 2;
-      return { x: box.x, cellWidth: box.width / lines[first].textContent!.length,
-        first: center(first), firstWrap: center(first + 1), secondWrap: center(second + 1) };
-    });
+    const grid = await terminalGrid(tile);
+    const first = grid.rows.findIndex(row => row.text.startsWith('WRAP_BEGIN'));
+    const second = grid.rows.findIndex(row => row.text.startsWith('SECOND_LINE'));
+    const end = grid.rows.findIndex(row => row.text.startsWith('REAL_NEWLINE'));
+    if (first < 0 || second <= first + 1 || end <= second + 1) throw new Error('Expected two wrapped logical lines');
+    const firstRow = grid.rows[first].y;
+    const firstWrap = grid.rows[first + 1].y;
+    const secondWrap = grid.rows[second + 1].y;
     const readClipboard = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'));
     const resetClipboard = () => page.evaluate(() => navigator.clipboard.writeText('selection sentinel'));
-    const x = (column: number) => bounds.x + bounds.cellWidth * column + 1;
+    const x = (column: number) => grid.x + grid.cellWidth * column + 1;
     const word = 'b'.repeat(280);
     const whole = logical + '\nSECOND_LINE ' + word + ' TAIL';
 
@@ -137,17 +167,17 @@ test('mouse selection follows words and complete logical lines across wraps', as
       await page.mouse.up({ clickCount });
     }
 
-    await drag(x(0), bounds.first, x(4), bounds.first, 1);
+    await drag(x(0), firstRow, x(4), firstRow, 1);
     await expect.poll(readClipboard).toBe('WRAP');
     await resetClipboard();
-    await page.mouse.dblclick(x(3), bounds.secondWrap);
+    await page.mouse.dblclick(x(3), secondWrap);
     await expect.poll(readClipboard).toBe(word);
     await resetClipboard();
-    await page.mouse.click(x(3), bounds.firstWrap, { clickCount: 3 });
+    await page.mouse.click(x(3), firstWrap, { clickCount: 3 });
     await expect.poll(readClipboard).toBe(logical);
-    await drag(x(3), bounds.firstWrap, x(3), bounds.secondWrap, 3);
+    await drag(x(3), firstWrap, x(3), secondWrap, 3);
     await expect.poll(readClipboard).toBe(whole);
-    await drag(x(3), bounds.secondWrap, x(3), bounds.firstWrap, 3);
+    await drag(x(3), secondWrap, x(3), firstWrap, 3);
     await expect.poll(readClipboard).toBe(whole);
   } finally {
     expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true);

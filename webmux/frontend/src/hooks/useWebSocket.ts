@@ -7,11 +7,13 @@ interface UseWebSocketOptions {
   sessionId: string;
   presentationOperation?: string;
   enabled?: boolean;
+  queueInputWhileInitializing?: boolean;
   snapshotProfile?: string;
   onMessage: (msg: WebSocketMessage) => void;
   onOpen?: () => void;
   onClose?: () => void;
   onUnauthorized?: () => void;
+  onRendererUnsupported?: (pendingInput: string) => void;
   onSendError?: (message: string) => void;
 }
 
@@ -41,12 +43,20 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   // instead of being silently dropped.
   const pendingRef = useRef<string[]>([]);
   const pendingBytesRef = useRef(0);
+  const pendingRouteRef = useRef<string | undefined>(undefined);
   const pendingInputRef = useRef(false);
+  const unacceptedInputRef = useRef<string[]>([]);
+  const unacceptedBytesRef = useRef(0);
+  const viewerAcceptedRef = useRef(false);
   const connectedOnceRef = useRef(false);
   const onSendErrorRef = useRef(options.onSendError);
   onSendErrorRef.current = options.onSendError;
+  const onRendererUnsupportedRef = useRef(options.onRendererUnsupported);
+  onRendererUnsupportedRef.current = options.onRendererUnsupported;
 
-  const { sessionId, onMessage, onOpen, onClose, onUnauthorized, enabled = true, snapshotProfile, presentationOperation } = options;
+  const { sessionId, onMessage, onOpen, onClose, onUnauthorized, enabled = true, snapshotProfile, presentationOperation, queueInputWhileInitializing = false } = options;
+  // The snapshot profile belongs to the renderer, not the input destination.
+  const route = JSON.stringify([sessionId, presentationOperation]);
 
   const onMessageRef = useRef(onMessage);
   const onOpenRef = useRef(onOpen);
@@ -74,9 +84,14 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
     closedRef.current = false;
     attemptRef.current = 0;
     connectedOnceRef.current = false;
+    if (pendingRouteRef.current !== route) {
+      unacceptedInputRef.current = [];
+      unacceptedBytesRef.current = 0;
+    }
 
     function connect() {
       if (closedRef.current) return;
+      viewerAcceptedRef.current = false;
 
       const base = buildWsUrl(sessionId, presentationOperation);
       const query = new URLSearchParams();
@@ -91,7 +106,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         if (closedRef.current || wsRef.current !== ws) return;
         connectedOnceRef.current = true;
         attemptRef.current = 0;
-        const queued = pendingRef.current;
+        const queued = pendingRouteRef.current === route ? pendingRef.current : [];
         pendingRef.current = [];
         pendingBytesRef.current = 0;
         pendingInputRef.current = false;
@@ -105,7 +120,17 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         if (closedRef.current || wsRef.current !== ws) return;
         clearHeartbeat();
         wsRef.current = null;
-        if (pendingInputRef.current) onSendErrorRef.current?.('Connection closed before queued input was sent. Please retry.');
+        const rendererHandoff =
+          code === 1008 &&
+          reason === 'Reload WebMux to restore this terminal; the existing job is still running' &&
+          onRendererUnsupportedRef.current;
+        // Only an explicit renderer refusal proves this socket did not accept the input.
+        const carried = rendererHandoff ? unacceptedInputRef.current.join('') : '';
+        unacceptedInputRef.current = [];
+        unacceptedBytesRef.current = 0;
+        if (pendingInputRef.current && !rendererHandoff) {
+          onSendErrorRef.current?.('Connection closed before queued input was sent. Please retry.');
+        }
         pendingInputRef.current = false;
         pendingRef.current = [];
         pendingBytesRef.current = 0;
@@ -118,7 +143,11 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         }
         if (code === 1008 && reason.startsWith('Reload WebMux to restore')) {
           closedRef.current = true;
-          onSendErrorRef.current?.(reason);
+          if (rendererHandoff) {
+            rendererHandoff(carried);
+          } else {
+            onSendErrorRef.current?.(reason);
+          }
           return;
         }
         if (code === 1008 && reason) {
@@ -160,6 +189,11 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
             renewHeartbeat();
             return;
           }
+          if (msg.type !== 'error') {
+            viewerAcceptedRef.current = true;
+            unacceptedInputRef.current = [];
+            unacceptedBytesRef.current = 0;
+          }
           if (heartbeatTimerRef.current !== null && typeof msg.type === 'string') renewHeartbeat();
           onMessageRef.current(msg);
         } catch {
@@ -184,23 +218,48 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       pendingRef.current = [];
       pendingBytesRef.current = 0;
       pendingInputRef.current = false;
+      unacceptedInputRef.current = [];
+      unacceptedBytesRef.current = 0;
     };
-  }, [sessionId, enabled, snapshotProfile, presentationOperation, clearHeartbeat]);
+  }, [sessionId, enabled, snapshotProfile, presentationOperation, clearHeartbeat, route]);
 
   const send = useCallback((msg: WebSocketMessage) => {
     const serialized = JSON.stringify(msg);
     const size = new TextEncoder().encode(serialized).length;
     const ws = wsRef.current;
-    if (closedRef.current || !ws || (ws.readyState !== WebSocket.OPEN &&
-        (ws.readyState !== WebSocket.CONNECTING || connectedOnceRef.current))) {
+    const initializing = queueInputWhileInitializing && msg.type === 'input' && !ws && !connectedOnceRef.current;
+    // The browser can report CLOSING before delivering the explicit refusal.
+    // Hold these bytes until its close reason establishes whether to hand them off.
+    const awaitingRendererRefusal = msg.type === 'input' && ws && ws.readyState >= WebSocket.CLOSING &&
+      !viewerAcceptedRef.current && onRendererUnsupportedRef.current;
+    if (closedRef.current || (!initializing && !awaitingRendererRefusal && (!ws || (ws.readyState !== WebSocket.OPEN &&
+        (ws.readyState !== WebSocket.CONNECTING || connectedOnceRef.current))))) {
       if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent: terminal disconnected. Reconnect and retry.');
       return;
     }
-    if (size + pendingBytesRef.current + (ws.bufferedAmount || 0) > MAX_PENDING_BYTES) {
+    if (pendingRouteRef.current !== route) {
+      pendingRouteRef.current = route;
+      pendingRef.current = [];
+      pendingBytesRef.current = 0;
+      pendingInputRef.current = false;
+      unacceptedInputRef.current = [];
+      unacceptedBytesRef.current = 0;
+    }
+    if (size + pendingBytesRef.current + (ws?.bufferedAmount || 0) > MAX_PENDING_BYTES) {
       if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent: terminal is busy or paste is too large. Wait and send smaller chunks.');
       return;
     }
-    if (ws.readyState === WebSocket.OPEN) {
+    if (msg.type === 'input' && typeof msg.data === 'string' && !viewerAcceptedRef.current && onRendererUnsupportedRef.current) {
+      if (unacceptedBytesRef.current + size <= MAX_PENDING_BYTES) {
+        unacceptedInputRef.current.push(msg.data);
+        unacceptedBytesRef.current += size;
+        if (awaitingRendererRefusal) pendingInputRef.current = true;
+      } else if (awaitingRendererRefusal) {
+        onSendErrorRef.current?.('Input was not sent: terminal is busy or paste is too large. Wait and send smaller chunks.');
+      }
+    }
+    if (awaitingRendererRefusal) return;
+    if (ws?.readyState === WebSocket.OPEN) {
       try { ws.send(serialized); }
       catch { if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent. Reconnect and retry.'); }
     } else {
@@ -208,7 +267,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       pendingInputRef.current ||= msg.type === 'input';
       pendingBytesRef.current += size;
     }
-  }, []);
+  }, [queueInputWhileInitializing, route]);
 
   const close = useCallback(() => {
     closedRef.current = true;

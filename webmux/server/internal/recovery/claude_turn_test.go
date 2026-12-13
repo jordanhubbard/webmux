@@ -46,6 +46,9 @@ func TestClaudeTurnRequiresAuthenticatedInterruptionOfLatestJournalPrompt(t *tes
 		if got.Validate() != nil || got.Status != "unknown" || got.Reason != reason || got.AllowsAutomaticNative(&a) {
 			t.Fatalf("unexpected Claude recovery decision: %+v, want %s", got, reason)
 		}
+		if got.DiagnosticReason() != reason {
+			t.Fatalf("startup diagnostic = %q, want %q", got.DiagnosticReason(), reason)
+		}
 	}
 	submit := claudeSessionObservation{Event: "UserPromptSubmit", SessionID: id, Transcript: file, Cwd: cwd, PromptID: "prompt-one"}
 	cancel := submit
@@ -163,6 +166,42 @@ func TestClaudeCompletionRequiresQuietStopAndSettledJournal(t *testing.T) {
 			t.Fatalf("task negotiation %t: %+v", modern, task)
 		}
 	}
+	original := hostSnapshot(t).TaskCheckpoint
+	if !authenticTaskCheckpoint(original, testHostKey) || original.Status != "complete" {
+		t.Fatalf("expected a signed completion before changing the journal: %+v", original)
+	}
+	for _, tc := range []struct{ name, content, reason string }{
+		{"shorter journal", strings.Replace(journal, "Fixture", "Short", 1), "native-journal-behind-checkpoint"},
+		{"same-size edit", strings.Replace(journal, "Fixture", "Changed", 1), "native-journal-history-conflict"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(file, []byte(tc.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			state, err := reconcileHostTask(t.Context(), testHostSession, testHostKey, hostSnapshot(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !authenticTaskCheckpoint(state.Task, testHostKey) || state.Task.Status != "unknown" ||
+				state.Task.Reason != tc.reason || state.TaskCheckpoint == nil || state.TaskHistory == nil ||
+				state.TaskCheckpoint.Signature != original.Signature || state.TaskHistory.Signature != original.Signature {
+				t.Fatalf("changed journal replaced signed history: task=%+v checkpoint=%+v history=%+v",
+					state.Task, state.TaskCheckpoint, state.TaskHistory)
+			}
+		})
+	}
+	extended := journal + "{\"type\":\"file-history-snapshot\"}\n"
+	if err := os.WriteFile(file, []byte(extended), 0600); err != nil {
+		t.Fatal(err)
+	}
+	state, err := reconcileHostTask(t.Context(), testHostSession, testHostKey, hostSnapshot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !authenticTaskCheckpoint(state.Task, testHostKey) || state.Task.Status != "complete" ||
+		state.Task.SourceBytes != int64(len(extended)) || state.Task.BoundaryOffset != original.BoundaryOffset {
+		t.Fatalf("valid append did not preserve the settled turn: %+v", state.Task)
+	}
 	stop.Quiescent = false
 	if !capture(stop) {
 		t.Fatal("a matching nonquiet Stop must invalidate the earlier observation")
@@ -207,6 +246,7 @@ func TestClaudePendingCheckpointFollowsAuthenticatedJournal(t *testing.T) {
 	contextAttachment := line(`"type":"attachment","uuid":"context-one","parentUuid":"user-one","attachment":{"type":"session_context"}`)
 	toolAfterContext := strings.ReplaceAll(tool, "user-one", "context-one")
 	result := line(`"type":"user","uuid":"tool-result","parentUuid":"tool-message","promptId":"prompt-one","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_one","content":"private result"}]}`)
+	failedResult := strings.Replace(result, `"content":"private result"`, `"is_error":true,"content":"Exit code 137"`, 1)
 	submit := claudeSessionObservation{Event: "UserPromptSubmit", SessionID: id, Transcript: file, Cwd: cwd, PromptID: "prompt-one"}
 	write(prompt)
 	if !recordClaudeTurn(testHostSession, testHostKey, instance, cwd, submit) {
@@ -222,6 +262,7 @@ func TestClaudePendingCheckpointFollowsAuthenticatedJournal(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, content, status, reason string }{
 		{"committed tool result", prompt + tool + result, "in-progress", claudeFollowupPendingReason},
+		{"failed tool result may have side effects", prompt + tool + failedResult, "unknown", "native-claude-tool-outcome-uncertain"},
 		{"native context chain", prompt + contextAttachment + toolAfterContext + result, "in-progress", claudeFollowupPendingReason},
 		{"unrecognized attachment", prompt + strings.ReplaceAll(contextAttachment, "session_context", "unknown") + toolAfterContext + result, "unknown", "provider-task-evidence-unavailable"},
 		{"unmatched tool", prompt + tool, "unknown", "native-claude-tool-outcome-uncertain"},

@@ -42,6 +42,13 @@ import (
 
 func main() {
 	if err := run(); err != nil {
+		if len(os.Args) == 2 && os.Args[1] == "--browser-worker" {
+			code := browser.WorkerExitCode(err)
+			if code == 1 {
+				slog.Error("browser worker stopped", "error", err)
+			}
+			os.Exit(code)
+		}
 		var helperExit recovery.ExitStatusError
 		if errors.As(err, &helperExit) {
 			os.Exit(helperExit.ExitCode())
@@ -86,6 +93,9 @@ func run() (resultErr error) {
 	if len(os.Args) >= 2 && os.Args[1] == "coordinate" {
 		return coordinationclient.Run(os.Args[2:], os.Stdin, os.Stdout)
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "prepare-local-recovery" && recovery.CLIName(filepath.Base(os.Args[0])) == "" {
+		return prepareLocalRecovery(os.Args[2:])
+	}
 	if len(os.Args) >= 2 && (os.Args[1] == "session" || os.Args[1] == "events") && recovery.CLIName(filepath.Base(os.Args[0])) == "" {
 		// Read-only headless client; exits with its own documented codes.
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -106,9 +116,14 @@ func run() (resultErr error) {
 		return terminal.RunNativeProviderHelper(context.Background(), os.Args[1], os.Stdin, os.Stdout)
 	}
 	// Recovery helpers also run through the browser companion's CLI aliases.
-	// Handle the private hook mode before dispatching by executable basename.
+	// Handle private hooks and preflight before dispatching by executable basename.
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-claude-hook" {
 		return recovery.ClaudeSessionHook(os.Args[2:], os.Stdin)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--recovery-preflight" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return recovery.ServeNativePreflightContext(ctx, os.Stdin, os.Stdout)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--macos-permission-probe" {
 		return macsetup.ProbeWorker(os.Stdout)
@@ -150,11 +165,6 @@ func run() (resultErr error) {
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--recovery-rpc" {
 		return recovery.ServeRPC(context.Background(), os.Stdin, os.Stdout)
-	}
-	if len(os.Args) == 2 && os.Args[1] == "--recovery-preflight" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		return recovery.ServeNativePreflightContext(ctx, os.Stdin, os.Stdout)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--recovery-capabilities" {
 		fmt.Println("1")

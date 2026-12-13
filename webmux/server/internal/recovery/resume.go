@@ -138,7 +138,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 			return nil, errors.New("the native Codex conversation is missing or belongs to a different project")
 		}
 	case "claude":
-		if !findClaudeState(a.NativeSessionID, a.Cwd) {
+		if claudeStateFileContext(ctx, a.NativeSessionID, a.Cwd) == "" {
 			return nil, errors.New("the native Claude conversation is missing or belongs to a different project")
 		}
 		if request.Context == "" {
@@ -161,7 +161,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 			if request.Context != "" {
 				return nil, errors.New("OpenCode V2 exact recovery does not accept startup prompts")
 			}
-			if !openCodeObserverEligible(version, args[1:]) {
+			if version != openCodeV2Version || !openCodeObserverEligible(version, args[1:]) {
 				return nil, errors.New("this OpenCode V2 version or invocation is unavailable for exact recovery")
 			}
 			if err := validateOpenCodeV2State(ctx, a); err != nil {
@@ -237,11 +237,11 @@ func codexStateFile(id, cwd, recorded string) string {
 	return matched
 }
 
-func findClaudeState(id, cwd string) bool {
-	return claudeStateFile(id, cwd) != ""
+func claudeStateFile(id, cwd string) string {
+	return claudeStateFileContext(context.Background(), id, cwd)
 }
 
-func claudeStateFile(id, cwd string) string {
+func claudeStateFileContext(ctx context.Context, id, cwd string) string {
 	if !ValidNativeID("claude", id) {
 		return ""
 	}
@@ -255,38 +255,53 @@ func claudeStateFile(id, cwd string) string {
 	if err != nil {
 		return ""
 	}
+	directory, err := os.OpenRoot(root)
+	if err != nil {
+		return ""
+	}
+	defer directory.Close()
+	// A resumed conversation can enter a different worktree long after its
+	// first records. Scan only exact-ID journals, with one shared read limit.
+	budget := &io.LimitedReader{N: 64 << 20}
 	for i, project := range projects {
-		if i >= 2048 {
+		if i >= 2048 || budget.N == 0 || ctx.Err() != nil {
 			break
 		}
 		if !project.IsDir() || project.Type()&os.ModeSymlink != 0 {
 			continue
 		}
-		file := filepath.Join(root, project.Name(), id+".jsonl")
-		info, err := os.Lstat(file)
+		relative := filepath.Join(project.Name(), id+".jsonl")
+		info, err := directory.Lstat(relative)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		f, err := os.Open(file)
+		f, err := directory.Open(relative)
 		if err != nil {
 			continue
 		}
-		scanner := bufio.NewScanner(io.LimitReader(f, 1<<20))
+		opened, err := f.Stat()
+		if err != nil || !os.SameFile(info, opened) {
+			_ = f.Close()
+			continue
+		}
+		budget.R = f
+		scanner := bufio.NewScanner(budget)
 		scanner.Buffer(make([]byte, 4096), 1<<20)
 		found := false
-		for n := 0; n < 64 && scanner.Scan(); n++ {
+		for ctx.Err() == nil && scanner.Scan() {
 			var record struct {
 				SessionID string `json:"sessionId"`
 				Cwd       string `json:"cwd"`
 			}
-			if json.Unmarshal(scanner.Bytes(), &record) == nil && record.SessionID == id && sameDirectory(record.Cwd, cwd) {
+			if json.Unmarshal(scanner.Bytes(), &record) == nil && record.SessionID == id &&
+				filepath.IsAbs(record.Cwd) && sameDirectory(record.Cwd, cwd) {
 				found = true
 				break
 			}
 		}
 		_ = f.Close()
 		if found {
-			absolute, err := filepath.Abs(file)
+			absolute, err := filepath.Abs(filepath.Join(root, relative))
 			if err == nil {
 				return absolute
 			}

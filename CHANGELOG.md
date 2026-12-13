@@ -5,6 +5,117 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.18] - 2026-12-13
+
+### Changed
+
+- Use Ghostty for browser terminal rendering and add split-pane tiling. [#1423](https://github.com/jordanhubbard/webmux/pull/1423)
+- Save the session ID, deletion source, and timestamp alongside the inventory update so a missing tile can be traced after a controller restart. [#1432](https://github.com/jordanhubbard/webmux/pull/1432) · [#1433](https://github.com/jordanhubbard/webmux/pull/1433)
+
+### Fixed
+
+- Wheel input scrolls the selected terminal's output, including retained alternate-screen output. Shift-wheel pans the grid. Copying wrapped selections keeps the original line breaks. [#1423](https://github.com/jordanhubbard/webmux/pull/1423)
+- Preserve the first command when a Linux terminal connects or a Windows snapshot renderer starts. [#1431](https://github.com/jordanhubbard/webmux/pull/1431) · [#1423](https://github.com/jordanhubbard/webmux/pull/1423)
+- On Linux, one-click Recover can repair the exact original stock Codex daemon executable for a signed package checkpoint on Codex 0.177.3 or 0.177.4. It retains the install policy and the original conversation. [#1435](https://github.com/jordanhubbard/webmux/pull/1435)
+- Claude recovery waits for native startup prompts and leaves a task in manual review when a tool error leaves its outcome uncertain. [#1420](https://github.com/jordanhubbard/webmux/pull/1420) · [#1421](https://github.com/jordanhubbard/webmux/pull/1421)
+- Restore the original local terminal tile from a verified inventory backup and waiting worker. [#1428](https://github.com/jordanhubbard/webmux/pull/1428)
+- Keep temporary macOS browser contexts working with the companion navigation flow. [#1424](https://github.com/jordanhubbard/webmux/pull/1424)
+
+### Diagnostics
+
+- Add bounded traces for native node enrollment failures and mobile companion navigation. [#1426](https://github.com/jordanhubbard/webmux/pull/1426) · [#1429](https://github.com/jordanhubbard/webmux/pull/1429)
+- Record updated native host and recovery test evidence in the roadmap. [#1422](https://github.com/jordanhubbard/webmux/pull/1422)
+
+
+## [1.9.17] - 2026-12-12
+
+### Other
+- Bound optional Windows MSI diagnostic uploads (#572)
+- Enable native coordination for Claude Code 2.1.341 (#1415)
+- Retain macOS race test timing on failure (#1211)
+- Persist the live Codex daemon executable with task checkpoints (#1411)
+- Report native recovery exit after intent acceptance (#1411)
+
+## [1.9.16] - 2026-12-12
+
+### Other
+- Log bounded Codex startup blockers (#895) (#1409)
+- Trace browser companion navigation requests (#282) (#1408)
+- Trace TLS node enrollment in the identity mutation fixture (#1406)
+- Resolve remote message routes without scanning work ledgers (#844) (#1407)
+- Preserve signed Claude history when observing completion (#1403)
+- Isolate time-sensitive service helper tests (#1404)
+- Verify absence before retrying an in-flight handoff (#1402)
+
+## [1.9.15] - 2026-12-12
+
+### Other
+- Trace failing settings dialog test phases (#1383)
+- Drive handoff retries during recipient proof tests (#1394)
+- Cover ambiguous Claude Monitor expiry notifications (#1303)
+- Recognize Claude Monitor and Agent background launches (#1303)
+- Keep Claude checkpoints unsettled during background work (#1303)
+- Refresh outdated waiting recovery helpers on reattach (#1395)
+- Authorize recovery after a verified Linux Codex writer exit (#1391)
+- Retain verified Codex task status in a waiting terminal (#1391)
+- Point waiting terminal panes to the Recover button (#1387)
+- Read the recovery receipt when the browser loses its response (#1384)
+
+## [1.9.14] - 2026-12-12
+
+### Other
+- Qualify manual Claude 2.1.333 recovery on Linux ARM64 (#1387)
+- Wait for recipient visibility in lost coordination reply tests (#1312)
+- Offer Claude recovery when the Windows terminal worker survives (#1381)
+- Preserve Claude review identity after a delayed startup hook (#1358)
+
+## [1.9.13] - 2026-12-12
+
+### Fixed
+
+- Keep one-click Recover working when a saved setting changes just before the request. [#1376](https://github.com/jordanhubbard/webmux/pull/1376)
+- Stop a stalled macOS permission helper during WebMux shutdown so the controller can restart and reattach terminals. [#1374](https://github.com/jordanhubbard/webmux/pull/1374)
+- Keep terminal scroll buttons working with retained alternate-screen output and applications that handle mouse scrolling. [#1373](https://github.com/jordanhubbard/webmux/pull/1373)
+
+### Changed
+
+- Support native steering in official OpenCode 2.5.1. [#1372](https://github.com/jordanhubbard/webmux/pull/1372)
+- Report why startup recovery could not verify a task checkpoint. [#1371](https://github.com/jordanhubbard/webmux/pull/1371)
+
+### Other
+
+- Verify delayed peer snapshot admission in the revocation test. [#1375](https://github.com/jordanhubbard/webmux/pull/1375)
+- Make the storage symlink permission test independent of umask. [#1380](https://github.com/jordanhubbard/webmux/pull/1380)
+
+## [1.9.12] - 2026-12-12
+
+### Changed
+
+- Show the verified outcome of an OpenCode steering step alongside its delivery in the evaluator, including after a WebMux restart. [#1367](https://github.com/jordanhubbard/webmux/pull/1367)
+
+### Fixed
+
+- Start repository configuration and root checks while Git layout verification runs, keeping the same verification deadline. [#1368](https://github.com/jordanhubbard/webmux/pull/1368)
+- Retry discovery five seconds after startup so peers still opening their DNS-SD sockets can respond. [#1369](https://github.com/jordanhubbard/webmux/pull/1369)
+
+### Other
+- Show verified OpenCode steering delivery in the evaluator (#1094)
+- Start independent repository witnesses concurrently (#855)
+- Keep coordination maintenance provisioning outside the broker lock (#844)
+- Reap Windows Git jobs before joining their results (#855)
+- Split Windows Git wait timing at process exit (#855)
+- Check the current CLI wait state as the event stream opens (#1265)
+- Describe the one-click recovery controls (#1358)
+- Cancel the CLI test event stream after early failures (#1359)
+- Give each Windows source diagnostic sample its own deadline (#855)
+- Keep repository witness causes in work input verification (#855)
+- Distinguish zero-duration Windows Git launch samples (#1355)
+- Verify viewer heartbeats traverse a real federation relay (#1234)
+- Preserve Git repository verification deadline causes (#855)
+- Allow receipt retries after recipient repository proof returns (#1351)
+- Reconnect terminal viewers after a stalled WebSocket (#1234)
+- Reconnect live terminal viewers after a normal socket close (#1234)
+
 ## [1.9.11] - 2026-12-11
 
 ### Fixed

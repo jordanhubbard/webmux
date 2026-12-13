@@ -22,7 +22,9 @@ func NativeLaunch(cli, version, helper string, args []string) ([]string, string)
 	if cli == "codex" && len(fields) == 2 && fields[0] == "codex-cli" {
 		codexVersion = fields[1]
 	}
-	qualified := codexVersion == "0.171.0" || codexVersion == "0.174.0" || cli == "claude" && len(fields) >= 1 && (fields[0] == "2.1.327" || fields[0] == "2.1.319")
+	qualifiedClaude := cli == "claude" && len(fields) > 0 &&
+		(fields[0] == "2.1.319" || fields[0] == "2.1.327" || fields[0] == "2.1.341")
+	qualified := codexVersion == "0.171.0" || codexVersion == "0.174.0" || qualifiedClaude
 	if !qualified {
 		return unchanged("mcp-version-unqualified")
 	}

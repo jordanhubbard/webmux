@@ -355,25 +355,44 @@ func TestCoordinationPeerDifferentAccountMappingAndMCP(t *testing.T) {
 }
 
 func TestCoordinationLateSnapshotCannotResurrectRefusedScope(t *testing.T) {
+	type snapshotCapture struct {
+		status   int
+		duration time.Duration
+		snapshot plane.ProjectSnapshot
+	}
 	var delayed atomic.Bool
-	admitted, release := make(chan struct{}), make(chan struct{})
+	requestStarted, release := make(chan struct{}), make(chan struct{})
+	capturedSnapshot := make(chan snapshotCapture, 1)
+	responseSent := make(chan bool, 1)
 	var once sync.Once
 	defer once.Do(func() { close(release) })
 	p := peerPairHook(t, "owner", func(real http.Handler, w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == coordinationSnapshotPath && delayed.CompareAndSwap(false, true) {
+			started := time.Now()
+			close(requestStarted)
 			captured := httptest.NewRecorder()
 			real.ServeHTTP(captured, r)
-			close(admitted)
+			result := snapshotCapture{status: captured.Code, duration: time.Since(started)}
+			if captured.Code == http.StatusOK && json.Unmarshal(captured.Body.Bytes(), &result.snapshot) != nil {
+				result.snapshot = plane.ProjectSnapshot{}
+			}
+			capturedSnapshot <- result
 			select {
 			case <-release:
 			case <-r.Context().Done():
+				responseSent <- false
+				return
+			}
+			if r.Context().Err() != nil {
+				responseSent <- false
 				return
 			}
 			for name, values := range captured.Header() {
 				w.Header()[name] = values
 			}
 			w.WriteHeader(captured.Code)
-			_, _ = w.Write(captured.Body.Bytes())
+			n, err := w.Write(captured.Body.Bytes())
+			responseSent <- err == nil && n == captured.Body.Len()
 			return
 		}
 		real.ServeHTTP(w, r)
@@ -389,12 +408,32 @@ func TestCoordinationLateSnapshotCannotResurrectRefusedScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	inputs := p.a.coordinationInputs(node, snapshots)
+	jobs, err := p.a.coordinationPeerJobs(inputs)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("expected one snapshot request before the refresh: jobs=%d error=%t", len(jobs), err != nil)
+	}
+	job := jobs[0]
 	done := make(chan error, 1)
 	go func() { done <- p.a.refreshCoordinationPeers(context.Background(), inputs) }()
 	select {
-	case <-admitted:
+	case result := <-capturedSnapshot:
+		if result.status != http.StatusOK ||
+			!result.snapshot.Valid(job.peer.Identity.NodeID, job.peer.Identity.Owner, job.project) ||
+			len(result.snapshot.Members) == 0 {
+			t.Fatalf("first request did not capture a valid populated snapshot: status=%d duration=%s members=%d",
+				result.status, result.duration, len(result.snapshot.Members))
+		}
+		t.Logf("first snapshot captured: status=%d duration=%s members=%d",
+			result.status, result.duration, len(result.snapshot.Members))
+	case err := <-done:
+		t.Fatalf("first refresh finished before a response was released: error=%t", err != nil)
 	case <-time.After(3 * time.Second):
-		t.Fatal("first snapshot was not admitted")
+		select {
+		case <-requestStarted:
+			t.Fatal("first request reached the receiving handler without capturing a snapshot within 3 seconds")
+		default:
+			t.Fatal("first request did not reach the receiving handler within 3 seconds")
+		}
 	}
 	p.share(t, false)
 	if err := p.a.refreshCoordinationPeers(context.Background(), inputs); err != nil {
@@ -404,12 +443,22 @@ func TestCoordinationLateSnapshotCannotResurrectRefusedScope(t *testing.T) {
 		t.Fatal("new refusal was not recorded")
 	}
 	once.Do(func() { close(release) })
+	finished := time.NewTimer(3 * time.Second)
+	defer finished.Stop()
+	select {
+	case sent := <-responseSent:
+		if !sent {
+			t.Fatal("captured snapshot was canceled or could not be sent")
+		}
+	case <-finished.C:
+		t.Fatal("captured snapshot was not sent")
+	}
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-finished.C:
 		t.Fatal("old fetch did not finish")
 	}
 	if got := p.view(t, 0).Peers[0]; got.State != "unauthorized" || got.Snapshot != nil {

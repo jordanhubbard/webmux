@@ -91,6 +91,13 @@ func (s *Server) recoverSession(w http.ResponseWriter, r *http.Request, owner st
 	}
 	value, err := s.sessions.Recover(owner, r.PathValue("id"), input)
 	if err != nil {
+		if errors.Is(err, session.ErrRecoveryPreviewStale) {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": "Recovery state changed. Click Recover to try again.",
+				"code":  "recovery-preview-stale",
+			})
+			return
+		}
 		s.sessionError(w, err, "Failed to recover session")
 		return
 	}

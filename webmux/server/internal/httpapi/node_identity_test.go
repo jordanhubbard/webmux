@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -175,7 +176,12 @@ func TestNodeIdentityPinAndCredentialChangesFailClosed(t *testing.T) {
 				}
 			})
 			admin := token(t, a, "owner")
-			requireStatus(t, request(h, "POST", "/api/servers/remote/verify-identity", "{}", admin), 204)
+			enrollment, stages := traceNodeEnrollment(t, t.Context(), h, admin)
+			requireStatus(t, enrollment, 204)
+			const verified = peerTLSReady | peerIdentityProofWritten | peerIdentityHeadersRead | peerIdentityVerified
+			if stages != verified {
+				t.Fatalf("initial enrollment trace = %04b, want %04b", stages, verified)
+			}
 			d, err := a.serverDirectory()
 			if err != nil {
 				t.Fatal(err)
@@ -196,6 +202,97 @@ func TestNodeIdentityPinAndCredentialChangesFailClosed(t *testing.T) {
 			defer mu.Unlock()
 			if bearer {
 				t.Fatal("bearer sent to an unverified node")
+			}
+		})
+	}
+}
+
+func traceNodeEnrollment(t *testing.T, ctx context.Context, handler http.Handler, admin string) (*httptest.ResponseRecorder, uint32) {
+	t.Helper()
+	var stages atomic.Uint32
+	ctx = context.WithValue(ctx, coordinationPeerWireTraceKey{}, &stages)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/servers/remote/verify-identity", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+admin)
+	response := httptest.NewRecorder()
+	started := time.Now()
+	handler.ServeHTTP(response, req)
+	observed := stages.Load()
+	t.Logf("initial node enrollment: status=%d elapsed=%s tls_ready=%t proof_written=%t headers_read=%t identity_verified=%t",
+		response.Code, time.Since(started), observed&peerTLSReady != 0, observed&peerIdentityProofWritten != 0,
+		observed&peerIdentityHeadersRead != 0, observed&peerIdentityVerified != 0)
+	return response, observed
+}
+
+func TestNodeEnrollmentTraceOnCanceledProofResponse(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	releaseResponse := make(chan struct{})
+	defer close(releaseResponse)
+	a, _, h, _, _ := nodePair(t, func(r *http.Request) {
+		if r.URL.Path == nodeIdentityPath {
+			cancel()
+			<-releaseResponse
+		}
+	})
+	response, stages := traceNodeEnrollment(t, ctx, h, token(t, a, "owner"))
+	requireStatus(t, response, http.StatusBadGateway)
+	const waitingForProof = peerTLSReady | peerIdentityProofWritten
+	if stages != waitingForProof {
+		t.Fatalf("canceled enrollment trace = %04b, want %04b", stages, waitingForProof)
+	}
+	if pin := pinnedPeer(t, a).Identity; pin != (nodeIdentity{}) {
+		t.Fatal("canceled proof changed the enrollment")
+	}
+}
+
+func TestNodeEnrollmentTraceSeparatesTLSAndProofRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		wantTrace uint32
+		wantProof bool
+	}{
+		{name: "untrusted certificate"},
+		{
+			name:      "wrong grant",
+			wantTrace: peerTLSReady | peerIdentityProofWritten | peerIdentityHeadersRead,
+			wantProof: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var proofRequests, otherRequests, bearerRequests atomic.Int32
+			a, _, handler, _, _ := nodePair(t, func(r *http.Request) {
+				if r.URL.Path == nodeIdentityPath {
+					proofRequests.Add(1)
+				} else {
+					otherRequests.Add(1)
+				}
+				if r.Header.Get("Authorization") != "" {
+					bearerRequests.Add(1)
+				}
+			})
+			if tc.wantProof {
+				peer := pinnedPeer(t, a)
+				peer.Credential = strings.Repeat("wrong-enrollment-grant", 3)
+				federationConfig(t, a, serverDirectory{Version: 1, Servers: []serverPeer{peer}})
+			} else {
+				a.peerRoots = x509.NewCertPool()
+			}
+
+			response, trace := traceNodeEnrollment(t, t.Context(), handler, token(t, a, "owner"))
+			requireStatus(t, response, http.StatusBadGateway)
+			if trace != tc.wantTrace {
+				t.Fatalf("enrollment trace = %04b, want %04b", trace, tc.wantTrace)
+			}
+			wantProofRequests := int32(0)
+			if tc.wantProof {
+				wantProofRequests = 1
+			}
+			if proofRequests.Load() != wantProofRequests || otherRequests.Load() != 0 || bearerRequests.Load() != 0 {
+				t.Fatalf("unexpected requests: proof=%d other=%d bearer=%d", proofRequests.Load(), otherRequests.Load(), bearerRequests.Load())
+			}
+			if pinnedPeer(t, a).Identity != (nodeIdentity{}) {
+				t.Fatal("refused enrollment saved a node identity")
 			}
 		})
 	}

@@ -31,17 +31,30 @@ func TestStartupRepairsLegacyModesAndPreservesPrivateOperatorLinks(t *testing.T)
 		t.Fatal("config changed")
 	}
 	external := filepath.Join(t.TempDir(), "external")
-	os.WriteFile(external, []byte("operator"), 0644)
+	if err := os.WriteFile(external, []byte("operator"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Set the public mode explicitly because the process umask filters creation.
+	if err := os.Chmod(external, 0644); err != nil {
+		t.Fatal(err)
+	}
 	link := filepath.Join(home, "config", "operator.yaml")
-	os.Symlink(external, link)
+	if err := os.Symlink(external, link); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := OpenFS(home, fstest.MapFS{}); err == nil {
 		t.Fatal("unsafe external symlink accepted")
 	}
-	info, _ := os.Stat(external)
+	info, err := os.Stat(external)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if info.Mode().Perm() != 0644 {
 		t.Fatal("external target modified")
 	}
-	os.Chmod(external, 0600)
+	if err := os.Chmod(external, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := OpenFS(home, fstest.MapFS{}); err != nil {
 		t.Fatal(err)
 	}

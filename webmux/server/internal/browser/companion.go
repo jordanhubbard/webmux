@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -142,14 +143,16 @@ func newCompanion(ctx context.Context, profile string, navigation *navigationTra
 		}
 	}()
 	enabled := true
-	_, err := cdp.Call(ctx, chromedp.FromContext(ctx).Browser, browsercdp.SetDownloadBehavior, browsercdp.SetDownloadBehaviorParams{Behavior: browsercdp.SetDownloadBehaviorBehaviorAllowAndName, DownloadPath: directory, EventsEnabled: &enabled})
+	browser := chromedp.FromContext(ctx)
+	_, err := cdp.Call(ctx, browser.Browser, browsercdp.SetDownloadBehavior, browsercdp.SetDownloadBehaviorParams{Behavior: browsercdp.SetDownloadBehaviorBehaviorAllowAndName, BrowserContextID: browser.BrowserContextID, DownloadPath: directory, EventsEnabled: &enabled})
 	return b, err
 }
 
 func (b *companion) cancelDownload(id string) {
 	ctx, cancel := context.WithTimeout(b.root, 2*time.Second)
 	defer cancel()
-	_, _ = cdp.Call(ctx, chromedp.FromContext(b.root).Browser, browsercdp.CancelDownload, browsercdp.CancelDownloadParams{GUID: id})
+	browser := chromedp.FromContext(b.root)
+	_, _ = cdp.Call(ctx, browser.Browser, browsercdp.CancelDownload, browsercdp.CancelDownloadParams{GUID: id, BrowserContextID: browser.BrowserContextID})
 }
 
 func (b *companion) watchTab(ctx context.Context) {
@@ -189,6 +192,14 @@ func (b *companion) watchTab(ctx context.Context) {
 	}()
 }
 
+func (b *companion) pageTargets() ([]*target.Info, error) {
+	infos, err := chromedp.Targets(b.root)
+	id := chromedp.FromContext(b.root).BrowserContextID
+	return slices.DeleteFunc(infos, func(info *target.Info) bool {
+		return info.Type != "page" || (id != "" && info.BrowserContextID != id)
+	}), err
+}
+
 func (b *companion) selectTab(id target.ID) error {
 	if ctx := b.tabs[id]; ctx != nil {
 		if err := chromedp.Do(ctx, chromedp.EmulateViewport(b.width, b.height), protocolAction(page.BringToFront, cdp.Empty{})); err != nil {
@@ -197,13 +208,13 @@ func (b *companion) selectTab(id target.ID) error {
 		b.current = ctx
 		return nil
 	}
-	infos, err := chromedp.Targets(b.root)
+	infos, err := b.pageTargets()
 	if err != nil {
 		return err
 	}
 	found := false
 	for _, info := range infos {
-		if info.Type == "page" && info.TargetID == id {
+		if info.TargetID == id {
 			found = true
 			break
 		}
@@ -445,20 +456,15 @@ func (b *companion) tabAction(req Request) error {
 	case "tab":
 		return b.selectTab(target.ID(req.Target))
 	case "new_tab":
-		infos, err := chromedp.Targets(b.root)
+		infos, err := b.pageTargets()
 		if err != nil {
 			return err
 		}
-		pages := 0
-		for _, info := range infos {
-			if info.Type == "page" {
-				pages++
-			}
-		}
-		if pages >= 16 {
+		if len(infos) >= 16 {
 			return errors.New("Close a tab before opening another (limit 16)")
 		}
-		result, err := cdp.Call(b.root, chromedp.FromContext(b.root).Browser, target.CreateTarget, target.CreateTargetParams{URL: "about:blank"})
+		browser := chromedp.FromContext(b.root)
+		result, err := cdp.Call(b.root, browser.Browser, target.CreateTarget, target.CreateTargetParams{URL: "about:blank", BrowserContextID: browser.BrowserContextID})
 		if err != nil {
 			return err
 		}
@@ -468,13 +474,13 @@ func (b *companion) tabAction(req Request) error {
 		if req.Target != string(id) {
 			return errors.New("Select the tab before closing it")
 		}
-		infos, err := chromedp.Targets(b.root)
+		infos, err := b.pageTargets()
 		if err != nil {
 			return err
 		}
 		var next target.ID
 		for _, info := range infos {
-			if info.Type == "page" && info.TargetID != id {
+			if info.TargetID != id {
 				next = info.TargetID
 				break
 			}
@@ -499,13 +505,11 @@ func (b *companion) tabAction(req Request) error {
 func (b *companion) snapshot(req Request, actionErr error) Frame {
 	id := chromedp.FromContext(b.current).Target.TargetID
 	frame := Frame{Protocol: Protocol, Target: string(id), Tabs: []Tab{}, Width: b.width, Height: b.height, Downloads: []Download{}}
-	infos, _ := chromedp.Targets(b.root)
+	infos, _ := b.pageTargets()
 	for _, info := range infos {
-		if info.Type == "page" {
-			frame.Tabs = append(frame.Tabs, Tab{ID: string(info.TargetID), Title: info.Title})
-			if info.TargetID == id {
-				frame.URL = info.URL
-			}
+		frame.Tabs = append(frame.Tabs, Tab{ID: string(info.TargetID), Title: info.Title})
+		if info.TargetID == id {
+			frame.URL = info.URL
 		}
 	}
 	sort.Slice(frame.Tabs, func(i, j int) bool { return frame.Tabs[i].ID < frame.Tabs[j].ID })

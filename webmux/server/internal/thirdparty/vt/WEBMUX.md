@@ -98,3 +98,12 @@ Lifecycle controls cover blocked reads, reply-queue backpressure, completion
 before owner return and the closed emulator. Both test files are explicitly
 recorded patches. This repairs a demonstrated test-resource leak; it does not
 attribute the private Windows timeout or original #450 corruption.
+
+## Alternate-screen history for native terminal snapshots (#661)
+
+Windows terminal mirrors opt into a bounded alternate-screen history. The
+primary and alternate screens retain independent buffers. The emulator clears
+alternate history when entering a new alternate screen or resetting the
+terminal. Snapshot capture copies cell attributes and soft-wrap flags so a
+reconnecting browser can scroll through alternate-screen output. Ordinary
+emulator construction keeps alternate history disabled.

@@ -122,3 +122,33 @@ func TestProgressBeforeHelperExit(t *testing.T) {
 		t.Fatalf("result=%+v updates=%+v", result, updates)
 	}
 }
+
+func TestCloseCancelsAndWaitsForLocalProbe(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	manager := Manager{running: true, localCancel: cancel, localDone: done}
+	t.Cleanup(cancel)
+	closed := make(chan struct{})
+	go func() {
+		manager.Close()
+		close(closed)
+	}()
+	select {
+	case <-ctx.Done():
+	case <-time.After(3 * time.Second):
+		close(done)
+		t.Fatal("closing the manager did not cancel the local probe")
+	}
+	select {
+	case <-closed:
+		close(done)
+		t.Fatal("closing the manager returned before the local probe stopped")
+	default:
+	}
+	close(done)
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("closing the manager did not finish after the local probe stopped")
+	}
+}

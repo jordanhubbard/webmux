@@ -161,3 +161,60 @@ func TestNativeExecutableSurvivesAliasAndPathDrift(t *testing.T) {
 		t.Fatal("changed legacy PATH semantics", selected, err)
 	}
 }
+
+func TestRetainedClaudeExecutableRequiresOriginalBytesAndPrivatePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix executable and directory permissions")
+	}
+	cache := t.TempDir()
+	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", cache)
+	original := filepath.Join(cache, "installed-claude")
+	executable := []byte("original Claude executable")
+	if err := os.WriteFile(original, executable, 0700); err != nil {
+		t.Fatal(err)
+	}
+	config := captureNativeConfiguration("claude")
+	bindNativeExecutable(config, original)
+	if config.Executable == nil {
+		t.Fatal("missing original executable binding")
+	}
+	digest := config.Executable.SHA256
+	path := filepath.Join(cache, "webmux", "recovery", "claude-runtimes", digest, "claude")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, executable, 0500); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(original, []byte("a replaced installation"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := retainedClaudeExecutable(t.Context(), digest); got != expected {
+		t.Fatalf("retained executable = %q, want %q", got, expected)
+	}
+	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
+		got, err := configuredNativeCLI(t.Context(), "claude", config)
+		if err != nil || got != expected {
+			t.Fatalf("configured Claude executable = %q, err = %v", got, err)
+		}
+	}
+	if err := os.Chmod(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got := retainedClaudeExecutable(t.Context(), digest); got != "" {
+		t.Fatal("accepted an executable accessible outside the execution account")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("different binary"), 0500); err != nil {
+		t.Fatal(err)
+	}
+	if got := retainedClaudeExecutable(t.Context(), digest); got != "" {
+		t.Fatal("accepted bytes that do not match the original digest")
+	}
+}

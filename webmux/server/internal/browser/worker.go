@@ -129,7 +129,7 @@ func Worker(in io.Reader, out io.Writer) (result error) {
 		defer func() {
 			if canRemove {
 				if err := os.RemoveAll(profile); err != nil {
-					result = errors.Join(result, errors.New("Cannot remove private temporary browser files"))
+					result = errors.Join(result, errTemporaryBrowserFiles)
 				}
 			}
 		}()
@@ -155,15 +155,15 @@ func Worker(in io.Reader, out io.Writer) (result error) {
 		defer func() {
 			if canRemove {
 				if err := os.RemoveAll(files); err != nil {
-					result = errors.Join(result, errors.New("Cannot remove private browser transfer files"))
+					result = errors.Join(result, errBrowserTransferFiles)
 				}
 			}
 		}()
 	}
 	alloc, stop := chromedp.NewExecAllocator(context.Background(), workerAllocatorOptions(profile)...)
-	root, cancel := chromedp.NewContext(alloc)
+	process, cancel := chromedp.NewContext(alloc)
 	defer func() {
-		if err := closeBrowserProcesses(root, cancel, stop, key != ""); err != nil {
+		if err := closeBrowserProcesses(process, cancel, stop, key != ""); err != nil {
 			canRemove = false
 			result = errors.Join(result, err)
 		}
@@ -173,13 +173,27 @@ func Worker(in io.Reader, out io.Writer) (result error) {
 	// otherwise tear down the browser after a successful first response.
 	navigation := newNavigationTrace()
 	startup := time.AfterFunc(20*time.Second, cancel)
-	err = chromedp.Do(root, chromedp.EmulateViewport(Width, Height), chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
-		// Observe before the explicit startup navigation. No extra CDP commands or
-		// URL-bearing browser logs are enabled; diagnostics remain opt-in.
-		navigation.startup(string(target.TargetID))
-		navigation.watch(root)
-		return nil
-	}), chromedp.Navigate("about:blank"))
+	defer startup.Stop()
+	root := process
+	if runtime.GOOS == "darwin" && key == "" {
+		// Temporary sessions do not need the normal profile's Keychain-backed
+		// storage. An off-the-record context keeps their site data in memory.
+		err = chromedp.Do(process)
+		if err == nil {
+			var closeContext context.CancelFunc
+			root, closeContext = chromedp.NewContext(process, chromedp.WithNewBrowserContext())
+			defer closeContext()
+		}
+	}
+	if err == nil {
+		err = chromedp.Do(root, chromedp.EmulateViewport(Width, Height), chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+			// Observe before the explicit startup navigation. No extra CDP commands or
+			// URL-bearing browser logs are enabled; diagnostics remain opt-in.
+			navigation.startup(string(target.TargetID))
+			navigation.watch(root)
+			return nil
+		}), chromedp.Navigate("about:blank"))
+	}
 	startup.Stop()
 	navigation.startupResult(err)
 	if err != nil {

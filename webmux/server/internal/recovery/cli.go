@@ -90,7 +90,12 @@ func RunCLI(name string, args []string) error {
 }
 
 func runCLI(name string, args []string, binary string) error {
-	return runNativeCLI(name, args, binary, false)
+	err := runNativeCLI(name, args, binary, false)
+	var interrupted *claudeProcessExit
+	if !errors.As(err, &interrupted) {
+		return err
+	}
+	return recoverAfterClaudeExit(interrupted)
 }
 
 func localCodexExec(args []string) bool {
@@ -314,9 +319,13 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 		if openCode != nil {
 			defer openCode.close()
 			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
-			openCodeStateFile = openCodeV2Store(event.Configuration)
-			if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
-				event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
+			if version == openCodeV2Version {
+				openCodeStateFile = openCodeV2Store(event.Configuration)
+				if openCodeStateFile == "" && event.Configuration.ManualReason == "" {
+					event.Configuration.ManualReason = "The original OpenCode database could not be verified. Restore the conversation manually."
+				}
+			} else if event.Configuration.ManualReason == "" {
+				event.Configuration.ManualReason = "This OpenCode version requires opening the original conversation in OpenCode."
 			}
 		}
 	}
@@ -405,11 +414,22 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			}
 		}
 	}
+	const claudeReviewTimeout = 30 * time.Second
+	var claudeReviewTimer *time.Timer
 	var claudeReviewDeadline <-chan time.Time
+	claudeStartupObserved := false
+	interactiveClaudeReview := claudeReviewID != "" && term.IsTerminal(int(os.Stdin.Fd()))
 	if claudeReviewID != "" {
-		timer := time.NewTimer(30 * time.Second)
-		defer timer.Stop()
-		claudeReviewDeadline = timer.C
+		startupTimeout := claudeReviewTimeout
+		if interactiveClaudeReview {
+			// The native CLI may need the user to respond to directory trust
+			// before its authenticated startup hook can run.
+			startupTimeout = 2 * time.Minute
+			_, _ = io.WriteString(os.Stdout, "\r\n[WebMux] Respond to any Claude startup prompts to reopen the saved conversation.\r\n")
+		}
+		claudeReviewTimer = time.NewTimer(startupTimeout)
+		defer claudeReviewTimer.Stop()
+		claudeReviewDeadline = claudeReviewTimer.C
 	}
 	emit := func() {
 		// Retain the interrupted conversation until the exact restoration is
@@ -435,18 +455,28 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 	observeClaude := func(observation claudeSessionObservation) {
 		if claudeReviewDeadline != nil {
 			if !observation.confirmsReview(claudeReviewID, cwd) {
+				if interactiveClaudeReview && !claudeStartupObserved && observation.Event == "SessionStart" &&
+					observation.Source == "startup" && observation.valid() && sameDirectory(observation.Cwd, cwd) {
+					claudeStartupObserved = true
+					claudeReviewTimer.Reset(claudeReviewTimeout)
+				}
 				return
 			}
+			claudeReviewTimer.Stop()
 			claudeReviewDeadline = nil
 		}
-		observeClaudeSession(&event, observation, cwd)
-		claudeHookTranscript = observation.Transcript
+		if observeClaudeSession(&event, observation, cwd, claudeReviewID) {
+			claudeHookTranscript = observation.Transcript
+		}
 	}
 	for {
 		select {
 		case <-claudeReviewDeadline:
 			_ = cmd.Process.Kill()
 			<-completed
+			if interactiveClaudeReview && !claudeStartupObserved {
+				return errors.New("Claude did not finish starting. Respond to its startup prompts when retrying recovery.")
+			}
 			return errors.New("Claude did not reopen the original conversation. Open it in Claude to recover manually.")
 		case err := <-completed:
 			// Native hooks can finish just before the CLI exits. Preserve any
@@ -464,6 +494,10 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 						return errors.Join(errors.New("Claude exited before confirming the original conversation"), err)
 					}
 					emit()
+					if runtime.GOOS == "windows" && !recovering && cli == "claude" &&
+						event.NativeEvidence == "native-hook" && term.IsTerminal(int(os.Stdin.Fd())) {
+						return &claudeProcessExit{event: event, cause: err}
+					}
 					_ = Emit(Event{Kind: "complete", Instance: event.Instance, Cwd: cwd}, os.Stdout)
 					return err
 				}
@@ -529,8 +563,10 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 			if observeCodex != nil {
 				currentID, currentFile := observeCodex(cwd)
 				observeProcessState(&event, currentID, currentFile)
+				event.codexWriter = nil
 				if event.NativeEvidence == "process-state" {
 					event.ExecutionBoot = codexProcessBoot
+					event.codexWriter = observeCodexWriter(cmd.Process.Pid, currentFile)
 				}
 			}
 			// Keep the fast polls briefly while the verified selection or

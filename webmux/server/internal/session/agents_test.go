@@ -253,6 +253,7 @@ func TestAgentPolicyRevokesLiveSessionAndWatcherStops(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("revoked process running")
 	}
+	assertSessionDeletionSource(t, store, s.ID, "agent_access_revoked")
 	if err := b.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,8 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 )
 
+const nativeRecoveryFailedMessage = "The recovered application exited with an error. Check the terminal for details."
+
 // RecoveryView is owner-scoped like the terminal itself. History is plain text;
 // browser/clipboard/shell protocol packets are never replayed from disk.
 type RecoveryView struct {
@@ -113,7 +115,7 @@ func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryVi
 		a := s.Recovery.Activity
 		view.CanResumeCLI = helper != "" && a.NativeRecoverable()
 		view.CanChooseNative = helper != "" && a.CLI == "codex" && !view.CanResumeCLI && (a.Configuration == nil || a.Configuration.ManualReason == "")
-		view.CanReplay = a.Replayable && (platform == "linux" || platform == "darwin")
+		view.CanReplay = !s.Recovery.ManualRebind && a.Replayable && (platform == "linux" || platform == "darwin")
 	}
 	if s.Recovery == nil {
 		if controlError != "" {
@@ -181,6 +183,9 @@ func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryVi
 	if restarting {
 		view.Message = "Waiting for the replacement terminal to become ready. Select Refresh to check again before choosing how to continue."
 	}
+	if s.Recovery.Disposition == recovery.NativeRecoveryFailedControl {
+		view.Message = nativeRecoveryFailedMessage
+	}
 	if controlError != "" {
 		view.Message += " " + controlError
 	}
@@ -243,12 +248,21 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 			r.recoveryControl = &copy
 		}
 		e.shellInstance, e.shellReady = event.Instance, true
+		if r.awaitInitialShell {
+			r.awaitInitialShell = false
+			if r.inputDisplaySeen {
+				r.releaseStartupInput()
+			}
+		}
 		e.shellHelper, e.shellPlatform = event.Helper, event.Platform
 		b.restoreRecoveryHistoryLocked(e, r)
 		return
 	}
 	state := e.value.Recovery
 	if event.Kind == "provider" {
+		if !r.inputDisplaySeen {
+			r.awaitInitialShell = r.inputReady != nil && event.Mode == "starting-shell"
+		}
 		e.shellHelper, e.shellPlatform = event.Helper, event.Platform
 		if event.Platform == "windows" {
 			// A prior consumed action can leave Pending false. The new

@@ -142,6 +142,7 @@ type Patch struct {
 }
 
 type document struct {
-	Sessions  []Session `yaml:"sessions"`
-	Lifecycle Lifecycle `yaml:"lifecycle,omitempty"`
+	Sessions        []Session         `yaml:"sessions"`
+	Lifecycle       Lifecycle         `yaml:"lifecycle,omitempty"`
+	RecentDeletions []sessionDeletion `yaml:"recent_deletions,omitempty"`
 }

@@ -157,7 +157,7 @@ describe('App', () => {
     mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
     render(<App />);
     await waitFor(() => {
-      expect(screen.getAllByText('Click to add a session')[0]).toBeDefined();
+      expect(screen.getByRole('button', { name: '+ Open Terminal' })).toBeDefined();
     });
   });
 
@@ -216,17 +216,17 @@ describe('App', () => {
     render(<App />);
     const button = await screen.findByRole('button', { name: 'Resources' });
     // The toolbar is available while the initial session list is still loading.
-    expect(screen.queryAllByText('Click to add a session')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '+ Open Terminal' })).toBeNull();
     await act(async () => { finishSessions([]); });
-    const grid = (await screen.findAllByText('Click to add a session'))[0];
+    const emptyBtn = await screen.findByRole('button', { name: '+ Open Terminal' });
     expect(api.getStatistics).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(screen.getByRole('button', { name: 'Resources' })).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByRole('dialog', { name: 'Resources' })).toBeVisible();
-    expect(grid).toBeInTheDocument();
+    expect(emptyBtn).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resources' }));
     expect(screen.queryByRole('dialog', { name: 'Resources' })).toBeNull();
-    expect(grid).toBeVisible();
+    expect(emptyBtn).toBeVisible();
     expect(api.updateConfig).not.toHaveBeenCalled();
   });
 
@@ -265,7 +265,7 @@ describe('App', () => {
     mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
     vi.mocked(api.getCoordination).mockResolvedValue({ enabledProviders: [], defaultLaunchProvider: 'webmux', defaultView: 'all', projects: [], message: 'WebMux provides built-in terminal coordination and agent messaging.' });
     render(<App />);
-    await screen.findAllByText('Click to add a session');
+    await screen.findByRole('button', { name: '+ Open Terminal' });
     expect(api.getCoordination).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Mac permissions' })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Coordination' }));
@@ -275,7 +275,7 @@ describe('App', () => {
     const mounts = vi.mocked(api.getSessions).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Terminals' }));
     expect(screen.queryByRole('region', { name: 'Coordination' })).toBeNull();
-    expect(screen.getAllByText('Click to add a session')).toHaveLength(4);
+    expect(screen.getByRole('button', { name: '+ Open Terminal' })).toBeVisible();
     expect(api.getSessions).toHaveBeenCalledTimes(mounts);
   });
 
@@ -284,7 +284,7 @@ describe('App', () => {
     vi.mocked(api.getOperatingMode).mockResolvedValue({contract:'webmux-operation-mode/v1',mode:'terminal',revision:'terminal',terminal_services:true,model_required:false,model_connection:'off'});
     render(<App />);
     await screen.findByText('Terminal mode');
-    expect(screen.getAllByText('Click to add a session')).toHaveLength(4);
+    expect(screen.getByRole('button', { name: '+ Open Terminal' })).toBeVisible();
     expect(screen.queryByRole('region',{name:'Independent evaluator'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button',{name:/^Coordination$/})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^(Show|Hide) reviewer$/ })).toBeNull();
@@ -292,17 +292,41 @@ describe('App', () => {
     expect(screen.getByRole('button',{name:/^Add server$/})).toBeVisible();
   });
 
-  it('opens application settings from the gear in trusted mode', async () => {
+  it('opens application settings from the gear in trusted mode', async ({ onTestFailed }) => {
+    const startedAt = performance.now();
+    const cpuAtStart = process.cpuUsage();
+    const timings: Record<string, { elapsedMs: number; processCpuMs: number }> = {};
+    const mark = (phase: string) => {
+      const cpu = process.cpuUsage(cpuAtStart);
+      timings[phase] = {
+        elapsedMs: Math.round(performance.now() - startedAt),
+        processCpuMs: Math.round((cpu.user + cpu.system) / 1000),
+      };
+    };
+    onTestFailed(() => {
+      mark('failure reported');
+      console.error('Settings dialog test timings', JSON.stringify(timings));
+    });
+
     mockAuth.isLoading = false;
     mockAuth.isAuthenticated = true;
     mockAuth.authStatus = { mode: 'none', bootstrap_required: false };
     render(<App />);
+    mark('App rendered');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    const more = await screen.findByRole('button', { name: 'More' });
+    mark('More button found');
+    fireEvent.click(more);
+    mark('More clicked');
+    const settings = await screen.findByRole('button', { name: 'Settings' });
+    mark('Settings button found');
+    fireEvent.click(settings);
+    mark('Settings clicked');
 
     expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeDefined();
+    mark('Settings dialog found');
     expect(await screen.findByText('Log terminal sessions to disk')).toBeDefined();
+    mark('Settings content found');
   });
 
   it('shows a blocking timeout dialog and returns to sign in', async () => {
@@ -325,7 +349,7 @@ describe('App', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getAllByText('Click to add a session')[0]).toBeDefined();
+      expect(screen.getByRole('button', { name: '+ Open Terminal' })).toBeDefined();
     });
     expect(screen.queryByText('Agents')).toBeNull();
     expect(api.getAllAgentSessions).not.toHaveBeenCalled();
@@ -398,10 +422,7 @@ describe('App', () => {
       expect(api.getConfig).toHaveBeenCalledTimes(1);
       expect(screen.getAllByText('u1@h1').length).toBeGreaterThan(0);
     });
-    await waitFor(() => {
-      expect(screen.getByTestId('add-cell-0-1')).toBeDefined();
-      expect(screen.queryByTestId('add-cell-1-0')).toBeNull();
-    });
+    expect(screen.getByTestId('tiling-workspace')).toBeDefined();
   });
 
   it('applies configured terminal font family and keeps it when saving font size', async () => {

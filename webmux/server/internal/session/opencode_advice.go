@@ -49,7 +49,7 @@ func (b *Broker) ObserveOpenCodeSources(parent context.Context, owner, id string
 	}
 	out := []OpenCodeWorkSource{}
 	for _, native := range r.OpenCodeSources {
-		if !recovery.VerifyWorkSourceSnapshot(native, key) || native.CLI != "opencode" || native.Version != "opencode v2.4.1" || native.OpenCode == nil || native.NativeEvidence != "native-api" {
+		if !recovery.VerifyWorkSourceSnapshot(native, key) || native.OpenCode == nil {
 			return nil, true, ErrWorkSourceUnavailable
 		}
 		identity := sha256.Sum256([]byte(key + "\x00" + native.Instance + "\x00opencode\x00" + native.NativeSession + "\x00" + native.OpenCode.Generation))

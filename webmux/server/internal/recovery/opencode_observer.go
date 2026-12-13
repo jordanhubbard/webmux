@@ -108,13 +108,19 @@ func VerifyOpenCodeAdviceReceipt(r OpenCodeAdviceReceipt, expected OpenCodeStatu
 		(r.Step == nil || r.Outcome == "journaled" && !r.WatchingStep && r.Step.valid()) && (!r.WatchingStep || r.Outcome == "journaled")
 }
 
+// openCodeSteeringVersion identifies versions qualified for the native inbox
+// and its receipts. Store-based recovery has its own version check.
+func openCodeSteeringVersion(version string) bool {
+	return version == openCodeV2Version || version == "opencode v2.5.1"
+}
+
 // Only the qualified root TUI path is adapted. External servers, last-session
 // selection, subcommands, positional projects and unknown settings pass through
 // untouched. A private server preserves the original on-disk configuration and
 // provider keys, loading user plugins once in the actual execution server.
 // Startup --prompt is not adapted: native TUI model selection can race it.
 func openCodeObserverEligible(version string, args []string) bool {
-	if version != openCodeV2Version {
+	if !openCodeSteeringVersion(version) {
 		return false
 	}
 	for i := 0; i < len(args); i++ {
