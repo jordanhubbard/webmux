@@ -100,6 +100,9 @@ func TestClaudeTaskMatchesToolResultsWithinProvenConversation(t *testing.T) {
 			if got.SourceFile != "" || got.TaskID != "" || got.SourceBytes != 0 {
 				t.Fatal("uncertain evidence was promoted to a journal checkpoint")
 			}
+			if got.DiagnosticReason() != tc.reason {
+				t.Fatalf("startup diagnostic = %q, want %q", got.DiagnosticReason(), tc.reason)
+			}
 		})
 	}
 }

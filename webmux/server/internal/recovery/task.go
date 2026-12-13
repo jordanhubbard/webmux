@@ -60,6 +60,12 @@ func (t *TaskCheckpoint) DiagnosticReason() string {
 	if t.Status != "unknown" {
 		return ""
 	}
+	if t.Provider == "claude" {
+		switch t.Reason {
+		case claudeToolOutcomeUncertainReason, claudeUserInterruptedReason:
+			return t.Reason
+		}
+	}
 	switch t.Reason {
 	case claudeBackgroundPendingReason,
 		"incomplete-or-unreadable-task-record",
