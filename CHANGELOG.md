@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.16] - 2026-12-12
+
+### Other
+- Log bounded Codex startup blockers (#895) (#1409)
+- Trace browser companion navigation requests (#282) (#1408)
+- Trace TLS node enrollment in the identity mutation fixture (#1406)
+- Resolve remote message routes without scanning work ledgers (#844) (#1407)
+- Preserve signed Claude history when observing completion (#1403)
+- Isolate time-sensitive service helper tests (#1404)
+- Verify absence before retrying an in-flight handoff (#1402)
+
 ## [1.9.15] - 2026-12-12
 
 ### Other
