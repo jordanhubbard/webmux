@@ -539,6 +539,38 @@ func TestCoordinationRemoteMessagePermissionsAndRevocation(t *testing.T) {
 	requireStatus(t, request(p.bh, "POST", coordinationMessagesPath, directoryJSON(coordinationMessageExchange{"admit", wire}), p.secret), 403)
 }
 
+func TestCoordinationRemoteMessageRouteDoesNotReadLedger(t *testing.T) {
+	p := peerPair(t)
+	p.a.sessionCoord.cancel()
+	<-p.a.sessionCoord.done
+	p.a.sessionCoord.cancel = nil
+	p.messaging(t, true)
+	sender, recipient := p.access[0].Subject, p.remote[0].Subject
+	snapshots, err := p.a.coordinationSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := p.a.coordinationInputs(sender.Node, snapshots)
+	service := p.a.sessionCoord.service
+	policy := service.Policy
+	defer func() { service.Policy = policy }()
+	service.Policy = func() bool {
+		t.Error("remote message routing consulted the local task or work ledger")
+		return false
+	}
+	if route := p.a.coordinationMessageRoute(t.Context(), 0, sender, recipient, inputs); route == nil {
+		t.Fatal("expected the verified recipient route from the cached snapshot")
+	}
+	for i := range inputs {
+		if inputs[i].Ref == sender {
+			inputs[i].Project = nil
+		}
+	}
+	if route := p.a.coordinationMessageRoute(t.Context(), 0, sender, recipient, inputs); route != nil {
+		t.Fatal("sender without a verified project acquired a route")
+	}
+}
+
 func TestCoordinationRemoteMessageRequiresTargetInCurrentPeerSnapshot(t *testing.T) {
 	p := peerPair(t)
 	// Drive both sides explicitly so the cached snapshot matches each control.
