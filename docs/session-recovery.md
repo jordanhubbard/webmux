@@ -100,6 +100,34 @@ process arguments. SSH, Mosh, managed seats, Windows native providers and
 multi-pane providers retain their existing lifecycle controls; this action does
 not stop those providers.
 
+## Restoring a missing local session tile
+
+A session deletion can remove the tile while its waiting tmux worker survives.
+On Linux and macOS, the controller's OS account can prepare a candidate from
+a private backup of the original session inventory. Run the command with
+the same cache and tmux environment as the controller. Use the account and
+session ID from that backup.
+
+```sh
+webmux prepare-local-recovery --home ~/.config/webmux \
+  --archive /path/to/sessions.before.yaml --session ORIGINAL_UUID \
+  --owner ORIGINAL_ACCOUNT --output /path/to/new-candidate.yaml
+```
+
+The command verifies the archived recovery key against the waiting worker and
+checks that the worker belongs to the original single tmux pane. It refuses an
+ID already present in the inventory. It creates a new private file and prints
+the SHA-256 hashes of the current inventory and the candidate.
+
+For installation, stop the WebMux controller and keep the tmux server running.
+Prepare a fresh candidate, compare the printed hashes to both files, back up the
+stopped inventory, and atomically replace `data/sessions/sessions.yaml` on the
+same filesystem. Start WebMux and verify the restored tile and existing panes.
+Keep the backup until the restored tile has been confirmed.
+
+Use **Recover** in the restored tile to reopen the saved native conversation or
+shell. Automatic continuation is held until the owner enables it explicitly.
+
 ## Recovery evidence
 
 Each terminal owns a persisted recovery descriptor alongside its saved launch
