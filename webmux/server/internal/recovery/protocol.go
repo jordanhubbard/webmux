@@ -16,6 +16,8 @@ import (
 const Prefix = "\x1b]777;webmux-recovery;"
 const MaxPacket = 32 << 10
 
+const NativeRecoveryFailedControl = "native-recovery-failed"
+
 // Event is emitted by the shell/CLI helper on the execution host. It is
 // evidence for a recovery preview, never an instruction to execute a command.
 type Event struct {

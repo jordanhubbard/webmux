@@ -80,7 +80,8 @@ func inspectClaudeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	if err != nil || !evidence.unmatched && !evidence.background && !interrupted && !complete && !pending {
 		return checkpoint
 	}
-	if pending && !evidence.unmatched && previous != nil && previous.Provider == a.CLI &&
+	// A quiet Stop still has to extend the previously authenticated journal.
+	if (complete || pending) && !evidence.unmatched && previous != nil && previous.Provider == a.CLI &&
 		previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous) {
 		if before.Size() < previous.SourceBytes {
 			return unknownTask(a, "native-journal-behind-checkpoint")

@@ -161,7 +161,8 @@ func dialNodePeer(parent context.Context, peer serverPeer, secret string, roots 
 	if err != nil {
 		return nil, identity, errors.New("cannot establish trusted node TLS connection")
 	}
-	if stages, ok := ctx.Value(coordinationPeerWireTraceKey{}).(*atomic.Uint32); ok {
+	stages, _ := ctx.Value(coordinationPeerWireTraceKey{}).(*atomic.Uint32)
+	if stages != nil {
 		stages.Or(peerTLSReady)
 	}
 	connection := raw.(*tls.Conn)
@@ -209,10 +210,16 @@ func dialNodePeer(parent context.Context, peer serverPeer, secret string, roots 
 	if err = request.Write(connection); err != nil {
 		return nil, identity, errors.New("cannot request node identity")
 	}
+	if stages != nil {
+		stages.Or(peerIdentityProofWritten)
+	}
 	reader := bufio.NewReader(connection)
 	response, err := http.ReadResponse(reader, request)
 	if err != nil {
 		return nil, identity, errors.New("cannot read node identity")
+	}
+	if stages != nil {
+		stages.Or(peerIdentityHeadersRead)
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 4097))
@@ -239,6 +246,9 @@ func dialNodePeer(parent context.Context, peer serverPeer, secret string, roots 
 	}
 	if err = connection.SetDeadline(time.Time{}); err != nil {
 		return nil, identity, err
+	}
+	if stages != nil {
+		stages.Or(peerIdentityVerified)
 	}
 	return connection, identity, nil
 }

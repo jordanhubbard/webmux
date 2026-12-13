@@ -140,16 +140,34 @@ test('launchd registration retries asynchronous teardown and propagates persiste
 test('failed server builds preserve the installed service, including parallel install-all', { skip: process.platform === 'win32' }, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-install-build-failure-'));
   const marker = path.join(directory, 'stopped');
+  const workspace = path.join(directory, 'webmux');
+  const clientDir = path.join(directory, 'bin');
+  const preflight = ['-o', 'check-tmux', '-o', 'toolchain-node', '-o', 'toolchain-go'];
   try {
+    fs.mkdirSync(path.join(workspace, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(workspace, 'server'));
+    fs.copyFileSync(path.resolve(import.meta.dirname, '../webmux/server/go.mod'), path.join(workspace, 'server', 'go.mod'));
+    fs.writeFileSync(path.join(workspace, 'bin', 'webmux-client'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+    fs.writeFileSync(path.join(directory, 'fixture-failing-npm'),
+      '#!/bin/sh\nprintf "%s\\n" "fixture: server dependency failure" >&2\nexit 19\n', { mode: 0o700 });
+    for (const manager of ['systemctl', 'launchctl']) {
+      fs.writeFileSync(path.join(directory, manager), '#!/bin/sh\ntouch "$WEBMUX_STOP_MARKER"\nexit 1\n', { mode: 0o700 });
+    }
     for (const action of ['install-server', 'install-all']) {
-      const result = spawnSync('make', ['--no-print-directory', '-j4', '-o', 'check-tmux', '-o', 'build-client',
-        action, 'NPM=false', `CLIENT_BINDIR=${path.join(directory, 'bin')}`,
+      const result = spawnSync('make', ['--no-print-directory', '-j4', ...preflight, '-o', 'build-client',
+        action, 'NPM=fixture-failing-npm', `CLIENT_BINDIR=${clientDir}`, `WEBMUX_DIR=${workspace}`,
+        `WEBMUX_HOME=${path.join(directory, 'home')}`, `MACOS_APP=${path.join(directory, 'Fixture.app')}`,
+        `PLIST=${path.join(directory, 'private-fixture.plist')}`, `UNIT=${path.join(directory, 'private-fixture.service')}`,
+        `TOOLCHAIN_DIR=${path.join(directory, 'toolchains')}`, `MAKE=make ${preflight.join(' ')}`,
         'SVC_INSTALLED=true', 'SVC_STOP=touch "$$WEBMUX_STOP_MARKER"'], {
         cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8', timeout: 10000,
-        env: { ...process.env, WEBMUX_STOP_MARKER: marker },
+        env: { ...process.env, PATH: `${directory}${path.delimiter}${process.env.PATH ?? '/usr/bin:/bin'}`,
+          WEBMUX_STOP_MARKER: marker, WEBMUX_MACOS_SIGN_IDENTITY: '', WEBMUX_MACOS_REQUIRE_STABLE_SIGN: '0' },
       });
       assert.ifError(result.error);
       assert.notEqual(result.status, 0, 'Build failure was swallowed');
+      assert.match(result.stderr, /fixture: server dependency failure/);
+      if (action === 'install-all') assert(fs.existsSync(path.join(clientDir, 'webmux-client')));
       assert(!fs.existsSync(marker), `${action} stopped the installed server before the build succeeded`);
     }
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }

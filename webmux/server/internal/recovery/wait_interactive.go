@@ -58,9 +58,6 @@ func waitForRecovery(ctx context.Context, admit func(*HostState) error) (bool, e
 		case "native":
 			err := os.Chdir(prepared.Cwd)
 			continuation := prepared.OpenCode
-			if err != nil && continuation == nil {
-				return admitted, err
-			}
 			if continuation != nil {
 				continuation.confirm = func() error {
 					return recordOpenCodeContinuation(id, key, instance, continuation, nil)
@@ -71,6 +68,9 @@ func waitForRecovery(ctx context.Context, admit func(*HostState) error) (bool, e
 			}
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "\r\n[WebMux] Native recovery exited:", err)
+				if continuation == nil {
+					return admitted, recordNativeRecoveryFailure(id, key, instance, prepared.ID)
+				}
 			}
 			if continuation != nil {
 				switch continuation.outcome {
@@ -146,6 +146,17 @@ func recordOpenCodeContinuation(id, key, instance string, continuation *openCode
 			// Explicit choices can use the replacement socket. Keep the
 			// original action consumed and omit automatic boot admission.
 			state.Control = waiting
+		}
+		return nil
+	})
+	return err
+}
+
+func recordNativeRecoveryFailure(id, key, instance, action string) error {
+	_, err := updateHostState(id, key, false, func(state *HostState) error {
+		if state.Control != nil && state.Control.Instance == instance &&
+			len(state.Consumed) > 0 && state.Consumed[len(state.Consumed)-1] == action {
+			state.NativeRecoveryFailure = action
 		}
 		return nil
 	})

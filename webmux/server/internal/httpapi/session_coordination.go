@@ -742,6 +742,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	var operation plane.Request
 	after := uint64(0)
 	if r.Method == "POST" {
+		phase("request-decode-begin")
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		if localWork {
 			var report plane.WorkerReport
@@ -756,6 +757,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		} else if !decodeJSON(w, r, &operation) {
 			return
 		}
+		phase("request-decode-end")
 		if plane.IsReservationAction(operation.Action) && r.Header.Get(coordinationclient.LeaseProtocolHeader) != "1" {
 			writeError(w, 428, "Update the coordination client: lease protocol 1 and current-lease checks are required")
 			return
@@ -769,7 +771,12 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	var route *plane.RemoteRoute
 	if operation.Action == "message" && operation.Target != nil && operation.Target.Node != node {
-		route = s.coordinationMessageRoute(r.Context(), started.UnixNano(), ref, *operation.Target, s.coordinationInputs(node, snapshots))
+		phase("message-inputs-begin")
+		inputs := s.coordinationInputs(node, snapshots)
+		phase("message-inputs-end")
+		phase("message-route-begin")
+		route = s.coordinationMessageRoute(r.Context(), started.UnixNano(), ref, *operation.Target, inputs)
+		phase("message-route-end")
 	}
 	if target, shared := plane.ReservationTarget(operation); shared && target != node {
 		route = s.coordinationReservationRoute(ref, operation, s.coordinationInputs(node, snapshots))

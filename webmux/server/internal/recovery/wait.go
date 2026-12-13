@@ -13,6 +13,7 @@ import (
 )
 
 type preparedAction struct {
+	ID            string
 	CLI           string
 	Configuration *NativeConfiguration
 	Kind          string
@@ -274,6 +275,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 			state.Task = sealTaskCheckpoint(fresh, key)
 			state.TaskCheckpoint, state.TaskHistory = state.Task.Clone(), state.Task.Clone()
 		}
+		state.NativeRecoveryFailure = ""
 		state.Consumed = append(state.Consumed, action.ID)
 		if len(state.Consumed) > 64 {
 			state.Consumed = state.Consumed[len(state.Consumed)-64:]
@@ -297,6 +299,7 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if fresh != nil && fresh.NativeOpenCode != nil {
 		prepared.OpenCode = &openCodeContinuation{activity: cachedActivity(current), checkpoint: fresh, actionID: action.ID, outcome: "refused"}
 	}
+	prepared.ID = action.ID
 	return prepared, nil
 }
 

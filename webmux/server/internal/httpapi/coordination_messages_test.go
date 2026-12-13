@@ -49,14 +49,18 @@ func coordinationMessageWait(t *testing.T, p *coordinationPair, id, state, trans
 	t.Fatalf("message did not reach %s/%s: %+v", state, transport, p.view(t, 0).Outbox)
 }
 func TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts(t *testing.T) {
-	testCoordinationRemoteMessageLostReply(t, false)
+	testCoordinationRemoteMessageLostReply(t, false, false)
 }
 
 func TestCoordinationRemoteMessageAbsentWhileOriginalAdmissionIsPending(t *testing.T) {
-	testCoordinationRemoteMessageLostReply(t, true)
+	testCoordinationRemoteMessageLostReply(t, true, false)
 }
 
-func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
+func TestCoordinationRemoteMessageAbsentWhileOriginalAdmissionHasOneRefusal(t *testing.T) {
+	testCoordinationRemoteMessageLostReply(t, true, true)
+}
+
+func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit, injectRecipientRefusal bool) {
 	t.Helper()
 	var admits, statuses, absent atomic.Int64
 	var original atomic.Pointer[plane.WireMessage]
@@ -117,8 +121,35 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
 			if first := original.Load(); first == nil || first.ID != body.Envelope.ID || first.Hash() != body.Envelope.Hash() {
 				t.Error("replayed admission changed the durable envelope")
 			}
-			next.ServeHTTP(w, r)
-			if attempt == 2 && beforeCommit {
+			if !beforeCommit || absent.Load() < attempt-1 {
+				t.Errorf("admission %d was sent without a new authenticated absence receipt", attempt)
+			}
+			started := time.Now()
+			recorded := httptest.NewRecorder()
+			if injectRecipientRefusal && attempt == 2 {
+				ctx, cancel := context.WithCancel(r.Context())
+				defer cancel()
+				r = r.WithContext(gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
+					if event.Phase == "repository.roots" && ctx.Err() == nil {
+						cancel()
+					}
+				}))
+			}
+			next.ServeHTTP(recorded, r)
+			var receipt plane.RemoteReceipt
+			if err := json.Unmarshal(recorded.Body.Bytes(), &receipt); recorded.Code != 200 || err != nil || !receipt.Valid(body.Envelope) {
+				t.Errorf("admission %d returned an invalid receipt with status %d: %v", attempt, recorded.Code, err)
+			}
+			if injectRecipientRefusal && attempt == 2 && receipt.State != "recipient-project-unavailable" {
+				t.Errorf("controlled second attempt = %s, expected recipient-project-unavailable", receipt.State)
+			}
+			t.Logf("admission %d returned HTTP %d / %s in %s", attempt, recorded.Code, receipt.State, time.Since(started))
+			for key, values := range recorded.Header() {
+				w.Header()[key] = values
+			}
+			w.WriteHeader(recorded.Code)
+			_, _ = w.Write(recorded.Body.Bytes())
+			if beforeCommit && (attempt == 2 && !injectRecipientRefusal || attempt == 3 && injectRecipientRefusal) {
 				close(replayDone)
 			}
 			return
@@ -132,13 +163,17 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
 				return
 			}
 		}
-		statuses.Add(1)
 		recorded := httptest.NewRecorder()
 		next.ServeHTTP(recorded, r)
 		var receipt plane.RemoteReceipt
-		if recorded.Code == http.StatusOK && json.Unmarshal(recorded.Body.Bytes(), &receipt) == nil {
+		if recorded.Code == http.StatusOK && json.Unmarshal(recorded.Body.Bytes(), &receipt) == nil && receipt.Valid(body.Envelope) {
+			statuses.Add(1)
 			if receipt.State == "absent" {
-				absent.Add(1)
+				if first := original.Load(); first == nil || first.ID != body.Envelope.ID || first.Hash() != body.Envelope.Hash() {
+					t.Error("absence receipt refers to a different admission envelope")
+				} else {
+					absent.Add(1)
+				}
 			}
 			t.Logf("recipient HTTPS status exchange returned HTTP %d, receipt state %q", recorded.Code, receipt.State)
 		} else {
@@ -189,17 +224,33 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("first admission did not settle")
 	}
-	wantAdmits := int64(1)
-	if beforeCommit {
-		wantAdmits = 2
+	transmissions, statusChecks, absences := admits.Load(), statuses.Load(), absent.Load()
+	t.Logf("admission/status/absent exchanges = %d/%d/%d", transmissions, statusChecks, absences)
+	if statusChecks < 1 {
+		t.Fatal("the lost reply was not reconciled through an authenticated status check")
 	}
-	if admits.Load() != wantAdmits || statuses.Load() < 1 || (absent.Load() > 0) != beforeCommit {
-		t.Fatalf("admission/status/absent exchanges = %d/%d/%d; want %d admits, at least one status, absent=%v",
-			admits.Load(), statuses.Load(), absent.Load(), wantAdmits, beforeCommit)
+	wantNotices := 1
+	switch {
+	case beforeCommit:
+		wantNotices = 2
+		minimumTransmissions := int64(2)
+		if injectRecipientRefusal {
+			minimumTransmissions++
+		}
+		// The recipient can independently refuse further attempts while its
+		// project proof is unavailable. Each replay still requires a fresh
+		// authenticated absence for this exact envelope.
+		if transmissions < minimumTransmissions || absences < transmissions-1 {
+			t.Fatalf("expected at least %d admissions, each replay backed by a fresh authenticated absence", minimumTransmissions)
+		}
+	default:
+		if transmissions != 1 || absences != 0 {
+			t.Fatal("the committed admission was resent after its reply was lost")
+		}
 	}
 	// An idempotent replay can issue another arrival notice. Each notice
 	// carries the same record identity and no message content.
-	for range wantAdmits {
+	for range wantNotices {
 		select {
 		case ev := <-arrivals.C:
 			if ev.Type != "coordination.message" || ev.SessionID != target.Session || ev.Data["record_id"] != result.Record {
@@ -486,6 +537,38 @@ func TestCoordinationRemoteMessagePermissionsAndRevocation(t *testing.T) {
 	p.share(t, false)
 	wire := plane.WireMessage{}
 	requireStatus(t, request(p.bh, "POST", coordinationMessagesPath, directoryJSON(coordinationMessageExchange{"admit", wire}), p.secret), 403)
+}
+
+func TestCoordinationRemoteMessageRouteDoesNotReadLedger(t *testing.T) {
+	p := peerPair(t)
+	p.a.sessionCoord.cancel()
+	<-p.a.sessionCoord.done
+	p.a.sessionCoord.cancel = nil
+	p.messaging(t, true)
+	sender, recipient := p.access[0].Subject, p.remote[0].Subject
+	snapshots, err := p.a.coordinationSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := p.a.coordinationInputs(sender.Node, snapshots)
+	service := p.a.sessionCoord.service
+	policy := service.Policy
+	defer func() { service.Policy = policy }()
+	service.Policy = func() bool {
+		t.Error("remote message routing consulted the local task or work ledger")
+		return false
+	}
+	if route := p.a.coordinationMessageRoute(t.Context(), 0, sender, recipient, inputs); route == nil {
+		t.Fatal("expected the verified recipient route from the cached snapshot")
+	}
+	for i := range inputs {
+		if inputs[i].Ref == sender {
+			inputs[i].Project = nil
+		}
+	}
+	if route := p.a.coordinationMessageRoute(t.Context(), 0, sender, recipient, inputs); route != nil {
+		t.Fatal("sender without a verified project acquired a route")
+	}
 }
 
 func TestCoordinationRemoteMessageRequiresTargetInCurrentPeerSnapshot(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -175,7 +176,12 @@ func TestNodeIdentityPinAndCredentialChangesFailClosed(t *testing.T) {
 				}
 			})
 			admin := token(t, a, "owner")
-			requireStatus(t, request(h, "POST", "/api/servers/remote/verify-identity", "{}", admin), 204)
+			enrollment, stages := traceNodeEnrollment(t, t.Context(), h, admin)
+			requireStatus(t, enrollment, 204)
+			const verified = peerTLSReady | peerIdentityProofWritten | peerIdentityHeadersRead | peerIdentityVerified
+			if stages != verified {
+				t.Fatalf("initial enrollment trace = %04b, want %04b", stages, verified)
+			}
 			d, err := a.serverDirectory()
 			if err != nil {
 				t.Fatal(err)
@@ -198,6 +204,45 @@ func TestNodeIdentityPinAndCredentialChangesFailClosed(t *testing.T) {
 				t.Fatal("bearer sent to an unverified node")
 			}
 		})
+	}
+}
+
+func traceNodeEnrollment(t *testing.T, ctx context.Context, handler http.Handler, admin string) (*httptest.ResponseRecorder, uint32) {
+	t.Helper()
+	var stages atomic.Uint32
+	ctx = context.WithValue(ctx, coordinationPeerWireTraceKey{}, &stages)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/servers/remote/verify-identity", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+admin)
+	response := httptest.NewRecorder()
+	started := time.Now()
+	handler.ServeHTTP(response, req)
+	observed := stages.Load()
+	t.Logf("initial node enrollment: status=%d elapsed=%s tls_ready=%t proof_written=%t headers_read=%t identity_verified=%t",
+		response.Code, time.Since(started), observed&peerTLSReady != 0, observed&peerIdentityProofWritten != 0,
+		observed&peerIdentityHeadersRead != 0, observed&peerIdentityVerified != 0)
+	return response, observed
+}
+
+func TestNodeEnrollmentTraceOnCanceledProofResponse(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	releaseResponse := make(chan struct{})
+	defer close(releaseResponse)
+	a, _, h, _, _ := nodePair(t, func(r *http.Request) {
+		if r.URL.Path == nodeIdentityPath {
+			cancel()
+			<-releaseResponse
+		}
+	})
+	response, stages := traceNodeEnrollment(t, ctx, h, token(t, a, "owner"))
+	requireStatus(t, response, http.StatusBadGateway)
+	const waitingForProof = peerTLSReady | peerIdentityProofWritten
+	if stages != waitingForProof {
+		t.Fatalf("canceled enrollment trace = %04b, want %04b", stages, waitingForProof)
+	}
+	if pin := pinnedPeer(t, a).Identity; pin != (nodeIdentity{}) {
+		t.Fatal("canceled proof changed the enrollment")
 	}
 }
 

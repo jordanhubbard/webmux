@@ -15,6 +15,7 @@ import (
 type controlProcess struct {
 	restartSelection string
 	controlInstance  string
+	nativeFailureID  string
 	*fakeProcess
 	mu             sync.Mutex
 	key            string
@@ -124,6 +125,12 @@ func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequ
 		var decoder recovery.Decoder
 		_, events := decoder.Feed(packet)
 		response.Events = append(response.Events, events...)
+	}
+	if p.nativeFailureID != "" {
+		packet, _ := recovery.SignedPacket(recovery.Event{Kind: "control", Mode: recovery.NativeRecoveryFailedControl, Instance: p.nativeFailureID}, p.key)
+		var decoder recovery.Decoder
+		_, events := decoder.Feed(packet)
+		response.Events = append(events, response.Events...)
 	}
 	if p.task != nil {
 		packet, _ := recovery.SignedPacket(recovery.Event{Kind: "task", Task: p.task.Clone()}, p.key)
@@ -558,5 +565,59 @@ func TestBrokerNativeSelectionRequiresValidExplicitIntent(t *testing.T) {
 	input.NativeSessionID = "not-an-id"
 	if _, err := b.Recover("owner", s.ID, input); err == nil {
 		t.Fatal("accepted an invalid explicit native ID")
+	}
+}
+
+func TestBrokerReportsNativeExitAfterConsumingRecover(t *testing.T) {
+	b, p, session := controlFixture(t, false)
+	input := previewAction(t, b, session.ID, "native")
+	if result, err := b.Recover("owner", session.ID, input); err != nil || result.Outcome != "consumed" {
+		t.Fatal(result, err)
+	}
+	b.mu.Lock()
+	entry := b.entries[session.ID]
+	r := entry.run
+	b.mu.Unlock()
+	p.mu.Lock()
+	p.mode = "active"
+	p.nativeFailureID = "f57365be-4730-43ab-98e2-e3dfa58060b5"
+	p.revision++
+	p.mu.Unlock()
+	b.syncRecovery(entry, r)
+	view, err := b.RecoverySummary("owner", session.ID)
+	if err != nil || view.State.Disposition != "resumed" {
+		t.Fatal("an unrelated failure changed recovery", view, err)
+	}
+	viewer, err := b.Join("owner", session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Leave("owner", session.ID, viewer.ID)
+	p.mu.Lock()
+	p.nativeFailureID = input.ID
+	p.revision++
+	p.mu.Unlock()
+	b.syncRecovery(entry, r)
+	view, err = b.RecoverySummary("owner", session.ID)
+	if err != nil || view.Waiting || view.State.Disposition != recovery.NativeRecoveryFailedControl ||
+		view.State.Activity.Running || !strings.Contains(view.Message, "exited with an error") {
+		t.Fatal("native failure was not reported", view, err)
+	}
+	eventually(t, func() bool {
+		select {
+		case <-viewer.Ready():
+			event := viewer.Take()
+			return event["type"] == "recovery_status" && event["message"] == nativeRecoveryFailedMessage
+		default:
+			return false
+		}
+	})
+	if result, err := b.Recover("owner", session.ID, input); err != nil || result.Outcome != "consumed" {
+		t.Fatal("failed launch lost the consumed receipt", result, err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.actions != 1 {
+		t.Fatalf("failure redispatched the native action: %d requests", p.actions)
 	}
 }

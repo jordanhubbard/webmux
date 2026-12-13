@@ -12,6 +12,8 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 )
 
+const nativeRecoveryFailedMessage = "The recovered application exited with an error. Check the terminal for details."
+
 // RecoveryView is owner-scoped like the terminal itself. History is plain text;
 // browser/clipboard/shell protocol packets are never replayed from disk.
 type RecoveryView struct {
@@ -183,6 +185,9 @@ func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryVi
 	}
 	if restarting {
 		view.Message = "Waiting for the replacement terminal to become ready. Select Refresh to check again before choosing how to continue."
+	}
+	if s.Recovery.Disposition == recovery.NativeRecoveryFailedControl {
+		view.Message = nativeRecoveryFailedMessage
 	}
 	if controlError != "" {
 		view.Message += " " + controlError
