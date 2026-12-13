@@ -41,11 +41,12 @@ export function WorkspaceMinimap({ scrollRef, sessions, numCols, numRows, tileWi
     gridH={numRows * tileHeight + (numRows + 1) * gap} />;
 }
 
-export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH }: {
+export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow = false }: {
   scrollRef: RefObject<HTMLDivElement | null>;
   tiles: WorkspaceOverviewTile[];
   gridW: number;
   gridH: number;
+  alwaysShow?: boolean;
 }) {
   const [viewport, setViewport] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [visible, setVisible] = useState(false);
@@ -66,6 +67,7 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH }: {
     const sync = () => {
       setViewport({ x: el.scrollLeft, y: el.scrollTop, w: el.clientWidth, h: el.clientHeight });
       setVisible(
+        alwaysShow ||
         el.scrollWidth > el.clientWidth + 1 ||
         el.scrollHeight > el.clientHeight + 1 ||
         (el.clientWidth > 0 && gridW > el.clientWidth + 1) ||
@@ -82,7 +84,7 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH }: {
       window.removeEventListener('resize', sync);
       ro?.disconnect();
     };
-  }, [scrollRef, tiles.length, gridW, gridH]);
+  }, [scrollRef, tiles.length, gridW, gridH, alwaysShow]);
 
   const jumpTo = useCallback((clientX: number, clientY: number) => {
     const el = scrollRef.current;

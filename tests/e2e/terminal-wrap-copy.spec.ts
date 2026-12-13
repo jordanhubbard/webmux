@@ -9,7 +9,9 @@ async function terminalGrid(tile: Locator) {
       const surface = element as HTMLElement;
       const canvas = surface.querySelector('canvas')!.getBoundingClientRect();
       const cellHeight = Number(surface.dataset.cellHeight);
-      const text = (viewport.textContent ?? '').split('\n');
+      const text = viewport.childElementCount > 0
+        ? [...viewport.children].map(row => row.textContent ?? '')
+        : (viewport.textContent ?? '').split('\n');
       return {
         x: canvas.x,
         cellWidth: Number(surface.dataset.cellWidth),

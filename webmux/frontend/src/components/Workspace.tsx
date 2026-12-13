@@ -294,6 +294,7 @@ export function Workspace({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         setDraggingId(null);
       }
     };
@@ -696,23 +697,30 @@ export function Workspace({
           }))}
         onSelect={handleRevealSession}
       >
-        <button
-          type="button"
-          onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}
-          title="Add a new terminal pane to the right"
-        >
-          + Right
-        </button>
-        <button
-          type="button"
-          onClick={() => setPendingSplit({ direction: 'vertical', atRoot: true })}
-          title="Add a new terminal pane below (vertical axis)"
-        >
-          + Below
-        </button>
+        {sessions.length > 0 && (
+          <>
+            <button
+              type="button"
+              className="session-layout-action"
+              onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}
+              title="Add a new terminal pane to the right"
+            >
+              + Right
+            </button>
+            <button
+              type="button"
+              className="session-layout-action"
+              onClick={() => setPendingSplit({ direction: 'vertical', atRoot: true })}
+              title="Add a new terminal pane below (vertical axis)"
+            >
+              + Below
+            </button>
+          </>
+        )}
         {layoutTree && layoutTree.kind === 'split' && (
           <button
             type="button"
+            className="session-layout-action"
             onClick={handleEqualize}
             title="Equalize all split pane sizes"
           >
@@ -809,6 +817,7 @@ export function Workspace({
           tiles={overviewTiles}
           gridW={canvasWidth}
           gridH={canvasHeight}
+          alwaysShow
         />
       )}
 

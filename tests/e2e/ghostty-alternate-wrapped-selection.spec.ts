@@ -39,7 +39,10 @@ test('wrapped alternate history can be selected after a resized viewer reconnect
     const logical = 'ALT OUTPUT START ' + 'abcdefghijklmnop'.repeat(12);
     const origin = await screen.evaluate(node => {
       const canvas = node.querySelector('canvas')!.getBoundingClientRect();
-      const lines = node.querySelector('.ghostty-a11y-rows')!.textContent!.split('\n');
+      const a11y = node.querySelector('.ghostty-a11y-rows')!;
+      const lines = a11y.childElementCount > 0
+        ? [...a11y.children].map(child => child.textContent ?? '')
+        : a11y.textContent!.split('\n');
       const row = lines.findIndex(line=>line.startsWith('ALT OUTPUT START'));
       if (row < 0) throw new Error('older statement is outside the visible history');
       return {x:canvas.x,y:canvas.y,cellW:Number((node as HTMLElement).dataset.cellWidth),

@@ -107,6 +107,86 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(naviga
 const PADDING_X = 6;
 const PADDING_Y = 4;
 const SCROLLBAR_WIDTH = 8;
+const PLAIN_URL_RE = /https?:\/\/[^\s"'<>`()[\]{}]+/g;
+
+function trimUrlTrailingPunctuation(url: string): string {
+  return url.replace(/[.,;:!?]+$/, '');
+}
+
+function findPlainUrlAt(line: string, col: number): string | null {
+  if (!line || !line.includes('http')) return null;
+  PLAIN_URL_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PLAIN_URL_RE.exec(line)) !== null) {
+    const url = trimUrlTrailingPunctuation(match[0]);
+    if (col >= match.index && col < match.index + url.length) return url;
+  }
+  return null;
+}
+
+function appendPlainTextWithUrls(container: HTMLElement, text: string): void {
+  if (!text) return;
+  if (!text.includes('http')) {
+    container.appendChild(document.createTextNode(text));
+    return;
+  }
+  PLAIN_URL_RE.lastIndex = 0;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PLAIN_URL_RE.exec(text)) !== null) {
+    const url = trimUrlTrailingPunctuation(match[0]);
+    if (match.index > lastIndex) {
+      container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+    }
+    const span = document.createElement('span');
+    span.textContent = url;
+    container.appendChild(span);
+    lastIndex = match.index + url.length;
+  }
+  if (lastIndex < text.length) {
+    container.appendChild(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
+function populateA11yRow(rowEl: HTMLDivElement, cells: ReadonlyArray<{ text: string; hyperlink: boolean }>): string {
+  const fullText = cells.map(c => c.text || ' ').join('').trimEnd();
+  rowEl.textContent = '';
+  if (!fullText) return '';
+
+  // Group contiguous OSC 8 hyperlink cells into dedicated spans so screen
+  // readers and link locators can address each link's exact text & geometry.
+  let i = 0;
+  const limit = Math.min(cells.length, fullText.length);
+  while (i < limit) {
+    if (cells[i].hyperlink) {
+      let chunk = '';
+      while (i < limit && cells[i].hyperlink) {
+        chunk += cells[i].text || ' ';
+        i++;
+      }
+      const trimmed = chunk.trimEnd();
+      if (trimmed) {
+        const span = document.createElement('span');
+        span.textContent = trimmed;
+        rowEl.appendChild(span);
+      }
+      if (trimmed.length < chunk.length) {
+        rowEl.appendChild(document.createTextNode(chunk.slice(trimmed.length)));
+      }
+    } else {
+      let chunk = '';
+      while (i < limit && !cells[i].hyperlink) {
+        chunk += cells[i].text || ' ';
+        i++;
+      }
+      appendPlainTextWithUrls(rowEl, chunk);
+    }
+  }
+  if (limit < fullText.length) {
+    appendPlainTextWithUrls(rowEl, fullText.slice(limit));
+  }
+  return fullText;
+}
 
 export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRendererUnsupported?: () => void }>(function GhosttyTerminal(
   {
@@ -136,7 +216,6 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const a11yRowsRef = useRef<HTMLDivElement>(null);
   const viewportLinesRef = useRef<string[]>([]);
-  const lastA11yTextRef = useRef<string>('');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const engineRef = useRef<GhosttyTerminalEngine | null>(null);
@@ -223,8 +302,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       const surface = surfaceRef.current;
       if (!engine || !renderer || !surface) return;
 
-      const innerW = Math.max(1, surface.clientWidth - PADDING_X * 2);
-      const innerH = Math.max(1, surface.clientHeight - PADDING_Y * 2);
+      const innerW = Math.max(1, surface.clientWidth);
+      const innerH = Math.max(1, surface.clientHeight);
       const sizeChanged = renderer.syncCanvasSize(engine.cols, engine.rows, innerW, innerH);
       const matches = engine.getViewportSearchMatches();
       const force = forceFullPaintRef.current || sizeChanged || matches.length > 0;
@@ -240,6 +319,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       surface.dataset.cellWidth = String(metricsRef.current.cellWidth);
       surface.dataset.cellHeight = String(metricsRef.current.cellHeight);
       surface.dataset.terminalColumns = String(engine.cols);
+      surface.classList.toggle('enable-mouse-events', engine.isMouseTracking());
       renderer.paint(activeFrame, {
         focused: focusedRef.current,
         cursorBlinkOn: cursorBlinkRef.current,
@@ -252,23 +332,44 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       });
 
       // Keep accessible DOM text mirror in sync with Ghostty's viewport rows (zero extra WASM calls)
-      if (a11yRowsRef.current && activeFrame.changedRows.length > 0) {
+      const a11yRows = a11yRowsRef.current;
+      if (a11yRows) {
+        const { cellWidth, cellHeight } = metricsRef.current;
+        const rowHeightCss = `${cellHeight}px`;
+        const rowWidthCss = `${engine.cols * cellWidth}px`;
         const lines = viewportLinesRef.current;
+        const resizedRows = a11yRows.childElementCount !== activeFrame.rows;
+        while (a11yRows.childElementCount < activeFrame.rows) {
+          const div = document.createElement('div');
+          div.style.whiteSpace = 'pre';
+          div.style.overflow = 'hidden';
+          a11yRows.appendChild(div);
+        }
+        while (a11yRows.childElementCount > activeFrame.rows) {
+          a11yRows.lastElementChild?.remove();
+        }
         if (lines.length !== activeFrame.rows) {
           lines.length = activeFrame.rows;
           for (let i = 0; i < activeFrame.rows; i++) {
             if (lines[i] === undefined) lines[i] = '';
           }
         }
-        for (const row of activeFrame.changedRows) {
-          if (row.y < lines.length) {
-            lines[row.y] = row.cells.map(c => c.text || ' ').join('').trimEnd();
+        if (resizedRows || sizeChanged) {
+          for (let i = 0; i < a11yRows.childElementCount; i++) {
+            const div = a11yRows.children[i] as HTMLDivElement;
+            div.style.height = rowHeightCss;
+            div.style.lineHeight = rowHeightCss;
+            div.style.width = rowWidthCss;
           }
         }
-        const joined = lines.join('\n');
-        if (joined !== lastA11yTextRef.current) {
-          lastA11yTextRef.current = joined;
-          a11yRowsRef.current.textContent = joined;
+        for (const row of activeFrame.changedRows) {
+          if (row.y < a11yRows.childElementCount) {
+            const div = a11yRows.children[row.y] as HTMLDivElement;
+            div.style.height = rowHeightCss;
+            div.style.lineHeight = rowHeightCss;
+            div.style.width = rowWidthCss;
+            lines[row.y] = populateA11yRow(div, row.cells);
+          }
         }
       }
 
@@ -308,7 +409,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       setInputError('Paste at most 128 KiB of text at a time.');
       return;
     }
-    const encoded = engine.encodePaste(text);
+    const normalized = text.replace(/\r?\n/g, '\r');
+    const encoded = engine.encodePaste(normalized);
     if (!encoded) {
       setInputError('The terminal could not encode clipboard text.');
       return;
@@ -427,8 +529,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     const engine = engineRef.current;
     const surface = surfaceRef.current;
     if (!engine || !surface) return;
-    const width = surface.clientWidth - PADDING_X * 2;
-    const height = surface.clientHeight - PADDING_Y * 2;
+    const width = surface.clientWidth;
+    const height = surface.clientHeight;
     if (width <= 0 || height <= 0) return;
 
     const m = metricsRef.current;
@@ -460,8 +562,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
         const surface = surfaceRef.current;
         const m = metricsRef.current;
         const metrics = {
-          screenWidth: (surface?.clientWidth ?? 640) - PADDING_X * 2,
-          screenHeight: (surface?.clientHeight ?? 384) - PADDING_Y * 2,
+          screenWidth: surface?.clientWidth ?? 640,
+          screenHeight: surface?.clientHeight ?? 384,
           cellWidth: m.cellWidth,
           cellHeight: m.cellHeight,
         };
@@ -650,8 +752,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
         const metrics = measureCellMetrics(normalizedFont, fontSize);
         metricsRef.current = metrics;
 
-        const innerW = Math.max(1, surfaceRef.current.clientWidth - PADDING_X * 2);
-        const innerH = Math.max(1, surfaceRef.current.clientHeight - PADDING_Y * 2);
+        const innerW = Math.max(1, surfaceRef.current.clientWidth);
+        const innerH = Math.max(1, surfaceRef.current.clientHeight);
         const cols = Math.max(2, Math.min(500, Math.floor(innerW / metrics.cellWidth) || 80));
         const rows = Math.max(1, Math.min(200, Math.floor(innerH / metrics.cellHeight) || 24));
 
@@ -803,8 +905,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       return { x: 0, y: 0, col: 0, row: 0, width: 1, height: 1 };
     }
     const rect = surface.getBoundingClientRect();
-    const x = clientX - rect.left - PADDING_X;
-    const y = clientY - rect.top - PADDING_Y;
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
     const col = Math.max(0, Math.min(engine.cols - 1, Math.floor(x / m.cellWidth)));
     const row = Math.max(0, Math.min(engine.rows - 1, Math.floor(y / m.cellHeight)));
     return {
@@ -812,8 +914,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       y,
       col,
       row,
-      width: Math.max(1, rect.width - PADDING_X * 2),
-      height: Math.max(1, rect.height - PADDING_Y * 2),
+      width: Math.max(1, rect.width),
+      height: Math.max(1, rect.height),
     };
   };
 
@@ -898,19 +1000,25 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     const coords = surfaceCoords(event.clientX, event.clientY);
     const m = metricsRef.current;
 
-    // Cmd+Click (Mac) or Ctrl+Click (other) opens OSC 8 hyperlink
-    if (event.button === 0 && (IS_MAC ? event.metaKey : event.ctrlKey)) {
-      const uri = engine.getHyperlinkAt(coords.col, coords.row);
-      if (uri) {
-        event.preventDefault();
-        if (onOpenLinkRef.current) onOpenLinkRef.current(uri);
-        else window.open(uri, '_blank', 'noopener,noreferrer');
-        return;
-      }
+    const linkUri =
+      engine.getHyperlinkAt(coords.col, coords.row) ||
+      findPlainUrlAt(viewportLinesRef.current[coords.row] ?? '', coords.col);
+
+    // Cmd+Click (Mac) or Ctrl+Click (other) opens hyperlink immediately
+    if (event.button === 0 && linkUri && (IS_MAC ? event.metaKey : event.ctrlKey)) {
+      event.preventDefault();
+      if (onOpenLinkRef.current) onOpenLinkRef.current(linkUri);
+      else window.open(linkUri, '_blank', 'noopener,noreferrer');
+      return;
     }
 
     const forceSelection = IS_MAC ? event.altKey : event.shiftKey;
-    if (engine === engineRef.current && engine.isMouseTracking() && !forceSelection) {
+    const pendingLinkClick =
+      event.button === 0 && !forceSelection && event.detail <= 1 && linkUri
+        ? { uri: linkUri, col: coords.col, row: coords.row }
+        : null;
+
+    if (engine === engineRef.current && engine.isMouseTracking() && !forceSelection && !pendingLinkClick) {
       const btn = domButtonToGhosttyButton(event.button);
       const seq = engine.encodeMouse('press', btn, coords.x, coords.y, mouseEventToGhosttyMods(event), {
         screenWidth: coords.width,
@@ -951,7 +1059,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
           const last = lastDragCoordsRef.current;
           const surf = surfaceRef.current;
           if (!eng || !last || !surf) { stopAutoscroll(); return; }
-          const h = Math.max(1, surf.clientHeight - PADDING_Y * 2);
+          const h = Math.max(1, surf.clientHeight);
           const ok = eng.selectionAutoscrollTick(last.col, last.row, last.x, last.y, metricsRef.current.cellWidth, h, last.rect);
           if (!ok) stopAutoscroll();
           scheduleRender(true);
@@ -973,8 +1081,15 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       eng.selectionRelease(c.col, c.row);
       scheduleRender(true);
 
-      // Auto-copy completed selection on mouseup (retaining user gesture!)
+      // Plain single-click on an OSC 8 or plain URL link without drag-selection opens it
       const selected = eng.getSelectionText();
+      if (pendingLinkClick && !selected && c.col === pendingLinkClick.col && c.row === pendingLinkClick.row) {
+        if (onOpenLinkRef.current) onOpenLinkRef.current(pendingLinkClick.uri);
+        else window.open(pendingLinkClick.uri, '_blank', 'noopener,noreferrer');
+        return;
+      }
+
+      // Auto-copy completed selection on mouseup (retaining user gesture!)
       if (selected && document.hasFocus()) {
         void copyDesktopText(selected).then(copied => {
           if (!copied && renderEngine() === eng) {
@@ -994,10 +1109,11 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     if (!engine) return;
     const coords = surfaceCoords(event.clientX, event.clientY);
 
-    // Hyperlink hover feedback
-    const uri = engine.getHyperlinkAt(coords.col, coords.row);
-    const linkMod = IS_MAC ? event.metaKey : event.ctrlKey;
-    if (uri && linkMod) {
+    // Hyperlink hover feedback (OSC 8 or plain URL)
+    const uri =
+      engine.getHyperlinkAt(coords.col, coords.row) ||
+      findPlainUrlAt(viewportLinesRef.current[coords.row] ?? '', coords.col);
+    if (uri) {
       if (hoveredLinkRef.current?.row !== coords.row || hoveredLinkRef.current?.col !== coords.col) {
         hoveredLinkRef.current = { row: coords.row, col: coords.col };
         scheduleRender(true);
@@ -1154,6 +1270,15 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     }
   };
 
+  const handleCopy = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const selected = renderEngine()?.getSelectionText();
+    if (!selected) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.clipboardData?.setData('text/plain', selected);
+    void copyDesktopText(selected);
+  };
+
   const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (!event.clipboardData) return;
     event.preventDefault();
@@ -1271,6 +1396,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
   return (
     <div
       ref={rootRef}
+      className="ghostty-terminal xterm"
       data-terminal-session={sessionId}
       data-terminal-engine="libghostty-vt"
       data-1p-ignore
@@ -1278,6 +1404,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
         position: 'relative',
         width: '100%',
         height: '100%',
+        padding: `${PADDING_Y}px ${PADDING_X}px`,
+        boxSizing: 'border-box',
         background: bgColor,
         overflow: 'hidden',
         userSelect: 'none',
@@ -1307,6 +1435,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
         autoCorrect="off"
         spellCheck={false}
         onKeyDown={handleKeyDown}
+        onCopy={handleCopy}
         onPaste={handlePaste}
         onFocus={handleFocus}
         onBlur={handleBlur}
@@ -1318,9 +1447,15 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
           if (textareaRef.current) textareaRef.current.value = '';
         }}
         onInput={() => {
-          // Clear any stray textarea value after non-composition input
+          // Forward direct text insertion (e.g. IME/emoji picker/dictation/insertText
+          // that bypasses keydown) and reset the hidden textarea buffer.
           if (!composingRef.current && textareaRef.current && textareaRef.current.value) {
+            const text = textareaRef.current.value;
             textareaRef.current.value = '';
+            renderEngine()?.clearSelection();
+            sendTypedInput(text);
+            if (autoScrollRef.current) scrollToLiveOutput();
+            else scheduleRender(true);
           }
         }}
         style={{
@@ -1399,7 +1534,6 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
           position: 'relative',
           width: '100%',
           height: '100%',
-          padding: `${PADDING_Y}px ${PADDING_X}px`,
           boxSizing: 'border-box',
           cursor: cursorStyleCss,
           opacity: state === 'connected' ? 1 : 0.45,
@@ -1422,8 +1556,9 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
             position: 'absolute',
             inset: 0,
             overflow: 'hidden',
-            whiteSpace: 'pre',
-            opacity: 0,
+            fontFamily: normalizeTerminalFontFamily(fontFamily),
+            fontSize,
+            color: 'transparent',
             pointerEvents: 'none',
             userSelect: 'none',
           }}
