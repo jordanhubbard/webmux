@@ -5,6 +5,7 @@ package recovery
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -51,6 +52,7 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 			run(root, "init", original)
 			run(original, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "seed")
 			run(original, "config", "fixture.admission", "captured")
+			run(original, "config", "extensions.worktreeConfig", "true")
 			gitDir := filepath.Join(original, ".git")
 			common := gitDir
 			if linked {
@@ -114,7 +116,7 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 				t.Fatalf("sealed config changed: %v", err)
 			}
 			absent := filepath.Join(gitDir, "config.worktree")
-			if err := os.WriteFile(absent, []byte("new data"), 0600); err != nil {
+			if err := os.WriteFile(absent, []byte("[fixture]\nworktree = late\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(mounted(absent)); !os.IsNotExist(err) {
@@ -125,6 +127,48 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 			}
 			if selected := run(working, "--git-dir="+mounted(gitDir), "config", "--local", "fixture.admission"); selected != "captured" {
 				t.Fatalf("native Git read changed settings: %q", selected)
+			}
+			for _, scope := range []string{"--local", "--worktree"} {
+				cmd := exec.Command(git, "--git-dir="+mounted(gitDir), "config", scope, "fixture.admission", "unexpected")
+				cmd.Dir = working
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "LC_ALL=C")
+				if output, err := cmd.CombinedOutput(); err == nil || !bytes.Contains(output, []byte("Read-only file system")) {
+					t.Fatalf("git config %s did not reject the lock: %v\n%s", scope, err, output)
+				}
+			}
+			for _, lock := range []string{config + ".lock", absent + ".lock"} {
+				projected := mounted(lock)
+				if err := os.WriteFile(projected, []byte("unexpected"), 0600); !errors.Is(err, unix.EROFS) {
+					t.Fatalf("sealed Git view allowed creating %s: %v", filepath.Base(lock), err)
+				}
+				if _, err := os.Lstat(lock); !os.IsNotExist(err) {
+					t.Fatalf("projected Git lock affected the backing directory: %v", err)
+				}
+				const hostLock = "active host transaction"
+				if err := os.WriteFile(lock, []byte(hostLock), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Lstat(projected); !os.IsNotExist(err) {
+					t.Fatalf("sealed Git view exposed a host lock: %v", err)
+				}
+				entries, err := os.ReadDir(filepath.Dir(projected))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, entry := range entries {
+					if entry.Name() == filepath.Base(lock) {
+						t.Fatal("sealed Git view listed a host lock")
+					}
+				}
+				if err := os.Remove(projected); !os.IsNotExist(err) && !errors.Is(err, unix.EROFS) {
+					t.Fatalf("sealed Git view allowed removing a host lock: %v", err)
+				}
+				if data, err := os.ReadFile(lock); err != nil || string(data) != hostLock {
+					t.Fatalf("sealed Git view changed a host lock: %q, %v", data, err)
+				}
+				if err := os.Remove(lock); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if !linked {
 				run(working, "--git-dir="+mounted(gitDir), "update-ref", "refs/heads/preserved", "HEAD")

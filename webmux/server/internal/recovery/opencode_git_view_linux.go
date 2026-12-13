@@ -179,10 +179,25 @@ func (v *openCodeGitView) directory(path string) (int, error) {
 	return fd, nil
 }
 
+// Git writes configuration through its sibling lock before renaming it over
+// the input. Keep that transaction outside the sealed view as well.
+func (v *openCodeGitView) configLock(path string) bool {
+	config, ok := strings.CutSuffix(path, ".lock")
+	if !ok {
+		return false
+	}
+	switch filepath.Base(config) {
+	case "config", "config.worktree":
+		return v.inputs[config] != nil
+	default:
+		return false
+	}
+}
+
 // Prevent operations on an ancestor from replacing a protected directory or
 // exposing an input under a different name within the view.
 func (v *openCodeGitView) protected(path string) bool {
-	if _, ok := v.inputs[path]; ok {
+	if v.inputs[path] != nil || v.configLock(path) {
 		return true
 	}
 	for parent := range v.parents {
@@ -243,6 +258,9 @@ func (n *gitViewNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 	}
 	defer unix.Close(parent)
 	path := filepath.Join(n.path(), name)
+	if n.view.configLock(path) {
+		return nil, unix.ENOENT
+	}
 	if watch := n.view.watch; watch != nil {
 		if request := watch.notification(ctx); request != nil && request.path == path && request.createDirectory {
 			return nil, unix.ENOENT
@@ -445,7 +463,8 @@ func (n *gitViewNode) Readdir(context.Context) (fs.DirStream, syscall.Errno) {
 		if errno != 0 {
 			return nil, errno
 		}
-		if _, protected := n.view.inputs[filepath.Join(path, entry.Name)]; !protected {
+		entryPath := filepath.Join(path, entry.Name)
+		if n.view.inputs[entryPath] == nil && !n.view.configLock(entryPath) {
 			entries = append(entries, entry)
 		}
 	}
