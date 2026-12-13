@@ -111,7 +111,14 @@ func claudeSettingsFileDigest(cwd, managed string) string {
 	if !ok || !slices.Equal(managedPaths, current) {
 		return ""
 	}
-	data, _ := json.Marshal(files)
+	plugins := claudeInstalledPluginDigest(config)
+	if plugins == "" {
+		return ""
+	}
+	data, _ := json.Marshal(struct {
+		Files   map[string]string
+		Plugins string
+	}{files, plugins})
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
 }
