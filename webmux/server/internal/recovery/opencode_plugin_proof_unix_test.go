@@ -14,6 +14,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestOpenCodeAutomaticLaunchDoesNotProbeWithLoaderOverrides(t *testing.T) {
@@ -228,6 +230,83 @@ func TestOpenCodeStartupProofRefusesChangingPluginTree(t *testing.T) {
 			proof := openCodeInputProof{digest: digest, encoder: json.NewEncoder(io.MultiWriter(digest, mutate))}
 			if err := proof.addTree(tree, false); !mutated || !errors.Is(err, ErrOpenCodeNotDispatched) {
 				t.Fatalf("changed plugin tree captured: mutated=%t, err=%v", mutated, err)
+			}
+		})
+	}
+}
+
+func TestOpenCodeStartupProofRechecksEarlierNamedInputs(t *testing.T) {
+	for _, change := range []string{
+		"unchanged", "late config", "late plugin directory", "replaced config",
+		"same-stat config rewrite", "same-stat plugin tree expansion",
+	} {
+		t.Run(change, func(t *testing.T) {
+			dir := t.TempDir()
+			config := filepath.Join(dir, "opencode.json")
+			optional := filepath.Join(dir, "opencode.jsonc")
+			plugins := filepath.Join(dir, "plugins")
+			optionalPlugins := filepath.Join(dir, "plugin")
+			later := filepath.Join(dir, "later.json")
+			for _, path := range []string{config, later} {
+				if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Mkdir(plugins, 0700); err != nil {
+				t.Fatal(err)
+			}
+			digest := sha256.New()
+			proof := openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest)}
+			for _, path := range []string{config, optional} {
+				if err := proof.addConfig(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, path := range []string{plugins, optionalPlugins} {
+				if err := proof.addTree(path, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mutated := false
+			write := openCodeProofMutation(func([]byte) error {
+				mutated = true
+				switch change {
+				case "late config":
+					return os.WriteFile(optional, []byte("{}"), 0600)
+				case "late plugin directory":
+					return os.Mkdir(optionalPlugins, 0700)
+				case "replaced config":
+					if err := os.Rename(config, config+".before"); err != nil {
+						return err
+					}
+					return os.WriteFile(config, []byte("{}"), 0600)
+				case "same-stat config rewrite":
+					return os.WriteFile(config, []byte("[]"), 0600)
+				case "same-stat plugin tree expansion":
+					return os.WriteFile(filepath.Join(plugins, "late.js"), []byte("fixture"), 0600)
+				}
+				return nil
+			})
+			if err := proof.addStandaloneFile(later, write); err != nil || !mutated {
+				t.Fatalf("later input read: mutated=%t, err=%v", mutated, err)
+			}
+			// Make the metadata comparison pass to exercise the independent
+			// content and directory checks on coarse or projected filesystems.
+			for _, input := range proof.namedInputs {
+				if change == "same-stat config rewrite" && input.path == config ||
+					change == "same-stat plugin tree expansion" && input.path == plugins {
+					if err := unix.Lstat(input.path, input.stat); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			err := proof.verifyNamedInputs()
+			if change == "unchanged" {
+				if err != nil {
+					t.Fatalf("unchanged inputs refused: %v", err)
+				}
+			} else if !errors.Is(err, ErrOpenCodeNotDispatched) {
+				t.Fatalf("changed earlier input accepted: %v", err)
 			}
 		})
 	}

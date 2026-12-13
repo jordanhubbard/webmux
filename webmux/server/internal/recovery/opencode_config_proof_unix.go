@@ -23,15 +23,11 @@ var openCodeFileReference = regexp.MustCompile(`\{file:[^}]+\}`)
 // ordinary configuration is loaded. Convert the same bytes that were hashed.
 func (p *openCodeInputProof) addManagedPreferences(path string) error {
 	var plist bytes.Buffer
-	if err := p.addStandaloneFile(path, &plist); err != nil {
+	present, err := p.addStandaloneFileWithPresence(path, &plist)
+	if err != nil || !present {
 		return err
 	}
 	// The native reader runs plutil by name, including for an empty plist.
-	if _, err := os.Lstat(path); os.IsNotExist(err) {
-		return nil
-	} else if err != nil {
-		return err
-	}
 	if converter, err := exec.LookPath("plutil"); err != nil || converter != "/usr/bin/plutil" {
 		return ErrOpenCodeNotDispatched
 	}

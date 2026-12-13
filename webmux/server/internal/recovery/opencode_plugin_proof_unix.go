@@ -192,6 +192,9 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 			}
 		}
 	}
+	if err := inputs.verifyNamedInputs(); err != nil {
+		return "", err
+	}
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
@@ -203,6 +206,69 @@ type openCodeInputProof struct {
 	systemGit   *openCodeGitSystemSelection
 	workdir     string
 	projectRoot string
+	namedInputs []openCodeNamedInput
+}
+
+type openCodeNamedInput struct {
+	path       string
+	stat       *unix.Stat_t // nil records an absent optional input.
+	fileDigest []byte
+	directory  *[]fs.DirEntry
+}
+
+func (p *openCodeInputProof) observeNamedInput(path string, stat *unix.Stat_t) *openCodeNamedInput {
+	p.namedInputs = append(p.namedInputs, openCodeNamedInput{path: path, stat: stat})
+	return &p.namedInputs[len(p.namedInputs)-1]
+}
+
+// An individually verified input can still change while later inputs are
+// collected. Check the names again before authorizing the capture as a whole.
+func (p *openCodeInputProof) verifyNamedInputs() error {
+	for _, input := range p.namedInputs {
+		if !input.unchanged() {
+			return ErrOpenCodeNotDispatched
+		}
+	}
+	return nil
+}
+
+func (input openCodeNamedInput) unchanged() bool {
+	var named unix.Stat_t
+	err := unix.Lstat(input.path, &named)
+	if input.stat == nil {
+		return err == unix.ENOENT
+	}
+	if err != nil || !sameOpenCodeInputStat(*input.stat, named) {
+		return false
+	}
+	flags := unix.O_RDONLY | unix.O_NONBLOCK | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	if input.directory != nil {
+		flags |= unix.O_DIRECTORY
+	} else if input.fileDigest == nil {
+		return true
+	}
+	fd, err := unix.Open(input.path, flags, 0)
+	if err != nil {
+		return false
+	}
+	file := os.NewFile(uintptr(fd), input.path)
+	defer file.Close()
+	var opened unix.Stat_t
+	if unix.Fstat(fd, &opened) != nil || !sameOpenCodeInputStat(named, opened) {
+		return false
+	}
+	if input.directory != nil {
+		if verifyOpenCodeDirectoryEntries(fd, input.path, *input.directory) != nil {
+			return false
+		}
+	} else {
+		digest := sha256.New()
+		size, err := io.Copy(digest, io.LimitReader(file, opened.Size+1))
+		if err != nil || size != opened.Size || !bytes.Equal(input.fileDigest, digest.Sum(nil)) {
+			return false
+		}
+	}
+	return unix.Lstat(input.path, &named) == nil && sameOpenCodeInputStat(opened, named)
 }
 
 func openCodeTruthy(value string) bool {
@@ -531,6 +597,7 @@ func (p *openCodeInputProof) startupInputText(path string) (string, error) {
 func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 	directory, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if os.IsNotExist(err) {
+		p.observeNamedInput(path, nil)
 		return p.encoder.Encode([]any{path, nil})
 	}
 	if err != nil {
@@ -564,6 +631,7 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 	if err := unix.Lstat(path, &after); err != nil || !sameOpenCodeInputStat(before, after) {
 		return ErrOpenCodeNotDispatched
 	}
+	p.observeNamedInput(path, &after).directory = &entries
 	return nil
 }
 
@@ -600,6 +668,7 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.File, director
 		!sameOpenCodeInputStat(before, after) {
 		return ErrOpenCodeNotDispatched
 	}
+	p.observeNamedInput(root, &after)
 	return nil
 }
 
@@ -659,6 +728,7 @@ func (p *openCodeInputProof) addStandaloneFileWithPresence(path string, content 
 	_ = p.encoder.Encode(path)
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
+		p.observeNamedInput(path, nil)
 		return false, p.encoder.Encode(nil)
 	}
 	if err != nil {
@@ -679,6 +749,7 @@ func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 	_ = p.encoder.Encode(path)
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
+		p.observeNamedInput(path, nil)
 		return p.encoder.Encode(nil)
 	}
 	if err != nil {
@@ -734,9 +805,11 @@ func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 	// WalkDir enumerates each directory once. Verify the children it actually
 	// visited, including directories with no files, before accepting the proof.
 	for name, observed := range directories {
-		if err := observed.verify(root, name); err != nil {
+		stat, err := observed.verify(root, name)
+		if err != nil {
 			return err
 		}
+		p.observeNamedInput(filepath.Join(path, name), &stat).directory = &observed.entries
 	}
 	named, err := os.Lstat(path)
 	if err != nil || !os.SameFile(info, named) {
@@ -750,24 +823,27 @@ type openCodeTreeDirectory struct {
 	entries  []fs.DirEntry
 }
 
-func (directory *openCodeTreeDirectory) verify(root *os.Root, name string) error {
+func (directory *openCodeTreeDirectory) verify(root *os.Root, name string) (unix.Stat_t, error) {
+	var before unix.Stat_t
 	file, err := root.Open(name)
 	if err != nil {
-		return ErrOpenCodeNotDispatched
+		return before, ErrOpenCodeNotDispatched
 	}
 	defer file.Close()
 	opened, err := file.Stat()
-	if err != nil || !os.SameFile(directory.identity, opened) {
-		return ErrOpenCodeNotDispatched
+	if err != nil || !os.SameFile(directory.identity, opened) || unix.Fstat(int(file.Fd()), &before) != nil {
+		return before, ErrOpenCodeNotDispatched
 	}
 	if err := verifyOpenCodeDirectoryEntries(int(file.Fd()), filepath.Join(root.Name(), name), directory.entries); err != nil {
-		return err
+		return before, err
 	}
 	named, err := root.Lstat(name)
-	if err != nil || !os.SameFile(opened, named) {
-		return ErrOpenCodeNotDispatched
+	var after unix.Stat_t
+	if err != nil || !os.SameFile(opened, named) || unix.Fstat(int(file.Fd()), &after) != nil ||
+		!sameOpenCodeInputStat(before, after) {
+		return after, ErrOpenCodeNotDispatched
 	}
-	return nil
+	return after, nil
 }
 
 const maxOpenCodeProofBytes = 16 << 20
@@ -814,7 +890,8 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.Fil
 	// multiple writes within the same clock tick.
 	verified := sha256.New()
 	size, err := io.Copy(verified, io.NewSectionReader(file, 0, current.Size()+1))
-	if err != nil || size != n || !bytes.Equal(captured.Sum(nil), verified.Sum(nil)) {
+	capturedDigest := captured.Sum(nil)
+	if err != nil || size != n || !bytes.Equal(capturedDigest, verified.Sum(nil)) {
 		return ErrOpenCodeNotDispatched
 	}
 	// Bytes read through the descriptor are only a valid observation of the
@@ -829,6 +906,7 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.Fil
 	if err != nil || !named.Mode().IsRegular() || !os.SameFile(current, named) {
 		return ErrOpenCodeNotDispatched
 	}
+	p.observeNamedInput(filepath.Join(root.Name(), path), &after).fileDigest = capturedDigest
 	p.bytes += n
 	return nil
 }
