@@ -111,9 +111,8 @@ func bindNativeExecutable(c *NativeConfiguration, binary string) {
 	c.Version, c.Executable = 2, identity
 }
 
-// Legacy snapshots retain their existing PATH resolution. A v2 binding never
-// falls back: provider/package replacement needs an explicitly qualified
-// migration or manual recovery, rather than silently changing the runtime.
+// Legacy snapshots retain their existing PATH resolution. A v2 binding only
+// admits the original executable bytes.
 func configuredNativeCLI(ctx context.Context, name string, c *NativeConfiguration) (string, error) {
 	if c == nil {
 		return OriginalCLI(name)
@@ -125,8 +124,45 @@ func configuredNativeCLI(ctx context.Context, name string, c *NativeConfiguratio
 		return OriginalCLI(name)
 	}
 	identity, err := readNativeExecutable(ctx, c.Executable.Path)
-	if err != nil || *identity != *c.Executable {
-		return "", errors.New("the original coding CLI executable is missing or changed; recover manually after verifying the provider upgrade")
+	if err == nil && *identity == *c.Executable {
+		return identity.Path, nil
 	}
-	return identity.Path, nil
+	if CLIName(name) == "claude" && runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
+		if path := retainedClaudeExecutable(ctx, c.Executable.SHA256); path != "" {
+			return path, nil
+		}
+	}
+	return "", errors.New("the original coding CLI executable is missing or changed; recover manually after verifying the provider upgrade")
+}
+
+// A prior stock runtime can be placed in the execution account's private cache
+// without replacing its current Claude installation. The saved digest selects
+// the candidate and must match the file on every preflight and launch.
+func retainedClaudeExecutable(ctx context.Context, digest string) string {
+	cache, err := HostCacheRoot()
+	if err != nil {
+		return ""
+	}
+	cache, err = filepath.EvalSymlinks(cache)
+	if err != nil {
+		return ""
+	}
+	releases := filepath.Join(cache, "webmux", "recovery", "claude-runtimes")
+	release := filepath.Join(releases, digest)
+	for _, directory := range []string{filepath.Dir(releases), releases, release} {
+		info, err := os.Lstat(directory)
+		if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+			return ""
+		}
+	}
+	path := filepath.Join(release, "claude")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return ""
+	}
+	identity, err := readNativeExecutable(ctx, path)
+	if err != nil || identity.Path != path || identity.SHA256 != digest {
+		return ""
+	}
+	return path
 }
