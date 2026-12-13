@@ -177,3 +177,16 @@ it('reports that its own request is pending after a lost reply without resending
   expect(await screen.findByRole('status')).toHaveTextContent('Recovery is already in progress.');
   expect(recover).toHaveBeenCalledTimes(1);
 });
+
+it('reports the native launch failure without sending another recovery request', async () => {
+  const message = 'The recovered application exited with an error. Check the terminal for details.';
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting({
+    waiting: false, shell_ready: true, message,
+    state: { ...waiting().state!, pending: false, disposition: 'native-recovery-failed' },
+  }));
+  const recover = vi.spyOn(api, 'recoverSession');
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(recover).not.toHaveBeenCalled();
+});

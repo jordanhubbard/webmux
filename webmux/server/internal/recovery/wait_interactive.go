@@ -87,12 +87,25 @@ func waitForRecovery(ctx context.Context, admit func(*HostState) error) (bool, e
 	case "replay":
 		return true, ExitStatusError(10)
 	case "native":
-		if err := os.Chdir(prepared.Cwd); err != nil {
-			return true, err
+		err := os.Chdir(prepared.Cwd)
+		if err == nil {
+			err = RunConfiguredCLI(prepared.Argv, prepared.CLI, prepared.Configuration)
 		}
-		if err := RunConfiguredCLI(prepared.Argv, prepared.CLI, prepared.Configuration); err != nil {
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "\r\n[WebMux] Native recovery exited:", err)
+			return true, recordNativeRecoveryFailure(id, key, instance, prepared.ID)
 		}
 	}
 	return true, nil
+}
+
+func recordNativeRecoveryFailure(id, key, instance, action string) error {
+	_, err := updateHostState(id, key, false, func(state *HostState) error {
+		if state.Control != nil && state.Control.Instance == instance &&
+			len(state.Consumed) > 0 && state.Consumed[len(state.Consumed)-1] == action {
+			state.NativeRecoveryFailure = action
+		}
+		return nil
+	})
+	return err
 }

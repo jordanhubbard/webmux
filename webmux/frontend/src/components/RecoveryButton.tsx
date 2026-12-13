@@ -55,6 +55,7 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
   if (view.state?.intent?.outcome === 'requested') return 'Recovery is already in progress.';
   if (view.state?.intent?.outcome === 'uncertain') throw new Error(recoveryUncertain);
   if (!view.waiting || !view.instance || !view.state || view.host_revision == null) {
+    if (view.state?.disposition === 'native-recovery-failed') throw new Error(view.message);
     if (!view.live || view.state?.pending || helperStarting()) {
       throw new Error('The recovery helper is still unavailable. Try Recover again shortly.');
     }

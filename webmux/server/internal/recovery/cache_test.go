@@ -245,3 +245,37 @@ func TestNativeEvidenceSurvivesHostSeedAndAuthenticatedSnapshot(t *testing.T) {
 		t.Fatal("host seed promoted an initial selector to current native state", activity)
 	}
 }
+
+func TestNativeRecoveryExitKeepsConsumedActionAndCurrentControl(t *testing.T) {
+	request := waitingFixture(t)
+	instance := request.Action.Instance
+	prepared, err := acceptWaitingAction(request, testHostSession, testHostKey, instance, preflightAction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := recordNativeRecoveryFailure(testHostSession, testHostKey, "replaced-worker", prepared.ID); err != nil {
+		t.Fatal(err)
+	}
+	if hostSnapshot(t).NativeRecoveryFailure != "" {
+		t.Fatal("a replaced worker reported failure for the current action")
+	}
+	if err := recordNativeRecoveryFailure(testHostSession, testHostKey, instance, prepared.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordHostEvent(Event{Kind: "shell", Instance: instance}); err != nil {
+		t.Fatal(err)
+	}
+	state := hostSnapshot(t)
+	events, err := SignedHostEvents(state, testHostKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Consumed) != 1 || state.Consumed[0] != prepared.ID {
+		t.Fatalf("failure changed consumption: %v", state.Consumed)
+	}
+	failure, control := events[len(events)-2], events[len(events)-1]
+	if failure.Mode != NativeRecoveryFailedControl || failure.Instance != prepared.ID || !Verify(failure, testHostKey) ||
+		control.Mode != "active" || !control.Ready {
+		t.Fatalf("wrong failure or current control: %+v, %+v", failure, control)
+	}
+}

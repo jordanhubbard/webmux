@@ -321,6 +321,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
         if (msg.state === 'connecting' || msg.state === 'connected' || msg.state === 'disconnected' || msg.state === 'error') onStateChangeRef.current(msg.state);
         if (typeof msg.transcript_enabled === 'boolean') setTranscriptEnabled(msg.transcript_enabled);
         break;
+      case 'recovery_status':
       case 'input_error':
         if (msg.message) setInputError(msg.message);
         break;
