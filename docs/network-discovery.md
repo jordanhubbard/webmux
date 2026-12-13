@@ -285,17 +285,18 @@ Recent native results:
 | Scenario | Result and scope |
 | --- | --- |
 | Installed Windows AMD64 receiver and Linux controller | A sandboxed Chromium viewer enrolled the discovered Windows WinSW service over IPv4 and IPv6. The open viewer reconnected to the same ordinary terminal after the HTTPS port moved. A new controller retained the pinned peer. An IPv4 control also read the existing peer with browsing and advertising disabled. [IPv4 receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7573055639) · [IPv6 receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7571859285) |
+| Published Windows AMD64 MSI on a separate LAN host | The v1.9.16 LocalSystem service and an independent Linux AMD64 controller discovered each other. Scoped IPv6 link-local enrollment refused unauthenticated requests and a wrong grant. The valid grant pinned the Windows node, account and TLS key. Restarting the installed service on a new HTTPS port preserved that pin and the authenticated session inventory. [Installed-service receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7666220463) |
+| Installed Developer ID-signed macOS receiver | A private launchd job on macOS ARM64 used the installed v1.9.15 WebMux.app executable with its existing Local Network grant. The Linux AMD64 controller authenticated it over IPv6 and retained the node, account and TLS key after the port moved. A sandboxed Chrome viewer reconnected to the original tmux pane and shell PID. [Signed application receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7666253740) |
 | IPv6-only Linux transport | v1.9.7 discovered and authenticated a peer, refused a wrong grant without pinning it, and migrated the verified peer to a new HTTPS port. The two native Linux AMD64 endpoints ran in private namespaces on one physical host, including a control with no IPv4 loopback. A separate Linux ARM64 qualifier enrolled the correct peer on two isolated IPv6 links that reused the same link-local address. [IPv6-only receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7575295964) · [Scoped link-local receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7547560621) |
 | Forged advertisement | Native Linux AMD64 and ARM64 peers observed an advertisement claiming the enrolled node's identity and attempted TLS with its wrong-key endpoint. The endpoint received zero HTTP requests and zero credentials. The original pin remained usable through migration and controller restart. [Native receipts](validation/discovery-spoofed-announcement-631-2026-12-05/) |
 | Discovered ordinary agents on physical hosts | macOS ARM64 and Linux AMD64 discovered and explicitly enrolled each other over TLS. Stock Claude Code 2.1.327 in each ordinary shell used scoped MCP with a private loopback model endpoint. The verifier observed an overlapping claim and a busy worker, acknowledged and completed the handoff, and ran a guarded job under the next fence. [Native workflow audit](https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7567323942) |
+| Stock Claude Code 2.1.341 and controller restart | Qualified the same ordinary two-host workflow with real scoped MCP calls, scripted loopback inference and an authenticated restart readback. The completed handoff and historical reservation receipts retained their identities. An additional active reservation kept the same record, fence and expiry across the controlled restart. The version support merged through #1416. [Native workflow and restart receipts](https://github.com/jordanhubbard/webmux/pull/1416#issuecomment-7666528823) |
 
-Installed macOS validation still requires an operator to grant Local Network
-access to the packaged app's identity, then verify independent discovery,
-authenticated enrollment and a port move with the installed LaunchAgent.
-The packaged usage description and Bonjour service declarations have already
-been verified. Windows ARM64 installed-service coverage and the managed-session
-and MAC workflows also remain open. See the [installed macOS issue](https://github.com/jordanhubbard/webmux/issues/1165)
-and [automatic coordination requirements](https://github.com/jordanhubbard/webmux/issues/664).
+Windows ARM64 installed-service qualification, managed-session discovery and
+coordination across nodes, and the three-host MAC workflow remain open. See the
+[automatic coordination requirements](https://github.com/jordanhubbard/webmux/issues/664).
+Public macOS signing and notarization remain tracked in
+[#1267](https://github.com/jordanhubbard/webmux/issues/1267).
 
 ### Earlier component and application qualification
 
