@@ -454,19 +454,27 @@ func callWaitingWorker(ctx context.Context, endpoint string, request RPCRequest)
 	// socket read promptly too; a missing reply remains an uncertain outcome.
 	stopCancellation := context.AfterFunc(ctx, func() { _ = connection.SetDeadline(time.Now()) })
 	defer stopCancellation()
+	response, err := exchangeWaitingWorker(connection.(*net.UnixConn), request)
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	return response, err
+}
+
+func exchangeWaitingWorker(connection interface {
+	io.ReadWriter
+	CloseWrite() error
+}, request RPCRequest) (RPCResponse, error) {
 	if err := json.NewEncoder(connection).Encode(request); err != nil {
 		return RPCResponse{Outcome: "uncertain"}, err
 	}
-	if err := connection.(*net.UnixConn).CloseWrite(); err != nil {
-		return RPCResponse{Outcome: "uncertain"}, err
-	}
+	// Older workers use EOF to finish reading the request. A framed worker can
+	// already have replied and closed by the time the half-close runs.
+	_ = connection.CloseWrite()
 	var response RPCResponse
-	err = readWorkerRPC(connection, &response)
-	if err != nil {
+	if err := readWorkerRPC(connection, &response); err != nil {
 		response.Outcome = "uncertain"
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		}
+		return response, err
 	}
-	return response, err
+	return response, nil
 }
