@@ -6,8 +6,43 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
+
+func TestClaudeJournalFindsProjectAfterEarlierWorktreeRecords(t *testing.T) {
+	home, original, later := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", home)
+	const id = "08bbfe0e-d31c-4cb6-9d18-546eea56a08c"
+	project := filepath.Join(home, "projects", "original-worktree")
+	if err := os.MkdirAll(project, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(project, id+".jsonl")
+	record := func(cwd string) string {
+		data, err := json.Marshal(map[string]string{
+			"sessionId": id, "cwd": cwd, "fixture": strings.Repeat("x", 2400),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data) + "\n"
+	}
+	if err := os.WriteFile(file, []byte(strings.Repeat(record(original), 2807)+record(later)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeObservedStateFile(id, later, file); got != file {
+		t.Fatalf("later worktree journal = %q, want %q", got, file)
+	}
+	if got := claudeStateFile(id, t.TempDir()); got != "" {
+		t.Fatalf("unrelated worktree inherited conversation: %q", got)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := claudeStateFileContext(ctx, id, later); got != "" {
+		t.Fatalf("cancelled lookup returned journal: %q", got)
+	}
+}
 
 func TestClaudeHookEligibilityPreservesSettingsAndNativeOptOuts(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SAFE_MODE", "")
@@ -226,6 +261,12 @@ func TestClaudeReviewCommandUsesQualifiedNativeBuilds(t *testing.T) {
 		supported                       bool
 	}{
 		{"linux", "amd64", "2.1.341 (Claude Code)", true},
+		{"linux", "amd64", "2.1.337 (Claude Code)", true},
+		{"linux", "arm64", "2.1.337 (Claude Code)", false},
+		{"linux", "amd64", "2.1.346 (Claude Code)", true},
+		{"linux", "arm64", "2.1.346 (Claude Code)", true},
+		{"darwin", "arm64", "2.1.346 (Claude Code)", false},
+		{"windows", "amd64", "2.1.346 (Claude Code)", false},
 		{"linux", "arm64", "2.1.333 (Claude Code)", true},
 		{"linux", "amd64", "2.1.333 (Claude Code)", false},
 		{"linux", "arm64", "2.1.345 (Claude Code)", true},
