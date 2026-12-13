@@ -148,7 +148,9 @@ func TestOpenCodeLaunchRechecksSealedLocalGitSettings(t *testing.T) {
 func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 	const supervisor = "WEBMUX_TEST_OPENCODE_GIT_SUPERVISOR"
 	if mode := os.Getenv(supervisor); mode != "" {
-		command, release, err := protectOpenCodeLaunch(exec.Command("/bin/true"), nil)
+		const nativeStarted = "native-backend-started"
+		native := exec.Command("/bin/echo", nativeStarted)
+		command, release, err := protectOpenCodeLaunch(native, nil)
 		if release != nil {
 			defer release()
 		}
@@ -156,8 +158,27 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 			if command != nil || !errors.Is(err, errOpenCodeStartupChanged) {
 				t.Fatalf("supervisor did not refuse the replaced configuration: %v", err)
 			}
-		} else if err != nil || command == nil {
+			return
+		}
+		if err != nil || command == nil {
 			t.Fatalf("supervisor refused unchanged configuration: %v", err)
+		}
+		if mode == "launch" || mode == "late change" {
+			if mode == "late change" {
+				settings := os.Getenv("WEBMUX_TEST_OPENCODE_GIT_SETTINGS")
+				if err := os.WriteFile(settings, []byte("[core]\n bare = true\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			output, err := command.CombinedOutput()
+			if mode == "late change" {
+				if err == nil || !strings.Contains(string(output), errOpenCodeStartupChanged.Error()) ||
+					strings.Contains(string(output), nativeStarted) {
+					t.Fatalf("sandbox did not refuse changed settings: %v\n%s", err, output)
+				}
+			} else if err != nil || strings.TrimSpace(string(output)) != nativeStarted {
+				t.Fatalf("sandbox could not start unchanged native command: %v\n%s", err, output)
+			}
 		}
 		return
 	}
@@ -197,7 +218,15 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer placeholder.Close()
-	for _, mode := range []string{"unchanged", "changed"} {
+	modes := []string{"unchanged"}
+	probe := exec.Command("/usr/bin/bwrap", "--unshare-user", "--unshare-pid", "--ro-bind", "/", "/", "--", "/bin/true")
+	if output, err := probe.CombinedOutput(); err != nil {
+		t.Logf("Bubblewrap sandbox unavailable, testing only supervisor checks: %s", output)
+	} else {
+		modes = append(modes, "launch", "late change")
+	}
+	modes = append(modes, "changed")
+	for _, mode := range modes {
 		if mode == "changed" {
 			if err := os.WriteFile(settings, []byte("[core]\n bare = true\n"), 0600); err != nil {
 				t.Fatal(err)
@@ -207,7 +236,7 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 			t.Fatal(err)
 		}
 		child := exec.Command(os.Args[0], "-test.run=^TestOpenCodeSupervisorRefusesChangedLocalGitInput$")
-		child.Env = append(os.Environ(), supervisor+"="+mode)
+		child.Env = append(os.Environ(), supervisor+"="+mode, "WEBMUX_TEST_OPENCODE_GIT_SETTINGS="+settings)
 		child.ExtraFiles = []*os.File{placeholder, placeholder, sealed}
 		if output, err := child.CombinedOutput(); err != nil {
 			t.Fatalf("%s supervisor result: %v\n%s", mode, err, output)

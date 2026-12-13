@@ -41,6 +41,12 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)
+	case "--recovery-opencode-snapshot-start":
+		if err := RunOpenCodeSnapshotStart(os.Args[2], os.Args[3:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
 	case "--recovery-opencode-snapshot-guard":
 		if err := RunOpenCodeSnapshotGuard(); err != nil {
 			fmt.Fprintln(os.Stderr, err)

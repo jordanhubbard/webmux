@@ -28,3 +28,5 @@ func readSealedOpenCodeExecutable(uintptr) (*os.File, error) {
 }
 
 func RunOpenCodeSnapshotGit([]string) error { return errOpenCodeSnapshotIsolation }
+
+func RunOpenCodeSnapshotStart(string, []string) error { return errOpenCodeSnapshotIsolation }

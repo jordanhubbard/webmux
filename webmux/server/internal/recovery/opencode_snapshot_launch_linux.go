@@ -135,10 +135,15 @@ func (plan *openCodeSnapshotLaunch) validInputs() bool {
 		return len(catalog) > 0 && len(plan.Files) == 0 && len(plan.Git.Global) == 0 &&
 			plan.Git.System == "" && len(plan.Git.Local) == 0
 	}
-	if len(plan.Git.Local) > 5 {
+	return plan.Git.Executable.validate() == nil && len(plan.Git.Global) >= 1 && len(plan.Git.Global) <= 2 &&
+		validOpenCodeGitLocalInputs(plan.Git.Local)
+}
+
+func validOpenCodeGitLocalInputs(inputs []openCodeGitLocalInput) bool {
+	if len(inputs) > 5 {
 		return false
 	}
-	for _, input := range plan.Git.Local {
+	for _, input := range inputs {
 		if !filepath.IsAbs(input.Path) || filepath.Clean(input.Path) != input.Path || input.ParentInode == 0 {
 			return false
 		}
@@ -148,7 +153,7 @@ func (plan *openCodeSnapshotLaunch) validInputs() bool {
 			return false
 		}
 	}
-	return plan.Git.Executable.validate() == nil && len(plan.Git.Global) >= 1 && len(plan.Git.Global) <= 2
+	return true
 }
 
 func (input openCodeGitLocalInput) matchesLaunchFiles() bool {
@@ -179,6 +184,31 @@ func (input openCodeGitLocalInput) matchesLaunchFiles() bool {
 	var current unix.Stat_t
 	return unix.Stat(filepath.Dir(input.Path), &current) == nil &&
 		current.Dev == identity.Dev && current.Ino == identity.Ino
+}
+
+// RunOpenCodeSnapshotStart checks the local Git inputs resolved by the private
+// namespace before transferring control to the official backend.
+func RunOpenCodeSnapshotStart(planPath string, command []string) error {
+	if len(command) < 2 || !filepath.IsAbs(command[0]) {
+		return errOpenCodeSnapshotIsolation
+	}
+	file, err := os.Open(planPath)
+	if err != nil {
+		return errOpenCodeSnapshotIsolation
+	}
+	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
+	file.Close()
+	var inputs []openCodeGitLocalInput
+	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &inputs) != nil ||
+		len(inputs) == 0 || !validOpenCodeGitLocalInputs(inputs) {
+		return errOpenCodeSnapshotIsolation
+	}
+	for _, input := range inputs {
+		if !input.matchesLaunchFiles() {
+			return errOpenCodeStartupChanged
+		}
+	}
+	return syscall.Exec(command[0], command[1:], os.Environ())
 }
 
 // Put the verified configuration behind the backend's private mount namespace.
@@ -258,6 +288,7 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		}
 		args = append(args, "--setenv", "OPENCODE_MODELS_PATH", catalog)
 	}
+	var selfPath string
 	if plan.Git.Executable != nil {
 		// The descriptor refers to the running WebMux inode, even if the installed path changes.
 		self, err := os.Open("/proc/self/exe")
@@ -265,7 +296,7 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 			return fail(err)
 		}
 		bin := filepath.Join(slot, "bin")
-		selfPath := "/proc/self/fd/" + strconv.Itoa(len(extra)+3)
+		selfPath = "/proc/self/fd/" + strconv.Itoa(len(extra)+3)
 		extra = append(extra, self)
 		args = append(args, "--dir", bin, "--ro-bind", selfPath, filepath.Join(bin, "git"))
 		git, err := sealOpenCodeGitExecutable(plan.Git.Executable)
@@ -350,15 +381,34 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 	nativePath := native.Path
 	if executable != nil {
 		nativePath = filepath.Join(slot, "opencode")
-		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativePath, "--argv0", native.Args[0])
+		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativePath)
 		extra = append(extra, executable)
 	}
-	for _, input := range plan.Git.Local {
-		if !input.matchesLaunchFiles() {
-			return fail(errOpenCodeStartupChanged)
+	args = append(args, "--chdir", currentDirectory)
+	if len(plan.Git.Local) == 0 {
+		if executable != nil {
+			args = append(args, "--argv0", native.Args[0])
 		}
+		args = append(args, "--remount-ro", "/", "--", nativePath)
+	} else {
+		for _, input := range plan.Git.Local {
+			if !input.matchesLaunchFiles() {
+				return fail(errOpenCodeStartupChanged)
+			}
+		}
+		start := filepath.Join(slot, "start")
+		args = append(args, "--ro-bind", selfPath, start)
+		data, err := json.Marshal(plan.Git.Local)
+		if err != nil {
+			return fail(err)
+		}
+		verification := filepath.Join(slot, "local-git.json")
+		if err := addData(verification, data); err != nil {
+			return fail(err)
+		}
+		args = append(args, "--remount-ro", "/", "--", start, "--recovery-opencode-snapshot-start",
+			verification, nativePath, native.Args[0])
 	}
-	args = append(args, "--remount-ro", "/", "--chdir", currentDirectory, "--", nativePath)
 	args = append(args, native.Args[1:]...)
 	protected := exec.Command(bwrap, args...)
 	protected.ExtraFiles = extra

@@ -150,6 +150,9 @@ func run() (resultErr error) {
 	if len(os.Args) >= 2 && os.Args[1] == "--browser-open" {
 		return browseropen.Open(os.Args[2:])
 	}
+	if len(os.Args) >= 5 && os.Args[1] == "--recovery-opencode-snapshot-start" {
+		return recovery.RunOpenCodeSnapshotStart(os.Args[2], os.Args[3:])
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--recovery-opencode-snapshot-guard" {
 		return recovery.RunOpenCodeSnapshotGuard()
 	}
