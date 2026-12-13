@@ -93,6 +93,9 @@ func closeOpenCodeGitMounts(mounts []openCodeGitMount) error {
 		}
 		// The mount helper exits directly after this call. Namespace copies
 		// can outlive the parent briefly while the backend guard shuts down.
+		if mount.view.watch != nil {
+			mount.view.watch.close()
+		}
 		mount.view.backing.Close()
 	}
 	return result

@@ -3,6 +3,8 @@
 package recovery
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -144,9 +146,7 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 			// A staged mount must disappear on EOF or explicit detachment.
 			routes := view.state.Routes
 			if linked {
-				if err := view.detach(); err != nil {
-					t.Fatal(err)
-				}
+				testOpenCodeGitWatchAfterDetach(t, view, working, mounted(working))
 			}
 			if !linked {
 				// A service manager can signal the mount helper before the
@@ -172,4 +172,60 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A retained FUSE descriptor must continue to report host edits after the
+// public staging mount has gone away, without rewriting the backing data.
+func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess, source, projected string) {
+	t.Helper()
+	mount, err := os.Open(projected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mount.Close()
+	alias := fmt.Sprintf("/proc/self/fd/%d", mount.Fd())
+	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	if _, err := unix.InotifyAddWatch(fd, alias, unix.IN_MODIFY); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.detach(); err != nil {
+		t.Fatal(err)
+	}
+	poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	name := "watched.txt"
+	live := filepath.Join(source, name)
+	check := func(want []byte) {
+		t.Helper()
+		if n, err := unix.Poll(poll, 2000); err != nil || n != 1 {
+			t.Fatalf("external edit did not reach the detached Git view: %v", err)
+		}
+		var event [512]byte
+		n, err := unix.Read(fd, event[:])
+		if err != nil || !bytes.Contains(event[:n], []byte(name)) {
+			t.Fatalf("wrong filesystem change observed: %v", err)
+		}
+		for _, path := range []string{live, filepath.Join(alias, name)} {
+			if contents, err := os.ReadFile(path); err != nil || !bytes.Equal(contents, want) {
+				t.Fatalf("edit readback differs: %q, %v", contents, err)
+			}
+		}
+	}
+	initial := []byte("ordinary file written on the host")
+	if err := os.WriteFile(live, initial, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(initial)
+	replacement := []byte("atomic editor save")
+	incoming := filepath.Join(source, ".new-watched")
+	if err := os.WriteFile(incoming, replacement, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(incoming, live); err != nil {
+		t.Fatal(err)
+	}
+	check(replacement)
 }

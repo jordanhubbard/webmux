@@ -28,6 +28,7 @@ type openCodeGitView struct {
 	inode   uint64
 	parents map[string]openCodeGitLocalInput
 	inputs  map[string]*gitViewFile
+	watch   *openCodeGitWatch
 }
 
 type gitViewFile struct {
@@ -105,12 +106,27 @@ func newOpenCodeGitView(source string, inputs []openCodeGitLocalInput) (*openCod
 }
 
 func (v *openCodeGitView) mount(target string) (*fuse.Server, error) {
+	watch, err := newOpenCodeGitWatch(v)
+	if err != nil {
+		return nil, err
+	}
+	v.watch = watch
 	zero := time.Duration(0)
-	return fs.Mount(target, v.root, &fs.Options{
+	server, err := fs.Mount(target, v.root, &fs.Options{
 		AttrTimeout: &zero, EntryTimeout: &zero, NegativeTimeout: &zero,
 		RootStableAttr: &fs.StableAttr{Ino: v.inode},
 		MountOptions:   fuse.MountOptions{FsName: "webmux-opencode", Name: "webmux-opencode", Options: []string{"default_permissions"}},
 	})
+	if err != nil {
+		watch.close()
+		return nil, err
+	}
+	if err := watch.start(target); err != nil {
+		watch.close()
+		_ = server.Unmount()
+		return nil, err
+	}
+	return server, nil
 }
 
 func openGitViewAt(parent int, leaf string, flags, mode uint64) (int, error) {
@@ -227,6 +243,9 @@ func (n *gitViewNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 	}
 	defer unix.Close(parent)
 	path := filepath.Join(n.path(), name)
+	if n.view.watch != nil {
+		_ = n.view.watch.observe(parent, n.path())
+	}
 	if file, ok := n.view.inputs[path]; ok {
 		if !file.input.Present {
 			return nil, unix.ENOENT
@@ -339,7 +358,10 @@ func (n *gitViewNode) Statfs(_ context.Context, out *fuse.StatfsOut) syscall.Err
 	return 0
 }
 
-func (n *gitViewNode) Open(_ context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {
+func (n *gitViewNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {
+	if n.view.watch != nil && n.view.watch.isNotification(ctx, n.path()) {
+		return gitViewNotificationHandle{}, fuse.FOPEN_DIRECT_IO, 0
+	}
 	fd, err := n.open(uint64(flags&^(unix.O_APPEND|fuse.FMODE_EXEC)), 0)
 	if err != nil {
 		return nil, 0, fs.ToErrno(err)
@@ -388,6 +410,9 @@ func (n *gitViewNode) Readdir(context.Context) (fs.DirStream, syscall.Errno) {
 		return nil, fs.ToErrno(err)
 	}
 	defer unix.Close(parent)
+	if n.view.watch != nil {
+		_ = n.view.watch.observe(parent, n.path())
+	}
 	fd, err := openGitViewAt(parent, ".", unix.O_DIRECTORY|unix.O_RDONLY, 0)
 	if err != nil {
 		return nil, fs.ToErrno(err)
