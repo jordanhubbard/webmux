@@ -163,6 +163,42 @@ func TestClaudeCompletionRequiresQuietStopAndSettledJournal(t *testing.T) {
 			t.Fatalf("task negotiation %t: %+v", modern, task)
 		}
 	}
+	original := hostSnapshot(t).TaskCheckpoint
+	if !authenticTaskCheckpoint(original, testHostKey) || original.Status != "complete" {
+		t.Fatalf("expected a signed completion before changing the journal: %+v", original)
+	}
+	for _, tc := range []struct{ name, content, reason string }{
+		{"shorter journal", strings.Replace(journal, "Fixture", "Short", 1), "native-journal-behind-checkpoint"},
+		{"same-size edit", strings.Replace(journal, "Fixture", "Changed", 1), "native-journal-history-conflict"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(file, []byte(tc.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			state, err := reconcileHostTask(t.Context(), testHostSession, testHostKey, hostSnapshot(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !authenticTaskCheckpoint(state.Task, testHostKey) || state.Task.Status != "unknown" ||
+				state.Task.Reason != tc.reason || state.TaskCheckpoint == nil || state.TaskHistory == nil ||
+				state.TaskCheckpoint.Signature != original.Signature || state.TaskHistory.Signature != original.Signature {
+				t.Fatalf("changed journal replaced signed history: task=%+v checkpoint=%+v history=%+v",
+					state.Task, state.TaskCheckpoint, state.TaskHistory)
+			}
+		})
+	}
+	extended := journal + "{\"type\":\"file-history-snapshot\"}\n"
+	if err := os.WriteFile(file, []byte(extended), 0600); err != nil {
+		t.Fatal(err)
+	}
+	state, err := reconcileHostTask(t.Context(), testHostSession, testHostKey, hostSnapshot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !authenticTaskCheckpoint(state.Task, testHostKey) || state.Task.Status != "complete" ||
+		state.Task.SourceBytes != int64(len(extended)) || state.Task.BoundaryOffset != original.BoundaryOffset {
+		t.Fatalf("valid append did not preserve the settled turn: %+v", state.Task)
+	}
 	stop.Quiescent = false
 	if !capture(stop) {
 		t.Fatal("a matching nonquiet Stop must invalidate the earlier observation")
