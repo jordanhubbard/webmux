@@ -15,10 +15,12 @@ import (
 )
 
 const (
-	claudeCompleteReason          = "native-claude-turn-complete"
-	claudePromptPendingReason     = "native-claude-prompt-awaiting-model"
-	claudeFollowupPendingReason   = "native-claude-tool-result-awaiting-model"
-	claudeBackgroundPendingReason = "native-claude-background-work-pending"
+	claudeCompleteReason             = "native-claude-turn-complete"
+	claudePromptPendingReason        = "native-claude-prompt-awaiting-model"
+	claudeFollowupPendingReason      = "native-claude-tool-result-awaiting-model"
+	claudeBackgroundPendingReason    = "native-claude-background-work-pending"
+	claudeToolOutcomeUncertainReason = "native-claude-tool-outcome-uncertain"
+	claudeUserInterruptedReason      = "native-claude-user-interrupt-recorded"
 )
 
 // Bind the latest authenticated hook to committed records for the same prompt.
@@ -77,11 +79,12 @@ func inspectClaudeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	interrupted := sameTurn && a.claudeTurn.Interrupted
 	complete := sameTurn && a.claudeTurn.Quiescent && evidence.settledOffset > 0
 	pending := sameTurn && a.claudeTurn.Event == "UserPromptSubmit" && evidence.pendingOffset > 0
-	if err != nil || !evidence.unmatched && !evidence.background && !interrupted && !complete && !pending {
+	uncertainTool := evidence.unmatched || (pending && evidence.failedToolPrompt == evidence.promptID)
+	if err != nil || !uncertainTool && !evidence.background && !interrupted && !complete && !pending {
 		return checkpoint
 	}
 	// A quiet Stop still has to extend the previously authenticated journal.
-	if (complete || pending) && !evidence.unmatched && previous != nil && previous.Provider == a.CLI &&
+	if (complete || pending) && !uncertainTool && previous != nil && previous.Provider == a.CLI &&
 		previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous) {
 		if before.Size() < previous.SourceBytes {
 			return unknownTask(a, "native-journal-behind-checkpoint")
@@ -100,12 +103,12 @@ func inspectClaudeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		return checkpoint
 	}
 	switch {
-	case evidence.unmatched:
-		checkpoint.Reason = "native-claude-tool-outcome-uncertain"
+	case uncertainTool:
+		checkpoint.Reason = claudeToolOutcomeUncertainReason
 	case evidence.background:
 		checkpoint.Reason = claudeBackgroundPendingReason
 	case interrupted:
-		checkpoint.Reason = "native-claude-user-interrupt-recorded"
+		checkpoint.Reason = claudeUserInterruptedReason
 	case complete:
 		checkpoint.Status, checkpoint.Scope, checkpoint.Reason = "complete", "turn", claudeCompleteReason
 		checkpoint.BoundaryOffset, checkpoint.Sequence = evidence.settledOffset, evidence.settledSequence
@@ -137,14 +140,15 @@ func copyClaudePrefix(ctx context.Context, file *os.File, size int64, destinatio
 }
 
 type claudeJournalEvidence struct {
-	promptID        string
-	unmatched       bool
-	background      bool
-	settledOffset   int64
-	settledSequence uint64
-	pendingOffset   int64
-	pendingSequence uint64
-	pendingReason   string
+	failedToolPrompt string
+	promptID         string
+	unmatched        bool
+	background       bool
+	settledOffset    int64
+	settledSequence  uint64
+	pendingOffset    int64
+	pendingSequence  uint64
+	pendingReason    string
 }
 
 func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity) (claudeJournalEvidence, error) {
@@ -283,6 +287,7 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 			ID        string `json:"id"`
 			Name      string `json:"name"`
 			ToolUseID string `json:"tool_use_id"`
+			IsError   bool   `json:"is_error"`
 		}
 		if len(record.Message.Content) != 0 && record.Message.Content[0] == '[' {
 			if err := json.Unmarshal(record.Message.Content, &parts); err != nil {
@@ -313,6 +318,11 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 					return claudeJournalEvidence{}, errors.New("ambiguous Claude tool result")
 				}
 				allPendingToolResults = allPendingToolResults && tool.prompt != "" && tool.prompt == pendingPrompt
+				// An error result can be written after a command already made
+				// external changes. It does not establish a safe continuation.
+				if part.IsError && tool.prompt != "" && tool.prompt == pendingPrompt {
+					evidence.failedToolPrompt = tool.prompt
+				}
 				tool.matched = true
 				tools[part.ToolUseID] = tool
 				if len(parts) == 1 {

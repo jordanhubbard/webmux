@@ -46,6 +46,9 @@ func TestClaudeTurnRequiresAuthenticatedInterruptionOfLatestJournalPrompt(t *tes
 		if got.Validate() != nil || got.Status != "unknown" || got.Reason != reason || got.AllowsAutomaticNative(&a) {
 			t.Fatalf("unexpected Claude recovery decision: %+v, want %s", got, reason)
 		}
+		if got.DiagnosticReason() != reason {
+			t.Fatalf("startup diagnostic = %q, want %q", got.DiagnosticReason(), reason)
+		}
 	}
 	submit := claudeSessionObservation{Event: "UserPromptSubmit", SessionID: id, Transcript: file, Cwd: cwd, PromptID: "prompt-one"}
 	cancel := submit
@@ -243,6 +246,7 @@ func TestClaudePendingCheckpointFollowsAuthenticatedJournal(t *testing.T) {
 	contextAttachment := line(`"type":"attachment","uuid":"context-one","parentUuid":"user-one","attachment":{"type":"session_context"}`)
 	toolAfterContext := strings.ReplaceAll(tool, "user-one", "context-one")
 	result := line(`"type":"user","uuid":"tool-result","parentUuid":"tool-message","promptId":"prompt-one","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_one","content":"private result"}]}`)
+	failedResult := strings.Replace(result, `"content":"private result"`, `"is_error":true,"content":"Exit code 137"`, 1)
 	submit := claudeSessionObservation{Event: "UserPromptSubmit", SessionID: id, Transcript: file, Cwd: cwd, PromptID: "prompt-one"}
 	write(prompt)
 	if !recordClaudeTurn(testHostSession, testHostKey, instance, cwd, submit) {
@@ -258,6 +262,7 @@ func TestClaudePendingCheckpointFollowsAuthenticatedJournal(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, content, status, reason string }{
 		{"committed tool result", prompt + tool + result, "in-progress", claudeFollowupPendingReason},
+		{"failed tool result may have side effects", prompt + tool + failedResult, "unknown", "native-claude-tool-outcome-uncertain"},
 		{"native context chain", prompt + contextAttachment + toolAfterContext + result, "in-progress", claudeFollowupPendingReason},
 		{"unrecognized attachment", prompt + strings.ReplaceAll(contextAttachment, "session_context", "unknown") + toolAfterContext + result, "unknown", "provider-task-evidence-unavailable"},
 		{"unmatched tool", prompt + tool, "unknown", "native-claude-tool-outcome-uncertain"},
