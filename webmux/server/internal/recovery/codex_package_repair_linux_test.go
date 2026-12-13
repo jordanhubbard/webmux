@@ -98,6 +98,28 @@ func TestWaitingWorkerRepairsOnlyBoundCodexDaemonBeforeConsumption(t *testing.T)
 			t.Fatalf("%s: %q instead of %q (%v)", file, got, want, err)
 		}
 	}
+	// Standard Linux developer installations can contain group-writable
+	// release directories. This only bars replacement of damaged bytes.
+	release := filepath.Dir(filepath.Dir(path))
+	if err := os.Chmod(release, 0775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, original, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := pkg.repair(t.Context(), *cli.Configuration.Executable); err != nil {
+		t.Fatal("healthy group-writable release", err)
+	}
+	if err := os.WriteFile(path, damaged, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := pkg.repair(t.Context(), *cli.Configuration.Executable); err == nil {
+		t.Fatal("repaired a group-writable damaged release")
+	}
+	expect(path, damaged)
+	if err := os.Chmod(release, 0700); err != nil {
+		t.Fatal(err)
+	}
 	// An altered package receipt and legitimate native package reselection
 	// each leave the managed installation under its original owner.
 	forged := hostSnapshot(t)

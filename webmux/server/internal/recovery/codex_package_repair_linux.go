@@ -26,11 +26,16 @@ const codexDaemonRoot = "packages/app-server-daemon"
 const codexRepairRoot = codexDaemonRoot + "/.webmux-repairs"
 const codexRepairOwnerPrefix = "install-lock-webmux-"
 
+// These releases use the qualified Linux daemon package and lock protocols.
+func supportsCodexDaemonRepair(version string) bool {
+	return version == "codex-cli 0.177.3" || version == "codex-cli 0.177.4"
+}
+
 func repairCodexWriterPackage(ctx context.Context, state HostState, key string, prepared preparedAction) error {
 	witness, cli := state.CodexWriter, state.CLI
 	if witness == nil || witness.Package == nil || cli == nil || !state.Recording ||
 		state.Control == nil || state.Control.Instance == cli.Instance ||
-		cli.CLI != "codex" || cli.Platform != "linux" || cli.Version != "codex-cli 0.177.3" ||
+		cli.CLI != "codex" || cli.Platform != "linux" || !supportsCodexDaemonRepair(cli.Version) ||
 		!witness.Processes.Boot.restartedOn(currentExecutionBoot()) ||
 		!reflect.DeepEqual(prepared.Configuration, cli.Configuration) ||
 		!hmac.Equal([]byte(witness.Signature), []byte(witness.sign(key))) {
@@ -96,15 +101,6 @@ func (p codexWriterPackage) repair(ctx context.Context, source NativeExecutable)
 	if !p.selected(root) {
 		return nil // The native package manager selected a newer release.
 	}
-	for dir := filepath.Dir(p.Name); ; dir = filepath.Dir(dir) {
-		info, err := root.Lstat(dir)
-		if err != nil || !info.IsDir() || !ownedCodexFile(info, p.UID) {
-			return errors.New("original package directory is unavailable or changed")
-		}
-		if dir == "." {
-			break
-		}
-	}
 	path := filepath.Join(p.Home, p.Name)
 	if image, err := readNativeExecutable(ctx, path); err == nil && image.Path == path && image.SHA256 == source.SHA256 {
 		if info, err := root.Lstat(p.Name); err == nil && p.matchesOriginal(info) {
@@ -114,9 +110,15 @@ func (p codexWriterPackage) repair(ctx context.Context, source NativeExecutable)
 		// before releasing its directory lock. Only our retained damaged
 		// inode distinguishes this from a native package replacement.
 		if saved, err := root.Lstat(p.damagedBackup()); err == nil && p.matchesOriginal(saved) {
+			if err := p.checkPackageDirectories(root); err != nil {
+				return err
+			}
 			return p.finishPublishedRepair(root)
 		}
 		return nil
+	}
+	if err := p.checkPackageDirectories(root); err != nil {
+		return err
 	}
 	release, err := p.lock(root)
 	if err != nil {
@@ -149,6 +151,21 @@ func (p codexWriterPackage) repair(ctx context.Context, source NativeExecutable)
 		return errors.New("a native daemon is using the selected package")
 	}
 	return p.replace(ctx, root, source, info)
+}
+
+// Directory ownership is a mutation guard. A healthy native executable
+// can use the normal Recover path even when its release is group-writable.
+func (p codexWriterPackage) checkPackageDirectories(root *os.Root) error {
+	for dir := filepath.Dir(p.Name); ; dir = filepath.Dir(dir) {
+		info, err := root.Lstat(dir)
+		if err != nil || !info.IsDir() || !ownedCodexFile(info, p.UID) {
+			return errors.New("original package directory is unavailable or changed")
+		}
+		if dir == "." {
+			break
+		}
+	}
+	return nil
 }
 
 func (p codexWriterPackage) matchesOriginal(info os.FileInfo) bool {

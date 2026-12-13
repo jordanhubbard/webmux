@@ -20,7 +20,7 @@ import (
 // Flush only that copy when it is the authenticated journal writer.
 func persistCodexWriterPackage(ctx context.Context, state HostState, activity Activity, key string) *codexWriterPackage {
 	witness := state.CodexWriter
-	if ctx.Err() != nil || activity.CLI != "codex" || activity.CLIVersion != "codex-cli 0.177.3" ||
+	if ctx.Err() != nil || activity.CLI != "codex" || !supportsCodexDaemonRepair(activity.CLIVersion) ||
 		!activity.Running || witness == nil || state.CLI == nil ||
 		!reflect.DeepEqual(witness.CLI, *state.CLI) ||
 		!hmac.Equal([]byte(witness.Signature), []byte(witness.sign(key))) {
