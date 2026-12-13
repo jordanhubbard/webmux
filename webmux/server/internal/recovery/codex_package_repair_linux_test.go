@@ -152,18 +152,21 @@ func TestWaitingWorkerRepairsOnlyBoundCodexDaemonBeforeConsumption(t *testing.T)
 	// Simulate the lock left by a severed earlier recovery and a surviving
 	// damaged inode backup from before its publication boundary.
 	stale := filepath.Join(home, codexDaemonRoot, codexRepairOwnerPrefix+"stopped")
-	if err := os.Mkdir(stale, 0700); err != nil {
-		t.Fatal(err)
-	}
-	for file, value := range map[string]string{"boot": priorBoot.Boot, "pid": "3"} {
-		if err := os.WriteFile(filepath.Join(stale, file), []byte(value), 0600); err != nil {
+	strandOldLock := func() {
+		if err := os.Mkdir(stale, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for file, value := range map[string]string{"boot": priorBoot.Boot, "pid": "3"} {
+			if err := os.WriteFile(filepath.Join(stale, file), []byte(value), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(stale, directory); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink(stale, directory); err != nil {
-		t.Fatal(err)
-	}
-	backup := filepath.Join(home, codexRepairRoot, fmt.Sprintf("damaged-%x-%x", pkg.Device, pkg.Inode))
+	strandOldLock()
+	backup := filepath.Join(home, pkg.damagedBackup())
 	if err := os.Mkdir(filepath.Dir(backup), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +181,7 @@ func TestWaitingWorkerRepairsOnlyBoundCodexDaemonBeforeConsumption(t *testing.T)
 	if to, err := os.Readlink(selection); err != nil || to != "releases/original" {
 		t.Fatal(to, err)
 	}
+	strandOldLock()
 	if err := pkg.repair(context.Background(), *cli.Configuration.Executable); err != nil {
 		t.Fatal("retry after rename", err)
 	}

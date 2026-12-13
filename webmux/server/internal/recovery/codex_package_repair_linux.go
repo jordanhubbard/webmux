@@ -107,10 +107,16 @@ func (p codexWriterPackage) repair(ctx context.Context, source NativeExecutable)
 	}
 	path := filepath.Join(p.Home, p.Name)
 	if image, err := readNativeExecutable(ctx, path); err == nil && image.Path == path && image.SHA256 == source.SHA256 {
-		if info, err := root.Lstat(p.Name); err == nil && info.Sys().(*syscall.Stat_t).Ino == p.Inode {
+		if info, err := root.Lstat(p.Name); err == nil && p.matchesOriginal(info) {
 			return nil
 		}
-		return syncCodexPackageDirs(root, filepath.Dir(p.Name))
+		// A prior worker may have published the replacement and lost power
+		// before releasing its directory lock. Only our retained damaged
+		// inode distinguishes this from a native package replacement.
+		if saved, err := root.Lstat(p.damagedBackup()); err == nil && p.matchesOriginal(saved) {
+			return p.finishPublishedRepair(root)
+		}
+		return nil
 	}
 	release, err := p.lock(root)
 	if err != nil {
@@ -143,6 +149,27 @@ func (p codexWriterPackage) repair(ctx context.Context, source NativeExecutable)
 		return errors.New("a native daemon is using the selected package")
 	}
 	return p.replace(ctx, root, source, info)
+}
+
+func (p codexWriterPackage) matchesOriginal(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.Mode().IsRegular() && ownedCodexFile(info, p.UID) && uint64(st.Dev) == p.Device && st.Ino == p.Inode
+}
+
+func (p codexWriterPackage) damagedBackup() string {
+	return filepath.Join(codexRepairRoot, fmt.Sprintf("damaged-%x-%x", p.Device, p.Inode))
+}
+
+func (p codexWriterPackage) finishPublishedRepair(root *os.Root) error {
+	release, err := p.lock(root)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if !p.selected(root) {
+		return nil
+	}
+	return syncCodexPackageDirs(root, filepath.Dir(p.Name), codexRepairRoot)
 }
 
 func (p codexWriterPackage) lock(root *os.Root) (func(), error) {
@@ -200,10 +227,23 @@ func (p codexWriterPackage) lock(root *os.Root) (func(), error) {
 		"started_at": strconv.FormatInt(time.Now().Unix(), 10),
 		"boot":       boot.Boot,
 	} {
-		if err := root.WriteFile(filepath.Join(owner, name), []byte(value), 0600); err != nil {
+		file, err := root.OpenFile(filepath.Join(owner, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
 			discard()
 			return nil, err
 		}
+		_, err = file.WriteString(value)
+		if err == nil {
+			err = file.Sync()
+		}
+		if err := errors.Join(err, file.Close()); err != nil {
+			discard()
+			return nil, err
+		}
+	}
+	if err := syncCodexPackageDirs(root, owner); err != nil {
+		discard()
+		return nil, err
 	}
 	target := filepath.Join(p.Home, owner)
 	if err := root.Symlink(target, lock); err != nil {
@@ -363,7 +403,7 @@ func (p codexWriterPackage) replace(ctx context.Context, root *os.Root, source N
 	}
 	// Preserve the damaged inode before switching the only path used by Codex.
 	// A retry after interruption can verify and reuse the same retained copy.
-	backup := filepath.Join(codexRepairRoot, fmt.Sprintf("damaged-%x-%x", p.Device, p.Inode))
+	backup := p.damagedBackup()
 	if err := root.Link(p.Name, backup); err != nil {
 		saved, statErr := root.Lstat(backup)
 		if !errors.Is(err, os.ErrExist) || statErr != nil || !os.SameFile(saved, observed) {
