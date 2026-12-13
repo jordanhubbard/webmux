@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -147,6 +148,43 @@ func TestSessionLifecycleAndStaleGeneration(t *testing.T) {
 	}
 	if len(b.List("owner")) != 0 {
 		t.Fatal("deleted session retained")
+	}
+	assertSessionDeletionSource(t, store, s.ID, "request")
+}
+
+func assertSessionDeletionSource(t *testing.T, store *storage.Store, id, want string) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(store.Home, "data", "events", "events-*.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, name := range files {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		for {
+			var event struct {
+				Type   string `json:"type"`
+				ID     string `json:"session_id"`
+				Source string `json:"source"`
+			}
+			err := decoder.Decode(&event)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if event.Type == "session_deleted" && event.ID == id {
+				found = append(found, event.Source)
+			}
+		}
+	}
+	if len(found) != 1 || found[0] != want {
+		t.Fatalf("deletion sources for %s = %q, want exactly [%q]", id, found, want)
 	}
 }
 

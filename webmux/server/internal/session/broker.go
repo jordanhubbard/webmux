@@ -917,10 +917,20 @@ func (b *Broker) Patch(owner, id string, patch Patch) (Session, error) {
 	return e.value.clone(), nil
 }
 
+type deleteSource string
+
+const (
+	deleteRequested            deleteSource = "request"
+	deleteAgentAccessRevoked   deleteSource = "agent_access_revoked"
+	deleteDuplicateAgentAttach deleteSource = "duplicate_agent_attach"
+	deleteSlaveReset           deleteSource = "slave_reset"
+)
+
 func (b *Broker) Delete(owner, id string) error {
-	return b.deleteSession(owner, id, 1000, "Session deleted")
+	return b.deleteSession(owner, id, deleteRequested, 1000, "Session deleted")
 }
-func (b *Broker) deleteSession(owner, id string, code int, reason string) error {
+
+func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, reason string) error {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
@@ -982,7 +992,7 @@ func (b *Broker) deleteSession(owner, id string, code int, reason string) error 
 		r.stop()
 		r.log.stop("deleted")
 	}
-	b.audit(map[string]any{"type": "session_deleted", "session_id": id})
+	b.audit(map[string]any{"type": "session_deleted", "session_id": id, "source": source})
 	b.emitLocked(e, "session.deleted", map[string]any{})
 	b.mu.Unlock()
 	if r != nil {

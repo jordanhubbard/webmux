@@ -29,6 +29,7 @@ func TestSlaveResetClosesAllOwnersAndAgentPanes(t *testing.T) {
 		if _, err := b.Get(old.Owner, old.ID); !errors.Is(err, ErrNotFound) {
 			t.Fatal("old terminal survived", err)
 		}
+		assertSessionDeletionSource(t, store, old.ID, "slave_reset")
 	}
 	for _, p := range processes {
 		select {
