@@ -30,6 +30,7 @@ type openCodeGitWatch struct {
 	mount   *os.File
 	dirsMu  sync.RWMutex
 	dirs    map[string]string
+	seen    map[string]map[string]unix.Stat_t
 	request atomic.Pointer[gitViewNotification]
 	done    chan struct{}
 }
@@ -54,7 +55,10 @@ func newOpenCodeGitWatch(view *openCodeGitView) (*openCodeGitWatch, error) {
 	if err != nil {
 		return nil, err
 	}
-	watch := &openCodeGitWatch{view: view, queue: os.NewFile(uintptr(fd), "webmux-opencode-git-watch"), dirs: make(map[string]string)}
+	watch := &openCodeGitWatch{
+		view: view, queue: os.NewFile(uintptr(fd), "webmux-opencode-git-watch"),
+		dirs: make(map[string]string), seen: make(map[string]map[string]unix.Stat_t),
+	}
 	if err := watch.observe(int(view.backing.Fd()), "."); err != nil {
 		watch.queue.Close()
 		return nil, err
@@ -106,8 +110,11 @@ func (w *openCodeGitWatch) observe(fd int, dir string) error {
 	if markErr != nil {
 		return fmt.Errorf("mark watched directory: %w", markErr)
 	}
+	if _, known := w.dirs[key]; !known {
+		w.seen[key], err = w.scanDirectory(fd, dir)
+	}
 	w.dirs[key] = dir
-	return nil
+	return err
 }
 
 func (w *openCodeGitWatch) start(path string) error {
@@ -150,7 +157,9 @@ func (w *openCodeGitWatch) serve() {
 			}
 			mask := binary.NativeEndian.Uint64(batch[8:])
 			pid := binary.NativeEndian.Uint32(batch[20:])
-			if pid != uint32(os.Getpid()) {
+			if mask&unix.FAN_Q_OVERFLOW != 0 {
+				w.rescan(thread)
+			} else if pid != uint32(os.Getpid()) {
 				switch {
 				case mask&(unix.FAN_RENAME|unix.FAN_ONDIR) == unix.FAN_RENAME|unix.FAN_ONDIR:
 					w.movedDirectory(batch[header:size])
@@ -221,6 +230,15 @@ func (w *openCodeGitWatch) movedDirectory(info []byte) {
 		w.dirsMu.RUnlock()
 		return
 	}
+	w.dirsMu.RUnlock()
+	w.relocateWatchedDirectories(oldPath, newPath)
+}
+
+func (w *openCodeGitWatch) relocateWatchedDirectories(oldPath, newPath string) {
+	if w.view.protected(oldPath) || w.view.protected(newPath) {
+		return
+	}
+	w.dirsMu.RLock()
 	moved := make(map[string]string)
 	for key, path := range w.dirs {
 		if path == oldPath || strings.HasPrefix(path, oldPath+"/") {
@@ -249,31 +267,31 @@ func (w *openCodeGitWatch) movedDirectory(info []byte) {
 
 // A mark can outlive a rename, so resolve the current directory from the
 // view's backing descriptor and verify the event's filesystem handle again.
-func (w *openCodeGitWatch) eventParent(info []byte) (parent int, dir, name string, ok bool) {
+func (w *openCodeGitWatch) eventParent(info []byte) (parent int, key, dir, name string, ok bool) {
 	event := readGitWatchName(info)
 	if event.kind != unix.FAN_EVENT_INFO_TYPE_DFID_NAME {
-		return -1, "", "", false
+		return -1, "", "", "", false
 	}
 	w.dirsMu.RLock()
 	dir, known := w.dirs[event.key]
 	w.dirsMu.RUnlock()
 	if !known || w.view.protected(filepath.Join(dir, event.name)) {
-		return -1, "", "", false
+		return -1, "", "", "", false
 	}
 	parent, err := w.view.directory(dir)
 	if err != nil {
-		return -1, "", "", false
+		return -1, "", "", "", false
 	}
 	actual, err := gitWatchDirectoryKey(parent)
 	if err != nil || actual != event.key {
 		unix.Close(parent)
-		return -1, "", "", false
+		return -1, "", "", "", false
 	}
-	return parent, dir, event.name, true
+	return parent, event.key, dir, event.name, true
 }
 
 func (w *openCodeGitWatch) changed(info []byte, thread uint32) {
-	parent, dir, name, ok := w.eventParent(info)
+	parent, key, dir, name, ok := w.eventParent(info)
 	if !ok {
 		return
 	}
@@ -283,6 +301,11 @@ func (w *openCodeGitWatch) changed(info []byte, thread uint32) {
 		return
 	}
 
+	w.rememberChange(key, name, &st)
+	w.notifyWrite(dir, name, thread)
+}
+
+func (w *openCodeGitWatch) notifyWrite(dir, name string, thread uint32) {
 	path := filepath.Join(dir, name)
 	// Events are inode-based. The retained mount descriptor continues to
 	// address the same FUSE inodes after the host path has been detached.
@@ -309,14 +332,18 @@ func gitViewIsAbsent(parent int, name string) bool {
 // unlink handler acknowledges this request without unlinking anything on the
 // backing filesystem, even if the host recreates the name during replay.
 func (w *openCodeGitWatch) removed(info []byte, thread uint32, directory bool) {
-	parent, dir, name, ok := w.eventParent(info)
+	parent, key, dir, name, ok := w.eventParent(info)
 	if !ok {
 		return
 	}
 	defer unix.Close(parent)
-	if !gitViewIsAbsent(parent, name) {
+	if !gitViewIsAbsent(parent, name) || !w.rememberChange(key, name, nil) {
 		return
 	}
+	w.notifyRemoval(dir, name, thread, directory)
+}
+
+func (w *openCodeGitWatch) notifyRemoval(dir, name string, thread uint32, directory bool) {
 	mounted, err := openGitViewAt(int(w.mount.Fd()), dir, unix.O_PATH|unix.O_DIRECTORY, 0)
 	if err != nil {
 		return
@@ -334,7 +361,7 @@ func (w *openCodeGitWatch) removed(info []byte, thread uint32, directory bool) {
 // A directory already exists in the backing tree. Replay its arrival in the
 // view without creating another directory or replacing the original inode.
 func (w *openCodeGitWatch) appearedDirectory(info []byte, thread uint32) {
-	parent, dir, name, ok := w.eventParent(info)
+	parent, key, dir, name, ok := w.eventParent(info)
 	if !ok {
 		return
 	}
@@ -343,6 +370,13 @@ func (w *openCodeGitWatch) appearedDirectory(info []byte, thread uint32) {
 	if err := unix.Fstatat(parent, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return
 	}
+	if !w.rememberChange(key, name, &st) {
+		return
+	}
+	w.notifyDirectory(dir, name, thread)
+}
+
+func (w *openCodeGitWatch) notifyDirectory(dir, name string, thread uint32) {
 	mounted, err := openGitViewAt(int(w.mount.Fd()), dir, unix.O_PATH|unix.O_DIRECTORY, 0)
 	if err != nil {
 		return
