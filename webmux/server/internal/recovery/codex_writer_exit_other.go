@@ -2,7 +2,12 @@
 
 package recovery
 
-import "os"
+import (
+	"context"
+	"os"
+)
+
+func persistCodexWriterPackage(context.Context, HostState, Activity, string) {}
 
 func observeCodexWriter(int, string) *codexWriterProcesses { return nil }
 

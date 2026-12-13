@@ -649,6 +649,9 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 			checkpoint = unknownTask(a, "task-checkpoint-integrity-unavailable")
 		} else {
 			checkpoint = inspectNativeTask(ctx, a, previous, true)
+			if taskHistoryAnchor(checkpoint) && a.NativeEvidence == "process-state" {
+				persistCodexWriterPackage(ctx, observed, a, key)
+			}
 		}
 	}
 	if err := ctx.Err(); err != nil {
