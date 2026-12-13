@@ -563,3 +563,38 @@ func TestOpenCodeSnapshotProjectsTUIConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenCodeSnapshotProjectsSkillAssets(t *testing.T) {
+	directory := t.TempDir()
+	skills := filepath.Join(directory, ".opencode", "skills")
+	assets := filepath.Join(skills, "fixture")
+	if err := os.MkdirAll(assets, 0700); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(assets, "helper")
+	original := []byte("#!/bin/sh\nprintf original")
+	if err := os.WriteFile(script, original, 0700); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.New()
+	launch := &openCodeSnapshotLaunch{Root: directory}
+	proof := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest),
+		systemGit: &openCodeGitSystemSelection{capture: launch}}
+	if err := proof.addStartupTree(skills); err != nil {
+		t.Fatal(err)
+	}
+	if len(launch.StartupInputs) != 3 || !launch.StartupInputs[0].Directory || !launch.StartupInputs[1].Directory {
+		t.Fatalf("skill tree was not captured: %+v", launch.StartupInputs)
+	}
+	file := launch.StartupInputs[2]
+	node := &gitViewFile{input: file}
+	if file.Path != script || !bytes.Equal(file.Content, original) || node.mode()&0111 != 0100 || !file.matchesLaunchFiles() {
+		t.Fatalf("invalid executable asset view: %+v", file)
+	}
+	if err := os.Chmod(script, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if file.matchesLaunchFiles() {
+		t.Fatal("the executable asset changed mode after capture")
+	}
+}

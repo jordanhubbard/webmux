@@ -168,7 +168,8 @@ func validOpenCodeLocalInputs(inputs []openCodeLocalInput) bool {
 	for _, input := range inputs {
 		if !filepath.IsAbs(input.Path) || filepath.Clean(input.Path) != input.Path || input.ParentInode == 0 ||
 			(!input.Present && (input.Directory || len(input.Content) != 0)) || input.Empty && !input.Directory ||
-			(input.Directory && len(input.Content) != 0) || len(input.Content) > maxOpenCodeProofBytes || seen[input.Path] {
+			(input.Directory && len(input.Content) != 0) || len(input.Content) > maxOpenCodeProofBytes || seen[input.Path] ||
+			input.ExecuteMode != nil && (!input.Present || input.Directory || *input.ExecuteMode&^0111 != 0) {
 			return false
 		}
 		seen[input.Path] = true
@@ -262,6 +263,12 @@ func (input openCodeLocalInput) matchesLocalInput(inPrivateNamespace bool, size 
 			child.Close()
 		}
 	} else if input.Present {
+		if input.ExecuteMode != nil {
+			info, err := parent.Lstat(name)
+			if err != nil || !info.Mode().IsRegular() || uint32(info.Mode().Perm()&0111) != *input.ExecuteMode {
+				return false
+			}
+		}
 		data, err := readOpenCodeSnapshotFile(parent, name, false, size, nil)
 		if err != nil || len(data) != size || !matches(data) {
 			return false

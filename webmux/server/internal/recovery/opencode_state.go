@@ -117,6 +117,7 @@ type openCodeLocalInput struct {
 	Content      []byte
 	ParentDevice uint64
 	ParentInode  uint64
+	ExecuteMode  *uint32 `json:",omitempty"`
 }
 
 type openCodeGitConfigFiles struct {

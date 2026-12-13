@@ -62,7 +62,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v16\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v17\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit,
 		startupRoots: []string{configRoot, systemRoot}}
 	// Native launch settings can change which files run during startup even
@@ -187,6 +187,9 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 		if err := inputs.addConfig(explicit); err != nil {
 			return "", err
 		}
+	}
+	if err := inputs.addDefaultSkillTrees(configRoot, systemRoot, pluginDirs[2:], projectDisabled, claudeSkills); err != nil {
+		return "", err
 	}
 	for _, dir := range pluginDirs {
 		for _, name := range []string{"plugin", "plugins"} {
@@ -691,6 +694,10 @@ func (p *openCodeInputProof) capturePluginDirectory(path string) error {
 }
 
 func (p *openCodeInputProof) recordStartupPath(path string, present, directory, empty bool, content []byte) error {
+	return p.recordStartupInput(path, present, directory, empty, content, nil)
+}
+
+func (p *openCodeInputProof) recordStartupInput(path string, present, directory, empty bool, content []byte, mode *uint32) error {
 	var parent unix.Stat_t
 	for {
 		err := unix.Lstat(filepath.Dir(path), &parent)
@@ -706,10 +713,15 @@ func (p *openCodeInputProof) recordStartupPath(path string, present, directory, 
 		p.observeNamedInput(path, nil)
 	}
 	inputs := &p.systemGit.capture.StartupInputs
-	for _, input := range *inputs {
+	for i := range *inputs {
+		input := &(*inputs)[i]
 		if input.Path == path {
-			if input.Present != present || input.Directory != directory || input.Empty != empty || !bytes.Equal(input.Content, content) {
+			if input.Present != present || input.Directory != directory || input.Empty != empty || !bytes.Equal(input.Content, content) ||
+				input.ExecuteMode != nil && mode != nil && *input.ExecuteMode != *mode {
 				return ErrOpenCodeNotDispatched
+			}
+			if mode != nil {
+				input.ExecuteMode = mode
 			}
 			return nil
 		}
@@ -718,7 +730,7 @@ func (p *openCodeInputProof) recordStartupPath(path string, present, directory, 
 		return ErrOpenCodeNotDispatched
 	}
 	*inputs = append(*inputs, openCodeLocalInput{
-		Path: path, Present: present, Directory: directory, Empty: empty, Content: content,
+		Path: path, Present: present, Directory: directory, Empty: empty, Content: content, ExecuteMode: mode,
 		ParentDevice: uint64(parent.Dev), ParentInode: parent.Ino,
 	})
 	return nil
@@ -853,6 +865,11 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.Root, name str
 			return err
 		}
 		if err := p.capturePluginDirectory(filepath.Join(root.Name(), tree)); err != nil {
+			return err
+		}
+	}
+	for _, tree := range []string{"skill", "skills"} {
+		if err := p.addStartupTree(filepath.Join(root.Name(), tree)); err != nil {
 			return err
 		}
 	}
@@ -991,10 +1008,14 @@ func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 }
 
 func (p *openCodeInputProof) addRootedTree(parent *os.Root, tree string, discoversTUI bool) error {
+	return p.addRootedTreeWithView(parent, tree, discoversTUI, false)
+}
+
+func (p *openCodeInputProof) addRootedTreeWithView(parent *os.Root, tree string, discoversTUI, capture bool) error {
 	path := filepath.Join(parent.Name(), tree)
 	info, err := parent.Lstat(tree)
 	if os.IsNotExist(err) {
-		return p.addAbsentStartupPath(path)
+		return p.addAbsentStartupTree(path, capture)
 	}
 	if err != nil {
 		return err
@@ -1037,6 +1058,11 @@ func (p *openCodeInputProof) addRootedTree(parent *os.Root, tree string, discove
 			}
 			directories[name] = &openCodeTreeDirectory{identity: observed}
 			_ = p.encoder.Encode(name)
+			if capture {
+				if err := p.recordStartupPath(filepath.Join(path, name), true, true, false, nil); err != nil {
+					return err
+				}
+			}
 			return p.encoder.Encode("directory")
 		}
 		if !entry.Type().IsRegular() {
@@ -1046,7 +1072,15 @@ func (p *openCodeInputProof) addRootedTree(parent *os.Root, tree string, discove
 		if err != nil {
 			return err
 		}
-		return p.addFile(root, name, info, nil)
+		if !capture {
+			return p.addFile(root, name, info, nil)
+		}
+		var content bytes.Buffer
+		if err := p.addFile(root, name, info, &content); err != nil {
+			return err
+		}
+		mode := uint32(info.Mode().Perm() & 0111)
+		return p.recordStartupInput(filepath.Join(path, name), true, false, false, content.Bytes(), &mode)
 	})
 	if err != nil {
 		return err
@@ -1126,6 +1160,7 @@ func (p *openCodeInputProof) addFile(root *os.Root, path string, observed fs.Fil
 		return ErrOpenCodeNotDispatched
 	}
 	_ = p.encoder.Encode(current.Size())
+	_ = p.encoder.Encode(current.Mode().Perm() & 0111)
 	captured := sha256.New()
 	writer := io.MultiWriter(p.digest, captured)
 	if content != nil {

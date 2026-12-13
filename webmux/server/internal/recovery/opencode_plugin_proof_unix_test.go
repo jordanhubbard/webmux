@@ -145,6 +145,7 @@ func TestOpenCodeStartupProofRefusesChangesDuringRead(t *testing.T) {
 }
 
 func TestOpenCodeDiscoveredPluginProofDetectsAddedAndReplacedCode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	cwd := t.TempDir()
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	proof := func() string {
@@ -330,6 +331,7 @@ func TestOpenCodeConfiguredPluginRootsStayInOriginalWorkspace(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofBindsConfigSubstitutions(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	cwd := t.TempDir()
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	t.Setenv("WEBMUX_FIXTURE_INPUT", "{file:selector}")
@@ -366,6 +368,7 @@ func TestOpenCodeStartupProofBindsConfigSubstitutions(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	cwd := t.TempDir()
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	t.Setenv("OPENCODE_CONFIG", "")
@@ -413,6 +416,7 @@ func TestOpenCodeStartupProofBindsNativeFlagSelectors(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofBindsSimulationMode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	cwd := t.TempDir()
 	capture := func(value string) string {
@@ -438,6 +442,7 @@ func TestOpenCodeStartupProofBindsSimulationMode(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofBindsCachedModelCatalogSource(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	t.Setenv("OPENCODE_MODELS_PATH", "")
 	cwd := t.TempDir()
@@ -477,6 +482,7 @@ func TestOpenCodeStartupProofBindsCachedModelCatalogSource(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofBindsInheritedTransportRouting(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	cwd := t.TempDir()
 	proof := func() string {
@@ -505,6 +511,7 @@ func TestOpenCodeStartupProofBindsInheritedTransportRouting(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	cwd := t.TempDir()
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
 	t.Setenv("OPENCODE_MODELS_PATH", "catalog.json")
@@ -557,6 +564,7 @@ func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofBindsTUIPlugins(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	cwd, configRoot := t.TempDir(), t.TempDir()
 	t.Setenv("OPENCODE_CONFIG_DIR", configRoot)
 	t.Setenv("OPENCODE_CLI_CONFIG_CONTENT", "")
@@ -599,6 +607,7 @@ func TestOpenCodeStartupProofBindsTUIPlugins(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	cwd, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -765,6 +774,7 @@ func TestOpenCodeStartupProofReadsOverlayThroughListedParent(t *testing.T) {
 }
 
 func TestOpenCodeStartupProofRefusesChangedVCSHelper(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	cwd := t.TempDir()
 	bin := t.TempDir()
 	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())

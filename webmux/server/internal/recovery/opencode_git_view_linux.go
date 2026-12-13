@@ -51,7 +51,11 @@ func (f *gitViewFile) mode() uint32 {
 	if f.input.Directory {
 		return unix.S_IFDIR | 0555
 	}
-	return unix.S_IFREG | 0444
+	mode := uint32(unix.S_IFREG | 0444)
+	if f.input.ExecuteMode != nil {
+		mode |= *f.input.ExecuteMode
+	}
+	return mode
 }
 
 func (f *gitViewFile) Readdir(context.Context) (fs.DirStream, syscall.Errno) {
