@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.9.17] - 2026-12-12
 
 ### Other
+- Bound optional Windows MSI diagnostic uploads (#572)
 - Enable native coordination for Claude Code 2.1.341 (#1415)
 - Retain macOS race test timing on failure (#1211)
 - Persist the live Codex daemon executable with task checkpoints (#1411)
