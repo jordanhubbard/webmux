@@ -5,6 +5,7 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -81,7 +82,7 @@ func TestBrowserProcessExitWaitsForOwnedChildAndPreservesSibling(t *testing.T) {
 		if json.NewDecoder(io.LimitReader(output, 1024)).Decode(&ready) != nil || !ready {
 			t.Fatal("fixture handle not ready")
 		}
-		identity, err := processExitIdentity(uint32(cmd.Process.Pid))
+		identity, err := processExitIdentity(t.Context(), uint32(cmd.Process.Pid))
 		if err != nil {
 			t.Fatal("fixture identity unavailable")
 		}
@@ -93,24 +94,24 @@ func TestBrowserProcessExitWaitsForOwnedChildAndPreservesSibling(t *testing.T) {
 	defer releaseSibling()
 	wrong := selected
 	wrong.created++
-	if wait, err := retainBrowserExitHandles([]browserExitIdentity{wrong}); err == nil || wait != nil {
+	if wait, err := retainBrowserExitHandles(t.Context(), []browserExitIdentity{wrong}); err == nil || wait != nil {
 		t.Fatal("PID creation mismatch accepted")
 	}
 	wrong = selected
 	wrong.image += "-unrelated"
-	if wait, err := retainBrowserExitHandles([]browserExitIdentity{wrong}); err == nil || wait != nil {
+	if wait, err := retainBrowserExitHandles(t.Context(), []browserExitIdentity{wrong}); err == nil || wait != nil {
 		t.Fatal("image mismatch accepted")
 	}
-	if wait, err := retainBrowserExitHandles([]browserExitIdentity{selected, selected}); err == nil || wait != nil {
+	if wait, err := retainBrowserExitHandles(t.Context(), []browserExitIdentity{selected, selected}); err == nil || wait != nil {
 		t.Fatal("duplicate process identity accepted")
 	}
-	if wait, err := retainBrowserExitHandles(make([]browserExitIdentity, 65)); err == nil || wait != nil {
+	if wait, err := retainBrowserExitHandles(t.Context(), make([]browserExitIdentity, 65)); err == nil || wait != nil {
 		t.Fatal("oversized process set accepted")
 	}
 	if err := os.RemoveAll(selectedRoot); err == nil {
 		t.Fatal("live child did not refuse removal")
 	}
-	wait, err := retainBrowserExitHandles([]browserExitIdentity{selected})
+	wait, err := retainBrowserExitHandles(t.Context(), []browserExitIdentity{selected})
 	if err != nil {
 		t.Fatal("cannot retain selected process")
 	}
@@ -126,11 +127,31 @@ func TestBrowserProcessExitWaitsForOwnedChildAndPreservesSibling(t *testing.T) {
 	if err := os.RemoveAll(selectedRoot); err == nil {
 		t.Fatal("timeout closed the child's source file handle")
 	}
-	wait, err = retainBrowserExitHandles([]browserExitIdentity{selected})
+	wait, err = retainBrowserExitHandles(t.Context(), []browserExitIdentity{selected})
 	if err != nil {
 		t.Fatal("cannot retain selected process after timeout")
 	}
+	// Keep the process object alive after exit. Windows can stop reporting
+	// its image even while a handle to the process still exists.
+	exitedHandle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, selected.pid)
+	if err != nil {
+		t.Fatal("cannot retain the selected process object")
+	}
+	defer windows.CloseHandle(exitedHandle)
 	releaseSelected()
+	if status, err := windows.WaitForSingleObject(exitedHandle, 0); err != nil || status != windows.WAIT_OBJECT_0 {
+		t.Fatal("fixture process object did not signal exit")
+	}
+	identity, err := processExitIdentity(t.Context(), selected.pid)
+	if err != nil && !errors.Is(err, errBrowserProcessExited) || err == nil && identity != selected {
+		t.Errorf("exited process identity could not be accounted for: %v", err)
+	}
+	alreadyExited, err := retainBrowserExitHandles(t.Context(), []browserExitIdentity{selected})
+	if err != nil {
+		t.Errorf("exited process could not be excluded from the live browser set: %v", err)
+	} else if err := alreadyExited(context.Background()); err != nil {
+		t.Errorf("exited process failed the browser wait: %v", err)
+	}
 	bounded, finish := context.WithTimeout(context.Background(), 2*time.Second)
 	err = wait(bounded)
 	finish()
