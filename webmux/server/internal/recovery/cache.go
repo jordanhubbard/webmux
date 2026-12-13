@@ -37,6 +37,7 @@ type HostState struct {
 	Shell                   *Event                    `json:"shell,omitempty"`
 	Provider                *Event                    `json:"provider,omitempty"`
 	Control                 *Event                    `json:"control,omitempty"`
+	NativeRecoveryFailure   string                    `json:"native_recovery_failure,omitempty"`
 	Consumed                []string                  `json:"consumed,omitempty"`
 	Replay                  *ReplayIntent             `json:"replay,omitempty"`
 }
@@ -374,7 +375,13 @@ func RecordHostEvent(event Event) error {
 
 func SignedHostEvents(state HostState, key string) ([]Event, error) {
 	var result []Event
-	events := []*Event{state.Provider, state.Command, state.CLI, state.Complete, state.Shell, state.Control}
+	events := []*Event{state.Provider, state.Command, state.CLI, state.Complete, state.Shell}
+	// Keep the actual control event last for controllers that do not
+	// distinguish execution receipts from the current control state.
+	if state.Control != nil && nativeUUID.MatchString(state.NativeRecoveryFailure) {
+		events = append(events, &Event{Kind: "control", Mode: NativeRecoveryFailedControl, Instance: state.NativeRecoveryFailure})
+	}
+	events = append(events, state.Control)
 	if state.Task != nil {
 		events = append(events, &Event{Kind: "task", Task: state.Task.Clone()})
 	}
