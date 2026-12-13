@@ -129,12 +129,15 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 		return err
 	}
 	// The backend may still report its cached profile after a startup input
-	// changed. Verify the files and native store again before waking the task.
+	// changed. The item is still queued, and we hold the only wake
+	// reservation. A failed local check is a refusal before dispatch.
 	if err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration, nil, continuation.catalog); err != nil {
+		continuation.outcome = "refused"
 		return err
 	}
 	snapshots := make(map[string]openCodeSnapshotFiles)
 	if err := openCodeAutomaticStartup(ctx, a, snapshots); err != nil {
+		continuation.outcome = "refused"
 		return err
 	}
 	if !maps.EqualFunc(continuation.snapshots, snapshots, func(before, after openCodeSnapshotFiles) bool {
@@ -142,6 +145,7 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 			(before.PackedRefs == nil) == (after.PackedRefs == nil) && bytes.Equal(before.PackedRefs, after.PackedRefs) &&
 			maps.EqualFunc(before.LooseRefs, after.LooseRefs, bytes.Equal)
 	}) {
+		continuation.outcome = "refused"
 		return errOpenCodeSnapshotChanged
 	}
 	if status, err := o.request(ctx, http.MethodPatch, path+"/inbox/"+entry, map[string]string{"delivery": "steer"}, nil); err != nil || status != http.StatusNoContent {
