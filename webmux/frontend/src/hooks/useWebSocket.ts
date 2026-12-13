@@ -7,6 +7,7 @@ interface UseWebSocketOptions {
   sessionId: string;
   presentationOperation?: string;
   enabled?: boolean;
+  queueInputWhileInitializing?: boolean;
   snapshotProfile?: string;
   onMessage: (msg: WebSocketMessage) => void;
   onOpen?: () => void;
@@ -42,6 +43,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   // instead of being silently dropped.
   const pendingRef = useRef<string[]>([]);
   const pendingBytesRef = useRef(0);
+  const pendingRouteRef = useRef<string | undefined>(undefined);
   const pendingInputRef = useRef(false);
   const connectedOnceRef = useRef(false);
   const onSendErrorRef = useRef(options.onSendError);
@@ -49,7 +51,8 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   const onRendererUnsupportedRef = useRef(options.onRendererUnsupported);
   onRendererUnsupportedRef.current = options.onRendererUnsupported;
 
-  const { sessionId, onMessage, onOpen, onClose, onUnauthorized, enabled = true, snapshotProfile, presentationOperation } = options;
+  const { sessionId, onMessage, onOpen, onClose, onUnauthorized, enabled = true, snapshotProfile, presentationOperation, queueInputWhileInitializing = false } = options;
+  const route = JSON.stringify([sessionId, presentationOperation, snapshotProfile]);
 
   const onMessageRef = useRef(onMessage);
   const onOpenRef = useRef(onOpen);
@@ -94,7 +97,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         if (closedRef.current || wsRef.current !== ws) return;
         connectedOnceRef.current = true;
         attemptRef.current = 0;
-        const queued = pendingRef.current;
+        const queued = pendingRouteRef.current === route ? pendingRef.current : [];
         pendingRef.current = [];
         pendingBytesRef.current = 0;
         pendingInputRef.current = false;
@@ -193,22 +196,29 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       pendingBytesRef.current = 0;
       pendingInputRef.current = false;
     };
-  }, [sessionId, enabled, snapshotProfile, presentationOperation, clearHeartbeat]);
+  }, [sessionId, enabled, snapshotProfile, presentationOperation, clearHeartbeat, route]);
 
   const send = useCallback((msg: WebSocketMessage) => {
     const serialized = JSON.stringify(msg);
     const size = new TextEncoder().encode(serialized).length;
     const ws = wsRef.current;
-    if (closedRef.current || !ws || (ws.readyState !== WebSocket.OPEN &&
-        (ws.readyState !== WebSocket.CONNECTING || connectedOnceRef.current))) {
+    const initializing = queueInputWhileInitializing && msg.type === 'input' && !ws && !connectedOnceRef.current;
+    if (closedRef.current || (!initializing && (!ws || (ws.readyState !== WebSocket.OPEN &&
+        (ws.readyState !== WebSocket.CONNECTING || connectedOnceRef.current))))) {
       if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent: terminal disconnected. Reconnect and retry.');
       return;
     }
-    if (size + pendingBytesRef.current + (ws.bufferedAmount || 0) > MAX_PENDING_BYTES) {
+    if (pendingRouteRef.current !== route) {
+      pendingRouteRef.current = route;
+      pendingRef.current = [];
+      pendingBytesRef.current = 0;
+      pendingInputRef.current = false;
+    }
+    if (size + pendingBytesRef.current + (ws?.bufferedAmount || 0) > MAX_PENDING_BYTES) {
       if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent: terminal is busy or paste is too large. Wait and send smaller chunks.');
       return;
     }
-    if (ws.readyState === WebSocket.OPEN) {
+    if (ws?.readyState === WebSocket.OPEN) {
       try { ws.send(serialized); }
       catch { if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent. Reconnect and retry.'); }
     } else {
@@ -216,7 +226,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       pendingInputRef.current ||= msg.type === 'input';
       pendingBytesRef.current += size;
     }
-  }, []);
+  }, [queueInputWhileInitializing, route]);
 
   const close = useCallback(() => {
     closedRef.current = true;

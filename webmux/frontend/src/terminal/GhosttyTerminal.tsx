@@ -713,6 +713,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     presentationOperation,
     sessionId,
     enabled: engineReady,
+    queueInputWhileInitializing: true,
     onMessage: handleMessage,
     onSendError: setInputError,
     onRendererUnsupported,
@@ -1165,7 +1166,13 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (composingRef.current || event.nativeEvent.isComposing || event.key === 'Process') return;
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine) {
+      if (event.key === 'Enter' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        sendTypedInput('\r');
+      }
+      return;
+    }
 
     const lower = event.key.toLowerCase();
 

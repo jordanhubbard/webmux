@@ -219,6 +219,23 @@ describe('useWebSocket', () => {
     ]);
   });
 
+  it('does not forward input queued during initialization to another terminal', async () => {
+    const useWebSocket = await importHook();
+    const { result, rerender } = renderHook(
+      ({ sessionId, enabled }) => useWebSocket({
+        sessionId, enabled, queueInputWhileInitializing: true, onMessage: vi.fn(),
+      }),
+      { initialProps: { sessionId: 'original', enabled: false } },
+    );
+    act(() => result.current.send({ type: 'input', data: 'original input' }));
+    rerender({ sessionId: 'replacement', enabled: true });
+    act(() => {
+      result.current.send({ type: 'input', data: 'replacement input' });
+      MockWebSocket.instances[0].simulateOpen();
+    });
+    expect(MockWebSocket.instances[0].sentMessages.map(message => JSON.parse(message).data)).toEqual(['replacement input']);
+  });
+
   it('queues a message sent before OPEN and flushes it once the connection opens', async () => {
     const useWebSocket = await importHook();
     const { result } = renderHook(() =>
