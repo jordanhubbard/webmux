@@ -44,6 +44,9 @@ type terminalInput struct {
 
 type run struct {
 	inputReady         chan struct{}
+	inputReadyOnce     sync.Once
+	inputDisplaySeen   bool
+	awaitInitialShell  bool
 	restartOldInstance string
 	inputEpoch         atomic.Uint64
 	restarting         atomic.Bool
@@ -77,6 +80,12 @@ type run struct {
 	programStatus       programStatusTracker
 	moshScreen          bool
 	moshFailed          bool
+}
+
+func (r *run) releaseStartupInput() {
+	if r.inputReady != nil {
+		r.inputReadyOnce.Do(func() { close(r.inputReady) })
+	}
 }
 
 func (r *run) stop() {
@@ -1297,11 +1306,21 @@ func (b *Broker) output(id string, r *run, data string) {
 	}
 	// A signed provider packet can arrive before tmux configures its PTY.
 	// Protocol-only output must not release the early-input queue.
-	if data != "" && r.inputReady != nil {
-		select {
-		case <-r.inputReady:
-		default:
-			close(r.inputReady)
+	if data != "" && r.inputReady != nil && !r.inputDisplaySeen {
+		r.inputDisplaySeen = true
+		if r.awaitInitialShell {
+			// Login profiles can ask for interactive input before their first
+			// prompt. Give the signed shell hook a head start without making
+			// those profiles unusable.
+			time.AfterFunc(2*time.Second, func() {
+				select {
+				case <-r.stopped:
+				default:
+					r.releaseStartupInput()
+				}
+			})
+		} else {
+			r.releaseStartupInput()
 		}
 	}
 	b.programStatusLocked(e, r, data)

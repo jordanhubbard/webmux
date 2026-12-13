@@ -61,6 +61,44 @@ func TestProviderInputWaitsForTerminalOutputBeyondMetadata(t *testing.T) {
 	}
 }
 
+func TestFreshLocalStartupRetainsInputUntilShellReady(t *testing.T) {
+	b, _, launched := fixture(t)
+	b.launch = func(terminal.LaunchRequest, string) (process, error) {
+		p := fake()
+		launched <- p
+		return &outputReadyProcess{p}, nil
+	}
+	saved := create(t, b, "owner")
+	p := <-launched
+	sendRecovery(t, b, saved.ID, p, recovery.Event{Kind: "provider", Mode: "starting-shell", Platform: "linux"})
+	p.output(t, "login profile output")
+	if err := b.InputIfConnected("owner", saved.ID, "first "); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.InputIfConnected("owner", saved.ID, "command\r"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-p.input:
+		t.Fatalf("profile output released early input: %q", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+	sendRecovery(t, b, saved.ID, p, recovery.Event{Kind: "shell", Platform: "linux", Cwd: "/tmp"})
+	var joined strings.Builder
+	deadline := time.After(time.Second)
+	for joined.Len() < len("first command\r") {
+		select {
+		case got := <-p.input:
+			joined.WriteString(got)
+		case <-deadline:
+			t.Fatal("shell readiness did not release the input")
+		}
+	}
+	if got := joined.String(); got != "first command\r" {
+		t.Fatalf("first command changed: %q", got)
+	}
+}
+
 func TestProviderQueuedInputDoesNotCrossRunReplacement(t *testing.T) {
 	b, _, launched := fixture(t)
 	b.launch = func(terminal.LaunchRequest, string) (process, error) {

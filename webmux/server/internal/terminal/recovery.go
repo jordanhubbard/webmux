@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -282,6 +283,10 @@ func SessionShell() error {
 	provider, err := recovery.EnsureProvider(context.Background(), id, key)
 	if err != nil {
 		return err
+	}
+	shell := filepath.Base(os.Getenv("SHELL"))
+	if !provider.Survived && provider.Mode == "ready" && (shell == "bash" || shell == "zsh") {
+		provider.Mode = "starting-shell"
 	}
 	if packet, err := recovery.SignedPacket(provider, key); err == nil {
 		fmt.Fprint(os.Stdout, packet)
