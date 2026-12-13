@@ -42,9 +42,21 @@ type TaskCheckpoint struct {
 	Sequence        uint64                `json:"sequence,omitempty" yaml:"sequence,omitempty"`
 }
 
-// UnknownDiagnosticReason returns a known reason code safe for the server log.
+const (
+	codexToolOutcomeUncertainReason      = "native-codex-tool-outcome-uncertain"
+	codexShellExitUnverifiedReason       = "native-codex-shell-exit-unverified"
+	codexCodeModeEffectsUnverifiedReason = "native-codex-code-mode-effects-unverified"
+)
+
+// DiagnosticReason returns a known reason code safe for the server log.
 // A checkpoint received from a worker may contain free-form reason text.
-func (t *TaskCheckpoint) UnknownDiagnosticReason() string {
+func (t *TaskCheckpoint) DiagnosticReason() string {
+	if t.Status == "blocked" && t.Provider == "codex" {
+		switch t.Reason {
+		case codexToolOutcomeUncertainReason, codexShellExitUnverifiedReason, codexCodeModeEffectsUnverifiedReason:
+			return t.Reason
+		}
+	}
 	if t.Status != "unknown" {
 		return ""
 	}
@@ -509,13 +521,13 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	}
 	if checkpoint.Status == "in-progress" && (unidentifiedTool || len(pendingTools) != 0) {
 		// The tool may have changed external state before Codex recorded its result.
-		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-tool-outcome-uncertain"
+		checkpoint.Status, checkpoint.Reason = "blocked", codexToolOutcomeUncertainReason
 	}
 	if checkpoint.Status == "in-progress" && len(runningShells) != 0 {
-		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-shell-exit-unverified"
+		checkpoint.Status, checkpoint.Reason = "blocked", codexShellExitUnverifiedReason
 	}
 	if checkpoint.Status == "in-progress" && codeModeEffectsUnverified {
-		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-code-mode-effects-unverified"
+		checkpoint.Status, checkpoint.Reason = "blocked", codexCodeModeEffectsUnverifiedReason
 	}
 	if publish && taskHistoryAnchor(checkpoint) && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		if err := syncNativeJournal(ctx, directory, relative, file, before); err != nil {
