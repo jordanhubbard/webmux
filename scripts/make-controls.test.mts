@@ -473,3 +473,28 @@ test('macOS client source install preserves a certificate-backed destination', {
     assert.deepEqual(fs.readdirSync(installDir), ['webmux-client']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('Make selects the macOS boot service only for its recorded owner', { skip: process.platform !== 'darwin' }, () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webmux-make-boot-owner-'));
+  const definition = path.join(directory, 'test.plist');
+  const query = path.join(directory, 'query.mk');
+  const root = path.resolve(import.meta.dirname, '..');
+  try {
+    fs.writeFileSync(query, "query-boot-start:\n\t@printf '%s\\n' '$(SVC_START)'\n");
+    const start = (owner: string) => {
+      fs.writeFileSync(definition, JSON.stringify({ UserName: owner }));
+      const plist = spawnSync('/usr/bin/plutil', ['-convert', 'xml1', definition], { encoding: 'utf8' });
+      assert.equal(plist.status, 0, plist.stderr);
+        const result = spawnSync('make', ['--no-print-directory', '-f', 'Makefile', '-f', query,
+        'query-boot-start', `BOOT_PLIST=${definition}`, `PLIST=${path.join(directory, 'login.plist')}`], {
+        cwd: root, encoding: 'utf8', timeout: 5000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout;
+    };
+    assert.match(start(os.userInfo().username), /sudo launchctl kickstart "system\/com\.webmux\.server"/);
+    assert.doesNotMatch(start(`unrelated-${process.pid}`), /system\/com\.webmux\.server/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
