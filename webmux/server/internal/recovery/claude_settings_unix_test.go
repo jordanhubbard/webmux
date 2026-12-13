@@ -59,3 +59,50 @@ func TestClaudePolicyInputsCompareTheActiveModeAndSettings(t *testing.T) {
 	}
 	check(errClaudeSettingsChanged)
 }
+
+func TestClaudeSettingsFileDigestTracksManagedFiles(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	cwd, managed := t.TempDir(), t.TempDir()
+	digest := func() string { return claudeSettingsFileDigest(cwd, managed) }
+	write := func(path string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(`{"permissions":{"deny":["Bash(echo fixture)"]}}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dropins := filepath.Join(managed, "managed-settings.d")
+	if err := os.Mkdir(dropins, 0700); err != nil {
+		t.Fatal(err)
+	}
+	original := digest()
+	if original == "" {
+		t.Fatal("could not capture an empty managed directory")
+	}
+	write(filepath.Join(dropins, ".hidden.json"))
+	write(filepath.Join(dropins, "notes.txt"))
+	if digest() != original {
+		t.Fatal("ignored files altered the fingerprint")
+	}
+	for _, path := range []string{
+		filepath.Join(managed, "managed-settings.json"),
+		filepath.Join(managed, "managed-mcp.json"),
+		filepath.Join(dropins, "10-site.json"),
+	} {
+		write(path)
+		if got := digest(); got == "" || got == original {
+			t.Fatalf("managed file %s did not alter the fingerprint", filepath.Base(path))
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if digest() != original {
+			t.Fatalf("removing %s did not restore the initial fingerprint", filepath.Base(path))
+		}
+	}
+	if err := os.Symlink(filepath.Join(dropins, ".hidden.json"), filepath.Join(dropins, "20-linked.json")); err != nil {
+		t.Fatal(err)
+	}
+	if digest() != "" {
+		t.Fatal("a symlinked managed input was treated as verified")
+	}
+}

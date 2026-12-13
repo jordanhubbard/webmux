@@ -6,8 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 )
 
 var (
@@ -24,9 +28,19 @@ func validClaudePermissionMode(mode string) bool {
 	}
 }
 
-// Hash the documented user and repository settings files. Capture the
-// ancestors as candidates because the native project can be above the cwd.
+// Hash file inputs without claiming to observe MDM or server-managed policy.
 func claudeSettingsDigest(cwd string) string {
+	switch runtime.GOOS {
+	case "linux":
+		return claudeSettingsFileDigest(cwd, "/etc/claude-code")
+	case "darwin":
+		return claudeSettingsFileDigest(cwd, "/Library/Application Support/ClaudeCode")
+	default:
+		return ""
+	}
+}
+
+func claudeSettingsFileDigest(cwd, managed string) string {
 	if !filepath.IsAbs(cwd) {
 		return ""
 	}
@@ -41,7 +55,12 @@ func claudeSettingsDigest(cwd string) string {
 	if !filepath.IsAbs(config) {
 		return ""
 	}
-	paths := []string{filepath.Join(config, "settings.json")}
+	managedPaths, ok := claudeManagedSettingsPaths(managed)
+	if !ok {
+		return ""
+	}
+	paths := append(slices.Clone(managedPaths), filepath.Join(config, "settings.json"))
+	// The native project root can be above the launch directory.
 	for directory := filepath.Clean(cwd); ; directory = filepath.Dir(directory) {
 		paths = append(paths,
 			filepath.Join(directory, ".claude", "settings.json"),
@@ -66,9 +85,52 @@ func claudeSettingsDigest(cwd string) string {
 		files[path] = sum
 		remaining -= used
 	}
+	current, ok := claudeManagedSettingsPaths(managed)
+	if !ok || !slices.Equal(managedPaths, current) {
+		return ""
+	}
 	data, _ := json.Marshal(files)
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
+}
+
+func claudeManagedSettingsPaths(directory string) ([]string, bool) {
+	paths := []string{filepath.Join(directory, "managed-settings.json"), filepath.Join(directory, "managed-mcp.json")}
+	dropins := filepath.Join(directory, "managed-settings.d")
+	observed, err := os.Lstat(dropins)
+	if os.IsNotExist(err) {
+		return paths, true
+	}
+	if err != nil || !observed.IsDir() {
+		return nil, false
+	}
+	parent, err := os.Open(dropins)
+	if err != nil {
+		return nil, false
+	}
+	defer parent.Close()
+	opened, err := parent.Stat()
+	if err != nil || !os.SameFile(observed, opened) {
+		return nil, false
+	}
+	const maxEntries = 128
+	entries, err := parent.ReadDir(maxEntries + 1)
+	if (err != nil && err != io.EOF) || len(entries) > maxEntries {
+		return nil, false
+	}
+	current, err := os.Lstat(dropins)
+	if err != nil || !os.SameFile(opened, current) || !opened.ModTime().Equal(current.ModTime()) {
+		return nil, false
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		paths = append(paths, filepath.Join(dropins, name))
+	}
+	slices.Sort(paths[2:])
+	return paths, true
 }
 
 func claudeSettingsProof(key, hostSession, nativeSession, task, digest string) string {
