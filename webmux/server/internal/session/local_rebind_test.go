@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -14,6 +15,13 @@ import (
 )
 
 func TestPrepareLocalRebindPreservesInventoryAndRefusesCompetingRows(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		_, err := PrepareLocalRebind(t.Context(), "", "", "", "", "")
+		if err == nil || !strings.Contains(err.Error(), "unavailable on this platform") {
+			t.Fatal("expected an unsupported platform error before opening files", err)
+		}
+		return
+	}
 	for _, scenario := range []string{"verified", "already present", "wrong owner", "wrong key", "invalid dimensions", "unavailable worker", "output exists"} {
 		t.Run(scenario, func(t *testing.T) {
 			home := t.TempDir()

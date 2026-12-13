@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
@@ -31,6 +32,9 @@ type localRebindObserver func(context.Context, string, string) (*recovery.Activi
 // must compare the receipt against the stopped controller's inventory before
 // installing it.
 func PrepareLocalRebind(ctx context.Context, home, archive, id, owner, output string) (LocalRebindReceipt, error) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		return LocalRebindReceipt{}, errors.New("local tmux inventory recovery is unavailable on this platform")
+	}
 	return prepareLocalRebind(ctx, home, archive, id, owner, output, recovery.ObserveLocalRebind)
 }
 
