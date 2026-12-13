@@ -157,7 +157,8 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 			defer release()
 		}
 		if startup != nil {
-			defer startup.Close()
+			defer startup.gate.Close()
+			defer startup.close()
 		}
 		if mode == "changed" {
 			if command != nil || !errors.Is(err, errOpenCodeStartupChanged) {
@@ -186,28 +187,31 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 			release()
 			owner := make(chan struct{})
 			if mode == "owner gone" {
-				if err := startup.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				if err := startup.gate.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 					t.Fatal(err)
 				}
 				var stage [1]byte
-				if _, err := io.ReadFull(startup, stage[:]); err != nil || stage[0] != openCodeSnapshotReady {
+				if _, err := io.ReadFull(startup.gate, stage[:]); err != nil || stage[0] != openCodeSnapshotReady {
 					t.Fatalf("sandbox never finished its startup checks: %v", err)
 				}
 				close(owner)
 			}
+			prepare := startup.prepare
+			startup.prepare = func() error {
+				err := prepare()
+				if err != nil {
+					t.Logf("mount handoff: %v", err)
+				}
+				return err
+			}
 			admitted := admitOpenCodeSnapshotStartup(startup, owner, nil, nil, nil)
 			err = command.Wait()
 			switch mode {
-			case "late change":
-				if admitted || err == nil || !strings.Contains(output.String(), errOpenCodeStartupChanged.Error()) ||
-					strings.Contains(output.String(), nativeStarted) {
-					t.Fatalf("sandbox did not refuse changed settings: %v\n%s", err, &output)
-				}
 			case "owner gone":
 				if admitted || err == nil || strings.Contains(output.String(), nativeStarted) {
 					t.Fatalf("sandbox started after its owner disappeared: %v\n%s", err, &output)
 				}
-			case "launch":
+			case "launch", "late change":
 				if !admitted || err != nil || strings.TrimSpace(output.String()) != nativeStarted {
 					t.Fatalf("sandbox could not start unchanged native command: %v\n%s", err, &output)
 				}
@@ -217,6 +221,9 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 	}
 	if _, err := os.Stat("/usr/bin/bwrap"); err != nil {
 		t.Skip("Bubblewrap unavailable")
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("FUSE unavailable")
 	}
 	path, err := exec.LookPath("git")
 	if err != nil {

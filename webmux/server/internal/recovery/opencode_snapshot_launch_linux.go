@@ -190,18 +190,18 @@ func (input openCodeGitLocalInput) matchesLaunchFiles() bool {
 // namespace before transferring control to the official backend.
 func RunOpenCodeSnapshotStart(planPath string, command []string) error {
 	if len(command) < 2 || !filepath.IsAbs(command[0]) {
-		return errOpenCodeSnapshotIsolation
+		return fmt.Errorf("%w (native command)", errOpenCodeSnapshotIsolation)
 	}
 	file, err := os.Open(planPath)
 	if err != nil {
-		return errOpenCodeSnapshotIsolation
+		return fmt.Errorf("%w (open verification data)", errOpenCodeSnapshotIsolation)
 	}
 	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
 	file.Close()
 	var inputs []openCodeGitLocalInput
 	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &inputs) != nil ||
 		len(inputs) == 0 || !validOpenCodeGitLocalInputs(inputs) {
-		return errOpenCodeSnapshotIsolation
+		return fmt.Errorf("%w (invalid verification data)", errOpenCodeSnapshotIsolation)
 	}
 	for _, input := range inputs {
 		if !input.matchesLaunchFiles() {
@@ -211,11 +211,11 @@ func RunOpenCodeSnapshotStart(planPath string, command []string) error {
 	// This private socket is stdin only until the host supervisor grants the
 	// launch. EOF means the supervisor abandoned the sandbox.
 	if _, err := os.Stdin.Write([]byte{openCodeSnapshotReady}); err != nil {
-		return errOpenCodeSnapshotIsolation
+		return fmt.Errorf("%w (signal sandbox ready)", errOpenCodeSnapshotIsolation)
 	}
 	var grant [1]byte
 	if _, err := io.ReadFull(os.Stdin, grant[:]); err != nil || grant[0] != openCodeSnapshotReady {
-		return errOpenCodeSnapshotIsolation
+		return fmt.Errorf("%w (read host admission)", errOpenCodeSnapshotIsolation)
 	}
 	input, err := os.Open(os.DevNull)
 	if err != nil {
@@ -230,7 +230,7 @@ func RunOpenCodeSnapshotStart(planPath string, command []string) error {
 
 // Put the verified configuration behind the backend's private mount namespace.
 // Git's index and objects still belong to the original snapshot repository.
-func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), *os.File, error) {
+func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), *openCodeSnapshotAdmission, error) {
 	planFile := os.NewFile(5, "webmux-opencode-snapshot")
 	defer planFile.Close()
 	plan, err := readOpenCodeSnapshotLaunch(planFile)
@@ -279,7 +279,9 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 	}
 
 	var extra []*os.File
-	var host, sandbox *os.File
+	var sandbox *os.File
+	var admission *openCodeSnapshotAdmission
+	var view *openCodeGitViewProcess
 	cleanup := func() {
 		for _, file := range extra {
 			_ = file.Close()
@@ -288,8 +290,11 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 			sandbox.Close()
 		}
 	}
-	fail := func(err error) (*exec.Cmd, func(), *os.File, error) {
+	fail := func(err error) (*exec.Cmd, func(), *openCodeSnapshotAdmission, error) {
 		cleanup()
+		if view != nil {
+			view.close()
+		}
 		return nil, nil, nil, err
 	}
 	addData := func(path string, data []byte) error {
@@ -417,9 +422,24 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 				return fail(errOpenCodeStartupChanged)
 			}
 		}
+		view, err = startOwnedOpenCodeGitView(&plan)
+		if err != nil {
+			return fail(err)
+		}
+		for _, route := range view.state.Routes {
+			mount, err := os.Open(route.Mount)
+			if err != nil {
+				return fail(err)
+			}
+			args = append(args, "--bind", "/proc/self/fd/"+strconv.Itoa(len(extra)+3), route.Destination)
+			extra = append(extra, mount)
+		}
+		// The recursive host-directory binds can also see the staging
+		// location. Expose the view only through its intended Git paths.
+		args = append(args, "--tmpfs", filepath.Dir(view.state.Routes[0].Mount))
 		start := filepath.Join(slot, "start")
 		args = append(args, "--ro-bind", selfPath, start)
-		data, err := json.Marshal(plan.Git.Local)
+		data, err := json.Marshal(view.state.Inputs)
 		if err != nil {
 			return fail(err)
 		}
@@ -438,7 +458,10 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 			unix.Close(fds[1])
 			return fail(err)
 		}
-		host = os.NewFile(uintptr(fds[0]), "webmux-opencode-start-supervisor")
+		admission = &openCodeSnapshotAdmission{
+			gate:    os.NewFile(uintptr(fds[0]), "webmux-opencode-start-supervisor"),
+			prepare: view.detach, close: view.close, exited: view.done,
+		}
 		sandbox = os.NewFile(uintptr(fds[1]), "webmux-opencode-start-sandbox")
 	}
 	args = append(args, native.Args[1:]...)
@@ -447,7 +470,7 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 	if sandbox != nil {
 		protected.Stdin = sandbox
 	}
-	return protected, cleanup, host, nil
+	return protected, cleanup, admission, nil
 }
 
 // RunOpenCodeSnapshotGit is the Git alias in a private OpenCode backend.

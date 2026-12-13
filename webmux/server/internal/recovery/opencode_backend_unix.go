@@ -127,15 +127,18 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 		defer executable.Close()
 	}
 	var releaseSnapshotMountFiles func()
-	var snapshotOwner, startup *os.File
-	var guardExited <-chan struct{}
+	var snapshotOwner *os.File
+	var startup *openCodeSnapshotAdmission
+	var guardExited, mountExited <-chan struct{}
 	if protectSnapshots {
 		cmd, releaseSnapshotMountFiles, startup, err = protectOpenCodeLaunch(cmd, executable)
 		if err != nil {
 			return err
 		}
 		if startup != nil {
-			defer startup.Close()
+			defer startup.gate.Close()
+			defer startup.close()
+			mountExited = startup.exited
 		}
 		snapshotOwner, guardExited, err = startOpenCodeSnapshotGuard()
 		if err != nil {
@@ -174,6 +177,7 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 		case <-ownerExited:
 		case <-backendExited:
 		case <-guardExited:
+		case <-mountExited:
 		case <-signals:
 		}
 	}
@@ -189,12 +193,12 @@ const openCodeSnapshotReady byte = 1
 
 // The sandbox waits for the supervisor after its own checks pass.
 // If startup is canceled before admission, closing the socket refuses launch.
-func admitOpenCodeSnapshotStartup(startup *os.File, owner, backend, guard <-chan struct{}, signals <-chan os.Signal) bool {
-	defer startup.Close()
+func admitOpenCodeSnapshotStartup(startup *openCodeSnapshotAdmission, owner, backend, guard <-chan struct{}, signals <-chan os.Signal) bool {
+	defer startup.gate.Close()
 	ready := make(chan bool, 1)
 	go func() {
 		var state [1]byte
-		_, err := io.ReadFull(startup, state[:])
+		_, err := io.ReadFull(startup.gate, state[:])
 		ready <- err == nil && state[0] == openCodeSnapshotReady
 	}()
 	select {
@@ -208,16 +212,22 @@ func admitOpenCodeSnapshotStartup(startup *os.File, owner, backend, guard <-chan
 		return false
 	case <-guard:
 		return false
+	case <-startup.exited:
+		return false
 	case <-signals:
+		return false
+	}
+	if err := startup.prepare(); err != nil {
 		return false
 	}
 	select {
 	case <-owner:
 	case <-backend:
 	case <-guard:
+	case <-startup.exited:
 	case <-signals:
 	default:
-		_, err := startup.Write([]byte{openCodeSnapshotReady})
+		_, err := startup.gate.Write([]byte{openCodeSnapshotReady})
 		return err == nil
 	}
 	return false

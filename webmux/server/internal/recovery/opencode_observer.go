@@ -160,6 +160,13 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 	return append(out, "OPENCODE_PASSWORD="+password, "OPENCODE_SERVER_PASSWORD="+password)
 }
 
+type openCodeSnapshotAdmission struct {
+	gate    *os.File
+	prepare func() error
+	close   func()
+	exited  <-chan struct{}
+}
+
 type openCodeBackendLaunch struct {
 	snapshots  *openCodeSnapshotLaunch
 	executable *os.File
