@@ -260,6 +260,31 @@ describe('useWebSocket', () => {
     expect(onSendError).not.toHaveBeenCalled();
   });
 
+  it.each(['accepted', 'unconfirmed'])('carries only input from the rejected socket after an %s connection drops', async previousState => {
+    const useWebSocket = await importHook();
+    const onRendererUnsupported = vi.fn();
+    const { result } = renderHook(() =>
+      useWebSocket({ sessionId: 'win-conpty', onMessage: vi.fn(), onRendererUnsupported }),
+    );
+    const previous = MockWebSocket.instances[0];
+    act(() => {
+      previous.simulateOpen();
+      if (previousState === 'accepted') previous.simulateMessage({ type: 'status', state: 'connected' });
+      result.current.send({ type: 'input', data: 'old command\r' });
+      previous.simulateClose();
+      vi.advanceTimersByTime(1000);
+    });
+
+    const next = MockWebSocket.instances[1];
+    act(() => {
+      next.simulateOpen();
+      result.current.send({ type: 'input', data: 'current command\r' });
+      next.simulateClose(1008, 'Reload WebMux to restore this terminal; the existing job is still running');
+    });
+
+    expect(onRendererUnsupported).toHaveBeenCalledExactlyOnceWith('current command\r');
+  });
+
   it('queues a message sent before OPEN and flushes it once the connection opens', async () => {
     const useWebSocket = await importHook();
     const { result } = renderHook(() =>

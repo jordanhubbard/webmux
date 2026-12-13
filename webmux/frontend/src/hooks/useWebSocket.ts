@@ -83,7 +83,6 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
     closedRef.current = false;
     attemptRef.current = 0;
     connectedOnceRef.current = false;
-    viewerAcceptedRef.current = false;
     if (pendingRouteRef.current !== route) {
       unacceptedInputRef.current = [];
       unacceptedBytesRef.current = 0;
@@ -91,6 +90,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
 
     function connect() {
       if (closedRef.current) return;
+      viewerAcceptedRef.current = false;
 
       const base = buildWsUrl(sessionId, presentationOperation);
       const query = new URLSearchParams();
@@ -123,6 +123,10 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
           code === 1008 &&
           reason === 'Reload WebMux to restore this terminal; the existing job is still running' &&
           onRendererUnsupportedRef.current;
+        // Only an explicit renderer refusal proves this socket did not accept the input.
+        const carried = rendererHandoff ? unacceptedInputRef.current.join('') : '';
+        unacceptedInputRef.current = [];
+        unacceptedBytesRef.current = 0;
         if (pendingInputRef.current && !rendererHandoff) {
           onSendErrorRef.current?.('Connection closed before queued input was sent. Please retry.');
         }
@@ -139,9 +143,6 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         if (code === 1008 && reason.startsWith('Reload WebMux to restore')) {
           closedRef.current = true;
           if (rendererHandoff) {
-            const carried = unacceptedInputRef.current.join('');
-            unacceptedInputRef.current = [];
-            unacceptedBytesRef.current = 0;
             rendererHandoff(carried);
           } else {
             onSendErrorRef.current?.(reason);
