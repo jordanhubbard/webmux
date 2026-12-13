@@ -166,11 +166,32 @@ jobs:
       - name: Audit actual native TypeScript executable and provenance
         run: node webmux/scripts/audit-native-typescript.mts
       - name: Test native server with race detector
+        if: runner.os != 'macOS'
         working-directory: webmux/server
+        run: go test -race ./... -timeout=15m
+      - name: Test native macOS server with race detector
+        id: macos_server_race
+        if: runner.os == 'macOS'
+        working-directory: webmux/server
+        shell: bash
         # The HTTP package contains the complete guarded native-adapter suite.
         # Its aggregate run can exceed Go's implicit ten-minute package limit
         # on hosted macOS; individual native/RPC deadlines remain unchanged.
-        run: go test -race ./... -timeout=15m
+        run: |
+          events="$RUNNER_TEMP/macos-server-race.jsonl"
+          result=0
+          go test -race ./... -timeout=15m -json > "$events" || result=$?
+          jq -r '
+            select(.Test == null and (.Action == "pass" or .Action == "fail" or .Action == "skip" or .Action == "build-fail"))
+            | [.Action, (.Package // .ImportPath), (.Elapsed // "-")] | @tsv
+          ' "$events"
+          exit "$result"
+      - name: Preserve macOS server race test events
+        if: failure() && steps.macos_server_race.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-server-race-events
+          path: ${{ runner.temp }}/macos-server-race.jsonl
       - name: Verify terminal engine provenance
         run: python3 scripts/verify-vt-provenance.py
       - name: Verify retained cell model provenance
