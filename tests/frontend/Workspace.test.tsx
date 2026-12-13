@@ -180,7 +180,7 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
 
     renderWorkspace();
     const cell1 = await screen.findByTestId('tile-cell-s1');
-    expect(terminalMounts).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(terminalMounts).toHaveBeenCalledTimes(2));
 
     const zoomBtn = within(cell1).getByRole('button', { name: 'Zoom pane' });
     fireEvent.click(zoomBtn);
@@ -203,7 +203,7 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
 
     renderWorkspace();
     const cell1 = await screen.findByTestId('tile-cell-s1');
-    expect(terminalMounts).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(terminalMounts).toHaveBeenCalledTimes(2));
 
     // Open Tools -> Minimize window
     fireEvent.click(within(cell1).getByRole('button', { name: 'Session tools' }));
