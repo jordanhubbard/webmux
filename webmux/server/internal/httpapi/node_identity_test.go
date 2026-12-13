@@ -246,6 +246,58 @@ func TestNodeEnrollmentTraceOnCanceledProofResponse(t *testing.T) {
 	}
 }
 
+func TestNodeEnrollmentTraceSeparatesTLSAndProofRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		wantTrace uint32
+		wantProof bool
+	}{
+		{name: "untrusted certificate"},
+		{
+			name:      "wrong grant",
+			wantTrace: peerTLSReady | peerIdentityProofWritten | peerIdentityHeadersRead,
+			wantProof: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var proofRequests, otherRequests, bearerRequests atomic.Int32
+			a, _, handler, _, _ := nodePair(t, func(r *http.Request) {
+				if r.URL.Path == nodeIdentityPath {
+					proofRequests.Add(1)
+				} else {
+					otherRequests.Add(1)
+				}
+				if r.Header.Get("Authorization") != "" {
+					bearerRequests.Add(1)
+				}
+			})
+			if tc.wantProof {
+				peer := pinnedPeer(t, a)
+				peer.Credential = strings.Repeat("wrong-enrollment-grant", 3)
+				federationConfig(t, a, serverDirectory{Version: 1, Servers: []serverPeer{peer}})
+			} else {
+				a.peerRoots = x509.NewCertPool()
+			}
+
+			response, trace := traceNodeEnrollment(t, t.Context(), handler, token(t, a, "owner"))
+			requireStatus(t, response, http.StatusBadGateway)
+			if trace != tc.wantTrace {
+				t.Fatalf("enrollment trace = %04b, want %04b", trace, tc.wantTrace)
+			}
+			wantProofRequests := int32(0)
+			if tc.wantProof {
+				wantProofRequests = 1
+			}
+			if proofRequests.Load() != wantProofRequests || otherRequests.Load() != 0 || bearerRequests.Load() != 0 {
+				t.Fatalf("unexpected requests: proof=%d other=%d bearer=%d", proofRequests.Load(), otherRequests.Load(), bearerRequests.Load())
+			}
+			if pinnedPeer(t, a).Identity != (nodeIdentity{}) {
+				t.Fatal("refused enrollment saved a node identity")
+			}
+		})
+	}
+}
+
 func TestNodeIdentityEnrollmentAuthorizationAndConcurrentConfig(t *testing.T) {
 	a, _, h, _, secret := nodePair(t, nil)
 	requireStatus(t, request(h, "POST", "/api/servers/remote/verify-identity", "{}", ""), 401)
