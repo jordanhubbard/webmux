@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -150,9 +152,12 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 	if mode := os.Getenv(supervisor); mode != "" {
 		const nativeStarted = "native-backend-started"
 		native := exec.Command("/bin/echo", nativeStarted)
-		command, release, err := protectOpenCodeLaunch(native, nil)
+		command, release, startup, err := protectOpenCodeLaunch(native, nil)
 		if release != nil {
 			defer release()
+		}
+		if startup != nil {
+			defer startup.Close()
 		}
 		if mode == "changed" {
 			if command != nil || !errors.Is(err, errOpenCodeStartupChanged) {
@@ -163,21 +168,49 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 		if err != nil || command == nil {
 			t.Fatalf("supervisor refused unchanged configuration: %v", err)
 		}
-		if mode == "launch" || mode == "late change" {
+		if mode != "unchanged" {
 			if mode == "late change" {
 				settings := os.Getenv("WEBMUX_TEST_OPENCODE_GIT_SETTINGS")
 				if err := os.WriteFile(settings, []byte("[core]\n bare = true\n"), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			output, err := command.CombinedOutput()
-			if mode == "late change" {
-				if err == nil || !strings.Contains(string(output), errOpenCodeStartupChanged.Error()) ||
-					strings.Contains(string(output), nativeStarted) {
-					t.Fatalf("sandbox did not refuse changed settings: %v\n%s", err, output)
+			if startup == nil {
+				t.Fatal("expected startup handshake for protected local Git")
+			}
+			var output bytes.Buffer
+			command.Stdout, command.Stderr = &output, &output
+			if err := command.Start(); err != nil {
+				t.Fatal(err)
+			}
+			release()
+			owner := make(chan struct{})
+			if mode == "owner gone" {
+				if err := startup.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+					t.Fatal(err)
 				}
-			} else if err != nil || strings.TrimSpace(string(output)) != nativeStarted {
-				t.Fatalf("sandbox could not start unchanged native command: %v\n%s", err, output)
+				var stage [1]byte
+				if _, err := io.ReadFull(startup, stage[:]); err != nil || stage[0] != openCodeSnapshotReady {
+					t.Fatalf("sandbox never finished its startup checks: %v", err)
+				}
+				close(owner)
+			}
+			admitted := admitOpenCodeSnapshotStartup(startup, owner, nil, nil, nil)
+			err = command.Wait()
+			switch mode {
+			case "late change":
+				if admitted || err == nil || !strings.Contains(output.String(), errOpenCodeStartupChanged.Error()) ||
+					strings.Contains(output.String(), nativeStarted) {
+					t.Fatalf("sandbox did not refuse changed settings: %v\n%s", err, &output)
+				}
+			case "owner gone":
+				if admitted || err == nil || strings.Contains(output.String(), nativeStarted) {
+					t.Fatalf("sandbox started after its owner disappeared: %v\n%s", err, &output)
+				}
+			case "launch":
+				if !admitted || err != nil || strings.TrimSpace(output.String()) != nativeStarted {
+					t.Fatalf("sandbox could not start unchanged native command: %v\n%s", err, &output)
+				}
 			}
 		}
 		return
@@ -223,7 +256,7 @@ func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
 	if output, err := probe.CombinedOutput(); err != nil {
 		t.Logf("Bubblewrap sandbox unavailable, testing only supervisor checks: %s", output)
 	} else {
-		modes = append(modes, "launch", "late change")
+		modes = append(modes, "launch", "owner gone", "late change")
 	}
 	modes = append(modes, "changed")
 	for _, mode := range modes {

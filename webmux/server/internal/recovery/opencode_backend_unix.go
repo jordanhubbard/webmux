@@ -127,12 +127,15 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 		defer executable.Close()
 	}
 	var releaseSnapshotMountFiles func()
-	var snapshotOwner *os.File
+	var snapshotOwner, startup *os.File
 	var guardExited <-chan struct{}
 	if protectSnapshots {
-		cmd, releaseSnapshotMountFiles, err = protectOpenCodeLaunch(cmd, executable)
+		cmd, releaseSnapshotMountFiles, startup, err = protectOpenCodeLaunch(cmd, executable)
 		if err != nil {
 			return err
+		}
+		if startup != nil {
+			defer startup.Close()
 		}
 		snapshotOwner, guardExited, err = startOpenCodeSnapshotGuard()
 		if err != nil {
@@ -166,11 +169,13 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 		_ = cmd.Wait()
 		close(backendExited)
 	}()
-	select {
-	case <-ownerExited:
-	case <-backendExited:
-	case <-guardExited:
-	case <-signals:
+	if startup == nil || admitOpenCodeSnapshotStartup(startup, ownerExited, backendExited, guardExited, signals) {
+		select {
+		case <-ownerExited:
+		case <-backendExited:
+		case <-guardExited:
+		case <-signals:
+		}
 	}
 
 	// Keep the group leader alive until cleanup. The group stays bound to
@@ -178,6 +183,44 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 	_ = syscall.Kill(-group, syscall.SIGINT)
 	time.Sleep(time.Second)
 	return syscall.Kill(-group, syscall.SIGKILL)
+}
+
+const openCodeSnapshotReady byte = 1
+
+// The sandbox waits for the supervisor after its own checks pass.
+// If startup is canceled before admission, closing the socket refuses launch.
+func admitOpenCodeSnapshotStartup(startup *os.File, owner, backend, guard <-chan struct{}, signals <-chan os.Signal) bool {
+	defer startup.Close()
+	ready := make(chan bool, 1)
+	go func() {
+		var state [1]byte
+		_, err := io.ReadFull(startup, state[:])
+		ready <- err == nil && state[0] == openCodeSnapshotReady
+	}()
+	select {
+	case verified := <-ready:
+		if !verified {
+			return false
+		}
+	case <-owner:
+		return false
+	case <-backend:
+		return false
+	case <-guard:
+		return false
+	case <-signals:
+		return false
+	}
+	select {
+	case <-owner:
+	case <-backend:
+	case <-guard:
+	case <-signals:
+	default:
+		_, err := startup.Write([]byte{openCodeSnapshotReady})
+		return err == nil
+	}
+	return false
 }
 
 // Bubblewrap can be killed during setup before its children arm their

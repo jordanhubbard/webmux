@@ -208,37 +208,54 @@ func RunOpenCodeSnapshotStart(planPath string, command []string) error {
 			return errOpenCodeStartupChanged
 		}
 	}
+	// This private socket is stdin only until the host supervisor grants the
+	// launch. EOF means the supervisor abandoned the sandbox.
+	if _, err := os.Stdin.Write([]byte{openCodeSnapshotReady}); err != nil {
+		return errOpenCodeSnapshotIsolation
+	}
+	var grant [1]byte
+	if _, err := io.ReadFull(os.Stdin, grant[:]); err != nil || grant[0] != openCodeSnapshotReady {
+		return errOpenCodeSnapshotIsolation
+	}
+	input, err := os.Open(os.DevNull)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	if err := unix.Dup3(int(input.Fd()), 0, 0); err != nil {
+		return err
+	}
 	return syscall.Exec(command[0], command[1:], os.Environ())
 }
 
 // Put the verified configuration behind the backend's private mount namespace.
 // Git's index and objects still belong to the original snapshot repository.
-func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), error) {
+func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, func(), *os.File, error) {
 	planFile := os.NewFile(5, "webmux-opencode-snapshot")
 	defer planFile.Close()
 	plan, err := readOpenCodeSnapshotLaunch(planFile)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	bwrap := "/usr/bin/bwrap"
 	if _, err := os.Stat(bwrap); err != nil || plan.Git.Executable != nil && os.Getenv("GIT_OBJECT_DIRECTORY") != "" {
-		return nil, nil, errOpenCodeSnapshotIsolation
+		return nil, nil, nil, errOpenCodeSnapshotIsolation
 	}
 	token, err := NewInstance()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	slot := "/webmux-opencode-" + token
 	if _, err := os.Lstat(slot); !os.IsNotExist(err) {
-		return nil, nil, errOpenCodeSnapshotIsolation
+		return nil, nil, nil, errOpenCodeSnapshotIsolation
 	}
 	currentDirectory, err := os.Getwd()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	rootEntries, err := os.ReadDir("/")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// The namespace init owns every descendant of the protected backend.
 	args := []string{"--unshare-user", "--uid", strconv.Itoa(os.Getuid()), "--gid", strconv.Itoa(os.Getgid()),
@@ -253,7 +270,7 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		case entry.Type()&os.ModeSymlink != 0:
 			target, err := os.Readlink(path)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			args = append(args, "--symlink", target, path)
 		case entry.IsDir() || entry.Type().IsRegular():
@@ -262,14 +279,18 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 	}
 
 	var extra []*os.File
+	var host, sandbox *os.File
 	cleanup := func() {
 		for _, file := range extra {
 			_ = file.Close()
 		}
+		if sandbox != nil {
+			sandbox.Close()
+		}
 	}
-	fail := func(err error) (*exec.Cmd, func(), error) {
+	fail := func(err error) (*exec.Cmd, func(), *os.File, error) {
 		cleanup()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	addData := func(path string, data []byte) error {
 		file, err := openCodeSealedFile(data)
@@ -408,11 +429,25 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		}
 		args = append(args, "--remount-ro", "/", "--", start, "--recovery-opencode-snapshot-start",
 			verification, nativePath, native.Args[0])
+		fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
+		if err != nil {
+			return fail(err)
+		}
+		if err := unix.SetNonblock(fds[1], false); err != nil {
+			unix.Close(fds[0])
+			unix.Close(fds[1])
+			return fail(err)
+		}
+		host = os.NewFile(uintptr(fds[0]), "webmux-opencode-start-supervisor")
+		sandbox = os.NewFile(uintptr(fds[1]), "webmux-opencode-start-sandbox")
 	}
 	args = append(args, native.Args[1:]...)
 	protected := exec.Command(bwrap, args...)
 	protected.ExtraFiles = extra
-	return protected, cleanup, nil
+	if sandbox != nil {
+		protected.Stdin = sandbox
+	}
+	return protected, cleanup, host, nil
 }
 
 // RunOpenCodeSnapshotGit is the Git alias in a private OpenCode backend.

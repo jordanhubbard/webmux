@@ -15,8 +15,8 @@ func sealOpenCodeSnapshotLaunch(*openCodeSnapshotLaunch) (*os.File, error) {
 	return nil, errOpenCodeSnapshotIsolation
 }
 
-func protectOpenCodeLaunch(*exec.Cmd, *os.File) (*exec.Cmd, func(), error) {
-	return nil, nil, errOpenCodeSnapshotIsolation
+func protectOpenCodeLaunch(*exec.Cmd, *os.File) (*exec.Cmd, func(), *os.File, error) {
+	return nil, nil, nil, errOpenCodeSnapshotIsolation
 }
 
 func sealOpenCodeExecutable(context.Context, *NativeExecutable) (*os.File, error) {
