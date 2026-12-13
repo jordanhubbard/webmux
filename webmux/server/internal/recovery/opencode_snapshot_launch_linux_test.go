@@ -514,3 +514,52 @@ func TestOpenCodeSnapshotProjectsConfigurationReferences(t *testing.T) {
 		t.Fatal("verification accepted a formerly absent file")
 	}
 }
+
+func TestOpenCodeSnapshotProjectsTUIConfiguration(t *testing.T) {
+	for _, current := range []bool{false, true} {
+		name := "legacy"
+		if current {
+			name = "current"
+		}
+		t.Run(name, func(t *testing.T) {
+			directory := t.TempDir()
+			modern, legacy := filepath.Join(directory, "cli.json"), filepath.Join(directory, "tui.json")
+			legacyBytes := []byte(`{"plugin":["file:///fixture/ignored-legacy-plugin"]}`)
+			if current {
+				if err := os.WriteFile(modern, []byte(`{"plugins":["opencode.*"]}`), 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				legacyBytes = []byte(`{"theme":"opencode"}`)
+			}
+			if err := os.WriteFile(legacy, legacyBytes, 0600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("OPENCODE_CLI_CONFIG_CONTENT", "")
+			digest := sha256.New()
+			launch := &openCodeSnapshotLaunch{Root: t.TempDir()}
+			proof := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest),
+				systemGit: &openCodeGitSystemSelection{capture: launch}, startupRoots: []string{directory}}
+			roots, err := proof.addTUIConfiguration(directory, directory)
+			if err != nil || len(roots) != 0 {
+				t.Fatalf("verified viewer settings rejected: %v, %v", roots, err)
+			}
+			inputs := launch.StartupInputs
+			if len(inputs) == 0 || inputs[0].Path != modern || inputs[0].Present != current || !inputs[0].matchesLaunchFiles() {
+				t.Fatalf("incorrect modern configuration view: %+v", inputs)
+			}
+			if current && len(inputs) != 1 {
+				t.Fatalf("legacy settings were read alongside current settings: %+v", inputs)
+			}
+			if !current && (len(inputs) != 2 || inputs[1].Path != legacy || !bytes.Equal(inputs[1].Content, legacyBytes)) {
+				t.Fatalf("legacy settings are missing from the protected view: %+v", inputs)
+			}
+			if err := os.WriteFile(modern, []byte(`{"plugins":["file:///fixture/unverified"]}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if inputs[0].matchesLaunchFiles() {
+				t.Fatal("changed viewer settings passed final verification")
+			}
+		})
+	}
+}

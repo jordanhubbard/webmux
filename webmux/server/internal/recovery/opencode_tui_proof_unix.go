@@ -44,18 +44,19 @@ func (p *openCodeInputProof) addTUIConfiguration(directory, cwd string) ([]strin
 	legacy := filepath.Join(directory, "tui.json")
 	var documents []any
 	var cli bytes.Buffer
-	if err := p.addStandaloneFile(modern, &cli); err != nil {
+	present, err := p.addCapturedStartupFile(modern, &cli)
+	if err != nil {
 		return nil, err
 	}
-	if cli.Len() != 0 {
+	if present && cli.Len() != 0 {
 		config, err := openCodeTUIConfig(cli.String())
 		if err != nil {
 			return nil, err
 		}
 		documents = append(documents, openCodeTUIPluginDocument(modern, config))
-	} else {
+	} else if !present {
 		var old bytes.Buffer
-		if err := p.addStandaloneFile(legacy, &old); err != nil {
+		if _, err := p.addCapturedStartupFile(legacy, &old); err != nil {
 			return nil, err
 		}
 		if old.Len() != 0 {

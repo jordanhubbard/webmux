@@ -235,6 +235,9 @@ func admitOpenCodeSnapshotStartup(startup *openCodeSnapshotAdmission, owner, bac
 	if err := startup.prepare(); err != nil {
 		return false
 	}
+	if startup.beforeGrant != nil && startup.beforeGrant() != nil {
+		return false
+	}
 	select {
 	case <-owner:
 	case <-backend:

@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -273,9 +274,21 @@ func (input openCodeLocalInput) matchesLocalInput(inPrivateNamespace bool, size 
 		current.Dev == identity.Dev && current.Ino == identity.Ino
 }
 
-// RunOpenCodeSnapshotStart checks the local Git inputs resolved by the private
-// namespace before transferring control to the official backend.
+// RunOpenCodeSnapshotStart verifies the private startup view before running the backend.
 func RunOpenCodeSnapshotStart(planPath string, command []string) error {
+	return runOpenCodeSnapshotStart(planPath, command, os.Stdin)
+}
+
+// RunOpenCodeViewerStart uses a separate admission socket so terminal input
+// reaches the official viewer on its original descriptor.
+func RunOpenCodeViewerStart(planPath string, command []string) error {
+	gate := os.NewFile(3, "webmux-opencode-viewer-gate")
+	defer gate.Close()
+	syscall.CloseOnExec(int(gate.Fd()))
+	return runOpenCodeSnapshotStart(planPath, command, gate)
+}
+
+func runOpenCodeSnapshotStart(planPath string, command []string, gate *os.File) error {
 	if len(command) < 2 || !filepath.IsAbs(command[0]) {
 		return fmt.Errorf("%w (native command)", errOpenCodeSnapshotIsolation)
 	}
@@ -306,22 +319,23 @@ func RunOpenCodeSnapshotStart(planPath string, command []string) error {
 			return errOpenCodeStartupChanged
 		}
 	}
-	// This private socket is stdin only until the host supervisor grants the
-	// launch. EOF means the supervisor abandoned the sandbox.
-	if _, err := os.Stdin.Write([]byte{openCodeSnapshotReady}); err != nil {
+	// EOF means the supervisor abandoned the sandbox.
+	if _, err := gate.Write([]byte{openCodeSnapshotReady}); err != nil {
 		return fmt.Errorf("%w (signal sandbox ready)", errOpenCodeSnapshotIsolation)
 	}
 	var grant [1]byte
-	if _, err := io.ReadFull(os.Stdin, grant[:]); err != nil || grant[0] != openCodeSnapshotReady {
+	if _, err := io.ReadFull(gate, grant[:]); err != nil || grant[0] != openCodeSnapshotReady {
 		return fmt.Errorf("%w (read host admission)", errOpenCodeSnapshotIsolation)
 	}
-	input, err := os.Open(os.DevNull)
-	if err != nil {
-		return err
-	}
-	defer input.Close()
-	if err := unix.Dup3(int(input.Fd()), 0, 0); err != nil {
-		return err
+	if gate == os.Stdin {
+		input, err := os.Open(os.DevNull)
+		if err != nil {
+			return err
+		}
+		defer input.Close()
+		if err := unix.Dup3(int(input.Fd()), 0, 0); err != nil {
+			return err
+		}
 	}
 	return syscall.Exec(command[0], command[1:], os.Environ())
 }
@@ -335,6 +349,62 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	return prepareOpenCodeNamespace(native, executable, &plan, false)
+}
+
+func startVerifiedOpenCodeViewer(native *exec.Cmd, executable *os.File, startup *openCodeSnapshotLaunch, continueTask func() error) (*exec.Cmd, <-chan error, func(), error) {
+	if startup == nil || len(startup.StartupInputs) == 0 {
+		return nil, nil, nil, errOpenCodeSnapshotIsolation
+	}
+	// The app server owns native snapshots. The viewer needs the same
+	// startup configuration, without the server's Git write grant.
+	view := &openCodeSnapshotLaunch{Root: startup.Root, StartupInputs: startup.StartupInputs}
+	command, release, admission, err := prepareOpenCodeNamespace(native, executable, view, true)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	err = command.Start()
+	release()
+	if err != nil {
+		admission.gate.Close()
+		admission.close()
+		return nil, nil, nil, err
+	}
+	exited := make(chan struct{})
+	completed := make(chan error, 1)
+	go func() {
+		completed <- command.Wait()
+		close(exited)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	var continuationErr error
+	admission.beforeGrant = func() error {
+		select {
+		case <-exited:
+			return errOpenCodeSnapshotIsolation
+		case <-admission.exited:
+			return errOpenCodeSnapshotIsolation
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		continuationErr = continueTask()
+		return continuationErr
+	}
+	if admitOpenCodeSnapshotStartup(admission, ctx.Done(), exited, nil, nil) {
+		return command, completed, admission.close, nil
+	}
+	_ = command.Process.Kill()
+	<-exited
+	admission.close()
+	if continuationErr != nil {
+		return nil, nil, nil, continuationErr
+	}
+	return nil, nil, nil, fmt.Errorf("%w (attached viewer)", errOpenCodeStartupChanged)
+}
+
+func prepareOpenCodeNamespace(native *exec.Cmd, executable *os.File, plan *openCodeSnapshotLaunch, viewer bool) (*exec.Cmd, func(), *openCodeSnapshotAdmission, error) {
 	bwrap := "/usr/bin/bwrap"
 	if _, err := os.Stat(bwrap); err != nil || plan.Git.Executable != nil && os.Getenv("GIT_OBJECT_DIRECTORY") != "" {
 		return nil, nil, nil, errOpenCodeSnapshotIsolation
@@ -347,9 +417,13 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 	if _, err := os.Lstat(slot); !os.IsNotExist(err) {
 		return nil, nil, nil, errOpenCodeSnapshotIsolation
 	}
-	currentDirectory, err := os.Getwd()
-	if err != nil {
-		return nil, nil, nil, err
+	currentDirectory := native.Dir
+	if currentDirectory == "" {
+		var err error
+		currentDirectory, err = os.Getwd()
+		if err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	rootEntries, err := os.ReadDir("/")
 	if err != nil {
@@ -391,22 +465,41 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 
 	var extra []*os.File
 	var sandbox *os.File
+	var gate *os.File
 	var admission *openCodeSnapshotAdmission
 	var view *openCodeGitViewProcess
 	cleanup := func() {
 		for _, file := range extra {
 			_ = file.Close()
 		}
-		if sandbox != nil {
+		if sandbox != nil && !viewer {
 			sandbox.Close()
 		}
 	}
 	fail := func(err error) (*exec.Cmd, func(), *openCodeSnapshotAdmission, error) {
 		cleanup()
+		if gate != nil {
+			gate.Close()
+		}
 		if view != nil {
 			view.close()
 		}
 		return nil, nil, nil, err
+	}
+	if len(inputs) > 0 {
+		fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
+		if err != nil {
+			return fail(err)
+		}
+		gate = os.NewFile(uintptr(fds[0]), "webmux-opencode-start-supervisor")
+		sandbox = os.NewFile(uintptr(fds[1]), "webmux-opencode-start-sandbox")
+		if viewer {
+			// The viewer startup helper receives the socket as fd 3.
+			extra = append(extra, sandbox)
+		}
+		if err := unix.SetNonblock(fds[1], false); err != nil {
+			return fail(err)
+		}
 	}
 	addData := func(path string, data []byte) error {
 		file, err := openCodeSealedFile(data)
@@ -533,9 +626,15 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 	}
 	nativePath := native.Path
 	if executable != nil {
+		// Bubblewrap consumes the descriptor from its current offset. Give
+		// each launch its own reader on the same sealed executable inode.
+		image, err := os.Open("/proc/self/fd/" + strconv.FormatUint(uint64(executable.Fd()), 10))
+		if err != nil {
+			return fail(err)
+		}
 		nativePath = filepath.Join(slot, "opencode")
 		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativePath)
-		extra = append(extra, executable)
+		extra = append(extra, image)
 	}
 	args = append(args, "--chdir", currentDirectory)
 	if len(inputs) == 0 {
@@ -544,9 +643,9 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		}
 		args = append(args, "--remount-ro", "/", "--", nativePath)
 	} else {
-		admission = &openCodeSnapshotAdmission{prepare: func() error { return nil }, close: func() {}}
+		admission = &openCodeSnapshotAdmission{gate: gate, prepare: func() error { return nil }, close: func() {}}
 		if len(rootInputs) < len(inputs) {
-			view, err = startOwnedOpenCodeGitView(&plan)
+			view, err = startOwnedOpenCodeGitView(plan)
 			if err != nil {
 				return fail(err)
 			}
@@ -578,24 +677,19 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		if err := addData(verification, data); err != nil {
 			return fail(err)
 		}
-		args = append(args, "--remount-ro", "/", "--", start, "--recovery-opencode-snapshot-start",
-			verification, nativePath, native.Args[0])
-		fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
-		if err != nil {
-			return fail(err)
+		mode := "--recovery-opencode-snapshot-start"
+		if viewer {
+			mode = "--recovery-opencode-viewer-start"
 		}
-		if err := unix.SetNonblock(fds[1], false); err != nil {
-			unix.Close(fds[0])
-			unix.Close(fds[1])
-			return fail(err)
-		}
-		admission.gate = os.NewFile(uintptr(fds[0]), "webmux-opencode-start-supervisor")
-		sandbox = os.NewFile(uintptr(fds[1]), "webmux-opencode-start-sandbox")
+		args = append(args, "--remount-ro", "/", "--", start, mode, verification, nativePath, native.Args[0])
 	}
 	args = append(args, native.Args[1:]...)
 	protected := exec.Command(bwrap, args...)
 	protected.ExtraFiles = extra
-	if sandbox != nil {
+	if viewer {
+		protected.Dir, protected.Env = native.Dir, native.Env
+		protected.Stdin, protected.Stdout, protected.Stderr = native.Stdin, native.Stdout, native.Stderr
+	} else if sandbox != nil {
 		protected.Stdin = sandbox
 	}
 	return protected, cleanup, admission, nil

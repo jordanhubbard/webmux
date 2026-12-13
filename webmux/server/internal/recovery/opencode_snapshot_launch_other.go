@@ -19,6 +19,12 @@ func protectOpenCodeLaunch(*exec.Cmd, *os.File) (*exec.Cmd, func(), *openCodeSna
 	return nil, nil, nil, errOpenCodeSnapshotIsolation
 }
 
+func startVerifiedOpenCodeViewer(*exec.Cmd, *os.File, *openCodeSnapshotLaunch, func() error) (*exec.Cmd, <-chan error, func(), error) {
+	return nil, nil, nil, errOpenCodeSnapshotIsolation
+}
+
+func RunOpenCodeViewerStart(string, []string) error { return errOpenCodeSnapshotIsolation }
+
 func sealOpenCodeExecutable(context.Context, *NativeExecutable) (*os.File, error) {
 	return nil, nil
 }

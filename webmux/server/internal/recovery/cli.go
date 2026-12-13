@@ -342,6 +342,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	}
 	var openCode *openCodeObserver
 	var openCodeStateFile string
+	var protectedLaunch *openCodeSnapshotLaunch
 	openCodeCoordination := cli == "opencode" && workSource != nil && openCodeCoordinatorReady()
 	if restoreOpenCodeV2 && (!openCodeObserverEligible(version, launchArgs) || id == "" || openCodeV2Store(event.Configuration) == "") {
 		return errors.New("the exact OpenCode recovery settings changed before launch")
@@ -355,7 +356,6 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		}
 		var startupProof string
 		systemGit := &openCodeGitSystemSelection{observe: continuation == nil}
-		var protectedLaunch *openCodeSnapshotLaunch
 		if continuation != nil {
 			continuation.catalog, err = readOpenCodeStartupCatalog(context.Background(), continuation.activity)
 			if err != nil {
@@ -462,7 +462,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	if restoreOpenCodeV2 && openCode == nil {
 		return errors.New("the private OpenCode backend is unavailable for exact recovery")
 	}
-	if continuation != nil {
+	continueOpenCode := func() error {
 		if openCode == nil || !restoreOpenCodeV2 || openCodeStateFile == "" {
 			return errors.New("the original OpenCode recovery backend is unavailable")
 		}
@@ -477,9 +477,18 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			// rearm automatic recovery or invite duplicate input.
 			fmt.Fprintln(os.Stderr, "\r\n[WebMux] Could not record OpenCode recovery acknowledgement:", err)
 		}
+		return nil
+	}
+	protectViewer := continuation != nil && runtime.GOOS == "linux"
+	if continuation != nil && !protectViewer {
+		if err := continueOpenCode(); err != nil {
+			return err
+		}
 	}
 	cmd := exec.Command(binary, launchArgs...)
-	pinOpenCodeCommand(cmd, executable)
+	if !protectViewer {
+		pinOpenCodeCommand(cmd, executable)
+	}
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground
 	// recovery identity. A new provider's distinct instance remains independent.
@@ -498,7 +507,15 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		}
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Start(); err != nil {
+	var completed <-chan error
+	if protectViewer {
+		viewer, exited, closeViewer, err := startVerifiedOpenCodeViewer(cmd, executable, protectedLaunch, continueOpenCode)
+		if err != nil {
+			return err
+		}
+		defer closeViewer()
+		cmd, completed = viewer, exited
+	} else if err := cmd.Start(); err != nil {
 		return err
 	}
 	if observer != nil && observer.pin != nil {
@@ -523,12 +540,15 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			defer closer.Close()
 		}
 	}
-	completed := make(chan error, 1)
-	go func() {
-		err := cmd.Wait()
-		workSource.close()
-		completed <- err
-	}()
+	if completed == nil {
+		exited := make(chan error, 1)
+		go func() {
+			err := cmd.Wait()
+			workSource.close()
+			exited <- err
+		}()
+		completed = exited
+	}
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, cliSignals()...)
 	defer signal.Stop(signals)
@@ -609,6 +629,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			<-completed
 			return errors.New("Claude did not reopen the original conversation. Open it in Claude to recover manually.")
 		case err := <-completed:
+			if protectViewer {
+				workSource.close()
+			}
 			// Native hooks can finish just before the CLI exits. Preserve any
 			// already authenticated observations queued before completion.
 			for {

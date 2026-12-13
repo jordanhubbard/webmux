@@ -164,6 +164,7 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 type openCodeSnapshotAdmission struct {
 	gate              *os.File
 	prepare           func() error
+	beforeGrant       func() error
 	grantConfigWrites func() error
 	close             func()
 	exited            <-chan struct{}
