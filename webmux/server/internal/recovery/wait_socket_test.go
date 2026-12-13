@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -35,6 +37,43 @@ func (r *heldEOFReader) Read(p []byte) (int, error) {
 		<-r.release
 	}
 	return n, err
+}
+
+type closingWaitingConnection struct {
+	io.Reader
+	request bytes.Buffer
+	closed  bool
+}
+
+func (c *closingWaitingConnection) Write(p []byte) (int, error) { return c.request.Write(p) }
+
+func (c *closingWaitingConnection) CloseWrite() error {
+	c.closed = true
+	return &net.OpError{Op: "close", Net: "unix", Err: syscall.ENOTCONN}
+}
+
+func TestWaitingWorkerReadsReplyAfterFailedWriteShutdown(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wire string
+		want string
+	}{
+		{"complete refusal", "{\"outcome\":\"rejected\",\"error\":\"refused\"}\n", "rejected"},
+		{"missing reply", "", "uncertain"},
+		{"truncated reply", "{\"outcome\":\"rejected\"", "uncertain"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := &closingWaitingConnection{Reader: strings.NewReader(tc.wire)}
+			reply, err := exchangeWaitingWorker(conn, RPCRequest{Protocol: 1})
+			if reply.Outcome != tc.want || (err != nil) != (tc.want == "uncertain") {
+				t.Fatalf("reply outcome %q, error %v", reply.Outcome, err)
+			}
+			var sent RPCRequest
+			if !conn.closed || readWorkerRPC(&conn.request, &sent) != nil || sent.Protocol != 1 {
+				t.Fatal("request was not framed and followed by a write shutdown")
+			}
+		})
+	}
 }
 
 func TestWaitingSocketFramesRejectIncompleteOversizedAndMultipleValues(t *testing.T) {
