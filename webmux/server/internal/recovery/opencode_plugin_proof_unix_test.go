@@ -710,6 +710,60 @@ func TestOpenCodeStartupProofRefusesChangingOverlayDirectory(t *testing.T) {
 	}
 }
 
+func TestOpenCodeStartupProofReadsOverlayThroughListedParent(t *testing.T) {
+	dir := t.TempDir()
+	project := filepath.Join(dir, "project")
+	overlay := filepath.Join(project, "fixture")
+	settings := filepath.Join(overlay, "opencode.json")
+	plugin := filepath.Join(overlay, "plugins", "fixture.js")
+	reference := filepath.Join(overlay, "profiles", "model.txt")
+	const config = `{"model":"{file:profiles/model.txt}"}`
+	writeOverlay := func(model, extension string) error {
+		if err := os.MkdirAll(filepath.Dir(plugin), 0700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(settings, []byte(config), 0600); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(reference), 0700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(reference, []byte(model), 0600); err != nil {
+			return err
+		}
+		return os.WriteFile(plugin, []byte(extension), 0600)
+	}
+	const originalModel = "original"
+	const originalPlugin = "// original"
+	if err := writeOverlay(originalModel, originalPlugin); err != nil {
+		t.Fatal(err)
+	}
+	mutated := false
+	mutate := openCodeProofMutation(func([]byte) error {
+		if mutated {
+			return nil
+		}
+		mutated = true
+		if err := os.Rename(project, filepath.Join(dir, "previous-project")); err != nil {
+			return err
+		}
+		return writeOverlay("replacement", "// replacement")
+	})
+	digest := sha256.New()
+	proof := openCodeInputProof{digest: digest, encoder: json.NewEncoder(io.MultiWriter(digest, mutate))}
+	if err := proof.addPersonalProjectOverlays(project); !mutated || !errors.Is(err, ErrOpenCodeNotDispatched) {
+		t.Fatalf("overlay root replacement: mutated=%t, err=%v", mutated, err)
+	}
+	for path, contents := range map[string]string{settings: config, plugin: originalPlugin, reference: originalModel} {
+		want := sha256.Sum256([]byte(contents))
+		if !slices.ContainsFunc(proof.namedInputs, func(input openCodeNamedInput) bool {
+			return input.path == path && bytes.Equal(input.fileDigest, want[:])
+		}) {
+			t.Errorf("did not read original %s through the retained parent", path)
+		}
+	}
+}
+
 func TestOpenCodeStartupProofRefusesChangedVCSHelper(t *testing.T) {
 	cwd := t.TempDir()
 	bin := t.TempDir()

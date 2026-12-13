@@ -65,7 +65,7 @@ func (p *openCodeInputProof) addManagedPreferences(path string) error {
 	if err != nil {
 		return err
 	}
-	return p.addConfigReferences(filepath.Dir(path), string(text))
+	return p.addConfigReferences(filepath.Dir(path), string(text), nil)
 }
 
 // Default instructions are part of the native context even when the
@@ -109,7 +109,7 @@ func (p *openCodeInputProof) addDefaultInstructions(configRoot string, projectDi
 // OpenCode expands environment references before resolving file references.
 // Match both the raw and JSON-escaped forms it can use, without running its
 // config loader. Only the session-keyed proof leaves this process.
-func (p *openCodeInputProof) addConfigReferences(directory, text string) error {
+func (p *openCodeInputProof) addConfigReferences(directory, text string, root *os.Root) error {
 	values := map[string]string{}
 	escapedValues := map[string]string{}
 	rawBytes, escapedBytes := len(text), len(text)
@@ -165,6 +165,18 @@ func (p *openCodeInputProof) addConfigReferences(directory, text string) error {
 				continue
 			}
 			files[path] = true
+			if root != nil {
+				name, err := filepath.Rel(directory, path)
+				if err != nil {
+					return err
+				}
+				if filepath.IsLocal(name) {
+					if _, err := p.addRootedStartupFile(root, name, nil); err != nil {
+						return err
+					}
+					continue
+				}
+			}
 			if err := p.addStandaloneFile(path, nil); err != nil {
 				return err
 			}

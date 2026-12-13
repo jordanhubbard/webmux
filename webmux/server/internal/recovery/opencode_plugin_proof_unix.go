@@ -24,7 +24,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -280,7 +279,7 @@ func (p *openCodeInputProof) addConfig(path string) error {
 	if err := p.addStandaloneFile(path, &text); err != nil {
 		return err
 	}
-	return p.addConfigReferences(filepath.Dir(path), text.String())
+	return p.addConfigReferences(filepath.Dir(path), text.String(), nil)
 }
 
 // A cached OpenCode project ID can choose a directory under the global
@@ -612,7 +611,7 @@ func (p *openCodeInputProof) startupInputText(path string) (string, error) {
 // The selected ID can change with Git origin or history, so cover every
 // eligible personal overlay inside the verified root.
 func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
-	directory, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	observed, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		p.observeNamedInput(path, nil)
 		return p.encoder.Encode([]any{path, nil})
@@ -620,7 +619,23 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 	if err != nil {
 		return err
 	}
+	if !observed.IsDir() {
+		return ErrOpenCodeNotDispatched
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	directory, err := root.Open(".")
+	if err != nil {
+		return err
+	}
 	defer directory.Close()
+	opened, err := directory.Stat()
+	if err != nil || !os.SameFile(observed, opened) {
+		return ErrOpenCodeNotDispatched
+	}
 	var before unix.Stat_t
 	if err := unix.Fstat(int(directory.Fd()), &before); err != nil {
 		return err
@@ -637,7 +652,7 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 		if !entry.IsDir() {
 			continue
 		}
-		if err := p.addPersonalProjectOverlay(directory, path, entry.Name()); err != nil {
+		if err := p.addPersonalProjectOverlay(root, entry.Name()); err != nil {
 			return err
 		}
 	}
@@ -652,12 +667,26 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 	return nil
 }
 
-func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.File, directory, name string) error {
-	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.Root, name string) error {
+	observed, err := parent.Lstat(name)
+	if err != nil || !observed.IsDir() {
+		return ErrOpenCodeNotDispatched
+	}
+	root, err := parent.OpenRoot(name)
 	if err != nil {
 		return ErrOpenCodeNotDispatched
 	}
-	defer unix.Close(fd)
+	defer root.Close()
+	directory, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer directory.Close()
+	opened, err := directory.Stat()
+	if err != nil || !os.SameFile(observed, opened) {
+		return ErrOpenCodeNotDispatched
+	}
+	fd := int(directory.Fd())
 	var before unix.Stat_t
 	if err := unix.Fstat(fd, &before); err != nil {
 		return err
@@ -666,14 +695,17 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.File, director
 	if err != nil {
 		return err
 	}
-	root := filepath.Join(directory, name)
 	for _, file := range []string{"opencode.json", "opencode.jsonc"} {
-		if err := p.addConfig(filepath.Join(root, file)); err != nil {
+		var text bytes.Buffer
+		if _, err := p.addRootedStartupFile(root, file, &text); err != nil {
+			return err
+		}
+		if err := p.addConfigReferences(root.Name(), text.String(), root); err != nil {
 			return err
 		}
 	}
 	for _, tree := range []string{"plugin", "plugins"} {
-		if err := p.addTree(filepath.Join(root, tree), false); err != nil {
+		if err := p.addRootedTree(root, tree, false); err != nil {
 			return err
 		}
 	}
@@ -681,11 +713,12 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.File, director
 		return ErrOpenCodeNotDispatched
 	}
 	var after unix.Stat_t
-	if err := unix.Fstatat(int(parent.Fd()), name, &after, unix.AT_SYMLINK_NOFOLLOW); err != nil ||
+	named, err := parent.Lstat(name)
+	if err != nil || !os.SameFile(opened, named) || unix.Fstat(fd, &after) != nil ||
 		!sameOpenCodeInputStat(before, after) {
 		return ErrOpenCodeNotDispatched
 	}
-	p.observeNamedInput(root, &after)
+	p.observeNamedInput(root.Name(), &after)
 	return nil
 }
 
@@ -762,12 +795,56 @@ func (p *openCodeInputProof) addStandaloneFileWithPresence(path string, content 
 	return true, p.addFile(parent, filepath.Base(path), info, content)
 }
 
-func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
-	_ = p.encoder.Encode(path)
-	info, err := os.Lstat(path)
+func (p *openCodeInputProof) addRootedStartupFile(root *os.Root, name string, content io.Writer) (bool, error) {
+	path := filepath.Join(root.Name(), name)
+	if dir := filepath.Dir(name); dir != "." {
+		parent, err := root.OpenRoot(dir)
+		if os.IsNotExist(err) {
+			return false, p.addAbsentStartupPath(path)
+		}
+		if err != nil {
+			return false, err
+		}
+		defer parent.Close()
+		root, name = parent, filepath.Base(name)
+	}
+	info, err := root.Lstat(name)
 	if os.IsNotExist(err) {
-		p.observeNamedInput(path, nil)
-		return p.encoder.Encode(nil)
+		return false, p.addAbsentStartupPath(path)
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, ErrOpenCodeNotDispatched
+	}
+	_ = p.encoder.Encode(path)
+	return true, p.addFile(root, name, info, content)
+}
+
+func (p *openCodeInputProof) addAbsentStartupPath(path string) error {
+	_ = p.encoder.Encode(path)
+	p.observeNamedInput(path, nil)
+	return p.encoder.Encode(nil)
+}
+
+func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
+	parent, err := os.OpenRoot(filepath.Dir(path))
+	if os.IsNotExist(err) {
+		return p.addAbsentStartupPath(path)
+	}
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	return p.addRootedTree(parent, filepath.Base(path), discoversTUI)
+}
+
+func (p *openCodeInputProof) addRootedTree(parent *os.Root, tree string, discoversTUI bool) error {
+	path := filepath.Join(parent.Name(), tree)
+	info, err := parent.Lstat(tree)
+	if os.IsNotExist(err) {
+		return p.addAbsentStartupPath(path)
 	}
 	if err != nil {
 		return err
@@ -775,11 +852,16 @@ func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 	if !info.IsDir() {
 		return ErrOpenCodeNotDispatched
 	}
-	root, err := os.OpenRoot(path)
+	root, err := parent.OpenRoot(tree)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
+	opened, err := root.Stat(".")
+	if err != nil || !os.SameFile(info, opened) {
+		return ErrOpenCodeNotDispatched
+	}
+	_ = p.encoder.Encode(path)
 	directories := make(map[string]*openCodeTreeDirectory)
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -828,7 +910,7 @@ func (p *openCodeInputProof) addTree(path string, discoversTUI bool) error {
 		}
 		p.observeNamedInput(filepath.Join(path, name), &stat).directory = &observed.entries
 	}
-	named, err := os.Lstat(path)
+	named, err := parent.Lstat(tree)
 	if err != nil || !os.SameFile(info, named) {
 		return ErrOpenCodeNotDispatched
 	}
