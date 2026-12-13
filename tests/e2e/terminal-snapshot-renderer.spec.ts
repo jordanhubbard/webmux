@@ -112,7 +112,8 @@ test('typing continues in order while the snapshot renderer loads', async ({ pag
     await page.keyboard.type('before-');
     refuse?.();
 
-    await expect(tile.getByRole('status')).toContainText('Opening terminal');
+    const loading = tile.getByRole('status').and(tile.getByText('Opening terminal…', { exact: true }));
+    await expect(loading).toBeVisible();
     await expect(input).toBeFocused();
     await page.keyboard.type('during-');
     releaseSnapshotChunk();
