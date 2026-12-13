@@ -168,6 +168,12 @@ func TestMACProjectBrowserAndAgentShareScopedReadAndRefuseCompetingAuthority(t *
 	requireStatus(t, request(browser, "GET", path, "", access[0].Capability), 401)
 	requireStatus(t, request(agent, "POST", "/act", `{"request_id":"mac-bound-refuse-work","action":"work","text":"must not enter standalone authority"}`, access[0].Capability), 409)
 	requireStatus(t, request(agent, "GET", "/view", "", access[0].Capability), 409)
+	tracedRequest := httptest.NewRequest(http.MethodGet, "/view", nil)
+	tracedRequest.Header.Set("Authorization", "Bearer "+access[0].Capability)
+	tracedRequest.Header.Set(coordinationclient.RequestTraceHeader, "0123456789abcdef0123456789abcdef")
+	tracedResponse := httptest.NewRecorder()
+	agent.ServeHTTP(tracedResponse, tracedRequest)
+	requireStatus(t, tracedResponse, http.StatusConflict)
 	if reads.Load() != before {
 		t.Fatal("unauthorized input or standalone operation reached MAC")
 	}
