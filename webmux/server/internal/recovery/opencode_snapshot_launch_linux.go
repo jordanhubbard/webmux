@@ -191,6 +191,10 @@ func validOpenCodeGitLocalInputs(inputs []openCodeLocalInput) bool {
 }
 
 func (input openCodeLocalInput) matchesLaunchFiles() bool {
+	return input.matchesLocalInput(false)
+}
+
+func (input openCodeLocalInput) matchesLocalInput(inPrivateNamespace bool) bool {
 	parent, err := os.OpenRoot(filepath.Dir(input.Path))
 	if err != nil {
 		return false
@@ -202,8 +206,11 @@ func (input openCodeLocalInput) matchesLaunchFiles() bool {
 	}
 	defer directory.Close()
 	var identity unix.Stat_t
+	// Bubblewrap builds its root in a private filesystem. All other
+	// parents must retain the device and inode used in the launch plan.
+	root := inPrivateNamespace && filepath.Dir(input.Path) == "/"
 	if err := unix.Fstat(int(directory.Fd()), &identity); err != nil ||
-		uint64(identity.Dev) != input.ParentDevice || identity.Ino != input.ParentInode {
+		!root && (uint64(identity.Dev) != input.ParentDevice || identity.Ino != input.ParentInode) {
 		return false
 	}
 	name := filepath.Base(input.Path)
@@ -252,7 +259,7 @@ func RunOpenCodeSnapshotStart(planPath string, command []string) error {
 		return fmt.Errorf("%w (invalid verification data)", errOpenCodeSnapshotIsolation)
 	}
 	for _, input := range inputs {
-		if !input.matchesLaunchFiles() {
+		if !input.matchesLocalInput(true) {
 			return errOpenCodeStartupChanged
 		}
 	}
@@ -305,11 +312,24 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	inputs := plan.localInputs()
+	rootInputs := make(map[string]openCodeLocalInput)
+	for _, input := range inputs {
+		if !input.matchesLaunchFiles() {
+			return nil, nil, nil, errOpenCodeStartupChanged
+		}
+		if filepath.Dir(input.Path) == "/" {
+			rootInputs[input.Path] = input
+		}
+	}
 	// The namespace init owns every descendant of the protected backend.
 	args := []string{"--unshare-user", "--uid", strconv.Itoa(os.Getuid()), "--gid", strconv.Itoa(os.Getgid()),
 		"--disable-userns", "--unshare-pid", "--die-with-parent"}
 	for _, entry := range rootEntries {
 		path := "/" + entry.Name()
+		if _, captured := rootInputs[path]; captured {
+			continue
+		}
 		switch {
 		case path == "/proc":
 			args = append(args, "--proc", path)
@@ -354,6 +374,20 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		extra = append(extra, file)
 		return nil
 	}
+	for _, path := range slices.Sorted(maps.Keys(rootInputs)) {
+		input := rootInputs[path]
+		if !input.Present {
+			continue
+		}
+		if input.Directory {
+			if !input.Empty {
+				return fail(errOpenCodeSnapshotIsolation)
+			}
+			args = append(args, "--dir", path)
+		} else if err := addData(path, input.Content); err != nil {
+			return fail(err)
+		}
+	}
 	args = append(args, "--dir", slot)
 	if len(plan.ModelCatalog) > 0 {
 		catalog := filepath.Join(slot, "model-catalog.json")
@@ -362,7 +396,6 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		}
 		args = append(args, "--setenv", "OPENCODE_MODELS_PATH", catalog)
 	}
-	inputs := plan.localInputs()
 	var selfPath string
 	if plan.Git.Executable != nil || len(inputs) > 0 {
 		// The descriptor refers to the running WebMux inode, even if the installed path changes.
@@ -468,32 +501,33 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		}
 		args = append(args, "--remount-ro", "/", "--", nativePath)
 	} else {
-		for _, input := range inputs {
-			if !input.matchesLaunchFiles() {
-				return fail(errOpenCodeStartupChanged)
-			}
-		}
-		view, err = startOwnedOpenCodeGitView(&plan)
-		if err != nil {
-			return fail(err)
-		}
-		for _, route := range view.state.Routes {
-			if gitMountContains(route.Destination, slot) {
-				return fail(errOpenCodeSnapshotIsolation)
-			}
-			mount, err := os.Open(route.Mount)
+		admission = &openCodeSnapshotAdmission{prepare: func() error { return nil }, close: func() {}}
+		if len(rootInputs) < len(inputs) {
+			view, err = startOwnedOpenCodeGitView(&plan)
 			if err != nil {
 				return fail(err)
 			}
-			args = append(args, "--bind", "/proc/self/fd/"+strconv.Itoa(len(extra)+3), route.Destination)
-			extra = append(extra, mount)
+			for _, route := range view.state.Routes {
+				if gitMountContains(route.Destination, slot) {
+					return fail(errOpenCodeSnapshotIsolation)
+				}
+				mount, err := os.Open(route.Mount)
+				if err != nil {
+					return fail(err)
+				}
+				args = append(args, "--bind", "/proc/self/fd/"+strconv.Itoa(len(extra)+3), route.Destination)
+				extra = append(extra, mount)
+			}
+			// The recursive host-directory binds can also see the staging
+			// mount. Expose the view only through its intended paths.
+			args = append(args, "--tmpfs", filepath.Dir(view.state.Routes[0].Mount))
+			admission.prepare, admission.close, admission.exited = view.detach, view.close, view.done
+			admission.grantConfigWrites = view.grantConfigWrites
+			inputs = append(view.state.Inputs, slices.Collect(maps.Values(rootInputs))...)
 		}
-		// The recursive host-directory binds can also see the staging
-		// location. Expose the view only through its intended Git paths.
-		args = append(args, "--tmpfs", filepath.Dir(view.state.Routes[0].Mount))
 		start := filepath.Join(slot, "start")
 		args = append(args, "--ro-bind", selfPath, start)
-		data, err := json.Marshal(view.state.Inputs)
+		data, err := json.Marshal(inputs)
 		if err != nil {
 			return fail(err)
 		}
@@ -512,10 +546,7 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 			unix.Close(fds[1])
 			return fail(err)
 		}
-		admission = &openCodeSnapshotAdmission{
-			gate:    os.NewFile(uintptr(fds[0]), "webmux-opencode-start-supervisor"),
-			prepare: view.detach, grantConfigWrites: view.grantConfigWrites, close: view.close, exited: view.done,
-		}
+		admission.gate = os.NewFile(uintptr(fds[0]), "webmux-opencode-start-supervisor")
 		sandbox = os.NewFile(uintptr(fds[1]), "webmux-opencode-start-sandbox")
 	}
 	args = append(args, native.Args[1:]...)

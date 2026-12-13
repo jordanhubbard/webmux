@@ -172,7 +172,9 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	for _, dir := range configDirs {
 		for _, name := range []string{"opencode.json", "opencode.jsonc"} {
-			if err := inputs.addConfig(filepath.Join(dir, name)); err != nil {
+			path := filepath.Join(dir, name)
+			inputs.startupFiles = append(inputs.startupFiles, path)
+			if err := inputs.addConfig(path); err != nil {
 				return "", err
 			}
 		}
@@ -189,6 +191,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	for _, dir := range pluginDirs {
 		for _, name := range []string{"plugin", "plugins"} {
 			path := filepath.Join(dir, name)
+			inputs.startupFiles = append(inputs.startupFiles, path)
 			if err := inputs.addTree(path, name == "plugins" && dir != systemRoot); err != nil {
 				return "", err
 			}

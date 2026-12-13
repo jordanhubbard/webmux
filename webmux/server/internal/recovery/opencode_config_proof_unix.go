@@ -100,7 +100,9 @@ func (p *openCodeInputProof) addDefaultInstructions(configRoot string, projectDi
 		stop = home
 	}
 	for dir := p.workdir; ; dir = filepath.Dir(dir) {
-		if err := add(filepath.Join(dir, "AGENTS.md"), filepath.Join(dir, "CLAUDE.md")); err != nil {
+		instructions, fallback := filepath.Join(dir, "AGENTS.md"), filepath.Join(dir, "CLAUDE.md")
+		p.startupFiles = append(p.startupFiles, instructions, fallback)
+		if err := add(instructions, fallback); err != nil {
 			return err
 		}
 		if dir == stop || filepath.Dir(dir) == dir {
