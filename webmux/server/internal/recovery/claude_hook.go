@@ -124,6 +124,7 @@ func claudeReviewCommandSupported(platform, architecture, version string) bool {
 	case "linux":
 		return release == "2.1.326" || release == claudeTaskObservationVersion ||
 			(architecture == "amd64" && release == "2.1.337") ||
+			((architecture == "amd64" || architecture == "arm64") && release == "2.1.346") ||
 			(architecture == "arm64" && (release == "2.1.333" || release == "2.1.345"))
 	case "darwin":
 		return release == "2.1.326" || release == claudeTaskObservationVersion
