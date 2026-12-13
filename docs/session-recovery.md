@@ -122,8 +122,9 @@ the SHA-256 hashes of the current inventory and the candidate.
 For installation, stop the WebMux controller and keep the tmux server running.
 Prepare a fresh candidate, compare the printed hashes to both files, back up the
 stopped inventory, and atomically replace `data/sessions/sessions.yaml` on the
-same filesystem. Start WebMux and verify the restored tile and existing panes.
-Keep the backup until the restored tile has been confirmed.
+same filesystem. Start the controller with the WebMux build used to prepare the
+candidate so it honors the manual recovery hold. Verify the restored tile and
+existing panes before discarding the backup.
 
 Use **Recover** in the restored tile to reopen the saved native conversation or
 shell. Automatic continuation is held until the owner enables it explicitly.
