@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.18] - 2026-12-13
+
+### Changed
+
+- Use Ghostty for browser terminal rendering and add split-pane tiling. [#1423](https://github.com/jordanhubbard/webmux/pull/1423)
+- Save the session ID, deletion source, and timestamp alongside the inventory update so a missing tile can be traced after a controller restart. [#1432](https://github.com/jordanhubbard/webmux/pull/1432) · [#1433](https://github.com/jordanhubbard/webmux/pull/1433)
+
+### Fixed
+
+- Wheel input scrolls the selected terminal's output, including retained alternate-screen output. Shift-wheel pans the grid. Copying wrapped selections keeps the original line breaks. [#1423](https://github.com/jordanhubbard/webmux/pull/1423)
+- Preserve the first command when a Linux terminal connects or a Windows snapshot renderer starts. [#1431](https://github.com/jordanhubbard/webmux/pull/1431) · [#1423](https://github.com/jordanhubbard/webmux/pull/1423)
+- On Linux, one-click Recover can repair the exact original stock Codex daemon executable for a signed package checkpoint on Codex 0.177.3 or 0.177.4. It retains the install policy and the original conversation. [#1435](https://github.com/jordanhubbard/webmux/pull/1435)
+- Claude recovery waits for native startup prompts and leaves a task in manual review when a tool error leaves its outcome uncertain. [#1420](https://github.com/jordanhubbard/webmux/pull/1420) · [#1421](https://github.com/jordanhubbard/webmux/pull/1421)
+- Restore the original local terminal tile from a verified inventory backup and waiting worker. [#1428](https://github.com/jordanhubbard/webmux/pull/1428)
+- Keep temporary macOS browser contexts working with the companion navigation flow. [#1424](https://github.com/jordanhubbard/webmux/pull/1424)
+
+### Diagnostics
+
+- Add bounded traces for native node enrollment failures and mobile companion navigation. [#1426](https://github.com/jordanhubbard/webmux/pull/1426) · [#1429](https://github.com/jordanhubbard/webmux/pull/1429)
+- Record updated native host and recovery test evidence in the roadmap. [#1422](https://github.com/jordanhubbard/webmux/pull/1422)
+
+
 ## [1.9.17] - 2026-12-12
 
 ### Other
