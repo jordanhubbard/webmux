@@ -45,6 +45,7 @@ func readOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool, 
 	}
 	defer root.Close()
 	remaining := 1024
+	remainingPackedRefs := maxOpenCodeProofBytes
 	projects, err := openCodeSnapshotDirectories(root, "snapshot", &remaining)
 	if os.IsNotExist(err) {
 		return nil
@@ -72,16 +73,27 @@ func readOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool, 
 			if _, err := root.Lstat(filepath.Join(path, "commondir")); !os.IsNotExist(err) {
 				return errOpenCodeSnapshotConfig
 			}
-			config, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "config"), publish, openCodeSnapshotConfig.Match)
+			config, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "config"), publish, 4096, openCodeSnapshotConfig.Match)
 			if err != nil {
 				return errOpenCodeSnapshotConfig
 			}
-			settings, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "opencode.gitconfig"), publish, validOpenCodeSnapshotSettings)
+			settings, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "opencode.gitconfig"), publish, 4096, validOpenCodeSnapshotSettings)
 			if err != nil {
 				return errOpenCodeSnapshotConfig
 			}
 			if snapshots != nil {
-				snapshots[path] = openCodeSnapshotFiles{Config: string(config), Settings: string(settings)}
+				head, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "HEAD"), false, 4096, nil)
+				if err != nil || len(head) == 0 {
+					return errOpenCodeSnapshotConfig
+				}
+				// Keep the packed reference table with the configuration selected
+				// before backend startup. Its absence is also significant.
+				refs, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "packed-refs"), false, remainingPackedRefs, nil)
+				if err != nil && !os.IsNotExist(err) {
+					return errOpenCodeSnapshotConfig
+				}
+				remainingPackedRefs -= len(refs)
+				snapshots[path] = openCodeSnapshotFiles{Config: string(config), Settings: string(settings), Head: string(head), PackedRefs: refs}
 			}
 			if publish && syncOpenCodeSnapshotDirectory(root, path) != nil {
 				return errOpenCodeSnapshotConfig
@@ -129,19 +141,18 @@ func openCodeSnapshotDirectories(root *os.Root, path string, remaining *int) ([]
 	return entries, nil
 }
 
-func readOpenCodeSnapshotFile(root *os.Root, path string, publish bool, valid func([]byte) bool) ([]byte, error) {
+func readOpenCodeSnapshotFile(root *os.Root, path string, publish bool, limit int, valid func([]byte) bool) ([]byte, error) {
 	file, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
-	const limit = 4096
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > int64(limit) {
 		return nil, errOpenCodeSnapshotConfig
 	}
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil || int64(len(data)) != info.Size() || !valid(data) {
+	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
+	if err != nil || int64(len(data)) != info.Size() || valid != nil && !valid(data) {
 		return nil, errOpenCodeSnapshotConfig
 	}
 	if publish {

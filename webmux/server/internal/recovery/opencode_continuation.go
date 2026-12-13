@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"errors"
@@ -25,7 +26,7 @@ type openCodeContinuation struct {
 // OpenCodeContinuationEvent is a signed host observation tied to a consumed action ID.
 const OpenCodeContinuationEvent = "opencode-continuation"
 
-var errOpenCodeSnapshotChanged = errors.New("OpenCode continuation needs manual review: native snapshot Git configuration changed during startup")
+var errOpenCodeSnapshotChanged = errors.New("OpenCode continuation needs manual review: native snapshot Git inputs changed during startup")
 
 const openCodeRecoveryInstruction = "Continue the interrupted task in this native conversation from its latest durable state. Verify work already completed before acting. Do not repeat side effects that may already have succeeded; if their outcome is uncertain, stop and report it. Do not start a different task."
 
@@ -135,7 +136,10 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	if err := openCodeAutomaticStartup(ctx, a, snapshots); err != nil {
 		return err
 	}
-	if !maps.Equal(continuation.snapshots, snapshots) {
+	if !maps.EqualFunc(continuation.snapshots, snapshots, func(before, after openCodeSnapshotFiles) bool {
+		return before.Config == after.Config && before.Settings == after.Settings && before.Head == after.Head &&
+			(before.PackedRefs == nil) == (after.PackedRefs == nil) && bytes.Equal(before.PackedRefs, after.PackedRefs)
+	}) {
 		return errOpenCodeSnapshotChanged
 	}
 	if status, err := o.request(ctx, http.MethodPatch, path+"/inbox/"+entry, map[string]string{"delivery": "steer"}, nil); err != nil || status != http.StatusNoContent {

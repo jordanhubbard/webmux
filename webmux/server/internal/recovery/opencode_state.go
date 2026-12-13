@@ -101,8 +101,10 @@ func bindOpenCodeStoredKeys(ctx context.Context, activity Activity, connections 
 }
 
 type openCodeSnapshotFiles struct {
-	Config   string
-	Settings string
+	Config     string
+	Settings   string
+	Head       string
+	PackedRefs []byte
 }
 
 type openCodeGitConfigFiles struct {

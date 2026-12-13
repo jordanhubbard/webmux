@@ -265,17 +265,25 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 			snapshot := filepath.Join(plan.Root, name)
 			common := filepath.Join(slot, strconv.Itoa(i))
 			routes.Common[snapshot] = common
-			args = append(args, "--dir", common, "--dir", filepath.Join(common, "refs"))
-			for _, name := range []string{"refs", "packed-refs"} {
-				path := filepath.Join(snapshot, name)
-				info, err := os.Lstat(path)
-				if os.IsNotExist(err) {
-					continue
-				}
-				if err != nil || name == "refs" && !info.IsDir() || name == "packed-refs" && !info.Mode().IsRegular() {
+			args = append(args, "--dir", common, "--dir", filepath.Join(common, "refs"), "--dir", filepath.Join(common, "objects"))
+			if files.Head == "" {
+				return fail(errOpenCodeSnapshotIsolation)
+			}
+			if err := addData(filepath.Join(common, "HEAD"), []byte(files.Head)); err != nil {
+				return fail(err)
+			}
+			refs := filepath.Join(snapshot, "refs")
+			info, err := os.Lstat(refs)
+			if !os.IsNotExist(err) {
+				if err != nil || !info.IsDir() {
 					return fail(errOpenCodeSnapshotIsolation)
 				}
-				args = append(args, "--ro-bind", path, filepath.Join(common, name))
+				args = append(args, "--ro-bind", refs, filepath.Join(common, "refs"))
+			}
+			if files.PackedRefs != nil {
+				if err := addData(filepath.Join(common, "packed-refs"), files.PackedRefs); err != nil {
+					return fail(err)
+				}
 			}
 			if err := addData(filepath.Join(common, "config"), []byte(files.Config)); err != nil {
 				return fail(err)
@@ -325,7 +333,7 @@ func RunOpenCodeSnapshotGit(args []string) error {
 		!filepath.IsAbs(routes.Global) || !filepath.IsAbs(routes.System) {
 		return errOpenCodeSnapshotIsolation
 	}
-	gitDir, err := openCodeSnapshotGitDirectory(args, routes.Root)
+	gitDir, gitDirArg, err := openCodeSnapshotGitDirectory(args, routes.Root)
 	if err != nil {
 		return err
 	}
@@ -334,7 +342,22 @@ func RunOpenCodeSnapshotGit(args []string) error {
 		if !filepath.IsAbs(common) {
 			return errOpenCodeSnapshotIsolation
 		}
+		// Git's files reference backend resolves commondir from the actual
+		// Git directory, independently of the GIT_COMMON_DIR override.
+		if gitDirArg >= 0 {
+			if strings.HasPrefix(args[gitDirArg], "--git-dir=") {
+				args[gitDirArg] = "--git-dir=" + common
+			} else {
+				args[gitDirArg] = common
+			}
+		}
+		if os.Getenv("GIT_INDEX_FILE") == "" {
+			if err := os.Setenv("GIT_INDEX_FILE", filepath.Join(gitDir, "index")); err != nil {
+				return err
+			}
+		}
 		for name, value := range map[string]string{
+			"GIT_DIR":              common,
 			"GIT_COMMON_DIR":       common,
 			"GIT_OBJECT_DIRECTORY": filepath.Join(gitDir, "objects"),
 			"GIT_CONFIG_GLOBAL":    routes.Global,
@@ -351,12 +374,13 @@ func RunOpenCodeSnapshotGit(args []string) error {
 
 // Only the global option prefix can select a repository. Arguments to a Git
 // subcommand can contain strings that resemble repository options.
-func openCodeSnapshotGitDirectory(args []string, root string) (string, error) {
+func openCodeSnapshotGitDirectory(args []string, root string) (string, int, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", -1, err
 	}
 	directories := []string{}
+	gitDirArg := -1
 	if directory := os.Getenv("GIT_DIR"); directory != "" {
 		directories = append(directories, directory)
 	}
@@ -370,13 +394,14 @@ func openCodeSnapshotGitDirectory(args []string, root string) (string, error) {
 			if !assigned {
 				i++
 				if i == len(args) {
-					return "", errOpenCodeSnapshotIsolation
+					return "", -1, errOpenCodeSnapshotIsolation
 				}
 				value = args[i]
 			}
 		}
 		switch name {
 		case "--git-dir":
+			gitDirArg = i
 			directories = append(directories, value)
 		case "-C":
 			if value != "" {
@@ -391,19 +416,19 @@ func openCodeSnapshotGitDirectory(args []string, root string) (string, error) {
 		path := openCodeRelativePath(cwd, directory)
 		if inside(path) {
 			if len(directories) != 1 {
-				return "", errOpenCodeSnapshotIsolation
+				return "", -1, errOpenCodeSnapshotIsolation
 			}
-			return path, nil
+			return path, gitDirArg, nil
 		}
 		if real, err := filepath.EvalSymlinks(path); err == nil && inside(real) {
-			return "", errOpenCodeSnapshotIsolation
+			return "", -1, errOpenCodeSnapshotIsolation
 		}
 	}
 	if len(directories) == 0 {
 		real, _ := filepath.EvalSymlinks(cwd)
 		if inside(cwd) || inside(real) {
-			return "", fmt.Errorf("%w: missing explicit snapshot directory", errOpenCodeSnapshotIsolation)
+			return "", -1, fmt.Errorf("%w: missing explicit snapshot directory", errOpenCodeSnapshotIsolation)
 		}
 	}
-	return "", nil
+	return "", -1, nil
 }

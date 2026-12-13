@@ -184,7 +184,7 @@ func TestOpenCodeSnapshotGitDirectory(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("GIT_DIR", test.inherited)
-			got, err := openCodeSnapshotGitDirectory(test.args, root)
+			got, _, err := openCodeSnapshotGitDirectory(test.args, root)
 			if test.refuse != errors.Is(err, errOpenCodeSnapshotIsolation) || !test.refuse && err != nil || got != test.expected {
 				t.Fatalf("directory %q, error %v", got, err)
 			}

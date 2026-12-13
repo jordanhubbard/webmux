@@ -370,32 +370,58 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			return err
 		})
 	})
-	t.Run("verified snapshot configuration changes after the native item is staged", func(t *testing.T) {
-		snapshotRoot := filepath.Join(filepath.Dir(path), "snapshot")
-		if err := os.Mkdir(snapshotRoot, 0700); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := os.RemoveAll(snapshotRoot); err != nil {
-				t.Error(err)
+	for _, change := range []struct {
+		name, file, before, after string
+	}{
+		{
+			name: "configuration", file: "config", before: snapshotConfig,
+			after: strings.Replace(snapshotConfig, "filemode = true", "filemode = false", 1),
+		},
+		{
+			name: "packed references replaced", file: "packed-refs",
+			before: strings.Repeat("a", 40) + " refs/heads/fixture\n",
+			after:  strings.Repeat("b", 40) + " refs/heads/fixture\n",
+		},
+		{
+			name: "packed references appeared", file: "packed-refs",
+			after: strings.Repeat("a", 40) + " refs/heads/fixture\n",
+		},
+	} {
+		t.Run("snapshot "+change.name+" after the native item is staged", func(t *testing.T) {
+			snapshotRoot := filepath.Join(filepath.Dir(path), "snapshot")
+			dir := filepath.Join(snapshotRoot, "fixture", "worktree")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
 			}
+			t.Cleanup(func() {
+				if err := os.RemoveAll(snapshotRoot); err != nil {
+					t.Error(err)
+				}
+			})
+			if err := os.WriteFile(filepath.Join(dir, "config"), []byte(snapshotConfig), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "opencode.gitconfig"), []byte(snapshotSettings), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "HEAD"), []byte("ref: refs/heads/main\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(dir, change.file)
+			if change.before != "" {
+				if err := os.WriteFile(target, []byte(change.before), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checkStartupChange(t, errOpenCodeSnapshotChanged, func() error {
+				replacement := target + ".new"
+				if err := os.WriteFile(replacement, []byte(change.after), 0600); err != nil {
+					return err
+				}
+				return os.Rename(replacement, target)
+			})
 		})
-		dir := filepath.Join(snapshotRoot, "fixture", "worktree")
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		configPath := filepath.Join(dir, "config")
-		if err := os.WriteFile(configPath, []byte(snapshotConfig), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "opencode.gitconfig"), []byte(snapshotSettings), 0600); err != nil {
-			t.Fatal(err)
-		}
-		checkStartupChange(t, errOpenCodeSnapshotChanged, func() error {
-			validChange := strings.Replace(snapshotConfig, "filemode = true", "filemode = false", 1)
-			return os.WriteFile(configPath, []byte(validChange), 0600)
-		})
-	})
+	}
 	t.Run("snapshot Git configuration before preflight", func(t *testing.T) {
 		dir := filepath.Join(filepath.Dir(path), "snapshot", "fixture", "worktree")
 		if err := os.MkdirAll(dir, 0700); err != nil {
