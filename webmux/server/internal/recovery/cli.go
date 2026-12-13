@@ -246,7 +246,20 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			observations = observer.observations
 			if release, _, _ := strings.Cut(version, " "); release == claudeTaskObservationVersion {
 				hostSession, key := os.Getenv("WEBMUX_RECOVERY_SESSION"), os.Getenv("WEBMUX_RECOVERY_KEY")
+				policyArgv := event.Argv
+				var launchedSettings string
+				if launchTransport := readClaudeTransportInputs(os.LookupEnv); launchTransport.canAttest() {
+					launchedSettings = readClaudeSettingsInputs(cwd, policyArgv).digest
+					observer.attestTransport = func(observation claudeSessionObservation, witness string) string {
+						return launchTransport.attest(key, hostSession, observer.token, witness, observation)
+					}
+				}
 				observer.recordTurn = func(observation claudeSessionObservation) bool {
+					if observation.Event == "UserPromptSubmit" && observation.transportProof != "" && launchedSettings != "" &&
+						launchedSettings == readClaudeSettingsInputs(cwd, policyArgv).digest {
+						observation.settingsProof = claudeSettingsProof(key, hostSession, observation.SessionID,
+							observation.PromptID, launchedSettings)
+					}
 					return recordClaudeTurn(hostSession, key, instance, cwd, observation)
 				}
 			}

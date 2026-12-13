@@ -14,21 +14,26 @@ import (
 const claudeTaskObservationVersion = "2.1.341"
 
 type claudeSessionObservation struct {
-	Quiescent  bool   `json:"quiescent,omitempty"`
-	Event      string `json:"hook_event_name"`
-	SessionID  string `json:"session_id"`
-	Transcript string `json:"transcript_path"`
-	Cwd        string `json:"cwd"`
-	Source     string `json:"source"`
-	AgentID    string `json:"agent_id"`
-	PromptID   string `json:"prompt_id"`
-	Reason     string `json:"reason"`
-	Via        string `json:"via"`
+	Quiescent      bool   `json:"quiescent,omitempty"`
+	Event          string `json:"hook_event_name"`
+	SessionID      string `json:"session_id"`
+	Transcript     string `json:"transcript_path"`
+	Cwd            string `json:"cwd"`
+	Source         string `json:"source"`
+	AgentID        string `json:"agent_id"`
+	PromptID       string `json:"prompt_id"`
+	Reason         string `json:"reason"`
+	Via            string `json:"via"`
+	PermissionMode string `json:"permission_mode,omitempty"`
+
+	transportProof string
+	settingsProof  string
 }
 
 type claudeHookMessage struct {
-	Token       string                   `json:"token"`
-	Observation claudeSessionObservation `json:"observation"`
+	Token            string                   `json:"token"`
+	Observation      claudeSessionObservation `json:"observation"`
+	TransportWitness string                   `json:"transport_witness,omitempty"`
 }
 
 type claudeObserver struct {
@@ -39,6 +44,7 @@ type claudeObserver struct {
 	close           func()
 	observations    chan claudeSessionObservation
 	recordTurn      func(claudeSessionObservation) bool
+	attestTransport func(claudeSessionObservation, string) string
 }
 
 func claudeHookSettings(version string, command map[string]any) map[string]any {
@@ -70,9 +76,14 @@ func (o *claudeObserver) receive(conn io.ReadWriter, binding *claudeSessionObser
 		}
 		return
 	}
-	if o.recordTurn != nil && observation.SessionID == binding.SessionID &&
-		observation.Cwd == binding.Cwd && observation.Transcript == binding.Transcript &&
-		o.recordTurn(observation) {
+	if o.recordTurn == nil || observation.SessionID != binding.SessionID ||
+		observation.Cwd != binding.Cwd || observation.Transcript != binding.Transcript {
+		return
+	}
+	if observation.Event == "UserPromptSubmit" && o.attestTransport != nil {
+		observation.transportProof = o.attestTransport(observation, message.TransportWitness)
+	}
+	if o.recordTurn(observation) {
 		_, _ = conn.Write([]byte{1})
 	}
 }
@@ -203,7 +214,11 @@ func ClaudeSessionHook(args []string, input io.Reader) error {
 		return nil
 	}
 	defer conn.Close()
-	if json.NewEncoder(conn).Encode(claudeHookMessage{Token: args[1], Observation: observation}) != nil {
+	message := claudeHookMessage{Token: args[1], Observation: observation}
+	if observation.Event == "UserPromptSubmit" {
+		message.TransportWitness = readClaudeTransportInputs(os.LookupEnv).witness(args[1], observation)
+	}
+	if json.NewEncoder(conn).Encode(message) != nil {
 		return nil
 	}
 	var ack [1]byte

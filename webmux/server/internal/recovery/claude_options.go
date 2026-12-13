@@ -74,7 +74,7 @@ func claudeResumeOptions(original []string) ([]string, error) {
 			options = append(options, key)
 			options = append(options, values...)
 			continue
-		case "--permission-mode", "--model", "--agent", "--effort", "--setting-sources", "--system-prompt-snapshot":
+		case "--permission-mode", "--model", "--agent", "--effort", "--setting-sources", "--system-prompt-snapshot", "--plugin-dir":
 			if !assigned {
 				i++
 				if i >= len(original) {
@@ -121,4 +121,15 @@ func claudeResumeOptions(original []string) ([]string, error) {
 		}
 	}
 	return options, nil
+}
+
+// claudePluginDirectories takes normalized options from claudeResumeOptions.
+func claudePluginDirectories(options []string) []string {
+	var directories []string
+	for i, option := range options {
+		if option == "--plugin-dir" {
+			directories = append(directories, options[i+1])
+		}
+	}
+	return directories
 }
