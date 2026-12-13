@@ -1,6 +1,7 @@
 import { disposeFixtureTerminal, observeFixtureBrowser } from './terminal-lifecycle.mts';
 import { test, expect, type Request } from '@playwright/test';
 import http from 'node:http';
+import { writeFileSync } from 'node:fs';
 
 test.use({ hasTouch: true });
 
@@ -71,10 +72,9 @@ test('small browser companion keeps address entry and page controls usable', asy
     await address.fill(origin);
     await page.getByRole('button', { name: 'Go', exact: true }).click();
     await expect(address).toHaveValue(origin + '/').catch(async error => {
-      await info.attach('mobile-first-navigation', {
-        body: JSON.stringify({ observedAt: elapsed(), firstDocumentAt, traffic: [...traffic.values()], navigationDiagnostics }),
-        contentType: 'application/json',
-      });
+      const path = info.outputPath('mobile-first-navigation.json');
+      writeFileSync(path, JSON.stringify({ observedAt: elapsed(), firstDocumentAt, traffic: [...traffic.values()], navigationDiagnostics }));
+      await info.attach('mobile-first-navigation', { path, contentType: 'application/json' });
       throw error;
     });
     const companion = page.getByRole('complementary', { name: /^Browser for / });
