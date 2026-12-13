@@ -214,14 +214,14 @@ func runNativeCLI(name string, args []string, binary string, recovering bool) er
 				policyArgv := event.Argv
 				var launchedSettings string
 				if launchTransport := readClaudeTransportInputs(os.LookupEnv); launchTransport.canAttest() {
-					launchedSettings = claudeSettingsDigest(cwd, policyArgv)
+					launchedSettings = readClaudeSettingsInputs(cwd, policyArgv).digest
 					observer.attestTransport = func(observation claudeSessionObservation, witness string) string {
 						return launchTransport.attest(key, hostSession, observer.token, witness, observation)
 					}
 				}
 				observer.recordTurn = func(observation claudeSessionObservation) bool {
 					if observation.Event == "UserPromptSubmit" && observation.transportProof != "" && launchedSettings != "" &&
-						launchedSettings == claudeSettingsDigest(cwd, policyArgv) {
+						launchedSettings == readClaudeSettingsInputs(cwd, policyArgv).digest {
 						observation.settingsProof = claudeSettingsProof(key, hostSession, observation.SessionID,
 							observation.PromptID, launchedSettings)
 					}

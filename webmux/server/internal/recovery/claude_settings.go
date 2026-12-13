@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,6 +18,7 @@ import (
 var (
 	errClaudePermissionModeChanged = errors.New("Claude permission mode changed during the original session. Recover manually.")
 	errClaudeSettingsChanged       = errors.New("Claude settings files changed or could not be verified. Recover manually.")
+	errClaudeDynamicPolicy         = errors.New("Claude managed policy is computed by a helper. Recover manually.")
 )
 
 func validClaudePermissionMode(mode string) bool {
@@ -28,41 +30,46 @@ func validClaudePermissionMode(mode string) bool {
 	}
 }
 
-// Hash file inputs without claiming to observe MDM or server-managed policy.
-func claudeSettingsDigest(cwd string, argv []string) string {
+type claudeSettingsInputs struct {
+	digest       string
+	policyHelper bool
+}
+
+// Sample file inputs without claiming to observe MDM or server-managed policy.
+func readClaudeSettingsInputs(cwd string, argv []string) claudeSettingsInputs {
 	options, err := claudeResumeOptions(argv)
 	if err != nil {
-		return ""
+		return claudeSettingsInputs{}
 	}
 	directories := claudePluginDirectories(options)
 	switch runtime.GOOS {
 	case "linux":
-		return claudeSettingsFileDigest(cwd, "/etc/claude-code", directories)
+		return readClaudeSettingsFileInputs(cwd, "/etc/claude-code", directories)
 	case "darwin":
-		return claudeSettingsFileDigest(cwd, "/Library/Application Support/ClaudeCode", directories)
+		return readClaudeSettingsFileInputs(cwd, "/Library/Application Support/ClaudeCode", directories)
 	default:
-		return ""
+		return claudeSettingsInputs{}
 	}
 }
 
-func claudeSettingsFileDigest(cwd, managed string, pluginDirs []string) string {
+func readClaudeSettingsFileInputs(cwd, managed string, pluginDirs []string) claudeSettingsInputs {
 	if !filepath.IsAbs(cwd) {
-		return ""
+		return claudeSettingsInputs{}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || !filepath.IsAbs(home) {
-		return ""
+		return claudeSettingsInputs{}
 	}
 	config := os.Getenv("CLAUDE_CONFIG_DIR")
 	if config == "" {
 		config = filepath.Join(home, ".claude")
 	}
 	if !filepath.IsAbs(config) {
-		return ""
+		return claudeSettingsInputs{}
 	}
 	managedPaths, ok := claudeManagedSettingsPaths(managed)
 	if !ok {
-		return ""
+		return claudeSettingsInputs{}
 	}
 	paths := append(slices.Clone(managedPaths), filepath.Join(config, "settings.json"))
 	// The native project root can be above the launch directory.
@@ -75,22 +82,35 @@ func claudeSettingsFileDigest(cwd, managed string, pluginDirs []string) string {
 			break
 		}
 		if len(paths) > 128 {
-			return ""
+			return claudeSettingsInputs{}
 		}
 	}
 	files := make(map[string]string, len(paths))
 	var remaining int64 = 2 << 20
-	for _, path := range paths {
+	policyHelper := false
+	for i, path := range paths {
 		if _, exists := files[path]; exists {
 			continue
 		}
 		data, ok := readClaudeSettingsFile(path, remaining)
 		if !ok {
-			return ""
+			return claudeSettingsInputs{}
 		}
 		if data == nil {
 			files[path] = ""
 			continue
+		}
+		if i < len(managedPaths) && path != filepath.Join(managed, "managed-mcp.json") {
+			managedSettings := bytes.TrimSpace(data)
+			var policy struct {
+				Helper json.RawMessage `json:"policyHelper"`
+			}
+			if len(managedSettings) != 0 && (managedSettings[0] != '{' || json.Unmarshal(managedSettings, &policy) != nil) {
+				return claudeSettingsInputs{}
+			}
+			if len(policy.Helper) != 0 && !bytes.Equal(policy.Helper, []byte("null")) {
+				policyHelper = true
+			}
 		}
 		digest := sha256.Sum256(data)
 		files[path] = hex.EncodeToString(digest[:])
@@ -102,11 +122,11 @@ func claudeSettingsFileDigest(cwd, managed string, pluginDirs []string) string {
 		}
 		data, ok := readClaudeSettingsFile(path, remaining)
 		if !ok {
-			return ""
+			return claudeSettingsInputs{}
 		}
 		projectMCP, ok := claudeMCPConfig(data)
 		if !ok {
-			return ""
+			return claudeSettingsInputs{}
 		}
 		digest := sha256.Sum256(projectMCP)
 		files[path] = hex.EncodeToString(digest[:])
@@ -114,18 +134,18 @@ func claudeSettingsFileDigest(cwd, managed string, pluginDirs []string) string {
 	}
 	current, ok := claudeManagedSettingsPaths(managed)
 	if !ok || !slices.Equal(managedPaths, current) {
-		return ""
+		return claudeSettingsInputs{}
 	}
 	plugins := claudePluginInputDigest(config, home, cwd, pluginDirs)
 	if plugins == "" {
-		return ""
+		return claudeSettingsInputs{}
 	}
 	data, _ := json.Marshal(struct {
 		Files   map[string]string
 		Plugins string
 	}{files, plugins})
 	digest := sha256.Sum256(data)
-	return hex.EncodeToString(digest[:])
+	return claudeSettingsInputs{digest: hex.EncodeToString(digest[:]), policyHelper: policyHelper}
 }
 
 // Claude rewrites the profile for unrelated session activity. Retain only
@@ -236,9 +256,13 @@ func verifyClaudePolicyInputs(hostSession, key string, activity Activity, task *
 
 	}
 	if task.ClaudeSettingsProof != "" {
-		expected := claudeSettingsProof(key, hostSession, task.NativeSessionID, task.TaskID, claudeSettingsDigest(activity.Cwd, activity.Argv))
+		inputs := readClaudeSettingsInputs(activity.Cwd, activity.Argv)
+		expected := claudeSettingsProof(key, hostSession, task.NativeSessionID, task.TaskID, inputs.digest)
 		if !hmac.Equal([]byte(task.ClaudeSettingsProof), []byte(expected)) {
 			return errClaudeSettingsChanged
+		}
+		if inputs.policyHelper {
+			return errClaudeDynamicPolicy
 		}
 	}
 	return nil

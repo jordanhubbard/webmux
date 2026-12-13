@@ -27,7 +27,7 @@ func TestClaudePolicyInputsCompareTheActiveModeAndSettings(t *testing.T) {
 	}
 	activity := Activity{Cwd: cwd, Argv: []string{"claude", "--permission-mode", "acceptEdits"}}
 	task := &TaskCheckpoint{NativeSessionID: "fixture-native", TaskID: "fixture-prompt", ClaudePermissionMode: "acceptEdits"}
-	digest := claudeSettingsDigest(cwd, activity.Argv)
+	digest := readClaudeSettingsInputs(cwd, activity.Argv).digest
 	if digest == "" {
 		t.Fatal("could not capture the fixture settings")
 	}
@@ -63,7 +63,7 @@ func TestClaudePolicyInputsCompareTheActiveModeAndSettings(t *testing.T) {
 func TestClaudeSettingsFileDigestTracksManagedFiles(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	cwd, managed := t.TempDir(), t.TempDir()
-	digest := func() string { return claudeSettingsFileDigest(cwd, managed, nil) }
+	digest := func() string { return readClaudeSettingsFileInputs(cwd, managed, nil).digest }
 	write := func(path string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(`{"permissions":{"deny":["Bash(echo fixture)"]}}`), 0600); err != nil {
@@ -120,7 +120,7 @@ func TestClaudeSettingsMCPProofIgnoresUnrelatedProfileActivity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	digest := func() string { return claudeSettingsFileDigest(cwd, managed, nil) }
+	digest := func() string { return readClaudeSettingsFileInputs(cwd, managed, nil).digest }
 	write(profile, `{"numStartups":5,"projects":{"/test":{"hasTrustDialogAccepted":true,"lastCost":4}}}`)
 	original := digest()
 	if original == "" {
@@ -144,5 +144,41 @@ func TestClaudeSettingsMCPProofIgnoresUnrelatedProfileActivity(t *testing.T) {
 	write(profile, `{"projects":[]}`)
 	if digest() != "" {
 		t.Fatal("a malformed project profile was treated as verified")
+	}
+}
+
+func TestClaudeManagedPolicyHelperIsDetectedOnlyInSettings(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	cwd, managed := t.TempDir(), t.TempDir()
+	dropins := filepath.Join(managed, "managed-settings.d")
+	if err := os.Mkdir(dropins, 0700); err != nil {
+		t.Fatal(err)
+	}
+	set := func(path, value string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const helper = `{"policyHelper":{"path":"/private/fixture-policy"}}`
+	set(filepath.Join(managed, "managed-mcp.json"), helper)
+	inputs := readClaudeSettingsFileInputs(cwd, managed, nil)
+	if inputs.digest == "" || inputs.policyHelper {
+		t.Fatal("an MCP file was interpreted as a managed settings helper declaration")
+	}
+	settings := filepath.Join(dropins, "10-policy.json")
+	set(settings, helper)
+	inputs = readClaudeSettingsFileInputs(cwd, managed, nil)
+	if inputs.digest == "" || !inputs.policyHelper {
+		t.Fatal("the managed helper declaration was not recorded")
+	}
+	set(settings, `{"policyHelper":null}`)
+	inputs = readClaudeSettingsFileInputs(cwd, managed, nil)
+	if inputs.digest == "" || inputs.policyHelper {
+		t.Fatal("an unset managed helper was treated as active")
+	}
+	set(settings, "null")
+	if inputs = readClaudeSettingsFileInputs(cwd, managed, nil); inputs.digest != "" {
+		t.Fatal("a non-object managed settings input was treated as verified")
 	}
 }
