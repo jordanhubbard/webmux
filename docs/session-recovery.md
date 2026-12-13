@@ -103,6 +103,13 @@ not stop those providers.
 ## Restoring a missing local session tile
 
 A session deletion can remove the tile while its waiting tmux worker survives.
+Start by checking `recent_deletions` in the controller's private
+`data/sessions/sessions.yaml`. It records the last 128 removals, with the
+session ID, source, and UTC time. An inventory write saves the removal and
+its record together, so the record is available even if the separate event
+log was unavailable. A missing record can mean the removal predates this
+field or has aged out of it. These records contain no recovery keys.
+
 On Linux and macOS, the controller's OS account can prepare a candidate from
 a private backup of the original session inventory. Run the command with
 the controller's OS cache and tmux settings. The command ignores the pinned
