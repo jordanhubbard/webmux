@@ -206,9 +206,21 @@ func (v *openCodeGitView) verifyDirectory(fd int, path string) error {
 
 func (v *openCodeGitView) directory(path string) (int, error) {
 	const flags = unix.O_PATH | unix.O_DIRECTORY
-	fd, err := openGitViewAt(int(v.backing.Fd()), ".", flags, 0)
+	backing, err := v.backing.SyscallConn()
 	if err != nil {
 		return -1, err
+	}
+	var fd int
+	var openErr error
+	// A namespace can still deliver FUSE requests after the public mount is
+	// detached. Hold the backing file open until the kernel duplicates it.
+	if err := backing.Control(func(root uintptr) {
+		fd, openErr = openGitViewAt(int(root), ".", flags, 0)
+	}); err != nil {
+		return -1, err
+	}
+	if openErr != nil {
+		return -1, openErr
 	}
 	prefix := "."
 	if err := v.verifyDirectory(fd, prefix); err != nil {
