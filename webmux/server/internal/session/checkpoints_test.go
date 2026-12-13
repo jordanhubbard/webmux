@@ -83,3 +83,40 @@ func TestCheckpointEditsAndDiscardSurviveBrokerRestart(t *testing.T) {
 		t.Fatalf("deleted checkpoints = %+v, %v", list, err)
 	}
 }
+
+func TestCheckpointManagementRetainsLocalOwnerBoundaries(t *testing.T) {
+	b, _, s := controlFixture(t, true)
+	const owner = "owner"
+	b.mu.Lock()
+	e := b.entries[s.ID]
+	e.value.LocalOwnerManaged = true
+	e.value.LocalOwnerAvailable = true
+	e.value.Recovery.Task = syntheticUnfinishedTask(t)
+	b.mu.Unlock()
+
+	list, err := b.Checkpoints(owner, s.ID)
+	if err != nil || !list.CanCreate || len(list.Items) != 1 || !list.Items[0].Automatic {
+		t.Fatalf("local owner checkpoints = %+v, %v", list, err)
+	}
+	if err := b.EditCheckpoint(owner, s.ID, "", "Before restart", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.EditCheckpoint(owner, s.ID, list.Items[0].ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, unavailable := range []bool{true, false} {
+		b.mu.Lock()
+		e.value.LocalOwnerAvailable = !unavailable
+		if !unavailable {
+			e.value.LocalStop = &LocalStopIntent{Outcome: "requested"}
+		}
+		b.mu.Unlock()
+		if err := b.EditCheckpoint(owner, s.ID, "", "Unexpected", false); err == nil {
+			t.Fatal("checkpoint created while the local owner was unavailable or stopping")
+		}
+		guarded, err := b.Checkpoints(owner, s.ID)
+		if err != nil || guarded.CanCreate || len(guarded.Items) != 0 {
+			t.Fatalf("guarded local owner checkpoints = %+v, %v", guarded, err)
+		}
+	}
+}

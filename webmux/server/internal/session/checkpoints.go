@@ -37,7 +37,7 @@ type CheckpointList struct {
 
 func (s Session) managesCheckpoints() bool {
 	return s.Persistent && !s.Agent() && !s.HasSavedFields() && s.ManagedThread == "" &&
-		!s.LocalOwnerManaged && s.Transport != "exec"
+		s.Transport != "exec" && s.LocalStop == nil && (!s.LocalOwnerManaged || s.LocalOwnerAvailable)
 }
 
 func checkpointDigest(fields ...string) string {
