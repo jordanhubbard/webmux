@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import type { TerminalHandle } from './Terminal';
+import { CheckpointButton } from './CheckpointButton';
 import { RecoveryButton } from './RecoveryButton';
 import './TerminalActions.css';
 
@@ -22,6 +23,7 @@ export function TerminalActions({ sessionId, terminalRef, transcriptEnabled, con
           <circle cx="8" cy="8" r="5" /><path d="m12 12 5 5" />
         </svg>
       </button>
+      <CheckpointButton key={`checkpoints-${sessionId}`} sessionId={sessionId} />
       <RecoveryButton key={sessionId} sessionId={sessionId} />
       <button type="button" aria-label="Log session" aria-pressed={transcriptEnabled}
         title={transcriptEnabled ? 'Pause session transcript logging' : 'Start session transcript logging'}
