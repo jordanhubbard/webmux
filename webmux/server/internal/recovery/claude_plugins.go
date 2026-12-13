@@ -46,7 +46,7 @@ func claudePluginInputDigest(config, home, cwd string, explicit []string) string
 			return ""
 		}
 		if info.IsDir() {
-			if !collectClaudePluginFiles(path, files, &entriesLeft, &budget) {
+			if !collectClaudePluginFiles(path, files, &entriesLeft, &budget, true) {
 				return ""
 			}
 			continue
@@ -89,7 +89,7 @@ func claudePluginPath(path, home, cwd string) string {
 }
 
 // Sample the installed plugin files that a new Claude process can read.
-// External programs and mutable plugin data are outside this fingerprint.
+// Programs and files outside the plugin roots remain outside this fingerprint.
 func claudeInstalledPluginDigest(config string) string {
 	root := os.Getenv("CLAUDE_CODE_PLUGIN_CACHE_DIR")
 	if root == "" {
@@ -103,8 +103,19 @@ func claudeInstalledPluginDigest(config string) string {
 		return ""
 	}
 	files := make(map[string]claudePluginFile)
+	dirs := make(map[string]bool)
+	// Native hooks can execute dependencies from the shared plugin data root.
+	// It may exist for an inline plugin even when there is no install registry.
+	persistent := filepath.Join(root, "data")
+	if _, err := os.Lstat(persistent); err == nil {
+		// Claude provisions empty data directories at startup. An empty
+		// directory contributes no dependency files to the proof.
+		dirs[persistent] = false
+	} else if !os.IsNotExist(err) {
+		return ""
+	}
 	if data == nil {
-		return digestClaudePluginFiles(files)
+		return digestClaudePluginDirectories(dirs, files)
 	}
 	var registry struct {
 		Version int `json:"version"`
@@ -124,7 +135,6 @@ func claudeInstalledPluginDigest(config string) string {
 	if data != nil && json.Unmarshal(data, &markets) != nil {
 		return ""
 	}
-	dirs := make(map[string]bool)
 	for id, installs := range registry.Plugins {
 		name, marketplace, separated := strings.Cut(id, "@")
 		market, known := markets[marketplace]
@@ -166,10 +176,14 @@ func claudeInstalledPluginDigest(config string) string {
 			}
 		}
 	}
+	return digestClaudePluginDirectories(dirs, files)
+}
+
+func digestClaudePluginDirectories(dirs map[string]bool, files map[string]claudePluginFile) string {
 	var budget int64 = 16 << 20
-	var entriesLeft = 1024
-	for directory := range dirs {
-		if !collectClaudePluginFiles(directory, files, &entriesLeft, &budget) {
+	entriesLeft := 1024
+	for directory, includeDirectories := range dirs {
+		if !collectClaudePluginFiles(directory, files, &entriesLeft, &budget, includeDirectories) {
 			return ""
 		}
 	}
@@ -226,7 +240,7 @@ type claudePluginFile struct {
 	Digest string
 }
 
-func collectClaudePluginFiles(directory string, files map[string]claudePluginFile, entriesLeft *int, budget *int64) bool {
+func collectClaudePluginFiles(directory string, files map[string]claudePluginFile, entriesLeft *int, budget *int64, includeDirectories bool) bool {
 	pending := []string{directory}
 	for len(pending) != 0 {
 		path := pending[len(pending)-1]
@@ -247,7 +261,9 @@ func collectClaudePluginFiles(directory string, files map[string]claudePluginFil
 			return false
 		}
 		*entriesLeft -= len(children)
-		files[path] = claudePluginFile{Mode: info.Mode()}
+		if includeDirectories {
+			files[path] = claudePluginFile{Mode: info.Mode()}
+		}
 		for _, child := range children {
 			childPath := filepath.Join(path, child.Name())
 			if child.IsDir() {

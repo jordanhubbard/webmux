@@ -112,3 +112,40 @@ func TestClaudeInlinePluginDigestBindsPathOrderAndContents(t *testing.T) {
 		t.Fatal("a missing inline archive was treated as verified")
 	}
 }
+
+func TestClaudePluginDataIsBoundWithoutAnInstallRegistry(t *testing.T) {
+	config := t.TempDir()
+	plugins := filepath.Join(config, "plugins")
+	t.Setenv("CLAUDE_CODE_PLUGIN_CACHE_DIR", plugins)
+	baseline := claudeInstalledPluginDigest(config)
+	if baseline == "" {
+		t.Fatal("could not fingerprint a profile without installed plugins")
+	}
+	data := filepath.Join(plugins, "data", "fixture-inline")
+	if err := os.MkdirAll(data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if empty := claudeInstalledPluginDigest(config); empty != baseline {
+		t.Fatal("empty native data directories changed the fingerprint")
+	}
+	dependency := filepath.Join(data, "startup.sh")
+	if err := os.WriteFile(dependency, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	original := claudeInstalledPluginDigest(config)
+	if original == "" || original == baseline {
+		t.Fatal("the original persistent dependency did not change the fingerprint")
+	}
+	if err := os.WriteFile(dependency, []byte("replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if changed := claudeInstalledPluginDigest(config); changed == "" || changed == original {
+		t.Fatal("replacing the persistent dependency did not change the fingerprint")
+	}
+	if err := os.Symlink(dependency, filepath.Join(data, "redirect.sh")); err != nil {
+		t.Fatal(err)
+	}
+	if unavailable := claudeInstalledPluginDigest(config); unavailable != "" {
+		t.Fatal("a linked plugin dependency was treated as verified")
+	}
+}
