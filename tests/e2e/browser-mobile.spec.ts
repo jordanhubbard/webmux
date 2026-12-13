@@ -1,14 +1,18 @@
 import { disposeFixtureTerminal, observeFixtureBrowser } from './terminal-lifecycle.mts';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Request } from '@playwright/test';
 import http from 'node:http';
 
 test.use({ hasTouch: true });
 
 test('small browser companion keeps address entry and page controls usable', async ({ page, request }, info) => {
   test.setTimeout(90_000);
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  let firstDocumentAt: number | undefined;
   let actions = 0;
   const site = http.createServer((req, res) => {
     if (req.url === '/action') { actions++; res.end('ok'); return; }
+    if (req.url === '/') firstDocumentAt ??= elapsed();
     res.setHeader('Content-Type', 'text/html');
     res.end('<title>Small screen fixture</title><button style="width:180px;height:60px" onclick="fetch(\'/action\')">Confirm page action</button>');
   });
@@ -17,6 +21,34 @@ test('small browser companion keeps address entry and page controls usable', asy
   const created = await request.post('/api/sessions', { data: { transport: 'local' } });
   expect(created.ok()).toBe(true);
   const { id } = await created.json() as { id: string };
+  const endpoint = `/api/sessions/${id}/browser`;
+  const traffic = new Map<Request, {
+    action: string; sent: number; status?: number; finished?: number; failed?: number;
+  }>();
+  let navigationDiagnostics: unknown;
+  page.on('request', outgoing => {
+    if (outgoing.method() !== 'POST' || new URL(outgoing.url()).pathname !== endpoint || traffic.size >= 24) return;
+    const { action } = outgoing.postDataJSON() as { action?: string };
+    if (action === 'start' || action === 'navigate' || action === 'resize') {
+      traffic.set(outgoing, { action, sent: elapsed() });
+    }
+  });
+  page.on('response', response => {
+    const record = traffic.get(response.request());
+    if (record) record.status = response.status();
+  });
+  page.on('requestfinished', outgoing => {
+    const record = traffic.get(outgoing);
+    if (!record) return;
+    record.finished = elapsed();
+    void outgoing.response().then(response => response?.json()).then(frame => {
+      if (frame?.navigationDiagnostics) navigationDiagnostics = frame.navigationDiagnostics;
+    }).catch(() => {});
+  });
+  page.on('requestfailed', outgoing => {
+    const record = traffic.get(outgoing);
+    if (record) record.failed = elapsed();
+  });
   const endFixtureBrowser = observeFixtureBrowser(page, request, id);
   try {
     await page.goto('/');
@@ -38,7 +70,13 @@ test('small browser companion keeps address entry and page controls usable', asy
     await page.getByText('Browser settings', { exact: true }).click();
     await address.fill(origin);
     await page.getByRole('button', { name: 'Go', exact: true }).click();
-    await expect(address).toHaveValue(origin + '/');
+    await expect(address).toHaveValue(origin + '/').catch(async error => {
+      await info.attach('mobile-first-navigation', {
+        body: JSON.stringify({ observedAt: elapsed(), firstDocumentAt, traffic: [...traffic.values()], navigationDiagnostics }),
+        contentType: 'application/json',
+      });
+      throw error;
+    });
     const companion = page.getByRole('complementary', { name: /^Browser for / });
     let expectedActions = 0;
     for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 390, height: 400 }]) {
