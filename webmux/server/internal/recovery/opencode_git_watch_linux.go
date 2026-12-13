@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -40,6 +41,7 @@ type gitViewNotification struct {
 const (
 	gitViewNotificationIoctl = 0x5701
 	gitViewCloseMask         = unix.FAN_CLOSE_WRITE | unix.FAN_MOVED_TO
+	gitViewWatchMask         = gitViewCloseMask | unix.FAN_RENAME | unix.FAN_ONDIR | unix.FAN_EVENT_ON_CHILD
 	gitViewEventHeader       = 24
 )
 
@@ -93,7 +95,7 @@ func (w *openCodeGitWatch) observe(fd int, dir string) error {
 	var markErr error
 	if err := connection.Control(func(queue uintptr) {
 		markErr = unix.FanotifyMark(int(queue), unix.FAN_MARK_ADD|unix.FAN_MARK_ONLYDIR,
-			gitViewCloseMask|unix.FAN_EVENT_ON_CHILD, unix.AT_FDCWD, fmt.Sprintf("/proc/self/fd/%d", fd))
+			gitViewWatchMask, unix.AT_FDCWD, fmt.Sprintf("/proc/self/fd/%d", fd))
 	}); err != nil {
 		return err
 	}
@@ -144,37 +146,111 @@ func (w *openCodeGitWatch) serve() {
 			}
 			mask := binary.NativeEndian.Uint64(batch[8:])
 			pid := binary.NativeEndian.Uint32(batch[20:])
-			if pid != uint32(os.Getpid()) && mask&gitViewCloseMask != 0 && mask&unix.FAN_ONDIR == 0 {
-				w.changed(batch[header:size], thread)
+			if pid != uint32(os.Getpid()) {
+				switch {
+				case mask&(unix.FAN_RENAME|unix.FAN_ONDIR) == unix.FAN_RENAME|unix.FAN_ONDIR:
+					w.movedDirectory(batch[header:size])
+				case mask&gitViewCloseMask != 0 && mask&unix.FAN_ONDIR == 0:
+					w.changed(batch[header:size], thread)
+				}
 			}
 			batch = batch[size:]
 		}
 	}
 }
 
-func (w *openCodeGitWatch) changed(info []byte, thread uint32) {
-	// FAN_EVENT_INFO_TYPE_DFID_NAME includes the filesystem ID, directory
-	// handle and a null-terminated name, all within the record length.
-	if len(info) < 20 || info[0] != unix.FAN_EVENT_INFO_TYPE_DFID_NAME {
-		return
+type gitWatchName struct {
+	kind byte
+	key  string
+	name string
+	size int
+}
+
+func readGitWatchName(info []byte) gitWatchName {
+	// The named event record carries a filesystem ID, directory handle
+	// and null-terminated name. A rename can carry two such records.
+	if len(info) < 20 {
+		return gitWatchName{}
 	}
 	record := int(binary.NativeEndian.Uint16(info[2:]))
 	handle := int(binary.NativeEndian.Uint32(info[12:]))
 	if record > len(info) || record <= 20 || handle <= 0 || handle >= record-20 {
-		return
+		return gitWatchName{}
 	}
-	key := string(info[4 : 20+handle])
 	name, _, ok := bytes.Cut(info[20+handle:record], []byte{0})
 	base := string(name)
 	if !ok || base == "" || base == "." || base == ".." || filepath.Base(base) != base {
+		return gitWatchName{}
+	}
+	return gitWatchName{kind: info[0], key: string(info[4 : 20+handle]), name: base, size: record}
+}
+
+func (w *openCodeGitWatch) movedDirectory(info []byte) {
+	var oldName, newName gitWatchName
+	for len(info) > 0 {
+		name := readGitWatchName(info)
+		if name.size == 0 {
+			return
+		}
+		switch name.kind {
+		case unix.FAN_EVENT_INFO_TYPE_OLD_DFID_NAME:
+			oldName = name
+		case unix.FAN_EVENT_INFO_TYPE_NEW_DFID_NAME:
+			newName = name
+		}
+		info = info[name.size:]
+	}
+	w.dirsMu.RLock()
+	oldParent, oldKnown := w.dirs[oldName.key]
+	newParent, newKnown := w.dirs[newName.key]
+	if !oldKnown || !newKnown {
+		w.dirsMu.RUnlock()
+		return
+	}
+	oldPath := filepath.Join(oldParent, oldName.name)
+	newPath := filepath.Join(newParent, newName.name)
+	if w.view.protected(oldPath) || w.view.protected(newPath) {
+		w.dirsMu.RUnlock()
+		return
+	}
+	moved := make(map[string]string)
+	for key, path := range w.dirs {
+		if path == oldPath || strings.HasPrefix(path, oldPath+"/") {
+			moved[key] = path
+		}
+	}
+	w.dirsMu.RUnlock()
+	for key, path := range moved {
+		destination := newPath + strings.TrimPrefix(path, oldPath)
+		fd, err := w.view.directory(destination)
+		if err != nil {
+			continue
+		}
+		actual, err := gitWatchDirectoryKey(fd)
+		unix.Close(fd)
+		if err != nil || actual != key {
+			continue
+		}
+		w.dirsMu.Lock()
+		if w.dirs[key] == path {
+			w.dirs[key] = destination
+		}
+		w.dirsMu.Unlock()
+	}
+}
+
+func (w *openCodeGitWatch) changed(info []byte, thread uint32) {
+	event := readGitWatchName(info)
+	if event.kind != unix.FAN_EVENT_INFO_TYPE_DFID_NAME {
 		return
 	}
 	w.dirsMu.RLock()
-	dir, known := w.dirs[key]
+	dir, known := w.dirs[event.key]
 	w.dirsMu.RUnlock()
 	if !known {
 		return
 	}
+	base := event.name
 	path := filepath.Join(dir, base)
 	if w.view.protected(path) {
 		return
@@ -185,7 +261,7 @@ func (w *openCodeGitWatch) changed(info []byte, thread uint32) {
 	}
 	defer unix.Close(parent)
 	actual, err := gitWatchDirectoryKey(parent)
-	if err != nil || actual != key {
+	if err != nil || actual != event.key {
 		return
 	}
 	var st unix.Stat_t

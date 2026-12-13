@@ -4,6 +4,7 @@ package recovery
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"os/exec"
@@ -188,27 +189,63 @@ func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess,
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Close(fd)
-	if _, err := unix.InotifyAddWatch(fd, alias, unix.IN_MODIFY); err != nil {
+	events := os.NewFile(uintptr(fd), "git-view-test-inotify")
+	defer events.Close()
+	watch, err := unix.InotifyAddWatch(fd, alias, unix.IN_MODIFY)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := filepath.Join(source, "first")
+	if err := os.Mkdir(first, 0700); err != nil {
+		t.Fatal(err)
+	}
+	watchedDir := filepath.Join(first, "nested")
+	if err := os.Mkdir(watchedDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	watchedAlias := filepath.Join(alias, "first", "nested")
+	// Reading the directory gives the view its backing directory descriptor
+	// before the external rename, even if the kernel can stat it from cache.
+	if _, err := os.ReadDir(watchedAlias); err != nil {
+		t.Fatal(err)
+	}
+	moveWatch, err := unix.InotifyAddWatch(fd, watchedAlias, unix.IN_MODIFY)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := view.detach(); err != nil {
 		t.Fatal(err)
 	}
-	poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 	name := "watched.txt"
 	live := filepath.Join(source, name)
-	check := func(want []byte) {
+	check := func(expectedWatch int, live, visible string, want []byte) {
 		t.Helper()
-		if n, err := unix.Poll(poll, 2000); err != nil || n != 1 {
-			t.Fatalf("external edit did not reach the detached Git view: %v", err)
+		if err := events.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			t.Fatal(err)
 		}
-		var event [512]byte
-		n, err := unix.Read(fd, event[:])
-		if err != nil || !bytes.Contains(event[:n], []byte(name)) {
-			t.Fatalf("wrong filesystem change observed: %v", err)
+		var event [1024]byte
+		for found := false; !found; {
+			n, err := events.Read(event[:])
+			if err != nil {
+				t.Fatalf("external edit did not reach the detached Git view: %v", err)
+			}
+			for offset := 0; n-offset >= unix.SizeofInotifyEvent; {
+				dir := int(binary.NativeEndian.Uint32(event[offset:]))
+				size := int(binary.NativeEndian.Uint32(event[offset+12:]))
+				start := offset + unix.SizeofInotifyEvent
+				end := start + size
+				if end > n {
+					t.Fatal("truncated inotify fixture event")
+				}
+				if dir == expectedWatch && len(event[start:end]) > 0 &&
+					bytes.Equal(bytes.TrimRight(event[start:end], "\x00"), []byte(name)) {
+					found = true
+					break
+				}
+				offset = end
+			}
 		}
-		for _, path := range []string{live, filepath.Join(alias, name)} {
+		for _, path := range []string{live, visible} {
 			if contents, err := os.ReadFile(path); err != nil || !bytes.Equal(contents, want) {
 				t.Fatalf("edit readback differs: %q, %v", contents, err)
 			}
@@ -218,7 +255,7 @@ func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess,
 	if err := os.WriteFile(live, initial, 0600); err != nil {
 		t.Fatal(err)
 	}
-	check(initial)
+	check(watch, live, filepath.Join(alias, name), initial)
 	replacement := []byte("atomic editor save")
 	incoming := filepath.Join(source, ".new-watched")
 	if err := os.WriteFile(incoming, replacement, 0600); err != nil {
@@ -227,5 +264,15 @@ func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess,
 	if err := os.Rename(incoming, live); err != nil {
 		t.Fatal(err)
 	}
-	check(replacement)
+	check(watch, live, filepath.Join(alias, name), replacement)
+	moved := filepath.Join(source, "moved")
+	if err := os.Rename(first, moved); err != nil {
+		t.Fatal(err)
+	}
+	movedFile := filepath.Join(moved, "nested", name)
+	afterMove := []byte("edit after external directory move")
+	if err := os.WriteFile(movedFile, afterMove, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(moveWatch, movedFile, filepath.Join(alias, "moved", "nested", name), afterMove)
 }
