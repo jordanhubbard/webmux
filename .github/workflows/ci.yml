@@ -165,6 +165,13 @@ jobs:
         run: node scripts/prefetch-go-modules.mts
       - name: Audit actual native TypeScript executable and provenance
         run: node webmux/scripts/audit-native-typescript.mts
+      - name: Install the Linux Git namespace test dependency
+        if: runner.os == 'Linux'
+        run: |
+          if [ ! -x /usr/bin/bwrap ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
       - name: Test native server with race detector
         if: runner.os != 'macOS'
         working-directory: webmux/server

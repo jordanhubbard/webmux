@@ -81,7 +81,9 @@ type openCodeObserver struct {
 	base       string
 	session    string
 	directory  string
+	env        []string
 	owner      *os.File
+	configGate *os.File
 	done       <-chan struct{}
 	once       sync.Once
 	client     *http.Client
@@ -159,7 +161,21 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 	return append(out, "OPENCODE_PASSWORD="+password, "OPENCODE_SERVER_PASSWORD="+password)
 }
 
-func newOpenCodeObserver(binary, version, cwd string, args, environment []string) (*openCodeObserver, []string, error) {
+type openCodeSnapshotAdmission struct {
+	gate              *os.File
+	prepare           func() error
+	beforeGrant       func() error
+	grantConfigWrites func() error
+	close             func()
+	exited            <-chan struct{}
+}
+
+type openCodeBackendLaunch struct {
+	snapshots  *openCodeSnapshotLaunch
+	executable *os.File
+}
+
+func newOpenCodeObserver(binary, version, cwd string, args, environment []string, waitForOwner bool, backendLaunch *openCodeBackendLaunch) (*openCodeObserver, []string, error) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" || !openCodeObserverEligible(version, args) {
 		return nil, args, nil
 	}
@@ -177,13 +193,18 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	}
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true}
 	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, advice: &openCodeAdviceWatches{}, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	o.env = openCodePrivateEnvironment(environment, o.password)
 	output := &openCodeStartup{url: make(chan string, 1)}
 	var ready *os.File
-	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output)
+	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, o.env, output, backendLaunch)
 	if err != nil {
 		return nil, args, err
 	}
-	defer ready.Close()
+	defer func() {
+		if o.configGate == nil {
+			ready.Close()
+		}
+	}()
 	fail := func() (*openCodeObserver, []string, error) {
 		o.close()
 		return nil, args, errors.New("private native OpenCode server could not prepare the selected conversation")
@@ -210,11 +231,14 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	if !ValidNativeID("opencode", id) || native.ID != id || !sameDirectory(native.Location.Directory, cwd) {
 		return fail()
 	}
-	if err := assignOpenCodeConversation(o.owner, ready, id); err != nil {
+	if err := assignOpenCodeConversation(o.owner, ready, id, waitForOwner); err != nil {
 		o.close()
 		return nil, args, err
 	}
 	o.session = id
+	if backendLaunch != nil && backendLaunch.snapshots != nil && backendLaunch.snapshots.Git.ConfigWriteKey != "" {
+		o.configGate = ready
+	}
 	launch := []string{"--server", o.base}
 	if SelectedNativeID("opencode", args) == "" {
 		launch = append(launch, "--session", id)
@@ -227,9 +251,39 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	return o, launch, nil
 }
 
-func assignOpenCodeConversation(owner, ready *os.File, id string) error {
+const openCodeWaitForOwnerPrefix = "wait "
+const openCodeConfigWriteGrant byte = 2
+
+func (o *openCodeObserver) grantConfigWrites(ctx context.Context) error {
+	if o.configGate == nil {
+		return nil
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || ctx.Err() != nil {
+		return errOpenCodeConversationOwner
+	}
+	if err := o.configGate.SetReadDeadline(deadline); err != nil {
+		return err
+	}
+	if err := o.owner.SetWriteDeadline(deadline); err != nil {
+		return err
+	}
+	if _, err := o.owner.Write([]byte{openCodeConfigWriteGrant}); err != nil {
+		return err
+	}
+	var response [1]byte
+	if _, err := io.ReadFull(o.configGate, response[:]); err != nil || response[0] != openCodeConfigWriteGrant {
+		return errOpenCodeConversationOwner
+	}
+	return nil
+}
+
+func assignOpenCodeConversation(owner, ready *os.File, id string, waitForOwner bool) error {
 	if err := ready.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		return errOpenCodeConversationOwner
+	}
+	if waitForOwner {
+		id = openCodeWaitForOwnerPrefix + id
 	}
 	if _, err := io.WriteString(owner, id+"\n"); err != nil {
 		return errOpenCodeConversationOwner
@@ -250,6 +304,9 @@ func (o *openCodeObserver) close() {
 			o.advice.close()
 		}
 		_ = o.owner.Close()
+		if o.configGate != nil {
+			o.configGate.Close()
+		}
 		select {
 		case <-o.done:
 		case <-time.After(4 * time.Second):
@@ -265,31 +322,42 @@ type openCodeSessionState struct {
 	} `json:"location"`
 }
 
-func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+func (o *openCodeObserver) openRequest(parent context.Context, method, path string, input any) (*http.Response, error) {
 	select {
 	case <-o.done:
-		return 0, ErrOpenCodeNotDispatched
+		return nil, ErrOpenCodeNotDispatched
 	default:
 	}
 	var body io.Reader
 	if input != nil {
 		raw, err := json.Marshal(input)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		body = bytes.NewReader(raw)
 	}
 	req, err := http.NewRequestWithContext(parent, method, o.base+path, body)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	req.SetBasicAuth("opencode", o.password)
 	req.Header.Set("Content-Type", "application/json")
 	response, err := o.client.Do(req)
 	if err != nil {
-		return 0, ErrOpenCodeDeliveryUnknown
+		return nil, ErrOpenCodeDeliveryUnknown
+	}
+	return response, nil
+}
+
+func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+	response, err := o.openRequest(parent, method, path, input)
+	if err != nil {
+		return 0, err
 	}
 	defer response.Body.Close()
+	if output == nil && response.StatusCode == http.StatusNoContent {
+		return response.StatusCode, nil
+	}
 	if response.StatusCode != 200 {
 		return response.StatusCode, ErrOpenCodeNotDispatched
 	}
