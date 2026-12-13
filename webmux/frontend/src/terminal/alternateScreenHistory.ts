@@ -2,29 +2,52 @@ import type { GhosttyTerminalEngine } from './ghosttyWasm';
 
 const ESC = '\x1b';
 const CSI = ESC + '[';
-const alternateModes = new Set(['47', '1047', '1049']);
+const alternateModes = new Set([47, 1047, 1049]);
 type State = 'ground' | 'escape' | 'csi' | 'string' | 'stringEscape';
 
 /** Retain alternate-screen output in a separate viewport for local scrollback.
  * The live terminal receives the original bytes and remains responsible for PTY input. */
 export class AlternateScreenHistory {
-  engine: GhosttyTerminalEngine | null = null;
+  private buffer: GhosttyTerminalEngine | null = null;
+  private active = false;
   private state: State = 'ground';
   private pending = '';
   private osc = false;
 
   constructor(private readonly createEngine: () => GhosttyTerminalEngine) {}
 
-  private disposeEngine(): void {
-    this.engine?.dispose();
-    this.engine = null;
+  get engine(): GhosttyTerminalEngine | null {
+    return this.active ? this.buffer : null;
+  }
+
+  resize(...args: Parameters<GhosttyTerminalEngine['resize']>): void {
+    this.buffer?.resize(...args);
+  }
+
+  setTheme(theme: Parameters<GhosttyTerminalEngine['setTheme']>[0]): void {
+    this.buffer?.setTheme(theme);
+  }
+
+  private disposeBuffer(): void {
+    this.buffer?.dispose();
+    this.buffer = null;
   }
 
   reset(): void {
-    this.disposeEngine();
+    this.disposeBuffer();
+    this.active = false;
     this.state = 'ground';
     this.pending = '';
     this.osc = false;
+  }
+
+  private switchBuffer(mode: number, entering: boolean): void {
+    // Ghostty clears on 1049 set and on 1047 reset from the alternate screen.
+    if ((entering && mode === 1049) || (!entering && this.active && mode === 1047)) {
+      this.disposeBuffer();
+    }
+    this.active = entering;
+    if (entering) this.buffer ??= this.createEngine();
   }
 
   write(input: string): void {
@@ -39,6 +62,17 @@ export class AlternateScreenHistory {
 
     for (const char of input) {
       const code = char.charCodeAt(0);
+      if (this.state === 'stringEscape') {
+        if (char === '\\') {
+          forward(ESC + char);
+          this.state = 'ground';
+          continue;
+        }
+        // Abort the shadow's string before filtering the next escape sequence.
+        forward(ESC + '\x18');
+        this.pending = ESC;
+        this.state = 'escape';
+      }
       switch (this.state) {
         case 'ground':
           if (char === ESC) {
@@ -60,7 +94,9 @@ export class AlternateScreenHistory {
           } else if (char === ESC) {
             forward(this.pending);
             this.pending = char;
-          } else {
+          } else if (code < 0x20 && code !== 0x18 && code !== 0x1a) {
+            forward(char);
+          } else if (code !== 0x7f) {
             forward(this.pending + char);
             this.pending = '';
             this.state = 'ground';
@@ -82,21 +118,23 @@ export class AlternateScreenHistory {
           } else if (code >= 0x40 && code <= 0x7e) {
             const params = this.pending.slice(2);
             const modes = params.startsWith('?') && /^[?][0-9;]+$/.test(params) ? params.slice(1).split(';') : [];
-            const switches = modes.filter(mode => alternateModes.has(mode));
-            if (switches.length && (char === 'h' || char === 'l')) {
-              flush();
-              if (char === 'h') {
-                this.engine ??= this.createEngine();
-              } else {
-                this.disposeEngine();
+            if ((char === 'h' || char === 'l') && modes.some(mode => alternateModes.has(Number(mode)))) {
+              for (const param of modes) {
+                const mode = Number(param);
+                if (alternateModes.has(mode)) {
+                  flush();
+                  this.switchBuffer(mode, char === 'h');
+                } else {
+                  forward(CSI + '?' + param + char);
+                }
               }
-              const other = modes.filter(mode => !alternateModes.has(mode));
-              if (other.length) forward(CSI + '?' + other.join(';') + char);
             } else {
               forward(this.pending + char);
             }
             this.pending = '';
             this.state = 'ground';
+          } else if (code < 0x20 || code === 0x7f) {
+            if (code !== 0x7f) forward(char);
           } else if (this.pending.length < 128) {
             this.pending += char;
           } else {
@@ -106,14 +144,12 @@ export class AlternateScreenHistory {
           }
           break;
         case 'string':
-          forward(char);
-          if (char === ESC) this.state = 'stringEscape';
-          else if (code === 0x18 || code === 0x1a || (this.osc && code === 7)) this.state = 'ground';
-          break;
-        case 'stringEscape':
-          forward(char);
-          if (char === '\\') this.state = 'ground';
-          else if (char !== ESC) this.state = 'string';
+          if (char === ESC) {
+            this.state = 'stringEscape';
+          } else {
+            forward(char);
+            if (code === 0x18 || code === 0x1a || (this.osc && code === 7)) this.state = 'ground';
+          }
           break;
       }
     }

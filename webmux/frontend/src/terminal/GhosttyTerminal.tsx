@@ -431,7 +431,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     const cols = Math.max(2, Math.min(500, Math.floor(width / m.cellWidth)));
     const rows = Math.max(1, Math.min(200, Math.floor(height / m.cellHeight)));
     const resized = engine.resize(cols, rows, m.cellWidth, m.cellHeight);
-    historyRef.current?.engine?.resize(cols, rows, m.cellWidth, m.cellHeight);
+    historyRef.current?.resize(cols, rows, m.cellWidth, m.cellHeight);
     scheduleRender(true);
 
     if (resized && sendRemoteResize) {
@@ -708,7 +708,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     if (!engine) return;
     const terminalTheme = { ...DEFAULT_TERMINAL_THEME, ...(theme || {}) };
     engine.setTheme(terminalTheme);
-    historyRef.current?.engine?.setTheme(terminalTheme);
+    historyRef.current?.setTheme(terminalTheme);
     scheduleRender(true);
   }, [theme, scheduleRender]);
 
