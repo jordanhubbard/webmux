@@ -27,7 +27,11 @@ export function TerminalActions({ sessionId, terminalRef, transcriptEnabled, con
       <RecoveryButton key={sessionId} sessionId={sessionId} />
       <button type="button" aria-label="Project activity" disabled={sessionId.startsWith('@')}
         title={sessionId.startsWith('@') ? 'Open the owning server to view this project' : 'View MAC project tasks, workers and coordination coverage'}
-        onClick={() => setShowProject(true)}>Project</button>
+        onClick={() => setShowProject(true)}>
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M2 6V4h6l2 2h8v10H2z" strokeLinejoin="round" />
+        </svg>
+      </button>
       {showProject && <MACProjectDialog key={sessionId} sessionId={sessionId} onClose={() => setShowProject(false)} />}
       <button type="button" aria-label="Log session" aria-pressed={transcriptEnabled}
         title={transcriptEnabled ? 'Pause session transcript logging' : 'Start session transcript logging'}
