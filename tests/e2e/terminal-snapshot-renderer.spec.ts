@@ -8,6 +8,7 @@ test('an existing native session restores through its negotiated snapshot render
   const { id } = await created.json();
   const offered: string[] = [];
   const inputs: string[] = [];
+  let output: ((data: string) => void) | undefined;
   const required = 'webmux-xterm-state-v2';
   const token = 'a'.repeat(32);
   const refusal = 'Reload WebMux to restore this terminal; the existing job is still running';
@@ -26,9 +27,8 @@ test('an existing native session restores through its negotiated snapshot render
         type: 'status', state: 'connected', viewer_id: 'snapshot-viewer',
         snapshot_profile: required, snapshot_token: token,
       }));
-      socket.send(JSON.stringify({
-        type: 'output', data: '\x1b[2J\x1b[HPROFILE READY Z' + packet + '\x1b[2b',
-      }));
+      output = data => socket.send(JSON.stringify({ type: 'output', data }));
+      output('\x1b[2J\x1b[HPROFILE READY Z' + packet + '\x1b[2b');
       socket.onMessage(raw => {
         const message = JSON.parse(raw.toString());
         if (message.type === 'input' && message.data !== '\x1b[I' && message.data !== '\x1b[O') {
@@ -42,6 +42,25 @@ test('an existing native session restores through its negotiated snapshot render
     await expect(tile.locator('.ghostty-screen')).toHaveCount(0);
     expect(offered).toEqual(['', required]);
     expect(inputs).toEqual([]);
+
+    const rows = tile.locator('.xterm-rows');
+    const history = 'ALTERNATE OLD\r\n' + 'scrolled output\r\n'.repeat(160);
+    output?.('\x1b[?1049h\x1b[H' + history + '\x1b[2J\x1b[HALTERNATE LIVE');
+    await expect(rows).toContainText('ALTERNATE LIVE');
+    await expect(rows).not.toContainText('ALTERNATE OLD');
+    await tile.locator('.xterm-screen').hover();
+    await page.mouse.wheel(0, -10000);
+    await expect(rows).toContainText('ALTERNATE OLD');
+    expect(inputs).toEqual([]);
+    await page.mouse.wheel(0, 10000);
+    await expect(rows).toContainText('ALTERNATE LIVE');
+
+    output?.('\x1b[3J');
+    await page.mouse.wheel(0, -10000);
+    await expect(rows).toContainText('ALTERNATE LIVE');
+    await expect(rows).not.toContainText('ALTERNATE OLD');
+    expect(inputs).toEqual([]);
+
     await tile.locator('.xterm-helper-textarea').focus();
     await page.keyboard.type('P');
     await expect.poll(() => inputs).toEqual(['P']);

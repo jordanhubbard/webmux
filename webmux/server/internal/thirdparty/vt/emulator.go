@@ -592,9 +592,25 @@ func (e *Emulator) SetMainCell(x, y int, c *uv.Cell) {
 }
 
 // Scrollback returns the scrollback buffer of the main screen.
-// Note: The alternate screen does not maintain scrollback.
+// Alternate-screen history, when enabled, remains separate.
 func (e *Emulator) Scrollback() *Scrollback {
 	return e.scrs[0].Scrollback()
+}
+
+// AlternateScrollback exposes the opt-in history for a display mirror.
+func (e *Emulator) AlternateScrollback() *Scrollback {
+	return e.scrs[1].Scrollback()
+}
+
+// SetAlternateScrollbackMaxLines retains rows that leave the alternate screen.
+// The ordinary terminal engine keeps its alternate screen history disabled.
+func (e *Emulator) SetAlternateScrollbackMaxLines(maxLines int) {
+	screen := &e.scrs[1]
+	if screen.scrollback == nil {
+		screen.scrollback = NewScrollback(maxLines)
+		return
+	}
+	screen.SetScrollbackMaxLines(maxLines)
 }
 
 // PushScrollbackLine appends a line to the main screen's scrollback. It exists

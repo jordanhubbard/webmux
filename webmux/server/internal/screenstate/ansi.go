@@ -42,7 +42,7 @@ import (
 // The owner supplies only complete filtered states; private strings and mirror
 // replies are never emitted. REP state and filtered OSC display features still
 // need separate qualification. The capture is not modified.
-func replayScreen(st *snapshot.State, main *underlay, repeat bool, profile string) (EncodedSnapshot, error) {
+func replayScreen(st *snapshot.State, main *underlay, alternate alternateHistory, repeat bool, profile string) (EncodedSnapshot, error) {
 	if st == nil {
 		return EncodedSnapshot{}, ErrIncomplete
 	}
@@ -50,11 +50,11 @@ func replayScreen(st *snapshot.State, main *underlay, repeat bool, profile strin
 	if err := cp.Unpack(); err != nil {
 		return EncodedSnapshot{}, err
 	}
-	return replay(&cp, main, repeat, profile)
+	return replay(&cp, main, alternate, repeat, profile)
 }
 
 // replay is Replay for a state that is not packed.
-func replay(st *snapshot.State, under *underlay, repeat bool, profile string) (EncodedSnapshot, error) {
+func replay(st *snapshot.State, under *underlay, alternate alternateHistory, repeat bool, profile string) (EncodedSnapshot, error) {
 	if st == nil {
 		return EncodedSnapshot{}, ErrIncomplete
 	}
@@ -140,7 +140,10 @@ func replay(st *snapshot.State, under *underlay, repeat bool, profile string) (E
 		// The alternate grid starts at home with full margins. Paint it in
 		// row order so the viewer recreates soft-wrap links; absolute CUPs
 		// between rows would silently turn wrapped lines into separate ones.
-		w.rows(st.Screen, wrapFlags(st.ScreenWraps, len(st.Screen)), false, protectionRows(st.Width, st.Height, st.Protected))
+		altRows := append(append([][]snapshot.CellState(nil), alternate.rows...), st.Screen...)
+		altWraps := append(append([]bool(nil), alternate.wraps...), wrapFlags(st.ScreenWraps, len(st.Screen))...)
+		altProtection := append(make([][]bool, len(alternate.rows)), protectionRows(st.Width, st.Height, st.Protected)...)
+		w.rows(altRows, altWraps, false, altProtection)
 	}
 
 	if len(st.TabStops) > 0 {

@@ -31,6 +31,7 @@ type Screen struct {
 type Image struct {
 	state       *snapshot.State
 	main        *underlay
+	alternate   alternateHistory
 	repeat      bool
 	unsupported bool
 }
@@ -40,6 +41,11 @@ type Image struct {
 type underlay struct {
 	margins []int
 	wraps   []bool
+}
+
+type alternateHistory struct {
+	rows  [][]snapshot.CellState
+	wraps []bool
 }
 
 func validSize(cols, rows int) bool { return cols >= 1 && cols <= 500 && rows >= 1 && rows <= 200 }
@@ -67,6 +73,9 @@ func NewWithProfile(cols, rows int, renderer string) (*Screen, error) {
 	profile := installXtermCursorProfile(e, underline)
 	installXtermHyperlinks(e)
 	e.SetScrollbackMaxLines(min(512, max(1, historyCells/cols)))
+	if underline {
+		e.SetAlternateScrollbackMaxLines(min(512, max(1, historyCells/cols)))
+	}
 	return &Screen{emulator: e, profile: profile, filter: replayfilter.Filter{Xterm: true, XtermUnderline: underline}}, nil
 }
 
@@ -95,6 +104,9 @@ func (s *Screen) Resize(cols, rows int) error {
 	}
 	s.emulator.Resize(cols, rows)
 	s.emulator.SetScrollbackMaxLines(min(512, max(1, historyCells/cols)))
+	if s.emulator.AlternateScrollback() != nil {
+		s.emulator.SetAlternateScrollbackMaxLines(min(512, max(1, historyCells/cols)))
+	}
 	s.emulator.TakeResponses()
 	return nil
 }
@@ -124,7 +136,9 @@ func (s *Screen) Capture() (Image, error) {
 	state.Title, state.IconName, state.TitleStack = "", "", nil
 	state.TitlesKnown = false
 	var main *underlay
+	var alternate alternateHistory
 	if state.IsAltScreen {
+		alternate.rows, alternate.wraps = snapshot.CaptureAlternateHistory(s.emulator)
 		// This switches the mirror's active buffer without executing a terminal
 		// mode sequence or clearing cells. Feed/resize cannot interleave here.
 		s.emulator.RestoreAltScreenMode(false)
@@ -136,7 +150,7 @@ func (s *Screen) Capture() (Image, error) {
 		}
 		s.emulator.RestoreAltScreenMode(true)
 	}
-	return Image{state: state, main: main, repeat: s.filter.CanRepeat(), unsupported: s.profile.unsupported || s.filter.UnsupportedDisplay()}, nil
+	return Image{state: state, main: main, alternate: alternate, repeat: s.filter.CanRepeat(), unsupported: s.profile.unsupported || s.filter.UnsupportedDisplay()}, nil
 }
 
 func (i Image) Bytes() ([]byte, error) {
@@ -156,7 +170,16 @@ func (i Image) BytesForProfile(profile string) (EncodedSnapshot, error) {
 	if i.unsupported {
 		return EncodedSnapshot{}, ErrUnsupported
 	}
-	encoded, err := replayScreen(i.state, i.main, i.repeat, profile)
+	var alternate alternateHistory
+	if profile == XtermUnderlineRendererProfile {
+		alternate = i.alternate
+	}
+	encoded, err := replayScreen(i.state, i.main, alternate, i.repeat, profile)
+	if len(alternate.rows) != 0 && (errors.Is(err, ErrUnsupported) || len(encoded.Data) > MaxSnapshotBytes-3) {
+		// Retained rows are optional when they exceed the existing attach budget
+		// or contain an older renderer state that the current display can omit.
+		encoded, err = replayScreen(i.state, i.main, alternateHistory{}, i.repeat, profile)
+	}
 	if err != nil {
 		return EncodedSnapshot{}, err
 	}

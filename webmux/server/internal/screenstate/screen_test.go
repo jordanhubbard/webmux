@@ -553,3 +553,55 @@ func TestResizeOverlapParserRefusalPreservesMirror(t *testing.T) {
 		t.Fatal("captured refusal mutated after later output", err)
 	}
 }
+
+func TestAlternateSnapshotPreservesHistoryThroughRedraw(t *testing.T) {
+	s, err := NewWithProfile(32, 4, XtermUnderlineRendererProfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	feed := func(data string) {
+		t.Helper()
+		if err := s.Feed([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	encode := func(profile string) []byte {
+		t.Helper()
+		image, err := s.Capture()
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := image.BytesForProfile(profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return encoded.Data
+	}
+	feed("NORMAL SHELL\r\n\x1b[?1049h\x1b[HOLD ALTERNATE ROW\r\none\r\ntwo\r\nthree\r\nfour\r\n")
+	feed("\x1b[2J\x1b[HLIVE ALTERNATE ROW")
+	v2 := encode(XtermUnderlineRendererProfile)
+	items := []string{"NORMAL SHELL", "\x1b[?1049h", "OLD ALTERNATE ROW", "LIVE ALTERNATE ROW"}
+	cursor := 0
+	for _, item := range items {
+		offset := bytes.Index(v2[cursor:], []byte(item))
+		if offset < 0 {
+			t.Fatalf("snapshot omitted or misordered %q", item)
+		}
+		cursor += offset + len(item)
+	}
+	if legacy := encode(XtermRendererProfile); bytes.Contains(legacy, []byte("OLD ALTERNATE ROW")) ||
+		!bytes.Contains(legacy, []byte("LIVE ALTERNATE ROW")) {
+		t.Fatal("legacy painter changed its alternate-screen replay")
+	}
+	feed("\x1b[3J")
+	if v2 := encode(XtermUnderlineRendererProfile); bytes.Contains(v2, []byte("OLD ALTERNATE ROW")) ||
+		!bytes.Contains(v2, []byte("LIVE ALTERNATE ROW")) {
+		t.Fatal("explicit scrollback erase changed the visible screen or left older rows behind")
+	}
+	feed("\x1b[?1049l\x1b[?1049h\x1b[HFRESH ALTERNATE SCREEN")
+	if v2 := encode(XtermUnderlineRendererProfile); bytes.Contains(v2, []byte("OLD ALTERNATE ROW")) ||
+		bytes.Contains(v2, []byte("LIVE ALTERNATE ROW")) || !bytes.Contains(v2, []byte("FRESH ALTERNATE SCREEN")) {
+		t.Fatal("fresh alternate screen mixed history from the prior application")
+	}
+}

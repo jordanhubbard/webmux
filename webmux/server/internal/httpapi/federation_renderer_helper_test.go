@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 	"golang.org/x/term"
@@ -40,6 +41,8 @@ func federationRendererHelper() (bool, error) {
 				fmt.Print("\x1bc\x1b[?7l\x1b[2;7H日Z")
 			case 'C':
 				fmt.Print("\x1b[2b")
+			case 'A':
+				fmt.Print("\x1b[?7h\x1b[?1049h\x1b[HALT_OLD\r\n", strings.Repeat("history\r\n", 96), "\x1b[2J\x1b[HALT_LIVE")
 			case 'P':
 				fmt.Printf("\r\nP:%d;", os.Getpid())
 			case 'Q':

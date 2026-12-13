@@ -426,7 +426,29 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps>
     });
 
     const termEl = containerRef.current!;
+    let alternateWheelRows = 0;
     const wheelHandler = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.deltaY === 0) return;
+      const buffer = term.buffer.active;
+      const mouse = term.modes.mouseTrackingMode;
+      if (buffer.type === 'alternate' && (mouse === 'none' || mouse === 'x10')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (buffer.baseY === 0) {
+          alternateWheelRows = 0;
+          return;
+        }
+        const height = term.element?.querySelector('.xterm-screen')?.getBoundingClientRect().height ?? 0;
+        const rowHeight = Math.max(1, height / term.rows);
+        const scale = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 1 :
+          e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? term.rows : 1 / rowHeight;
+        alternateWheelRows += e.deltaY * scale;
+        const lines = Math.trunc(alternateWheelRows);
+        alternateWheelRows -= lines;
+        if (lines !== 0) term.scrollLines(lines);
+      } else {
+        alternateWheelRows = 0;
+      }
       if (e.deltaY < 0) {
         userScrolledRef.current = true;
       } else if (e.deltaY > 0) {
@@ -437,7 +459,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps>
         });
       }
     };
-    termEl.addEventListener('wheel', wheelHandler, { capture: true, passive: true });
+    termEl.addEventListener('wheel', wheelHandler, { capture: true, passive: false });
 
     const el = containerRef.current;
     const focusHandler = () => {
