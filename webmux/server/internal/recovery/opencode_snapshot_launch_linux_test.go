@@ -450,3 +450,67 @@ func TestOpenCodeSnapshotGitUsesCapturedConfigForProjectDiscovery(t *testing.T) 
 		t.Fatalf("ordinary Git command did not use captured configuration: %q %v", output, err)
 	}
 }
+
+func TestOpenCodeSnapshotProjectsConfigurationReferences(t *testing.T) {
+	configRoot := t.TempDir()
+	overlay := filepath.Join(configRoot, "project", "fixture")
+	nested := filepath.Join(overlay, "refs")
+	if err := os.MkdirAll(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(nested, "selection")
+	secret := []byte("fixture-selection-original")
+	if err := os.WriteFile(path, secret, 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(overlay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	plan := &openCodeSnapshotLaunch{}
+	digest := sha256.New()
+	proof := &openCodeInputProof{
+		digest: digest, encoder: json.NewEncoder(digest),
+		systemGit:    &openCodeGitSystemSelection{capture: plan},
+		startupRoots: []string{configRoot},
+	}
+	t.Setenv("WEBMUX_FIXTURE_REFERENCE", "refs/selection")
+	text := `{"username":"{file:{env:WEBMUX_FIXTURE_REFERENCE}}","model":"{file:refs/missing}"}`
+	if err := proof.addConfigReferences(overlay, text, root); err != nil {
+		t.Fatal(err)
+	}
+	if err := proof.verifyNamedInputs(); err != nil {
+		t.Fatal(err)
+	}
+	files := make(map[string]openCodeStartupVerification)
+	for _, record := range openCodeVerificationData(plan.StartupInputs) {
+		files[record.Path] = record
+		if len(record.Content) != 0 {
+			t.Fatalf("verification record retained file contents: %s", record.Path)
+		}
+		if !record.matchesSandboxFiles() {
+			t.Fatalf("verification failed for unchanged path: %s", record.Path)
+		}
+	}
+	if files[path].SHA256 == "" || files[path].Size != len(secret) || !files[nested].Directory {
+		t.Fatalf("file reference or its parent missing from capture: %+v", files)
+	}
+	missing := filepath.Join(nested, "missing")
+	if record, ok := files[missing]; !ok || record.Present {
+		t.Fatalf("optional file absence missing from capture: %+v", record)
+	}
+	changed := bytes.Repeat([]byte{'x'}, len(secret))
+	if err := os.WriteFile(path, changed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if files[path].matchesSandboxFiles() {
+		t.Fatal("verification accepted same-size substituted bytes")
+	}
+	if err := os.WriteFile(missing, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if files[missing].matchesSandboxFiles() {
+		t.Fatal("verification accepted a formerly absent file")
+	}
+}

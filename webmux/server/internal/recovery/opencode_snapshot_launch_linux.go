@@ -5,6 +5,8 @@ package recovery
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -190,11 +192,41 @@ func validOpenCodeGitLocalInputs(inputs []openCodeLocalInput) bool {
 	return true
 }
 
-func (input openCodeLocalInput) matchesLaunchFiles() bool {
-	return input.matchesLocalInput(false)
+type openCodeStartupVerification struct {
+	openCodeLocalInput
+	Size   int    `json:",omitempty"`
+	SHA256 string `json:",omitempty"`
 }
 
-func (input openCodeLocalInput) matchesLocalInput(inPrivateNamespace bool) bool {
+func openCodeVerificationData(inputs []openCodeLocalInput) []openCodeStartupVerification {
+	verification := make([]openCodeStartupVerification, 0, len(inputs))
+	for _, input := range inputs {
+		record := openCodeStartupVerification{openCodeLocalInput: input}
+		if input.Present && !input.Directory {
+			sum := sha256.Sum256(input.Content)
+			record.SHA256 = hex.EncodeToString(sum[:])
+			record.Size = len(input.Content)
+		}
+		record.Content = nil
+		verification = append(verification, record)
+	}
+	return verification
+}
+
+func (input openCodeLocalInput) matchesLaunchFiles() bool {
+	return input.matchesLocalInput(false, len(input.Content), func(data []byte) bool {
+		return bytes.Equal(data, input.Content)
+	})
+}
+
+func (record openCodeStartupVerification) matchesSandboxFiles() bool {
+	return record.matchesLocalInput(true, record.Size, func(data []byte) bool {
+		sum := sha256.Sum256(data)
+		return hex.EncodeToString(sum[:]) == record.SHA256
+	})
+}
+
+func (input openCodeLocalInput) matchesLocalInput(inPrivateNamespace bool, size int, matches func([]byte) bool) bool {
 	parent, err := os.OpenRoot(filepath.Dir(input.Path))
 	if err != nil {
 		return false
@@ -229,8 +261,8 @@ func (input openCodeLocalInput) matchesLocalInput(inPrivateNamespace bool) bool 
 			child.Close()
 		}
 	} else if input.Present {
-		data, err := readOpenCodeSnapshotFile(parent, name, false, len(input.Content), nil)
-		if err != nil || !bytes.Equal(data, input.Content) {
+		data, err := readOpenCodeSnapshotFile(parent, name, false, size, nil)
+		if err != nil || len(data) != size || !matches(data) {
 			return false
 		}
 	} else if _, err := parent.Lstat(name); !os.IsNotExist(err) {
@@ -253,13 +285,24 @@ func RunOpenCodeSnapshotStart(planPath string, command []string) error {
 	}
 	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
 	file.Close()
-	var inputs []openCodeLocalInput
-	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &inputs) != nil ||
-		len(inputs) == 0 || !validOpenCodeLocalInputs(inputs) {
+	var records []openCodeStartupVerification
+	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &records) != nil || len(records) == 0 {
 		return fmt.Errorf("%w (invalid verification data)", errOpenCodeSnapshotIsolation)
 	}
-	for _, input := range inputs {
-		if !input.matchesLocalInput(true) {
+	inputs := make([]openCodeLocalInput, 0, len(records))
+	for _, record := range records {
+		file := record.Present && !record.Directory
+		if len(record.Content) != 0 || record.Size < 0 || record.Size > maxOpenCodeProofBytes ||
+			(file && !validBootDigest(record.SHA256)) || (!file && (record.Size != 0 || record.SHA256 != "")) {
+			return fmt.Errorf("%w (invalid verification record)", errOpenCodeSnapshotIsolation)
+		}
+		inputs = append(inputs, record.openCodeLocalInput)
+	}
+	if !validOpenCodeLocalInputs(inputs) {
+		return fmt.Errorf("%w (invalid verification paths)", errOpenCodeSnapshotIsolation)
+	}
+	for _, record := range records {
+		if !record.matchesSandboxFiles() {
 			return errOpenCodeStartupChanged
 		}
 	}
@@ -527,11 +570,11 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		}
 		start := filepath.Join(slot, "start")
 		args = append(args, "--ro-bind", selfPath, start)
-		data, err := json.Marshal(inputs)
+		data, err := json.Marshal(openCodeVerificationData(inputs))
 		if err != nil {
 			return fail(err)
 		}
-		verification := filepath.Join(slot, "local-git.json")
+		verification := filepath.Join(slot, "startup-verification.json")
 		if err := addData(verification, data); err != nil {
 			return fail(err)
 		}

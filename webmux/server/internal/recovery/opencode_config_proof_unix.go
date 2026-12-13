@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 )
 
 var openCodeEnvironmentReference = regexp.MustCompile(`\{env:[^}]+\}`)
@@ -170,24 +173,72 @@ func (p *openCodeInputProof) addConfigReferences(directory, text string, root *o
 				continue
 			}
 			files[path] = true
-			if root != nil {
-				name, err := filepath.Rel(directory, path)
-				if err != nil {
-					return err
-				}
-				if filepath.IsLocal(name) {
-					if _, err := p.addRootedStartupFile(root, name, nil); err != nil {
-						return err
-					}
-					continue
-				}
-			}
-			if err := p.addStandaloneFile(path, nil); err != nil {
+			if err := p.captureConfigReference(directory, path, root); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// File substitutions are resolved before OpenCode parses its effective
+// configuration. Projecting just the referencing JSON leaves a way to
+// change that configuration after preflight.
+func (p *openCodeInputProof) captureConfigReference(directory, path string, root *os.Root) error {
+	p.startupFiles = append(p.startupFiles, path)
+	var contents bytes.Buffer
+	capture := p.capturesStartupPath(path)
+	var output io.Writer
+	if capture {
+		output = &contents
+	}
+	var present bool
+	var err error
+	if root != nil {
+		name, err := filepath.Rel(directory, path)
+		if err != nil {
+			return err
+		}
+		if filepath.IsLocal(name) {
+			present, err = p.addRootedStartupFile(root, name, output)
+			if err != nil {
+				return err
+			}
+			if capture {
+				return p.recordConfigReference(path, present, contents.Bytes())
+			}
+			return nil
+		}
+	}
+	present, err = p.addStandaloneFileWithPresence(path, output)
+	if err != nil || !capture {
+		return err
+	}
+	return p.recordConfigReference(path, present, contents.Bytes())
+}
+
+func (p *openCodeInputProof) recordConfigReference(path string, present bool, content []byte) error {
+	if len(p.startupRoots) > 0 {
+		// Personal overlays are projected as read-only directory trees.
+		// Keep the path to a referenced file when it lives below them.
+		overlays := filepath.Join(p.startupRoots[0], "project")
+		relative, err := filepath.Rel(overlays, path)
+		if err == nil && relative != "." && filepath.IsLocal(relative) {
+			for dir := filepath.Dir(path); dir != overlays; dir = filepath.Dir(dir) {
+				var observed unix.Stat_t
+				if err := unix.Lstat(dir, &observed); errors.Is(err, unix.ENOENT) {
+					continue
+				} else if err != nil || observed.Mode&unix.S_IFMT != unix.S_IFDIR {
+					return ErrOpenCodeNotDispatched
+				}
+				p.observeNamedInput(dir, &observed)
+				if err := p.recordStartupPath(dir, true, true, false, nil); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return p.recordStartupPath(path, present, false, false, content)
 }
 
 func (p *openCodeInputProof) addEnvironment(input, value string) error {
