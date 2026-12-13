@@ -5,6 +5,48 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.17] - 2026-12-12
+
+### Other
+- Bound optional Windows MSI diagnostic uploads (#572)
+- Enable native coordination for Claude Code 2.1.341 (#1415)
+- Retain macOS race test timing on failure (#1211)
+- Persist the live Codex daemon executable with task checkpoints (#1411)
+- Report native recovery exit after intent acceptance (#1411)
+
+## [1.9.16] - 2026-12-12
+
+### Other
+- Log bounded Codex startup blockers (#895) (#1409)
+- Trace browser companion navigation requests (#282) (#1408)
+- Trace TLS node enrollment in the identity mutation fixture (#1406)
+- Resolve remote message routes without scanning work ledgers (#844) (#1407)
+- Preserve signed Claude history when observing completion (#1403)
+- Isolate time-sensitive service helper tests (#1404)
+- Verify absence before retrying an in-flight handoff (#1402)
+
+## [1.9.15] - 2026-12-12
+
+### Other
+- Trace failing settings dialog test phases (#1383)
+- Drive handoff retries during recipient proof tests (#1394)
+- Cover ambiguous Claude Monitor expiry notifications (#1303)
+- Recognize Claude Monitor and Agent background launches (#1303)
+- Keep Claude checkpoints unsettled during background work (#1303)
+- Refresh outdated waiting recovery helpers on reattach (#1395)
+- Authorize recovery after a verified Linux Codex writer exit (#1391)
+- Retain verified Codex task status in a waiting terminal (#1391)
+- Point waiting terminal panes to the Recover button (#1387)
+- Read the recovery receipt when the browser loses its response (#1384)
+
+## [1.9.14] - 2026-12-12
+
+### Other
+- Qualify manual Claude 2.1.333 recovery on Linux ARM64 (#1387)
+- Wait for recipient visibility in lost coordination reply tests (#1312)
+- Offer Claude recovery when the Windows terminal worker survives (#1381)
+- Preserve Claude review identity after a delayed startup hook (#1358)
+
 ## [1.9.13] - 2026-12-12
 
 ### Fixed

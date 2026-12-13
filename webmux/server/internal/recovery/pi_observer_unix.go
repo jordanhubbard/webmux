@@ -64,7 +64,7 @@ func newPiObserver(version string, args []string) *piObserver {
 		defer conn.Close()
 		_ = conn.SetDeadline(time.Now().Add(750 * time.Millisecond))
 		// Authenticate the native listener before disclosing the scoped token.
-		peer, err := claudeHookPeerPID(conn)
+		peer, err := unixSocketPeerPID(conn)
 		if err != nil || peer != pid {
 			return piControlResponse{}, refused
 		}

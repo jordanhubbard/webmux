@@ -356,6 +356,14 @@ export function loadGhosttyWasm(url = '/wasm/ghostty-vt.wasm'): Promise<GhosttyW
     if (!response.ok) {
       throw new Error(`Failed to load ${url}: HTTP ${response.status}`);
     }
+    if (typeof WebAssembly.instantiateStreaming === 'function') {
+      try {
+        const { instance } = await WebAssembly.instantiateStreaming(response.clone());
+        return new GhosttyWasmRuntime(instance);
+      } catch {
+        // Fall back to arrayBuffer instantiation if streaming is rejected by a proxy MIME header.
+      }
+    }
     const bytes = await response.arrayBuffer();
     const { instance } = await WebAssembly.instantiate(bytes);
     return new GhosttyWasmRuntime(instance);

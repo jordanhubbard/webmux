@@ -44,7 +44,10 @@ test('installer survives loss of its invoking terminal process group', { skip: p
     assert.equal(signal, 'SIGHUP');
     const deadline = Date.now() + 15000;
     while (!fs.existsSync(f.log) || !fs.readFileSync(f.log, 'utf8').includes('installation completed')) {
-      assert(Date.now() < deadline, 'Detached worker did not finish after terminal loss');
+      if (Date.now() >= deadline) {
+        const progress = fs.existsSync(f.log) ? fs.readFileSync(f.log, 'utf8').slice(-2048) : '(no worker log)';
+        assert.fail(`Detached worker did not finish after terminal loss:\n${progress}`);
+      }
       await setTimeout(100);
     }
     assert.equal(f.state().registered, true);

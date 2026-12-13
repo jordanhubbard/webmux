@@ -4,7 +4,7 @@ import {
   DEFAULT_BACKEND_TARGET,
   isLocalBackendTarget,
   normalizeBackendTarget,
-} from '../../webmux/frontend/proxyTarget';
+} from '@frontend/utils/proxyTarget';
 
 describe('frontend dev backend proxy target', () => {
   it('defaults to localhost:8080 when unset or blank', () => {

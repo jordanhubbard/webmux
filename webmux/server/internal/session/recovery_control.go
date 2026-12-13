@@ -70,6 +70,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
 		TaskEvidence: true, OpenCodeTaskEvidence: true, ClaudeTaskEvidence: true, ClaudePendingEvidence: true,
 		ExecutionBootEvidence: true, WindowsRebootEvidence: true,
+		CodexWriterExitEvidence: true,
 	})
 	cancel()
 	b.mu.Lock()
@@ -111,7 +112,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 						status = "invalid"
 						if state.Task.Validate() == nil {
 							status = state.Task.Status
-							reason = state.Task.UnknownDiagnosticReason()
+							reason = state.Task.DiagnosticReason()
 						}
 					}
 					b.logger.Info("automatic startup recovery evaluated",
@@ -143,6 +144,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		}
 	}
 	var command, native, complete, shell, provider, control, task *recovery.Event
+	var nativeFailureID string
 	for _, event := range response.Events {
 		copy := event
 		switch event.Kind {
@@ -157,7 +159,11 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		case "provider":
 			provider = &copy
 		case "control":
-			control = &copy
+			if event.Mode == recovery.NativeRecoveryFailedControl {
+				nativeFailureID = event.Instance
+			} else {
+				control = &copy
+			}
 		case "task":
 			task = &copy
 		}
@@ -253,6 +259,12 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	if control != nil && control.Mode != "waiting" && state.Intent != nil && state.Intent.Kind == "native-picker" && state.Intent.Outcome == "consumed" && (state.Activity == nil || state.Activity.NativeSessionID == "") {
 		state.Pending, state.Disposition = false, "native-selection"
 	}
+	if nativeFailureID != "" && state.Intent != nil && state.Intent.ID == nativeFailureID && state.Intent.Outcome == "consumed" {
+		state.Disposition = recovery.NativeRecoveryFailedControl
+		if state.Activity != nil {
+			state.Activity.Running = false
+		}
+	}
 	if reflect.DeepEqual(previous, state) {
 		return
 	}
@@ -260,7 +272,11 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	if err := b.persistLocked(); err != nil {
 		b.logger.Warn("save host recovery snapshot", "error", err)
 	}
-	b.broadcastLocked(e, Event{"type": "recovery_status", "session_id": e.value.ID, "recovery": state.Clone()})
+	event := Event{"type": "recovery_status", "session_id": e.value.ID, "recovery": state.Clone()}
+	if state.Disposition == recovery.NativeRecoveryFailedControl && previous.Disposition != state.Disposition {
+		event["message"] = nativeRecoveryFailedMessage
+	}
+	b.broadcastLocked(e, event)
 }
 
 type RecoveryRequest struct {

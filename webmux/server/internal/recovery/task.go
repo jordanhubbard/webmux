@@ -42,14 +42,27 @@ type TaskCheckpoint struct {
 	Sequence        uint64                `json:"sequence,omitempty" yaml:"sequence,omitempty"`
 }
 
-// UnknownDiagnosticReason returns a known reason code safe for the server log.
+const (
+	codexToolOutcomeUncertainReason      = "native-codex-tool-outcome-uncertain"
+	codexShellExitUnverifiedReason       = "native-codex-shell-exit-unverified"
+	codexCodeModeEffectsUnverifiedReason = "native-codex-code-mode-effects-unverified"
+)
+
+// DiagnosticReason returns a known reason code safe for the server log.
 // A checkpoint received from a worker may contain free-form reason text.
-func (t *TaskCheckpoint) UnknownDiagnosticReason() string {
+func (t *TaskCheckpoint) DiagnosticReason() string {
+	if t.Status == "blocked" && t.Provider == "codex" {
+		switch t.Reason {
+		case codexToolOutcomeUncertainReason, codexShellExitUnverifiedReason, codexCodeModeEffectsUnverifiedReason:
+			return t.Reason
+		}
+	}
 	if t.Status != "unknown" {
 		return ""
 	}
 	switch t.Reason {
-	case "incomplete-or-unreadable-task-record",
+	case claudeBackgroundPendingReason,
+		"incomplete-or-unreadable-task-record",
 		"malformed-task-record",
 		"native-configuration-unavailable",
 		"native-goal-binding-mismatch",
@@ -127,7 +140,9 @@ func (t *TaskCheckpoint) AllowsAutomaticNativeOnHost(a *Activity, control *Event
 		control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
 	windowsRestart := a != nil && a.Platform == "windows" && a.NativeEvidence == rebootCheckpointEvidence &&
 		control != nil && control.Mode == "waiting" && a.ExecutionBoot.restartedOn(control.ExecutionBoot)
-	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart || windowsRestart) &&
+	linuxExit := a != nil && a.Platform == "linux" && a.NativeEvidence == codexWriterExitEvidence &&
+		control != nil && control.Mode == "waiting" && control.Instance != a.ShellInstance
+	return t != nil && t.Provider == "codex" && a.NativeRecoverable() && (a.CanAutoResumeNative() || sharedRestart || windowsRestart || linuxExit) &&
 		a.Configuration != nil && a.Configuration.Version == 2 && a.Configuration.Validate(a.CLI) == nil &&
 		t.Status == "in-progress" && t.Validate() == nil && t.Provider == a.CLI && t.NativeSessionID == a.NativeSessionID
 }
@@ -198,10 +213,15 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		return unknownTask(a, "provider-task-evidence-unavailable")
 	}
 	trustedIdentity := a.NativeEvidence == "process-state" || a.NativeEvidence == "native-selection"
-	// A short-lived exact-ID resume can exit before the process observer samples
-	// its descriptor. Read its previously authenticated exact journal, but never
-	// promote the selector into automatic execution confidence.
-	continuity := (a.NativeEvidence == "launch-selector" || a.NativeEvidence == rebootCheckpointEvidence) && previous != nil && previous.Provider == a.CLI && previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
+	// An exact-ID launch or a waiting worker can retain the previously
+	// authenticated journal after the observer loses the writer. Reconcile the
+	// task history without granting authority to resume it automatically.
+	readOnlyIdentity := a.NativeEvidence == "launch-selector" ||
+		a.NativeEvidence == rebootCheckpointEvidence ||
+		a.NativeEvidence == codexWriterExitEvidence ||
+		(a.NativeEvidence == "unavailable" && a.waiting)
+	continuity := readOnlyIdentity && previous != nil && previous.Provider == a.CLI &&
+		previous.NativeSessionID == a.NativeSessionID && taskHistoryAnchor(previous)
 	if !ValidNativeID(a.CLI, a.NativeSessionID) || !trustedIdentity && !continuity {
 		return unknownTask(a, "native-identity-unavailable")
 	}
@@ -242,6 +262,9 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	before, err := file.Stat()
 	if err != nil || !before.Mode().IsRegular() {
 		return unknownTask(a, "native-journal-unavailable")
+	}
+	if a.codexWriter != nil && !matchesCodexWriterJournal(*a.codexWriter, before) {
+		return unknownTask(a, "native-journal-binding-mismatch")
 	}
 	reader := bufio.NewReaderSize(file, 64<<10)
 	header, complete, err := taskRecord(ctx, reader)
@@ -498,13 +521,13 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	}
 	if checkpoint.Status == "in-progress" && (unidentifiedTool || len(pendingTools) != 0) {
 		// The tool may have changed external state before Codex recorded its result.
-		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-tool-outcome-uncertain"
+		checkpoint.Status, checkpoint.Reason = "blocked", codexToolOutcomeUncertainReason
 	}
 	if checkpoint.Status == "in-progress" && len(runningShells) != 0 {
-		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-shell-exit-unverified"
+		checkpoint.Status, checkpoint.Reason = "blocked", codexShellExitUnverifiedReason
 	}
 	if checkpoint.Status == "in-progress" && codeModeEffectsUnverified {
-		checkpoint.Status, checkpoint.Reason = "blocked", "native-codex-code-mode-effects-unverified"
+		checkpoint.Status, checkpoint.Reason = "blocked", codexCodeModeEffectsUnverifiedReason
 	}
 	if publish && taskHistoryAnchor(checkpoint) && checkpoint.Reason != "native-journal-behind-checkpoint" {
 		if err := syncNativeJournal(ctx, directory, relative, file, before); err != nil {
@@ -626,6 +649,9 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 			checkpoint = unknownTask(a, "task-checkpoint-integrity-unavailable")
 		} else {
 			checkpoint = inspectNativeTask(ctx, a, previous, true)
+			if taskHistoryAnchor(checkpoint) && a.NativeEvidence == "process-state" {
+				persistCodexWriterPackage(ctx, observed, a, key)
+			}
 		}
 	}
 	if err := ctx.Err(); err != nil {

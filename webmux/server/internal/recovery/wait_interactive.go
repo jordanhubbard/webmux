@@ -75,7 +75,7 @@ func waitForRecovery(ctx context.Context, admit func(*HostState) error) (bool, e
 	if packet, err := Packet(*withoutExecutionBoot(&control)); err == nil {
 		_ = SendPacket(packet, os.Stdout)
 	}
-	fmt.Fprint(os.Stdout, "\r\n[WebMux] Previous work was interrupted. Open Recover work to review and continue.\r\n")
+	fmt.Fprint(os.Stdout, "\r\n[WebMux] Click Recover to reopen this terminal.\r\n")
 	prepared, err := serveWaiting(ctx, listener, id, key, instance, prepareWaitingAction)
 	_ = listener.Close()
 	restoreErr := restore()
@@ -87,12 +87,25 @@ func waitForRecovery(ctx context.Context, admit func(*HostState) error) (bool, e
 	case "replay":
 		return true, ExitStatusError(10)
 	case "native":
-		if err := os.Chdir(prepared.Cwd); err != nil {
-			return true, err
+		err := os.Chdir(prepared.Cwd)
+		if err == nil {
+			err = RunConfiguredCLI(prepared.Argv, prepared.CLI, prepared.Configuration)
 		}
-		if err := RunConfiguredCLI(prepared.Argv, prepared.CLI, prepared.Configuration); err != nil {
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "\r\n[WebMux] Native recovery exited:", err)
+			return true, recordNativeRecoveryFailure(id, key, instance, prepared.ID)
 		}
 	}
 	return true, nil
+}
+
+func recordNativeRecoveryFailure(id, key, instance, action string) error {
+	_, err := updateHostState(id, key, false, func(state *HostState) error {
+		if state.Control != nil && state.Control.Instance == instance &&
+			len(state.Consumed) > 0 && state.Consumed[len(state.Consumed)-1] == action {
+			state.NativeRecoveryFailure = action
+		}
+		return nil
+	})
+	return err
 }

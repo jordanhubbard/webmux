@@ -541,6 +541,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
         }
         if (typeof msg.transcript_enabled === 'boolean') setTranscriptEnabled(msg.transcript_enabled);
         break;
+      case 'recovery_status':
       case 'input_error':
         if (msg.message) setInputError(msg.message);
         break;

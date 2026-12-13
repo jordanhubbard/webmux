@@ -226,6 +226,8 @@ func TestClaudeReviewCommandUsesQualifiedNativeBuilds(t *testing.T) {
 		supported                       bool
 	}{
 		{"linux", "amd64", "2.1.341 (Claude Code)", true},
+		{"linux", "arm64", "2.1.333 (Claude Code)", true},
+		{"linux", "amd64", "2.1.333 (Claude Code)", false},
 		{"linux", "arm64", "2.1.345 (Claude Code)", true},
 		{"linux", "amd64", "2.1.345 (Claude Code)", false},
 		{"darwin", "arm64", "2.1.345 (Claude Code)", false},

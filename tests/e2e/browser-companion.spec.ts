@@ -1,5 +1,5 @@
 import { disposeFixtureTerminal, observeFixtureBrowser } from './terminal-lifecycle.mts';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Request } from '@playwright/test';
 import http from 'node:http';
 import { writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -44,18 +44,29 @@ test(`browser companion routes ${scenario} authentication and completes a loopba
   let navigationRequests = 0;
   let received = '';
   let pageReady = false;
+  const began = performance.now();
+  const elapsed = () => Math.round(performance.now() - began);
+  let identityReachedAt: number | undefined;
+  let documentReadyAt: number | undefined;
+  const openAction: { startedAt?: number; completedAt?: number } = {};
+  type FramePoll = { startedAt: number; completedAt?: number; status?: number; location?: string };
+  const firstFramePolls: FramePoll[] = [];
   const inputReceipts: unknown[] = [];
   let inputGeometry: unknown;
   const geometrySamples: unknown[] = [];
   const callback = http.createServer((req, res) => {
     const url = new URL(req.url!, 'http://localhost');
     if (url.pathname === '/callback') received = url.searchParams.get('code') ?? '';
-    if (url.pathname === '/ready') pageReady = true;
+    if (url.pathname === '/ready') {
+      pageReady = true;
+      documentReadyAt ??= elapsed();
+    }
     res.end('<h1>Authorization complete. Return to your terminal.</h1>');
   });
   await new Promise<void>(resolve => callback.listen(0, '127.0.0.1', resolve));
   const callbackPort = (callback.address() as { port: number }).port;
   const identity = http.createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/authorize') identityReachedAt ??= elapsed();
     if (req.url === '/fixture-input' && req.method === 'POST') {
       // Only this synthetic identity document can send fixture receipts. Bound
       // storage so diagnostics cannot turn a failing input loop into a leak.
@@ -96,6 +107,39 @@ test(`browser companion routes ${scenario} authentication and completes a loopba
   const created = await request.post('/api/sessions', { data: { transport: 'local', cols: 80, rows: 24 } });
   expect(created.ok()).toBe(true);
   const session = await created.json();
+  const browserPath = `/api/sessions/${session.id}/browser`;
+  const location = (url: unknown) => url === identityURL ? 'fixture' : url === 'about:blank' ? 'blank' : 'other';
+  type BrowserAction = {
+    action: string;
+    requestedLocation: string;
+    startedAt: number;
+    headersAt?: number;
+    status?: number;
+    finishedAt?: number;
+    failedAt?: number;
+  };
+  const initialActions = new Map<Request, BrowserAction>();
+  page.on('request', outgoing => {
+    if (outgoing.method() !== 'POST' || new URL(outgoing.url()).pathname !== browserPath || initialActions.size >= 24) return;
+    const { action, url } = (outgoing.postDataJSON() ?? {}) as { action?: string; url?: string };
+    if (action !== 'start' && action !== 'navigate' && action !== 'resize') return;
+    initialActions.set(outgoing, { action, requestedLocation: location(url), startedAt: elapsed() });
+  });
+  page.on('response', response => {
+    const record = initialActions.get(response.request());
+    if (record) {
+      record.headersAt = elapsed();
+      record.status = response.status();
+    }
+  });
+  page.on('requestfinished', outgoing => {
+    const record = initialActions.get(outgoing);
+    if (record) record.finishedAt = elapsed();
+  });
+  page.on('requestfailed', outgoing => {
+    const record = initialActions.get(outgoing);
+    if (record) record.failedAt = elapsed();
+  });
   const endFixtureBrowser = observeFixtureBrowser(page, request, session.id);
   if (interruptFirstFrames) {
     await page.route(`**/api/sessions/${session.id}/browser`, async route => {
@@ -178,18 +222,28 @@ test(`browser companion routes ${scenario} authentication and completes a loopba
       await page.getByRole('button', { name: 'Open browser', exact: true }).click();
     }
     if (process.platform !== 'win32') {
+      openAction.startedAt = elapsed();
       await page.getByRole('button', { name: 'Use browser on terminal host' }).click();
+      openAction.completedAt = elapsed();
     }
     const viewport = page.getByAltText('Interactive remote browser viewport');
     await expect(viewport).toBeVisible({ timeout: 30_000 });
     if (process.platform === 'win32') {
       await page.getByRole('textbox', { name: 'Remote browser URL' }).fill(identityURL);
+      openAction.startedAt = elapsed();
       await page.getByRole('button', { name: 'Go', exact: true }).click();
+      openAction.completedAt = elapsed();
     }
     // Wait for navigation to reach the worker before interacting with its frame.
     await expect.poll(async () => {
-      const res = await request.post(`/api/sessions/${session.id}/browser`, { data: { action: 'frame' } });
-      return (await res.json()).url;
+      const poll: FramePoll = { startedAt: elapsed() };
+      if (firstFramePolls.length < 24) firstFramePolls.push(poll);
+      const res = await request.post(browserPath, { data: { action: 'frame' } });
+      poll.completedAt = elapsed();
+      poll.status = res.status();
+      const { url } = await res.json();
+      poll.location = location(url);
+      return url;
     }).toBe(identityURL);
     // Navigation can report its URL before the new document can receive input.
     await expect.poll(() => pageReady).toBe(true);
@@ -266,12 +320,21 @@ test(`browser companion routes ${scenario} authentication and completes a loopba
     const ended = await request.post(`/api/sessions/${session.id}/browser`, { data: { action: 'frame' } });
     expect(ended.status()).toBe(503);
   } catch (error) {
+    // Snapshot before querying the page or cleaning up the fixture. Aborting
+    // an outstanding action during teardown would obscure its state at failure.
+    const initialNavigation = {
+      observedAt: elapsed(), openAction, identityReachedAt, documentReadyAt,
+      actions: Array.from(initialActions.values(), record => ({ ...record })),
+      framePolls: firstFramePolls.map(record => ({ ...record })),
+    };
     const viewer = await page.evaluate(() => ({
       visibility: document.visibilityState,
       active: { tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') },
     })).catch(() => null);
     const diagnosticsPath = info.outputPath('browser-input-diagnostics.json');
-    writeFileSync(diagnosticsPath, JSON.stringify({ linkKind, received, pageReady, inputGeometry, geometrySamples, inputReceipts, viewer, replies }));
+    writeFileSync(diagnosticsPath, JSON.stringify({
+      linkKind, received, pageReady, inputGeometry, geometrySamples, inputReceipts, viewer, replies, initialNavigation,
+    }));
     await info.attach('browser-input-diagnostics', {
       path: diagnosticsPath,
       contentType: 'application/json',

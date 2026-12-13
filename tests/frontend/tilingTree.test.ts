@@ -12,7 +12,7 @@ import {
   splitRoot,
   splitSession,
   type LayoutNode,
-} from '../../webmux/frontend/src/layout/tilingTree';
+} from '@frontend/layout/tilingTree';
 
 describe('tilingTree BSP window manager', () => {
   it('splits, resizes, equalizes, and closes panes cleanly', () => {

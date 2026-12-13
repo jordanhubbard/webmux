@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { buildApiProxyConfig } from './proxyTarget.ts';
+import { buildApiProxyConfig } from './src/utils/proxyTarget.ts';
 
 const apiProxy = buildApiProxyConfig(
   process.env.WEBMUX_BACKEND,

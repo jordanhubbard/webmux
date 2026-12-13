@@ -10,8 +10,8 @@ import {
   STYLE_FLAG_INVERSE,
   UNDERLINE_CURLY,
   type GhosttyWasmRuntime,
-} from '../../webmux/frontend/src/terminal/ghosttyWasm';
-import { domCodeToGhosttyKey, keyboardEventToGhosttyMods } from '../../webmux/frontend/src/terminal/keyMapping';
+} from '@frontend/terminal/ghosttyWasm';
+import { domCodeToGhosttyKey, keyboardEventToGhosttyMods } from '@frontend/terminal/keyMapping';
 
 const wasmPath = path.resolve(import.meta.dirname, '../../webmux/frontend/public/wasm/ghostty-vt.wasm');
 

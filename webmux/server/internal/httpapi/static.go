@@ -60,6 +60,10 @@ func (s *Server) serveUI(w http.ResponseWriter, r *http.Request) {
 		info, err = fs.Stat(files, name)
 	}
 	if errors.Is(err, os.ErrNotExist) {
+		if strings.EqualFold(path.Ext(name), ".wasm") {
+			notFound()
+			return
+		}
 		name = "index.html"
 		info, err = fs.Stat(files, name)
 	}
@@ -91,6 +95,8 @@ func (s *Server) serveUI(w http.ResponseWriter, r *http.Request) {
 		contentType = "application/json; charset=UTF-8"
 	case ".svg":
 		contentType = "image/svg+xml"
+	case ".wasm":
+		contentType = "application/wasm"
 	}
 	if contentType != "" {
 		w.Header().Set("Content-Type", contentType)

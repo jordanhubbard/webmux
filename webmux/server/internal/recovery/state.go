@@ -3,7 +3,9 @@ package recovery
 // Activity describes one observed command, not a reconstructed process image.
 // NativeEvidence distinguishes the original selector from observed native state.
 type Activity struct {
+	waiting         bool
 	claudeTurn      *claudeTurnReceipt
+	codexWriter     *codexWriterProcesses
 	ExecutionBoot   *ExecutionBoot       `json:"execution_boot,omitempty" yaml:"execution_boot,omitempty"`
 	Coordination    string               `json:"coordination,omitempty" yaml:"coordination,omitempty"`
 	Configuration   *NativeConfiguration `json:"configuration,omitempty" yaml:"configuration,omitempty"`

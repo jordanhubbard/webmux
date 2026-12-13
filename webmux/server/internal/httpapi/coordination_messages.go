@@ -88,19 +88,24 @@ func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, 200, receipt)
 }
 func (s *Server) coordinationMessageRoute(ctx context.Context, request int64, from, to plane.Ref, inputs []plane.MemberInput) (route *plane.RemoteRoute) {
-	own := []plane.MemberInput{}
+	var project string
 	for _, input := range inputs {
-		if input.Ref == from && input.Active {
-			own = append(own, input)
+		if input.Ref == from && input.Active && input.Project != nil {
+			project = input.Project.ID
 			break
 		}
 	}
-	jobs, err := s.coordinationPeerJobs(own)
+	// Admission requires the sender's verified project. Retained task
+	// authorities and pending work only determine which snapshots to refresh.
+	if !plane.ValidProjectSelector(project) || !s.federationOwnerAllowed(from.Owner) {
+		return nil
+	}
+	directory, err := s.serverDirectory()
 	var peerMatched, snapshotCurrent, sourceAuthorized, targetPresent, targetEligible bool
 	defer func() {
 		if route == nil {
 			s.logger.DebugContext(ctx, "coordination message route unavailable", "request", request,
-				"sender_active", len(own) > 0, "peer_jobs_available", err == nil,
+				"peer_directory_available", err == nil,
 				"peer_matched", peerMatched, "snapshot_current", snapshotCurrent,
 				"source_authorized", sourceAuthorized, "target_present", targetPresent, "target_eligible", targetEligible)
 		}
@@ -112,12 +117,14 @@ func (s *Server) coordinationMessageRoute(ctx context.Context, request int64, fr
 	cache := &s.sessionCoord.peers
 	cache.mu.RLock()
 	defer cache.mu.RUnlock()
-	for _, job := range jobs {
-		if !job.peer.CoordinationMessages || job.peer.Identity.NodeID != to.Node || job.peer.Identity.Owner != to.Owner {
+	for _, peer := range directory.Servers {
+		if !peer.CoordinationMessages || peer.CoordinationOwner != from.Owner || !validNodePin(peer.Identity) ||
+			peer.Identity.NodeID != to.Node || peer.Identity.Owner != to.Owner {
 			continue
 		}
 		peerMatched = true
-		view, ok := cache.values[job.key]
+		key := coordinationPeerKey(peer, serverCredential(peer.TokenEnv, peer.Credential), project)
+		view, ok := cache.values[key]
 		if !ok || view.State != "current" || view.Expires == nil || !now.Before(*view.Expires) || view.Snapshot == nil {
 			continue
 		}
@@ -136,7 +143,7 @@ func (s *Server) coordinationMessageRoute(ctx context.Context, request int64, fr
 				continue
 			}
 			targetEligible = true
-			candidate := &plane.RemoteRoute{Project: job.project, Peer: job.peer.ID, Node: to.Node, Owner: to.Owner, TLSKey: job.peer.Identity.TLSKey, Epoch: snapshot.HistoryEpoch}
+			candidate := &plane.RemoteRoute{Project: project, Peer: peer.ID, Node: to.Node, Owner: to.Owner, TLSKey: peer.Identity.TLSKey, Epoch: snapshot.HistoryEpoch}
 			if candidate.Valid() {
 				return candidate
 			}

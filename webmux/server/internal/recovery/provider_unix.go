@@ -57,6 +57,9 @@ func ensureProvider(ctx context.Context, id, key, helper string) (Event, error) 
 			provider.Warning = providerServiceWarning(ctx, tmux, session, environment)
 			if state.Control != nil && state.Control.Mode == "waiting" {
 				provider.Mode = "waiting"
+				if refreshWaitingProvider(ctx, state, id, key, cacheRoot, helper, environment) {
+					provider.Survived = false
+				}
 			}
 			state.Provider = &provider
 			return nil
@@ -119,4 +122,28 @@ func ensureProvider(ctx context.Context, id, key, helper string) (Event, error) 
 		return nil
 	})
 	return provider, err
+}
+
+// Refresh only a reachable waiting worker from a different installation.
+// The host-state lock prevents the old worker from consuming an action while
+// its pane is replaced. The listening worker must still belong to the selected pane.
+func refreshWaitingProvider(ctx context.Context, state *HostState, id, key, cache, helper string, environment []string) bool {
+	control := state.Control
+	if !filepath.IsAbs(control.Helper) || control.Helper == helper || control.Endpoint == "" {
+		return false
+	}
+	target, _, err := liveRestartTarget(ctx, id)
+	if err != nil {
+		return false
+	}
+	if !waitingSocketOwnsPane(ctx, control.Endpoint, target) {
+		return false
+	}
+	changed, err := respawnLiveProvider(ctx, id, key, cache, helper, target, environment)
+	if err != nil || !changed {
+		return false
+	}
+	state.Control = &Event{Kind: "control", Mode: "waiting", Instance: "restart-pending", Helper: helper}
+	state.Replay = nil
+	return true
 }

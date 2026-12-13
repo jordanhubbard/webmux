@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeBackendTarget } from '../frontend/proxyTarget.ts';
+import { normalizeBackendTarget } from '../frontend/src/utils/proxyTarget.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, '../frontend');
