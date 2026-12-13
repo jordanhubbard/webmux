@@ -493,7 +493,7 @@ func TestOlderTaskObserverCannotOverwriteNewerCompletion(t *testing.T) {
 	if completed.Status != "complete" {
 		t.Fatal(completed)
 	}
-	current, err := commitHostTaskObservation(testHostSession, testHostKey, observed, old)
+	current, err := commitHostTaskObservation(testHostSession, testHostKey, observed, old, nil)
 	if err != nil || current.Task.Status != "complete" || current.TaskCheckpoint.Status != "complete" {
 		t.Fatal("a stale concurrent observation revived completed work", current.Task, err)
 	}
