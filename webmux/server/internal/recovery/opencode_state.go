@@ -112,6 +112,7 @@ type openCodeLocalInput struct {
 	Path         string
 	Present      bool
 	Directory    bool `json:",omitempty"`
+	Empty        bool `json:",omitempty"`
 	GitConfig    bool `json:",omitempty"`
 	Content      []byte
 	ParentDevice uint64
@@ -131,7 +132,7 @@ type openCodeSnapshotLaunch struct {
 	Files         map[string]openCodeSnapshotFiles
 	Git           openCodeGitConfigFiles
 	ModelCatalog  []byte
-	ProjectInputs []openCodeLocalInput `json:",omitempty"`
+	StartupInputs []openCodeLocalInput `json:",omitempty"`
 }
 
 func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {

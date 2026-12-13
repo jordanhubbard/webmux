@@ -63,7 +63,8 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
 	_, _ = io.WriteString(digest, "webmux-opencode-startup/v16\n")
-	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit}
+	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit,
+		startupRoots: []string{configRoot, systemRoot}}
 	// Native launch settings can change which files run during startup even
 	// when all of those files are unchanged.
 	for _, name := range []string{"OPENCODE_CHANNEL", "OPENCODE_TUI_CHANNEL", "OPENCODE_FLAGS"} {
@@ -180,6 +181,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 		if !filepath.IsAbs(explicit) {
 			explicit = filepath.Join(cwd, explicit)
 		}
+		inputs.startupFiles = append(inputs.startupFiles, explicit)
 		if err := inputs.addConfig(explicit); err != nil {
 			return "", err
 		}
@@ -190,7 +192,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 			if err := inputs.addTree(path, name == "plugins" && dir != systemRoot); err != nil {
 				return "", err
 			}
-			if err := inputs.captureProjectPluginDirectory(path); err != nil {
+			if err := inputs.capturePluginDirectory(path); err != nil {
 				return "", err
 			}
 		}
@@ -202,14 +204,16 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 }
 
 type openCodeInputProof struct {
-	digest      hash.Hash
-	encoder     *json.Encoder
-	entries     int
-	bytes       int64
-	systemGit   *openCodeGitSystemSelection
-	workdir     string
-	projectRoot string
-	namedInputs []openCodeNamedInput
+	digest       hash.Hash
+	encoder      *json.Encoder
+	entries      int
+	bytes        int64
+	systemGit    *openCodeGitSystemSelection
+	workdir      string
+	projectRoot  string
+	namedInputs  []openCodeNamedInput
+	startupRoots []string
+	startupFiles []string
 }
 
 type openCodeNamedInput struct {
@@ -280,7 +284,7 @@ func openCodeTruthy(value string) bool {
 
 func (p *openCodeInputProof) addConfig(path string) error {
 	var text bytes.Buffer
-	if _, err := p.addProjectStartupFile(path, &text); err != nil {
+	if _, err := p.addCapturedStartupFile(path, &text); err != nil {
 		return err
 	}
 	return p.addConfigReferences(filepath.Dir(path), text.String(), nil)
@@ -628,19 +632,24 @@ func (p *openCodeInputProof) gitLocalStartupText(path string) (string, error) {
 	return data.String(), nil
 }
 
-// Only project-owned inputs use this projection. User and system inputs
-// are still proved independently with their native precedence.
-func (p *openCodeInputProof) projectsStartupPath(path string) bool {
-	if runtime.GOOS != "linux" || p.systemGit == nil || p.systemGit.capture == nil ||
-		p.projectRoot == "" || p.projectRoot == "/" {
+func (p *openCodeInputProof) capturesStartupPath(path string) bool {
+	if runtime.GOOS != "linux" || p.systemGit == nil || p.systemGit.capture == nil {
 		return false
 	}
-	relative, err := filepath.Rel(p.projectRoot, path)
-	return err == nil && relative != "." && filepath.IsLocal(relative)
+	if slices.Contains(p.startupFiles, path) {
+		return true
+	}
+	return slices.ContainsFunc(append(slices.Clone(p.startupRoots), p.projectRoot), func(root string) bool {
+		if root == "" || root == "/" {
+			return false
+		}
+		relative, err := filepath.Rel(root, path)
+		return err == nil && filepath.IsLocal(relative)
+	})
 }
 
-func (p *openCodeInputProof) addProjectStartupFile(path string, content io.Writer) (bool, error) {
-	if !p.projectsStartupPath(path) {
+func (p *openCodeInputProof) addCapturedStartupFile(path string, content io.Writer) (bool, error) {
+	if !p.capturesStartupPath(path) {
 		return p.addStandaloneFileWithPresence(path, content)
 	}
 	var capture bytes.Buffer
@@ -653,11 +662,11 @@ func (p *openCodeInputProof) addProjectStartupFile(path string, content io.Write
 			return false, err
 		}
 	}
-	return present, p.recordProjectStartupPath(path, present, false, capture.Bytes())
+	return present, p.recordStartupPath(path, present, false, false, capture.Bytes())
 }
 
-func (p *openCodeInputProof) captureProjectPluginDirectory(path string) error {
-	if !p.projectsStartupPath(path) {
+func (p *openCodeInputProof) capturePluginDirectory(path string) error {
+	if !p.capturesStartupPath(path) {
 		return nil
 	}
 	for i := len(p.namedInputs) - 1; i >= 0; i-- {
@@ -666,26 +675,26 @@ func (p *openCodeInputProof) captureProjectPluginDirectory(path string) error {
 			continue
 		}
 		if input.stat == nil {
-			return p.recordProjectStartupPath(path, false, false, nil)
+			return p.recordStartupPath(path, false, false, false, nil)
 		}
 		// An executable plugin with a mutable dependency graph remains
 		// manual. Pin the empty directory so later code cannot appear.
 		if input.directory == nil || len(*input.directory) != 0 {
 			return errOpenCodeAutomaticPlugin
 		}
-		return p.recordProjectStartupPath(path, true, true, nil)
+		return p.recordStartupPath(path, true, true, true, nil)
 	}
 	return ErrOpenCodeNotDispatched
 }
 
-func (p *openCodeInputProof) recordProjectStartupPath(path string, present, directory bool, content []byte) error {
+func (p *openCodeInputProof) recordStartupPath(path string, present, directory, empty bool, content []byte) error {
 	var parent unix.Stat_t
 	for {
 		err := unix.Lstat(filepath.Dir(path), &parent)
 		if err == nil && parent.Mode&unix.S_IFMT == unix.S_IFDIR {
 			break
 		}
-		if present || !errors.Is(err, unix.ENOENT) || filepath.Dir(path) == p.projectRoot {
+		if present || !errors.Is(err, unix.ENOENT) || filepath.Dir(path) == "/" {
 			return ErrOpenCodeNotDispatched
 		}
 		// Bind an absent ancestor when the native loader could later
@@ -693,10 +702,10 @@ func (p *openCodeInputProof) recordProjectStartupPath(path string, present, dire
 		path = filepath.Dir(path)
 		p.observeNamedInput(path, nil)
 	}
-	inputs := &p.systemGit.capture.ProjectInputs
+	inputs := &p.systemGit.capture.StartupInputs
 	for _, input := range *inputs {
 		if input.Path == path {
-			if input.Present != present || input.Directory != directory || !bytes.Equal(input.Content, content) {
+			if input.Present != present || input.Directory != directory || input.Empty != empty || !bytes.Equal(input.Content, content) {
 				return ErrOpenCodeNotDispatched
 			}
 			return nil
@@ -706,7 +715,7 @@ func (p *openCodeInputProof) recordProjectStartupPath(path string, present, dire
 		return ErrOpenCodeNotDispatched
 	}
 	*inputs = append(*inputs, openCodeLocalInput{
-		Path: path, Present: present, Directory: directory, Content: content,
+		Path: path, Present: present, Directory: directory, Empty: empty, Content: content,
 		ParentDevice: uint64(parent.Dev), ParentInode: parent.Ino,
 	})
 	return nil
@@ -731,6 +740,11 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 	observed, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		p.observeNamedInput(path, nil)
+		if p.capturesStartupPath(path) {
+			if err := p.recordStartupPath(path, false, false, false, nil); err != nil {
+				return err
+			}
+		}
 		return p.encoder.Encode([]any{path, nil})
 	}
 	if err != nil {
@@ -781,6 +795,9 @@ func (p *openCodeInputProof) addPersonalProjectOverlays(path string) error {
 		return ErrOpenCodeNotDispatched
 	}
 	p.observeNamedInput(path, &after).directory = &entries
+	if p.capturesStartupPath(path) {
+		return p.recordStartupPath(path, true, true, false, nil)
+	}
 	return nil
 }
 
@@ -814,8 +831,15 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.Root, name str
 	}
 	for _, file := range []string{"opencode.json", "opencode.jsonc"} {
 		var text bytes.Buffer
-		if _, err := p.addRootedStartupFile(root, file, &text); err != nil {
+		present, err := p.addRootedStartupFile(root, file, &text)
+		if err != nil {
 			return err
+		}
+		path := filepath.Join(root.Name(), file)
+		if p.capturesStartupPath(path) {
+			if err := p.recordStartupPath(path, present, false, false, text.Bytes()); err != nil {
+				return err
+			}
 		}
 		if err := p.addConfigReferences(root.Name(), text.String(), root); err != nil {
 			return err
@@ -823,6 +847,9 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.Root, name str
 	}
 	for _, tree := range []string{"plugin", "plugins"} {
 		if err := p.addRootedTree(root, tree, false); err != nil {
+			return err
+		}
+		if err := p.capturePluginDirectory(filepath.Join(root.Name(), tree)); err != nil {
 			return err
 		}
 	}
@@ -836,6 +863,9 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.Root, name str
 		return ErrOpenCodeNotDispatched
 	}
 	p.observeNamedInput(root.Name(), &after)
+	if p.capturesStartupPath(root.Name()) {
+		return p.recordStartupPath(root.Name(), true, true, false, nil)
+	}
 	return nil
 }
 

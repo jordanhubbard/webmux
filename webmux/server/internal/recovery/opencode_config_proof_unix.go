@@ -80,14 +80,16 @@ func (p *openCodeInputProof) addDefaultInstructions(configRoot string, projectDi
 		return err
 	}
 	add := func(primary, fallback string) error {
-		present, err := p.addProjectStartupFile(primary, nil)
+		present, err := p.addCapturedStartupFile(primary, nil)
 		if err != nil || present || !claudePrompt {
 			return err
 		}
-		_, err = p.addProjectStartupFile(fallback, nil)
+		_, err = p.addCapturedStartupFile(fallback, nil)
 		return err
 	}
-	if err := add(filepath.Join(configRoot, "AGENTS.md"), filepath.Join(home, ".claude", "CLAUDE.md")); err != nil {
+	globalFallback := filepath.Join(home, ".claude", "CLAUDE.md")
+	p.startupFiles = append(p.startupFiles, globalFallback)
+	if err := add(filepath.Join(configRoot, "AGENTS.md"), globalFallback); err != nil {
 		return err
 	}
 	if projectDisabled {

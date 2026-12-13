@@ -131,7 +131,7 @@ func (plan *openCodeSnapshotLaunch) validInputs() bool {
 		len(catalog) == 0 || catalog[0] != '{' || !json.Valid(catalog)) {
 		return false
 	}
-	for _, input := range plan.ProjectInputs {
+	for _, input := range plan.StartupInputs {
 		if input.GitConfig {
 			return false
 		}
@@ -140,7 +140,7 @@ func (plan *openCodeSnapshotLaunch) validInputs() bool {
 		return false
 	}
 	if plan.Git.Executable == nil {
-		return (len(catalog) > 0 || len(plan.ProjectInputs) > 0) && len(plan.Files) == 0 && len(plan.Git.Global) == 0 &&
+		return (len(catalog) > 0 || len(plan.StartupInputs) > 0) && len(plan.Files) == 0 && len(plan.Git.Global) == 0 &&
 			plan.Git.System == "" && len(plan.Git.Local) == 0 && plan.Git.ConfigWriteKey == ""
 	}
 	return plan.Git.Executable.validate() == nil && len(plan.Git.Global) >= 1 && len(plan.Git.Global) <= 2 &&
@@ -154,7 +154,7 @@ func (plan *openCodeSnapshotLaunch) localInputs() []openCodeLocalInput {
 		name := filepath.Base(inputs[i].Path)
 		inputs[i].GitConfig = name == "config" || name == "config.worktree"
 	}
-	return append(inputs, plan.ProjectInputs...)
+	return append(inputs, plan.StartupInputs...)
 }
 
 func validOpenCodeLocalInputs(inputs []openCodeLocalInput) bool {
@@ -164,7 +164,7 @@ func validOpenCodeLocalInputs(inputs []openCodeLocalInput) bool {
 	seen := make(map[string]bool, len(inputs))
 	for _, input := range inputs {
 		if !filepath.IsAbs(input.Path) || filepath.Clean(input.Path) != input.Path || input.ParentInode == 0 ||
-			(!input.Present && (input.Directory || len(input.Content) != 0)) ||
+			(!input.Present && (input.Directory || len(input.Content) != 0)) || input.Empty && !input.Directory ||
 			(input.Directory && len(input.Content) != 0) || len(input.Content) > maxOpenCodeProofBytes || seen[input.Path] {
 			return false
 		}
@@ -212,10 +212,14 @@ func (input openCodeLocalInput) matchesLaunchFiles() bool {
 		if err != nil {
 			return false
 		}
-		entries, err := child.ReadDir(1)
-		child.Close()
-		if !errors.Is(err, io.EOF) || len(entries) != 0 {
-			return false
+		if input.Empty {
+			entries, err := child.ReadDir(1)
+			child.Close()
+			if !errors.Is(err, io.EOF) || len(entries) != 0 {
+				return false
+			}
+		} else {
+			child.Close()
 		}
 	} else if input.Present {
 		data, err := readOpenCodeSnapshotFile(parent, name, false, len(input.Content), nil)
@@ -358,16 +362,19 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		}
 		args = append(args, "--setenv", "OPENCODE_MODELS_PATH", catalog)
 	}
+	inputs := plan.localInputs()
 	var selfPath string
-	if plan.Git.Executable != nil {
+	if plan.Git.Executable != nil || len(inputs) > 0 {
 		// The descriptor refers to the running WebMux inode, even if the installed path changes.
 		self, err := os.Open("/proc/self/exe")
 		if err != nil {
 			return fail(err)
 		}
-		bin := filepath.Join(slot, "bin")
 		selfPath = "/proc/self/fd/" + strconv.Itoa(len(extra)+3)
 		extra = append(extra, self)
+	}
+	if plan.Git.Executable != nil {
+		bin := filepath.Join(slot, "bin")
 		args = append(args, "--dir", bin, "--ro-bind", selfPath, filepath.Join(bin, "git"))
 		git, err := sealOpenCodeGitExecutable(plan.Git.Executable)
 		if err != nil {
@@ -455,7 +462,6 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		extra = append(extra, executable)
 	}
 	args = append(args, "--chdir", currentDirectory)
-	inputs := plan.localInputs()
 	if len(inputs) == 0 {
 		if executable != nil {
 			args = append(args, "--argv0", native.Args[0])
@@ -472,7 +478,7 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 			return fail(err)
 		}
 		for _, route := range view.state.Routes {
-			if gitMountContains(route.Destination, plan.Root) || gitMountContains(route.Destination, slot) {
+			if gitMountContains(route.Destination, slot) {
 				return fail(errOpenCodeSnapshotIsolation)
 			}
 			mount, err := os.Open(route.Mount)

@@ -46,7 +46,7 @@ func openCodeGitMountRoots(inputs []openCodeLocalInput) []string {
 // Project views must not absorb a nested Git mount. The latter holds
 // its own descriptor so replacing a project directory cannot retarget Git.
 func (plan *openCodeSnapshotLaunch) localMountRoots() []string {
-	roots := append(openCodeGitMountRoots(plan.ProjectInputs), openCodeGitMountRoots(plan.Git.Local)...)
+	roots := append(openCodeGitMountRoots(plan.StartupInputs), openCodeGitMountRoots(plan.Git.Local)...)
 	slices.Sort(roots)
 	return slices.Compact(roots)
 }

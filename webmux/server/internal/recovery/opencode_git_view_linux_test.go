@@ -464,25 +464,33 @@ func TestOpenCodeProjectViewMasksChangedStartupInputs(t *testing.T) {
 	settings := filepath.Join(project, "opencode.json")
 	missing := filepath.Join(project, "opencode.jsonc")
 	plugins := filepath.Join(project, ".opencode", "plugins")
-	if err := os.MkdirAll(plugins, 0700); err != nil {
-		t.Fatal(err)
+	overlays := filepath.Join(project, "config", "project")
+	selected := filepath.Join(overlays, "selected")
+	overlayConfig := filepath.Join(selected, "opencode.json")
+	for _, directory := range []string{plugins, selected} {
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	startup := []byte(`{"model":"fixture/original"}`)
+	if err := os.WriteFile(overlayConfig, startup, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(settings, startup, 0600); err != nil {
 		t.Fatal(err)
 	}
 	plan := &openCodeSnapshotLaunch{Root: t.TempDir()}
-	for _, path := range []string{settings, missing, plugins} {
+	for _, path := range []string{settings, missing, plugins, overlays, selected, overlayConfig} {
 		var parent unix.Stat_t
 		if err := unix.Stat(filepath.Dir(path), &parent); err != nil {
 			t.Fatal(err)
 		}
-		input := openCodeLocalInput{Path: path, Present: path != missing, Directory: path == plugins,
-			ParentDevice: uint64(parent.Dev), ParentInode: parent.Ino}
-		if path == settings {
+		input := openCodeLocalInput{Path: path, Present: path != missing, Directory: path == plugins || path == overlays || path == selected,
+			Empty: path == plugins, ParentDevice: uint64(parent.Dev), ParentInode: parent.Ino}
+		if path == settings || path == overlayConfig {
 			input.Content = startup
 		}
-		plan.ProjectInputs = append(plan.ProjectInputs, input)
+		plan.StartupInputs = append(plan.StartupInputs, input)
 	}
 	view, err := startOwnedOpenCodeGitView(plan)
 	if err != nil {
@@ -510,6 +518,19 @@ func TestOpenCodeProjectViewMasksChangedStartupInputs(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(filepath.Join(stable, ".opencode", "plugins")); err != nil || len(entries) != 0 {
 		t.Fatalf("project exposed a new plugin: %v, %v", entries, err)
+	}
+	if err := os.Mkdir(filepath.Join(overlays, "new-overlay"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlayConfig, []byte(`{"model":"fixture/replaced"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	projectedOverlays := filepath.Join(stable, "config", "project")
+	if entries, err := os.ReadDir(projectedOverlays); err != nil || len(entries) != 1 || entries[0].Name() != "selected" {
+		t.Fatalf("startup view did not keep the original overlay list: %v, %v", entries, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(projectedOverlays, "selected", "opencode.json")); err != nil || !bytes.Equal(got, startup) {
+		t.Fatalf("startup view loaded changed personal configuration: %q, %v", got, err)
 	}
 	live := filepath.Join(stable, "ordinary.txt")
 	if err := os.WriteFile(live, []byte("live project write"), 0600); err != nil {

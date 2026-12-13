@@ -43,6 +43,8 @@ type gitViewFile struct {
 	fs.Inode
 	input openCodeLocalInput
 	inode uint64
+	view  *openCodeGitView
+	path  string
 }
 
 func (f *gitViewFile) mode() uint32 {
@@ -53,7 +55,35 @@ func (f *gitViewFile) mode() uint32 {
 }
 
 func (f *gitViewFile) Readdir(context.Context) (fs.DirStream, syscall.Errno) {
-	return fs.NewListDirStream(nil), 0
+	var entries []fuse.DirEntry
+	if f.view != nil && f.input.Directory && !f.input.Empty {
+		for path, child := range f.view.inputs {
+			if filepath.Dir(path) == f.path && child.input.Present {
+				entries = append(entries, fuse.DirEntry{Name: filepath.Base(path), Mode: child.mode(), Ino: child.inode})
+			}
+		}
+		sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	}
+	return fs.NewListDirStream(entries), 0
+}
+
+func (f *gitViewFile) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
+	if f.view == nil || !f.input.Directory || f.input.Empty {
+		return nil, unix.ENOENT
+	}
+	return f.view.lookupInput(ctx, &f.Inode, filepath.Join(f.path, name), out)
+}
+
+func (v *openCodeGitView) lookupInput(ctx context.Context, parent *fs.Inode, path string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
+	file := v.configSnapshot(path)
+	if file == nil || !file.input.Present {
+		return nil, unix.ENOENT
+	}
+	var attr fuse.AttrOut
+	file.Getattr(ctx, nil, &attr)
+	out.Attr = attr.Attr
+	node := &gitViewFile{input: file.input, inode: file.inode, view: v, path: path}
+	return parent.NewInode(ctx, node, fs.StableAttr{Mode: file.mode(), Ino: file.inode}), 0
 }
 
 func (f *gitViewFile) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
@@ -313,15 +343,8 @@ func (n *gitViewNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 		}
 		_ = watch.observe(parent, n.path())
 	}
-	if file := n.view.configSnapshot(path); file != nil {
-		if !file.input.Present {
-			return nil, unix.ENOENT
-		}
-		var attr fuse.AttrOut
-		file.Getattr(ctx, nil, &attr)
-		out.Attr = attr.Attr
-		node := &gitViewFile{input: file.input, inode: file.inode}
-		return n.NewInode(ctx, node, fs.StableAttr{Mode: file.mode(), Ino: file.inode}), 0
+	if n.view.inputs[path] != nil {
+		return n.view.lookupInput(ctx, &n.Inode, path, out)
 	}
 	fd, err := openGitViewAt(parent, name, unix.O_PATH|unix.O_NOFOLLOW, 0)
 	if err != nil {
