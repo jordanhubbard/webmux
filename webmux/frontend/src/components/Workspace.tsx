@@ -7,7 +7,7 @@ import { LocalTerminalCloseDialog } from './LocalTerminalCloseDialog';
 import { ExternalAttachmentDialog } from './ExternalAttachmentDialog';
 import { ConnectionDialog } from './ConnectionDialog';
 import { api, type ExternalTmuxPreview } from '../utils/api';
-import { panGridWheel } from '../utils/gridWheel';
+import { installGridWheel, panGridWheel } from '../utils/gridWheel';
 import { revealSessionPane } from '../utils/revealSession';
 import { useElementSize } from '../utils/viewport';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
@@ -140,8 +140,6 @@ export function Workspace({
     toggleBroadcastExclude,
   } = useInputBroadcast();
 
-  // Shift+scroll pans the 2D virtual viewport across all panes (both X and Y).
-  // Unmodified wheel events go naturally to the terminal pane under the pointer.
   const onBrowserGridWheel = useCallback((event: WheelEvent) => {
     const root = outerRef.current;
     return root ? panGridWheel(root, event) : false;
@@ -149,29 +147,10 @@ export function Workspace({
 
   useEffect(() => {
     const root = outerRef.current;
-    if (!root) return;
-    const capture = (event: WheelEvent) => {
-      panGridWheel(root, event);
-    };
-    const contain = (event: WheelEvent) => {
-      if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (
-        event.target instanceof Element &&
-        !event.target.closest('[data-terminal-session]') &&
-        event.target.closest('input, textarea, select, [data-wheel-native]')
-      ) {
-        return;
-      }
-      // Prevent accidental 2D canvas drift from unmodified wheel over gaps/chrome.
-      event.preventDefault();
-    };
-    root.addEventListener('wheel', capture, { capture: true, passive: false });
-    root.addEventListener('wheel', contain, { passive: false });
-    return () => {
-      root.removeEventListener('wheel', capture, true);
-      root.removeEventListener('wheel', contain);
-    };
-  }, [loading]);
+    if (root) {
+      return installGridWheel(root, () => focusedSessionId && !collapsedSessions.has(focusedSessionId) ? focusedSessionId : null);
+    }
+  }, [focusedSessionId, collapsedSessions, loading]);
 
   const refreshManagedClients = useCallback(() => {
     void Promise.all([api.getClients(), api.getHosts()])
@@ -752,7 +731,7 @@ export function Workspace({
       </SessionNavigator>
 
       <div style={styles.hint}>
-        Scroll: hovered pane · Shift+scroll: pan 2D canvas · Drag divider: resize · Drag titlebar: dock/swap
+        Scroll: selected pane · Shift+scroll: pan grid · Drag divider: resize · Drag titlebar: dock/swap
       </div>
 
       <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
