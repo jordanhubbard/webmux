@@ -2,6 +2,6 @@
 
 package recovery
 
-func digestClaudeSettingsFile(string, int64) (string, int64, bool) {
-	return "", 0, false
+func readClaudeSettingsFile(string, int64) ([]byte, bool) {
+	return nil, false
 }

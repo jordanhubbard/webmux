@@ -44,12 +44,12 @@ func claudeSettingsFileDigest(cwd, managed string) string {
 	if !filepath.IsAbs(cwd) {
 		return ""
 	}
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return ""
+	}
 	config := os.Getenv("CLAUDE_CONFIG_DIR")
 	if config == "" {
-		home, err := os.UserHomeDir()
-		if err != nil || !filepath.IsAbs(home) {
-			return ""
-		}
 		config = filepath.Join(home, ".claude")
 	}
 	if !filepath.IsAbs(config) {
@@ -64,7 +64,8 @@ func claudeSettingsFileDigest(cwd, managed string) string {
 	for directory := filepath.Clean(cwd); ; directory = filepath.Dir(directory) {
 		paths = append(paths,
 			filepath.Join(directory, ".claude", "settings.json"),
-			filepath.Join(directory, ".claude", "settings.local.json"))
+			filepath.Join(directory, ".claude", "settings.local.json"),
+			filepath.Join(directory, ".mcp.json"))
 		if filepath.Dir(directory) == directory {
 			break
 		}
@@ -78,12 +79,33 @@ func claudeSettingsFileDigest(cwd, managed string) string {
 		if _, exists := files[path]; exists {
 			continue
 		}
-		sum, used, ok := digestClaudeSettingsFile(path, remaining)
+		data, ok := readClaudeSettingsFile(path, remaining)
 		if !ok {
 			return ""
 		}
-		files[path] = sum
-		remaining -= used
+		if data == nil {
+			files[path] = ""
+			continue
+		}
+		digest := sha256.Sum256(data)
+		files[path] = hex.EncodeToString(digest[:])
+		remaining -= int64(len(data))
+	}
+	for _, path := range []string{filepath.Join(config, ".claude.json"), filepath.Join(home, ".claude.json")} {
+		if _, exists := files[path]; exists {
+			continue
+		}
+		data, ok := readClaudeSettingsFile(path, remaining)
+		if !ok {
+			return ""
+		}
+		projectMCP, ok := claudeMCPConfig(data)
+		if !ok {
+			return ""
+		}
+		digest := sha256.Sum256(projectMCP)
+		files[path] = hex.EncodeToString(digest[:])
+		remaining -= int64(len(data))
 	}
 	current, ok := claudeManagedSettingsPaths(managed)
 	if !ok || !slices.Equal(managedPaths, current) {
@@ -92,6 +114,47 @@ func claudeSettingsFileDigest(cwd, managed string) string {
 	data, _ := json.Marshal(files)
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
+}
+
+// Claude rewrites the profile for unrelated session activity. Retain only
+// known MCP declarations and local trust/approval choices in this proof.
+func claudeMCPConfig(data []byte) ([]byte, bool) {
+	type settings map[string]json.RawMessage
+	var config settings
+	if data != nil && (json.Unmarshal(data, &config) != nil || config == nil) {
+		return nil, false
+	}
+	filter := func(src settings) settings {
+		mcp := make(settings)
+		for _, key := range []string{
+			"mcpServers", "enabledMcpjsonServers", "disabledMcpjsonServers",
+			"enableAllProjectMcpServers", "enabledMcpServers", "disabledMcpServers",
+			"hasTrustDialogAccepted",
+		} {
+			if value, present := src[key]; present {
+				mcp[key] = value
+			}
+		}
+		return mcp
+	}
+	observed := filter(config)
+	if value := config["projects"]; value != nil {
+		var projects map[string]settings
+		if json.Unmarshal(value, &projects) != nil {
+			return nil, false
+		}
+		entries := make(map[string]settings)
+		for name, project := range projects {
+			if selected := filter(project); len(selected) != 0 {
+				entries[name] = selected
+			}
+		}
+		if len(entries) != 0 {
+			observed["projects"], _ = json.Marshal(entries)
+		}
+	}
+	proof, _ := json.Marshal(observed)
+	return proof, true
 }
 
 func claudeManagedSettingsPaths(directory string) ([]string, bool) {

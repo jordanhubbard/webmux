@@ -106,3 +106,43 @@ func TestClaudeSettingsFileDigestTracksManagedFiles(t *testing.T) {
 		t.Fatal("a symlinked managed input was treated as verified")
 	}
 }
+
+func TestClaudeSettingsMCPProofIgnoresUnrelatedProfileActivity(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "custom"))
+	cwd, managed := t.TempDir(), t.TempDir()
+	profile := filepath.Join(home, ".claude.json")
+	projectMCP := filepath.Join(cwd, ".mcp.json")
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digest := func() string { return claudeSettingsFileDigest(cwd, managed) }
+	write(profile, `{"numStartups":5,"projects":{"/test":{"hasTrustDialogAccepted":true,"lastCost":4}}}`)
+	original := digest()
+	if original == "" {
+		t.Fatal("could not fingerprint the fixture profile")
+	}
+	write(profile, `{"numStartups":6,"projects":{"/test":{"hasTrustDialogAccepted":true,"lastCost":12}}}`)
+	if digest() != original {
+		t.Fatal("unrelated profile activity changed the settings fingerprint")
+	}
+	write(projectMCP, `{"mcpServers":{"fixture":{"type":"http","url":"http://127.0.0.1"}}}`)
+	if got := digest(); got == original || got == "" {
+		t.Fatal("adding project MCP configuration did not change the settings fingerprint")
+	}
+	if err := os.Remove(projectMCP); err != nil {
+		t.Fatal(err)
+	}
+	write(profile, `{"numStartups":6,"projects":{"/test":{"hasTrustDialogAccepted":true,"enabledMcpjsonServers":["fixture"]}}}`)
+	if got := digest(); got == original || got == "" {
+		t.Fatal("a project MCP approval change did not change the settings fingerprint")
+	}
+	write(profile, `{"projects":[]}`)
+	if digest() != "" {
+		t.Fatal("a malformed project profile was treated as verified")
+	}
+}
