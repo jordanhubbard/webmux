@@ -829,7 +829,7 @@ export class GhosttyTerminalEngine {
       this.rt.u8().set(src, srcPtr);
       const lenPtr = this.scratch;
       const rc = this.e.ghostty_paste_encode(srcPtr, src.length, bracketed ? 1 : 0, outPtr, outCap, lenPtr);
-      if (rc < 0) return text;
+      if (rc < 0) return '';
       const written = this.rt.dv().getUint32(lenPtr, true);
       return textDecoder.decode(this.rt.u8().subarray(outPtr, outPtr + written));
     } finally {

@@ -9,7 +9,7 @@ import {
   STYLE_FLAG_BOLD,
   STYLE_FLAG_INVERSE,
   UNDERLINE_CURLY,
-  type GhosttyWasmRuntime,
+  GhosttyWasmRuntime,
 } from '@frontend/terminal/ghosttyWasm';
 import { domCodeToGhosttyKey, keyboardEventToGhosttyMods } from '@frontend/terminal/keyMapping';
 
@@ -118,6 +118,25 @@ describe('GhosttyTerminalEngine (libghostty-vt 1.0 WASM)', () => {
       expect(engine.getSelectionText()).toBe('');
     } finally {
       engine.dispose();
+    }
+  });
+
+  it('neutralizes clipboard control bytes and never falls back to raw input on an encoder error', () => {
+    const failingRuntime = new GhosttyWasmRuntime({
+      exports: { ...runtime.exports, ghostty_paste_encode: () => -1 },
+    });
+    const engine = new GhosttyTerminalEngine(runtime, 80, 24);
+    const failingEngine = new GhosttyTerminalEngine(failingRuntime, 80, 24);
+    try {
+      const clipboard = 'α\x1b[201~β';
+      expect(engine.encodePaste(clipboard)).toBe('α [201~β');
+      engine.write('\x1b[?2004h');
+      expect(engine.encodePaste(clipboard)).toBe('\x1b[200~α [201~β\x1b[201~');
+      expect(engine.encodePaste('α\nβ')).toBe('\x1b[200~α\nβ\x1b[201~');
+      expect(failingEngine.encodePaste(clipboard)).toBe('');
+    } finally {
+      engine.dispose();
+      failingEngine.dispose();
     }
   });
 

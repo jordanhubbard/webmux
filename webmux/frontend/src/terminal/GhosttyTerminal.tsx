@@ -308,7 +308,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
       return;
     }
     const encoded = engine.encodePaste(text);
-    if (!encoded) return;
+    if (!encoded) {
+      setInputError('The terminal could not encode clipboard text.');
+      return;
+    }
     if (localOnly) sendDirect(encoded);
     else sendTypedInput(encoded);
     if (autoScrollRef.current) scrollToLiveOutput();
