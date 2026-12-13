@@ -234,10 +234,11 @@ func run() (resultErr error) {
 		return err
 	}
 	defer defaults.Close()
-	store, err := storage.OpenFS(*home, defaults.FS())
+	store, ownership, err := storage.OpenServerFS(*home, defaults.FS())
 	if err != nil {
 		return err
 	}
+	defer ownership.Close()
 	if manualEnabled {
 		manual, err = manualcontrol.Begin(store.Home)
 		if err != nil {
