@@ -14,8 +14,14 @@ func TestReplayScreenControlsAcrossEveryBoundary(t *testing.T) {
 		{"combined", "\x1b[?25;1047h", "\x1b[?1049h"},
 		{"exit", "\x1b[?1049h\x1b[?1049l", ""},
 		{"reset", "\x1b[?1049h\x1bc", ""},
-		{"osc", "\x1b]0;\x1b[?1049h\a", ""},
-		{"dcs", "\x1bP\x1b[?1049h\x1b\\", ""},
+		{"osc text", "\x1b]0;[?1049h\a", ""},
+		{"dcs text", "\x1bPq[?1049h\x1b\\", ""},
+		{"osc terminated by escape", "\x1b]0;label\x1b[?1049h", "\x1b[?1049h"},
+		{"dcs terminated by escape", "\x1bPqtext\x1b[?1049h", "\x1b[?1049h"},
+		{"cancel osc", "\x1b]0;label\x18\x1b[?1049h", "\x1b[?1049h"},
+		{"cancel dcs after escape", "\x1bPqtext\x1b\x1a\x1b[?1049h", "\x1b[?1049h"},
+		{"padded mode with embedded controls", "\x1b[?0\x0710\x7f49h", "\x1b[?1049h"},
+		{"escape survives executable control", "\x1b\a[?1049h", "\x1b[?1049h"},
 		{"cancel", "\x1b[?1049\x18h", ""},
 		{"partial", "\x1b[?1049h\x1b[?1049", "\x1b[?1049h\x1b[?1049"},
 		{"partial-string", "\x1b[?1049h\x1b]0;ignored\x1b", "\x1b[?1049h\x1b]\x1b"},
@@ -37,7 +43,7 @@ func TestViewerRetainsAlternateScreenAfterScrollbackTruncation(t *testing.T) {
 	b, _, launched := fixture(t)
 	s := create(t, b, "owner")
 	p := <-launched
-	p.output(t, "\x1b[?1049h"+strings.Repeat("history line\r\n", 6000)+"\x1b[2J\x1b[HSTATUS")
+	p.output(t, "\x1b]0;label\x1b[?01049h"+strings.Repeat("history line\r\n", 6000)+"\x1b[2J\x1b[HSTATUS")
 	eventually(t, func() bool {
 		text, _ := b.Scrollback("owner", s.ID)
 		return strings.HasSuffix(text, "STATUS")

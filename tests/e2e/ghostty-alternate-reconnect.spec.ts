@@ -80,3 +80,52 @@ test('alternate history survives viewer reconnect and can be selected at the new
     expect((await request.delete('/api/sessions/'+id)).ok()).toBe(true);
   }
 });
+
+
+test('viewer reconnect reconstructs the alternate screen after its entry leaves the replay ring', async ({ page, request }) => {
+  const created = await request.post('/api/sessions', { data: {
+    transport: 'exec',
+    hostname: 'localhost',
+    username: 'alt-rollover-probe',
+    exec_command: `"${process.execPath}" "${path.resolve(__dirname, 'scroll-terminal-fixture.mts')}" alternate overflow`,
+  } });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  let recordingReplay = false;
+  let replay = '';
+  page.on('websocket', socket => socket.on('framereceived', frame => {
+    if (!recordingReplay || !socket.url().includes(id)) return;
+    const data = JSON.parse(frame.payload.toString());
+    if (data.type === 'output') replay += data.data;
+  }));
+  try {
+    await page.setViewportSize({ width: 960, height: 720 });
+    await page.goto('/');
+    const tile = page.getByTestId('tile-cell-' + id);
+    const rows = tile.locator('.ghostty-a11y-rows');
+    const screen = tile.locator('.ghostty-screen');
+    await expect(rows).toContainText('ALT FIXTURE READY');
+    await tile.locator('textarea.xterm-helper-textarea').focus();
+    await page.keyboard.press('Control+g');
+    await expect(rows).toContainText('ALT WHEEL READY');
+    recordingReplay = true;
+    await page.reload();
+    await expect(rows).toContainText('ALT WHEEL READY');
+    expect(replay.startsWith('\x1b[?1049h')).toBe(true);
+    expect(replay).not.toContain('ALT FIXTURE READY');
+    expect(replay).toContain('ALT OUTPUT START');
+
+    await expect(rows).not.toContainText('ALT OUTPUT START');
+    await screen.hover();
+    const cellHeight = Number(await screen.getAttribute('data-cell-height'));
+    expect(cellHeight).toBeGreaterThan(0);
+    await expect.poll(async () => {
+      if (!(await rows.textContent())?.includes('ALT OUTPUT START')) {
+        await page.mouse.wheel(0, -cellHeight * 4);
+      }
+      return rows.textContent();
+    }, { timeout: 12_000, intervals: [60] }).toContain('ALT OUTPUT START');
+  } finally {
+    expect((await request.delete('/api/sessions/' + id)).ok()).toBe(true);
+  }
+});
