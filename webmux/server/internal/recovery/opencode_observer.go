@@ -83,6 +83,7 @@ type openCodeObserver struct {
 	directory  string
 	env        []string
 	owner      *os.File
+	configGate *os.File
 	done       <-chan struct{}
 	once       sync.Once
 	client     *http.Client
@@ -161,10 +162,11 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 }
 
 type openCodeSnapshotAdmission struct {
-	gate    *os.File
-	prepare func() error
-	close   func()
-	exited  <-chan struct{}
+	gate              *os.File
+	prepare           func() error
+	grantConfigWrites func() error
+	close             func()
+	exited            <-chan struct{}
 }
 
 type openCodeBackendLaunch struct {
@@ -197,7 +199,11 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	if err != nil {
 		return nil, args, err
 	}
-	defer ready.Close()
+	defer func() {
+		if o.configGate == nil {
+			ready.Close()
+		}
+	}()
 	fail := func() (*openCodeObserver, []string, error) {
 		o.close()
 		return nil, args, errors.New("private native OpenCode server could not prepare the selected conversation")
@@ -229,6 +235,9 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 		return nil, args, err
 	}
 	o.session = id
+	if backendLaunch != nil && backendLaunch.snapshots != nil && backendLaunch.snapshots.Git.ConfigWriteKey != "" {
+		o.configGate = ready
+	}
 	launch := []string{"--server", o.base}
 	if SelectedNativeID("opencode", args) == "" {
 		launch = append(launch, "--session", id)
@@ -242,6 +251,31 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 }
 
 const openCodeWaitForOwnerPrefix = "wait "
+const openCodeConfigWriteGrant byte = 2
+
+func (o *openCodeObserver) grantConfigWrites(ctx context.Context) error {
+	if o.configGate == nil {
+		return nil
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || ctx.Err() != nil {
+		return errOpenCodeConversationOwner
+	}
+	if err := o.configGate.SetReadDeadline(deadline); err != nil {
+		return err
+	}
+	if err := o.owner.SetWriteDeadline(deadline); err != nil {
+		return err
+	}
+	if _, err := o.owner.Write([]byte{openCodeConfigWriteGrant}); err != nil {
+		return err
+	}
+	var response [1]byte
+	if _, err := io.ReadFull(o.configGate, response[:]); err != nil || response[0] != openCodeConfigWriteGrant {
+		return errOpenCodeConversationOwner
+	}
+	return nil
+}
 
 func assignOpenCodeConversation(owner, ready *os.File, id string, waitForOwner bool) error {
 	if err := ready.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
@@ -269,6 +303,9 @@ func (o *openCodeObserver) close() {
 			o.advice.close()
 		}
 		_ = o.owner.Close()
+		if o.configGate != nil {
+			o.configGate.Close()
+		}
 		select {
 		case <-o.done:
 		case <-time.After(4 * time.Second):

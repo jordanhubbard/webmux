@@ -103,7 +103,8 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 	ownerExited := make(chan struct{})
 	release := make(chan struct{})
 	defer close(release)
-	go superviseOpenCodeOwner(owner, ready, ownerExited, release)
+	grants := make(chan chan error)
+	go superviseOpenCodeOwner(owner, ready, ownerExited, release, grants)
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, cliSignals()...)
@@ -173,12 +174,26 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 		close(backendExited)
 	}()
 	if startup == nil || admitOpenCodeSnapshotStartup(startup, ownerExited, backendExited, guardExited, signals) {
-		select {
-		case <-ownerExited:
-		case <-backendExited:
-		case <-guardExited:
-		case <-mountExited:
-		case <-signals:
+		waiting := true
+		for waiting {
+			select {
+			case reply := <-grants:
+				if startup == nil || startup.grantConfigWrites == nil {
+					reply <- errOpenCodeConversationOwner
+				} else {
+					reply <- startup.grantConfigWrites()
+				}
+			case <-ownerExited:
+				waiting = false
+			case <-backendExited:
+				waiting = false
+			case <-guardExited:
+				waiting = false
+			case <-mountExited:
+				waiting = false
+			case <-signals:
+				waiting = false
+			}
 		}
 	}
 
@@ -289,7 +304,7 @@ func RunOpenCodeSnapshotGuard() error {
 	}
 }
 
-func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, release <-chan struct{}) {
+func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, release <-chan struct{}, grants chan<- chan error) {
 	reader := bufio.NewReaderSize(owner, 160)
 	line, err := reader.ReadSlice('\n')
 	if err != nil {
@@ -313,7 +328,25 @@ func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, relea
 		defer lock.Close()
 	}
 	if _, err := ready.Write([]byte{1}); err == nil {
-		_, _ = reader.ReadByte()
+		if command, err := reader.ReadByte(); err == nil && command == openCodeConfigWriteGrant {
+			reply := make(chan error, 1)
+			select {
+			case <-release:
+				return
+			case grants <- reply:
+			}
+			select {
+			case <-release:
+				return
+			case err := <-reply:
+				if err == nil {
+					_, _ = ready.Write([]byte{openCodeConfigWriteGrant})
+					_, _ = reader.ReadByte()
+				} else {
+					_, _ = ready.Write([]byte{0})
+				}
+			}
+		}
 	}
 	close(exited)
 	// Keep the claim while the guardian tears down the original process group.

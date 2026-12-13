@@ -148,6 +148,12 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 		continuation.outcome = "refused"
 		return errOpenCodeSnapshotChanged
 	}
+	// Grant only the verified private backend, while the native task is
+	// still queued. A model tool can run before the wake reply returns.
+	if err := o.grantConfigWrites(ctx); err != nil {
+		continuation.outcome = "refused"
+		return err
+	}
 	if status, err := o.request(ctx, http.MethodPatch, path+"/inbox/"+entry, map[string]string{"delivery": "steer"}, nil); err != nil || status != http.StatusNoContent {
 		return ErrOpenCodeDeliveryUnknown
 	}

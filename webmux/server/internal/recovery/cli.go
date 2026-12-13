@@ -381,6 +381,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			if runtime.GOOS == "linux" && (protectedLaunch.Git.Executable != nil ||
 				len(continuation.snapshots) > 0 || len(protectedLaunch.ModelCatalog) > 0) {
 				protectedLaunch.Files = continuation.snapshots
+				if key != "" && len(protectedLaunch.Git.Local) != 0 {
+					protectedLaunch.Git.ConfigWriteKey = workSourceMAC(key, "open-code-git-config/v1")
+				}
 				backendLaunch.snapshots = protectedLaunch
 			}
 			if runtime.GOOS == "darwin" && len(protectedLaunch.ModelCatalog) > 0 {

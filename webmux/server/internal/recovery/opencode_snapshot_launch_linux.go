@@ -136,7 +136,8 @@ func (plan *openCodeSnapshotLaunch) validInputs() bool {
 			plan.Git.System == "" && len(plan.Git.Local) == 0
 	}
 	return plan.Git.Executable.validate() == nil && len(plan.Git.Global) >= 1 && len(plan.Git.Global) <= 2 &&
-		validOpenCodeGitLocalInputs(plan.Git.Local)
+		validOpenCodeGitLocalInputs(plan.Git.Local) &&
+		(plan.Git.ConfigWriteKey == "" || len(plan.Git.Local) > 0 && validBootDigest(plan.Git.ConfigWriteKey))
 }
 
 func validOpenCodeGitLocalInputs(inputs []openCodeGitLocalInput) bool {
@@ -460,7 +461,7 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		}
 		admission = &openCodeSnapshotAdmission{
 			gate:    os.NewFile(uintptr(fds[0]), "webmux-opencode-start-supervisor"),
-			prepare: view.detach, close: view.close, exited: view.done,
+			prepare: view.detach, grantConfigWrites: view.grantConfigWrites, close: view.close, exited: view.done,
 		}
 		sandbox = os.NewFile(uintptr(fds[1]), "webmux-opencode-start-sandbox")
 	}

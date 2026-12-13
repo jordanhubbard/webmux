@@ -117,10 +117,11 @@ type openCodeGitLocalInput struct {
 }
 
 type openCodeGitConfigFiles struct {
-	Executable *NativeExecutable
-	Global     []string
-	System     string
-	Local      []openCodeGitLocalInput
+	Executable     *NativeExecutable
+	Global         []string
+	System         string
+	Local          []openCodeGitLocalInput
+	ConfigWriteKey string `json:",omitempty"`
 }
 
 type openCodeSnapshotLaunch struct {

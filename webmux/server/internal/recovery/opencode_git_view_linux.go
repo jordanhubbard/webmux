@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -29,6 +30,13 @@ type openCodeGitView struct {
 	parents map[string]openCodeGitLocalInput
 	inputs  map[string]*gitViewFile
 	watch   *openCodeGitWatch
+
+	configMu       sync.Mutex
+	configWritable bool
+	configSerial   uint64
+	configKey      string
+	configDrafts   map[string]*gitConfigDraft
+	updatedConfigs map[string]*gitViewFile
 }
 
 type gitViewFile struct {
@@ -74,9 +82,11 @@ func newOpenCodeGitView(source string, inputs []openCodeGitLocalInput) (*openCod
 		return nil, err
 	}
 	v := &openCodeGitView{
-		backing: os.NewFile(uintptr(fd), source),
-		parents: make(map[string]openCodeGitLocalInput),
-		inputs:  make(map[string]*gitViewFile),
+		backing:        os.NewFile(uintptr(fd), source),
+		parents:        make(map[string]openCodeGitLocalInput),
+		inputs:         make(map[string]*gitViewFile),
+		configDrafts:   make(map[string]*gitConfigDraft),
+		updatedConfigs: make(map[string]*gitViewFile),
 	}
 	var st unix.Stat_t
 	if err := unix.Fstat(fd, &st); err != nil {
@@ -197,7 +207,7 @@ func (v *openCodeGitView) configLock(path string) bool {
 // Prevent operations on an ancestor from replacing a protected directory or
 // exposing an input under a different name within the view.
 func (v *openCodeGitView) protected(path string) bool {
-	if v.inputs[path] != nil || v.configLock(path) {
+	if v.inputs[path] != nil || v.configLock(path) || v.configStage(path) {
 		return true
 	}
 	for parent := range v.parents {
@@ -206,6 +216,11 @@ func (v *openCodeGitView) protected(path string) bool {
 		}
 	}
 	return false
+}
+
+func (v *openCodeGitView) configStage(path string) bool {
+	_, parent := v.parents[filepath.Dir(path)]
+	return parent && strings.HasPrefix(filepath.Base(path), gitConfigStagePrefix)
 }
 
 type gitViewNode struct {
@@ -259,6 +274,15 @@ func (n *gitViewNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 	defer unix.Close(parent)
 	path := filepath.Join(n.path(), name)
 	if n.view.configLock(path) {
+		if draft := n.view.configDraft(path); draft != nil {
+			var attr fuse.AttrOut
+			draft.Getattr(ctx, nil, &attr)
+			out.Attr = attr.Attr
+			return &draft.Inode, 0
+		}
+		return nil, unix.ENOENT
+	}
+	if n.view.configStage(path) {
 		return nil, unix.ENOENT
 	}
 	if watch := n.view.watch; watch != nil {
@@ -277,7 +301,7 @@ func (n *gitViewNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 		}
 		_ = watch.observe(parent, n.path())
 	}
-	if file, ok := n.view.inputs[path]; ok {
+	if file := n.view.configSnapshot(path); file != nil {
 		if !file.input.Present {
 			return nil, unix.ENOENT
 		}
@@ -403,7 +427,11 @@ func (n *gitViewNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, ui
 }
 
 func (n *gitViewNode) Create(ctx context.Context, name string, flags, mode uint32, out *fuse.EntryOut) (*fs.Inode, fs.FileHandle, uint32, syscall.Errno) {
-	if n.view.protected(filepath.Join(n.path(), name)) {
+	path := filepath.Join(n.path(), name)
+	if n.view.configLock(path) {
+		return n.createConfigDraft(ctx, path, out)
+	}
+	if n.view.protected(path) {
 		return nil, nil, 0, unix.EROFS
 	}
 	parent, err := n.view.directory(n.path())
@@ -464,12 +492,16 @@ func (n *gitViewNode) Readdir(context.Context) (fs.DirStream, syscall.Errno) {
 			return nil, errno
 		}
 		entryPath := filepath.Join(path, entry.Name)
-		if n.view.inputs[entryPath] == nil && !n.view.configLock(entryPath) {
+		if n.view.inputs[entryPath] == nil && !n.view.configLock(entryPath) && !n.view.configStage(entryPath) {
 			entries = append(entries, entry)
 		}
 	}
-	for name, file := range n.view.inputs {
-		if filepath.Dir(name) == path && file.input.Present {
+	for name := range n.view.inputs {
+		if filepath.Dir(name) != path {
+			continue
+		}
+		file := n.view.configSnapshot(name)
+		if file.input.Present {
 			entries = append(entries, fuse.DirEntry{Name: filepath.Base(name), Mode: unix.S_IFREG, Ino: file.inode})
 		}
 	}
@@ -482,7 +514,11 @@ func (n *gitViewNode) Rename(_ context.Context, name string, dst fs.InodeEmbedde
 	if !ok || target.view != n.view {
 		return unix.EXDEV
 	}
-	if n.view.protected(filepath.Join(n.path(), name)) || n.view.protected(filepath.Join(target.path(), newName)) {
+	sourcePath, targetPath := filepath.Join(n.path(), name), filepath.Join(target.path(), newName)
+	if flags == 0 && sourcePath == targetPath+".lock" && n.view.configLock(sourcePath) {
+		return n.commitConfigDraft(sourcePath, targetPath)
+	}
+	if n.view.protected(sourcePath) || n.view.protected(targetPath) {
 		return unix.EROFS
 	}
 	sourceFD, err := n.view.directory(n.path())
@@ -508,6 +544,9 @@ func (n *gitViewNode) Rmdir(ctx context.Context, name string) syscall.Errno {
 
 func (n *gitViewNode) remove(ctx context.Context, name string, flags int) syscall.Errno {
 	path := filepath.Join(n.path(), name)
+	if flags == 0 && n.view.configLock(path) {
+		return n.view.removeConfigDraft(path)
+	}
 	if n.view.protected(path) {
 		return unix.EROFS
 	}

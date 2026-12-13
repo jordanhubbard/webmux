@@ -48,7 +48,7 @@ func gitMountContains(root, path string) bool {
 	return err == nil && filepath.IsLocal(name)
 }
 
-func startOpenCodeGitMounts(ctx context.Context, inputs []openCodeGitLocalInput, staging string) ([]openCodeGitMount, error) {
+func startOpenCodeGitMounts(ctx context.Context, inputs []openCodeGitLocalInput, key, staging string) ([]openCodeGitMount, error) {
 	var mounts []openCodeGitMount
 	for i, source := range openCodeGitMountRoots(inputs) {
 		if err := ctx.Err(); err != nil {
@@ -70,6 +70,23 @@ func startOpenCodeGitMounts(ctx context.Context, inputs []openCodeGitLocalInput,
 		view, err := newOpenCodeGitView(source, selected)
 		if err != nil {
 			return mounts, err
+		}
+		view.configKey = key
+		for path := range view.inputs {
+			if !view.configLock(path + ".lock") {
+				continue
+			}
+			parent, err := view.directory(filepath.Dir(path))
+			if err != nil {
+				view.backing.Close()
+				return mounts, err
+			}
+			err = recoverGitConfig(parent, filepath.Base(path), key)
+			unix.Close(parent)
+			if err != nil {
+				view.backing.Close()
+				return mounts, err
+			}
 		}
 		_, err = view.mount(target)
 		if err != nil {
@@ -186,7 +203,7 @@ func RunOpenCodeGitView() (result error) {
 		return err
 	}
 	defer os.Remove(staging)
-	mounts, err := startOpenCodeGitMounts(ctx, plan.Git.Local, staging)
+	mounts, err := startOpenCodeGitMounts(ctx, plan.Git.Local, plan.Git.ConfigWriteKey, staging)
 	for i := range openCodeGitMountRoots(plan.Git.Local) {
 		defer os.Remove(filepath.Join(staging, strconv.Itoa(i)))
 	}
@@ -232,6 +249,20 @@ func RunOpenCodeGitView() (result error) {
 		if err := detachOpenCodeGitMount(mount.target); err != nil {
 			return err
 		}
+	}
+	if err := writer.Encode(true); err != nil {
+		return err
+	}
+	if _, err := io.ReadFull(owner, request[:]); err != nil {
+		return nil
+	}
+	if request[0] != openCodeConfigWriteGrant || plan.Git.ConfigWriteKey == "" {
+		return errOpenCodeSnapshotIsolation
+	}
+	for _, mount := range mounts {
+		mount.view.configMu.Lock()
+		mount.view.configWritable = true
+		mount.view.configMu.Unlock()
 	}
 	if err := writer.Encode(true); err != nil {
 		return err
@@ -302,15 +333,23 @@ func startOwnedOpenCodeGitView(plan *openCodeSnapshotLaunch) (*openCodeGitViewPr
 }
 
 func (p *openCodeGitViewProcess) detach() error {
+	return p.request(openCodeSnapshotReady)
+}
+
+func (p *openCodeGitViewProcess) grantConfigWrites() error {
+	return p.request(openCodeConfigWriteGrant)
+}
+
+func (p *openCodeGitViewProcess) request(command byte) error {
 	if err := p.status.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		return err
 	}
-	if _, err := p.owner.Write([]byte{openCodeSnapshotReady}); err != nil {
+	if _, err := p.owner.Write([]byte{command}); err != nil {
 		return err
 	}
 	var detached bool
 	if err := p.reply.Decode(&detached); err != nil {
-		return fmt.Errorf("read OpenCode view detach result: %w", err)
+		return fmt.Errorf("read OpenCode view command result: %w", err)
 	}
 	if !detached {
 		return errOpenCodeSnapshotIsolation

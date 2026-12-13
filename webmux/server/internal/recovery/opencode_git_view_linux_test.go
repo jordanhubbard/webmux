@@ -3,6 +3,7 @@
 package recovery
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"errors"
@@ -67,7 +68,7 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 			}
 			plan := &openCodeSnapshotLaunch{
 				Root: root, ModelCatalog: []byte(openCodeBundledCatalog),
-				Git: openCodeGitConfigFiles{Executable: executable, Global: []string{""}},
+				Git: openCodeGitConfigFiles{Executable: executable, Global: []string{""}, ConfigWriteKey: strings.Repeat("a", 64)},
 			}
 			for _, path := range []string{config, filepath.Join(gitDir, "config.worktree"), filepath.Join(working, ".git")} {
 				info, err := os.Lstat(path)
@@ -188,11 +189,52 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 					t.Fatalf("substituted Git directory was touched: %v", err)
 				}
 			}
-			// A staged mount must disappear on EOF or explicit detachment.
-			routes := view.state.Routes
 			if linked {
+				recoveredGit := nativeGitInPrivateView(t, git, working, common, mounted(common))
 				testOpenCodeGitWatchAfterDetach(t, view, working, mounted(working))
+				if err := view.grantConfigWrites(); err != nil {
+					t.Fatal(err)
+				}
+				if reply := recoveredGit("local-set"); reply != "refused" {
+					t.Fatalf("Git config overwrote a changed host file: %q", reply)
+				}
+				if selected := run(working, "config", "--local", "fixture.admission"); selected != "replacement" {
+					t.Fatalf("host edit was lost: %q", selected)
+				}
+				if err := os.WriteFile(config, known, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(absent); err != nil {
+					t.Fatal(err)
+				}
+				heldLock := config + ".lock"
+				if err := os.WriteFile(heldLock, []byte("active host lock"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if reply := recoveredGit("local-set"); reply != "refused" {
+					t.Fatalf("Git config ignored a competing host lock: %q", reply)
+				}
+				if content, err := os.ReadFile(heldLock); err != nil || string(content) != "active host lock" {
+					t.Fatalf("competing lock was lost: %q, %v", content, err)
+				}
+				if err := os.Remove(heldLock); err != nil {
+					t.Fatal(err)
+				}
+				for _, scope := range []string{"local", "worktree"} {
+					if reply := recoveredGit(scope + "-set"); reply != "applied" {
+						t.Fatalf("Git config %s update: %q", scope, reply)
+					}
+					for _, got := range []string{
+						recoveredGit(scope + "-get"),
+						run(working, "config", "--"+scope, "fixture.admission"),
+					} {
+						if got != "admitted" {
+							t.Fatalf("Git config %s returned %q after publication", scope, got)
+						}
+					}
+				}
 			}
+			routes := view.state.Routes
 			if !linked {
 				// A service manager can signal the mount helper before the
 				// owning process has had a chance to close its lease.
@@ -216,6 +258,61 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Keep the real project paths inside a private mount namespace. Git must
+// resolve the linked worktree's relative commondir path as it does normally.
+func nativeGitInPrivateView(t *testing.T, git, working, common, mount string) func(string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "/usr/bin/bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--bind", mount, common,
+		"--chdir", working, "--", "/bin/sh", "-c", `
+printf '%s\n' ready
+while IFS= read -r operation; do
+	case "$operation" in
+	local-set|worktree-set)
+		scope=${operation%-set}
+		if "$1" config "--$scope" fixture.admission admitted; then
+			printf '%s\n' applied
+		else
+			printf '%s\n' refused
+		fi ;;
+	local-get|worktree-get)
+		scope=${operation%-get}
+		"$1" config "--$scope" fixture.admission ;;
+	esac
+done
+`, "sh", git)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "LC_ALL=C")
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		in.Close()
+		cmd.Wait()
+	})
+	responses := bufio.NewScanner(out)
+	if !responses.Scan() || responses.Text() != "ready" {
+		t.Fatalf("private Git namespace did not start: %v", responses.Err())
+	}
+	return func(command string) string {
+		t.Helper()
+		if _, err := fmt.Fprintln(in, command); err != nil {
+			t.Fatal(err)
+		}
+		if !responses.Scan() {
+			t.Fatalf("private Git exited while running %s: %v", command, responses.Err())
+		}
+		return responses.Text()
 	}
 }
 
