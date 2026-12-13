@@ -1,4 +1,5 @@
-import { forwardRef, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { forwardRef, lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   GhosttyTerminal,
   type RendererHandoff,
@@ -23,7 +24,7 @@ function SnapshotLoadingFallback({
   onFocusChange: (focused: boolean) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (restoreFocus) textareaRef.current?.focus({ preventScroll: true });
   }, [restoreFocus]);
   return (
@@ -125,7 +126,9 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
           pendingInput: handoff.pendingInput,
           restoreFocus: handoff.restoreFocus,
         };
-        setSnapshot({ sessionId, presentationOperation });
+        // Keep the next key event on the replacement input even when its chunk
+        // is still loading. The old viewer has already refused the renderer.
+        flushSync(() => setSnapshot({ sessionId, presentationOperation }));
       }}
     />
   );

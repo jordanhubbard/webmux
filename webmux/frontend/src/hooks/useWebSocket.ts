@@ -55,7 +55,8 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   onRendererUnsupportedRef.current = options.onRendererUnsupported;
 
   const { sessionId, onMessage, onOpen, onClose, onUnauthorized, enabled = true, snapshotProfile, presentationOperation, queueInputWhileInitializing = false } = options;
-  const route = JSON.stringify([sessionId, presentationOperation, snapshotProfile]);
+  // The snapshot profile belongs to the renderer, not the input destination.
+  const route = JSON.stringify([sessionId, presentationOperation]);
 
   const onMessageRef = useRef(onMessage);
   const onOpenRef = useRef(onOpen);
@@ -227,7 +228,11 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
     const size = new TextEncoder().encode(serialized).length;
     const ws = wsRef.current;
     const initializing = queueInputWhileInitializing && msg.type === 'input' && !ws && !connectedOnceRef.current;
-    if (closedRef.current || (!initializing && (!ws || (ws.readyState !== WebSocket.OPEN &&
+    // The browser can report CLOSING before delivering the explicit refusal.
+    // Hold these bytes until its close reason establishes whether to hand them off.
+    const awaitingRendererRefusal = msg.type === 'input' && ws && ws.readyState >= WebSocket.CLOSING &&
+      !viewerAcceptedRef.current && onRendererUnsupportedRef.current;
+    if (closedRef.current || (!initializing && !awaitingRendererRefusal && (!ws || (ws.readyState !== WebSocket.OPEN &&
         (ws.readyState !== WebSocket.CONNECTING || connectedOnceRef.current))))) {
       if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent: terminal disconnected. Reconnect and retry.');
       return;
@@ -248,8 +253,12 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       if (unacceptedBytesRef.current + size <= MAX_PENDING_BYTES) {
         unacceptedInputRef.current.push(msg.data);
         unacceptedBytesRef.current += size;
+        if (awaitingRendererRefusal) pendingInputRef.current = true;
+      } else if (awaitingRendererRefusal) {
+        onSendErrorRef.current?.('Input was not sent: terminal is busy or paste is too large. Wait and send smaller chunks.');
       }
     }
+    if (awaitingRendererRefusal) return;
     if (ws?.readyState === WebSocket.OPEN) {
       try { ws.send(serialized); }
       catch { if (msg.type === 'input') onSendErrorRef.current?.('Input was not sent. Reconnect and retry.'); }

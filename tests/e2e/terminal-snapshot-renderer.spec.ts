@@ -69,3 +69,58 @@ test('an existing native session restores through its negotiated snapshot render
     expect((await request.delete('/api/sessions/' + id)).ok()).toBe(true);
   }
 });
+
+test('typing continues in order while the snapshot renderer loads', async ({ page, request }) => {
+  const created = await request.post('/api/sessions', {
+    data: { transport: 'exec', hostname: 'localhost', username: 'snapshot-input', exec_command: 'sleep 30' },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  let releaseSnapshotChunk!: () => void;
+  const snapshotChunk = new Promise<void>(resolve => { releaseSnapshotChunk = resolve; });
+  const required = 'webmux-xterm-state-v2';
+  const refusal = 'Reload WebMux to restore this terminal; the existing job is still running';
+  const received: string[] = [];
+  let refuse: (() => void) | undefined;
+  try {
+    await page.route(/\/assets\/WindowsSnapshotTerminal-[^/]+\.js$/, async route => {
+      await snapshotChunk;
+      await route.continue();
+    });
+    await page.routeWebSocket(new RegExp('/api/term/' + id), socket => {
+      const profile = new URL(socket.url()).searchParams.get('snapshot_profile');
+      if (profile !== required) {
+        refuse = () => socket.close({ code: 1008, reason: refusal });
+        return;
+      }
+      socket.onMessage(raw => {
+        const message = JSON.parse(raw.toString());
+        if (message.type === 'input' && message.data !== '\x1b[I' && message.data !== '\x1b[O') {
+          received.push(message.data);
+        }
+      });
+      socket.send(JSON.stringify({
+        type: 'status', state: 'connected', viewer_id: 'snapshot-input',
+        snapshot_profile: required, snapshot_token: 'b'.repeat(32),
+      }));
+    });
+    await page.goto('/');
+    const tile = page.getByTestId('tile-cell-' + id);
+    await expect.poll(() => Boolean(refuse)).toBe(true);
+    const input = tile.locator('.xterm-helper-textarea');
+    await input.focus();
+    await page.keyboard.type('before-');
+    refuse?.();
+
+    await expect(tile.getByRole('status')).toContainText('Opening terminal');
+    await expect(input).toBeFocused();
+    await page.keyboard.type('during-');
+    releaseSnapshotChunk();
+    await page.keyboard.type('after', { delay: 20 });
+    await page.keyboard.press('Enter');
+    await expect.poll(() => received.join('')).toBe('before-during-after\r');
+  } finally {
+    releaseSnapshotChunk();
+    expect((await request.delete('/api/sessions/' + id)).ok()).toBe(true);
+  }
+});

@@ -5,6 +5,7 @@ import { AlternateScreenHistory } from './alternateScreenHistory';
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
@@ -743,10 +744,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     },
   });
 
-  useEffect(() => { wsHandleRef.current = wsHandle; }, [wsHandle]);
+  useLayoutEffect(() => { wsHandleRef.current = wsHandle; }, [wsHandle]);
 
-  // Register for Type-to-All broadcast
-  useEffect(() => {
+  // Unregister on layout teardown before another renderer claims the same session.
+  useLayoutEffect(() => {
     const sendInput = (data: string) => { wsHandleRef.current?.send({ type: 'input', data }); };
     registerSend(sessionId, sendInput);
     return () => unregisterSend(sessionId);

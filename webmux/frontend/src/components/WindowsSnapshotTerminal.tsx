@@ -1,6 +1,6 @@
 import { copyDesktopText, clipboardFiles, installTerminalPaste, MAX_TERMINAL_FILE_BYTES, MAX_TERMINAL_PASTE_BYTES, quoteTerminalPath, terminalKeyHandler } from '../utils/terminalClipboard';
 import { api } from '../utils/api';
-import { useEffect, useRef, useState, useCallback, useImperativeHandle, forwardRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -41,7 +41,6 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
 }: TerminalProps & { consumeHandoff?: () => RendererHandoff }, ref) {
   const onInitialViewRef = useRef(onInitialView); onInitialViewRef.current = onInitialView;
   const consumeHandoffRef = useRef(consumeHandoff); consumeHandoffRef.current = consumeHandoff;
-  const pendingHandoffInputRef = useRef('');
   const stateRef = useRef(state); stateRef.current = state;
   const onTransportChangeRef = useRef(onTransportChange); onTransportChangeRef.current = onTransportChange;
   const localPasteRef = useRef(false);
@@ -295,6 +294,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     presentationOperation,
     sessionId,
     enabled: renderer.ready,
+    queueInputWhileInitializing: true,
     snapshotProfile: renderer.profile,
     onMessage: handleMessage,
     onSendError: setInputError,
@@ -304,22 +304,17 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
       // viewport when the socket opens, including after reconnecting a viewer.
       const term = termRef.current;
       if (term) wsHandleRef.current?.send({ type: 'resize', cols: term.cols, rows: term.rows });
-      if (pendingHandoffInputRef.current) {
-        const carried = pendingHandoffInputRef.current;
-        pendingHandoffInputRef.current = '';
-        wsHandleRef.current?.send({ type: 'input', data: carried });
-      }
       if (!onTransportChangeRef.current) onStateChangeRef.current('connected');
     },
     onClose: () => { onTransportChangeRef.current?.(false); if (!onTransportChangeRef.current) onStateChangeRef.current('disconnected'); },
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     wsHandleRef.current = wsHandle;
   }, [wsHandle]);
 
-  // Register this terminal's send function with the broadcast context
-  useEffect(() => {
+  // Register input before the replacement textarea receives focus.
+  useLayoutEffect(() => {
     const sendInput = (data: string) => {
       wsHandleRef.current?.send({ type: 'input', data });
     };
@@ -327,8 +322,8 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     return () => unregisterSend(sessionId);
   }, [sessionId, registerSend, unregisterSend]);
 
-  // Initialize xterm
-  useEffect(() => {
+  // Initialize the replacement textarea before the browser dispatches more keys.
+  useLayoutEffect(() => {
     if (!containerRef.current) return;
 
     const normalizedFontFamily = normalizeTerminalFontFamily(fontFamily);
@@ -375,7 +370,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     fitAddon.fit();
     const handoff = consumeHandoffRef.current?.();
     if (handoff) {
-      if (handoff.pendingInput) pendingHandoffInputRef.current += handoff.pendingInput;
+      if (handoff.pendingInput) wsHandleRef.current?.send({ type: 'input', data: handoff.pendingInput });
       if (handoff.restoreFocus) term.focus();
     }
 
