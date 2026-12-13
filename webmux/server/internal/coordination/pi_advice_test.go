@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,16 @@ import (
 func TestPiPermitBindsRetainedInputAndLeaseWithoutGrantingExecution(t *testing.T) {
 	h := fixture(t)
 	project := h.inputs[0].Project.ID
+	external := false
+	h.s.AdmissionGate = func(owner string, binding *Binding, action string) error {
+		if owner != "owner" || binding == nil || binding.ID != project || binding.Repository != h.inputs[0].Project.Repository {
+			t.Fatalf("permit %s used the wrong repository subject: %q %+v", action, owner, binding)
+		}
+		if external {
+			return ErrExternalAuthority
+		}
+		return nil
+	}
 	if _, err := h.s.PinTaskAuthority(testNode, "owner", project, testNode); err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +54,16 @@ func TestPiPermitBindsRetainedInputAndLeaseWithoutGrantingExecution(t *testing.T
 	if err := h.s.CheckPiDispatchPermit(testNode, "owner", permit); err != nil {
 		t.Fatal("live original claim refused", err)
 	}
+	external = true
+	if err := h.s.CheckPiDispatchPermit(testNode, "owner", permit); !errors.Is(err, ErrExternalAuthority) {
+		t.Fatal("old native input permit crossed the backend boundary", err)
+	}
+	readback := permit
+	readback.Operation = "receipt"
+	if err := h.s.CheckPiDispatchPermit(testNode, "owner", readback); err != nil {
+		t.Fatal("backend decision blocked existing receipt readback", err)
+	}
+	external = false
 	for _, kind := range []string{"run", "generation", "provider", "invocation", "input", "dispatch", "fence", "owner"} {
 		p := permit
 		owner := "owner"
