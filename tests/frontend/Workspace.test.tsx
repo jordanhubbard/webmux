@@ -138,6 +138,24 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
     expect(await screen.findByRole('dialog')).toBeDefined();
   });
 
+  it('keeps the saved layout until the initial session inventory arrives', async () => {
+    const saved = JSON.stringify({
+      kind: 'split', id: 'saved-split', direction: 'vertical', ratio: 0.62,
+      first: { kind: 'leaf', sessionId: 's2' },
+      second: { kind: 'leaf', sessionId: 's1' },
+    });
+    localStorage.setItem('webmux-tiling-layout-v1', saved);
+    let resolveInventory!: (sessions: Session[]) => void;
+    const inventory = new Promise<Session[]>(resolve => { resolveInventory = resolve; });
+    vi.mocked(api.getSessions).mockReturnValueOnce(inventory);
+    renderWorkspace();
+    expect(localStorage.getItem('webmux-tiling-layout-v1')).toBe(saved);
+
+    resolveInventory([makeSession(), makeSession({ id: 's2' })]);
+    await screen.findByTestId('mock-terminal-s1');
+    expect(localStorage.getItem('webmux-tiling-layout-v1')).toBe(saved);
+  });
+
   it('tiles multiple sessions into resizable split panes with draggable divider and Equalize', async () => {
     vi.mocked(api.getSessions).mockResolvedValue([
       makeSession({ id: 's1', title: 'pane-one' }),

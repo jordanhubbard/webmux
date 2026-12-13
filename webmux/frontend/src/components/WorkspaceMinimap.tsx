@@ -41,12 +41,13 @@ export function WorkspaceMinimap({ scrollRef, sessions, numCols, numRows, tileWi
     gridH={numRows * tileHeight + (numRows + 1) * gap} />;
 }
 
-export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow = false }: {
+export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow = false, inline = false }: {
   scrollRef: RefObject<HTMLDivElement | null>;
   tiles: WorkspaceOverviewTile[];
   gridW: number;
   gridH: number;
   alwaysShow?: boolean;
+  inline?: boolean;
 }) {
   const [viewport, setViewport] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [visible, setVisible] = useState(false);
@@ -122,10 +123,9 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow =
   return (
     <div
       style={{
-        position: 'absolute',
-        bottom: PAD,
-        right: PAD,
-        zIndex: 50,
+        ...(inline
+          ? { alignSelf: 'flex-end', flexShrink: 0, margin: 6 }
+          : { position: 'absolute', bottom: PAD, right: PAD, zIndex: 50 }),
         background: 'rgba(13, 13, 26, 0.92)',
         border: '1px solid #333366',
         borderRadius: 6,

@@ -9,7 +9,7 @@ import { ConnectionDialog } from './ConnectionDialog';
 import { api, type ExternalTmuxPreview } from '../utils/api';
 import { installGridWheel, panGridWheel } from '../utils/gridWheel';
 import { revealSessionPane } from '../utils/revealSession';
-import { useElementSize } from '../utils/viewport';
+import { useElementSize, useTouchLikeViewport } from '../utils/viewport';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
 import { useWorkspacePane } from '../contexts/WorkspacePaneContext';
 import { sessionIdentity } from '../utils/sessionIdentity';
@@ -115,6 +115,7 @@ export function Workspace({
   const [layoutTree, setLayoutTree] = useState<LayoutNode | null>(() => loadSavedTilingTree());
 
   const sessionRequestRef = useRef(0);
+  const hasSessionInventory = useRef(false);
   const focusSeqRef = useRef(0);
   const sessionsRef = useRef<Session[]>([]);
   const collapsedSessionsRef = useRef<Set<string>>(new Set());
@@ -122,6 +123,7 @@ export function Workspace({
   const outerRef = useRef<HTMLDivElement>(null);
   const tileElementRefs = useRef(new Map<string, HTMLDivElement>());
   const outerSize = useElementSize(outerRef);
+  const touchLike = useTouchLikeViewport();
 
   useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
   useEffect(() => { collapsedSessionsRef.current = collapsedSessions; }, [collapsedSessions]);
@@ -195,8 +197,9 @@ export function Workspace({
     return el.clientWidth / el.clientHeight;
   };
 
-  // Keep BSP tree reconciled whenever visible sessions change
+  // The empty startup state is not an authoritative inventory.
   useEffect(() => {
+    if (!hasSessionInventory.current) return;
     const visibleIds = sessions.filter(s => !collapsedSessions.has(s.id)).map(s => s.id);
     setLayoutTree(prev => reconcileTree(prev, visibleIds, viewportAspect(), focusedSessionId));
     setZoomedSessionId(prev => (prev && visibleIds.includes(prev) ? prev : null));
@@ -209,6 +212,7 @@ export function Workspace({
         .getSessions()
         .then(loaded => {
           if (request !== sessionRequestRef.current) return;
+          hasSessionInventory.current = true;
           setSessions(loaded);
           setCollapsedSessions(new Set(loaded.filter(s => s.minimized).map(s => s.id)));
           const remembered = sessionStorage.getItem('webmux-focused-session');
@@ -817,7 +821,8 @@ export function Workspace({
           tiles={overviewTiles}
           gridW={canvasWidth}
           gridH={canvasHeight}
-          alwaysShow
+          alwaysShow={!touchLike}
+          inline={touchLike}
         />
       )}
 
