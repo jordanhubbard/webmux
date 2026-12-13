@@ -26,6 +26,7 @@ type Event struct {
 	WindowsLaunch        *WindowsLaunchTiming  `json:"windows_launch,omitempty"`
 	WindowsProcess       *WindowsProcessTiming `json:"windows_process,omitempty"`
 	WindowsWait          *WindowsWaitTiming    `json:"windows_wait,omitempty"`
+	WindowsJob           *WindowsJobAccounting `json:"windows_job,omitempty"`
 }
 
 // WindowsLaunchTiming separates application-side setup from the CreateProcess
@@ -55,6 +56,13 @@ type WindowsWaitTiming struct {
 	ExitObservedAfter *time.Duration `json:"exit_observed_after_ns,omitempty"`
 	OutputDrain       time.Duration  `json:"output_drain_ns"`
 	JobCleanup        time.Duration  `json:"job_cleanup_ns"`
+}
+
+// WindowsJobAccounting measures Git and all of its descendants at job close.
+type WindowsJobAccounting struct {
+	CPU             time.Duration `json:"cpu_ns"`
+	TotalProcesses  uint32        `json:"total_processes"`
+	ActiveProcesses uint32        `json:"active_processes"`
 }
 
 type traceKey struct{}

@@ -100,6 +100,10 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 				if row["has_deadline"] != true || row["remaining_ns"].(float64) > float64((2*time.Second).Nanoseconds()) {
 					t.Fatal("repository budget changed")
 				}
+				job := inherited[count].WindowsJob
+				if (row["windows_job"] == nil) != (job == nil) {
+					t.Fatal("Windows job accounting presence changed")
+				}
 				wait := inherited[count].WindowsWait
 				if (row["windows_wait"] == nil) != (wait == nil) {
 					t.Fatal("Windows wait timing presence changed")
@@ -116,6 +120,16 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 							if value, ok := fields[duration].(float64); !ok || value < 0 {
 								t.Fatal("invalid Windows process duration", duration)
 							}
+						}
+					case "windows_job":
+						fields, ok := row[name].(map[string]any)
+						if !ok || job == nil || len(fields) != 3 {
+							t.Fatal("invalid Windows job accounting")
+						}
+						if fields["cpu_ns"] != float64(job.CPU.Nanoseconds()) ||
+							fields["total_processes"] != float64(job.TotalProcesses) ||
+							fields["active_processes"] != float64(job.ActiveProcesses) {
+							t.Fatal("Windows job accounting changed")
 						}
 					case "windows_wait":
 						fields, ok := row[name].(map[string]any)

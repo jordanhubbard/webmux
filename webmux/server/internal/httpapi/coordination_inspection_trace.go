@@ -46,6 +46,12 @@ func coordinationInspectionTrace(ctx context.Context, logger *slog.Logger, reque
 					slog.Int64("cpu_ns", timing.CPU.Nanoseconds()),
 					slog.Int64("after_exit_ns", timing.AfterExit.Nanoseconds())))
 			}
+			if accounting := event.WindowsJob; accounting != nil {
+				fields = append(fields, slog.Group("windows_job",
+					slog.Int64("cpu_ns", accounting.CPU.Nanoseconds()),
+					slog.Uint64("total_processes", uint64(accounting.TotalProcesses)),
+					slog.Uint64("active_processes", uint64(accounting.ActiveProcesses))))
+			}
 			if timing := event.WindowsWait; timing != nil {
 				wait := []any{slog.Int64("output_drain_ns", timing.OutputDrain.Nanoseconds()),
 					slog.Int64("job_cleanup_ns", timing.JobCleanup.Nanoseconds())}
