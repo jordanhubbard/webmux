@@ -9,14 +9,15 @@ import (
 )
 
 type claudeTurnReceipt struct {
-	Instance    string `json:"instance"`
-	SessionID   string `json:"session_id"`
-	Cwd         string `json:"cwd"`
-	PromptID    string `json:"prompt_id"`
-	Interrupted bool   `json:"interrupted"`
-	Quiescent   bool   `json:"quiescent,omitempty"`
-	Event       string `json:"event,omitempty"`
-	Signature   string `json:"signature,omitempty"`
+	Instance       string `json:"instance"`
+	SessionID      string `json:"session_id"`
+	Cwd            string `json:"cwd"`
+	PromptID       string `json:"prompt_id"`
+	Interrupted    bool   `json:"interrupted"`
+	Quiescent      bool   `json:"quiescent,omitempty"`
+	Event          string `json:"event,omitempty"`
+	TransportProof string `json:"transport_proof,omitempty"`
+	Signature      string `json:"signature,omitempty"`
 }
 
 func (r claudeTurnReceipt) sign(key string) string {
@@ -36,6 +37,7 @@ func (r claudeTurnReceipt) binds(a Activity, key string) bool {
 // The observer calls this only after authenticating the hook's peer and
 // matching it to its last SessionStart. Capture only a prompt identifier and
 // whether the turn was interrupted or the stop hook saw no registered work.
+// The native prompt hook can also attest the explicitly host-managed route.
 func recordClaudeTurn(id, key, instance, cwd string, event claudeSessionObservation) bool {
 	if id == "" || key == "" || instance == "" || event.Event == "SessionStart" ||
 		!event.valid() || !sameDirectory(event.Cwd, cwd) {
@@ -46,6 +48,9 @@ func recordClaudeTurn(id, key, instance, cwd string, event claudeSessionObservat
 		PromptID: event.PromptID, Interrupted: event.Event == "Interrupt",
 		Quiescent: event.Event == "Stop" && event.Quiescent,
 		Event:     event.Event,
+	}
+	if event.Event == "UserPromptSubmit" && validBootDigest(event.transportProof) {
+		receipt.TransportProof = event.transportProof
 	}
 	stored := false
 	_, err := updateHostStateWithDurability(id, key, false, true, func(state *HostState) error {
