@@ -11,7 +11,8 @@ else {
 }
 process.stdin.on('data', (data: Buffer) => {
   if (alternate && data.equals(Buffer.from([7]))) {
-    process.stdout.write('ALT OUTPUT START\r\n');
+    const paragraph = process.argv[3] === 'wrapped' ? ' '+ 'abcdefghijklmnop'.repeat(12) : '';
+    process.stdout.write('ALT OUTPUT START' + paragraph + '\r\n');
     for (let line = 0; line < 120; line++) process.stdout.write(`ALT-LINE-${line}\r\n`);
     process.stdout.write('ALT WHEEL READY');
   } else process.stdout.write(`INPUT:${data.toString('hex')};`);

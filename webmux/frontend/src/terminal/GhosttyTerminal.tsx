@@ -1,3 +1,4 @@
+import { AlternateScreenHistory } from './alternateScreenHistory';
 // Native-behaving web terminal powered by libghostty-vt 1.0 WASM.
 // Replaces @xterm/xterm and its private-API adapters with Ghostty's VT parser,
 // render state, key/mouse/paste encoders, native selection gestures, and search.
@@ -29,7 +30,6 @@ import {
 } from '../utils/terminalFont';
 import {
   AUTOSCROLL_NONE,
-  DEC_MODE_ALT_SCROLL,
   DEC_MODE_MOUSE_ANY,
   GhosttyTerminalEngine,
   loadGhosttyWasm,
@@ -139,6 +139,13 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const engineRef = useRef<GhosttyTerminalEngine | null>(null);
+  const historyRef = useRef<AlternateScreenHistory | null>(null);
+  const renderEngine = useCallback(() => {
+    const history = historyRef.current?.engine;
+    return history && !history.getScrollbar().atBottom ? history : engineRef.current;
+  }, []);
+  const scrollEngine = useCallback(() => historyRef.current?.engine ?? engineRef.current, []);
+
   const rendererRef = useRef<TerminalCanvasRenderer | null>(null);
   const metricsRef = useRef<CellMetrics>(measureCellMetrics(normalizeTerminalFontFamily(fontFamily), fontSize));
   const wsHandleRef = useRef<ReturnType<typeof useWebSocket> | null>(null);
@@ -210,7 +217,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     if (rafIdRef.current !== 0) return;
     rafIdRef.current = requestAnimationFrame(() => {
       rafIdRef.current = 0;
-      const engine = engineRef.current;
+      const engine = renderEngine();
       const renderer = rendererRef.current;
       const surface = surfaceRef.current;
       if (!engine || !renderer || !surface) return;
@@ -228,6 +235,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
           ? engine.updateRenderState(true)
           : frame;
 
+      if (engine !== engineRef.current) activeFrame.cursor.visible = false;
+      surface.dataset.cellWidth = String(metricsRef.current.cellWidth);
+      surface.dataset.cellHeight = String(metricsRef.current.cellHeight);
+      surface.dataset.terminalColumns = String(engine.cols);
       renderer.paint(activeFrame, {
         focused: focusedRef.current,
         cursorBlinkOn: cursorBlinkRef.current,
@@ -260,7 +271,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
         }
       }
 
-      const sb = engine.getScrollbar();
+      const sb = scrollEngine()?.getScrollbar() ?? engine.getScrollbar();
       setScrollbar(prev =>
         prev.total === sb.total && prev.offset === sb.offset && prev.len === sb.len ? prev : sb,
       );
@@ -282,6 +293,13 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     routeInputRef.current(sessionId, data);
   }, [sessionId]);
 
+  const scrollToLiveOutput = useCallback(() => {
+    userScrolledRef.current = false;
+    engineRef.current?.scrollToBottom();
+    historyRef.current?.engine?.scrollToBottom();
+    scheduleRender(true);
+  }, [scheduleRender]);
+
   const pasteText = useCallback((text: string, localOnly = false) => {
     const engine = engineRef.current;
     if (!engine || !text) return;
@@ -293,12 +311,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     if (!encoded) return;
     if (localOnly) sendDirect(encoded);
     else sendTypedInput(encoded);
-    if (autoScrollRef.current) {
-      userScrolledRef.current = false;
-      engine.scrollToBottom();
-      scheduleRender(true);
-    }
-  }, [scheduleRender, sendDirect, sendTypedInput]);
+    if (autoScrollRef.current) scrollToLiveOutput();
+  }, [scrollToLiveOutput, sendDirect, sendTypedInput]);
 
   const transferFiles = async (files: File[]) => {
     if (!files.length) return;
@@ -392,7 +406,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
   const pasteDesktopRef = useRef(pasteFromDesktop); pasteDesktopRef.current = pasteFromDesktop;
 
   const copySelectionNow = useCallback(() => {
-    const text = engineRef.current?.getSelectionText() ?? '';
+    const text = renderEngine()?.getSelectionText() ?? '';
     if (!text) {
       setInputError('Select terminal text first. In mouse-enabled apps, hold Option on Mac or Shift elsewhere while selecting.');
       return;
@@ -417,6 +431,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     const cols = Math.max(2, Math.min(500, Math.floor(width / m.cellWidth)));
     const rows = Math.max(1, Math.min(200, Math.floor(height / m.cellHeight)));
     const resized = engine.resize(cols, rows, m.cellWidth, m.cellHeight);
+    historyRef.current?.engine?.resize(cols, rows, m.cellWidth, m.cellHeight);
     scheduleRender(true);
 
     if (resized && sendRemoteResize) {
@@ -431,11 +446,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
   // Imperative handle matching existing Terminal.tsx callers
   useImperativeHandle(ref, () => ({
     acknowledgeBrowser: (id: string) => { wsHandleRef.current?.send({ type: 'browser_ack', data: id }); },
-    scrollToBottom: () => {
-      userScrolledRef.current = false;
-      engineRef.current?.scrollToBottom();
-      scheduleRender(true);
-    },
+    scrollToBottom: scrollToLiveOutput,
     scrollPages: (delta: number) => {
       const engine = engineRef.current;
       if (!engine || delta === 0) return;
@@ -456,12 +467,14 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
         }
         return;
       }
-      if (engine.isAlternateScreen() && engine.getScrollbackRows() === 0) {
+      const target = scrollEngine();
+      if (!target) return;
+      if (engine.isAlternateScreen() && target.getScrollbackRows() === 0) {
         sendDirect(delta < 0 ? '\x1b[5~' : '\x1b[6~');
         return;
       }
-      engine.scrollLines(lines);
-      const sb = engine.getScrollbar();
+      target.scrollLines(lines);
+      const sb = target.getScrollbar();
       userScrolledRef.current = !sb.atBottom;
       scheduleRender(true);
     },
@@ -534,6 +547,16 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
         if (msg.data && engine) {
           const prevSb = engine.getScrollbar();
           const shouldStayBottom = autoScrollRef.current && !userScrolledRef.current;
+          const history = historyRef.current;
+          const previousHistory = history?.engine;
+          const previousScrollbar = previousHistory?.getScrollbar();
+          history?.write(msg.data);
+          const nextHistory = history?.engine;
+          if (nextHistory && (shouldStayBottom || nextHistory !== previousHistory)) {
+            nextHistory.scrollToBottom();
+          } else if (previousScrollbar && !previousScrollbar.atBottom) {
+            nextHistory?.scrollToRow(previousScrollbar.offset);
+          }
           const rangBell = engine.write(msg.data);
           if (rangBell) onBellRef.current?.();
           if (shouldStayBottom) {
@@ -541,12 +564,14 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
           } else if (!prevSb.atBottom) {
             engine.scrollToRow(prevSb.offset);
           }
-          scheduleRender(false);
+          scheduleRender(nextHistory !== previousHistory || !!previousScrollbar &&
+            !previousScrollbar.atBottom && !!nextHistory?.getScrollbar().atBottom);
         }
         break;
       case 'status':
         if (msg.viewer_id || msg.state === 'connected') {
           engine?.reset();
+          historyRef.current?.reset();
           userScrolledRef.current = false;
           if (msg.viewer_id) pendingInitialViewRef.current = true;
           scheduleRender(true);
@@ -627,6 +652,13 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
 
         const engine = new GhosttyTerminalEngine(runtime, cols, rows, 10_000);
         engine.setTheme(themeRef.current);
+        historyRef.current = new AlternateScreenHistory(() => {
+          const history = new GhosttyTerminalEngine(runtime, engine.cols, engine.rows, 10_000);
+          const { cellWidth, cellHeight } = metricsRef.current;
+          history.resize(engine.cols, engine.rows, cellWidth, cellHeight);
+          history.setTheme(themeRef.current);
+          return history;
+        });
         const renderer = new TerminalCanvasRenderer(canvasRef.current, metrics);
 
         engineRef.current = engine;
@@ -660,6 +692,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
         clearInterval(autoscrollTimerRef.current);
         autoscrollTimerRef.current = null;
       }
+      historyRef.current?.reset();
+      historyRef.current = null;
       engineRef.current?.dispose();
       engineRef.current = null;
       rendererRef.current = null;
@@ -672,7 +706,9 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    engine.setTheme({ ...DEFAULT_TERMINAL_THEME, ...(theme || {}) });
+    const terminalTheme = { ...DEFAULT_TERMINAL_THEME, ...(theme || {}) };
+    engine.setTheme(terminalTheme);
+    historyRef.current?.engine?.setTheme(terminalTheme);
     scheduleRender(true);
   }, [theme, scheduleRender]);
 
@@ -737,12 +773,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
 
   // Snap to bottom when autoScroll is re-enabled
   useEffect(() => {
-    if (autoScroll && engineRef.current) {
-      userScrolledRef.current = false;
-      engineRef.current.scrollToBottom();
-      scheduleRender(true);
-    }
-  }, [autoScroll, scheduleRender]);
+    if (autoScroll) scrollToLiveOutput();
+  }, [autoScroll, scrollToLiveOutput]);
 
   // Dismiss context menu on outside click
   useEffect(() => {
@@ -828,17 +860,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
         return;
       }
 
-      // 2. Alternate screen with DEC 1007 (alternate scroll): send Up/Down arrows
-      if (engine.isAlternateScreen() && engine.getMode(DEC_MODE_ALT_SCROLL)) {
-        const keySeq = lines < 0 ? '\x1b[A' : '\x1b[B';
-        const count = Math.min(10, Math.abs(lines));
-        sendDirect(keySeq.repeat(count));
-        return;
-      }
-
-      // 3. Normal scrollback viewport scrolling
-      engine.scrollLines(lines);
-      const sb = engine.getScrollbar();
+      const target = scrollEngine();
+      if (!target) return;
+      target.scrollLines(lines);
+      const sb = target.getScrollbar();
       userScrolledRef.current = !sb.atBottom;
       scheduleRender(true);
     };
@@ -858,7 +883,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
 
   const handleMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
     setContextMenu(null);
-    const engine = engineRef.current;
+    const engine = renderEngine();
     textareaRef.current?.focus({ preventScroll: true });
     wsHandleRef.current?.send({ type: 'focus' });
     setFocusedSessionId(sessionId);
@@ -880,7 +905,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     }
 
     const forceSelection = IS_MAC ? event.altKey : event.shiftKey;
-    if (engine.isMouseTracking() && !forceSelection) {
+    if (engine === engineRef.current && engine.isMouseTracking() && !forceSelection) {
       const btn = domButtonToGhosttyButton(event.button);
       const seq = engine.encodeMouse('press', btn, coords.x, coords.y, mouseEventToGhosttyMods(event), {
         screenWidth: coords.width,
@@ -906,18 +931,18 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     scheduleRender(true);
 
     const onWindowMove = (moveEv: MouseEvent) => {
-      if (!draggingSelectionRef.current || !engineRef.current) return;
+      if (!draggingSelectionRef.current || renderEngine() !== engine) return;
       const c = surfaceCoords(moveEv.clientX, moveEv.clientY);
       const rMode = moveEv.altKey;
       lastDragCoordsRef.current = { col: c.col, row: c.row, x: c.x, y: c.y, rect: rMode };
-      const { autoscroll } = engineRef.current.selectionDrag(
+      const { autoscroll } = engine.selectionDrag(
         c.col, c.row, c.x, c.y, metricsRef.current.cellWidth, c.height, rMode,
       );
       scheduleRender(true);
 
       if (autoscroll !== AUTOSCROLL_NONE && !autoscrollTimerRef.current) {
         autoscrollTimerRef.current = setInterval(() => {
-          const eng = engineRef.current;
+          const eng = renderEngine() === engine ? engine : null;
           const last = lastDragCoordsRef.current;
           const surf = surfaceRef.current;
           if (!eng || !last || !surf) { stopAutoscroll(); return; }
@@ -937,7 +962,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
       stopAutoscroll();
       if (!draggingSelectionRef.current) return;
       draggingSelectionRef.current = false;
-      const eng = engineRef.current;
+      const eng = renderEngine() === engine ? engine : null;
       if (!eng) return;
       const c = surfaceCoords(upEv.clientX, upEv.clientY);
       eng.selectionRelease(c.col, c.row);
@@ -947,7 +972,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
       const selected = eng.getSelectionText();
       if (selected && document.hasFocus()) {
         void copyDesktopText(selected).then(copied => {
-          if (!copied && engineRef.current === eng) {
+          if (!copied && renderEngine() === eng) {
             setInputError('The browser blocked automatic copy. Use Cmd+C (Mac) or Ctrl+Shift+C to copy the selection.');
           }
         });
@@ -960,6 +985,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
 
   const handleMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
     const engine = engineRef.current;
+    if (renderEngine() !== engine) return;
     if (!engine) return;
     const coords = surfaceCoords(event.clientX, event.clientY);
 
@@ -998,6 +1024,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
 
   const handleMouseUp = (event: ReactMouseEvent<HTMLDivElement>) => {
     const engine = engineRef.current;
+    if (renderEngine() !== engine) return;
     if (!engine || draggingSelectionRef.current) return;
     const forceSelection = IS_MAC ? event.altKey : event.shiftKey;
     if (!engine.isMouseTracking() || forceSelection) return;
@@ -1067,39 +1094,38 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
       (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && lower === 'a')
     ) {
       event.preventDefault();
-      engine.selectAll();
+      renderEngine()?.selectAll();
       scheduleRender(true);
       return;
     }
 
     // Shift+PageUp / Shift+PageDown / Shift+Home / Shift+End scrollback navigation
     if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const viewport = scrollEngine() ?? engine;
       if (event.key === 'PageUp') {
         event.preventDefault();
-        engine.scrollLines(-Math.max(1, engine.rows - 1));
-        userScrolledRef.current = !engine.getScrollbar().atBottom;
+        viewport.scrollLines(-Math.max(1, viewport.rows - 1));
+        userScrolledRef.current = !viewport.getScrollbar().atBottom;
         scheduleRender(true);
         return;
       }
       if (event.key === 'PageDown') {
         event.preventDefault();
-        engine.scrollLines(Math.max(1, engine.rows - 1));
-        userScrolledRef.current = !engine.getScrollbar().atBottom;
+        viewport.scrollLines(Math.max(1, viewport.rows - 1));
+        userScrolledRef.current = !viewport.getScrollbar().atBottom;
         scheduleRender(true);
         return;
       }
       if (event.key === 'Home') {
         event.preventDefault();
-        engine.scrollToTop();
-        userScrolledRef.current = !engine.getScrollbar().atBottom;
+        viewport.scrollToTop();
+        userScrolledRef.current = !viewport.getScrollbar().atBottom;
         scheduleRender(true);
         return;
       }
       if (event.key === 'End') {
         event.preventDefault();
-        engine.scrollToBottom();
-        userScrolledRef.current = false;
-        scheduleRender(true);
+        scrollToLiveOutput();
         return;
       }
     }
@@ -1115,13 +1141,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     if (seq) {
       event.preventDefault();
       event.stopPropagation();
-      engine.clearSelection();
+      renderEngine()?.clearSelection();
       sendTypedInput(seq);
-      if (autoScrollRef.current) {
-        userScrolledRef.current = false;
-        engine.scrollToBottom();
-      }
-      scheduleRender(true);
+      if (autoScrollRef.current) scrollToLiveOutput();
+      else scheduleRender(true);
     }
   };
 
@@ -1172,10 +1195,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     event.preventDefault();
     event.stopPropagation();
     const track = event.currentTarget;
-    const engine = engineRef.current;
-    if (!engine) return;
 
     const scrollFromClientY = (clientY: number) => {
+      const engine = scrollEngine();
+      if (!engine) return;
       const rect = track.getBoundingClientRect();
       const sb = engine.getScrollbar();
       const maxOff = Math.max(0, sb.total - sb.len);
