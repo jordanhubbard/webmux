@@ -386,6 +386,14 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			name: "packed references appeared", file: "packed-refs",
 			after: strings.Repeat("a", 40) + " refs/heads/fixture\n",
 		},
+		{
+			name: "loose reference replaced", file: "refs/heads/feature/fixture",
+			before: strings.Repeat("a", 40) + "\n", after: strings.Repeat("b", 40) + "\n",
+		},
+		{
+			name: "loose reference appeared", file: "refs/heads/fixture",
+			after: strings.Repeat("a", 40) + "\n",
+		},
 	} {
 		t.Run("snapshot "+change.name+" after the native item is staged", func(t *testing.T) {
 			snapshotRoot := filepath.Join(filepath.Dir(path), "snapshot")
@@ -408,6 +416,9 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 			target := filepath.Join(dir, change.file)
+			if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+				t.Fatal(err)
+			}
 			if change.before != "" {
 				if err := os.WriteFile(target, []byte(change.before), 0600); err != nil {
 					t.Fatal(err)
@@ -435,12 +446,26 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		}
 		write("config", snapshotConfig)
 		write("opencode.gitconfig", snapshotSettings)
+		headPath := filepath.Join(dir, "HEAD")
+		wantHead := "ref: refs/heads/main\n"
+		write("HEAD", wantHead)
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
 			t.Fatalf("native snapshot: %v", err)
 		}
 		if err := verifyOpenCodeSnapshotConfig(t.Context(), filepath.Dir(path), true); err != nil {
 			t.Fatalf("publish native snapshot config: %v", err)
 		}
+		write("HEAD", "")
+		if err := verifyOpenCodeSnapshotConfig(t.Context(), filepath.Dir(path), true); !errors.Is(err, errOpenCodeSnapshotConfig) {
+			t.Fatalf("published a snapshot without a complete Git HEAD: %v", err)
+		}
+		if err := os.Remove(headPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := verifyOpenCodeSnapshotConfig(t.Context(), filepath.Dir(path), true); !errors.Is(err, errOpenCodeSnapshotConfig) {
+			t.Fatalf("published a snapshot without a Git HEAD: %v", err)
+		}
+		write("HEAD", wantHead)
 		alternate := t.TempDir()
 		if err := os.WriteFile(filepath.Join(alternate, "config"), []byte("[core]\n\tfsmonitor = /fixture/hook\n"), 0600); err != nil {
 			t.Fatal(err)
@@ -617,5 +642,45 @@ func TestLegacyOpenCodeProjectionOmitsStartupProof(t *testing.T) {
 	if event.Configuration.OpenCodeProfile == "" || event.Configuration.OpenCodePluginProof == "" ||
 		len(event.Configuration.OpenCodePluginRoots) != 1 || event.Configuration.OpenCodeGitSystemPath == "" {
 		t.Fatal("legacy projection changed the original checkpoint")
+	}
+}
+
+func TestOpenCodeSnapshotLooseReferencesRejectLinks(t *testing.T) {
+	for _, directory := range []bool{false, true} {
+		name := "leaf"
+		if directory {
+			name = "directory"
+		}
+		t.Run(name, func(t *testing.T) {
+			store := t.TempDir()
+			refs := filepath.Join(store, "refs")
+			alternate := filepath.Join(store, "alternate")
+			for _, path := range []string{refs, alternate} {
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			file := filepath.Join(alternate, "fixture")
+			if err := os.WriteFile(file, []byte(strings.Repeat("a", 40)+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			target := file
+			if directory {
+				target = alternate
+			}
+			if err := os.Symlink(target, filepath.Join(refs, "redirected")); err != nil {
+				t.Fatal(err)
+			}
+			root, err := os.OpenRoot(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			files := make(map[string][]byte)
+			entries, size := 10, 4096
+			if err := captureOpenCodeLooseRefs(t.Context(), root, "refs", "", files, &entries, &size, false); !errors.Is(err, errOpenCodeSnapshotConfig) {
+				t.Fatalf("redirected reference admitted: %v", err)
+			}
+		})
 	}
 }

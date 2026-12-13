@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -272,13 +273,13 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 			if err := addData(filepath.Join(common, "HEAD"), []byte(files.Head)); err != nil {
 				return fail(err)
 			}
-			refs := filepath.Join(snapshot, "refs")
-			info, err := os.Lstat(refs)
-			if !os.IsNotExist(err) {
-				if err != nil || !info.IsDir() {
+			for _, ref := range slices.Sorted(maps.Keys(files.LooseRefs)) {
+				if ref == "." || !fs.ValidPath(ref) || strings.ContainsRune(ref, 0) {
 					return fail(errOpenCodeSnapshotIsolation)
 				}
-				args = append(args, "--ro-bind", refs, filepath.Join(common, "refs"))
+				if err := addData(filepath.Join(common, "refs", ref), files.LooseRefs[ref]); err != nil {
+					return fail(err)
+				}
 			}
 			if files.PackedRefs != nil {
 				if err := addData(filepath.Join(common, "packed-refs"), files.PackedRefs); err != nil {

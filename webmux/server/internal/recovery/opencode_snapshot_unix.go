@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -45,7 +46,8 @@ func readOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool, 
 	}
 	defer root.Close()
 	remaining := 1024
-	remainingPackedRefs := maxOpenCodeProofBytes
+	remainingReferences := maxOpenCodeProofBytes
+	remainingRefEntries := 1024
 	projects, err := openCodeSnapshotDirectories(root, "snapshot", &remaining)
 	if os.IsNotExist(err) {
 		return nil
@@ -81,19 +83,28 @@ func readOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool, 
 			if err != nil {
 				return errOpenCodeSnapshotConfig
 			}
-			if snapshots != nil {
-				head, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "HEAD"), false, 4096, nil)
+			if publish || snapshots != nil {
+				head, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "HEAD"), publish, 4096, nil)
 				if err != nil || len(head) == 0 {
 					return errOpenCodeSnapshotConfig
 				}
 				// Keep the packed reference table with the configuration selected
 				// before backend startup. Its absence is also significant.
-				refs, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "packed-refs"), false, remainingPackedRefs, nil)
+				refs, err := readOpenCodeSnapshotFile(root, filepath.Join(path, "packed-refs"), publish, remainingReferences, nil)
 				if err != nil && !os.IsNotExist(err) {
 					return errOpenCodeSnapshotConfig
 				}
-				remainingPackedRefs -= len(refs)
-				snapshots[path] = openCodeSnapshotFiles{Config: string(config), Settings: string(settings), Head: string(head), PackedRefs: refs}
+				remainingReferences -= len(refs)
+				loose := make(map[string][]byte)
+				if err := captureOpenCodeLooseRefs(ctx, root, filepath.Join(path, "refs"), "", loose,
+					&remainingRefEntries, &remainingReferences, publish); err != nil && !os.IsNotExist(err) {
+					return errOpenCodeSnapshotConfig
+				}
+				if snapshots != nil {
+					snapshots[path] = openCodeSnapshotFiles{
+						Config: string(config), Settings: string(settings), Head: string(head), PackedRefs: refs, LooseRefs: loose,
+					}
+				}
 			}
 			if publish && syncOpenCodeSnapshotDirectory(root, path) != nil {
 				return errOpenCodeSnapshotConfig
@@ -107,6 +118,66 @@ func readOpenCodeSnapshotConfig(ctx context.Context, data string, publish bool, 
 		return errOpenCodeSnapshotConfig
 	}
 	return ctx.Err()
+}
+
+// Walk each directory through an open root. A substituted directory or a
+// symbolic link cannot redirect a later lookup out of the captured tree.
+func captureOpenCodeLooseRefs(ctx context.Context, root *os.Root, name, prefix string, files map[string][]byte, entriesLeft, bytesLeft *int, publish bool) error {
+	before, err := root.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if !before.IsDir() {
+		return errOpenCodeSnapshotConfig
+	}
+	child, err := root.OpenRoot(name)
+	if err != nil {
+		return errOpenCodeSnapshotConfig
+	}
+	defer child.Close()
+	dir, err := child.Open(".")
+	if err != nil {
+		return errOpenCodeSnapshotConfig
+	}
+	defer dir.Close()
+	opened, err := dir.Stat()
+	if err != nil || !os.SameFile(before, opened) {
+		return errOpenCodeSnapshotConfig
+	}
+	entries, err := dir.ReadDir(*entriesLeft + 1)
+	if err != nil && err != io.EOF || len(entries) > *entriesLeft {
+		return errOpenCodeSnapshotConfig
+	}
+	*entriesLeft -= len(entries)
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		path := filepath.Join(prefix, entry.Name())
+		if !fs.ValidPath(path) {
+			return errOpenCodeSnapshotConfig
+		}
+		if entry.IsDir() {
+			if err := captureOpenCodeLooseRefs(ctx, child, entry.Name(), path, files, entriesLeft, bytesLeft, publish); err != nil {
+				return errOpenCodeSnapshotConfig
+			}
+			continue
+		}
+		data, err := readOpenCodeSnapshotFile(child, entry.Name(), publish, min(4096, *bytesLeft), nil)
+		if err != nil {
+			return errOpenCodeSnapshotConfig
+		}
+		*bytesLeft -= len(data)
+		files[path] = data
+	}
+	if publish && syncDirectoryFile(dir) != nil {
+		return errOpenCodeSnapshotConfig
+	}
+	after, err := root.Lstat(name)
+	if err != nil || !os.SameFile(opened, after) || !opened.ModTime().Equal(after.ModTime()) {
+		return errOpenCodeSnapshotConfig
+	}
+	return nil
 }
 
 func validOpenCodeSnapshotSettings(settings []byte) bool {

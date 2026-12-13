@@ -138,7 +138,8 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	}
 	if !maps.EqualFunc(continuation.snapshots, snapshots, func(before, after openCodeSnapshotFiles) bool {
 		return before.Config == after.Config && before.Settings == after.Settings && before.Head == after.Head &&
-			(before.PackedRefs == nil) == (after.PackedRefs == nil) && bytes.Equal(before.PackedRefs, after.PackedRefs)
+			(before.PackedRefs == nil) == (after.PackedRefs == nil) && bytes.Equal(before.PackedRefs, after.PackedRefs) &&
+			maps.EqualFunc(before.LooseRefs, after.LooseRefs, bytes.Equal)
 	}) {
 		return errOpenCodeSnapshotChanged
 	}

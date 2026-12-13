@@ -105,6 +105,7 @@ type openCodeSnapshotFiles struct {
 	Settings   string
 	Head       string
 	PackedRefs []byte
+	LooseRefs  map[string][]byte
 }
 
 type openCodeGitConfigFiles struct {
