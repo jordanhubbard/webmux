@@ -243,8 +243,21 @@ func (n *gitViewNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 	}
 	defer unix.Close(parent)
 	path := filepath.Join(n.path(), name)
-	if n.view.watch != nil {
-		_ = n.view.watch.observe(parent, n.path())
+	if watch := n.view.watch; watch != nil {
+		if request := watch.notification(ctx); request != nil && request.path == path && request.createDirectory {
+			return nil, unix.ENOENT
+		}
+		if request := watch.notification(ctx); request != nil && request.remove != 0 && request.path == path {
+			if n.view.protected(path) || !gitViewIsAbsent(parent, name) {
+				return nil, unix.ENOENT
+			}
+			node := &gitViewRemovedEntry{watch: watch, request: request}
+			var attr fuse.AttrOut
+			node.Getattr(ctx, nil, &attr)
+			out.Attr = attr.Attr
+			return n.NewInode(ctx, node, fs.StableAttr{Mode: request.remove}), 0
+		}
+		_ = watch.observe(parent, n.path())
 	}
 	if file, ok := n.view.inputs[path]; ok {
 		if !file.input.Present {
@@ -359,8 +372,10 @@ func (n *gitViewNode) Statfs(_ context.Context, out *fuse.StatfsOut) syscall.Err
 }
 
 func (n *gitViewNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {
-	if n.view.watch != nil && n.view.watch.isNotification(ctx, n.path()) {
-		return gitViewNotificationHandle{}, fuse.FOPEN_DIRECT_IO, 0
+	if watch := n.view.watch; watch != nil {
+		if event := watch.notification(ctx); event != nil && event.remove == 0 && !event.createDirectory && event.path == n.path() {
+			return gitViewNotificationHandle{}, fuse.FOPEN_DIRECT_IO, 0
+		}
 	}
 	fd, err := n.open(uint64(flags&^(unix.O_APPEND|fuse.FMODE_EXEC)), 0)
 	if err != nil {
@@ -464,16 +479,17 @@ func (n *gitViewNode) Rename(_ context.Context, name string, dst fs.InodeEmbedde
 	return fs.ToErrno(unix.Renameat2(sourceFD, name, targetFD, newName, uint(flags)))
 }
 
-func (n *gitViewNode) Unlink(_ context.Context, name string) syscall.Errno {
-	return n.remove(name, 0)
+func (n *gitViewNode) Unlink(ctx context.Context, name string) syscall.Errno {
+	return n.remove(ctx, name, 0)
 }
 
-func (n *gitViewNode) Rmdir(_ context.Context, name string) syscall.Errno {
-	return n.remove(name, unix.AT_REMOVEDIR)
+func (n *gitViewNode) Rmdir(ctx context.Context, name string) syscall.Errno {
+	return n.remove(ctx, name, unix.AT_REMOVEDIR)
 }
 
-func (n *gitViewNode) remove(name string, flags int) syscall.Errno {
-	if n.view.protected(filepath.Join(n.path(), name)) {
+func (n *gitViewNode) remove(ctx context.Context, name string, flags int) syscall.Errno {
+	path := filepath.Join(n.path(), name)
+	if n.view.protected(path) {
 		return unix.EROFS
 	}
 	fd, err := n.view.directory(n.path())
@@ -481,10 +497,39 @@ func (n *gitViewNode) remove(name string, flags int) syscall.Errno {
 		return fs.ToErrno(err)
 	}
 	defer unix.Close(fd)
+	if watch := n.view.watch; watch != nil {
+		if event := watch.notification(ctx); event != nil {
+			mode := uint32(unix.S_IFREG)
+			if flags == unix.AT_REMOVEDIR {
+				mode = unix.S_IFDIR
+			}
+			if event.path == path && event.remove == mode && gitViewIsAbsent(fd, name) {
+				return 0
+			}
+			return unix.ENOENT
+		}
+		if event := watch.request.Load(); event != nil && event.remove != 0 && event.path == path {
+			return unix.EAGAIN
+		}
+	}
 	return fs.ToErrno(unix.Unlinkat(fd, name, flags))
 }
 
 func (n *gitViewNode) Mkdir(ctx context.Context, name string, mode uint32, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
+	if watch := n.view.watch; watch != nil {
+		if event := watch.notification(ctx); event != nil {
+			path := filepath.Join(n.path(), name)
+			if !event.createDirectory || event.path != path || n.view.protected(path) {
+				return nil, unix.ENOENT
+			}
+			fd, err := n.view.directory(path)
+			if err != nil {
+				return nil, fs.ToErrno(err)
+			}
+			defer unix.Close(fd)
+			return n.child(ctx, fd, out)
+		}
+	}
 	return n.createEntry(ctx, name, out, func(parent int) error { return unix.Mkdirat(parent, name, mode) })
 }
 

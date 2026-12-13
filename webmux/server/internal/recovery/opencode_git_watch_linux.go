@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,14 +35,17 @@ type openCodeGitWatch struct {
 }
 
 type gitViewNotification struct {
-	thread uint32
-	path   string
+	thread          uint32
+	path            string
+	remove          uint32
+	createDirectory bool
 }
 
 const (
 	gitViewNotificationIoctl = 0x5701
 	gitViewCloseMask         = unix.FAN_CLOSE_WRITE | unix.FAN_MOVED_TO
-	gitViewWatchMask         = gitViewCloseMask | unix.FAN_RENAME | unix.FAN_ONDIR | unix.FAN_EVENT_ON_CHILD
+	gitViewRemoveMask        = unix.FAN_DELETE | unix.FAN_MOVED_FROM
+	gitViewWatchMask         = gitViewCloseMask | gitViewRemoveMask | unix.FAN_CREATE | unix.FAN_RENAME | unix.FAN_ONDIR | unix.FAN_EVENT_ON_CHILD
 	gitViewEventHeader       = 24
 )
 
@@ -150,8 +154,12 @@ func (w *openCodeGitWatch) serve() {
 				switch {
 				case mask&(unix.FAN_RENAME|unix.FAN_ONDIR) == unix.FAN_RENAME|unix.FAN_ONDIR:
 					w.movedDirectory(batch[header:size])
+				case mask&(unix.FAN_CREATE|unix.FAN_MOVED_TO) != 0 && mask&unix.FAN_ONDIR != 0:
+					w.appearedDirectory(batch[header:size], thread)
 				case mask&gitViewCloseMask != 0 && mask&unix.FAN_ONDIR == 0:
 					w.changed(batch[header:size], thread)
+				case mask&gitViewRemoveMask != 0:
+					w.removed(batch[header:size], thread, mask&unix.FAN_ONDIR != 0)
 				}
 			}
 			batch = batch[size:]
@@ -239,36 +247,43 @@ func (w *openCodeGitWatch) movedDirectory(info []byte) {
 	}
 }
 
-func (w *openCodeGitWatch) changed(info []byte, thread uint32) {
+// A mark can outlive a rename, so resolve the current directory from the
+// view's backing descriptor and verify the event's filesystem handle again.
+func (w *openCodeGitWatch) eventParent(info []byte) (parent int, dir, name string, ok bool) {
 	event := readGitWatchName(info)
 	if event.kind != unix.FAN_EVENT_INFO_TYPE_DFID_NAME {
-		return
+		return -1, "", "", false
 	}
 	w.dirsMu.RLock()
 	dir, known := w.dirs[event.key]
 	w.dirsMu.RUnlock()
-	if !known {
-		return
-	}
-	base := event.name
-	path := filepath.Join(dir, base)
-	if w.view.protected(path) {
-		return
+	if !known || w.view.protected(filepath.Join(dir, event.name)) {
+		return -1, "", "", false
 	}
 	parent, err := w.view.directory(dir)
 	if err != nil {
+		return -1, "", "", false
+	}
+	actual, err := gitWatchDirectoryKey(parent)
+	if err != nil || actual != event.key {
+		unix.Close(parent)
+		return -1, "", "", false
+	}
+	return parent, dir, event.name, true
+}
+
+func (w *openCodeGitWatch) changed(info []byte, thread uint32) {
+	parent, dir, name, ok := w.eventParent(info)
+	if !ok {
 		return
 	}
 	defer unix.Close(parent)
-	actual, err := gitWatchDirectoryKey(parent)
-	if err != nil || actual != event.key {
-		return
-	}
 	var st unix.Stat_t
-	if err := unix.Fstatat(parent, base, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
+	if err := unix.Fstatat(parent, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
 		return
 	}
 
+	path := filepath.Join(dir, name)
 	// Events are inode-based. The retained mount descriptor continues to
 	// address the same FUSE inodes after the host path has been detached.
 	w.request.Store(&gitViewNotification{thread: thread, path: path})
@@ -285,13 +300,86 @@ func (w *openCodeGitWatch) changed(info []byte, thread uint32) {
 	}
 }
 
-func (w *openCodeGitWatch) isNotification(ctx context.Context, path string) bool {
-	request := w.request.Load()
-	if request == nil || request.path != path {
-		return false
+func gitViewIsAbsent(parent int, name string) bool {
+	var st unix.Stat_t
+	return errors.Is(unix.Fstatat(parent, name, &st, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT)
+}
+
+// Emit a VFS removal on a private, otherwise invisible tombstone. The FUSE
+// unlink handler acknowledges this request without unlinking anything on the
+// backing filesystem, even if the host recreates the name during replay.
+func (w *openCodeGitWatch) removed(info []byte, thread uint32, directory bool) {
+	parent, dir, name, ok := w.eventParent(info)
+	if !ok {
+		return
 	}
+	defer unix.Close(parent)
+	if !gitViewIsAbsent(parent, name) {
+		return
+	}
+	mounted, err := openGitViewAt(int(w.mount.Fd()), dir, unix.O_PATH|unix.O_DIRECTORY, 0)
+	if err != nil {
+		return
+	}
+	defer unix.Close(mounted)
+	mode, flags := uint32(unix.S_IFREG), 0
+	if directory {
+		mode, flags = unix.S_IFDIR, unix.AT_REMOVEDIR
+	}
+	w.request.Store(&gitViewNotification{thread: thread, path: filepath.Join(dir, name), remove: mode})
+	defer w.request.Store(nil)
+	_ = unix.Unlinkat(mounted, name, flags)
+}
+
+// A directory already exists in the backing tree. Replay its arrival in the
+// view without creating another directory or replacing the original inode.
+func (w *openCodeGitWatch) appearedDirectory(info []byte, thread uint32) {
+	parent, dir, name, ok := w.eventParent(info)
+	if !ok {
+		return
+	}
+	defer unix.Close(parent)
+	var st unix.Stat_t
+	if err := unix.Fstatat(parent, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return
+	}
+	mounted, err := openGitViewAt(int(w.mount.Fd()), dir, unix.O_PATH|unix.O_DIRECTORY, 0)
+	if err != nil {
+		return
+	}
+	defer unix.Close(mounted)
+	w.request.Store(&gitViewNotification{thread: thread, path: filepath.Join(dir, name), createDirectory: true})
+	defer w.request.Store(nil)
+	_ = unix.Mkdirat(mounted, name, 0700)
+}
+
+func (w *openCodeGitWatch) notification(ctx context.Context) *gitViewNotification {
+	request := w.request.Load()
 	caller, ok := fuse.FromContext(ctx)
-	return ok && caller.Pid == request.thread
+	if request != nil && ok && caller.Pid == request.thread {
+		return request
+	}
+	return nil
+}
+
+type gitViewRemovedEntry struct {
+	fs.Inode
+	watch   *openCodeGitWatch
+	request *gitViewNotification
+}
+
+func (d *gitViewRemovedEntry) Getattr(ctx context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
+	if d.watch.notification(ctx) != d.request {
+		return unix.ENOENT
+	}
+	out.Mode = d.request.remove | 0700
+	out.Owner = fuse.Owner{Uid: uint32(os.Getuid()), Gid: uint32(os.Getgid())}
+	out.Nlink = 1
+	return 0
+}
+
+func (*gitViewRemovedEntry) Open(context.Context, uint32) (fs.FileHandle, uint32, syscall.Errno) {
+	return nil, 0, unix.ENOENT
 }
 
 type gitViewNotificationHandle struct{}

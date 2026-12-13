@@ -191,7 +191,7 @@ func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess,
 	}
 	events := os.NewFile(uintptr(fd), "git-view-test-inotify")
 	defer events.Close()
-	watch, err := unix.InotifyAddWatch(fd, alias, unix.IN_MODIFY)
+	watch, err := unix.InotifyAddWatch(fd, alias, unix.IN_MODIFY|unix.IN_DELETE|unix.IN_CREATE)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess,
 	if _, err := os.ReadDir(watchedAlias); err != nil {
 		t.Fatal(err)
 	}
-	moveWatch, err := unix.InotifyAddWatch(fd, watchedAlias, unix.IN_MODIFY)
+	moveWatch, err := unix.InotifyAddWatch(fd, watchedAlias, unix.IN_MODIFY|unix.IN_DELETE|unix.IN_CREATE)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,33 +218,46 @@ func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess,
 	}
 	name := "watched.txt"
 	live := filepath.Join(source, name)
-	check := func(expectedWatch int, live, visible string, want []byte) {
+	type notice struct {
+		watch int
+		name  string
+		mask  uint32
+	}
+	var pending []notice
+	waitForEvent := func(expectedWatch int, expectedName string, mask uint32) {
 		t.Helper()
 		if err := events.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
 			t.Fatal(err)
 		}
 		var event [1024]byte
-		for found := false; !found; {
+		for {
+			for i, event := range pending {
+				if event.watch == expectedWatch && event.name == expectedName && event.mask&mask == mask {
+					pending = append(pending[:i], pending[i+1:]...)
+					return
+				}
+			}
 			n, err := events.Read(event[:])
 			if err != nil {
-				t.Fatalf("external edit did not reach the detached Git view: %v", err)
+				t.Fatalf("external change %q did not reach the detached Git view: %v", expectedName, err)
 			}
 			for offset := 0; n-offset >= unix.SizeofInotifyEvent; {
 				dir := int(binary.NativeEndian.Uint32(event[offset:]))
+				eventMask := binary.NativeEndian.Uint32(event[offset+4:])
 				size := int(binary.NativeEndian.Uint32(event[offset+12:]))
 				start := offset + unix.SizeofInotifyEvent
 				end := start + size
 				if end > n {
 					t.Fatal("truncated inotify fixture event")
 				}
-				if dir == expectedWatch && len(event[start:end]) > 0 &&
-					bytes.Equal(bytes.TrimRight(event[start:end], "\x00"), []byte(name)) {
-					found = true
-					break
-				}
+				pending = append(pending, notice{dir, string(bytes.TrimRight(event[start:end], "\x00")), eventMask})
 				offset = end
 			}
 		}
+	}
+	check := func(expectedWatch int, live, visible string, want []byte) {
+		t.Helper()
+		waitForEvent(expectedWatch, name, unix.IN_MODIFY)
 		for _, path := range []string{live, visible} {
 			if contents, err := os.ReadFile(path); err != nil || !bytes.Equal(contents, want) {
 				t.Fatalf("edit readback differs: %q, %v", contents, err)
@@ -269,10 +282,35 @@ func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess,
 	if err := os.Rename(first, moved); err != nil {
 		t.Fatal(err)
 	}
+	// The move produces events for the old and new names. They can arrive
+	// in the same read, so retain both when reading the event batch.
+	waitForEvent(watch, "first", unix.IN_DELETE|unix.IN_ISDIR)
+	waitForEvent(watch, "moved", unix.IN_CREATE|unix.IN_ISDIR)
 	movedFile := filepath.Join(moved, "nested", name)
 	afterMove := []byte("edit after external directory move")
 	if err := os.WriteFile(movedFile, afterMove, 0600); err != nil {
 		t.Fatal(err)
 	}
-	check(moveWatch, movedFile, filepath.Join(alias, "moved", "nested", name), afterMove)
+	movedAlias := filepath.Join(alias, "moved", "nested", name)
+	check(moveWatch, movedFile, movedAlias, afterMove)
+	if err := os.Remove(movedFile); err != nil {
+		t.Fatal(err)
+	}
+	waitForEvent(moveWatch, name, unix.IN_DELETE)
+	for _, path := range []string{movedFile, movedAlias} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("deleted file is still visible in the view: %v", err)
+		}
+	}
+	if err := os.WriteFile(movedFile, afterMove, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(moveWatch, movedFile, movedAlias, afterMove)
+	if err := os.RemoveAll(moved); err != nil {
+		t.Fatal(err)
+	}
+	waitForEvent(watch, "moved", unix.IN_DELETE|unix.IN_ISDIR)
+	if _, err := os.Stat(filepath.Join(alias, "moved")); !os.IsNotExist(err) {
+		t.Fatalf("deleted directory is still visible in the view: %v", err)
+	}
 }
