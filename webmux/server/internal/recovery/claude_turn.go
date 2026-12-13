@@ -17,6 +17,8 @@ type claudeTurnReceipt struct {
 	Quiescent      bool   `json:"quiescent,omitempty"`
 	Event          string `json:"event,omitempty"`
 	TransportProof string `json:"transport_proof,omitempty"`
+	PermissionMode string `json:"permission_mode,omitempty"`
+	SettingsProof  string `json:"settings_proof,omitempty"`
 	Signature      string `json:"signature,omitempty"`
 }
 
@@ -49,8 +51,16 @@ func recordClaudeTurn(id, key, instance, cwd string, event claudeSessionObservat
 		Quiescent: event.Event == "Stop" && event.Quiescent,
 		Event:     event.Event,
 	}
-	if event.Event == "UserPromptSubmit" && validBootDigest(event.transportProof) {
-		receipt.TransportProof = event.transportProof
+	if event.Event == "UserPromptSubmit" {
+		if validBootDigest(event.transportProof) {
+			receipt.TransportProof = event.transportProof
+		}
+		if validClaudePermissionMode(event.PermissionMode) {
+			receipt.PermissionMode = event.PermissionMode
+		}
+		if validBootDigest(event.settingsProof) {
+			receipt.SettingsProof = event.settingsProof
+		}
 	}
 	stored := false
 	_, err := updateHostStateWithDurability(id, key, false, true, func(state *HostState) error {

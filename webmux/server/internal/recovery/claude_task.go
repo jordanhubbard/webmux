@@ -116,6 +116,8 @@ func inspectClaudeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 		checkpoint.Status, checkpoint.Scope, checkpoint.Reason = "in-progress", "turn", evidence.pendingReason
 		checkpoint.BoundaryOffset, checkpoint.Sequence = evidence.pendingOffset, evidence.pendingSequence
 		checkpoint.ClaudeTransportProof = a.claudeTurn.TransportProof
+		checkpoint.ClaudePermissionMode = a.claudeTurn.PermissionMode
+		checkpoint.ClaudeSettingsProof = a.claudeTurn.SettingsProof
 	}
 	if checkpoint.Status != "unknown" {
 		checkpoint.TaskID, checkpoint.SourceFile = evidence.promptID, a.NativeStateFile

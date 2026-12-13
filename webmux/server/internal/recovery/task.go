@@ -27,6 +27,8 @@ import (
 type TaskCheckpoint struct {
 	NativeOpenCode       *OpenCodeTaskBoundary `json:"native_opencode,omitempty" yaml:"native_opencode,omitempty"`
 	NativeGoal           *NativeGoalState      `json:"native_goal,omitempty" yaml:"native_goal,omitempty"`
+	ClaudePermissionMode string                `json:"claude_permission_mode,omitempty" yaml:"claude_permission_mode,omitempty"`
+	ClaudeSettingsProof  string                `json:"claude_settings_proof,omitempty" yaml:"claude_settings_proof,omitempty"`
 	ClaudeTransportProof string                `json:"claude_transport_proof,omitempty" yaml:"claude_transport_proof,omitempty"`
 	Signature            string                `json:"signature,omitempty" yaml:"signature,omitempty"`
 	Provider             string                `json:"provider" yaml:"provider"`
@@ -178,6 +180,10 @@ func (t *TaskCheckpoint) Validate() error {
 		(t.Reason == claudePromptPendingReason || t.Reason == claudeFollowupPendingReason)
 	if t.ClaudeTransportProof != "" && (!claudePending || !validBootDigest(t.ClaudeTransportProof)) {
 		return errors.New("invalid Claude transport proof")
+	}
+	if t.ClaudePermissionMode != "" && (!claudePending || !validClaudePermissionMode(t.ClaudePermissionMode)) ||
+		t.ClaudeSettingsProof != "" && (!claudePending || !validBootDigest(t.ClaudeSettingsProof)) {
+		return errors.New("invalid Claude launch policy evidence")
 	}
 	if t.NativeOpenCode != nil {
 		return t.validateOpenCodeBoundary()

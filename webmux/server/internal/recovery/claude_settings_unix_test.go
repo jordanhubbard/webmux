@@ -1,0 +1,61 @@
+//go:build linux || darwin
+
+package recovery
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestClaudePolicyInputsCompareTheActiveModeAndSettings(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", config)
+	project := t.TempDir()
+	cwd := filepath.Join(project, "work", "nested")
+	projectSettings := filepath.Join(project, ".claude")
+	for _, directory := range []string{cwd, projectSettings} {
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	user := filepath.Join(config, "settings.json")
+	original := []byte(`{"permissions":{"deny":["Bash(echo unit-protected)"]}}`)
+	if err := os.WriteFile(user, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	activity := Activity{Cwd: cwd, Argv: []string{"claude", "--permission-mode", "acceptEdits"}}
+	task := &TaskCheckpoint{NativeSessionID: "fixture-native", TaskID: "fixture-prompt", ClaudePermissionMode: "acceptEdits"}
+	digest := claudeSettingsDigest(cwd)
+	if digest == "" {
+		t.Fatal("could not capture the fixture settings")
+	}
+	task.ClaudeSettingsProof = claudeSettingsProof("fixture-key", "fixture-session", task.NativeSessionID, task.TaskID, digest)
+	check := func(want error) {
+		t.Helper()
+		if err := verifyClaudePolicyInputs("fixture-session", "fixture-key", activity, task); !errors.Is(err, want) {
+			t.Fatalf("policy comparison returned %v, want %v", err, want)
+		}
+	}
+	check(nil)
+	task.ClaudePermissionMode = "plan"
+	check(errClaudePermissionModeChanged)
+	task.ClaudePermissionMode = "acceptEdits"
+	local := filepath.Join(projectSettings, "settings.local.json")
+	if err := os.WriteFile(local, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(errClaudeSettingsChanged)
+	if err := os.Remove(local); err != nil {
+		t.Fatal(err)
+	}
+	check(nil)
+	if err := os.Rename(user, user+".retained"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(user+".retained", user); err != nil {
+		t.Fatal(err)
+	}
+	check(errClaudeSettingsChanged)
+}

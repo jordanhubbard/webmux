@@ -14,18 +14,20 @@ import (
 const claudeTaskObservationVersion = "2.1.341"
 
 type claudeSessionObservation struct {
-	Quiescent  bool   `json:"quiescent,omitempty"`
-	Event      string `json:"hook_event_name"`
-	SessionID  string `json:"session_id"`
-	Transcript string `json:"transcript_path"`
-	Cwd        string `json:"cwd"`
-	Source     string `json:"source"`
-	AgentID    string `json:"agent_id"`
-	PromptID   string `json:"prompt_id"`
-	Reason     string `json:"reason"`
-	Via        string `json:"via"`
+	Quiescent      bool   `json:"quiescent,omitempty"`
+	Event          string `json:"hook_event_name"`
+	SessionID      string `json:"session_id"`
+	Transcript     string `json:"transcript_path"`
+	Cwd            string `json:"cwd"`
+	Source         string `json:"source"`
+	AgentID        string `json:"agent_id"`
+	PromptID       string `json:"prompt_id"`
+	Reason         string `json:"reason"`
+	Via            string `json:"via"`
+	PermissionMode string `json:"permission_mode,omitempty"`
 
 	transportProof string
+	settingsProof  string
 }
 
 type claudeHookMessage struct {

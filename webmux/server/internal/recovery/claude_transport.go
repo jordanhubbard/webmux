@@ -116,5 +116,8 @@ func preflightClaudeTask(hostSession, key string, activity Activity, task *TaskC
 	if err := verifyClaudeLaunchTransport(hostSession, key, activity, task); err != nil {
 		return err
 	}
+	if err := verifyClaudePolicyInputs(hostSession, key, activity, task); err != nil {
+		return err
+	}
 	return errClaudeLaunchPolicy
 }
