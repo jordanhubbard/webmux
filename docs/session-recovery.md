@@ -277,6 +277,58 @@ readiness stays available while paused, without recording new command/directory
 content. An empty host cache can be seeded from the controller's saved evidence;
 bootstrap never replaces newer host observations or an existing recording policy.
 
+### Codex app server fails to start after a Linux reboot
+
+If **Recover** reports that the application exited, check the terminal for
+`Error: app server did not become ready`. In the verified power-loss case,
+this error came from a damaged executable in Codex's selected daemon package.
+Other startup failures can report the same error. A consumed Recover action
+confirms that WebMux admitted the request. Check that the original conversation
+is open and usable before treating it as recovered.
+
+For stock Codex 0.177.3 and 0.177.4 on Linux, WebMux can repair the selected
+executable during **Recover** when the checkpoint carries a signed binding to
+that daemon image. It verifies the original execution account, package
+selection, conversation journal, and matching CLI executable. If the package
+installer is busy, wait for it to finish and retry **Recover**. A blocked tool
+checkpoint stays blocked when the original conversation opens.
+
+Older checkpoints can lack the daemon binding. In that case the owner of the
+original Codex profile can repair a verified damaged image under the same
+Linux account:
+
+1. Identify the original `CODEX_HOME` and resolve its
+   `packages/app-server-daemon/current` selection. The repair in the verified
+   cases targeted `bin/codex` in that selected release. Compare its SHA-256
+   with a trusted record of the executable that ran before the interruption.
+   Stop if the record is missing, the release has changed, or the selected
+   executable already matches.
+2. Obtain the official Codex executable for that version and architecture.
+   Verify the release archive against its published checksum, then verify
+   that the extracted executable matches the pre-interruption SHA-256 from
+   step 1.
+3. During maintenance for that Codex profile, confirm its daemons and
+   updaters are stopped. Acquire the native daemon operation lock before
+   the package install locks. Codex can use a file or directory install
+   lock depending on its environment, so hold both forms while repairing
+   a shared package root. Preserve a private copy of the damaged executable.
+   Stage the verified replacement on the same filesystem, preserve its owner
+   and permissions, and flush the staged file. Recheck the selected path and
+   original file identity, then publish the replacement by atomic rename and
+   flush the affected directories. Leave Codex's current selection, updater
+   marker, and settings in place.
+4. Verify the selected executable now matches the trusted SHA-256. Use
+   **Recover** on the original WebMux tile and verify the original Codex
+   conversation opens. The original workspace, policy, and journal identify
+   that conversation.
+
+The older-checkpoint procedure was exercised on Linux AMD64 with both stable
+and pinned Codex 0.177.3 profiles. Both reopened the original conversation
+with zero model requests during recovery and one copy of the previously
+committed tool effect. [Older-checkpoint repair tests](https://github.com/jordanhubbard/webmux/issues/1411#issuecomment-7672090102) ·
+[Native lock tests](https://github.com/jordanhubbard/webmux/issues/1411#issuecomment-7672227059) ·
+[WebMux repair implementation and verification](https://github.com/jordanhubbard/webmux/pull/1435).
+
 ## Native adapters
 
 - Codex: identify the rollout file opened by the owning process or its children,

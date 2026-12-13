@@ -94,6 +94,9 @@ func (m *Manager) Control(id, viewer, token string, claim, force, release bool) 
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.ending {
+		return Control{}, errBrowserStillStopping
+	}
 	before, _ := c.control.control(viewer, token, false, false, false)
 	state, err := c.control.control(viewer, token, claim, force, release)
 	if err == nil && (release || (state.Owned && state.Token != before.Token)) {

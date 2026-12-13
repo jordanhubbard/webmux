@@ -28,6 +28,7 @@ type client struct {
 	lines        *bufio.Scanner
 	done         chan struct{}
 	exitErr      error // Written before done closes; read only after receiving done.
+	ending       bool  // Writes hold both Manager.mu and client.mu; reads hold either.
 	owner        string
 	stopped      chan struct{}
 	once         sync.Once
@@ -112,12 +113,21 @@ func (m *Manager) StartProfile(s session.Session, store *storage.Store, profile 
 	for id, c := range m.clients {
 		select {
 		case <-c.done:
+			if c.ending && c.exitErr != nil {
+				continue
+			}
 			c.close()
 			delete(m.clients, id)
 		default:
 		}
 	}
 	if existing := m.clients[s.ID]; existing != nil {
+		if existing.ending {
+			if err := existing.cleanupResult(); err != nil {
+				return err
+			}
+			return errBrowserStillStopping
+		}
 		if profile != nil && profile.Key != existing.profile.Key {
 			return errors.New("End the current browser before changing profiles")
 		}
@@ -289,6 +299,9 @@ func (m *Manager) ProfileInUse(key string) bool {
 		if c.profile.Key == key {
 			select {
 			case <-c.done:
+				if c.ending && c.exitErr != nil {
+					return true
+				}
 			default:
 				return true
 			}
@@ -309,19 +322,43 @@ func (m *Manager) EndControlled(id, viewer, token string) error {
 		return err
 	}
 	m.mu.Lock()
+	if m.clients[id] != c {
+		m.mu.Unlock()
+		return c.cleanupResult()
+	}
+	// Keep this worker in the map until its stop is confirmed. In particular,
+	// an overlapping DELETE must still look up and authorize against it.
+	c.ending = true
+	m.mu.Unlock()
+	c.close()
+	timer := time.NewTimer(22 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-c.done:
+	case <-timer.C:
+	}
+	if err := c.cleanupResult(); err != nil {
+		return err
+	}
+	m.mu.Lock()
 	if m.clients[id] == c {
 		delete(m.clients, id)
 	}
 	m.mu.Unlock()
-	c.close()
+	return nil
+}
+
+var errBrowserStillStopping = errors.New("Browser is still stopping; wait before reopening its saved profile")
+
+func (c *client) cleanupResult() error {
 	select {
 	case <-c.done:
 		if c.exitErr != nil {
-			return errors.New("Browser worker exited with an error; private-file cleanup could not be confirmed on the terminal host")
+			return browserCleanupFailure(c.exitErr)
 		}
 		return nil
-	case <-time.After(22 * time.Second):
-		return errors.New("Browser is still stopping; wait before reopening its saved profile")
+	default:
+		return errBrowserStillStopping
 	}
 }
 

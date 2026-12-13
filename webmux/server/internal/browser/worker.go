@@ -129,7 +129,7 @@ func Worker(in io.Reader, out io.Writer) (result error) {
 		defer func() {
 			if canRemove {
 				if err := os.RemoveAll(profile); err != nil {
-					result = errors.Join(result, errors.New("Cannot remove private temporary browser files"))
+					result = errors.Join(result, errTemporaryBrowserFiles)
 				}
 			}
 		}()
@@ -155,7 +155,7 @@ func Worker(in io.Reader, out io.Writer) (result error) {
 		defer func() {
 			if canRemove {
 				if err := os.RemoveAll(files); err != nil {
-					result = errors.Join(result, errors.New("Cannot remove private browser transfer files"))
+					result = errors.Join(result, errBrowserTransferFiles)
 				}
 			}
 		}()
