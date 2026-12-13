@@ -112,7 +112,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 						status = "invalid"
 						if state.Task.Validate() == nil {
 							status = state.Task.Status
-							reason = state.Task.UnknownDiagnosticReason()
+							reason = state.Task.DiagnosticReason()
 						}
 					}
 					b.logger.Info("automatic startup recovery evaluated",
