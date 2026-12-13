@@ -108,10 +108,19 @@ type openCodeSnapshotFiles struct {
 	LooseRefs  map[string][]byte
 }
 
+type openCodeGitLocalInput struct {
+	Path         string
+	Present      bool
+	Content      []byte
+	ParentDevice uint64
+	ParentInode  uint64
+}
+
 type openCodeGitConfigFiles struct {
 	Executable *NativeExecutable
 	Global     []string
 	System     string
+	Local      []openCodeGitLocalInput
 }
 
 type openCodeSnapshotLaunch struct {

@@ -132,9 +132,53 @@ func (plan *openCodeSnapshotLaunch) validInputs() bool {
 		return false
 	}
 	if plan.Git.Executable == nil {
-		return len(catalog) > 0 && len(plan.Files) == 0 && len(plan.Git.Global) == 0 && plan.Git.System == ""
+		return len(catalog) > 0 && len(plan.Files) == 0 && len(plan.Git.Global) == 0 &&
+			plan.Git.System == "" && len(plan.Git.Local) == 0
+	}
+	if len(plan.Git.Local) > 5 {
+		return false
+	}
+	for _, input := range plan.Git.Local {
+		if !filepath.IsAbs(input.Path) || filepath.Clean(input.Path) != input.Path || input.ParentInode == 0 {
+			return false
+		}
+		switch filepath.Base(input.Path) {
+		case ".git", "commondir", "config", "config.worktree", "opencode":
+		default:
+			return false
+		}
 	}
 	return plan.Git.Executable.validate() == nil && len(plan.Git.Global) >= 1 && len(plan.Git.Global) <= 2
+}
+
+func (input openCodeGitLocalInput) matchesLaunchFiles() bool {
+	parent, err := os.OpenRoot(filepath.Dir(input.Path))
+	if err != nil {
+		return false
+	}
+	defer parent.Close()
+	directory, err := parent.Open(".")
+	if err != nil {
+		return false
+	}
+	defer directory.Close()
+	var identity unix.Stat_t
+	if err := unix.Fstat(int(directory.Fd()), &identity); err != nil ||
+		uint64(identity.Dev) != input.ParentDevice || identity.Ino != input.ParentInode {
+		return false
+	}
+	name := filepath.Base(input.Path)
+	if input.Present {
+		data, err := readOpenCodeSnapshotFile(parent, name, false, len(input.Content), nil)
+		if err != nil || !bytes.Equal(data, input.Content) {
+			return false
+		}
+	} else if _, err := parent.Lstat(name); !os.IsNotExist(err) {
+		return false
+	}
+	var current unix.Stat_t
+	return unix.Stat(filepath.Dir(input.Path), &current) == nil &&
+		current.Dev == identity.Dev && current.Ino == identity.Ino
 }
 
 // Put the verified configuration behind the backend's private mount namespace.
@@ -308,6 +352,11 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		nativePath = filepath.Join(slot, "opencode")
 		args = append(args, "--perms", "0555", "--ro-bind-data", strconv.Itoa(len(extra)+3), nativePath, "--argv0", native.Args[0])
 		extra = append(extra, executable)
+	}
+	for _, input := range plan.Git.Local {
+		if !input.matchesLaunchFiles() {
+			return fail(errOpenCodeStartupChanged)
+		}
 	}
 	args = append(args, "--remount-ro", "/", "--chdir", currentDirectory, "--", nativePath)
 	args = append(args, native.Args[1:]...)

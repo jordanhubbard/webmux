@@ -1105,6 +1105,27 @@ func TestOpenCodeStartupProofBindsLocalGitConfiguration(t *testing.T) {
 				return digest
 			}
 			initial := proof()
+			var launch openCodeSnapshotLaunch
+			if captured, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &launch}); err != nil || captured != initial {
+				t.Fatalf("launch proof: %q, %v", captured, err)
+			}
+			byPath := make(map[string]openCodeGitLocalInput)
+			for _, input := range launch.Git.Local {
+				if input.ParentInode == 0 {
+					t.Fatalf("missing parent identity for %s", input.Path)
+				}
+				byPath[input.Path] = input
+			}
+			if bound := byPath[config]; !bound.Present || string(bound.Content) != original {
+				t.Fatal("common config bytes did not reach the launch plan")
+			}
+			if bound, ok := byPath[worktreeConfig]; !ok || bound.Present {
+				t.Fatal("absent worktree config did not reach the launch plan")
+			}
+			if layout == "linked" && (!byPath[filepath.Join(cwd, ".git")].Present ||
+				!byPath[filepath.Join(metadata, "commondir")].Present) {
+				t.Fatal("linked Git directory pointers did not reach the launch plan")
+			}
 			write(filepath.Join(metadata, "index"), "live workspace index")
 			if proof() != initial {
 				t.Fatal("ordinary index edits changed startup proof")

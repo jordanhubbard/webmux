@@ -335,7 +335,11 @@ func (p *openCodeInputProof) addProjectIdentity(cwd string) error {
 					return err
 				}
 			}
-			cached, err := p.startupInputText(filepath.Join(path, "opencode"))
+			readIdentity := p.startupInputText
+			if marker == ".git" {
+				readIdentity = p.gitLocalStartupText
+			}
+			cached, err := readIdentity(filepath.Join(path, "opencode"))
 			if err != nil || !openCodeOverlayLeaf(strings.TrimSpace(cached)) {
 				return ErrOpenCodeNotDispatched
 			}
@@ -549,7 +553,7 @@ func openCodeOverlayLeaf(id string) bool {
 func (p *openCodeInputProof) openCodeGitDirectories(dotGit string, info fs.FileInfo) (string, string, error) {
 	gitDir := dotGit
 	if info.Mode().IsRegular() {
-		pointer, err := p.startupInputText(dotGit)
+		pointer, err := p.gitLocalStartupText(dotGit)
 		target, ok := strings.CutPrefix(strings.TrimRight(pointer, "\r\n"), "gitdir: ")
 		if err != nil || !ok || target == "" || strings.ContainsAny(target, "\r\n\x00") {
 			return "", "", ErrOpenCodeNotDispatched
@@ -571,7 +575,7 @@ func (p *openCodeInputProof) openCodeGitDirectories(dotGit string, info fs.FileI
 		}
 		return gitDir, filepath.Clean(common), nil
 	}
-	common, err := p.startupInputText(filepath.Join(gitDir, "commondir"))
+	common, err := p.gitLocalStartupText(filepath.Join(gitDir, "commondir"))
 	common = strings.TrimRight(common, "\r\n")
 	if err != nil || common == "" {
 		return gitDir, gitDir, err
@@ -586,12 +590,38 @@ func (p *openCodeInputProof) openCodeGitDirectories(dotGit string, info fs.FileI
 // the configuration of the specific worktree, including in linked worktrees.
 func (p *openCodeInputProof) addGitLocalConfig(gitDir, commonDir string) error {
 	for _, path := range []string{filepath.Join(commonDir, "config"), filepath.Join(gitDir, "config.worktree")} {
-		text, err := p.startupInputText(path)
+		text, err := p.gitLocalStartupText(path)
 		if err != nil || openCodeGitExternalConfig.MatchString(strings.TrimPrefix(text, "\ufeff")) {
 			return errOpenCodeGitLocalConfig
 		}
 	}
 	return nil
+}
+
+// Keep the verified bytes and parent identity with the private launch plan.
+// The backend supervisor can recheck them after receiving the sealed plan.
+func (p *openCodeInputProof) gitLocalStartupText(path string) (string, error) {
+	if p.systemGit == nil || p.systemGit.capture == nil {
+		return p.startupInputText(path)
+	}
+	parent := filepath.Dir(path)
+	var before, after unix.Stat_t
+	if err := unix.Stat(parent, &before); err != nil || before.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return "", errOpenCodeGitLocalConfig
+	}
+	var data bytes.Buffer
+	present, err := p.addStandaloneFileWithPresence(path, &data)
+	if err != nil {
+		return "", err
+	}
+	if err := unix.Stat(parent, &after); err != nil || before.Dev != after.Dev || before.Ino != after.Ino {
+		return "", errOpenCodeGitLocalConfig
+	}
+	git := &p.systemGit.capture.Git
+	git.Local = append(git.Local, openCodeGitLocalInput{
+		Path: path, Present: present, Content: data.Bytes(), ParentDevice: uint64(before.Dev), ParentInode: before.Ino,
+	})
+	return data.String(), nil
 }
 
 func openCodeRelativePath(dir, path string) string {

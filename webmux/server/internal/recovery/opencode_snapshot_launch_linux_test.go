@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -66,6 +67,151 @@ func TestOpenCodeSnapshotLaunchPinsVerifiedGitExecutable(t *testing.T) {
 			file.Close()
 		}
 		t.Fatalf("replacement executable was admitted: %v", err)
+	}
+}
+
+func TestOpenCodeLaunchRechecksSealedLocalGitSettings(t *testing.T) {
+	for _, scenario := range []string{"changed bytes", "created optional settings", "replaced parent"} {
+		t.Run(scenario, func(t *testing.T) {
+			repository := filepath.Join(t.TempDir(), ".git")
+			if err := os.Mkdir(repository, 0700); err != nil {
+				t.Fatal(err)
+			}
+			settings, optional := filepath.Join(repository, "config"), filepath.Join(repository, "config.worktree")
+			// Keep raw bytes, including comments with non-UTF-8 encodings.
+			contents := []byte("[core]\n bare = false\n# fixture \xff\n")
+			if err := os.WriteFile(settings, contents, 0600); err != nil {
+				t.Fatal(err)
+			}
+			plan := &openCodeSnapshotLaunch{
+				Root: t.TempDir(), Git: openCodeGitConfigFiles{
+					Executable: &NativeExecutable{Path: "/usr/bin/git", SHA256: strings.Repeat("a", 64)},
+					Global:     []string{""},
+				},
+			}
+			digest := sha256.New()
+			proof := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest),
+				systemGit: &openCodeGitSystemSelection{capture: plan}}
+			if err := proof.addGitLocalConfig(repository, repository); err != nil {
+				t.Fatal(err)
+			}
+			sealed, err := sealOpenCodeSnapshotLaunch(plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sealed.Close()
+			captured, err := readOpenCodeSnapshotLaunch(sealed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(captured.Git.Local) != 2 {
+				t.Fatalf("got %d Git launch inputs, want 2", len(captured.Git.Local))
+			}
+			for _, input := range captured.Git.Local {
+				if !input.matchesLaunchFiles() {
+					t.Fatalf("unchanged startup input was refused: %s", input.Path)
+				}
+			}
+			var changed string
+			switch scenario {
+			case "changed bytes":
+				if err := os.WriteFile(settings, []byte("[core]\n bare = true\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				changed = settings
+			case "created optional settings":
+				if err := os.WriteFile(optional, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+				changed = optional
+			case "replaced parent":
+				if err := os.Rename(repository, repository+"-old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(repository, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(settings, contents, 0600); err != nil {
+					t.Fatal(err)
+				}
+				changed = settings
+			}
+			for _, input := range captured.Git.Local {
+				if input.Path == changed && input.matchesLaunchFiles() {
+					t.Fatalf("sealed launch accepted changed startup input: %s", input.Path)
+				}
+			}
+		})
+	}
+}
+
+func TestOpenCodeSupervisorRefusesChangedLocalGitInput(t *testing.T) {
+	const supervisor = "WEBMUX_TEST_OPENCODE_GIT_SUPERVISOR"
+	if mode := os.Getenv(supervisor); mode != "" {
+		command, release, err := protectOpenCodeLaunch(exec.Command("/bin/true"), nil)
+		if release != nil {
+			defer release()
+		}
+		if mode == "changed" {
+			if command != nil || !errors.Is(err, errOpenCodeStartupChanged) {
+				t.Fatalf("supervisor did not refuse the replaced configuration: %v", err)
+			}
+		} else if err != nil || command == nil {
+			t.Fatalf("supervisor refused unchanged configuration: %v", err)
+		}
+		return
+	}
+	if _, err := os.Stat("/usr/bin/bwrap"); err != nil {
+		t.Skip("Bubblewrap unavailable")
+	}
+	path, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	git, err := readNativeExecutable(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := t.TempDir()
+	settings := filepath.Join(repository, "config")
+	if err := os.WriteFile(settings, []byte("[core]\n bare = false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	plan := &openCodeSnapshotLaunch{
+		Root: t.TempDir(),
+		Git:  openCodeGitConfigFiles{Executable: git, Global: []string{""}},
+	}
+	digest := sha256.New()
+	proof := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest),
+		systemGit: &openCodeGitSystemSelection{capture: plan}}
+	if err := proof.addGitLocalConfig(repository, repository); err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := sealOpenCodeSnapshotLaunch(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sealed.Close()
+	placeholder, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer placeholder.Close()
+	for _, mode := range []string{"unchanged", "changed"} {
+		if mode == "changed" {
+			if err := os.WriteFile(settings, []byte("[core]\n bare = true\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := sealed.Seek(0, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		child := exec.Command(os.Args[0], "-test.run=^TestOpenCodeSupervisorRefusesChangedLocalGitInput$")
+		child.Env = append(os.Environ(), supervisor+"="+mode)
+		child.ExtraFiles = []*os.File{placeholder, placeholder, sealed}
+		if output, err := child.CombinedOutput(); err != nil {
+			t.Fatalf("%s supervisor result: %v\n%s", mode, err, output)
+		}
 	}
 }
 
