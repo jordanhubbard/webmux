@@ -8,9 +8,13 @@ export function CheckpointButton({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
   const remote = sessionId.startsWith('@');
   return <>
-    <button type="button" aria-haspopup="dialog" disabled={remote}
+    <button type="button" aria-label="Checkpoints" aria-haspopup="dialog" disabled={remote}
       title={remote ? 'Open the owning server to manage checkpoints' : 'Manage session checkpoints'}
-      onClick={() => setOpen(true)}>Checkpoints</button>
+      onClick={() => setOpen(true)}>
+      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d="M5 3h10v14l-5-3-5 3z" strokeLinejoin="round" />
+      </svg>
+    </button>
     {open && <CheckpointManager sessionId={sessionId} onClose={() => setOpen(false)} />}
   </>;
 }
