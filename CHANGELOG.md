@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.17] - 2026-12-12
+
+### Other
+- Enable native coordination for Claude Code 2.1.341 (#1415)
+- Retain macOS race test timing on failure (#1211)
+- Persist the live Codex daemon executable with task checkpoints (#1411)
+- Report native recovery exit after intent acceptance (#1411)
+
 ## [1.9.16] - 2026-12-12
 
 ### Other
