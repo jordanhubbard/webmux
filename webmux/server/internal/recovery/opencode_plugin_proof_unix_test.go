@@ -898,7 +898,7 @@ func TestOpenCodeStartupProofBindsGitSystemConfig(t *testing.T) {
 		return digest
 	}
 	missing := proof()
-	const systemConfig = "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n"
+	const systemConfig = "[user]\n\tname = Fixture\n"
 	write(systemConfig)
 	configured := proof()
 	var capture openCodeSnapshotLaunch
@@ -909,14 +909,23 @@ func TestOpenCodeStartupProofBindsGitSystemConfig(t *testing.T) {
 	if configured == missing || configured != proof() {
 		t.Fatal("existing system settings must change the proof and then remain stable")
 	}
-	write("[filter \"lfs\"]\n\tclean = /fixture/replacement\n")
+	write("[user]\n\tname = Replacement\n")
 	if proof() == configured {
-		t.Fatal("changed system filter inherited the original startup proof")
+		t.Fatal("changed system setting inherited the original startup proof")
 	}
-	for _, section := range []string{"[include]", `[includeIf "gitdir:/fixture/"]`} {
-		write(section + "\n\tpath = /fixture/unverified\n")
-		if _, err := openCodePluginProof(cwd, "fixture", nil, nil); !errors.Is(err, errOpenCodeGitSystemConfig) {
-			t.Fatalf("unverified system include %q was admitted: %v", section, err)
+	for _, settings := range []string{
+		"[include]\n\tpath = /fixture/unverified\n",
+		"[includeIf \"gitdir:/fixture/\"]\n\tpath = /fixture/unverified\n",
+		"[filter \"fixture\"]\n\tclean = /fixture/unverified\n",
+		"\ufeff\t[FiLtEr.fixture]\n\tprocess = /fixture/unverified\n",
+	} {
+		write(settings)
+		var rejected openCodeSnapshotLaunch
+		if _, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &rejected}); !errors.Is(err, errOpenCodeGitSystemConfig) {
+			t.Fatalf("unverified Git system config %q was admitted: %v", settings, err)
+		}
+		if rejected.Git.System != "" {
+			t.Fatal("unverified Git system config was retained for automatic launch")
 		}
 	}
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "yes")

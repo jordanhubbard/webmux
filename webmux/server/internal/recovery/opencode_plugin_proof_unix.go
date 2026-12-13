@@ -452,8 +452,6 @@ func (p *openCodeInputProof) addProjectHelper(name string) (*NativeExecutable, e
 	return identity, p.encoder.Encode([]any{"vcs", name, path, identity})
 }
 
-var openCodeGitSystemInclude = regexp.MustCompile(`(?mi)^[\t ]*\[[\t ]*(?:includeif|include)(?:[.\t "\]]|$)`)
-
 // Replay uses the default path measured during the explicit launch. It never
 // executes a Git command to discover which system file it should verify.
 func (p *openCodeInputProof) addGitSystemConfig(git string) error {
@@ -491,7 +489,8 @@ func (p *openCodeInputProof) addGitSystemConfig(git string) error {
 		return errOpenCodeGitSystemConfig
 	}
 	config, err := p.startupInputText(path)
-	if err != nil || openCodeGitSystemInclude.MatchString(strings.TrimPrefix(config, "\ufeff")) {
+	// A sealed filter declaration still invokes code from outside the file.
+	if err != nil || openCodeGitExternalConfig.MatchString(strings.TrimPrefix(config, "\ufeff")) {
 		return errOpenCodeGitSystemConfig
 	}
 	if p.systemGit != nil && p.systemGit.capture != nil {
