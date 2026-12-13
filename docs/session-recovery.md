@@ -105,8 +105,9 @@ not stop those providers.
 A session deletion can remove the tile while its waiting tmux worker survives.
 On Linux and macOS, the controller's OS account can prepare a candidate from
 a private backup of the original session inventory. Run the command with
-the same cache and tmux environment as the controller. Use the account and
-session ID from that backup.
+the controller's OS cache and tmux settings. The command ignores the pinned
+execution cache inherited from a WebMux terminal. Use the account and session
+ID from the backup.
 
 ```sh
 webmux prepare-local-recovery --home ~/.config/webmux \

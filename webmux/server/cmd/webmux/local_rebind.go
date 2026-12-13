@@ -32,6 +32,9 @@ func prepareLocalRecovery(args []string) error {
 		}
 		*home = filepath.Join(userHome, ".config", "webmux")
 	}
+	// Use the same OS account cache as the controller. A shell inside another
+	// WebMux session can inherit that session's pinned execution cache.
+	_ = os.Unsetenv("WEBMUX_RECOVERY_CACHE_HOME")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	receipt, err := session.PrepareLocalRebind(ctx, *home, *archive, *id, *owner, *output)
