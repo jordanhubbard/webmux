@@ -28,8 +28,8 @@ test('rejoining a truncated full-screen replay keeps status bars out of scrollba
     const screen = tile.locator('.xterm-screen');
     await screen.hover();
     await page.mouse.wheel(0, -3000);
-    // Order the assertion after the browser applies its wheel/scroll events.
-    await expect.poll(() => tile.locator('.xterm-viewport').evaluate(el => el.scrollTop)).toBe(0);
+    await expect(rows).toContainText('OLD HISTORY');
+    await page.mouse.wheel(0, 3000);
     await expect(rows).toContainText('REPLAY READY');
     await expect(rows).toContainText('TMUX STATUS');
     await expect(rows).not.toContainText('OLD HISTORY');
@@ -57,8 +57,17 @@ test(`terminal advertises v2 and configures ${profile} metadata before replay`, 
   const { id } = await response.json() as { id: string };
   const sockets: WebSocketRoute[] = [];
   const inputs: string[] = [];
+  const refusal = 'Reload WebMux to restore this terminal; the existing job is still running';
   await page.routeWebSocket(new RegExp(`/api/term/${id}`), socket => {
-    expect(new URL(socket.url()).searchParams.get('snapshot_profile')).toBe('webmux-xterm-state-v2');
+    const offered = new URL(socket.url()).searchParams.get('snapshot_profile');
+    if (!offered) {
+      // Ghostty opens ordinary sessions first and switches to the negotiated
+      // snapshot renderer on demand when a session requires a snapshot profile.
+      socket.send(JSON.stringify({ type: 'error', message: refusal }));
+      socket.close({ code: 1008, reason: refusal });
+      return;
+    }
+    expect(offered).toBe('webmux-xterm-state-v2');
     sockets.push(socket); socket.connectToServer();
   });
   page.on('websocket', socket => socket.on('framesent', frame => {

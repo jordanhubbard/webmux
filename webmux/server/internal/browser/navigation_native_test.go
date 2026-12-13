@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -137,6 +138,47 @@ func TestNativeFirstNavigationComponents(t *testing.T) {
 				frame = call(Request{Action: "frame"})
 			}
 		})
+	}
+}
+
+func TestNativeMacTemporaryBrowserTabsShareSession(t *testing.T) {
+	if runtime.GOOS != "darwin" || os.Getenv("WEBMUX_REAL_BROWSER") != "1" {
+		t.Skip("requires native macOS Chromium")
+	}
+	if !filepath.IsAbs(os.Getenv("WEBMUX_BROWSER_EXECUTABLE")) {
+		t.Fatal("native qualification requires an explicit Chromium executable")
+	}
+	var sharedCookie atomic.Bool
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/first":
+			http.SetCookie(w, &http.Cookie{Name: "fixture", Value: "original", Path: "/", HttpOnly: true})
+		case "/second":
+			cookie, err := r.Cookie("fixture")
+			sharedCookie.Store(err == nil && cookie.Value == "original")
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<title>Private browser fixture</title>"))
+	}))
+	t.Cleanup(site.Close)
+	call := firstNavigationWorker(t, false, &firstNavigationEvidence{})
+	first := call(Request{Action: "navigate", URL: site.URL + "/first"})
+	second := call(Request{Action: "new_tab"})
+	if len(second.Tabs) != 2 || first.Target == second.Target {
+		t.Fatal("temporary browser did not open a second tab in its private context")
+	}
+	call(Request{Action: "navigate", URL: site.URL + "/second"})
+	if !sharedCookie.Load() {
+		t.Fatal("second temporary tab did not receive the first tab's cookie")
+	}
+	closed := call(Request{Action: "close_tab", Target: second.Target})
+	deadline := time.Now().Add(3 * time.Second)
+	for len(closed.Tabs) != 1 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+		closed = call(Request{Action: "frame"})
+	}
+	if len(closed.Tabs) != 1 || closed.Target != first.Target {
+		t.Fatal("closing the second tab did not restore the first temporary tab")
 	}
 }
 

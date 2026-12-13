@@ -33,18 +33,7 @@ func (s *replayScreen) feed(data string) {
 				s.state, s.pending = 'e', "\x1b"
 			}
 		case 'e':
-			switch c {
-			case '[':
-				s.state, s.pending = 'c', "\x1b["
-			case ']', 'P', '^', '_', 'X':
-				s.state, s.pending = 's', "\x1b"+string(c)
-			case '\x1b':
-			case 'c':
-				s.alternate = false
-				s.state, s.pending = 0, ""
-			default:
-				s.state, s.pending = 0, ""
-			}
+			s.escape(c)
 		case 'c':
 			if c == '\x1b' {
 				s.state, s.pending = 'e', "\x1b"
@@ -54,10 +43,15 @@ func (s *replayScreen) feed(data string) {
 				s.state, s.pending = 0, ""
 				continue
 			}
+			if c < 0x20 || c == 0x7f {
+				// Executable controls and DEL do not change CSI parameters.
+				continue
+			}
 			if c >= 0x40 && c <= 0x7e {
 				if (c == 'h' || c == 'l') && strings.HasPrefix(s.pending, "\x1b[?") {
 					for _, mode := range strings.Split(s.pending[3:], ";") {
-						if mode == "47" || mode == "1047" || mode == "1049" {
+						switch strings.TrimLeft(mode, "0") {
+						case "47", "1047", "1049":
 							s.alternate = c == 'h'
 						}
 					}
@@ -69,7 +63,7 @@ func (s *replayScreen) feed(data string) {
 				s.state, s.pending = 0, ""
 			}
 		case 's':
-			if c == '\x07' && s.pending == "\x1b]" {
+			if c == '\x18' || c == '\x1a' || (c == '\x07' && s.pending == "\x1b]") {
 				s.state, s.pending = 0, ""
 			} else if c == '\x1b' {
 				s.state = 't'
@@ -77,9 +71,29 @@ func (s *replayScreen) feed(data string) {
 		case 't':
 			if c == '\\' {
 				s.state, s.pending = 0, ""
-			} else if c != '\x1b' {
-				s.state = 's'
+			} else {
+				// ESC ended the string and starts a new control sequence.
+				s.state, s.pending = 'e', "\x1b"
+				s.escape(c)
 			}
+		}
+	}
+}
+
+func (s *replayScreen) escape(c byte) {
+	switch c {
+	case '[':
+		s.state, s.pending = 'c', "\x1b["
+	case ']', 'P', '^', '_', 'X':
+		s.state, s.pending = 's', "\x1b"+string(c)
+	case '\x1b':
+		s.state, s.pending = 'e', "\x1b"
+	case 'c':
+		s.alternate = false
+		s.state, s.pending = 0, ""
+	default:
+		if c == '\x18' || c == '\x1a' || (c >= 0x20 && c != 0x7f) {
+			s.state, s.pending = 0, ""
 		}
 	}
 }

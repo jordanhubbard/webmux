@@ -4,7 +4,11 @@ export const MAX_TERMINAL_PASTE_BYTES = 128 * 1024;
 export const MAX_TERMINAL_FILE_BYTES = 10 * 1024 * 1024;
 
 /** Desktop shortcuts must reach browser copy/paste events, rather than the PTY. */
-export function terminalKeyHandler(event: KeyboardEvent, selection: boolean, mac = /Mac|iPhone|iPad/.test(navigator.platform)): boolean {
+export function terminalKeyHandler(
+  event: KeyboardEvent,
+  selection: boolean,
+  mac = /Mac|iPhone|iPad/.test(navigator.platform),
+): boolean {
   const key = event.key.toLowerCase();
   if (event.altKey) return true;
   if (event.metaKey && (key === 'c' || key === 'v')) return false;
@@ -19,11 +23,16 @@ export function clipboardFiles(data: DataTransfer | null): File[] {
   if (!data) return [];
   const files = Array.from(data.files ?? []);
   if (files.length) return files;
-  return Array.from(data.items ?? []).filter(item => item.kind === 'file').map(item => item.getAsFile()).filter((file): file is File => file !== null);
+  return Array.from(data.items ?? [])
+    .filter(item => item.kind === 'file')
+    .map(item => item.getAsFile())
+    .filter((file): file is File => file !== null);
 }
 
 export function quoteTerminalPath(path: string): string {
-  if (!path || Array.from(path).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) throw new Error('The host returned an invalid file path.');
+  if (!path || Array.from(path).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+    throw new Error('The host returned an invalid file path.');
+  }
   return `'${path.replace(/'/g, "'\\''")}'`;
 }
 
@@ -46,22 +55,34 @@ export function installTerminalPaste(element: HTMLElement, term: Terminal, onFil
 
 /** Copy in the current user gesture without requesting clipboard-read access. */
 export async function copyDesktopText(text: string): Promise<boolean> {
-  // Prefer the API's completed write over the legacy command's success flag.
   if (navigator.clipboard?.writeText) {
-    try { await navigator.clipboard.writeText(text); return true; } catch { /* Try native copy for browsers that deny API access. */ }
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* Try native copy for browsers that deny API access. */
+    }
   }
   const active = document.activeElement as HTMLElement | null;
   const input = document.createElement('textarea');
-  input.value = text; input.style.position = 'fixed'; input.style.opacity = '0';
-  // showModal() makes the rest of the document inert. A field appended to body
-  // cannot receive focus there, even when execCommand('copy') reports success.
+  input.value = text;
+  input.style.position = 'fixed';
+  input.style.opacity = '0';
   const container = active?.closest('dialog[open]') ?? document.body;
   container.append(input);
   input.focus({ preventScroll: true });
   input.select();
   let copied = false;
-  try { copied = document.activeElement === input && typeof document.execCommand === 'function' && document.execCommand('copy'); }
-  catch { /* Some hosts expose the command but reject it. */ }
-  finally { input.remove(); active?.focus({ preventScroll: true }); }
+  try {
+    copied =
+      document.activeElement === input &&
+      typeof document.execCommand === 'function' &&
+      document.execCommand('copy');
+  } catch {
+    /* Some hosts expose the command but reject it. */
+  } finally {
+    input.remove();
+    active?.focus({ preventScroll: true });
+  }
   return copied;
 }

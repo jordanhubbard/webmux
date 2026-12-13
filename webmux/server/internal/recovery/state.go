@@ -37,6 +37,8 @@ func (a *Activity) CanAutoResumeNative() bool {
 }
 
 type State struct {
+	// A reconciled tile waits for explicit owner approval even after a crash.
+	ManualRebind    bool            `json:"-" yaml:"manual_rebind,omitempty"`
 	Task            *TaskCheckpoint `json:"task,omitempty" yaml:"task,omitempty"`
 	ManagerMessage  string          `json:"manager_message,omitempty" yaml:"manager_message,omitempty"`
 	Intent          *Intent         `json:"intent,omitempty" yaml:"intent,omitempty"`

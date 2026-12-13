@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import http from 'node:http';
 import { writeFileSync } from 'node:fs';
+import { arrangeWheelGrid } from './wheel-grid-fixture';
 
 test('Shift wheel over a browser portal pans only its owning grid', async ({ page, request }, info) => {
   test.setTimeout(120_000);
@@ -38,7 +39,7 @@ test('Shift wheel over a browser portal pans only its owning grid', async ({ pag
         pendingResults.push(incoming.json().then(body => { scrollResults.push({ status: incoming.status(), error: body.error, width: body.width, height: body.height, owned: body.control?.owned }); }, error => { scrollResults.push({ status: incoming.status(), readError: String(error) }); }));
       }
     });
-    await page.setViewportSize({ width: 1440, height: 850 });
+    await arrangeWheelGrid(page, ids, 1200);
     await page.goto('/');
     const tile = page.getByTestId(`tile-cell-${ids[0]}`);
     await tile.locator('.xterm-helper-textarea').focus();

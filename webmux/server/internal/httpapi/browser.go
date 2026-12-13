@@ -23,7 +23,14 @@ func (s *Server) browserAction(w http.ResponseWriter, r *http.Request, owner str
 	req.ProfileKey = ""
 	if r.Method == http.MethodDelete {
 		if err := s.browsers.EndControlled(id, req.Viewer, req.ControlToken); err != nil {
-			writeError(w, 409, err.Error())
+			var cleanup *browser.CleanupError
+			if errors.As(err, &cleanup) && cleanup.Reason != "" {
+				writeJSON(w, http.StatusConflict, map[string]string{
+					"error": cleanup.Error(), "cleanup_reason": cleanup.Reason,
+				})
+			} else {
+				writeError(w, http.StatusConflict, err.Error())
+			}
 			return
 		}
 		w.WriteHeader(204)

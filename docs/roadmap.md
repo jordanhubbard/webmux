@@ -30,9 +30,13 @@ discovery) is recorded in [architecture-review-2026-12.md](architecture-review-2
 The [terminal and desktop implementation checkpoint](validation/trackpad-scroll-2026-11-22/README.md)
 passes automated browser wheel, mouse, tmux and keyboard-broadcast isolation
 controls, plus selected VNC/RDP protocol-input isolation and Shift grid panning. Physical trackpad and remaining platform/surface acceptance are still
-open; this does not complete #661. The [browser pane follow-up](validation/browser-wheel-2026-11-23/README.md)
-also qualifies Shift ownership across the browser portal and ordinary vertical
-and horizontal scrolling through native Chromium.
+open. The [browser pane follow-up](validation/browser-wheel-2026-11-23/README.md)
+qualifies Shift ownership across the browser portal and ordinary vertical and
+horizontal scrolling through native Chromium. A
+[published v1.9.16 macOS test](https://github.com/jordanhubbard/webmux/issues/661#issuecomment-7666651498)
+verified that browser-generated wheel input scrolled a live Claude terminal's
+output without sending command-history keys or moving the adjacent pane. Shift
+input panned the grid on both axes and left both panes fixed.
 
 ## Automatic session coordination and network discovery
 
@@ -107,8 +111,9 @@ endpoints on a dual-stack LAN, with default IPv4 regression coverage. Later
 native tests covered IPv6-only Linux discovery and enrollment, duplicate
 link-local addresses on isolated interfaces, and installed Windows AMD64 viewer
 reconnect over IPv4 and IPv6. The [current discovery evidence](network-discovery.md#validation-and-remaining-acceptance)
-records those scenarios and the remaining packaged macOS, Windows ARM64 and
-managed-agent requirements. A
+adds IPv6 enrollment and port migration with the installed Developer ID-signed
+macOS app and the public Windows AMD64 MSI on separate LAN hosts. Windows
+ARM64 installed-service and managed-agent qualification remain open. A
 [manual-peer fallback follow-up](validation/manual-discovery-fallback-2026-11-28/README.md)
 passes explicit HTTPS configuration and retained identity through both controller
 and receiver restarts with native IPv4/IPv6 discovery initialization failures,
@@ -137,8 +142,16 @@ now proves discovery, overlap/busy behavior, acknowledged handoff and an actual
 guarded fixture job on configured macOS/Linux nodes with explicit scoped-tool
 permissions. A [later physical macOS/Linux pair](https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7567323942)
 used mutual DNS-SD discovery and authenticated enrollment to qualify that
-ordinary-agent workflow with stock Claude Code. Managed and existing-agent
-onboarding, the full restart and failure controls, and MAC authority acceptance
+ordinary-agent workflow with stock Claude Code. The
+[Claude Code 2.1.341 follow-up](https://github.com/jordanhubbard/webmux/pull/1416#issuecomment-7666528823)
+also verified completed handoff receipts and an active reservation across a
+controlled controller restart. In a
+[separate abrupt receiver restart](https://github.com/jordanhubbard/webmux/issues/664#issuecomment-7666869534),
+the same live reviewer renewed the recovered reservation after a verified
+project session reconnected to the receiver. Renewal was refused while that
+project session was unavailable. A request naming the exited verifier returned
+`peer-unavailable` after the sender refreshed membership. Managed and existing-agent
+onboarding, native agent loss during active work, and MAC authority acceptance
 remain open.
 
 The [SSH project-context extension](validation/coordination-ssh-project-2026-11-22/README.md)

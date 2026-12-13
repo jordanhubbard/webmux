@@ -143,6 +143,7 @@ func (e *Emulator) softReset() {
 func (e *Emulator) fullReset() {
 	e.scrs[0].Reset()
 	e.scrs[1].Reset()
+	e.scrs[1].ClearScrollback()
 	e.resetTabStops()
 
 	// XXX: Do we reset all modes here? Investigate.

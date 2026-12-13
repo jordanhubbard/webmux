@@ -3,15 +3,120 @@
 package recovery
 
 import (
+	"context"
+	"crypto/hmac"
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 )
+
+// The stock Linux daemon copies its executable into the selected release.
+// Flush only that copy when it is the authenticated journal writer.
+func persistCodexWriterPackage(ctx context.Context, state HostState, activity Activity, key string) *codexWriterPackage {
+	witness := state.CodexWriter
+	if ctx.Err() != nil || activity.CLI != "codex" || !supportsCodexDaemonRepair(activity.CLIVersion) ||
+		!activity.Running || witness == nil || state.CLI == nil ||
+		!reflect.DeepEqual(witness.CLI, *state.CLI) ||
+		!hmac.Equal([]byte(witness.Signature), []byte(witness.sign(key))) {
+		return nil
+	}
+	home, reason := codexRecoveryHome(activity.Configuration)
+	if reason != "" {
+		return nil
+	}
+	home, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return nil
+	}
+	processes := witness.Processes
+	boot := currentExecutionBoot()
+	namespace, err := codexPIDNamespace()
+	if err != nil || !boot.valid() || !processes.Boot.valid() ||
+		*boot != *processes.Boot || namespace != processes.Namespace {
+		return nil
+	}
+	writer := processes.Writer
+	if birth, status, err := codexProcessState(writer.PID); err != nil || birth != writer.Birth || status == "Z" {
+		return nil
+	}
+	executable := filepath.Join("/proc", strconv.Itoa(writer.PID), "exe")
+	path, err := os.Readlink(executable)
+	if err != nil {
+		return nil
+	}
+	packages := filepath.Join(home, "packages", "app-server-daemon")
+	relative, err := filepath.Rel(packages, path)
+	parts := strings.Split(relative, string(filepath.Separator))
+	if err != nil || len(parts) != 4 || parts[0] != "releases" || parts[1] == "" ||
+		!filepath.IsLocal(relative) || parts[2] != "bin" || parts[3] != "codex" {
+		return nil
+	}
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	selection := filepath.Join("packages", "app-server-daemon", "current")
+	target, err := root.Readlink(selection)
+	if err != nil {
+		return nil
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(packages, target)
+	}
+	if filepath.Clean(target) != filepath.Dir(filepath.Dir(path)) {
+		return nil
+	}
+	name := filepath.Join("packages", "app-server-daemon", relative)
+	info, err := root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	file, err := root.OpenFile(name, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(opened, info) {
+		return nil
+	}
+	processFile, err := os.Stat(executable)
+	owner, owned := opened.Sys().(*syscall.Stat_t)
+	if err != nil || !os.SameFile(opened, processFile) || !owned || owner.Uid != uint32(os.Geteuid()) {
+		return nil
+	}
+	if birth, status, err := codexProcessState(writer.PID); err != nil || birth != writer.Birth || status == "Z" {
+		return nil
+	}
+	// A package sync failure does not invalidate the durable task journal.
+	// A later observation can retry the barrier.
+	if syncNativeJournal(ctx, root, name, file, opened) != nil {
+		return nil
+	}
+	if activity.Configuration == nil || activity.Configuration.Executable.validate() != nil {
+		return nil
+	}
+	receipt := codexWriterPackage{Home: home, Name: name, UID: owner.Uid, Device: uint64(owner.Dev), Inode: owner.Ino}
+	if witness.Package != nil && *witness.Package == receipt {
+		return witness.Package
+	}
+	image, err := readNativeExecutable(ctx, path)
+	if err != nil || image.Path != path || image.SHA256 != activity.Configuration.Executable.SHA256 {
+		return nil
+	}
+	current, err := root.Lstat(name)
+	if err != nil || !os.SameFile(opened, current) || opened.ModTime() != current.ModTime() || opened.Size() != current.Size() {
+		return nil
+	}
+	return &receipt
+}
 
 func codexProcessState(pid int) (birth, state string, err error) {
 	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))

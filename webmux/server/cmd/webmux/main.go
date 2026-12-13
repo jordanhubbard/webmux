@@ -42,6 +42,13 @@ import (
 
 func main() {
 	if err := run(); err != nil {
+		if len(os.Args) == 2 && os.Args[1] == "--browser-worker" {
+			code := browser.WorkerExitCode(err)
+			if code == 1 {
+				slog.Error("browser worker stopped", "error", err)
+			}
+			os.Exit(code)
+		}
 		var helperExit recovery.ExitStatusError
 		if errors.As(err, &helperExit) {
 			os.Exit(helperExit.ExitCode())
@@ -88,6 +95,9 @@ func run() (resultErr error) {
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "coordinate" {
 		return coordinationclient.Run(os.Args[2:], os.Stdin, os.Stdout)
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "prepare-local-recovery" && recovery.CLIName(filepath.Base(os.Args[0])) == "" {
+		return prepareLocalRecovery(os.Args[2:])
 	}
 	if len(os.Args) >= 2 && (os.Args[1] == "session" || os.Args[1] == "events") && recovery.CLIName(filepath.Base(os.Args[0])) == "" {
 		// Read-only headless client; exits with its own documented codes.

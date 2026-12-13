@@ -20,7 +20,7 @@ func (b *Broker) ResetForSlave(host string, port int) (Session, error) {
 	}
 	b.mu.Unlock()
 	for _, value := range old {
-		if err := b.Delete(value.Owner, value.ID); err != nil {
+		if err := b.deleteSession(value.Owner, value.ID, deleteSlaveReset, 1000, "Session deleted"); err != nil {
 			return Session{}, err
 		}
 	}

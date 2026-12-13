@@ -1,6 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { buildApiProxyConfig } from './src/utils/proxyTarget.ts';
+
+const apiProxy = buildApiProxyConfig(
+  process.env.WEBMUX_BACKEND,
+  process.env.WEBMUX_BACKEND_SECURE === '1',
+);
 
 const config = {
   plugins: [react()],
@@ -20,12 +26,7 @@ const config = {
       allow: [path.resolve(import.meta.dirname, '../..')],
     },
     proxy: {
-      '/api': {
-        target: 'http://localhost:8080',
-        // Preserve the browser-facing Host for the server's WebSocket origin check.
-        changeOrigin: false,
-        ws: true,
-      },
+      '/api': apiProxy,
     },
   },
   optimizeDeps: {
@@ -39,7 +40,6 @@ const config = {
       output: {
         codeSplitting: {
           groups: [
-            { name: 'xterm', test: /[\\/]node_modules[\\/]@xterm[\\/]/ },
             { name: 'novnc', test: /[\\/]node_modules[\\/]@novnc[\\/]/ },
           ],
         },

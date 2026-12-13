@@ -85,3 +85,77 @@ func TestEndControlledRetainsAuthorizationAndReportsWorkerExitFailure(t *testing
 		}
 	}
 }
+
+func TestBrowserCleanupRetryPreservesWorkerOutcome(t *testing.T) {
+	for _, failed := range []bool{false, true} {
+		name := "confirmed"
+		if failed {
+			name = "unconfirmed"
+		}
+		t.Run(name, func(t *testing.T) {
+			in, out := io.Pipe()
+			defer in.Close()
+			defer out.Close()
+			profile := Profile{Key: "owned-saved-profile"}
+			c := &client{in: out, done: make(chan struct{}), stopped: make(chan struct{}), profile: profile}
+			viewer := strings.Repeat("a", 32)
+			other := strings.Repeat("b", 32)
+			control, err := c.control.control(viewer, "", true, false, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if failed {
+				c.exitErr = errors.New("synthetic worker cleanup failure")
+			}
+			manager := &Manager{clients: map[string]*client{"fixture": c}}
+			stop := func() error { return manager.EndControlled("fixture", viewer, control.Token) }
+			first := make(chan error, 1)
+			go func() { first <- stop() }()
+			<-c.stopped
+			if !manager.ProfileInUse(profile.Key) {
+				t.Error("saved profile released before the original worker exited")
+			}
+			if manager.ProfileInUse("unrelated") {
+				t.Error("stopping browser claimed an unrelated profile")
+			}
+			second := make(chan error, 1)
+			go func() { second <- stop() }()
+			close(c.done)
+			for _, result := range []error{<-first, <-second, stop()} {
+				if (result != nil) != failed {
+					t.Errorf("stop result = %v, want failure: %t", result, failed)
+				}
+				if failed {
+					var cleanup *CleanupError
+					if !errors.As(result, &cleanup) {
+						t.Errorf("cleanup failure not retained: %v", result)
+					}
+				}
+			}
+			if manager.ProfileInUse(profile.Key) != failed {
+				t.Error("saved profile protection differs from the worker outcome")
+			}
+			if !failed {
+				return
+			}
+			if err := manager.EndControlled("fixture", other, control.Token); !errors.Is(err, ErrControl) {
+				t.Errorf("foreign viewer's retry: %v", err)
+			}
+			if _, err := manager.Control("fixture", other, "", true, true, false); !errors.Is(err, errBrowserStillStopping) {
+				t.Errorf("closing browser permitted a new controller: %v", err)
+			}
+			if err := manager.StartProfile(session.Session{ID: "other", Transport: "exec"}, nil, &profile); err == nil ||
+				!strings.Contains(err.Error(), "Saved browser profile is already open") {
+				t.Errorf("a different browser did not preserve the saved profile lock: %v", err)
+			}
+			if err := manager.StartProfile(session.Session{ID: "other", Transport: "exec"}, nil, nil); err == nil ||
+				!strings.Contains(err.Error(), "exec commands do not identify the shell host") {
+				t.Errorf("unrelated browser did not reach its normal transport validation: %v", err)
+			}
+			manager.End("fixture")
+			if manager.ProfileInUse(profile.Key) {
+				t.Error("owning terminal cleanup did not release the browser record")
+			}
+		})
+	}
+}

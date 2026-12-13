@@ -82,7 +82,8 @@ func (p *Process) RecoveryRPC(ctx context.Context, request recovery.RPCRequest) 
 	return p.recovery(ctx, request)
 }
 
-func dimensions(cols, rows int) error {
+// ValidateDimensions checks the dimensions accepted by local terminal providers.
+func ValidateDimensions(cols, rows int) error {
 	if cols < 1 || cols > 500 || rows < 1 || rows > 200 {
 		return errors.New("terminal size must be 1-500 columns and 1-200 rows")
 	}
@@ -91,7 +92,7 @@ func dimensions(cols, rows int) error {
 
 func Start(command Command) (*Process, error) {
 	defer traceSlowOperation("start")()
-	if err := dimensions(command.Cols, command.Rows); err != nil {
+	if err := ValidateDimensions(command.Cols, command.Rows); err != nil {
 		return nil, err
 	}
 	if command.Path == "" || strings.ContainsRune(command.Path, 0) || strings.ContainsRune(command.Dir, 0) || strings.ContainsRune(command.ShellCommand, 0) {
@@ -124,7 +125,7 @@ func (p *Process) Write(data []byte) (int, error) {
 	return p.native.Write(data)
 }
 func (p *Process) Resize(cols, rows int) error {
-	if err := dimensions(cols, rows); err != nil {
+	if err := ValidateDimensions(cols, rows); err != nil {
 		return err
 	}
 	p.controlMu.Lock()

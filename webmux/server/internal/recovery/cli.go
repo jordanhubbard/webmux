@@ -586,11 +586,22 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			}
 		}
 	}
+	const claudeReviewTimeout = 30 * time.Second
+	var claudeReviewTimer *time.Timer
 	var claudeReviewDeadline <-chan time.Time
+	claudeStartupObserved := false
+	interactiveClaudeReview := claudeReviewID != "" && term.IsTerminal(int(os.Stdin.Fd()))
 	if claudeReviewID != "" {
-		timer := time.NewTimer(30 * time.Second)
-		defer timer.Stop()
-		claudeReviewDeadline = timer.C
+		startupTimeout := claudeReviewTimeout
+		if interactiveClaudeReview {
+			// The native CLI may need the user to respond to directory trust
+			// before its authenticated startup hook can run.
+			startupTimeout = 2 * time.Minute
+			_, _ = io.WriteString(os.Stdout, "\r\n[WebMux] Respond to any Claude startup prompts to reopen the saved conversation.\r\n")
+		}
+		claudeReviewTimer = time.NewTimer(startupTimeout)
+		defer claudeReviewTimer.Stop()
+		claudeReviewDeadline = claudeReviewTimer.C
 	}
 	emit := func() {
 		// Retain the interrupted conversation until the exact restoration is
@@ -619,8 +630,14 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	observeClaude := func(observation claudeSessionObservation) {
 		if claudeReviewDeadline != nil {
 			if !observation.confirmsReview(claudeReviewID, cwd) {
+				if interactiveClaudeReview && !claudeStartupObserved && observation.Event == "SessionStart" &&
+					observation.Source == "startup" && observation.valid() && sameDirectory(observation.Cwd, cwd) {
+					claudeStartupObserved = true
+					claudeReviewTimer.Reset(claudeReviewTimeout)
+				}
 				return
 			}
+			claudeReviewTimer.Stop()
 			claudeReviewDeadline = nil
 		}
 		if observeClaudeSession(&event, observation, cwd, claudeReviewID) {
@@ -632,6 +649,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		case <-claudeReviewDeadline:
 			_ = cmd.Process.Kill()
 			<-completed
+			if interactiveClaudeReview && !claudeStartupObserved {
+				return errors.New("Claude did not finish starting. Respond to its startup prompts when retrying recovery.")
+			}
 			return errors.New("Claude did not reopen the original conversation. Open it in Claude to recover manually.")
 		case err := <-completed:
 			if protectViewer {

@@ -1,10 +1,10 @@
 {
   "name": "webmux-frontend",
-  "version": "1.9.16",
+  "version": "1.9.18",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node ../scripts/dev-frontend.mts",
     "build": "node ../scripts/run-typescript.mts && vite build",
     "preview": "vite preview",
     "lint": "eslint src --ext .ts,.tsx",

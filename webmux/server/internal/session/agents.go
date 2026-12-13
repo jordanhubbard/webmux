@@ -58,7 +58,7 @@ func (b *Broker) EnforceAgentAccess() error {
 		_, err := b.agents.Access(s.AgentID)
 		var denied *agent.AccessError
 		if errors.As(err, &denied) && denied.Status != 500 {
-			if err := b.deleteSession(s.Owner, s.ID, 1008, denied.Message); err != nil && !errors.Is(err, ErrNotFound) {
+			if err := b.deleteSession(s.Owner, s.ID, deleteAgentAccessRevoked, 1008, denied.Message); err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}
 		}
@@ -151,7 +151,7 @@ func (b *Broker) ensureAgent(owner, id, role, name string, cols, rows int, argv 
 	}
 	b.mu.Unlock()
 	for _, duplicate := range duplicates {
-		if err := b.Delete(owner, duplicate.ID); err != nil && !errors.Is(err, ErrNotFound) {
+		if err := b.deleteSession(owner, duplicate.ID, deleteDuplicateAgentAttach, 1000, "Session deleted"); err != nil && !errors.Is(err, ErrNotFound) {
 			return Session{}, false, err
 		}
 	}

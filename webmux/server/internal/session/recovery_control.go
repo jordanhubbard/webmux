@@ -91,7 +91,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			optIn := state != nil && state.AutoResume
 			// CLI liveness and a clean/unclean marker cannot establish unfinished
 			// work. Missing, completed, paused and unknown task evidence stays manual.
-			resumable := state != nil && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control)
+			resumable := state != nil && !state.ManualRebind && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control)
 			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
 			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
@@ -367,6 +367,10 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		return RecoveryResult{}, &config.ValidationError{Message: "Command replay and transcript handoff require explicit approval."}
 	}
 	state := e.value.Recovery
+	if input.Kind == "replay" && state != nil && state.ManualRebind {
+		b.mu.Unlock()
+		return RecoveryResult{}, &config.ValidationError{Message: "A restored inventory entry can reopen its native conversation or shell."}
+	}
 	if input.NativeSessionID != "" && (state == nil || state.Activity == nil || !recovery.ValidNativeID(state.Activity.CLI, input.NativeSessionID)) {
 		b.mu.Unlock()
 		return RecoveryResult{}, &config.ValidationError{Message: "Invalid native conversation selection."}
@@ -392,7 +396,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 			return RecoveryResult{Outcome: "consumed"}, nil
 		}
 	}
-	if input.automaticTask != nil && (state == nil || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
+	if input.automaticTask != nil && (state == nil || state.ManualRebind || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
 		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNativeOnHost(state.Activity, r.recoveryControl)) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
@@ -512,6 +516,9 @@ func (b *Broker) SetAutoRecovery(owner, id string, enabled bool) error {
 		e.value.Recovery = &recovery.State{Version: 1}
 	}
 	e.value.Recovery.AutoResume = enabled
+	if enabled {
+		e.value.Recovery.ManualRebind = false
+	}
 	e.value.Recovery.Revision++
 	if err := b.persistLocked(); err != nil {
 		e.value.Recovery = previous

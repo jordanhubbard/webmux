@@ -17,12 +17,21 @@ type FixtureSession = { id?: string; local_lifecycle?: Lifecycle };
 type BrowserFrame = { control?: { owned?: boolean; available?: boolean; token?: string } };
 
 async function browserCleanupOutcome(response: Reply): Promise<string> {
-  const body = await response.json().catch(() => undefined) as { error?: unknown } | undefined;
+  const body = await response.json().catch(() => undefined) as { error?: unknown; cleanup_reason?: unknown } | undefined;
   switch (body?.error) {
     case 'This viewer does not control the browser. Take control here before changing it.':
       return 'viewer lease refused';
     case 'Browser worker exited with an error; private-file cleanup could not be confirmed on the terminal host':
-      return 'worker cleanup unconfirmed';
+      switch (body.cleanup_reason) {
+        case 'process_identity_unconfirmed':
+        case 'process_exit_unconfirmed':
+        case 'graceful_close_failed':
+        case 'temporary_files_remove_failed':
+        case 'transfer_files_remove_failed':
+          return `worker cleanup unconfirmed (${body.cleanup_reason})`;
+        default:
+          return 'worker cleanup unconfirmed';
+      }
     case 'Browser is still stopping; wait before reopening its saved profile':
       return 'worker still stopping';
     default:
