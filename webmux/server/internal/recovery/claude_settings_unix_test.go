@@ -27,7 +27,7 @@ func TestClaudePolicyInputsCompareTheActiveModeAndSettings(t *testing.T) {
 	}
 	activity := Activity{Cwd: cwd, Argv: []string{"claude", "--permission-mode", "acceptEdits"}}
 	task := &TaskCheckpoint{NativeSessionID: "fixture-native", TaskID: "fixture-prompt", ClaudePermissionMode: "acceptEdits"}
-	digest := claudeSettingsDigest(cwd)
+	digest := claudeSettingsDigest(cwd, activity.Argv)
 	if digest == "" {
 		t.Fatal("could not capture the fixture settings")
 	}
@@ -63,7 +63,7 @@ func TestClaudePolicyInputsCompareTheActiveModeAndSettings(t *testing.T) {
 func TestClaudeSettingsFileDigestTracksManagedFiles(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	cwd, managed := t.TempDir(), t.TempDir()
-	digest := func() string { return claudeSettingsFileDigest(cwd, managed) }
+	digest := func() string { return claudeSettingsFileDigest(cwd, managed, nil) }
 	write := func(path string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(`{"permissions":{"deny":["Bash(echo fixture)"]}}`), 0600); err != nil {
@@ -120,7 +120,7 @@ func TestClaudeSettingsMCPProofIgnoresUnrelatedProfileActivity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	digest := func() string { return claudeSettingsFileDigest(cwd, managed) }
+	digest := func() string { return claudeSettingsFileDigest(cwd, managed, nil) }
 	write(profile, `{"numStartups":5,"projects":{"/test":{"hasTrustDialogAccepted":true,"lastCost":4}}}`)
 	original := digest()
 	if original == "" {

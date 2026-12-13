@@ -29,18 +29,23 @@ func validClaudePermissionMode(mode string) bool {
 }
 
 // Hash file inputs without claiming to observe MDM or server-managed policy.
-func claudeSettingsDigest(cwd string) string {
+func claudeSettingsDigest(cwd string, argv []string) string {
+	options, err := claudeResumeOptions(argv)
+	if err != nil {
+		return ""
+	}
+	directories := claudePluginDirectories(options)
 	switch runtime.GOOS {
 	case "linux":
-		return claudeSettingsFileDigest(cwd, "/etc/claude-code")
+		return claudeSettingsFileDigest(cwd, "/etc/claude-code", directories)
 	case "darwin":
-		return claudeSettingsFileDigest(cwd, "/Library/Application Support/ClaudeCode")
+		return claudeSettingsFileDigest(cwd, "/Library/Application Support/ClaudeCode", directories)
 	default:
 		return ""
 	}
 }
 
-func claudeSettingsFileDigest(cwd, managed string) string {
+func claudeSettingsFileDigest(cwd, managed string, pluginDirs []string) string {
 	if !filepath.IsAbs(cwd) {
 		return ""
 	}
@@ -111,7 +116,7 @@ func claudeSettingsFileDigest(cwd, managed string) string {
 	if !ok || !slices.Equal(managedPaths, current) {
 		return ""
 	}
-	plugins := claudePluginInputDigest(config, home)
+	plugins := claudePluginInputDigest(config, home, cwd, pluginDirs)
 	if plugins == "" {
 		return ""
 	}
@@ -231,7 +236,7 @@ func verifyClaudePolicyInputs(hostSession, key string, activity Activity, task *
 
 	}
 	if task.ClaudeSettingsProof != "" {
-		expected := claudeSettingsProof(key, hostSession, task.NativeSessionID, task.TaskID, claudeSettingsDigest(activity.Cwd))
+		expected := claudeSettingsProof(key, hostSession, task.NativeSessionID, task.TaskID, claudeSettingsDigest(activity.Cwd, activity.Argv))
 		if !hmac.Equal([]byte(task.ClaudeSettingsProof), []byte(expected)) {
 			return errClaudeSettingsChanged
 		}

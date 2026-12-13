@@ -87,28 +87,28 @@ func TestClaudeInlinePluginDigestBindsPathOrderAndContents(t *testing.T) {
 	write(hook, "session setup")
 	write(archive, "first archive bytes")
 	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", "~/inline"+string(os.PathListSeparator)+archive)
-	baseline := claudePluginInputDigest(config, home)
+	baseline := claudePluginInputDigest(config, home, home, nil)
 	if baseline == "" {
 		t.Fatal("the original inline sources were unavailable")
 	}
 	write(hook, "updated session setup")
-	if changed := claudePluginInputDigest(config, home); changed == "" || changed == baseline {
+	if changed := claudePluginInputDigest(config, home, home, nil); changed == "" || changed == baseline {
 		t.Fatal("an inline script change did not change the fingerprint")
 	}
 	write(hook, "session setup")
 	write(archive, "updated archive bytes")
-	if changed := claudePluginInputDigest(config, home); changed == "" || changed == baseline {
+	if changed := claudePluginInputDigest(config, home, home, nil); changed == "" || changed == baseline {
 		t.Fatal("an inline archive change did not change the fingerprint")
 	}
 	write(archive, "first archive bytes")
 	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", archive+string(os.PathListSeparator)+"~/inline")
-	if changed := claudePluginInputDigest(config, home); changed == "" || changed == baseline {
+	if changed := claudePluginInputDigest(config, home, home, nil); changed == "" || changed == baseline {
 		t.Fatal("a change in inline precedence did not change the fingerprint")
 	}
 	if err := os.Remove(archive); err != nil {
 		t.Fatal(err)
 	}
-	if unavailable := claudePluginInputDigest(config, home); unavailable != "" {
+	if unavailable := claudePluginInputDigest(config, home, home, nil); unavailable != "" {
 		t.Fatal("a missing inline archive was treated as verified")
 	}
 }

@@ -19,26 +19,25 @@ type claudeMarketplace struct {
 
 // Include the ordered inline paths because an inline plugin can shadow an
 // installed plugin with the same name. Archive bytes are sampled without extraction.
-func claudePluginInputDigest(config, home string) string {
+func claudePluginInputDigest(config, home, cwd string, explicit []string) string {
 	installed := claudeInstalledPluginDigest(config)
 	if installed == "" {
 		return ""
 	}
 	inline := os.Getenv("CLAUDE_CODE_PLUGIN_DIRS")
-	paths := filepath.SplitList(inline)
+	environment := filepath.SplitList(inline)
+	paths := append(environment, explicit...)
 	if len(paths) > 128 {
 		return ""
 	}
 	files := make(map[string]claudePluginFile)
 	var budget int64 = 16 << 20
 	entriesLeft := 1024
-	for _, path := range paths {
-		if path == "~" {
-			path = home
-		} else if relative, found := strings.CutPrefix(path, "~/"); found {
-			path = filepath.Join(home, relative)
+	for i, path := range paths {
+		if i < len(environment) && !filepath.IsAbs(path) && path != "~" && !strings.HasPrefix(path, "~/") {
+			return ""
 		}
-		path = filepath.Clean(path)
+		path = claudePluginPath(path, home, cwd)
 		if !filepath.IsAbs(path) || filepath.Dir(path) == path {
 			return ""
 		}
@@ -70,9 +69,23 @@ func claudePluginInputDigest(config, home string) string {
 	data, _ := json.Marshal(struct {
 		Installed string
 		Inline    string
+		Explicit  []string
 		Files     map[string]claudePluginFile
-	}{installed, inline, files})
+	}{installed, inline, explicit, files})
 	return sumClaudePluginFile(data)
+}
+
+func claudePluginPath(path, home, cwd string) string {
+	if path == "~" {
+		return home
+	}
+	if relative, found := strings.CutPrefix(path, "~/"); found {
+		return filepath.Join(home, relative)
+	}
+	if !filepath.IsAbs(path) {
+		return filepath.Join(cwd, path)
+	}
+	return filepath.Clean(path)
 }
 
 // Sample the installed plugin files that a new Claude process can read.

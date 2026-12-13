@@ -141,6 +141,20 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 			return nil, errors.New("the native Codex conversation is missing or belongs to a different project")
 		}
 	case "claude":
+		directories := claudePluginDirectories(options)
+		if len(directories) != 0 {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return nil, errors.New("cannot resolve the original Claude plugin paths")
+			}
+			for _, directory := range directories {
+				path := claudePluginPath(directory, home, a.Cwd)
+				if info, err := os.Stat(path); err != nil || !info.IsDir() &&
+					(!info.Mode().IsRegular() || !strings.EqualFold(filepath.Ext(path), ".zip")) {
+					return nil, errors.New("an original Claude plugin directory or archive is unavailable")
+				}
+			}
+		}
 		if claudeStateFileContext(ctx, a.NativeSessionID, a.Cwd) == "" {
 			return nil, errors.New("the native Claude conversation is missing or belongs to a different project")
 		}
