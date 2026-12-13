@@ -219,9 +219,12 @@ func inspectClaudeJournal(ctx context.Context, reader *bufio.Reader, a Activity)
 		if !record.IsSidechain && record.Type == "attachment" {
 			// Claude inserts these context records into the main parent chain
 			// between a submitted prompt and the following assistant response.
+			planContext := record.Attachment.Type == "plan_mode" && a.claudeTurn != nil &&
+				a.claudeTurn.Event == "UserPromptSubmit" && a.claudeTurn.PermissionMode == "plan" &&
+				a.claudeTurn.PromptID == pendingPrompt
 			if pendingTail != "" && record.ParentUUID == pendingTail && validTaskID(record.UUID) &&
 				record.SessionID == a.NativeSessionID && record.Cwd == a.Cwd &&
-				claudePendingContextAttachment(record.Attachment.Type) {
+				(claudePendingContextAttachment(record.Attachment.Type) || planContext) {
 				pendingTail = record.UUID
 			} else {
 				pendingTail = ""
