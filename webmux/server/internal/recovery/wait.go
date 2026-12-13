@@ -261,6 +261,11 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 		if err := valid(state); err != nil {
 			return err
 		}
+		if action.Kind == "native" && prepared.Kind == "native" && prepared.CLI == "codex" {
+			if err := repairCodexWriterPackage(ctx, *state, key, prepared); err != nil {
+				return err
+			}
+		}
 		if fresh != nil {
 			activity := cachedActivity(*state)
 			if activity.NativeEvidence == "native-selection" {

@@ -646,6 +646,7 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 	}
 	a := checkpointActivity(observed, key)
 	checkpoint := unknownTask(a, "recording-paused")
+	var pkg *codexWriterPackage
 	if observed.Recording {
 		previous := observed.TaskCheckpoint
 		if observed.TaskHistory != nil {
@@ -656,17 +657,17 @@ func reconcileHostTask(ctx context.Context, id, key string, observed HostState) 
 		} else {
 			checkpoint = inspectNativeTask(ctx, a, previous, true)
 			if taskHistoryAnchor(checkpoint) && a.NativeEvidence == "process-state" {
-				persistCodexWriterPackage(ctx, observed, a, key)
+				pkg = persistCodexWriterPackage(ctx, observed, a, key)
 			}
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return observed, err
 	}
-	return commitHostTaskObservation(id, key, observed, checkpoint)
+	return commitHostTaskObservation(id, key, observed, checkpoint, pkg)
 }
 
-func commitHostTaskObservation(id, key string, observed HostState, checkpoint *TaskCheckpoint) (HostState, error) {
+func commitHostTaskObservation(id, key string, observed HostState, checkpoint *TaskCheckpoint, pkg *codexWriterPackage) (HostState, error) {
 	var boot *ExecutionBoot
 	if observed.CLI != nil && observed.CLI.Platform == "windows" && taskHistoryAnchor(checkpoint) {
 		boot = currentExecutionBoot()
@@ -680,6 +681,10 @@ func commitHostTaskObservation(id, key string, observed HostState, checkpoint *T
 			reflect.DeepEqual(current.Control, observed.Control) &&
 			reflect.DeepEqual(current.ClaudeTurn, observed.ClaudeTurn) &&
 			reflect.DeepEqual(current.WindowsRebootCheckpoint, observed.WindowsRebootCheckpoint) {
+			if pkg != nil && current.CodexWriter != nil && reflect.DeepEqual(current.CodexWriter, observed.CodexWriter) {
+				current.CodexWriter.Package = pkg
+				current.CodexWriter.Signature = current.CodexWriter.sign(key)
+			}
 			current.Task = sealTaskCheckpoint(checkpoint, key)
 			if taskHistoryAnchor(checkpoint) {
 				current.WindowsRebootCheckpoint = current.bindWindowsRebootCheckpoint(key, boot, current.Task)

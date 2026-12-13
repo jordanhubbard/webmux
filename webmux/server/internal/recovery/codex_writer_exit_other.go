@@ -7,7 +7,10 @@ import (
 	"os"
 )
 
-func persistCodexWriterPackage(context.Context, HostState, Activity, string) {}
+func persistCodexWriterPackage(context.Context, HostState, Activity, string) *codexWriterPackage {
+	return nil
+}
+func repairCodexWriterPackage(context.Context, HostState, string, preparedAction) error { return nil }
 
 func observeCodexWriter(int, string) *codexWriterProcesses { return nil }
 

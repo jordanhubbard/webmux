@@ -24,10 +24,20 @@ type codexWriterProcesses struct {
 	Inode     uint64            `json:"inode"`
 }
 
+// A package receipt binds the live writer's image to the original CLI bytes.
+type codexWriterPackage struct {
+	Home   string `json:"home"`
+	Name   string `json:"name"`
+	UID    uint32 `json:"uid"`
+	Device uint64 `json:"device"`
+	Inode  uint64 `json:"inode"`
+}
+
 type codexWriterWitness struct {
 	CLI       Event                `json:"cli"`
 	Processes codexWriterProcesses `json:"processes"`
 	Signature string               `json:"signature"`
+	Package   *codexWriterPackage  `json:"package,omitempty"`
 }
 
 func (w codexWriterWitness) sign(key string) string {
@@ -52,6 +62,13 @@ func (state *HostState) recordCodexWriter(event Event, processes *codexWriterPro
 			return
 		}
 		witness := codexWriterWitness{CLI: event, Processes: *processes}
+		if prior := state.CodexWriter; prior != nil {
+			old := *prior
+			old.Package, old.Signature = nil, ""
+			if reflect.DeepEqual(old, witness) && hmac.Equal([]byte(prior.Signature), []byte(prior.sign(key))) {
+				return
+			}
+		}
 		witness.Signature = witness.sign(key)
 		state.CodexWriter = &witness
 	case "unavailable":
