@@ -14,7 +14,7 @@
   },
   "scripts": {
     "dev:backend": "npm run build && node scripts/native.mts start",
-    "dev:frontend": "npm run dev --workspace=frontend",
+    "dev:frontend": "node scripts/dev-frontend.mts",
     "build": "npm run build:helpers && npm run build --workspace=frontend && node scripts/native.mts build",
     "build:helpers": "node scripts/run-typescript.mts --project tsconfig.helpers.json",
     "typecheck": "node scripts/check-typescript.mts",
@@ -48,6 +48,7 @@
     "@types/node": "^26.6.6",
     "@types/ws": "^8.5.12",
     "@vitest/coverage-v8": "^5.1.2",
+    "@xterm/xterm": "^6.0.0",
     "argon2": "^0.45.2",
     "js-yaml": "^5.5.0",
     "jsonwebtoken": "^9.0.2",

@@ -12,10 +12,7 @@ type ScrollbackBuffer = {
 export function installAlternateScrollback(term: Terminal): IDisposable {
   const core = (term as unknown as { _core?: {
     buffers?: { normal: ScrollbackBuffer; alt: ScrollbackBuffer };
-    _inputHandler?: { eraseInDisplay(params: { params: number[] }): void };
   } })._core;
-  const input = core?._inputHandler;
-  if (typeof input?.eraseInDisplay !== 'function') return { dispose() {} };
   let installed: ScrollbackBuffer | undefined;
   const extend = () => {
     const buffers = core?.buffers;
@@ -29,15 +26,7 @@ export function installAlternateScrollback(term: Terminal): IDisposable {
   extend();
   // RIS and the transport's snapshot reset replace the underlying buffers.
   const buffers = term.buffer.onBufferChange(extend);
-  const clear = term.parser.registerCsiHandler({ final: 'J' }, params => {
-    // A full alternate-screen redraw starts a fresh screen. Drop stale
-    // history before applying the erase, including when replaying a snapshot.
-    if (params[0] === 2 && term.buffer.active.type === 'alternate' && term.buffer.active.baseY > 0) {
-      input.eraseInDisplay({ params: [3] });
-    }
-    return false;
-  });
-  return { dispose() { buffers.dispose(); clear.dispose(); } };
+  return buffers;
 }
 
 // A minimal mutable holder, compatible with React's MutableRefObject<boolean>.

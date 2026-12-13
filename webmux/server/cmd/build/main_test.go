@@ -100,6 +100,12 @@ func TestCanonicalBuilderLinksMetadataIntoRunningServer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(web, "index.html"), []byte("<html>owned builder fixture</html>"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(filepath.Join(web, "wasm"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(web, "wasm", "ghostty-vt.wasm"), []byte("\x00asm\x01\x00\x00\x00"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	executable := filepath.Join(root, "webmux")
 	if runtime.GOOS == "windows" {
 		executable += ".exe"
@@ -177,5 +183,13 @@ func TestCanonicalBuilderLinksMetadataIntoRunningServer(t *testing.T) {
 		}
 	} else if value.Build.Revision == nil || *value.Build.Revision != expected.revision || value.Build.Modified == nil || *value.Build.Modified != (expected.modified == "true") {
 		t.Fatal("staged build lost original Git observations", value.Build)
+	}
+	wasmResp, err := client.Get(origin + "/wasm/ghostty-vt.wasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wasmResp.Body.Close()
+	if wasmResp.StatusCode != 200 || wasmResp.Header.Get("Content-Type") != "application/wasm" {
+		t.Fatalf("embedded server failed to serve ghostty-vt.wasm: status=%d content-type=%q", wasmResp.StatusCode, wasmResp.Header.Get("Content-Type"))
 	}
 }

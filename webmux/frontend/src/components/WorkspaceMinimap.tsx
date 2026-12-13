@@ -41,11 +41,13 @@ export function WorkspaceMinimap({ scrollRef, sessions, numCols, numRows, tileWi
     gridH={numRows * tileHeight + (numRows + 1) * gap} />;
 }
 
-export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH }: {
+export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow = false, inline = false }: {
   scrollRef: RefObject<HTMLDivElement | null>;
   tiles: WorkspaceOverviewTile[];
   gridW: number;
   gridH: number;
+  alwaysShow?: boolean;
+  inline?: boolean;
 }) {
   const [viewport, setViewport] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [visible, setVisible] = useState(false);
@@ -65,7 +67,13 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH }: {
 
     const sync = () => {
       setViewport({ x: el.scrollLeft, y: el.scrollTop, w: el.clientWidth, h: el.clientHeight });
-      setVisible(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+      setVisible(
+        alwaysShow ||
+        el.scrollWidth > el.clientWidth + 1 ||
+        el.scrollHeight > el.clientHeight + 1 ||
+        (el.clientWidth > 0 && gridW > el.clientWidth + 1) ||
+        (el.clientHeight > 0 && gridH > el.clientHeight + 1),
+      );
     };
     sync();
     el.addEventListener('scroll', sync, { passive: true });
@@ -77,7 +85,7 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH }: {
       window.removeEventListener('resize', sync);
       ro?.disconnect();
     };
-  }, [scrollRef, tiles.length, gridW, gridH]);
+  }, [scrollRef, tiles.length, gridW, gridH, alwaysShow]);
 
   const jumpTo = useCallback((clientX: number, clientY: number) => {
     const el = scrollRef.current;
@@ -115,10 +123,9 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH }: {
   return (
     <div
       style={{
-        position: 'absolute',
-        bottom: PAD,
-        right: PAD,
-        zIndex: 50,
+        ...(inline
+          ? { alignSelf: 'flex-end', flexShrink: 0, margin: 6 }
+          : { position: 'absolute', bottom: PAD, right: PAD, zIndex: 50 }),
         background: 'rgba(13, 13, 26, 0.92)',
         border: '1px solid #333366',
         borderRadius: 6,

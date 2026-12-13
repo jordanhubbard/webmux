@@ -19,7 +19,19 @@ func TestStaticAssetsNavigationAndCache(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(s.webDir, "assets"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(filepath.Join(s.webDir, "wasm"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.webDir, "wasm", "ghostty-vt.wasm"), []byte("\x00asm\x01\x00\x00\x00"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	handler := s.Handler()
+	wasmResp := request(handler, "GET", "/wasm/ghostty-vt.wasm", "", "")
+	requireStatus(t, wasmResp, 200)
+	if wasmResp.Header().Get("Content-Type") != "application/wasm" {
+		t.Fatalf("expected application/wasm, got %q", wasmResp.Header().Get("Content-Type"))
+	}
+	requireStatus(t, request(handler, "GET", "/wasm/missing.wasm", "", ""), 404)
 	for _, url := range []string{"/", "/index.html", "/workspace/terminals", "/assets/"} {
 		response := request(handler, "GET", url, "", "")
 		requireStatus(t, response, 200)
@@ -88,11 +100,18 @@ func TestStaticFilesConfinedToBuild(t *testing.T) {
 func TestEmbeddedAssetsCacheIdentityAndRanges(t *testing.T) {
 	s, _ := fixture(t, "local")
 	files := fstest.MapFS{
-		"index.html":    &fstest.MapFile{Data: []byte("<html>standalone</html>")},
-		"assets/app.js": &fstest.MapFile{Data: []byte("version-one")},
+		"index.html":           &fstest.MapFile{Data: []byte("<html>standalone</html>")},
+		"assets/app.js":        &fstest.MapFile{Data: []byte("version-one")},
+		"wasm/ghostty-vt.wasm": &fstest.MapFile{Data: []byte("\x00asm\x01\x00\x00\x00")},
 	}
 	s.webFS = files
 	handler := s.Handler()
+	wasmResp := request(handler, "GET", "/wasm/ghostty-vt.wasm", "", "")
+	requireStatus(t, wasmResp, 200)
+	if wasmResp.Header().Get("Content-Type") != "application/wasm" || wasmResp.Header().Get("ETag") == "" {
+		t.Fatalf("unexpected embedded wasm headers: %v", wasmResp.Header())
+	}
+	requireStatus(t, request(handler, "GET", "/wasm/missing.wasm", "", ""), 404)
 	first := request(handler, "GET", "/assets/app.js", "", "")
 	requireStatus(t, first, 200)
 	etag := first.Header().Get("ETag")

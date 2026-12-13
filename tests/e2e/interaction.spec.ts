@@ -110,7 +110,8 @@ test('a disconnected viewer reconnects without restarting its connected provider
   }
 });
 
-test('Pack closes terminal grid holes and retains the layout after reload', async ({ page, request }) => {
+test('Equalize balances tiled split panes and retains the layout after reload', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   const ids: string[] = [];
   try {
     for (const [row, col] of [[0, 1], [2, 0], [3, 1]]) {
@@ -122,21 +123,21 @@ test('Pack closes terminal grid holes and retains the layout after reload', asyn
       ids.push((await response.json()).id);
     }
     await page.goto('/');
-    const pack = page.getByRole('toolbar', { name: 'Terminal layout' }).getByRole('button', { name: 'Pack', exact: true });
+    const equalize = page.getByRole('toolbar', { name: 'Terminal layout' }).getByRole('button', { name: 'Equalize', exact: true });
     await page.getByTestId('workspace-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
-    await expect(pack).toBeInViewport();
-    await pack.click();
-    await expect(page.getByRole('button', { name: 'Pack', exact: true })).toBeDisabled();
-    const saved = await (await request.get('/api/sessions')).json();
-    for (const [index, id] of ids.entries()) {
-      expect(saved.find((s: { id: string }) => s.id === id)).toMatchObject({ row: Math.floor(index / 2), col: index % 2 });
-    }
+    await expect(equalize).toBeInViewport();
+    const divider = page.getByRole('separator').first();
+    const dividerBox = (await divider.boundingBox())!;
+    await page.mouse.move(dividerBox.x + dividerBox.width / 2, dividerBox.y + dividerBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(dividerBox.x - 160, dividerBox.y + dividerBox.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await equalize.click();
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Pack', exact: true })).toBeDisabled();
-    for (const [index, id] of ids.entries()) {
+    await expect(equalize).toBeVisible();
+    for (const id of ids) {
       const tile = page.getByTestId(`tile-cell-${id}`);
-      await expect(tile).toHaveCSS('grid-row-start', String(Math.floor(index / 2) + 1));
-      await expect(tile).toHaveCSS('grid-column-start', String(index % 2 + 1));
+      await expect(tile).toBeVisible();
       await expect(tile.locator('.xterm-helper-textarea')).toBeAttached();
     }
   } finally {

@@ -1,0 +1,386 @@
+// Immutable Binary Space Partitioning (BSP) tiling layout tree.
+// Supports arbitrary nested horizontal/vertical splits, resizable ratios,
+// drag-to-dock drop zones, directional focus navigation, and equalization.
+
+export type SplitDirection = 'horizontal' | 'vertical';
+export type DropZone = 'left' | 'right' | 'top' | 'bottom' | 'center';
+export type NavDirection = 'left' | 'right' | 'up' | 'down';
+
+export interface LeafNode {
+  kind: 'leaf';
+  sessionId: string;
+}
+
+export interface SplitNode {
+  kind: 'split';
+  id: string;
+  direction: SplitDirection; // 'horizontal' = side-by-side (left | right), 'vertical' = stacked (top / bottom)
+  ratio: number; // fraction in [0.12, 0.88] allocated to `first`
+  first: LayoutNode;
+  second: LayoutNode;
+}
+
+export type LayoutNode = LeafNode | SplitNode;
+
+export interface NormalizedRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const MIN_RATIO = 0.12;
+const MAX_RATIO = 0.88;
+const STORAGE_KEY = 'webmux-tiling-layout-v1';
+
+let nextSplitSeq = 1;
+function makeSplitId(): string {
+  return `split-${Date.now().toString(36)}-${(nextSplitSeq++).toString(36)}`;
+}
+
+export function clampRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return 0.5;
+  return Math.max(MIN_RATIO, Math.min(MAX_RATIO, ratio));
+}
+
+export function listSessionIds(node: LayoutNode | null): string[] {
+  if (!node) return [];
+  if (node.kind === 'leaf') return [node.sessionId];
+  return [...listSessionIds(node.first), ...listSessionIds(node.second)];
+}
+
+export function containsSession(node: LayoutNode | null, sessionId: string): boolean {
+  if (!node) return false;
+  if (node.kind === 'leaf') return node.sessionId === sessionId;
+  return containsSession(node.first, sessionId) || containsSession(node.second, sessionId);
+}
+
+export function computeNormalizedRects(
+  node: LayoutNode | null,
+  bounds: NormalizedRect = { x: 0, y: 0, w: 1, h: 1 },
+  out = new Map<string, NormalizedRect>(),
+): Map<string, NormalizedRect> {
+  if (!node) return out;
+  if (node.kind === 'leaf') {
+    out.set(node.sessionId, bounds);
+    return out;
+  }
+  const r = clampRatio(node.ratio);
+  if (node.direction === 'horizontal') {
+    const w1 = bounds.w * r;
+    computeNormalizedRects(node.first, { x: bounds.x, y: bounds.y, w: w1, h: bounds.h }, out);
+    computeNormalizedRects(node.second, { x: bounds.x + w1, y: bounds.y, w: bounds.w - w1, h: bounds.h }, out);
+  } else {
+    const h1 = bounds.h * r;
+    computeNormalizedRects(node.first, { x: bounds.x, y: bounds.y, w: bounds.w, h: h1 }, out);
+    computeNormalizedRects(node.second, { x: bounds.x, y: bounds.y + h1, w: bounds.w, h: bounds.h - h1 }, out);
+  }
+  return out;
+}
+
+export function splitRoot(
+  tree: LayoutNode | null,
+  direction: SplitDirection,
+  newSessionId: string,
+  place: 'after' | 'before' = 'after',
+  ratio = 0.5,
+): LayoutNode {
+  const leaf: LeafNode = { kind: 'leaf', sessionId: newSessionId };
+  if (!tree) return leaf;
+  return {
+    kind: 'split',
+    id: makeSplitId(),
+    direction,
+    ratio: clampRatio(ratio),
+    first: place === 'before' ? leaf : tree,
+    second: place === 'before' ? tree : leaf,
+  };
+}
+
+/**
+ * Compute additive minimum pixel dimensions for a tiling tree so panes stay
+ * comfortably readable on a 2D virtual canvas without jumping during divider drags.
+ */
+export function computeMinTreeSize(
+  node: LayoutNode | null,
+  minPaneWidth: number,
+  minPaneHeight: number,
+  dividerSize = 6,
+): { width: number; height: number } {
+  if (!node) return { width: 0, height: 0 };
+  if (node.kind === 'leaf') {
+    return { width: minPaneWidth, height: minPaneHeight };
+  }
+  const a = computeMinTreeSize(node.first, minPaneWidth, minPaneHeight, dividerSize);
+  const b = computeMinTreeSize(node.second, minPaneWidth, minPaneHeight, dividerSize);
+  if (node.direction === 'horizontal') {
+    return {
+      width: a.width + b.width + dividerSize,
+      height: Math.max(a.height, b.height),
+    };
+  }
+  return {
+    width: Math.max(a.width, b.width),
+    height: a.height + b.height + dividerSize,
+  };
+}
+
+export function splitSession(
+  tree: LayoutNode | null,
+  targetSessionId: string,
+  direction: SplitDirection,
+  newSessionId: string,
+  place: 'after' | 'before' = 'after',
+  ratio = 0.5,
+): LayoutNode {
+  if (!tree) return { kind: 'leaf', sessionId: newSessionId };
+  if (tree.kind === 'leaf') {
+    if (tree.sessionId !== targetSessionId) return tree;
+    const newLeaf: LeafNode = { kind: 'leaf', sessionId: newSessionId };
+    return {
+      kind: 'split',
+      id: makeSplitId(),
+      direction,
+      ratio: clampRatio(ratio),
+      first: place === 'before' ? newLeaf : tree,
+      second: place === 'before' ? tree : newLeaf,
+    };
+  }
+  const nextFirst = splitSession(tree.first, targetSessionId, direction, newSessionId, place, ratio);
+  if (nextFirst !== tree.first) return { ...tree, first: nextFirst };
+  const nextSecond = splitSession(tree.second, targetSessionId, direction, newSessionId, place, ratio);
+  if (nextSecond !== tree.second) return { ...tree, second: nextSecond };
+  return tree;
+}
+
+export function removeSession(tree: LayoutNode | null, sessionId: string): LayoutNode | null {
+  if (!tree) return null;
+  if (tree.kind === 'leaf') {
+    return tree.sessionId === sessionId ? null : tree;
+  }
+  const nextFirst = removeSession(tree.first, sessionId);
+  const nextSecond = removeSession(tree.second, sessionId);
+  if (!nextFirst && !nextSecond) return null;
+  if (!nextFirst) return nextSecond;
+  if (!nextSecond) return nextFirst;
+  if (nextFirst === tree.first && nextSecond === tree.second) return tree;
+  return { ...tree, first: nextFirst, second: nextSecond };
+}
+
+export function setSplitRatio(tree: LayoutNode | null, splitId: string, ratio: number): LayoutNode | null {
+  if (!tree || tree.kind === 'leaf') return tree;
+  if (tree.id === splitId) {
+    const clamped = clampRatio(ratio);
+    return clamped === tree.ratio ? tree : { ...tree, ratio: clamped };
+  }
+  const nextFirst = setSplitRatio(tree.first, splitId, ratio)!;
+  if (nextFirst !== tree.first) return { ...tree, first: nextFirst };
+  const nextSecond = setSplitRatio(tree.second, splitId, ratio)!;
+  if (nextSecond !== tree.second) return { ...tree, second: nextSecond };
+  return tree;
+}
+
+function axisWeight(node: LayoutNode, direction: SplitDirection): number {
+  if (node.kind === 'leaf') return 1;
+  if (node.direction === direction) {
+    return axisWeight(node.first, direction) + axisWeight(node.second, direction);
+  }
+  return Math.max(axisWeight(node.first, direction), axisWeight(node.second, direction));
+}
+
+/** Balance all split ratios proportionally to pane counts along each split axis. */
+export function equalizeSplits(tree: LayoutNode | null): LayoutNode | null {
+  if (!tree || tree.kind === 'leaf') return tree;
+  const first = equalizeSplits(tree.first)!;
+  const second = equalizeSplits(tree.second)!;
+  const w1 = axisWeight(first, tree.direction);
+  const w2 = axisWeight(second, tree.direction);
+  const ratio = clampRatio(w1 / (w1 + w2));
+  return { ...tree, ratio, first, second };
+}
+
+export function swapSessions(tree: LayoutNode | null, a: string, b: string): LayoutNode | null {
+  if (!tree || a === b) return tree;
+  if (tree.kind === 'leaf') {
+    if (tree.sessionId === a) return { kind: 'leaf', sessionId: b };
+    if (tree.sessionId === b) return { kind: 'leaf', sessionId: a };
+    return tree;
+  }
+  const first = swapSessions(tree.first, a, b)!;
+  const second = swapSessions(tree.second, a, b)!;
+  if (first === tree.first && second === tree.second) return tree;
+  return { ...tree, first, second };
+}
+
+/** Move sourceSessionId to dock next to (or swap with) targetSessionId. */
+export function moveSessionToZone(
+  tree: LayoutNode | null,
+  sourceSessionId: string,
+  targetSessionId: string,
+  zone: DropZone,
+): LayoutNode | null {
+  if (!tree || sourceSessionId === targetSessionId) return tree;
+  if (!containsSession(tree, sourceSessionId) || !containsSession(tree, targetSessionId)) return tree;
+  if (zone === 'center') return swapSessions(tree, sourceSessionId, targetSessionId);
+
+  const withoutSource = removeSession(tree, sourceSessionId);
+  if (!withoutSource) return { kind: 'leaf', sessionId: sourceSessionId };
+
+  const direction: SplitDirection = zone === 'left' || zone === 'right' ? 'horizontal' : 'vertical';
+  const place: 'before' | 'after' = zone === 'left' || zone === 'top' ? 'before' : 'after';
+  return splitSession(withoutSource, targetSessionId, direction, sourceSessionId, place, 0.5);
+}
+
+/**
+ * Reconcile persisted tree with the current list of visible session IDs:
+ * - Drops sessions that were closed or minimized.
+ * - Inserts newly added sessions by splitting either preferredTarget or the
+ *   largest pane along its longer dimension (aspect-aware BSP tiling).
+ */
+export function reconcileTree(
+  tree: LayoutNode | null,
+  visibleSessionIds: string[],
+  viewportAspect = 16 / 9,
+  preferredTargetId?: string | null,
+): LayoutNode | null {
+  const validSet = new Set(visibleSessionIds);
+
+  // Prune missing / duplicate leaves
+  const seen = new Set<string>();
+  const prune = (node: LayoutNode | null): LayoutNode | null => {
+    if (!node) return null;
+    if (node.kind === 'leaf') {
+      if (!validSet.has(node.sessionId) || seen.has(node.sessionId)) return null;
+      seen.add(node.sessionId);
+      return node;
+    }
+    const f = prune(node.first);
+    const s = prune(node.second);
+    if (!f && !s) return null;
+    if (!f) return s;
+    if (!s) return f;
+    if (f === node.first && s === node.second) return node;
+    return { ...node, first: f, second: s };
+  };
+
+  let current = prune(tree);
+
+  for (const id of visibleSessionIds) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (!current) {
+      current = { kind: 'leaf', sessionId: id };
+      continue;
+    }
+    const rects = computeNormalizedRects(current);
+    let targetId = preferredTargetId && rects.has(preferredTargetId) ? preferredTargetId : '';
+    let bestArea = -1;
+    if (!targetId) {
+      for (const [sid, rect] of rects) {
+        const area = rect.w * rect.h;
+        if (area > bestArea) {
+          bestArea = area;
+          targetId = sid;
+        }
+      }
+    }
+    const targetRect = rects.get(targetId) ?? { x: 0, y: 0, w: 1, h: 1 };
+    const direction: SplitDirection =
+      targetRect.w * viewportAspect >= targetRect.h ? 'horizontal' : 'vertical';
+    current = splitSession(current, targetId, direction, id, 'after', 0.5);
+  }
+
+  return current;
+}
+
+/** Find the closest pane in a cardinal direction for keyboard focus navigation. */
+export function findDirectionalNeighbor(
+  tree: LayoutNode | null,
+  sessionId: string,
+  direction: NavDirection,
+): string | null {
+  const rects = computeNormalizedRects(tree);
+  const src = rects.get(sessionId);
+  if (!src) return null;
+
+  const srcCx = src.x + src.w / 2;
+  const srcCy = src.y + src.h / 2;
+  const eps = 1e-4;
+
+  let bestId: string | null = null;
+  let bestScore = Infinity;
+
+  for (const [candidateId, r] of rects) {
+    if (candidateId === sessionId) continue;
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+
+    if (direction === 'left' || direction === 'right') {
+      const aligned = direction === 'left' ? r.x + r.w <= src.x + eps : r.x >= src.x + src.w - eps;
+      if (!aligned) continue;
+      const overlapY = Math.min(src.y + src.h, r.y + r.h) - Math.max(src.y, r.y);
+      if (overlapY <= eps) continue;
+      const primaryDist = direction === 'left' ? src.x - (r.x + r.w) : r.x - (src.x + src.w);
+      const secondaryDist = Math.abs(cy - srcCy);
+      const score = primaryDist * 10 + secondaryDist;
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = candidateId;
+      }
+    } else {
+      const aligned = direction === 'up' ? r.y + r.h <= src.y + eps : r.y >= src.y + src.h - eps;
+      if (!aligned) continue;
+      const overlapX = Math.min(src.x + src.w, r.x + r.w) - Math.max(src.x, r.x);
+      if (overlapX <= eps) continue;
+      const primaryDist = direction === 'up' ? src.y - (r.y + r.h) : r.y - (src.y + src.h);
+      const secondaryDist = Math.abs(cx - srcCx);
+      const score = primaryDist * 10 + secondaryDist;
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = candidateId;
+      }
+    }
+  }
+  return bestId;
+}
+
+// --- Persistence (localStorage, strictly validated) ---
+
+function isValidNode(value: unknown, depth = 0): value is LayoutNode {
+  if (depth > 32 || !value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  if (v.kind === 'leaf') {
+    return typeof v.sessionId === 'string' && v.sessionId.length > 0;
+  }
+  if (v.kind === 'split') {
+    return (
+      typeof v.id === 'string' &&
+      (v.direction === 'horizontal' || v.direction === 'vertical') &&
+      typeof v.ratio === 'number' &&
+      Number.isFinite(v.ratio) &&
+      isValidNode(v.first, depth + 1) &&
+      isValidNode(v.second, depth + 1)
+    );
+  }
+  return false;
+}
+
+export function loadSavedTilingTree(): LayoutNode | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidNode(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTilingTree(tree: LayoutNode | null): void {
+  try {
+    if (!tree) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, JSON.stringify(tree));
+  } catch {
+    // Ignore quota/private-mode storage failures
+  }
+}

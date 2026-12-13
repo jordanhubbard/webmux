@@ -142,6 +142,37 @@ func TestFederationNativeRendererProfilePreservesOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitOutput(c, "P:"+string(pid)+";")
+	if err := c.WriteJSON(session.Event{"type": "input", "data": "A"}); err != nil {
+		t.Fatal(err)
+	}
+	waitOutput(c, "ALT_LIVE")
+	_ = c.Close()
+	if _, err := b.sessions.Reconnect("owner", current.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	c = dialSocket(t, endpoint+"&snapshot_profile="+profile)
+	defer c.Close()
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	var replay strings.Builder
+	for !strings.Contains(replay.String(), "\x1b]7777;webmux.replay.v2;") {
+		var event session.Event
+		if err := c.ReadJSON(&event); err != nil {
+			t.Fatal("read alternate-screen snapshot", err)
+		}
+		if data, ok := event["data"].(string); ok {
+			replay.WriteString(data)
+		}
+	}
+	restore := replay.String()
+	old, live := strings.Index(restore, "ALT_OLD"), strings.Index(restore, "ALT_LIVE")
+	if old < 0 || live <= old {
+		t.Fatal("the new viewer did not receive ordered alternate-screen history")
+	}
+	if err := c.WriteJSON(session.Event{"type": "input", "data": "P"}); err != nil {
+		t.Fatal(err)
+	}
+	waitOutput(c, "P:"+string(pid)+";")
+
 	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	identity, err := nativeprovider.Probe(ctx, saved.Identity, current.RecoveryKey)

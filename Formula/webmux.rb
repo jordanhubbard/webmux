@@ -79,6 +79,7 @@ class Webmux < Formula
       health = shell_output("curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:#{port}/api/health")
       assert_equal "ok", JSON.parse(health)["status"]
       assert_match '<div id="root">', shell_output("curl --fail http://127.0.0.1:#{port}/")
+      assert_match "application/wasm", shell_output("curl --fail -sI http://127.0.0.1:#{port}/wasm/ghostty-vt.wasm")
       assert_path_exists testpath/"state/config/auth.yaml"
       require "net/http"
       require "securerandom"
