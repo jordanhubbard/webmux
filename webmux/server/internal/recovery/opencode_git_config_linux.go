@@ -272,7 +272,7 @@ func gitConfigDiscardStage(parent, stage int, name string) {
 	_ = unix.Unlinkat(parent, name, unix.AT_REMOVEDIR)
 }
 
-func publishGitConfig(parent int, old openCodeGitLocalInput, data []byte, key string) error {
+func publishGitConfig(parent int, old openCodeLocalInput, data []byte, key string) error {
 	name := filepath.Base(old.Path)
 	boot := currentExecutionBoot()
 	birth, _, err := codexProcessState(os.Getpid())

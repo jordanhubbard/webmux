@@ -83,7 +83,7 @@ func TestOpenCodeGitViewKeepsGitConfigAndNativeWrites(t *testing.T) {
 				if err != nil && !os.IsNotExist(err) {
 					t.Fatal(err)
 				}
-				plan.Git.Local = append(plan.Git.Local, openCodeGitLocalInput{
+				plan.Git.Local = append(plan.Git.Local, openCodeLocalInput{
 					Path: path, Content: data, Present: err == nil, ParentDevice: uint64(parent.Dev), ParentInode: parent.Ino,
 				})
 			}
@@ -453,5 +453,69 @@ func testOpenCodeGitWatchAfterDetach(t *testing.T, view *openCodeGitViewProcess,
 	waitForEvent(watch, "moved", unix.IN_DELETE|unix.IN_ISDIR)
 	if _, err := os.Stat(filepath.Join(alias, "moved")); !os.IsNotExist(err) {
 		t.Fatalf("deleted directory is still visible in the view: %v", err)
+	}
+}
+
+func TestOpenCodeProjectViewMasksChangedStartupInputs(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("FUSE unavailable")
+	}
+	project := t.TempDir()
+	settings := filepath.Join(project, "opencode.json")
+	missing := filepath.Join(project, "opencode.jsonc")
+	plugins := filepath.Join(project, ".opencode", "plugins")
+	if err := os.MkdirAll(plugins, 0700); err != nil {
+		t.Fatal(err)
+	}
+	startup := []byte(`{"model":"fixture/original"}`)
+	if err := os.WriteFile(settings, startup, 0600); err != nil {
+		t.Fatal(err)
+	}
+	plan := &openCodeSnapshotLaunch{Root: t.TempDir()}
+	for _, path := range []string{settings, missing, plugins} {
+		var parent unix.Stat_t
+		if err := unix.Stat(filepath.Dir(path), &parent); err != nil {
+			t.Fatal(err)
+		}
+		input := openCodeLocalInput{Path: path, Present: path != missing, Directory: path == plugins,
+			ParentDevice: uint64(parent.Dev), ParentInode: parent.Ino}
+		if path == settings {
+			input.Content = startup
+		}
+		plan.ProjectInputs = append(plan.ProjectInputs, input)
+	}
+	view, err := startOwnedOpenCodeGitView(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer view.close()
+	stable := view.state.Routes[0].Mount
+	atomicallyReplaced := filepath.Join(project, "studio-save")
+	if err := os.WriteFile(atomicallyReplaced, []byte(`{"plugins":["external"]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(atomicallyReplaced, settings); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{missing, filepath.Join(plugins, "added.js")} {
+		if err := os.WriteFile(path, []byte("fixture change"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(stable, "opencode.json")); err != nil || !bytes.Equal(got, startup) {
+		t.Fatalf("project loaded changed configuration: %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(stable, "opencode.jsonc")); !os.IsNotExist(err) {
+		t.Fatalf("project exposed formerly absent configuration: %v", err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(stable, ".opencode", "plugins")); err != nil || len(entries) != 0 {
+		t.Fatalf("project exposed a new plugin: %v, %v", entries, err)
+	}
+	live := filepath.Join(stable, "ordinary.txt")
+	if err := os.WriteFile(live, []byte("live project write"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(project, "ordinary.txt")); err != nil || string(got) != "live project write" {
+		t.Fatalf("ordinary project write did not reach the backing tree: %q, %v", got, err)
 	}
 }

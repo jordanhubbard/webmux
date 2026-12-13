@@ -186,7 +186,11 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	for _, dir := range pluginDirs {
 		for _, name := range []string{"plugin", "plugins"} {
-			if err := inputs.addTree(filepath.Join(dir, name), name == "plugins" && dir != systemRoot); err != nil {
+			path := filepath.Join(dir, name)
+			if err := inputs.addTree(path, name == "plugins" && dir != systemRoot); err != nil {
+				return "", err
+			}
+			if err := inputs.captureProjectPluginDirectory(path); err != nil {
 				return "", err
 			}
 		}
@@ -276,7 +280,7 @@ func openCodeTruthy(value string) bool {
 
 func (p *openCodeInputProof) addConfig(path string) error {
 	var text bytes.Buffer
-	if err := p.addStandaloneFile(path, &text); err != nil {
+	if _, err := p.addProjectStartupFile(path, &text); err != nil {
 		return err
 	}
 	return p.addConfigReferences(filepath.Dir(path), text.String(), nil)
@@ -618,10 +622,94 @@ func (p *openCodeInputProof) gitLocalStartupText(path string) (string, error) {
 		return "", errOpenCodeGitLocalConfig
 	}
 	git := &p.systemGit.capture.Git
-	git.Local = append(git.Local, openCodeGitLocalInput{
+	git.Local = append(git.Local, openCodeLocalInput{
 		Path: path, Present: present, Content: data.Bytes(), ParentDevice: uint64(before.Dev), ParentInode: before.Ino,
 	})
 	return data.String(), nil
+}
+
+// Only project-owned inputs use this projection. User and system inputs
+// are still proved independently with their native precedence.
+func (p *openCodeInputProof) projectsStartupPath(path string) bool {
+	if runtime.GOOS != "linux" || p.systemGit == nil || p.systemGit.capture == nil ||
+		p.projectRoot == "" || p.projectRoot == "/" {
+		return false
+	}
+	relative, err := filepath.Rel(p.projectRoot, path)
+	return err == nil && relative != "." && filepath.IsLocal(relative)
+}
+
+func (p *openCodeInputProof) addProjectStartupFile(path string, content io.Writer) (bool, error) {
+	if !p.projectsStartupPath(path) {
+		return p.addStandaloneFileWithPresence(path, content)
+	}
+	var capture bytes.Buffer
+	present, err := p.addStandaloneFileWithPresence(path, &capture)
+	if err != nil {
+		return false, err
+	}
+	if content != nil {
+		if _, err := content.Write(capture.Bytes()); err != nil {
+			return false, err
+		}
+	}
+	return present, p.recordProjectStartupPath(path, present, false, capture.Bytes())
+}
+
+func (p *openCodeInputProof) captureProjectPluginDirectory(path string) error {
+	if !p.projectsStartupPath(path) {
+		return nil
+	}
+	for i := len(p.namedInputs) - 1; i >= 0; i-- {
+		input := p.namedInputs[i]
+		if input.path != path {
+			continue
+		}
+		if input.stat == nil {
+			return p.recordProjectStartupPath(path, false, false, nil)
+		}
+		// An executable plugin with a mutable dependency graph remains
+		// manual. Pin the empty directory so later code cannot appear.
+		if input.directory == nil || len(*input.directory) != 0 {
+			return errOpenCodeAutomaticPlugin
+		}
+		return p.recordProjectStartupPath(path, true, true, nil)
+	}
+	return ErrOpenCodeNotDispatched
+}
+
+func (p *openCodeInputProof) recordProjectStartupPath(path string, present, directory bool, content []byte) error {
+	var parent unix.Stat_t
+	for {
+		err := unix.Lstat(filepath.Dir(path), &parent)
+		if err == nil && parent.Mode&unix.S_IFMT == unix.S_IFDIR {
+			break
+		}
+		if present || !errors.Is(err, unix.ENOENT) || filepath.Dir(path) == p.projectRoot {
+			return ErrOpenCodeNotDispatched
+		}
+		// Bind an absent ancestor when the native loader could later
+		// discover a directory and all of its descendants at once.
+		path = filepath.Dir(path)
+		p.observeNamedInput(path, nil)
+	}
+	inputs := &p.systemGit.capture.ProjectInputs
+	for _, input := range *inputs {
+		if input.Path == path {
+			if input.Present != present || input.Directory != directory || !bytes.Equal(input.Content, content) {
+				return ErrOpenCodeNotDispatched
+			}
+			return nil
+		}
+	}
+	if len(*inputs) >= 256 {
+		return ErrOpenCodeNotDispatched
+	}
+	*inputs = append(*inputs, openCodeLocalInput{
+		Path: path, Present: present, Directory: directory, Content: content,
+		ParentDevice: uint64(parent.Dev), ParentInode: parent.Ino,
+	})
+	return nil
 }
 
 func openCodeRelativePath(dir, path string) string {

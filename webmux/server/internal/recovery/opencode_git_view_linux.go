@@ -27,7 +27,7 @@ type openCodeGitView struct {
 	backing *os.File
 	device  uint64
 	inode   uint64
-	parents map[string]openCodeGitLocalInput
+	parents map[string]openCodeLocalInput
 	inputs  map[string]*gitViewFile
 	watch   *openCodeGitWatch
 
@@ -41,12 +41,23 @@ type openCodeGitView struct {
 
 type gitViewFile struct {
 	fs.Inode
-	input openCodeGitLocalInput
+	input openCodeLocalInput
 	inode uint64
 }
 
+func (f *gitViewFile) mode() uint32 {
+	if f.input.Directory {
+		return unix.S_IFDIR | 0555
+	}
+	return unix.S_IFREG | 0444
+}
+
+func (f *gitViewFile) Readdir(context.Context) (fs.DirStream, syscall.Errno) {
+	return fs.NewListDirStream(nil), 0
+}
+
 func (f *gitViewFile) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	out.Mode = unix.S_IFREG | 0444
+	out.Mode = f.mode()
 	out.Size = uint64(len(f.input.Content))
 	out.Nlink = 1
 	out.Ino = f.inode
@@ -76,14 +87,14 @@ func (f *gitViewFile) Setattr(context.Context, fs.FileHandle, *fuse.SetAttrIn, *
 	return unix.EROFS
 }
 
-func newOpenCodeGitView(source string, inputs []openCodeGitLocalInput) (*openCodeGitView, error) {
+func newOpenCodeGitView(source string, inputs []openCodeLocalInput) (*openCodeGitView, error) {
 	fd, err := unix.Open(source, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
 	v := &openCodeGitView{
 		backing:        os.NewFile(uintptr(fd), source),
-		parents:        make(map[string]openCodeGitLocalInput),
+		parents:        make(map[string]openCodeLocalInput),
 		inputs:         make(map[string]*gitViewFile),
 		configDrafts:   make(map[string]*gitConfigDraft),
 		updatedConfigs: make(map[string]*gitViewFile),
@@ -198,7 +209,8 @@ func (v *openCodeGitView) configLock(path string) bool {
 	}
 	switch filepath.Base(config) {
 	case "config", "config.worktree":
-		return v.inputs[config] != nil
+		input := v.inputs[config]
+		return input != nil && input.input.GitConfig
 	default:
 		return false
 	}
@@ -309,7 +321,7 @@ func (n *gitViewNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 		file.Getattr(ctx, nil, &attr)
 		out.Attr = attr.Attr
 		node := &gitViewFile{input: file.input, inode: file.inode}
-		return n.NewInode(ctx, node, fs.StableAttr{Mode: unix.S_IFREG, Ino: file.inode}), 0
+		return n.NewInode(ctx, node, fs.StableAttr{Mode: file.mode(), Ino: file.inode}), 0
 	}
 	fd, err := openGitViewAt(parent, name, unix.O_PATH|unix.O_NOFOLLOW, 0)
 	if err != nil {
@@ -502,7 +514,7 @@ func (n *gitViewNode) Readdir(context.Context) (fs.DirStream, syscall.Errno) {
 		}
 		file := n.view.configSnapshot(name)
 		if file.input.Present {
-			entries = append(entries, fuse.DirEntry{Name: filepath.Base(name), Mode: unix.S_IFREG, Ino: file.inode})
+			entries = append(entries, fuse.DirEntry{Name: filepath.Base(name), Mode: file.mode(), Ino: file.inode})
 		}
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })

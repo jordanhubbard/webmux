@@ -108,9 +108,11 @@ type openCodeSnapshotFiles struct {
 	LooseRefs  map[string][]byte
 }
 
-type openCodeGitLocalInput struct {
+type openCodeLocalInput struct {
 	Path         string
 	Present      bool
+	Directory    bool `json:",omitempty"`
+	GitConfig    bool `json:",omitempty"`
 	Content      []byte
 	ParentDevice uint64
 	ParentInode  uint64
@@ -120,15 +122,16 @@ type openCodeGitConfigFiles struct {
 	Executable     *NativeExecutable
 	Global         []string
 	System         string
-	Local          []openCodeGitLocalInput
+	Local          []openCodeLocalInput
 	ConfigWriteKey string `json:",omitempty"`
 }
 
 type openCodeSnapshotLaunch struct {
-	Root         string
-	Files        map[string]openCodeSnapshotFiles
-	Git          openCodeGitConfigFiles
-	ModelCatalog []byte
+	Root          string
+	Files         map[string]openCodeSnapshotFiles
+	Git           openCodeGitConfigFiles
+	ModelCatalog  []byte
+	ProjectInputs []openCodeLocalInput `json:",omitempty"`
 }
 
 func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {

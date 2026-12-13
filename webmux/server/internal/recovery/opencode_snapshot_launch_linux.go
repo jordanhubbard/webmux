@@ -131,21 +131,54 @@ func (plan *openCodeSnapshotLaunch) validInputs() bool {
 		len(catalog) == 0 || catalog[0] != '{' || !json.Valid(catalog)) {
 		return false
 	}
+	for _, input := range plan.ProjectInputs {
+		if input.GitConfig {
+			return false
+		}
+	}
+	if !validOpenCodeLocalInputs(plan.localInputs()) {
+		return false
+	}
 	if plan.Git.Executable == nil {
-		return len(catalog) > 0 && len(plan.Files) == 0 && len(plan.Git.Global) == 0 &&
-			plan.Git.System == "" && len(plan.Git.Local) == 0
+		return (len(catalog) > 0 || len(plan.ProjectInputs) > 0) && len(plan.Files) == 0 && len(plan.Git.Global) == 0 &&
+			plan.Git.System == "" && len(plan.Git.Local) == 0 && plan.Git.ConfigWriteKey == ""
 	}
 	return plan.Git.Executable.validate() == nil && len(plan.Git.Global) >= 1 && len(plan.Git.Global) <= 2 &&
 		validOpenCodeGitLocalInputs(plan.Git.Local) &&
 		(plan.Git.ConfigWriteKey == "" || len(plan.Git.Local) > 0 && validBootDigest(plan.Git.ConfigWriteKey))
 }
 
-func validOpenCodeGitLocalInputs(inputs []openCodeGitLocalInput) bool {
+func (plan *openCodeSnapshotLaunch) localInputs() []openCodeLocalInput {
+	inputs := slices.Clone(plan.Git.Local)
+	for i := range inputs {
+		name := filepath.Base(inputs[i].Path)
+		inputs[i].GitConfig = name == "config" || name == "config.worktree"
+	}
+	return append(inputs, plan.ProjectInputs...)
+}
+
+func validOpenCodeLocalInputs(inputs []openCodeLocalInput) bool {
+	if len(inputs) > 261 {
+		return false
+	}
+	seen := make(map[string]bool, len(inputs))
+	for _, input := range inputs {
+		if !filepath.IsAbs(input.Path) || filepath.Clean(input.Path) != input.Path || input.ParentInode == 0 ||
+			(!input.Present && (input.Directory || len(input.Content) != 0)) ||
+			(input.Directory && len(input.Content) != 0) || len(input.Content) > maxOpenCodeProofBytes || seen[input.Path] {
+			return false
+		}
+		seen[input.Path] = true
+	}
+	return true
+}
+
+func validOpenCodeGitLocalInputs(inputs []openCodeLocalInput) bool {
 	if len(inputs) > 5 {
 		return false
 	}
 	for _, input := range inputs {
-		if !filepath.IsAbs(input.Path) || filepath.Clean(input.Path) != input.Path || input.ParentInode == 0 {
+		if input.Directory || !filepath.IsAbs(input.Path) || filepath.Clean(input.Path) != input.Path || input.ParentInode == 0 {
 			return false
 		}
 		switch filepath.Base(input.Path) {
@@ -157,7 +190,7 @@ func validOpenCodeGitLocalInputs(inputs []openCodeGitLocalInput) bool {
 	return true
 }
 
-func (input openCodeGitLocalInput) matchesLaunchFiles() bool {
+func (input openCodeLocalInput) matchesLaunchFiles() bool {
 	parent, err := os.OpenRoot(filepath.Dir(input.Path))
 	if err != nil {
 		return false
@@ -174,7 +207,17 @@ func (input openCodeGitLocalInput) matchesLaunchFiles() bool {
 		return false
 	}
 	name := filepath.Base(input.Path)
-	if input.Present {
+	if input.Present && input.Directory {
+		child, err := parent.OpenFile(name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
+		if err != nil {
+			return false
+		}
+		entries, err := child.ReadDir(1)
+		child.Close()
+		if !errors.Is(err, io.EOF) || len(entries) != 0 {
+			return false
+		}
+	} else if input.Present {
 		data, err := readOpenCodeSnapshotFile(parent, name, false, len(input.Content), nil)
 		if err != nil || !bytes.Equal(data, input.Content) {
 			return false
@@ -199,9 +242,9 @@ func RunOpenCodeSnapshotStart(planPath string, command []string) error {
 	}
 	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
 	file.Close()
-	var inputs []openCodeGitLocalInput
+	var inputs []openCodeLocalInput
 	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &inputs) != nil ||
-		len(inputs) == 0 || !validOpenCodeGitLocalInputs(inputs) {
+		len(inputs) == 0 || !validOpenCodeLocalInputs(inputs) {
 		return fmt.Errorf("%w (invalid verification data)", errOpenCodeSnapshotIsolation)
 	}
 	for _, input := range inputs {
@@ -412,13 +455,14 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 		extra = append(extra, executable)
 	}
 	args = append(args, "--chdir", currentDirectory)
-	if len(plan.Git.Local) == 0 {
+	inputs := plan.localInputs()
+	if len(inputs) == 0 {
 		if executable != nil {
 			args = append(args, "--argv0", native.Args[0])
 		}
 		args = append(args, "--remount-ro", "/", "--", nativePath)
 	} else {
-		for _, input := range plan.Git.Local {
+		for _, input := range inputs {
 			if !input.matchesLaunchFiles() {
 				return fail(errOpenCodeStartupChanged)
 			}
@@ -428,6 +472,9 @@ func protectOpenCodeLaunch(native *exec.Cmd, executable *os.File) (*exec.Cmd, fu
 			return fail(err)
 		}
 		for _, route := range view.state.Routes {
+			if gitMountContains(route.Destination, plan.Root) || gitMountContains(route.Destination, slot) {
+				return fail(errOpenCodeSnapshotIsolation)
+			}
 			mount, err := os.Open(route.Mount)
 			if err != nil {
 				return fail(err)

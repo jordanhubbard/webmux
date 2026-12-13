@@ -1109,7 +1109,7 @@ func TestOpenCodeStartupProofBindsLocalGitConfiguration(t *testing.T) {
 			if captured, err := openCodePluginProof(cwd, "fixture", nil, &openCodeGitSystemSelection{capture: &launch}); err != nil || captured != initial {
 				t.Fatalf("launch proof: %q, %v", captured, err)
 			}
-			byPath := make(map[string]openCodeGitLocalInput)
+			byPath := make(map[string]openCodeLocalInput)
 			for _, input := range launch.Git.Local {
 				if input.ParentInode == 0 {
 					t.Fatalf("missing parent identity for %s", input.Path)

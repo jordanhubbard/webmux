@@ -28,7 +28,7 @@ type openCodeGitMount struct {
 	view   *openCodeGitView
 }
 
-func openCodeGitMountRoots(inputs []openCodeGitLocalInput) []string {
+func openCodeGitMountRoots(inputs []openCodeLocalInput) []string {
 	var parents []string
 	for _, input := range inputs {
 		parents = append(parents, filepath.Dir(input.Path))
@@ -43,23 +43,40 @@ func openCodeGitMountRoots(inputs []openCodeGitLocalInput) []string {
 	return roots
 }
 
+// Project views must not absorb a nested Git mount. The latter holds
+// its own descriptor so replacing a project directory cannot retarget Git.
+func (plan *openCodeSnapshotLaunch) localMountRoots() []string {
+	roots := append(openCodeGitMountRoots(plan.ProjectInputs), openCodeGitMountRoots(plan.Git.Local)...)
+	slices.Sort(roots)
+	return slices.Compact(roots)
+}
+
+func openCodeLocalMountIndex(roots []string, path string) int {
+	for i := len(roots) - 1; i >= 0; i-- {
+		if gitMountContains(roots[i], path) {
+			return i
+		}
+	}
+	return -1
+}
+
 func gitMountContains(root, path string) bool {
 	name, err := filepath.Rel(root, path)
 	return err == nil && filepath.IsLocal(name)
 }
 
-func startOpenCodeGitMounts(ctx context.Context, inputs []openCodeGitLocalInput, key, staging string) ([]openCodeGitMount, error) {
+func startOpenCodeGitMounts(ctx context.Context, roots []string, inputs []openCodeLocalInput, key, staging string) ([]openCodeGitMount, error) {
 	var mounts []openCodeGitMount
-	for i, source := range openCodeGitMountRoots(inputs) {
+	for i, source := range roots {
 		if err := ctx.Err(); err != nil {
 			return mounts, err
 		}
 		if source == "/" {
 			return mounts, errOpenCodeSnapshotIsolation
 		}
-		var selected []openCodeGitLocalInput
+		var selected []openCodeLocalInput
 		for _, input := range inputs {
-			if gitMountContains(source, input.Path) {
+			if openCodeLocalMountIndex(roots, input.Path) == i {
 				selected = append(selected, input)
 			}
 		}
@@ -139,7 +156,7 @@ type openCodeGitMountRoute struct {
 
 type openCodeGitMountState struct {
 	Routes []openCodeGitMountRoute
-	Inputs []openCodeGitLocalInput
+	Inputs []openCodeLocalInput
 }
 
 // RunOpenCodeGitView owns the temporary mounts from creation through the
@@ -179,7 +196,11 @@ func RunOpenCodeGitView() (result error) {
 		}
 	}
 	plan, err := readOpenCodeSnapshotLaunch(manifest)
-	if err != nil || len(plan.Git.Local) == 0 {
+	if err != nil {
+		return errOpenCodeSnapshotIsolation
+	}
+	inputs := plan.localInputs()
+	if len(inputs) == 0 {
 		return errOpenCodeSnapshotIsolation
 	}
 	staging, err := os.MkdirTemp("/tmp", "webmux-opencode-view-")
@@ -187,8 +208,9 @@ func RunOpenCodeGitView() (result error) {
 		return err
 	}
 	defer os.Remove(staging)
-	mounts, err := startOpenCodeGitMounts(ctx, plan.Git.Local, plan.Git.ConfigWriteKey, staging)
-	for i := range openCodeGitMountRoots(plan.Git.Local) {
+	roots := plan.localMountRoots()
+	mounts, err := startOpenCodeGitMounts(ctx, roots, inputs, plan.Git.ConfigWriteKey, staging)
+	for i := range roots {
 		defer os.Remove(filepath.Join(staging, strconv.Itoa(i)))
 	}
 	defer func() {
@@ -202,11 +224,11 @@ func RunOpenCodeGitView() (result error) {
 		}
 		return err
 	}
-	state := openCodeGitMountState{Inputs: slices.Clone(plan.Git.Local)}
-	for _, mount := range mounts {
+	state := openCodeGitMountState{Inputs: inputs}
+	for index, mount := range mounts {
 		state.Routes = append(state.Routes, openCodeGitMountRoute{Destination: mount.source, Mount: mount.target})
 		for i, input := range state.Inputs {
-			if !gitMountContains(mount.source, input.Path) {
+			if openCodeLocalMountIndex(roots, input.Path) != index {
 				continue
 			}
 			relative, err := filepath.Rel(mount.source, filepath.Dir(input.Path))
