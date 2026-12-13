@@ -144,6 +144,7 @@ type Broker struct {
 	entries            map[string]*entry
 	events             *eventHub
 	order              []string
+	recentDeletions    []sessionDeletion
 	closed             bool
 	workers            sync.WaitGroup
 	openLog            func(string, string, bool) (transcriptSink, error)
@@ -218,6 +219,7 @@ func newBroker(store *storage.Store, logger *slog.Logger, launch launchFunc) (*B
 	if err := store.ReadSessions(&saved); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("load terminal sessions: %w", err)
 	}
+	b.recentDeletions = saved.RecentDeletions[max(0, len(saved.RecentDeletions)-maxRecentSessionDeletions):]
 	b.uncleanExit = uncleanPrevious(saved.Lifecycle, observeProcess(saved.Lifecycle.PID))
 	for _, s := range saved.Sessions {
 		if s.ID == "" || b.entries[s.ID] != nil {
@@ -935,6 +937,16 @@ const (
 	deleteSlaveReset           deleteSource = "slave_reset"
 )
 
+// Keep enough attribution for incident investigation without retaining a
+// deleted session's recovery key, terminal history, or launch parameters.
+const maxRecentSessionDeletions = 128
+
+type sessionDeletion struct {
+	SessionID string       `yaml:"session_id"`
+	Source    deleteSource `yaml:"source"`
+	DeletedAt string       `yaml:"deleted_at"`
+}
+
 func (b *Broker) Delete(owner, id string) error {
 	return b.deleteSession(owner, id, deleteRequested, 1000, "Session deleted")
 }
@@ -956,6 +968,10 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 	}
 	oldOrder := append([]string{}, b.order...)
 	oldPositions := map[*entry][2]int{}
+	previousDeletions := b.recentDeletions
+	deletion := sessionDeletion{SessionID: id, Source: source, DeletedAt: now()}
+	start := max(0, len(previousDeletions)-maxRecentSessionDeletions+1)
+	b.recentDeletions = append(slices.Clone(previousDeletions[start:]), deletion)
 	delete(b.entries, id)
 	b.order = slices.DeleteFunc(b.order, func(value string) bool { return value == id })
 	if !e.value.Agent() {
@@ -968,6 +984,7 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 	if err := b.persistLocked(); err != nil {
 		b.entries[id] = e
 		b.order = oldOrder
+		b.recentDeletions = previousDeletions
 		for item, pos := range oldPositions {
 			item.value.Row, item.value.Col = pos[0], pos[1]
 		}
@@ -1407,7 +1424,7 @@ func (b *Broker) persistLocked() error {
 			tiles = append(tiles, map[string]any{"session_id": s.ID, "row": s.Row, "col": s.Col})
 		}
 	}
-	if err := b.store.WriteSessions(document{Sessions: sessions, Lifecycle: b.lifecycleLocked()}); err != nil {
+	if err := b.store.WriteSessions(document{Sessions: sessions, Lifecycle: b.lifecycleLocked(), RecentDeletions: b.recentDeletions}); err != nil {
 		return err
 	}
 	// Layout is a derived view. A missing layout file must not lose sessions;
