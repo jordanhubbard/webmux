@@ -72,22 +72,6 @@ func startOpenCodeGitMounts(ctx context.Context, inputs []openCodeGitLocalInput,
 			return mounts, err
 		}
 		view.configKey = key
-		for path := range view.inputs {
-			if !view.configLock(path + ".lock") {
-				continue
-			}
-			parent, err := view.directory(filepath.Dir(path))
-			if err != nil {
-				view.backing.Close()
-				return mounts, err
-			}
-			err = recoverGitConfig(parent, filepath.Base(path), key)
-			unix.Close(parent)
-			if err != nil {
-				view.backing.Close()
-				return mounts, err
-			}
-		}
 		_, err = view.mount(target)
 		if err != nil {
 			view.backing.Close()

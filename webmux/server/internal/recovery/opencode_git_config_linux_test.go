@@ -20,7 +20,11 @@ func TestOpenCodeGitConfigRecoversOnlyOwnedLocks(t *testing.T) {
 	}
 	for _, name := range []string{"owned_stale", "current_owner", "forged", "replaced"} {
 		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
+			project := t.TempDir()
+			root := filepath.Join(project, ".git")
+			if err := os.Mkdir(root, 0700); err != nil {
+				t.Fatal(err)
+			}
 			parent, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY, 0)
 			if err != nil {
 				t.Fatal(err)
@@ -30,7 +34,8 @@ func TestOpenCodeGitConfigRecoversOnlyOwnedLocks(t *testing.T) {
 			if err := unix.Fstat(parent, &directory); err != nil {
 				t.Fatal(err)
 			}
-			const key = "test-config-recovery-key"
+			const recoveryKey = "test-config-recovery-key"
+			key := workSourceMAC(recoveryKey, "open-code-git-config/v1")
 			config := filepath.Join(root, "config")
 			lock := config + ".lock"
 			original := []byte("[fixture]\nvalue=preserved\n")
@@ -79,7 +84,7 @@ func TestOpenCodeGitConfigRecoversOnlyOwnedLocks(t *testing.T) {
 			} else if err := unix.Linkat(stage, "candidate", parent, "config.lock", 0); err != nil {
 				t.Fatal(err)
 			}
-			if err := recoverGitConfig(parent, "config", key); err != nil {
+			if err := recoverOpenCodeGitTransactions(project, recoveryKey); err != nil {
 				t.Fatal(err)
 			}
 			if got, err := os.ReadFile(config); err != nil || string(got) != string(original) {

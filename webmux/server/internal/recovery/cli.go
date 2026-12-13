@@ -348,6 +348,11 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	}
 	if openCodeCoordination || restoreOpenCodeV2 {
 		key := os.Getenv("WEBMUX_RECOVERY_KEY")
+		if restoreOpenCodeV2 {
+			if err := recoverOpenCodeGitTransactions(cwd, key); err != nil {
+				return err
+			}
+		}
 		var startupProof string
 		systemGit := &openCodeGitSystemSelection{observe: continuation == nil}
 		var protectedLaunch *openCodeSnapshotLaunch

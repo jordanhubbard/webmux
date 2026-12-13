@@ -32,3 +32,5 @@ func RunOpenCodeSnapshotGit([]string) error { return errOpenCodeSnapshotIsolatio
 func RunOpenCodeSnapshotStart(string, []string) error { return errOpenCodeSnapshotIsolation }
 
 func RunOpenCodeGitView() error { return errOpenCodeSnapshotIsolation }
+
+func recoverOpenCodeGitTransactions(string, string) error { return nil }

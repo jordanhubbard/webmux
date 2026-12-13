@@ -349,6 +349,46 @@ func publishGitConfig(parent int, old openCodeGitLocalInput, data []byte, key st
 	return nil
 }
 
+// Be available on every verified native restore. A consumed wake can leave
+// a Git lock behind even when the next recovery is an explicit idle reopen.
+func recoverOpenCodeGitTransactions(cwd, key string) error {
+	if key == "" || os.Getenv("GIT_DIR") != "" || os.Getenv("GIT_WORK_TREE") != "" {
+		return nil
+	}
+	base, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return nil
+	}
+	for dir := base; ; dir = filepath.Dir(dir) {
+		path := filepath.Join(dir, ".git")
+		info, err := os.Lstat(path)
+		if err == nil {
+			proof := &openCodeInputProof{encoder: json.NewEncoder(io.Discard), digest: sha256.New()}
+			worktree, common, err := proof.openCodeGitDirectories(path, info)
+			if err != nil || proof.verifyNamedInputs() != nil {
+				return nil
+			}
+			stageKey := workSourceMAC(key, "open-code-git-config/v1")
+			return errors.Join(recoverOpenCodeGitDirectory(common, "config", stageKey),
+				recoverOpenCodeGitDirectory(worktree, "config.worktree", stageKey))
+		}
+		if !os.IsNotExist(err) || filepath.Dir(dir) == dir {
+			return nil
+		}
+	}
+}
+
+func recoverOpenCodeGitDirectory(directory, name, key string) error {
+	parent, err := unix.Openat2(unix.AT_FDCWD, directory, &unix.OpenHow{
+		Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS,
+	})
+	if err != nil {
+		return nil
+	}
+	defer unix.Close(parent)
+	return recoverGitConfig(parent, name, key)
+}
+
 func recoverGitConfig(parent int, name, key string) error {
 	if key == "" {
 		return nil
