@@ -1049,12 +1049,13 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     const lower = event.key.toLowerCase();
 
     // Native Copy: Cmd+C (Mac), Ctrl+Shift+C (all), or Ctrl+C when selection exists (non-Mac)
+    const hasSelection = renderEngine()?.hasSelection();
     if (
       (IS_MAC && event.metaKey && !event.ctrlKey && !event.altKey && lower === 'c') ||
       (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && lower === 'c') ||
-      (!IS_MAC && event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey && lower === 'c' && engine.hasSelection())
+      (!IS_MAC && event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey && lower === 'c' && hasSelection)
     ) {
-      if (engine.hasSelection()) {
+      if (hasSelection) {
         event.preventDefault();
         copySelectionNow();
       }

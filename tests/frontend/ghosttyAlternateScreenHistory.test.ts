@@ -17,8 +17,8 @@ it('retains split alternate output across a screen erase and discards it on expl
     expect(createEngine).not.toHaveBeenCalled();
     capture.write('49h\x1b[31mOLD_HISTORY\x1b[0m\r\n' + 'more rows\r\n'.repeat(40));
     expect(createEngine).toHaveBeenCalledTimes(1);
-    const engine = createEngine.mock.results[0].value;
-    expect(capture.engine === engine).toBe(true);
+    const engine = capture.engine;
+    if (!engine) throw new Error('Expected an alternate history buffer');
     const dispose = vi.spyOn(engine, 'dispose');
     engine.scrollToTop();
     const first = engine.updateRenderState(true).changedRows[0].cells;

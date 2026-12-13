@@ -68,6 +68,14 @@ test('alternate history survives viewer reconnect and can be selected at the new
     await page.mouse.move(x(3),y,{steps:12});
     await page.mouse.up();
     await expect.poll(readClipboard).toBe('ALT');
+    const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
+    await page.evaluate(() => navigator.clipboard.writeText('keyboard copy sentinel'));
+    await page.keyboard.press(mac ? 'Meta+c' : 'Control+c');
+    await expect.poll(readClipboard).toBe('ALT');
+    await page.evaluate(() => navigator.clipboard.writeText('button copy sentinel'));
+    await tile.getByRole('button', { name: 'Copy terminal selection', exact: true }).click();
+    await expect.poll(readClipboard).toBe('ALT');
+    expect(capture.slice(before).filter(input => input !== '\x1b[I' && input !== '\x1b[O')).toEqual([]);
   } finally {
     expect((await request.delete('/api/sessions/'+id)).ok()).toBe(true);
   }
