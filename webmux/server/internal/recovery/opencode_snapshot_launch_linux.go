@@ -338,6 +338,14 @@ func RunOpenCodeSnapshotGit(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Project discovery and snapshot commands both use the captured
+	// configuration. Keep the live project itself available to Git.
+	if err := os.Setenv("GIT_CONFIG_GLOBAL", routes.Global); err != nil {
+		return err
+	}
+	if err := os.Setenv("GIT_CONFIG_SYSTEM", routes.System); err != nil {
+		return err
+	}
 	if gitDir != "" {
 		common := routes.Common[gitDir]
 		if !filepath.IsAbs(common) {
@@ -361,8 +369,6 @@ func RunOpenCodeSnapshotGit(args []string) error {
 			"GIT_DIR":              common,
 			"GIT_COMMON_DIR":       common,
 			"GIT_OBJECT_DIRECTORY": filepath.Join(gitDir, "objects"),
-			"GIT_CONFIG_GLOBAL":    routes.Global,
-			"GIT_CONFIG_SYSTEM":    routes.System,
 		} {
 			if err := os.Setenv(name, value); err != nil {
 				return err

@@ -1,9 +1,11 @@
 package recovery
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -189,5 +191,47 @@ func TestOpenCodeSnapshotGitDirectory(t *testing.T) {
 				t.Fatalf("directory %q, error %v", got, err)
 			}
 		})
+	}
+}
+
+func TestOpenCodeSnapshotGitUsesCapturedConfigForProjectDiscovery(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("native Git is required")
+	}
+	root := t.TempDir()
+	writeConfig := func(name, value string) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, []byte("[fixture]\n source = "+value+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	routes := openCodeSnapshotGitRoutes{
+		Root: filepath.Join(root, "snapshots"), Git: git, GitArg0: git,
+		Global: writeConfig("captured-global", "captured-global"),
+		System: writeConfig("captured-system", "captured-system"),
+	}
+	path := filepath.Join(root, "routes.json")
+	data, err := json.Marshal(routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), self, "--test-opencode-snapshot-git", "config", "--includes", "--get-all", "fixture.source")
+	cmd.Dir = root
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, openCodeSnapshotGitRoutesEnv + "=" + path, "GIT_CONFIG_NOSYSTEM=0",
+		"GIT_CONFIG_GLOBAL=" + writeConfig("live-global", "live-global"),
+		"GIT_CONFIG_SYSTEM=" + writeConfig("live-system", "live-system")}
+	output, err := cmd.CombinedOutput()
+	if err != nil || string(output) != "captured-system\ncaptured-global\n" {
+		t.Fatalf("ordinary Git command did not use captured configuration: %q %v", output, err)
 	}
 }

@@ -27,6 +27,12 @@ func TestMain(m *testing.M) {
 	}
 
 	switch os.Args[1] {
+	case "--test-opencode-snapshot-git":
+		if err := RunOpenCodeSnapshotGit(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
 	case "--test-opencode-sealed-image":
 		fmt.Fprintln(os.Stdout, "original-executable")
 		os.Exit(0)
