@@ -147,28 +147,36 @@ func (s *Server) withdrawCoordinationBindings() {
 	s.sessionCoord.bindingsPolicy = &coordinationBindingRequest{}
 }
 func (s *Server) refreshCoordinationBindings(ctx context.Context, snapshots []session.Session) int {
+	observed, _ := s.inspectCoordinationBindings(ctx, snapshots)
+	return observed
+}
+
+// inspectCoordinationBindings reports the proof produced by this call when
+// inspecting a single recipient, even if a concurrent refresh replaced it.
+func (s *Server) inspectCoordinationBindings(ctx context.Context, snapshots []session.Session) (int, *plane.Binding) {
+	var recipientProof *plane.Binding
 	if !s.coordinatorEnabled() {
 		s.withdrawCoordinationBindings()
-		return len(snapshots)
+		return len(snapshots), recipientProof
 	}
 	policy := s.coordinationBindingsPolicy()
 	accounts, err := auth.LoadConfig(s.store)
 	if err != nil {
-		return len(snapshots)
+		return len(snapshots), recipientProof
 	}
 	node, err := s.coordinationNode()
 	if err != nil {
-		return 0
+		return 0, recipientProof
 	}
 	enabled, err := s.sessionCoord.service.Enabled(node)
 	if err != nil || !enabled {
 		s.withdrawCoordinationBindings()
-		return len(snapshots)
+		return len(snapshots), recipientProof
 	}
 	seen := map[string]bool{}
 	for i, snapshot := range snapshots {
 		if ctx.Err() != nil {
-			return i
+			return i, recipientProof
 		}
 		if !federationAccountAllowed(accounts, snapshot.Owner) {
 			continue
@@ -203,9 +211,12 @@ func (s *Server) refreshCoordinationBindings(ctx context.Context, snapshots []se
 		} else {
 			binding, _ = plane.InspectRepository(ctx, directory)
 		}
+		if len(snapshots) == 1 && ctx.Err() == nil {
+			recipientProof = binding
+		}
 		s.finishCoordinationBinding(key, request, binding, snapshot.CoordinationRemote())
 	}
-	return len(snapshots)
+	return len(snapshots), recipientProof
 }
 func (s *Server) coordinationInputs(node string, snapshots []session.Session) []plane.MemberInput {
 	inputs := make([]plane.MemberInput, 0, len(snapshots))

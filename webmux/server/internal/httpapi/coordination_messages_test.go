@@ -74,6 +74,7 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 	}
 	var admits, admittedReplays, statuses, absent atomic.Int64
 	var original atomic.Pointer[plane.WireMessage]
+	var concurrentProof atomic.Bool
 	firstAdmissionDone := make(chan struct{})
 	replayDone := make(chan struct{})
 	dropReply := func(w http.ResponseWriter) {
@@ -84,7 +85,8 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 		}
 		_ = connection.Close()
 	}
-	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+	var p *coordinationPair
+	p = peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != coordinationMessagesPath {
 			next.ServeHTTP(w, r)
 			return
@@ -143,6 +145,18 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 				r = r.WithContext(gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
 					if event.Phase == "repository.roots" && ctx.Err() == nil {
 						cancel()
+						// A separate refresh can publish a valid observation while
+						// the canceled verification is still returning.
+						if refusedReplays == 1 {
+							snapshots := p.b.sessions.List(body.Envelope.To.Owner)
+							for _, snapshot := range snapshots {
+								if snapshot.ID == body.Envelope.To.Session {
+									_, proof := p.b.inspectCoordinationBindings(t.Context(), []session.Session{snapshot})
+									concurrentProof.Store(proof != nil && proof.ID == body.Envelope.Project)
+									break
+								}
+							}
+						}
 					}
 				}))
 			}
@@ -236,6 +250,9 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 	case <-firstAdmissionDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("first admission did not settle")
+	}
+	if refusedReplays == 1 && !concurrentProof.Load() {
+		t.Fatal("concurrent refresh did not verify the recipient repository")
 	}
 	transmissions, statusChecks, absences := admits.Load(), statuses.Load(), absent.Load()
 	t.Logf("admission/status/absent exchanges = %d/%d/%d", transmissions, statusChecks, absences)
