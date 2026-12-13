@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { RecoveryRequest, SessionRecovery } from '../types';
 import { ApiError, api } from '../utils/api';
 
-function recoveryID(): string {
+export function recoveryID(): string {
   // Recover is also available over HTTP on trusted LAN hosts.
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 15) | 64;
