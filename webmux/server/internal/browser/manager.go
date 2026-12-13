@@ -317,7 +317,7 @@ func (m *Manager) EndControlled(id, viewer, token string) error {
 	select {
 	case <-c.done:
 		if c.exitErr != nil {
-			return errors.New("Browser worker exited with an error; private-file cleanup could not be confirmed on the terminal host")
+			return browserCleanupFailure(c.exitErr)
 		}
 		return nil
 	case <-time.After(22 * time.Second):

@@ -42,6 +42,13 @@ import (
 
 func main() {
 	if err := run(); err != nil {
+		if len(os.Args) == 2 && os.Args[1] == "--browser-worker" {
+			code := browser.WorkerExitCode(err)
+			if code == 1 {
+				slog.Error("browser worker stopped", "error", err)
+			}
+			os.Exit(code)
+		}
 		var helperExit recovery.ExitStatusError
 		if errors.As(err, &helperExit) {
 			os.Exit(helperExit.ExitCode())
