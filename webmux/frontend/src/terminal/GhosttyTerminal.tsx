@@ -108,7 +108,7 @@ const PADDING_X = 6;
 const PADDING_Y = 4;
 const SCROLLBAR_WIDTH = 8;
 
-export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(function GhosttyTerminal(
+export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRendererUnsupported?: () => void }>(function GhosttyTerminal(
   {
     presentationOperation,
     onInitialView,
@@ -126,6 +126,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     onTranscriptChange,
     onOpenLink,
     onProgramStatus,
+    onRendererUnsupported,
   },
   ref,
 ) {
@@ -612,6 +613,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps>(functio
     enabled: engineReady,
     onMessage: handleMessage,
     onSendError: setInputError,
+    onRendererUnsupported,
     onOpen: () => {
       onTransportChangeRef.current?.(true);
       const engine = engineRef.current;

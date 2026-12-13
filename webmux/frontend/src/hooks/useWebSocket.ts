@@ -12,6 +12,7 @@ interface UseWebSocketOptions {
   onOpen?: () => void;
   onClose?: () => void;
   onUnauthorized?: () => void;
+  onRendererUnsupported?: () => void;
   onSendError?: (message: string) => void;
 }
 
@@ -45,6 +46,8 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   const connectedOnceRef = useRef(false);
   const onSendErrorRef = useRef(options.onSendError);
   onSendErrorRef.current = options.onSendError;
+  const onRendererUnsupportedRef = useRef(options.onRendererUnsupported);
+  onRendererUnsupportedRef.current = options.onRendererUnsupported;
 
   const { sessionId, onMessage, onOpen, onClose, onUnauthorized, enabled = true, snapshotProfile, presentationOperation } = options;
 
@@ -118,7 +121,12 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
         }
         if (code === 1008 && reason.startsWith('Reload WebMux to restore')) {
           closedRef.current = true;
-          onSendErrorRef.current?.(reason);
+          const useSnapshotRenderer = onRendererUnsupportedRef.current;
+          if (reason === 'Reload WebMux to restore this terminal; the existing job is still running' && useSnapshotRenderer) {
+            useSnapshotRenderer();
+          } else {
+            onSendErrorRef.current?.(reason);
+          }
           return;
         }
         if (code === 1008 && reason) {

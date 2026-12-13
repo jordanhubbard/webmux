@@ -1,3 +1,5 @@
+import type { Terminal } from '@xterm/xterm';
+
 export const MAX_TERMINAL_PASTE_BYTES = 128 * 1024;
 export const MAX_TERMINAL_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -32,6 +34,23 @@ export function quoteTerminalPath(path: string): string {
     throw new Error('The host returned an invalid file path.');
   }
   return `'${path.replace(/'/g, "'\\''")}'`;
+}
+
+/** Capture before xterm's textarea handler so image paste cannot disappear. */
+export function installTerminalPaste(element: HTMLElement, term: Terminal, onFiles: (files: File[]) => void, connected: () => boolean, onError: (message: string) => void): () => void {
+  const paste = (event: ClipboardEvent) => {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!connected()) { onError('Reconnect the terminal before pasting.'); return; }
+    const files = clipboardFiles(event.clipboardData);
+    if (files.length) { onFiles(files); return; }
+    const text = event.clipboardData.getData('text/plain');
+    if (new TextEncoder().encode(text).length > MAX_TERMINAL_PASTE_BYTES) { onError('Paste at most 128 KiB of text at a time.'); return; }
+    term.paste(text);
+  };
+  element.addEventListener('paste', paste, true);
+  return () => element.removeEventListener('paste', paste, true);
 }
 
 /** Copy in the current user gesture without requesting clipboard-read access. */
