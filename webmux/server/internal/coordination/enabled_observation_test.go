@@ -1,12 +1,83 @@
 package coordination
 
 import (
+	"context"
 	"errors"
-	bolt "go.etcd.io/bbolt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
+
+type agentViewWaitContext struct {
+	context.Context
+	checked chan struct{}
+	once    sync.Once
+}
+
+func (c *agentViewWaitContext) Err() error {
+	err := c.Context.Err()
+	c.once.Do(func() { close(c.checked) })
+	return err
+}
+
+func TestCanceledAgentViewDoesNotWriteAfterLedgerWait(t *testing.T) {
+	h := fixture(t)
+	committed := h.now
+	h.now = h.now.Add(time.Minute)
+	db, err := h.s.database()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer, err := db.Begin(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = writer.Rollback() })
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	waiting := &agentViewWaitContext{Context: ctx, checked: make(chan struct{})}
+	var timing AgentViewTiming
+	result := make(chan error, 1)
+	go func() {
+		// This snapshot would revoke all but the caller if it were published.
+		_, err := h.s.AgentViewContext(waiting, testNode, h.tokens[0], h.inputs[:1], 0, &timing)
+		result <- err
+	}()
+	select {
+	case <-waiting.checked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("view did not reach its initial cancellation check")
+	}
+	cancel()
+	if err := writer.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) || !timing.Entered {
+			t.Fatalf("queued view did not refuse the canceled transaction: %v, entered=%t", err, timing.Entered)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("canceled view did not release the ledger")
+	}
+	if err := db.View(func(tx *bolt.Tx) error {
+		clock, present, err := get[time.Time](bucket(tx, "meta"), "clock")
+		if err != nil || !present || !clock.Equal(committed) {
+			t.Errorf("canceled view advanced the authority clock: %v, present=%t, error=%v", clock, present, err)
+		}
+		peer, present, err := get[Member](bucket(tx, "members"), h.inputs[1].Ref.Key())
+		if err != nil || !present || !peer.Active || peer.Revoked != nil {
+			t.Errorf("canceled view changed committed membership: active=%t, present=%t, error=%v", peer.Active, present, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestEnabledObservationDoesNotQueueBehindPendingAuthorityWrite(t *testing.T) {
 	h := fixture(t)
