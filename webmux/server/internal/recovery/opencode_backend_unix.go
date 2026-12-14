@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -34,6 +35,19 @@ func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer, l
 		return nil, nil, nil, err
 	}
 	defer readyWriter.Close()
+	drained, drainWriter, err := os.Pipe()
+	if err != nil {
+		owner.Close()
+		ready.Close()
+		return nil, nil, nil, err
+	}
+	defer drainWriter.Close()
+	started := false
+	defer func() {
+		if !started {
+			drained.Close()
+		}
+	}()
 
 	cmd := exec.Command(helper, "--recovery-opencode-backend", binary)
 	// The installed launcher can also be entered through a provider alias.
@@ -59,6 +73,7 @@ func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer, l
 	if claimBeforeStart {
 		cmd.Args = append(cmd.Args, "--claim-before-start")
 	}
+	cmd.ExtraFiles = append(cmd.ExtraFiles, drainWriter)
 	cmd.WaitDelay = time.Second
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -66,10 +81,15 @@ func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer, l
 		_ = ready.Close()
 		return nil, nil, nil, err
 	}
+	started = true
 	done := make(chan struct{})
 	go func() {
+		defer close(done)
+		defer drained.Close()
 		_ = cmd.Wait()
-		close(done)
+		// The supervisor exits before its watchdog releases the duplicate
+		// lease. A manual retry after close must see the original group drained.
+		_, _ = io.Copy(io.Discard, drained)
 	}()
 	return owner, ready, done, nil
 }
@@ -120,12 +140,39 @@ func RunOpenCodeBackend(args []string) error {
 	}
 	syscall.CloseOnExec(int(owner.Fd()))
 	syscall.CloseOnExec(int(ready.Fd()))
+	drainFD := uintptr(5)
+	if protectSnapshots {
+		syscall.CloseOnExec(int(drainFD))
+		drainFD++
+	}
+	if sealedExecutable {
+		syscall.CloseOnExec(int(drainFD))
+		drainFD++
+	}
+	drained := os.NewFile(drainFD, "opencode-backend-drained")
+	if drained == nil {
+		return errors.New("OpenCode backend requires a watchdog completion pipe")
+	}
+	defer drained.Close()
+	syscall.CloseOnExec(int(drainFD))
+	guard, guardExited, err := startOpenCodeSnapshotGuard(drained)
+	if err != nil {
+		return err
+	}
+	_ = drained.Close()
+	backendStarted := false
+	defer func() {
+		if !backendStarted {
+			_, _ = guard.Write([]byte{0})
+		}
+		_ = guard.Close()
+	}()
 	ownerClaimed := make(chan struct{})
 	ownerExited := make(chan struct{})
 	release := make(chan struct{})
 	defer close(release)
 	grants := make(chan chan error)
-	go superviseOpenCodeOwner(owner, ready, ownerClaimed, ownerExited, release, grants)
+	go superviseOpenCodeOwner(owner, ready, guard, ownerClaimed, ownerExited, release, grants)
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, cliSignals()...)
@@ -135,6 +182,8 @@ func RunOpenCodeBackend(args []string) error {
 		case <-ownerClaimed:
 		case <-ownerExited:
 			return nil
+		case <-guardExited:
+			return errors.New("OpenCode process watchdog exited before backend startup")
 		case <-signals:
 			return nil
 		}
@@ -142,6 +191,8 @@ func RunOpenCodeBackend(args []string) error {
 	select {
 	case <-ownerExited:
 		return nil
+	case <-guardExited:
+		return errors.New("OpenCode process watchdog exited before backend startup")
 	default:
 	}
 	cmd := exec.Command(binary, "serve", "--hostname", "127.0.0.1", "--port", "0")
@@ -167,9 +218,8 @@ func RunOpenCodeBackend(args []string) error {
 		defer executable.Close()
 	}
 	var releaseSnapshotMountFiles func()
-	var snapshotOwner *os.File
 	var startup *openCodeSnapshotAdmission
-	var guardExited, mountExited <-chan struct{}
+	var mountExited <-chan struct{}
 	if protectSnapshots {
 		cmd, releaseSnapshotMountFiles, startup, err = protectOpenCodeLaunch(cmd, executable)
 		if err != nil {
@@ -180,12 +230,6 @@ func RunOpenCodeBackend(args []string) error {
 			defer startup.close()
 			mountExited = startup.exited
 		}
-		snapshotOwner, guardExited, err = startOpenCodeSnapshotGuard()
-		if err != nil {
-			releaseSnapshotMountFiles()
-			return err
-		}
-		defer snapshotOwner.Close()
 	} else {
 		if err := pinOpenCodeCommand(cmd, executable); err != nil {
 			return err
@@ -203,12 +247,9 @@ func RunOpenCodeBackend(args []string) error {
 		releaseSnapshotMountFiles()
 	}
 	if err != nil {
-		if snapshotOwner != nil {
-			// No backend was started, so the guard can exit normally.
-			_, _ = snapshotOwner.Write([]byte{0})
-		}
 		return err
 	}
+	backendStarted = true
 	backendExited := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
@@ -292,63 +333,7 @@ func admitOpenCodeSnapshotStartup(startup *openCodeSnapshotAdmission, owner, bac
 	return false
 }
 
-// Bubblewrap can be killed during setup before its children arm their
-// parent-death signals. A sibling in the private group owns the fallback.
-func startOpenCodeSnapshotGuard() (*os.File, <-chan struct{}, error) {
-	reader, owner, err := os.Pipe()
-	if err != nil {
-		return nil, nil, err
-	}
-	defer reader.Close()
-
-	guard := exec.Command("/proc/self/exe", "--recovery-opencode-snapshot-guard")
-	guard.Args[0] = "webmux"
-	guard.Env = []string{}
-	guard.ExtraFiles = []*os.File{reader}
-	if err := guard.Start(); err != nil {
-		_ = owner.Close()
-		return nil, nil, err
-	}
-	exited := make(chan struct{})
-	go func() {
-		_ = guard.Wait()
-		close(exited)
-	}()
-	return owner, exited, nil
-}
-
-// RunOpenCodeSnapshotGuard keeps the process group safe from PID reuse
-// while waiting for the supervisor to close its only copy of the writer.
-func RunOpenCodeSnapshotGuard() error {
-	group := syscall.Getpgrp()
-	session, err := unix.Getsid(0)
-	if runtime.GOOS != "linux" || err != nil || group <= 1 || group != session || group == os.Getpid() {
-		return errors.New("OpenCode snapshot guard requires a private supervisor group")
-	}
-	owner := os.NewFile(3, "opencode-snapshot-supervisor")
-	if owner == nil {
-		return errors.New("OpenCode snapshot guard requires a supervisor pipe")
-	}
-	defer owner.Close()
-	info, err := owner.Stat()
-	if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
-		return errors.New("OpenCode snapshot guard requires a supervisor pipe")
-	}
-	// The supervisor first offers the backend a graceful group shutdown.
-	signal.Ignore(syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
-	var cancel [1]byte
-	n, err := owner.Read(cancel[:])
-	switch {
-	case n == 1 && cancel[0] == 0:
-		return nil
-	case errors.Is(err, io.EOF):
-		return syscall.Kill(-group, syscall.SIGKILL)
-	default:
-		return errors.New("OpenCode snapshot guard received an invalid supervisor signal")
-	}
-}
-
-func superviseOpenCodeOwner(owner, ready *os.File, claimed, exited chan<- struct{}, release <-chan struct{}, grants chan<- chan error) {
+func superviseOpenCodeOwner(owner, ready *os.File, guard *net.UnixConn, claimed, exited chan<- struct{}, release <-chan struct{}, grants chan<- chan error) {
 	reader := bufio.NewReaderSize(owner, 160)
 	line, err := reader.ReadSlice('\n')
 	if err != nil {
@@ -370,6 +355,12 @@ func superviseOpenCodeOwner(owner, ready *os.File, claimed, exited chan<- struct
 	}
 	if lock != nil {
 		defer lock.Close()
+		if err := shareOpenCodeLease(guard, lock); err != nil {
+			_, _ = ready.Write([]byte{0})
+			close(exited)
+			<-release
+			return
+		}
 	}
 	if _, err := ready.Write([]byte{1}); err == nil {
 		close(claimed)

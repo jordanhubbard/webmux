@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -73,7 +74,14 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	case "--test-opencode-snapshot-guard":
-		owner, _, err := startOpenCodeSnapshotGuard()
+		drained, writer, err := os.Pipe()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		_ = drained.Close()
+		owner, _, err := startOpenCodeSnapshotGuard(writer)
+		_ = writer.Close()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -203,11 +211,7 @@ func TestOpenCodeSelectedConversationClaimsBeforeStart(t *testing.T) {
 }
 
 func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
-	for _, abrupt := range []bool{false, true} {
-		label := "pipe closed"
-		if abrupt {
-			label = "wrapper killed"
-		}
+	for _, label := range []string{"pipe closed", "wrapper killed", "supervisor killed"} {
 		t.Run(label, func(t *testing.T) {
 			const session = "ses_owned_process_fixture"
 			data := t.TempDir()
@@ -271,18 +275,33 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 				t.Fatal("another backend acquired the live owner's conversation")
 			}
 
-			if abrupt {
+			var killedSupervisor int
+			switch label {
+			case "pipe closed":
+				if err := input.Close(); err != nil {
+					t.Fatal(err)
+				}
+			case "wrapper killed":
 				if err := cmd.Process.Kill(); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := input.Close(); err != nil {
-				t.Fatal(err)
+			case "supervisor killed":
+				killedSupervisor = openCodeFixtureSupervisor(t, cmd.Process.Pid)
+				if err := syscall.Kill(killedSupervisor, syscall.SIGKILL); err != nil {
+					t.Fatal(err)
+				}
+				if err := input.Close(); err != nil {
+					t.Fatal(err)
+				}
 			}
 			replacement, err := claimOpenCodeSession(session, 2*time.Second)
 			if err != nil || replacement == nil {
 				t.Fatalf("the replacement could not claim the conversation while the old owner exited: %v", err)
 			}
 			_ = replacement.Close()
+			if killedSupervisor != 0 && !errors.Is(syscall.Kill(-killedSupervisor, 0), syscall.ESRCH) {
+				t.Fatal("a replacement claimed the conversation while the original backend group was still present")
+			}
 			select {
 			case err := <-ended:
 				if err != nil {
@@ -291,11 +310,35 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("the backend group still holds the output pipe after wrapper termination")
 			}
-			if err := cmd.Wait(); (err != nil) != abrupt {
+			if err := cmd.Wait(); (err != nil) != (label == "wrapper killed") {
 				t.Fatalf("wrapper exit: %v", err)
 			}
 		})
 	}
+}
+
+func openCodeFixtureSupervisor(t *testing.T, wrapper int) int {
+	t.Helper()
+	rows, err := exec.Command("/bin/ps", "-axo", "pid=,ppid=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var supervisor int
+	for _, row := range strings.Split(string(rows), "\n") {
+		fields := strings.Fields(row)
+		if len(fields) != 2 || fields[1] != strconv.Itoa(wrapper) {
+			continue
+		}
+		pid, err := strconv.Atoi(fields[0])
+		if err != nil || pid <= 1 || supervisor != 0 {
+			t.Fatal("fixture wrapper had ambiguous supervisor processes")
+		}
+		supervisor = pid
+	}
+	if supervisor == 0 {
+		t.Fatal("fixture wrapper was missing its backend supervisor")
+	}
+	return supervisor
 }
 
 func officialOpenCodeOwner(t *testing.T) (*exec.Cmd, string) {
@@ -341,6 +384,13 @@ func probeOpenCodeBackend(address, password string) (int, error) {
 }
 
 func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
+	for _, victim := range []string{"wrapper", "supervisor"} {
+		t.Run(victim, func(t *testing.T) { verifyOfficialOpenCodeOwnerDeath(t, victim) })
+	}
+}
+
+func verifyOfficialOpenCodeOwnerDeath(t *testing.T, victim string) {
+	t.Helper()
 	cmd, password := officialOpenCodeOwner(t)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()
@@ -369,12 +419,24 @@ func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
 	if err != nil || status != http.StatusOK {
 		t.Fatalf("official backend response: %d %v", status, err)
 	}
-	if err := cmd.Process.Kill(); err != nil {
+	if victim == "supervisor" {
+		if err := syscall.Kill(openCodeFixtureSupervisor(t, cmd.Process.Pid), syscall.SIGKILL); err != nil {
+			t.Fatal(err)
+		}
+		_ = input.Close()
+	} else if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	_ = cmd.Wait()
-	if status, err = probeOpenCodeBackend(address, password); err == nil {
-		t.Fatalf("the private official listener survived wrapper termination: HTTP %d", status)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if status, err = probeOpenCodeBackend(address, password); err != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the private official listener survived %s termination: HTTP %d", victim, status)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
