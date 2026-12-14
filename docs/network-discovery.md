@@ -290,6 +290,7 @@ Recent native results:
 | Installed Developer ID-signed macOS receiver | A private launchd job on macOS ARM64 used the installed v1.9.15 WebMux.app executable with its existing Local Network grant. The Linux AMD64 controller authenticated it over IPv6 and retained the node, account and TLS key after the port moved. A sandboxed Chrome viewer reconnected to the original tmux pane and shell PID. [Signed application receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7666253740) |
 | IPv6-only Linux transport | v1.9.7 discovered and authenticated a peer, refused a wrong grant without pinning it, and migrated the verified peer to a new HTTPS port. The two native Linux AMD64 endpoints ran in private namespaces on one physical host, including a control with no IPv4 loopback. A separate Linux ARM64 qualifier enrolled the correct peer on two isolated IPv6 links that reused the same link-local address. [IPv6-only receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7575295964) · [Scoped link-local receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7547560621) |
 | Forged advertisement | Native Linux AMD64 and ARM64 peers observed an advertisement claiming the enrolled node's identity and attempted TLS with its wrong-key endpoint. The endpoint received zero HTTP requests and zero credentials. The original pin remained usable through migration and controller restart. [Native receipts](validation/discovery-spoofed-announcement-631-2026-12-05/) |
+| Filtered multicast | Isolated IPv4 and IPv6 networks on a native Linux ARM64 host dropped multicast DNS while leaving HTTPS available. The published v1.9.19 server enrolled the explicitly configured endpoint and read authenticated inventory in both tests. Discovery returned after the filter was lifted, with the original identity pin intact. [Qualification receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7701842294) |
 | Discovered ordinary agents on physical hosts | macOS ARM64 and Linux AMD64 discovered and explicitly enrolled each other over TLS. Stock Claude Code 2.1.327 in each ordinary shell used scoped MCP with a private loopback model endpoint. The verifier observed an overlapping claim and a busy worker, acknowledged and completed the handoff, and ran a guarded job under the next fence. [Native workflow audit](https://github.com/jordanhubbard/webmux/pull/1176#issuecomment-7567323942) |
 | Stock Claude Code 2.1.341 and controller restart | Qualified the same ordinary two-host workflow with real scoped MCP calls, scripted loopback inference and an authenticated restart readback. The completed handoff and historical reservation receipts retained their identities. An additional active reservation kept the same record, fence and expiry across the controlled restart. The version support merged through #1416. [Native workflow and restart receipts](https://github.com/jordanhubbard/webmux/pull/1416#issuecomment-7666528823) |
 | Abrupt receiver restart with a live reviewer | A replacement Linux receiver kept its enrolled TLS identity and reopened the same store. Authenticated readback preserved the completed handoff and reservation history. The same live macOS reviewer renewed the original lease after a verified receiver project session reconnected. Renewal was refused before that session was available, and a request naming the exited verifier was refused after membership refreshed. [Restart and refusal controls](https://github.com/jordanhubbard/webmux/issues/664#issuecomment-7666869534) |
@@ -301,6 +302,22 @@ Public macOS signing and notarization remain tracked in
 [#1267](https://github.com/jordanhubbard/webmux/issues/1267).
 
 ### Earlier component and application qualification
+
+The Windows multicast probes can be run on a native Windows host from
+`webmux/server`. Set `WEBMUX_TEST_MDNS_CONTROL` to the connected adapter's
+Windows name.
+
+```powershell
+$env:WEBMUX_TEST_MDNS_CONTROL = 'Ethernet'
+go test -v -count=1 -timeout=30s -run '^TestWindows(ServiceWireDiagnostic|MulticastInterfaceIsolation)$' ./internal/discovery
+```
+
+The wire probe checks IPv4 and IPv6 Winsock interface metadata against the
+production packet writer. The IPv4 scope probe first confirms delivery on two
+interfaces, then verifies in both directions that the allowed query dispatches
+and the excluded query is dropped. The scope probe reports a skip when a
+second working multicast interface is unavailable. The Windows 11 x64 run used
+one Ethernet adapter and the Windows loopback interface. [Native diagnostic receipt](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7702188308)
 
 The [native Bonjour adapter qualification](validation/discovery-bonjour-2026-11-22/README.md)
 adds production-component discovery in both directions and simultaneously between
