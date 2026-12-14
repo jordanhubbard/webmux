@@ -3,6 +3,11 @@ name: Native Windows coordination repetition
 # Investigation tools are opt-in, not automatic PR/release admission gates.
 on:
   workflow_dispatch:
+    inputs:
+      ledger_trace:
+        description: Profile the native ledger-write timeout reproduction
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -52,7 +57,40 @@ jobs:
           } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$receipts/source.json"
           Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize, FreePhysicalMemory
           Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, Size, FreeSpace
+      - name: Capture native ledger-write syscall and scheduler profiles
+        if: ${{ inputs.ledger_trace }}
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP "webmux-ledger-trace-${{ github.run_id }}"
+          New-Item -ItemType Directory -Path $scratch -ErrorAction Stop | Out-Null
+          $trace = Join-Path $scratch 'ledger.trace'
+          $test = '^TestCoordinationPeerClaimsReportIncompleteAndLegacyContext$'
+          try {
+            go test -race -json -trace $trace ./internal/httpapi -run $test -count=10 -failfast |
+              Tee-Object -FilePath "$env:COORDINATION_RECEIPTS/ledger-trace-tests.jsonl"
+            $testExit = $LASTEXITCODE
+            if (-not (Test-Path -LiteralPath $trace)) { throw 'Native test did not write a trace.' }
+            $go = (Get-Command go -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+            foreach ($kind in @('syscall', 'sched')) {
+              $profile = Join-Path $scratch "$kind.pprof"
+              $capture = Start-Process -FilePath $go -ArgumentList @('tool', 'trace', "-pprof=$kind", "`"$trace`"") `
+                -RedirectStandardOutput $profile -NoNewWindow -PassThru
+              if (-not $capture.WaitForExit(30000)) {
+                $capture.Kill()
+                throw "Ledger $kind profile extraction timed out."
+              }
+              if ($capture.ExitCode -ne 0) { throw "Ledger $kind profile extraction failed." }
+              go tool pprof -top -cum -nodecount=24 -focus 'bbolt|coordination.*agentView' $profile |
+                Set-Content -Encoding utf8 "$env:COORDINATION_RECEIPTS/ledger-$kind-profile.txt"
+              if ($LASTEXITCODE -ne 0) { throw "Ledger $kind profile rendering failed." }
+            }
+            if ($testExit -ne 0) { throw 'Native ledger test failed; the trace profiles and original failure are retained.' }
+          } finally {
+            Remove-Item -LiteralPath $scratch -Recurse -Force
+          }
       - name: Repeat original peer startup and provisioning regressions
+        if: ${{ !inputs.ledger_trace }}
         shell: pwsh
         working-directory: webmux/server
         run: |
