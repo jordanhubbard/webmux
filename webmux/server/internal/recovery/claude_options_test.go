@@ -14,6 +14,18 @@ func TestClaudeResumePreservesNamedConfigurationAndVariadicPolicies(t *testing.T
 	}
 }
 
+func TestClaudeResumeKeepsPluginDirectoriesInOrder(t *testing.T) {
+	args := []string{"claude", "--plugin-dir=../project plugin", "--plugin-dir", "/private/plugin.zip", "--model", "sonnet"}
+	options, err := claudeResumeOptions(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs := claudePluginDirectories(options)
+	if !reflect.DeepEqual(dirs, []string{"../project plugin", "/private/plugin.zip"}) {
+		t.Fatalf("original explicit plugin sources changed: %v", dirs)
+	}
+}
+
 func TestClaudeResumeKeepsExplicitEmptySourcesAndTools(t *testing.T) {
 	args := []string{"claude", "--setting-sources=", "--tools", "", "--permission-mode", "dontAsk", "--", "prompt with --model text"}
 	want := []string{"--setting-sources", "", "--tools", "", "--permission-mode", "dontAsk"}
@@ -25,7 +37,7 @@ func TestClaudeResumeKeepsExplicitEmptySourcesAndTools(t *testing.T) {
 
 func TestClaudeResumeRejectsOpaqueUnknownOrIncompleteSettings(t *testing.T) {
 	for _, args := range [][]string{
-		{"--agents", `{"custom":{"prompt":"private"}}`}, {"--system-prompt", "custom"}, {"--append-system-prompt", "custom"}, {"--plugin-dir", "/custom"}, {"--future-policy", "restricted"},
+		{"--agents", `{"custom":{"prompt":"private"}}`}, {"--system-prompt", "custom"}, {"--append-system-prompt", "custom"}, {"--plugin-url", "https://example.invalid/plugin.zip"}, {"--plugin-dir"}, {"--plugin-dir="}, {"--future-policy", "restricted"},
 		{"--model"}, {"--agent", "--dangerously-skip-permissions"}, {"--tools=--dangerously-skip-permissions"}, {"--allowedTools"}, {"--disallowedTools="}, {"--setting-sources", "managed"}, {"--effort", "unknown"}, {"--permission-mode", "typo"}, {"--system-prompt-snapshot", "unknown"},
 	} {
 		if got, err := nativeResumeOptions("claude", append([]string{"claude"}, args...)); err == nil {

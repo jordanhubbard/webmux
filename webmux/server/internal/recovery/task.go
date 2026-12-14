@@ -25,21 +25,24 @@ import (
 // tool output. Byte positions order records within the exact native journal;
 // wall-clock times and terminal repaint cannot establish a new task.
 type TaskCheckpoint struct {
-	NativeOpenCode  *OpenCodeTaskBoundary `json:"native_opencode,omitempty" yaml:"native_opencode,omitempty"`
-	NativeGoal      *NativeGoalState      `json:"native_goal,omitempty" yaml:"native_goal,omitempty"`
-	Signature       string                `json:"signature,omitempty" yaml:"signature,omitempty"`
-	Provider        string                `json:"provider" yaml:"provider"`
-	NativeSessionID string                `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
-	TaskID          string                `json:"task_id,omitempty" yaml:"task_id,omitempty"`
-	Scope           string                `json:"scope,omitempty" yaml:"scope,omitempty"`
-	Status          string                `json:"status" yaml:"status"`
-	Reason          string                `json:"reason,omitempty" yaml:"reason,omitempty"`
-	SourceFile      string                `json:"source_file,omitempty" yaml:"source_file,omitempty"`
-	SourceBytes     int64                 `json:"source_bytes,omitempty" yaml:"source_bytes,omitempty"`
-	SourceModified  int64                 `json:"source_modified,omitempty" yaml:"source_modified,omitempty"`
-	SourceDigest    string                `json:"source_digest,omitempty" yaml:"source_digest,omitempty"`
-	BoundaryOffset  int64                 `json:"boundary_offset,omitempty" yaml:"boundary_offset,omitempty"`
-	Sequence        uint64                `json:"sequence,omitempty" yaml:"sequence,omitempty"`
+	NativeOpenCode       *OpenCodeTaskBoundary `json:"native_opencode,omitempty" yaml:"native_opencode,omitempty"`
+	NativeGoal           *NativeGoalState      `json:"native_goal,omitempty" yaml:"native_goal,omitempty"`
+	ClaudePermissionMode string                `json:"claude_permission_mode,omitempty" yaml:"claude_permission_mode,omitempty"`
+	ClaudeSettingsProof  string                `json:"claude_settings_proof,omitempty" yaml:"claude_settings_proof,omitempty"`
+	ClaudeTransportProof string                `json:"claude_transport_proof,omitempty" yaml:"claude_transport_proof,omitempty"`
+	Signature            string                `json:"signature,omitempty" yaml:"signature,omitempty"`
+	Provider             string                `json:"provider" yaml:"provider"`
+	NativeSessionID      string                `json:"native_session_id,omitempty" yaml:"native_session_id,omitempty"`
+	TaskID               string                `json:"task_id,omitempty" yaml:"task_id,omitempty"`
+	Scope                string                `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Status               string                `json:"status" yaml:"status"`
+	Reason               string                `json:"reason,omitempty" yaml:"reason,omitempty"`
+	SourceFile           string                `json:"source_file,omitempty" yaml:"source_file,omitempty"`
+	SourceBytes          int64                 `json:"source_bytes,omitempty" yaml:"source_bytes,omitempty"`
+	SourceModified       int64                 `json:"source_modified,omitempty" yaml:"source_modified,omitempty"`
+	SourceDigest         string                `json:"source_digest,omitempty" yaml:"source_digest,omitempty"`
+	BoundaryOffset       int64                 `json:"boundary_offset,omitempty" yaml:"boundary_offset,omitempty"`
+	Sequence             uint64                `json:"sequence,omitempty" yaml:"sequence,omitempty"`
 }
 
 const (
@@ -173,13 +176,20 @@ func (t *TaskCheckpoint) Validate() error {
 	if t.NativeGoal != nil && (t.Provider != "codex" || !ValidNativeID("codex", t.NativeSessionID) || t.NativeGoal.validate(t.NativeSessionID) != nil || t.NativeGoal.ObservedTurnOffset > t.SourceBytes) {
 		return errors.New("invalid native goal checkpoint")
 	}
+	claudePending := t.Provider == "claude" && t.Status == "in-progress" && t.Scope == "turn" &&
+		(t.Reason == claudePromptPendingReason || t.Reason == claudeFollowupPendingReason)
+	if t.ClaudeTransportProof != "" && (!claudePending || !validBootDigest(t.ClaudeTransportProof)) {
+		return errors.New("invalid Claude transport proof")
+	}
+	if t.ClaudePermissionMode != "" && (!claudePending || !validClaudePermissionMode(t.ClaudePermissionMode)) ||
+		t.ClaudeSettingsProof != "" && (!claudePending || !validBootDigest(t.ClaudeSettingsProof)) {
+		return errors.New("invalid Claude launch policy evidence")
+	}
 	if t.NativeOpenCode != nil {
 		return t.validateOpenCodeBoundary()
 	}
 	if t.Status != "unknown" {
 		digest, err := hex.DecodeString(t.SourceDigest)
-		claudePending := t.Provider == "claude" && t.Status == "in-progress" && t.Scope == "turn" &&
-			(t.Reason == claudePromptPendingReason || t.Reason == claudeFollowupPendingReason)
 		nativeStatus := t.Provider == "codex" ||
 			t.Provider == "claude" && t.Status == "complete" && t.Scope == "turn" && t.Reason == claudeCompleteReason ||
 			claudePending
