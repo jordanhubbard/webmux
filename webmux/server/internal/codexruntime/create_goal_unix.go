@@ -21,12 +21,12 @@ func validSourceGoal(p managedSourceGoal) bool {
 // adoption. Its caller reserves one original before entering. The new private
 // worker must have no other thread; only the exact user-provided objective is
 // installed, paused, without changing model, sandbox or approval defaults.
-func (c *AuthorizedCatalog) CreateManagedGoal(ctx context.Context, owner, cwd, objective string, budget *int64, assert func() error) (Thread, TaskSnapshot, error) {
+func (c *AuthorizedCatalog) CreateManagedGoal(ctx context.Context, owner, cwd, objective string, budget *int64, coordination *ManagedCoordination, assert func() error) (Thread, TaskSnapshot, error) {
 	var empty TaskSnapshot
 	if c.client.managedCheck == nil || strings.TrimSpace(objective) == "" || len(objective) > 4000 || budget != nil && *budget <= 0 {
 		return Thread{}, empty, ErrNotDispatched
 	}
-	thread, err := c.CreateIndependent(ctx, owner, cwd, assert)
+	thread, err := c.createIndependent(ctx, owner, cwd, coordination, assert)
 	if err != nil {
 		return thread, empty, err
 	}

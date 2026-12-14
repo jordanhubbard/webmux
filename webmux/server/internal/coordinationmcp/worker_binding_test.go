@@ -8,12 +8,18 @@ import (
 )
 
 func TestCodexBindingMetadataRejectsConflictingAndUnqualifiedIdentities(t *testing.T) {
-	for _, reason := range []string{"valid", "version", "client", "session", "turn-thread", "subagent", "malformed-turn"} {
+	for _, reason := range []string{"valid", "version", "client", "session", "turn-thread", "subagent", "malformed-turn", "managed-goal", "ordinary-goal", "managed-subagent", "managed-invalid-turn"} {
 		t.Run(reason, func(t *testing.T) {
 			thread := "01a24ecc-be05-74c1-b931-c1acf3f3de6e"
 			client := map[string]any{"name": "codex-mcp-client", "version": workerbinding.CodexVersion}
 			turn := map[string]any{"thread_id": thread, "session_id": thread, "codex_version": workerbinding.CodexVersion, "thread_source": "user"}
 			meta := map[string]any{"threadId": thread, "sessionId": thread, "io.modelcontextprotocol/clientInfo": client, "x-codex-turn-metadata": turn}
+			managed := reason == "managed-goal" || reason == "managed-subagent" || reason == "managed-invalid-turn"
+			if managed || reason == "ordinary-goal" {
+				delete(turn, "thread_source")
+				turn["turn_trigger"] = "goal"
+				turn["turn_id"] = "01a24ecc-bf07-74c1-b931-c1acf3f3de6e"
+			}
 			switch reason {
 			case "version":
 				client["version"] = "unknown"
@@ -23,13 +29,15 @@ func TestCodexBindingMetadataRejectsConflictingAndUnqualifiedIdentities(t *testi
 				meta["sessionId"] = "other"
 			case "turn-thread":
 				turn["thread_id"] = "other"
-			case "subagent":
+			case "subagent", "managed-subagent":
 				turn["thread_source"] = "subagent"
+			case "managed-invalid-turn":
+				delete(turn, "turn_id")
 			case "malformed-turn":
 				meta["x-codex-turn-metadata"] = "bad"
 			}
-			got, err := codexBindingThread(meta)
-			if reason == "valid" {
+			got, err := codexBindingThread(meta, managed)
+			if reason == "valid" || reason == "managed-goal" {
 				if err != nil || got != thread {
 					t.Fatal(got, err)
 				}

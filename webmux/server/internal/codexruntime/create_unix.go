@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 	"os"
 	"path/filepath"
 )
@@ -16,6 +17,16 @@ var ErrCreateAcknowledged = errors.New("codex_create_acknowledged_publication_un
 // directory. Native model, sandbox and approval defaults are never overridden.
 // The caller durably reserves the original before entering this method.
 func (c *AuthorizedCatalog) CreateIndependent(ctx context.Context, owner, cwd string, assertCurrent func() error) (Thread, error) {
+	return c.createIndependent(ctx, owner, cwd, nil, assertCurrent)
+}
+
+// ManagedCoordination identifies the private stdio helper and its per-worker
+// access file. The controller publishes credentials only after native admission.
+type ManagedCoordination struct {
+	Helper, AccessFile, Server, CredentialFile, Invocation string
+}
+
+func (c *AuthorizedCatalog) createIndependent(ctx context.Context, owner, cwd string, coordination *ManagedCoordination, assertCurrent func() error) (Thread, error) {
 	if !c.client.ownerTransport || !safeText(cwd, 4096) || !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd || assertCurrent == nil {
 		return Thread{}, ErrNotDispatched
 	}
@@ -51,7 +62,27 @@ func (c *AuthorizedCatalog) CreateIndependent(ctx context.Context, owner, cwd st
 	var result struct {
 		Thread Thread `json:"thread"`
 	}
-	err = c.client.call(ctx, 9, "thread/start", map[string]any{"cwd": cwd}, &result, guard)
+	params := map[string]any{"cwd": cwd}
+	if coordination != nil {
+		if c.client.managedCheck == nil || !filepath.IsAbs(coordination.Helper) || !safeTemplateHelper(coordination.Helper) ||
+			!filepath.IsAbs(coordination.AccessFile) || filepath.Clean(coordination.AccessFile) != coordination.AccessFile ||
+			!protectedPath(filepath.Dir(coordination.AccessFile)) || !filepath.IsAbs(coordination.CredentialFile) ||
+			!workerbinding.ValidServerName(coordination.Server) || !workerbinding.ValidNonce(coordination.Invocation) {
+			return Thread{}, ErrNotDispatched
+		}
+		params["config"] = map[string]any{
+			"mcp_servers." + coordination.Server: map[string]any{
+				"command": coordination.Helper, "args": []string{"coordinate", "mcp"},
+				"env": map[string]string{
+					"WEBMUX_COORDINATION_FILE":           coordination.AccessFile,
+					workerbinding.ManagedCoordinationEnv: "1",
+					workerbinding.InvocationEnv:          coordination.Invocation,
+					workerbinding.FileEnv:                coordination.CredentialFile,
+				},
+			},
+		}
+	}
+	err = c.client.call(ctx, 9, "thread/start", params, &result, guard)
 	t := result.Thread
 	validACK := validThread(t) && t.Cwd == cwd && !t.Ephemeral && !protocol.IsPrivateThreadSource(t.ThreadSource)
 	if validACK {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -55,23 +56,11 @@ func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Requ
 	// Resolve current Git identity outside the broker/ledger lock before admission.
 	recipientProof := ""
 	if input.Operation == "admit" {
-		snapshots, err := s.coordinationSnapshots()
+		recipientProof, err = s.coordinationMessageRecipientProject(r.Context(), node, owner, input.Envelope.To)
 		if err != nil {
 			s.coordinationError(w, err)
 			return
 		}
-		own := []session.Session{}
-		for _, snapshot := range snapshots {
-			if snapshot.Owner == owner && coordinationRef(node, snapshot) == input.Envelope.To {
-				own = append(own, snapshot)
-			}
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
-		_, proof := s.inspectCoordinationBindings(ctx, own)
-		if proof != nil && ctx.Err() == nil {
-			recipientProof = proof.ID
-		}
-		cancel()
 	}
 	var receipt plane.RemoteReceipt
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
@@ -90,6 +79,34 @@ func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Requ
 		s.publishCoordinationMessage(owner, input.Envelope.To.Session, "coordination.message", receipt.ID, receipt.State, input.Envelope.Kind)
 	}
 	writeJSON(w, 200, receipt)
+}
+
+func (s *Server) coordinationMessageRecipientProject(parent context.Context, node, owner string, target plane.Ref) (string, error) {
+	if target.Owner != owner || target.Node != node {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
+	defer cancel()
+	if strings.HasPrefix(target.Session, "codex:") {
+		if proof := s.managedAgentProject(ctx, node, target); proof != nil && ctx.Err() == nil {
+			return proof.ID, nil
+		}
+		return "", nil
+	}
+	snapshots, err := s.coordinationSnapshots()
+	if err != nil {
+		return "", err
+	}
+	for _, snapshot := range snapshots {
+		if coordinationRef(node, snapshot) == target {
+			_, proof := s.inspectCoordinationBindings(ctx, []session.Session{snapshot})
+			if proof != nil && ctx.Err() == nil {
+				return proof.ID, nil
+			}
+			break
+		}
+	}
+	return "", nil
 }
 func (s *Server) coordinationMessageRoute(ctx context.Context, request int64, from, to plane.Ref, inputs []plane.MemberInput) (route *plane.RemoteRoute) {
 	var project string
