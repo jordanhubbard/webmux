@@ -195,8 +195,10 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, advice: &openCodeAdviceWatches{}, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	o.env = openCodePrivateEnvironment(environment, o.password)
 	output := &openCodeStartup{url: make(chan string, 1)}
+	id := SelectedNativeID("opencode", args)
+	claimBeforeStart := id != ""
 	var ready *os.File
-	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, o.env, output, backendLaunch)
+	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, o.env, output, backendLaunch, claimBeforeStart)
 	if err != nil {
 		return nil, args, err
 	}
@@ -205,6 +207,12 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 			ready.Close()
 		}
 	}()
+	if claimBeforeStart {
+		if err := assignOpenCodeConversation(o.owner, ready, id, waitForOwner); err != nil {
+			o.close()
+			return nil, args, err
+		}
+	}
 	fail := func() (*openCodeObserver, []string, error) {
 		o.close()
 		return nil, args, errors.New("private native OpenCode server could not prepare the selected conversation")
@@ -218,7 +226,6 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	id := SelectedNativeID("opencode", args)
 	var native openCodeSessionState
 	if id == "" {
 		if _, err = o.request(ctx, "POST", "/api/session", map[string]any{}, &native); err != nil {
@@ -231,16 +238,18 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	if !ValidNativeID("opencode", id) || native.ID != id || !sameDirectory(native.Location.Directory, cwd) {
 		return fail()
 	}
-	if err := assignOpenCodeConversation(o.owner, ready, id, waitForOwner); err != nil {
-		o.close()
-		return nil, args, err
+	if !claimBeforeStart {
+		if err := assignOpenCodeConversation(o.owner, ready, id, waitForOwner); err != nil {
+			o.close()
+			return nil, args, err
+		}
 	}
 	o.session = id
 	if backendLaunch != nil && backendLaunch.snapshots != nil && backendLaunch.snapshots.Git.ConfigWriteKey != "" {
 		o.configGate = ready
 	}
 	launch := []string{"--server", o.base}
-	if SelectedNativeID("opencode", args) == "" {
+	if !claimBeforeStart {
 		launch = append(launch, "--session", id)
 	}
 	for _, arg := range args {

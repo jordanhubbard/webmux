@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer, launch *openCodeBackendLaunch) (*os.File, *os.File, <-chan struct{}, error) {
+func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer, launch *openCodeBackendLaunch, claimBeforeStart bool) (*os.File, *os.File, <-chan struct{}, error) {
 	helper, err := os.Executable()
 	if err != nil {
 		return nil, nil, nil, err
@@ -56,6 +56,9 @@ func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer, l
 		cmd.ExtraFiles = append(cmd.ExtraFiles, launch.executable)
 		cmd.Args = append(cmd.Args, "--sealed-executable")
 	}
+	if claimBeforeStart {
+		cmd.Args = append(cmd.Args, "--claim-before-start")
+	}
 	cmd.WaitDelay = time.Second
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -74,7 +77,24 @@ func launchOpenCodeBackend(binary, cwd string, env []string, output io.Writer, l
 // RunOpenCodeBackend supervises one private official backend. The kernel closes
 // the wrapper's end of the pipe even after SIGKILL. A viewer or controller does
 // not own that pipe, so losing either of them leaves the running job alone.
-func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) error {
+func RunOpenCodeBackend(args []string) error {
+	if len(args) == 0 {
+		return errors.New("missing OpenCode backend executable")
+	}
+	var protectSnapshots, sealedExecutable, claimBeforeStart bool
+	for _, arg := range args[1:] {
+		switch arg {
+		case "--protect-snapshot-config":
+			protectSnapshots = true
+		case "--sealed-executable":
+			sealedExecutable = true
+		case "--claim-before-start":
+			claimBeforeStart = true
+		default:
+			return errors.New("invalid OpenCode backend arguments")
+		}
+	}
+	binary := args[0]
 	group := syscall.Getpgrp()
 	session, err := unix.Getsid(0)
 	if err != nil || group != os.Getpid() || session != group || !filepath.IsAbs(binary) {
@@ -100,15 +120,25 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 	}
 	syscall.CloseOnExec(int(owner.Fd()))
 	syscall.CloseOnExec(int(ready.Fd()))
+	ownerClaimed := make(chan struct{})
 	ownerExited := make(chan struct{})
 	release := make(chan struct{})
 	defer close(release)
 	grants := make(chan chan error)
-	go superviseOpenCodeOwner(owner, ready, ownerExited, release, grants)
+	go superviseOpenCodeOwner(owner, ready, ownerClaimed, ownerExited, release, grants)
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, cliSignals()...)
 	defer signal.Stop(signals)
+	if claimBeforeStart {
+		select {
+		case <-ownerClaimed:
+		case <-ownerExited:
+			return nil
+		case <-signals:
+			return nil
+		}
+	}
 	select {
 	case <-ownerExited:
 		return nil
@@ -318,7 +348,7 @@ func RunOpenCodeSnapshotGuard() error {
 	}
 }
 
-func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, release <-chan struct{}, grants chan<- chan error) {
+func superviseOpenCodeOwner(owner, ready *os.File, claimed, exited chan<- struct{}, release <-chan struct{}, grants chan<- chan error) {
 	reader := bufio.NewReaderSize(owner, 160)
 	line, err := reader.ReadSlice('\n')
 	if err != nil {
@@ -342,6 +372,7 @@ func superviseOpenCodeOwner(owner, ready *os.File, exited chan<- struct{}, relea
 		defer lock.Close()
 	}
 	if _, err := ready.Write([]byte{1}); err == nil {
+		close(claimed)
 		if command, err := reader.ReadByte(); err == nil && command == openCodeConfigWriteGrant {
 			reply := make(chan error, 1)
 			select {

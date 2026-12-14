@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -39,9 +38,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stdout, "original-executable")
 		os.Exit(0)
 	case "--recovery-opencode-backend":
-		protect := slices.Contains(os.Args[3:], "--protect-snapshot-config")
-		sealed := slices.Contains(os.Args[3:], "--sealed-executable")
-		if err := RunOpenCodeBackend(os.Args[2], protect, sealed); err != nil {
+		if err := RunOpenCodeBackend(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)
@@ -116,7 +113,7 @@ func TestMain(m *testing.M) {
 		if len(os.Args) == 3 {
 			binary = os.Args[2]
 		}
-		owner, ready, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout, nil)
+		owner, ready, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout, nil, false)
 		if err != nil {
 			panic(err)
 		}
@@ -155,6 +152,54 @@ func TestMain(m *testing.M) {
 	}
 
 	os.Exit(m.Run())
+}
+
+func TestOpenCodeSelectedConversationClaimsBeforeStart(t *testing.T) {
+	root := t.TempDir()
+	data, marker := filepath.Join(root, "data"), filepath.Join(root, "backend-started")
+	t.Setenv("XDG_DATA_HOME", data)
+	if err := os.MkdirAll(filepath.Join(data, "opencode"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const id = "ses_existing_before_start"
+	first, err := claimOpenCodeSession(id, 0)
+	if err != nil || first == nil {
+		t.Fatalf("could not claim the selected fixture session: %v", err)
+	}
+	t.Cleanup(func() { _ = first.Close() })
+
+	binary := filepath.Join(root, "opencode")
+	const executable = "#!/bin/sh\nprintf started > \"$WEBMUX_TEST_OPENCODE_LAUNCH_MARKER\"\n"
+	if err := os.WriteFile(binary, []byte(executable), 0700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"XDG_DATA_HOME=" + data, "WEBMUX_TEST_OPENCODE_LAUNCH_MARKER=" + marker}
+	restore := func() error {
+		server, _, err := newOpenCodeObserver(binary, openCodeV2Version, root,
+			[]string{"--session", id}, env, false, nil)
+		if server != nil {
+			server.close()
+		}
+		return err
+	}
+	if err := restore(); !errors.Is(err, errOpenCodeConversationOwner) {
+		t.Fatalf("competing owner returned %v", err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the unowned executable reached startup: %v", err)
+	}
+
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The fixture executable exits without an HTTP server. Its marker shows
+	// that claiming the same conversation after release admits startup.
+	if err := restore(); err == nil || errors.Is(err, errOpenCodeConversationOwner) {
+		t.Fatalf("unexpected result after releasing the owner: %v", err)
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "started" {
+		t.Fatalf("released session did not start its backend: %v", err)
+	}
 }
 
 func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
