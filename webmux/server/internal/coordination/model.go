@@ -66,6 +66,9 @@ func validBinding(p *Binding) bool {
 	return p == nil || (validText(p.ID, 256) && validText(p.Repository, 2048) && validText(p.Worktree, 4096) && (p.Source == "verified-git" || p.Source == "explicit-map"))
 }
 
+// ManagedCodexTransport identifies projections of owned native executions.
+const ManagedCodexTransport = "managed-codex"
+
 type MemberInput struct {
 	// BrokerRun is a transient execution-host fence. It never travels in peer
 	// JSON and is stripped before retaining member records.
