@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -65,14 +66,12 @@ func SendPacket(packet string, out io.Writer) error {
 		if err != nil {
 			return nil
 		}
+		deadline, _ := ctx.Deadline()
+		var deliveries sync.WaitGroup
 		for _, tty := range strings.Fields(string(clients)) {
-			file, err := os.OpenFile(tty, os.O_WRONLY, 0)
-			if err != nil {
-				continue
-			}
-			_, _ = io.WriteString(file, packet)
-			_ = file.Close()
+			deliveries.Go(func() { sendRecoveryTTY(tty, packet, deadline) })
 		}
+		deliveries.Wait()
 		return nil
 	}
 	_, err := fmt.Fprint(out, packet)
