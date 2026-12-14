@@ -244,6 +244,78 @@ func TestRecoveryRequiresFreshHostControlAfterTerminalMetadata(t *testing.T) {
 	})
 }
 
+func TestRecoveryReconcilesAuthenticatedReadyShell(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		ready         bool
+		foreign       bool
+		priorNative   bool
+		intentOutcome string
+		wantPending   bool
+	}{
+		{name: "ready shell", ready: true},
+		{name: "active without shell readiness", wantPending: true},
+		{name: "foreign event", ready: true, foreign: true, wantPending: true},
+		{name: "historical native conversation", ready: true, priorNative: true, wantPending: true},
+		{name: "uncertain controller action", ready: true, intentOutcome: "uncertain", wantPending: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, _, _ := fixture(t)
+			s, err := b.Create("owner", CreateRequest{Transport: "local", Hostname: "localhost"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.mu.Lock()
+			e := b.entries[s.ID]
+			prior := &recovery.State{Version: 1, Revision: 2, Pending: true, Disposition: "waiting",
+				Activity: &recovery.Activity{Running: true, ShellInstance: "old-shell", Command: "make test"}}
+			if tc.priorNative {
+				prior.Activity.CLI = "codex"
+			}
+			if tc.intentOutcome != "" {
+				prior.Intent = &recovery.Intent{Outcome: tc.intentOutcome}
+			}
+			e.value.Recovery = prior
+			key := e.value.RecoveryKey
+			if tc.foreign {
+				key = "other-owner-key"
+			}
+			events, err := recovery.SignedHostEvents(recovery.HostState{
+				Control: &recovery.Event{Kind: "control", Mode: "active", Instance: "new-shell", Ready: tc.ready},
+			}, key)
+			if err != nil {
+				b.mu.Unlock()
+				t.Fatal(err)
+			}
+			b.applyRecoverySnapshotLocked(e, e.run, recovery.RPCResponse{Revision: 8, Events: events})
+			b.mu.Unlock()
+
+			view, err := b.RecoverySummary("owner", s.ID)
+			if err != nil || view.State == nil || view.State.Pending != tc.wantPending {
+				t.Fatalf("unexpected recovery state: %+v, %v", view, err)
+			}
+			if tc.wantPending {
+				if view.State.Disposition != "waiting" {
+					t.Fatalf("changed pending disposition: %+v", view.State)
+				}
+				return
+			}
+			if !view.ShellReady || view.Waiting || view.State.Disposition != "reattached" || view.State.Intent != nil ||
+				view.State.Activity == nil || view.State.Activity.Command != "make test" || view.State.Revision != 3 {
+				t.Fatalf("did not reconcile ready shell and preserve history: %+v", view)
+			}
+			var saved struct{ Sessions []Session }
+			if err := b.store.ReadSessions(&saved); err != nil {
+				t.Fatal(err)
+			}
+			if len(saved.Sessions) != 1 || saved.Sessions[0].Recovery == nil || saved.Sessions[0].Recovery.Pending ||
+				saved.Sessions[0].Recovery.Disposition != "reattached" {
+				t.Fatalf("did not persist reconciled recovery status: %+v", saved)
+			}
+		})
+	}
+}
+
 func TestMissingNativeIdentityOffersExplicitPickerWithoutClaimingRecovery(t *testing.T) {
 	b, _, s := controlFixture(t, false)
 	b.mu.Lock()
