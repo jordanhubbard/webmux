@@ -131,3 +131,33 @@ func TestManagedExecutionInputFenceSurvivesRestartAndTerminalMode(t *testing.T) 
 		t.Fatal("read-only routing metadata unavailable during handoff", rows, err)
 	}
 }
+
+func TestManagedPeerReappearsAfterAnUnavailableObservation(t *testing.T) {
+	h := fixture(t)
+	managed := h.inputs[0]
+	managed.Ref.Session = "codex:managed-claim"
+	managed.Transport = ManagedCodexTransport
+	inputs := append(append([]MemberInput(nil), h.inputs...), managed)
+	assertPresence := func(rows []MemberInput, present bool) {
+		t.Helper()
+		view, err := h.s.AgentView(testNode, h.tokens[0], rows, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, member := range view.Members {
+			if member.Ref == managed.Ref && member.Active {
+				found = true
+			}
+		}
+		if found != present {
+			t.Fatalf("managed member presence = %t, want %t", found, present)
+		}
+	}
+	assertPresence(inputs, true)
+	if _, err := h.s.Provision(testNode, managed); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("broker capability issued for a managed peer: %v", err)
+	}
+	assertPresence(h.inputs, false)
+	assertPresence(inputs, true)
+}

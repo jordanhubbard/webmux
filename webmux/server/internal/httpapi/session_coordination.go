@@ -43,6 +43,8 @@ type sessionCoordination struct {
 	done                   chan struct{}
 	endpoint               string
 	bindingsMu             sync.RWMutex
+	managedCursor          int // Owned by managed membership maintenance.
+	managedBindings        map[string]managedCoordinationObservation
 	bindings               map[string]coordinationProjectObservation
 	bindingsPolicy         *coordinationBindingRequest
 }
@@ -144,6 +146,7 @@ func (s *Server) withdrawCoordinationBindings() {
 	s.sessionCoord.bindingsMu.Lock()
 	defer s.sessionCoord.bindingsMu.Unlock()
 	clear(s.sessionCoord.bindings)
+	clear(s.sessionCoord.managedBindings)
 	s.sessionCoord.bindingsPolicy = &coordinationBindingRequest{}
 }
 func (s *Server) refreshCoordinationBindings(ctx context.Context, snapshots []session.Session) int {
@@ -283,6 +286,14 @@ func (s *Server) coordinationInputs(node string, snapshots []session.Session) []
 			}
 		}
 		inputs = append(inputs, input)
+	}
+	if accountErr == nil {
+		now := time.Now()
+		for _, observation := range s.sessionCoord.managedBindings {
+			if observation.member.Ref.Node == node && now.Before(observation.expires) && federationAccountAllowed(accounts, observation.member.Ref.Owner) {
+				inputs = append(inputs, observation.member)
+			}
+		}
 	}
 	return inputs
 }
@@ -462,6 +473,9 @@ func (s *Server) maintainSessionCoordination(parent context.Context) error {
 			return s.sessionCoord.service.Sync(node, s.coordinationInputs(node, all))
 		})
 	}
+	managed, cancelManaged := context.WithTimeout(parent, 4*time.Second)
+	s.refreshManagedCoordination(managed, node)
+	cancelManaged()
 	s.pruneCoordinationBindings(snapshots)
 	if len(snapshots) > 0 {
 		s.sessionCoord.bindingRefreshMu.Lock()
