@@ -93,9 +93,16 @@ func updateMembers(tx *bolt.Tx, node string, inputs []MemberInput, now time.Time
 	}
 	for _, old := range previous {
 		if !seen[old.Ref.Key()] && old.Revoked == nil {
+			if old.Transport == ManagedCodexTransport && !old.Present && !old.Active {
+				continue
+			}
 			old.Present = false
 			old.Active = false
-			old.Revoked = &now
+			// An unavailable native probe does not establish that an owned
+			// execution ended. Its exact registered identity can reappear.
+			if old.Transport != ManagedCodexTransport {
+				old.Revoked = &now
+			}
 			if err = put(bucket(tx, "members"), old.Ref.Key(), old); err != nil {
 				return err
 			}
@@ -191,7 +198,7 @@ func provisionCapability(tx *bolt.Tx, node string, input MemberInput, pendingLau
 	if err != nil {
 		return "", err
 	}
-	if !exists || member.Revoked != nil || !member.Present || (!pendingLaunch && !member.Active) {
+	if !exists || member.Revoked != nil || !member.Present || member.Transport == ManagedCodexTransport || (!pendingLaunch && !member.Active) {
 		return "", ErrUnauthorized
 	}
 	return capability(tx, member.Ref), nil
