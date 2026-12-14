@@ -173,8 +173,11 @@ func run() (resultErr error) {
 	if len(os.Args) == 2 && os.Args[1] == "--recovery-opencode-snapshot-guard" {
 		return recovery.RunOpenCodeSnapshotGuard()
 	}
-	if len(os.Args) == 2 && os.Args[1] == "--recovery-opencode-catalog-guard" {
-		return recovery.RunOpenCodeCatalogGuard()
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-catalog-guard" {
+		return recovery.RunOpenCodeCatalogGuard(os.Args[2:]...)
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-mounted" {
+		return recovery.RunMountedOpenCodeCommand(os.Args[2:])
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-backend" {
 		switch {

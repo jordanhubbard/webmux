@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -31,6 +32,13 @@ func mountOpenCodeCatalog(catalog []byte) (string, func(), error) {
 	if len(catalog) == 0 || len(catalog) > maxOpenCodeCatalogBytes {
 		return "", nil, errOpenCodeCatalogMount
 	}
+	return startOpenCodeVolumeGuard("catalog", openCodeCatalogMountPrefix, openCodeCatalogFilename, uint32(len(catalog)), func(w io.Writer) error {
+		_, err := io.Copy(w, bytes.NewReader(catalog))
+		return err
+	})
+}
+
+func startOpenCodeVolumeGuard(kind, prefix, filename string, size uint32, write func(io.Writer) error) (string, func(), error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", nil, err
@@ -49,7 +57,7 @@ func mountOpenCodeCatalog(catalog []byte) (string, func(), error) {
 	defer reply.Close()
 	defer ready.Close()
 
-	guard := exec.Command(self, "--recovery-opencode-catalog-guard")
+	guard := exec.Command(self, "--recovery-opencode-catalog-guard", kind)
 	guard.Args[0] = "webmux"
 	guard.Stdin, guard.Stdout = input, ready
 	guard.Stderr = os.Stderr
@@ -64,11 +72,11 @@ func mountOpenCodeCatalog(catalog []byte) (string, func(), error) {
 	_ = ready.Close()
 	deadline := time.Now().Add(20 * time.Second)
 	if owner.SetWriteDeadline(deadline) != nil || reply.SetReadDeadline(deadline) != nil ||
-		binary.Write(owner, binary.BigEndian, uint32(len(catalog))) != nil {
+		binary.Write(owner, binary.BigEndian, size) != nil {
 		closeOwner()
 		return "", nil, errOpenCodeCatalogMount
 	}
-	if _, err := owner.Write(catalog); err != nil {
+	if err := write(owner); err != nil {
 		closeOwner()
 		return "", nil, errOpenCodeCatalogMount
 	}
@@ -76,7 +84,7 @@ func mountOpenCodeCatalog(catalog []byte) (string, func(), error) {
 	path := strings.TrimSuffix(line, "\n")
 	dir := filepath.Dir(path)
 	if err != nil || filepath.Dir(dir) != openCodeCatalogMountParent ||
-		!strings.HasPrefix(filepath.Base(dir), openCodeCatalogMountPrefix) || filepath.Base(path) != openCodeCatalogFilename {
+		!strings.HasPrefix(filepath.Base(dir), prefix) || filepath.Base(path) != filename {
 		closeOwner()
 		return "", nil, errOpenCodeCatalogMount
 	}
@@ -84,17 +92,23 @@ func mountOpenCodeCatalog(catalog []byte) (string, func(), error) {
 }
 
 // RunOpenCodeCatalogGuard owns a read-only mount until the launcher's pipe closes.
-func RunOpenCodeCatalogGuard() (result error) {
+func RunOpenCodeCatalogGuard(kinds ...string) error {
+	if len(kinds) == 0 || (len(kinds) == 1 && kinds[0] == "catalog") {
+		return runOpenCodeVolumeGuard(openCodeCatalogMountPrefix, openCodeCatalogFilename, maxOpenCodeCatalogBytes, 0600)
+	}
+	if len(kinds) == 1 && kinds[0] == "executable" {
+		return runOpenCodeVolumeGuard(openCodeExecutableMountPrefix, openCodeExecutableFilename, maxOpenCodeMountedExecutable, 0500)
+	}
+	return errOpenCodeCatalogMount
+}
+
+func runOpenCodeVolumeGuard(prefix, filename string, limit uint32, mode os.FileMode) (result error) {
 	signal.Ignore(syscall.SIGHUP)
 	if input, err := os.Stdin.Stat(); err != nil || input.Mode()&os.ModeNamedPipe == 0 {
 		return errOpenCodeCatalogMount
 	}
 	var size uint32
-	if err := binary.Read(os.Stdin, binary.BigEndian, &size); err != nil || size == 0 || size > maxOpenCodeCatalogBytes {
-		return errOpenCodeCatalogMount
-	}
-	catalog := make([]byte, size)
-	if _, err := io.ReadFull(os.Stdin, catalog); err != nil {
+	if err := binary.Read(os.Stdin, binary.BigEndian, &size); err != nil || size == 0 || size > limit {
 		return errOpenCodeCatalogMount
 	}
 	parent, err := os.Lstat(openCodeCatalogMountParent)
@@ -115,16 +129,22 @@ func RunOpenCodeCatalogGuard() (result error) {
 	if err := os.Mkdir(input, 0700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(input, openCodeCatalogFilename), catalog, 0600); err != nil {
+	source, err := os.OpenFile(filepath.Join(input, filename), os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
 		return err
 	}
-	image := filepath.Join(stage, "catalog.dmg")
+	digest := sha256.New()
+	_, writeErr := io.CopyN(io.MultiWriter(source, digest), os.Stdin, int64(size))
+	if err := errors.Join(writeErr, source.Close()); err != nil {
+		return err
+	}
+	image := filepath.Join(stage, "input.dmg")
 	// Build the HFS+ image directly. The mount checks below still verify that
 	// the catalog has its original owner and bytes on a read-only volume.
 	if err := openCodeDiskImage("makehybrid", "-quiet", "-hfs", "-o", image, input); err != nil {
 		return fmt.Errorf("%w: image creation failed", errOpenCodeCatalogMount)
 	}
-	mount, err := os.MkdirTemp(openCodeCatalogMountParent, openCodeCatalogMountPrefix)
+	mount, err := os.MkdirTemp(openCodeCatalogMountParent, prefix)
 	if err != nil {
 		return err
 	}
@@ -150,22 +170,23 @@ func RunOpenCodeCatalogGuard() (result error) {
 	if err := os.RemoveAll(stage); err != nil {
 		return err
 	}
-	path := filepath.Join(mount, openCodeCatalogFilename)
+	path := filepath.Join(mount, filename)
 	file, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != mode {
 		return errOpenCodeCatalogMount
 	}
 	fileOwner, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || fileOwner.Uid != uint32(os.Getuid()) {
 		return errOpenCodeCatalogMount
 	}
-	mounted, err := io.ReadAll(io.LimitReader(file, int64(size)+1))
-	if err != nil || !bytes.Equal(mounted, catalog) {
+	mounted := sha256.New()
+	n, err := io.Copy(mounted, io.LimitReader(file, int64(size)+1))
+	if err != nil || n != int64(size) || !bytes.Equal(mounted.Sum(nil), digest.Sum(nil)) {
 		return errOpenCodeCatalogMount
 	}
 	if _, err := fmt.Fprintln(os.Stdout, path); err != nil {

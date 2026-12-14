@@ -113,14 +113,13 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 		return nil, err
 	}
 	var executable *os.File
+	var closeExecutable func()
 	if request.Task != nil && a.CLI == "opencode" {
-		executable, err = sealOpenCodeExecutable(ctx, a.Configuration.Executable)
+		executable, closeExecutable, err = prepareOpenCodeExecutable(ctx, a.Configuration.Executable)
 		if err != nil {
 			return nil, err
 		}
-		if executable != nil {
-			defer executable.Close()
-		}
+		defer closeExecutable()
 	}
 	version, err := cliTextWithExecutable(ctx, a.Cwd, binary, executable, false, "--version")
 	if err != nil || version == "" {

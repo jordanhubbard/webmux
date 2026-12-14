@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -37,7 +38,9 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stdout, "original-executable")
 		os.Exit(0)
 	case "--recovery-opencode-backend":
-		if err := RunOpenCodeBackend(os.Args[2], false, false); err != nil {
+		protect := slices.Contains(os.Args[3:], "--protect-snapshot-config")
+		sealed := slices.Contains(os.Args[3:], "--sealed-executable")
+		if err := RunOpenCodeBackend(os.Args[2], protect, sealed); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)
@@ -59,8 +62,14 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 		os.Exit(0)
+	case "--recovery-opencode-mounted":
+		if err := RunMountedOpenCodeCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
 	case "--recovery-opencode-catalog-guard":
-		if err := RunOpenCodeCatalogGuard(); err != nil {
+		if err := RunOpenCodeCatalogGuard(os.Args[2:]...); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

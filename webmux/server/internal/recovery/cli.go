@@ -62,7 +62,9 @@ func cliTextWithExecutable(parent context.Context, cwd, binary string, executabl
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
-	pinOpenCodeCommand(cmd, executable)
+	if err := pinOpenCodeCommand(cmd, executable); err != nil {
+		return "", err
+	}
 	cmd.Dir = cwd
 	cmd.Env = cmd.Environ()
 	var output boundedCLIOutput
@@ -177,14 +179,13 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		return err
 	}
 	var executable *os.File
+	var closeExecutable func()
 	if continuation != nil {
-		executable, err = sealOpenCodeExecutable(context.Background(), continuation.activity.Configuration.Executable)
+		executable, closeExecutable, err = prepareOpenCodeExecutable(context.Background(), continuation.activity.Configuration.Executable)
 		if err != nil {
 			return err
 		}
-		if executable != nil {
-			defer executable.Close()
-		}
+		defer closeExecutable()
 	}
 	version, versionErr := cliTextWithExecutable(context.Background(), "", binary, executable, false, "--version")
 	if versionErr != nil {
@@ -503,9 +504,16 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			return err
 		}
 	}
+	if continuation != nil && runtime.GOOS == "darwin" {
+		// The mounted executable starts on its own volume. The stock viewer
+		// takes the original project as a positional directory argument.
+		launchArgs = append(launchArgs, cwd)
+	}
 	cmd := exec.Command(binary, launchArgs...)
 	if !protectViewer {
-		pinOpenCodeCommand(cmd, executable)
+		if err := pinOpenCodeCommand(cmd, executable); err != nil {
+			return err
+		}
 	}
 	cmd.Dir = cwd
 	// Commands launched by a coding CLI do not own its terminal's foreground

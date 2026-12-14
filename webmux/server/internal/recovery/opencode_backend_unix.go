@@ -121,7 +121,16 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 		if protectSnapshots {
 			fd++
 		}
-		executable, err = readSealedOpenCodeExecutable(fd)
+		if runtime.GOOS == "darwin" {
+			executable = os.NewFile(fd, "opencode-executable-volume")
+			if !openCodeExecutableVolume(executable) {
+				executable.Close()
+				return errors.New("invalid read-only OpenCode executable volume")
+			}
+			syscall.CloseOnExec(int(fd))
+		} else {
+			executable, err = readSealedOpenCodeExecutable(fd)
+		}
 		if err != nil {
 			return err
 		}
@@ -148,7 +157,9 @@ func RunOpenCodeBackend(binary string, protectSnapshots, sealedExecutable bool) 
 		}
 		defer snapshotOwner.Close()
 	} else {
-		pinOpenCodeCommand(cmd, executable)
+		if err := pinOpenCodeCommand(cmd, executable); err != nil {
+			return err
+		}
 	}
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	cmd.SysProcAttr = openCodeBackendLifetime()
