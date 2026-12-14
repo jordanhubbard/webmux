@@ -43,6 +43,9 @@ type sessionCoordination struct {
 	done                   chan struct{}
 	endpoint               string
 	bindingsMu             sync.RWMutex
+	managedSecretOnce      sync.Once
+	managedSecret          [32]byte
+	managedSecretErr       error
 	managedCursor          int // Owned by managed membership maintenance.
 	managedBindings        map[string]managedCoordinationObservation
 	bindings               map[string]coordinationProjectObservation
@@ -671,6 +674,14 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		s.coordinationError(w, err)
 		return
 	}
+	// Managed access is additionally bound to this listener's controller.
+	// A credential read by an old endpoint cannot be replayed after restart.
+	var listenerProof string
+	hasListenerProof := strings.Count(token, ".") == 3
+	if hasListenerProof {
+		separator := strings.LastIndexByte(token, '.')
+		listenerProof, token = token[separator+1:], token[:separator]
+	}
 	ref, err := s.sessionCoord.service.ResolveCapabilitySubject(node, token)
 	phase("resolve-capability-end")
 	if err != nil {
@@ -682,6 +693,23 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	phase("resolve-end")
+	managed := strings.HasPrefix(ref.Session, "codex:")
+	if managed != hasListenerProof || managed && !s.validManagedListenerProof(ref, listenerProof) {
+		s.coordinationError(w, plane.ErrUnauthorized)
+		return
+	}
+	if managed {
+		switch r.URL.Path {
+		case "/view", "/act", "/work", "/report":
+		default:
+			s.coordinationError(w, plane.ErrUnauthorized)
+			return
+		}
+		if err := s.verifyManagedAgentRequest(r, node, ref); err != nil {
+			s.coordinationError(w, err)
+			return
+		}
+	}
 	if r.URL.Path == "/runtime/ready" {
 		ready := false
 		// A native TUI may wait for this response before emitting its first byte.
@@ -715,19 +743,21 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		s.coordinationPiPermit(w, r, node, ref)
 		return
 	}
-	phase("launch-wait-begin")
-	wait, err := s.sessions.WaitCoordinationLaunchReport(r.Context(), ref.Owner, ref.Session)
-	s.logger.Debug("coordination launch wait", "trace", trace,
-		"broker_lock_ns", wait.BrokerLock.Nanoseconds(), "publication_ns", wait.Publication.Nanoseconds(),
-		"lock_acquisitions", wait.LockAcquisitions, "publication_waits", wait.PublicationWaits)
-	if err != nil {
-		if errors.Is(err, session.ErrNotFound) {
-			err = plane.ErrUnauthorized
+	if !managed {
+		phase("launch-wait-begin")
+		wait, err := s.sessions.WaitCoordinationLaunchReport(r.Context(), ref.Owner, ref.Session)
+		s.logger.Debug("coordination launch wait", "trace", trace,
+			"broker_lock_ns", wait.BrokerLock.Nanoseconds(), "publication_ns", wait.Publication.Nanoseconds(),
+			"lock_acquisitions", wait.LockAcquisitions, "publication_waits", wait.PublicationWaits)
+		if err != nil {
+			if errors.Is(err, session.ErrNotFound) {
+				err = plane.ErrUnauthorized
+			}
+			s.coordinationError(w, err)
+			return
 		}
-		s.coordinationError(w, err)
-		return
+		phase("launch-wait-end")
 	}
-	phase("launch-wait-end")
 	if r.Method == "GET" && r.URL.Path == "/project" {
 		s.serveMACProject(w, r, ref.Owner, ref.Session, &ref)
 		return

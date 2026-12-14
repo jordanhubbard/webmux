@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationmcp"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 	"os"
 	"os/exec"
@@ -15,6 +17,13 @@ import (
 // Real terminal restoration executes the same child-mode entry point as the
 // standalone server, before Go's test flag parser handles the parent process.
 func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "coordinate" && os.Args[2] == "mcp" && os.Getenv(workerbinding.ManagedCoordinationEnv) == "1" {
+		if err := coordinationmcp.Run(context.Background()); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+
 	if len(os.Args) == 3 && os.Args[1] == workersupervisor.Helper {
 		if workersupervisor.Run(context.Background(), os.Args[2:]) != nil {
 			os.Exit(1)

@@ -17,6 +17,8 @@ import (
 
 const Contract = "webmux-native-mcp-binding/v1"
 const FileEnv = "WEBMUX_WORKER_BINDING_FILE"
+const InvocationEnv = "WEBMUX_WORKER_INSTANCE"
+const ManagedCoordinationEnv = "WEBMUX_MANAGED_COORDINATION"
 const Tool = "webmux_worker_binding"
 const CodexVersion = "0.174.0"
 

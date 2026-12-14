@@ -222,6 +222,9 @@ func (s *Service) exchange(node string, scope SenderScope, inputs []MemberInput,
 			}
 		}
 		active := found && target.Ref == w.To && target.Present && target.Active && target.Revoked == nil
+		if active && target.Transport == ManagedCodexTransport {
+			active = managedMemberAuthorized(tx, target)
+		}
 		if active && proof != nil && target.Project != nil && target.Project.ID != *proof {
 			out.State = "recipient-project-unavailable"
 			return nil
@@ -360,6 +363,9 @@ func (s *Service) BeginRemoteAttempt(node, id string, inputs []MemberInput) (boo
 		actor, exists, err := get[Member](bucket(tx, "members"), record.Envelope.From.Key())
 		if err != nil {
 			return err
+		}
+		if exists && actor.Transport == ManagedCodexTransport {
+			exists = managedMemberAuthorized(tx, actor)
 		}
 		if exists {
 			if err := s.admit(actor.Ref.Owner, actor.Project, "message"); err != nil {

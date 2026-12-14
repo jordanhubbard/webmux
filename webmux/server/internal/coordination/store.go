@@ -222,6 +222,9 @@ func authenticateIdentity(tx *bolt.Tx, token string) (Member, error) {
 	if !member.Present || member.Revoked != nil {
 		return member, ErrUnauthorized
 	}
+	if member.Transport == ManagedCodexTransport && !managedMemberAuthorized(tx, member) {
+		return member, ErrUnauthorized
+	}
 	return member, nil
 }
 

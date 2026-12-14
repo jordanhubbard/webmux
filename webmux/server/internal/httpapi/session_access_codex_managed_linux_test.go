@@ -131,7 +131,7 @@ enabled = false
 			t.Fatal(e)
 		}
 		fixtureNativePausedGoal(t, ctx, strings.TrimPrefix(worker.RemoteArguments()[1], "unix://"), thread.ID)
-		if _, e = s.registerManagedCodex(ctx, "owner", worker, thread, "", allow); e != nil {
+		if _, e = s.registerManagedCodex(ctx, "owner", worker, thread, "", false, allow); e != nil {
 			t.Fatal("kernel-qualified routing registration", name, e)
 		}
 		workers = append(workers, worker)
@@ -166,7 +166,7 @@ enabled = false
 		t.Fatal("changed profile silently reused old native enrollment")
 	}
 	for i, worker := range workers {
-		if _, err = s.registerManagedCodex(ctx, "owner", worker, threads[i], "", allow); err != nil {
+		if _, err = s.registerManagedCodex(ctx, "owner", worker, threads[i], "", false, allow); err != nil {
 			t.Fatal("fresh enrollment of original kernel worker", err)
 		}
 	}

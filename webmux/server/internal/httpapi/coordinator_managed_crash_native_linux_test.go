@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,6 +36,9 @@ func TestManagedCreationCrashChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	listener := httptest.NewServer(s.CoordinationAgentHandler())
+	defer listener.Close()
+	s.EnableSessionCoordination(listener.URL)
 	body, err := os.ReadFile(filepath.Join(root, "crash-request.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -42,8 +46,8 @@ func TestManagedCreationCrashChild(t *testing.T) {
 	reply := request(s.Handler(), "POST", "/api/coordinator/managed-sessions", string(body), token(t, s, "owner"))
 	requireStatus(t, reply, 202)
 	claims, err := s.sessionCoord.service.ManagedExecutions("owner")
-	if err != nil || len(claims) != 1 {
-		t.Fatal("child did not register exactly one execution", err)
+	if err != nil || len(claims) != 1 || !claims[0].Coordination {
+		t.Fatal("child did not register exactly one execution with coordination access", err)
 	}
 	raw, err := json.Marshal(claims[0])
 	if err != nil {

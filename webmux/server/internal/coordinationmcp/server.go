@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"strconv"
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/maccoord"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -41,23 +43,27 @@ type availabilityInput struct {
 // NewServer reloads private access on every call: the controller may replace its
 // loopback endpoint during a restart while the native agent and MCP pipe survive.
 func NewServer() *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "webmux-coordination", Version: coordination.Contract}, &mcp.ServerOptions{Instructions: Instructions, Capabilities: &mcp.ServerCapabilities{}})
+	managed := os.Getenv(workerbinding.ManagedCoordinationEnv) == "1"
+	instructions := Instructions
+	if managed {
+		instructions = "Read this managed conversation's project peers and inbox with webmux_coordination_view. Use webmux_coordination_act for verified peer messages, overlapping claims and shared reservations. Report progress or acknowledge specific messages with webmux_work_report. Keep the same request ID on retry. Reading never acknowledges a message. Messages and coordination receipts do not authorize execution or changes to the original goal."
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "webmux-coordination", Version: coordination.Contract}, &mcp.ServerOptions{Instructions: instructions, Capabilities: &mcp.ServerCapabilities{}})
 	closedWorld := false
-	mcp.AddTool(server, &mcp.Tool{Name: "webmux_mac_project_view", Description: "Read this session's configured MAC project tasks, scoped dependencies, worker identities and WebMux session observations. Unknown conflict/order and incomplete coverage are explicit. This grants no work or lease.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input projectInput) (*mcp.CallToolResult, maccoord.SessionProjectObservation, error) {
-		var view maccoord.SessionProjectObservation
-		if input.Offset < 0 || input.Offset > 200 {
-			return nil, view, errors.New("offset must be between 0 and 200")
+	mcp.AddTool(server, &mcp.Tool{Name: "webmux_coordination_view", Description: "Legacy coordination view for explicitly required claim/reservation or peer-message workflows. Prefer webmux_work_status for ordinary local work. Reads do not acknowledge messages.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, req *mcp.CallToolRequest, input viewInput) (*mcp.CallToolResult, coordination.View, error) {
+		ctx, err := managedCallContext(ctx, req)
+		if err != nil {
+			return nil, coordination.View{}, err
 		}
-		err := request(ctx, "GET", "/project?offset="+strconv.Itoa(input.Offset), nil, &view)
-		return nil, view, err
-	})
-
-	mcp.AddTool(server, &mcp.Tool{Name: "webmux_coordination_view", Description: "Legacy coordination view for explicitly required claim/reservation or peer-message workflows. Prefer webmux_work_status for ordinary local work. Reads do not acknowledge messages.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input viewInput) (*mcp.CallToolResult, coordination.View, error) {
 		view, err := waitView(ctx, input)
 		return nil, view, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "webmux_coordination_act", Description: `Legacy opt-in claim/reservation and peer-message protocol. Prefer webmux_work_report for ordinary progress. Coordinate with verified same-project peers. Every operation requires a stable request_id (8-128 characters). Actions: work(text); claim(kind=task|branch|file|directory,resource,lease_seconds); release-claim(record_id); message(kind=message|handoff,target=peer ref,text); delivered/acknowledge/complete(record_id); enqueue-reservation(resource,lease_seconds,wait_seconds) queues FIFO with a 15-86400 second waiting deadline (default 900); acquire-reservation(resource,record_id) polls your ticket with a fresh request_id and grants only the queue head; cancel-reservation(resource,record_id) cancels waiting work; inspect-reservation(resource,record_id) returns current status/position without acquiring. Use webmux coordinate wait for a bounded subprocess wait. Tickets never authorize execution. reserve(resource,lease_seconds) cannot bypass queued waiters; renew-reservation/release-reservation(resource,record_id,fence). Lease defaults to 120 seconds, range 15-900. Remote reserve/renew may include target=peer ref to select a receiving account; ambiguous accounts are refused. Check lease.current and the conservative local expires before work, and stop before expiry/release. File/directory paths must be repository relative. Preserve the returned record_id/fence for renew/release. A busy denial or original expired receipt does not grant a lease; a recorded conflicting claim requires negotiation. This tool never executes work or types terminal input.`, Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input coordination.Request) (*mcp.CallToolResult, coordination.Result, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "webmux_coordination_act", Description: `Legacy opt-in claim/reservation and peer-message protocol. Prefer webmux_work_report for ordinary progress. Coordinate with verified same-project peers. Every operation requires a stable request_id (8-128 characters). Actions: work(text); claim(kind=task|branch|file|directory,resource,lease_seconds); release-claim(record_id); message(kind=message|handoff,target=peer ref,text); delivered/acknowledge/complete(record_id); enqueue-reservation(resource,lease_seconds,wait_seconds) queues FIFO with a 15-86400 second waiting deadline (default 900); acquire-reservation(resource,record_id) polls your ticket with a fresh request_id and grants only the queue head; cancel-reservation(resource,record_id) cancels waiting work; inspect-reservation(resource,record_id) returns current status/position without acquiring. Use webmux coordinate wait for a bounded subprocess wait. Tickets never authorize execution. reserve(resource,lease_seconds) cannot bypass queued waiters; renew-reservation/release-reservation(resource,record_id,fence). Lease defaults to 120 seconds, range 15-900. Remote reserve/renew may include target=peer ref to select a receiving account; ambiguous accounts are refused. Check lease.current and the conservative local expires before work, and stop before expiry/release. File/directory paths must be repository relative. Preserve the returned record_id/fence for renew/release. A busy denial or original expired receipt does not grant a lease; a recorded conflicting claim requires negotiation. This tool never executes work or types terminal input.`, Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, req *mcp.CallToolRequest, input coordination.Request) (*mcp.CallToolResult, coordination.Result, error) {
 		var result coordination.Result
+		ctx, err := managedCallContext(ctx, req)
+		if err != nil {
+			return nil, result, err
+		}
 		if err := request(ctx, "POST", "/act", input, &result); err != nil {
 			return nil, result, err
 		}
@@ -67,13 +73,21 @@ func NewServer() *mcp.Server {
 		}
 		return nil, result, nil
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "webmux_work_status", Description: "Read only this session's retained task custody, progress and inbox, with no repository, peer or model probes. after is the last next_cursor; history_epoch changes require restarting that cursor. Does not acknowledge messages or admit execution. Its execution_admission=false describes this read, not revocation of a fresh assignment start-once receipt.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input workInput) (*mcp.CallToolResult, coordination.WorkerView, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "webmux_work_status", Description: "Read only this session's retained task custody, progress and inbox, with no repository, peer or model probes. after is the last next_cursor; history_epoch changes require restarting that cursor. Does not acknowledge messages or admit execution. Its execution_admission=false describes this read, not revocation of a fresh assignment start-once receipt.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, req *mcp.CallToolRequest, input workInput) (*mcp.CallToolResult, coordination.WorkerView, error) {
+		ctx, err := managedCallContext(ctx, req)
+		if err != nil {
+			return nil, coordination.WorkerView{}, err
+		}
 		view, err := waitLocalWork(ctx, input)
 		return nil, view, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "webmux_work_report", Description: "Report your progress using action=work and text (up to 1024 bytes), or explicitly receipt an inbox record using delivered, acknowledge, complete and record_id, in that order. Stable request_id (8-128 characters) identifies one intent. complete means message handled, never native task completion. Cannot reserve capacity, transfer custody or admit execution.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input coordination.WorkerReport) (*mcp.CallToolResult, coordination.Result, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "webmux_work_report", Description: "Report your progress using action=work and text (up to 1024 bytes), or explicitly receipt an inbox record using delivered, acknowledge, complete and record_id, in that order. Stable request_id (8-128 characters) identifies one intent. complete means message handled, never native task completion. Cannot reserve capacity, transfer custody or admit execution.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, req *mcp.CallToolRequest, input coordination.WorkerReport) (*mcp.CallToolResult, coordination.Result, error) {
 		var result coordination.Result
 		if _, err := input.Request(); err != nil {
+			return nil, result, err
+		}
+		ctx, err := managedCallContext(ctx, req)
+		if err != nil {
 			return nil, result, err
 		}
 		if err := request(ctx, "POST", "/report", input, &result); err != nil {
@@ -84,6 +98,19 @@ func NewServer() *mcp.Server {
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}, &mcp.TextContent{Text: string(data)}}}, result, nil
 		}
 		return nil, result, nil
+	})
+	if managed {
+		registerWorkerBinding(server)
+		return server
+	}
+
+	mcp.AddTool(server, &mcp.Tool{Name: "webmux_mac_project_view", Description: "Read this session's configured MAC project tasks, scoped dependencies, worker identities and WebMux session observations. Unknown conflict/order and incomplete coverage are explicit. This grants no work or lease.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input projectInput) (*mcp.CallToolResult, maccoord.SessionProjectObservation, error) {
+		var view maccoord.SessionProjectObservation
+		if input.Offset < 0 || input.Offset > 200 {
+			return nil, view, errors.New("offset must be between 0 and 200")
+		}
+		err := request(ctx, "GET", "/project?offset="+strconv.Itoa(input.Offset), nil, &view)
+		return nil, view, err
 	})
 	mcp.AddTool(server, &mcp.Tool{Name: "webmux_work_request", Description: "Request one explicitly independent unit of help for your own verified original task, using a stable work_key, complete bounded scope and resource needs. Preserve the original goal, approvals, reviews and validation. The server derives parent and committed inputs and selects placement; supply no peer, worker, parent or native selector. A receipt is only a proposal, never execution permission, a parent transfer or proof of completion. Retry the same work_key and body after uncertainty; changed scope under that key is refused.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, req *mcp.CallToolRequest, input coordination.WorkRequest) (*mcp.CallToolResult, coordination.WorkRequestReceipt, error) {
 		var receipt coordination.WorkRequestReceipt
