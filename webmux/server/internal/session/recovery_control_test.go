@@ -325,7 +325,7 @@ func TestMissingNativeIdentityOffersExplicitPickerWithoutClaimingRecovery(t *tes
 	state.Activity.NativeEvidence = "unavailable"
 	b.mu.Unlock()
 	view, err := b.Recovery("owner", s.ID)
-	if err != nil || !view.CanChooseNative || view.CanResumeCLI || !strings.Contains(view.Message, "fresh conversation") {
+	if err != nil || !view.CanChooseNative || view.CanResumeCLI || !strings.Contains(view.Message, "select your saved conversation") {
 		t.Fatal(view, err)
 	}
 	b.mu.Lock()
