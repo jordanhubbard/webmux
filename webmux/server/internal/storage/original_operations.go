@@ -183,7 +183,7 @@ func lockOriginalPaths(ctx context.Context, lock, marker, data string) (string, 
 	if err != nil {
 		return "", "", nil, ErrOriginalUnavailable
 	}
-	release := func() { unlockOriginal(file); _ = file.Close() }
+	release := func() { unlockStateFile(file); _ = file.Close() }
 	opened, err := file.Stat()
 	pathInfo, pathErr := originalPrivateFile(lock, 0)
 	if err != nil || pathErr != nil || !os.SameFile(opened, pathInfo) || !originalPrivate(opened) {
@@ -191,7 +191,7 @@ func lockOriginalPaths(ctx context.Context, lock, marker, data string) (string, 
 		return "", "", nil, ErrOriginalUnavailable
 	}
 	for {
-		locked, err := tryLockOriginal(file)
+		locked, err := tryLockStateFile(file)
 		if err != nil {
 			release()
 			return "", "", nil, ErrOriginalUnavailable

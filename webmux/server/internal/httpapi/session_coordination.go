@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -786,11 +787,19 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		peers = s.coordinationClaimPeers(ref.Owner, s.coordinationInputs(node, snapshots))
 	}
 	var response any
+	var ledger *plane.AgentViewTiming
+	traceLedger := trace != "" && s.logger.Enabled(r.Context(), slog.LevelDebug)
 	phase("admission-begin")
 	err = s.withCoordinationAdmission(context.WithValue(r.Context(), coordinationAdmissionCorrelationKey{}, trace), started.UnixNano(), node, func(inputs []plane.MemberInput) error {
 		if r.Method == "GET" {
 			if localWork {
 				view, e := s.sessionCoord.service.LocalWork(node, token, inputs, after)
+				response = view
+				return e
+			}
+			if traceLedger {
+				view, timing, e := s.sessionCoord.service.AgentViewWithTiming(node, token, inputs, after)
+				ledger = &timing
 				response = view
 				return e
 			}
@@ -803,6 +812,13 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		return e
 	}, trace)
 	phase("admission-end")
+	if ledger != nil {
+		s.logger.DebugContext(r.Context(), "coordination ledger view timing",
+			"trace", trace, "request", started.UnixNano(), "transaction_entered", ledger.Entered,
+			"database_ns", ledger.Database.Nanoseconds(), "begin_ns", ledger.Begin.Nanoseconds(),
+			"body_ns", ledger.Body.Nanoseconds(), "finish_ns", ledger.Finish.Nanoseconds(),
+			"write_ns", ledger.Write.Nanoseconds())
+	}
 	if err != nil {
 		s.coordinationError(w, err)
 		return

@@ -91,7 +91,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			optIn := state != nil && state.AutoResume
 			// CLI liveness and a clean/unclean marker cannot establish unfinished
 			// work. Missing, completed, paused and unknown task evidence stays manual.
-			resumable := state != nil && !state.ManualRebind && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control)
+			resumable := state != nil && !state.ManualRebind && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control) && !e.value.automaticCheckpointDiscarded()
 			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
 			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
 			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
@@ -316,6 +316,7 @@ type RecoveryRequest struct {
 	NativeSessionID string `json:"native_session_id,omitempty"`
 	// Only the broker sets this; HTTP JSON cannot supply automatic task authority.
 	automaticTask *recovery.TaskCheckpoint
+	checkpointID  string
 	Inspect       bool   `json:"inspect,omitempty"`
 	ID            string `json:"id"`
 	Kind          string `json:"kind"`
@@ -367,6 +368,10 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		return RecoveryResult{}, &config.ValidationError{Message: "Command replay and transcript handoff require explicit approval."}
 	}
 	state := e.value.Recovery
+	if input.checkpointID != "" && !e.value.canRestoreCheckpoint(input.checkpointID) {
+		b.mu.Unlock()
+		return RecoveryResult{}, ErrRecoveryConflict
+	}
 	if input.Kind == "replay" && state != nil && state.ManualRebind {
 		b.mu.Unlock()
 		return RecoveryResult{}, &config.ValidationError{Message: "A restored inventory entry can reopen its native conversation or shell."}
@@ -383,6 +388,12 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 			Task    *recovery.TaskCheckpoint `json:"task"`
 		}{input, input.automaticTask})
 	}
+	if input.checkpointID != "" {
+		data, _ = json.Marshal(struct {
+			Request    RecoveryRequest `json:"request"`
+			Checkpoint string          `json:"checkpoint"`
+		}{input, input.checkpointID})
+	}
 	digest := sha256.Sum256(data)
 	hash := fmt.Sprintf("%x", digest)
 	retry := state != nil && state.Intent != nil && state.Intent.ID == input.ID
@@ -397,7 +408,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		}
 	}
 	if input.automaticTask != nil && (state == nil || state.ManualRebind || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
-		!reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNativeOnHost(state.Activity, r.recoveryControl)) {
+		e.value.automaticCheckpointDiscarded() || !reflect.DeepEqual(input.automaticTask, state.Task) || !input.automaticTask.AllowsAutomaticNativeOnHost(state.Activity, r.recoveryControl)) {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}

@@ -31,6 +31,10 @@ func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
 	if timing.ExitCode != 5 || timing.Outcome != "command-error" || timing.WindowsProcess == nil {
 		t.Fatalf("owned Git timing was lost: %+v", timing)
 	}
+	if job := timing.WindowsJob; job == nil || job.TotalProcesses < 2 || job.ActiveProcesses > job.TotalProcesses ||
+		job.CPU < timing.WindowsProcess.CPU {
+		t.Fatalf("owned Git job did not account for descendants: %+v", job)
+	}
 	launch := timing.WindowsLaunch
 	if launch == nil || launch.CreateProcess == nil || launch.Streams < 0 || launch.Streams > launch.BeforeCreate ||
 		*launch.CreateProcess < 0 || launch.BeforeCreate+*launch.CreateProcess > timing.Start {
@@ -44,7 +48,8 @@ func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
 }
 
 func TestWindowsOwnedGitCancellationStopsDescendants(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
+	var timing Event
+	ctx, cancel := context.WithCancel(WithTrace(t.Context(), func(event Event) { timing = event }))
 	defer cancel()
 	command, preparation := CommandContext(ctx, "-c", "alias.webmuxprobe=!f() { echo ready > child-ready; sleep 2; echo late > child-late; }; f", "webmuxprobe")
 	command.Dir = t.TempDir()
@@ -74,6 +79,9 @@ func TestWindowsOwnedGitCancellationStopsDescendants(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {
 		t.Errorf("Git witness did not stop promptly after cancellation: %s", elapsed)
+	}
+	if job := timing.WindowsJob; job == nil || job.TotalProcesses < 2 || job.ActiveProcesses == 0 {
+		t.Fatalf("owned Git job did not account for live descendants at cancellation: %+v", job)
 	}
 	time.Sleep(2200 * time.Millisecond)
 	if _, err := os.Stat(filepath.Join(command.Dir, "child-late")); !errors.Is(err, os.ErrNotExist) {
