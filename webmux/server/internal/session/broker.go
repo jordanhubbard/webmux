@@ -952,7 +952,9 @@ func (b *Broker) Delete(owner, id string) error {
 }
 
 func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, reason string) error {
+	started := time.Now()
 	b.mu.Lock()
+	locked := time.Now()
 	if b.closed {
 		b.mu.Unlock()
 		return ErrClosed
@@ -981,6 +983,7 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 		}
 		compact(items)
 	}
+	persistStarted := time.Now()
 	if err := b.persistLocked(); err != nil {
 		b.entries[id] = e
 		b.order = oldOrder
@@ -1011,6 +1014,7 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 		b.mu.Unlock()
 		return err
 	}
+	persisted := time.Now()
 	r := e.run
 	e.run = nil
 	b.closeViewersLocked(e, code, reason)
@@ -1018,12 +1022,24 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 		r.stop()
 		r.log.stop("deleted")
 	}
+	auditStarted := time.Now()
 	b.audit(map[string]any{"type": "session_deleted", "session_id": id, "source": source})
+	audited := time.Now()
 	b.emitLocked(e, "session.deleted", map[string]any{})
 	b.mu.Unlock()
+	published := time.Now()
 	if r != nil {
 		_ = r.process.Close()
 	}
+	b.logger.Debug("session deletion phases",
+		"lock_wait_ns", locked.Sub(started).Nanoseconds(),
+		"prepare_ns", persistStarted.Sub(locked).Nanoseconds(),
+		"persist_ns", persisted.Sub(persistStarted).Nanoseconds(),
+		"viewer_stop_ns", auditStarted.Sub(persisted).Nanoseconds(),
+		"audit_ns", audited.Sub(auditStarted).Nanoseconds(),
+		"publish_ns", published.Sub(audited).Nanoseconds(),
+		"process_close_ns", time.Since(published).Nanoseconds(),
+		"had_process", r != nil)
 	return nil
 }
 
