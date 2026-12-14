@@ -272,7 +272,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	const snapshotConfig = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tworktree = /fixture/worktree\n\n[include]\n\tpath = opencode.gitconfig\n"
 	const snapshotSettings = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tsymlinks = true\n\tfsmonitor = false\n\tuntrackedCache = true\n" +
 		"\t# A split index cannot name its shared file once manyFiles skips index checksums.\n\tsplitIndex = false\n[feature]\n\tmanyFiles = true\n[index]\n\tversion = 4\n\tthreads = true\n"
-	checkStartup := func(t *testing.T, expected error, change func() error, loseWakeReply bool) {
+	checkStartup := func(t *testing.T, expected error, change func() error, loseWakeReply bool, stagedProject string) {
 		t.Helper()
 		t.Setenv("WEBMUX_RECOVERY_KEY", testHostKey)
 		t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
@@ -302,7 +302,13 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			}
 			switch r.Method + " " + r.URL.Path {
 			case "GET " + base:
-				write(map[string]any{"id": id, "location": map[string]string{"directory": cwd}})
+				write(map[string]any{"id": id, "projectID": "original-project", "location": map[string]string{"directory": cwd}})
+			case "GET /api/location":
+				project := "original-project"
+				if staged.Load() && stagedProject != "" {
+					project = stagedProject
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"directory": cwd, "project": map[string]string{"id": project}})
 			case "GET /api/session/active":
 				write(map[string]any{})
 			case "GET /api/config":
@@ -364,6 +370,12 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 				err, staged.Load(), wakeRequests.Load(), attempt.outcome)
 		}
 		marker := filepath.Join(filepath.Dir(path), ".webmux-owners", "wake-"+entry)
+		if stagedProject != "" {
+			if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("a replacement project reserved a native wake: %v", err)
+			}
+			return
+		}
 		if _, err := os.Stat(marker); err != nil {
 			t.Fatalf("the original wake marker was not retained: %v", err)
 		}
@@ -378,10 +390,13 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 	}
 	checkStartupChange := func(t *testing.T, expected error, change func() error) {
 		t.Helper()
-		checkStartup(t, expected, change, false)
+		checkStartup(t, expected, change, false, "")
 	}
 	t.Run("lost wake reply leaves the attempt uncertain", func(t *testing.T) {
-		checkStartup(t, ErrOpenCodeDeliveryUnknown, func() error { return nil }, true)
+		checkStartup(t, ErrOpenCodeDeliveryUnknown, func() error { return nil }, true, "")
+	})
+	t.Run("resolved project changes after the native item is staged", func(t *testing.T) {
+		checkStartup(t, errOpenCodeRecoveryProjectChanged, func() error { return nil }, false, "replacement-project")
 	})
 	t.Run("remote inventory changes after the native item is staged", func(t *testing.T) {
 		t.Cleanup(func() { execute(`DELETE FROM kv WHERE key = 'wellknown:sources'`) })

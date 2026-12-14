@@ -316,8 +316,9 @@ func (o *openCodeObserver) close() {
 }
 
 type openCodeSessionState struct {
-	ID       string `json:"id"`
-	Location struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectID"`
+	Location  struct {
 		Directory string `json:"directory"`
 	} `json:"location"`
 }
@@ -355,6 +356,10 @@ func (o *openCodeObserver) openRequest(parent context.Context, method, path stri
 }
 
 func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+	return o.requestJSON(parent, method, path, input, output, true)
+}
+
+func (o *openCodeObserver) requestJSON(parent context.Context, method, path string, input, output any, enveloped bool) (int, error) {
 	response, err := o.openRequest(parent, method, path, input)
 	if err != nil {
 		return 0, err
@@ -370,16 +375,22 @@ func (o *openCodeObserver) request(parent context.Context, method, path string, 
 	if err != nil || len(raw) > 128<<10 {
 		return 200, ErrOpenCodeDeliveryUnknown
 	}
-	var envelope struct {
-		Data json.RawMessage `json:"data"`
+	if enveloped {
+		var envelope struct {
+			Data json.RawMessage `json:"data"`
+		}
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&envelope) != nil || len(envelope.Data) == 0 || bytes.Equal(envelope.Data, []byte("null")) {
+			return 200, ErrOpenCodeDeliveryUnknown
+		}
+		var extra any
+		if decoder.Decode(&extra) != io.EOF {
+			return 200, ErrOpenCodeDeliveryUnknown
+		}
+		raw = envelope.Data
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&envelope) != nil || len(envelope.Data) == 0 || bytes.Equal(envelope.Data, []byte("null")) {
-		return 200, ErrOpenCodeDeliveryUnknown
-	}
-	var extra any
-	if decoder.Decode(&extra) != io.EOF || json.Unmarshal(envelope.Data, output) != nil {
+	if json.Unmarshal(raw, output) != nil {
 		return 200, ErrOpenCodeDeliveryUnknown
 	}
 	select {
@@ -391,12 +402,32 @@ func (o *openCodeObserver) request(parent context.Context, method, path string, 
 }
 
 func (o *openCodeObserver) read(ctx context.Context) (OpenCodeStatus, error) {
+	return o.readStatus(ctx, false)
+}
+
+func (o *openCodeObserver) readStatus(ctx context.Context, verifyProject bool) (OpenCodeStatus, error) {
 	var native openCodeSessionState
 	if _, err := o.request(ctx, "GET", "/api/session/"+url.PathEscape(o.session), nil, &native); err != nil {
 		return OpenCodeStatus{}, err
 	}
 	if native.ID != o.session || !sameDirectory(native.Location.Directory, o.directory) {
 		return OpenCodeStatus{}, ErrOpenCodeNotDispatched
+	}
+	if verifyProject {
+		// The session lookup can return the original ID and directory even
+		// when Git discovery supplies a different project for scoped routes.
+		var live struct {
+			Directory string `json:"directory"`
+			Project   struct {
+				ID string `json:"id"`
+			} `json:"project"`
+		}
+		if _, err := o.requestJSON(ctx, http.MethodGet, "/api/location", nil, &live, false); err != nil {
+			return OpenCodeStatus{}, err
+		}
+		if native.ProjectID == "" || native.ProjectID != live.Project.ID || !sameDirectory(live.Directory, o.directory) {
+			return OpenCodeStatus{}, errOpenCodeRecoveryProjectChanged
+		}
 	}
 	var active map[string]struct {
 		Type string `json:"type"`

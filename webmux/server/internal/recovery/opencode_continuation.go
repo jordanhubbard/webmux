@@ -28,6 +28,7 @@ type openCodeContinuation struct {
 const OpenCodeContinuationEvent = "opencode-continuation"
 
 var errOpenCodeStartupChanged = errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
+var errOpenCodeRecoveryProjectChanged = errors.New("OpenCode continuation needs manual review: the current project differs from the saved conversation project")
 var errOpenCodeSnapshotChanged = errors.New("OpenCode continuation needs manual review: native snapshot Git inputs changed during startup")
 
 const openCodeRecoveryInstruction = "Continue the interrupted task in this native conversation from its latest durable state. Verify work already completed before acting. Do not repeat side effects that may already have succeeded; if their outcome is uncertain, stop and report it. Do not start a different task."
@@ -63,7 +64,11 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 		return ErrOpenCodeNotDispatched
 	}
 	checkTask := func() error {
-		current, err := o.read(ctx)
+		current, err := o.readStatus(ctx, true)
+		if errors.Is(err, errOpenCodeRecoveryProjectChanged) {
+			continuation.outcome = "refused"
+			return err
+		}
 		if err != nil || current.Phase != "idle" {
 			return ErrOpenCodeNotDispatched
 		}

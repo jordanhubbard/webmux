@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -419,6 +420,48 @@ func TestOfficialOpenCodeBackendFollowsDurableTerminal(t *testing.T) {
 		_, err := probeOpenCodeBackend(address, password)
 		return err != nil
 	})
+}
+
+func TestOfficialOpenCodeRecoveryRejectsChangedGitProject(t *testing.T) {
+	owner, _ := officialOpenCodeOwner(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	environment := append(owner.Env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir, cmd.Env = owner.Dir, environment
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("fixture Git %s: %v (%s)", args[0], err, out)
+		}
+	}
+	git("init", "-q")
+	git("remote", "add", "origin", "https://original.invalid/team/webmux-fixture.git")
+	binary := owner.Args[2]
+	original, _, err := newOpenCodeObserver(binary, openCodeV2Version, owner.Dir, nil, environment, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(original.close)
+	if _, err := original.readStatus(ctx, true); err != nil {
+		t.Fatalf("unchanged original project was refused: %v", err)
+	}
+	selected := original.session
+	original.close()
+
+	git("remote", "set-url", "origin", "https://replacement.invalid/team/webmux-fixture.git")
+	reopened, _, err := newOpenCodeObserver(binary, openCodeV2Version, owner.Dir,
+		[]string{"--session", selected}, environment, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.close()
+	if _, err := reopened.read(ctx); err != nil {
+		t.Fatalf("the original conversation should remain readable: %v", err)
+	}
+	if _, err := reopened.readStatus(ctx, true); !errors.Is(err, errOpenCodeRecoveryProjectChanged) {
+		t.Fatalf("automatic continuation did not refuse the replacement project: %v", err)
+	}
 }
 
 func TestOfficialOpenCodeV2ExactRestore(t *testing.T) {
