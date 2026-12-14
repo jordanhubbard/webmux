@@ -212,6 +212,11 @@ try:
         ready(output)
         return predicate()
 
+    def verified():
+        receipt = subprocess.run([str(helper),'review-receipt',native_id],env=env,
+                                 capture_output=True,text=True,timeout=3,check=True)
+        return receipt.stdout.strip()=='verified'
+
     result = {'architecture': env['PROCESSOR_ARCHITECTURE'], 'mode': action}
     if action == 'legacy':
         wait(lambda:expected_activity(resumed.is_set),
@@ -221,17 +226,23 @@ try:
             assert any(row['phase']=='resume' and row['markerCount']==1 for row in requests), result
         assert result['automaticRequests'] == 1, result
     elif action == 'hooks-disabled':
-        wait(lambda:expected_activity(lambda:'Claudedidnotreopentheoriginalconversation' in ''.join(terminal_text(output).split())),
-             'helper did not decline unconfirmed recovery', output, seconds=42)
+        # Interactive recovery allows two minutes for a native startup prompt.
+        # With all hooks disabled, WebMux cannot authenticate either startup or resume.
+        def refused():
+            display = ''.join(terminal_text(output).split())
+            return proc.poll() is not None and (
+                'Claudedidnotfinishstarting' in display
+                or 'Claudedidnotreopentheoriginalconversation' in display
+            )
+
+        wait(lambda:expected_activity(refused),
+             'helper did not decline unconfirmed recovery', output, seconds=145)
+        assert not verified(), 'hooks-disabled recovery published a signed native receipt'
         with lock:
             result['automaticRequests'] = sum(item['phase']=='resume' for item in requests)
         assert result['automaticRequests'] == 0, result
         result['refusedWithoutReceipt'] = True
     else:
-        def verified():
-            receipt = subprocess.run([str(helper),'review-receipt',native_id],env=env,
-                                     capture_output=True,text=True,timeout=3,check=True)
-            return receipt.stdout.strip()=='verified'
         wait(lambda:expected_activity(verified),'the authenticated native resume receipt did not arrive',output,seconds=28)
         time.sleep(32)
         with lock:
