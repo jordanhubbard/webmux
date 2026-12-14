@@ -62,7 +62,7 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	digest := hmac.New(sha256.New, []byte(key))
 	// Earlier receipts could authorize a launch with unattested extensions.
-	_, _ = io.WriteString(digest, "webmux-opencode-startup/v18\n")
+	_, _ = io.WriteString(digest, "webmux-opencode-startup/v19\n")
 	inputs := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest), systemGit: systemGit,
 		startupRoots: []string{configRoot, systemRoot}}
 	// Native launch settings can change which files run during startup even
@@ -190,6 +190,15 @@ func openCodePluginProof(cwd, key string, configured []string, systemGit *openCo
 	}
 	if err := inputs.addDefaultSkillTrees(configRoot, systemRoot, pluginDirs[2:], projectDisabled, claudeSkills); err != nil {
 		return "", err
+	}
+	catalogDirs := pluginDirs
+	if projectDisabled {
+		catalogDirs = pluginDirs[:2]
+	}
+	for _, dir := range catalogDirs {
+		if err := inputs.addMarkdownCatalogs(dir); err != nil {
+			return "", err
+		}
 	}
 	for _, dir := range pluginDirs {
 		for _, name := range []string{"plugin", "plugins"} {
@@ -876,6 +885,9 @@ func (p *openCodeInputProof) addPersonalProjectOverlay(parent *os.Root, name str
 			return err
 		}
 	}
+	if err := p.addMarkdownCatalogs(root.Name()); err != nil {
+		return err
+	}
 	if current, err := readOpenCodeOverlayInputs(fd); err != nil || current != entries {
 		return ErrOpenCodeNotDispatched
 	}
@@ -898,9 +910,23 @@ type openCodeOverlayInput struct {
 	mode   uint32
 }
 
-func readOpenCodeOverlayInputs(fd int) ([4]openCodeOverlayInput, error) {
-	var inputs [4]openCodeOverlayInput
-	for i, name := range [...]string{"opencode.json", "opencode.jsonc", "plugin", "plugins"} {
+// OpenCode 2.4.1 watches these directories and can reload them while the
+// backend is alive. Pin the same catalog generation used by the startup proof.
+func (p *openCodeInputProof) addMarkdownCatalogs(root string) error {
+	for _, directory := range openCodeMarkdownCatalogDirectories {
+		if err := p.addStartupTree(filepath.Join(root, directory)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var openCodeMarkdownCatalogDirectories = [...]string{"agent", "agents", "mode", "modes", "command", "commands"}
+
+func readOpenCodeOverlayInputs(fd int) ([4 + len(openCodeMarkdownCatalogDirectories)]openCodeOverlayInput, error) {
+	var inputs [4 + len(openCodeMarkdownCatalogDirectories)]openCodeOverlayInput
+	names := append([]string{"opencode.json", "opencode.jsonc", "plugin", "plugins"}, openCodeMarkdownCatalogDirectories[:]...)
+	for i, name := range names {
 		var stat unix.Stat_t
 		err := unix.Fstatat(fd, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
 		if err != nil && err != unix.ENOENT {

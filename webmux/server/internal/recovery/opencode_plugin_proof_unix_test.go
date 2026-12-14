@@ -653,6 +653,22 @@ func TestOpenCodeStartupProofBindsPersonalProjectOverlays(t *testing.T) {
 	if proof() == added {
 		t.Fatal("replacement overlay code retained the original proof")
 	}
+	for _, location := range []string{config, filepath.Join(cwd, ".opencode"), overlay} {
+		for _, name := range []string{"agent", "agents", "mode", "modes", "command", "commands"} {
+			path := filepath.Join(location, name, "nested", "fixture.md")
+			without := proof()
+			write(path, "original")
+			with := proof()
+			if with == without || with != proof() {
+				t.Fatalf("catalog addition was missed or unstable at %s", path)
+			}
+			write(path, "replaced")
+			if proof() == with {
+				t.Fatalf("catalog replacement retained the original proof at %s", path)
+			}
+		}
+	}
+
 	write(filepath.Join(overlay, "opencode.jsonc"), `{"shell":"{env:WEBMUX_FIXTURE_OVERLAY_SHELL}"}`)
 	settings := proof()
 	t.Setenv("WEBMUX_FIXTURE_OVERLAY_SHELL", "zsh")

@@ -599,6 +599,42 @@ func TestOpenCodeSnapshotProjectsSkillAssets(t *testing.T) {
 	}
 }
 
+func TestOpenCodeSnapshotCapturesMarkdownCatalogs(t *testing.T) {
+	root := filepath.Join(t.TempDir(), ".opencode")
+	name := filepath.Join(root, "agents", "review.md")
+	if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte("verified agent"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.New()
+	launch := &openCodeSnapshotLaunch{}
+	proof := &openCodeInputProof{digest: digest, encoder: json.NewEncoder(digest),
+		systemGit: &openCodeGitSystemSelection{capture: launch}}
+	if err := proof.addMarkdownCatalogs(root); err != nil {
+		t.Fatal(err)
+	}
+	inputs := make(map[string]openCodeLocalInput)
+	for _, input := range launch.StartupInputs {
+		inputs[input.Path] = input
+	}
+	agent, ok := inputs[name]
+	if !ok || !agent.Present || string(agent.Content) != "verified agent" {
+		t.Fatalf("captured agent: %+v", agent)
+	}
+	commands, ok := inputs[filepath.Join(root, "commands")]
+	if !ok || commands.Present {
+		t.Fatalf("missing command directory was not pinned: %+v", commands)
+	}
+	if err := os.WriteFile(name, []byte("modified agent"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if agent.matchesLaunchFiles() || string(agent.Content) != "verified agent" {
+		t.Fatal("a late change replaced the verified agent input")
+	}
+}
+
 func TestOpenCodeSnapshotProjectsConfiguredSkillRoot(t *testing.T) {
 	space := t.TempDir()
 	project := filepath.Join(space, "project")
