@@ -279,6 +279,28 @@ func TestClaudePendingCheckpointFollowsAuthenticatedJournal(t *testing.T) {
 			}
 		})
 	}
+	plan := strings.ReplaceAll(contextAttachment, "session_context", "plan_mode")
+	for _, tc := range []struct {
+		name, mode, receiptPrompt, attachment, want string
+	}{
+		{"authenticated plan context", "plan", "prompt-one", plan, "in-progress"},
+		{"plan context with other mode", "acceptEdits", "prompt-one", plan, "unknown"},
+		{"plan context from another prompt", "plan", "different-prompt", plan, "unknown"},
+		{"plan context with wrong parent", "plan", "prompt-one", strings.ReplaceAll(plan, "user-one", "wrong-parent"), "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withPlan := state
+			receipt := *state.ClaudeTurn
+			receipt.PermissionMode, receipt.PromptID = tc.mode, tc.receiptPrompt
+			receipt.Signature = receipt.sign(testHostKey)
+			withPlan.ClaudeTurn = &receipt
+			write(prompt + tc.attachment + toolAfterContext + result)
+			got := observeNativeTask(t.Context(), checkpointActivity(withPlan, testHostKey), pending)
+			if got.Validate() != nil || got.Status != tc.want || got.AllowsAutomaticNative(nil) {
+				t.Fatalf("unexpected plan context observation: %+v", got)
+			}
+		})
+	}
 	write(prompt + tool + result)
 	legacy := *state.ClaudeTurn
 	legacy.Event = ""
