@@ -32,6 +32,11 @@ func managedAgentClaim(tx *bolt.Tx, ref Ref) (ManagedExecution, error) {
 	return claim, nil
 }
 
+func managedMemberAuthorized(tx *bolt.Tx, member Member) bool {
+	claim, err := managedAgentClaim(tx, member.Ref)
+	return err == nil && member.Project != nil && member.Project.ID == claim.Project && member.Project.Worktree == claim.Directory
+}
+
 // ManagedAgentClaim resolves a previously verified scoped Ref to its retained
 // execution. The caller must still verify the current native worker.
 func (s *Service) ManagedAgentClaim(ref Ref) (ManagedExecution, error) {

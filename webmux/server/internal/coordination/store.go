@@ -220,11 +220,8 @@ func authenticateIdentity(tx *bolt.Tx, token string) (Member, error) {
 	if !member.Present || member.Revoked != nil {
 		return member, ErrUnauthorized
 	}
-	if member.Transport == ManagedCodexTransport {
-		claim, err := managedAgentClaim(tx, member.Ref)
-		if err != nil || member.Project == nil || member.Project.ID != claim.Project || member.Project.Worktree != claim.Directory {
-			return member, ErrUnauthorized
-		}
+	if member.Transport == ManagedCodexTransport && !managedMemberAuthorized(tx, member) {
+		return member, ErrUnauthorized
 	}
 	return member, nil
 }

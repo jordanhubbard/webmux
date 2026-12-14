@@ -32,18 +32,18 @@ import (
 )
 
 func TestOfficialManagedSourceCreationAndRestart(t *testing.T) {
-	runOfficialManagedSourceCreationAndRestart(t, false, false)
+	runOfficialManagedSourceCreationAndRestart(t, false, false, nil)
 }
 
 func TestOfficialManagedSourceCreationCrashRecovery(t *testing.T) {
-	runOfficialManagedSourceCreationAndRestart(t, true, false)
+	runOfficialManagedSourceCreationAndRestart(t, true, false, nil)
 }
 
 func TestOfficialManagedSourceRespectsDisabledCoordination(t *testing.T) {
-	runOfficialManagedSourceCreationAndRestart(t, false, true)
+	runOfficialManagedSourceCreationAndRestart(t, false, true, nil)
 }
 
-func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash, disabled bool) {
+func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash, disabled bool, check func(*Server, plane.ManagedExecution, string)) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native fixture")
 	}
@@ -264,6 +264,10 @@ enabled = false
 	}
 	if crash && claim != crashedClaim {
 		t.Fatal("abrupt controller death recreated the native execution")
+	}
+	if check != nil {
+		check(s, claim, "webmux_"+admission[:12])
+		return
 	}
 	requireManagedSourcePeer(t, ctx, s, claim)
 	if !disabled {

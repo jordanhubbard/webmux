@@ -164,15 +164,26 @@ func (s *Server) writeManagedAccess(node string, claim plane.ManagedExecution, m
 }
 
 func (s *Server) verifyManagedAgentRequest(r *http.Request, node string, ref plane.Ref) error {
-	claim, err := s.sessionCoord.service.ManagedAgentClaim(ref)
-	if err != nil || r.Header.Get(coordinationclient.NativeCandidateHeader) != claim.Thread {
-		return plane.ErrUnauthorized
-	}
-	_, profile, err := s.codexRuntimeProfile(ref.Owner)
-	if err != nil || s.observeManagedCoordination(r.Context(), node, claim, profile).member.Ref != ref {
+	if "codex:"+r.Header.Get(coordinationclient.NativeCandidateHeader) != ref.Session || s.managedAgentProject(r.Context(), node, ref) == nil {
 		return plane.ErrUnauthorized
 	}
 	return nil
+}
+
+func (s *Server) managedAgentProject(ctx context.Context, node string, ref plane.Ref) *plane.Binding {
+	claim, err := s.sessionCoord.service.ManagedAgentClaim(ref)
+	if err != nil {
+		return nil
+	}
+	_, profile, err := s.codexRuntimeProfile(ref.Owner)
+	if err != nil {
+		return nil
+	}
+	member := s.observeManagedCoordination(ctx, node, claim, profile).member
+	if member.Ref != ref {
+		return nil
+	}
+	return member.Project
 }
 
 func (s *Server) managedListenerProof(ref plane.Ref) (string, error) {
