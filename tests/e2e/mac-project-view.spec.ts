@@ -30,7 +30,10 @@ test('project activity exposes incomplete observations and clears them on access
       } });
     });
     await page.goto('/');
-    const project = page.getByRole('button', { name: 'Project activity', exact: true }).last();
+    const tile = page.getByTestId(`tile-cell-${id}`);
+    await tile.getByRole('button', { name: 'Session tools' }).click();
+    const tools = page.getByRole('dialog', { name: 'Session tools', exact: true });
+    const project = tools.getByRole('button', { name: 'Project activity', exact: true });
     await expect(project).toBeVisible();
     expect(reads).toBe(0);
     await project.click();

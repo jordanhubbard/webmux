@@ -4,6 +4,7 @@ import { AuthHandoff } from './AuthHandoff';
 import { BrowserCompanion } from './BrowserCompanion';
 import { TerminalActions } from './TerminalActions';
 import { Dialog } from './Dialog';
+import { MACProjectDialog } from './MACProjectDialog';
 import { ManagedHostDialog } from './ManagedHostDialog';
 import { ReconnectOverlay } from './ReconnectOverlay';
 import { TerminalScrollStrip, SCROLL_STRIP_WIDTH } from './TerminalScrollStrip';
@@ -93,6 +94,7 @@ export function Tile({
   }, []);
   const [browserNavigation, setBrowserNavigation] = useState<{ url: string } | null>(null);
   const [showTools, setShowTools] = useState(false);
+  const [showProjectActivity, setShowProjectActivity] = useState(false);
   const [showBrowser, setShowBrowser] = useState(false);
   const [showManagedHost, setShowManagedHost] = useState(false);
   const [handoff, setHandoff] = useState<{ url: string; requestId?: string; key: number } | null>(null);
@@ -252,7 +254,7 @@ export function Tile({
         </div>
         <div style={styles.chromeRight}>
           <button style={styles.browserBtn} aria-label="Session tools" title="Session tools" onClick={() => setShowTools(true)}>Tools</button>
-          <TerminalActions sessionId={session.id} terminalRef={termHandleRef} transcriptEnabled={transcriptEnabled} connected={state === 'connected'} />
+          <TerminalActions sessionId={session.id} terminalRef={termHandleRef} transcriptEnabled={transcriptEnabled} connected={state === 'connected'} showProjectActivity={false} />
           {broadcastMode && (
             <button
               style={{
@@ -330,6 +332,9 @@ export function Tile({
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 20, alignItems: 'center' }}>
           <p style={{ width: '100%', margin: 0 }}>Project: <strong>{identity.project || 'Not set'}</strong><br />Session: {identity.name}<br />Host: {identity.host}<br />Source: {identity.source}{identity.workspace && <><br />Registered workspace: <code>{identity.workspace}</code></>}</p>
           <button style={styles.browserBtn} onClick={editProject}>Edit project label</button>
+          <button style={styles.browserBtn} disabled={session.id.startsWith('@')}
+            title={session.id.startsWith('@') ? 'Open the owning server to view this project' : undefined}
+            onClick={() => { setShowTools(false); setShowProjectActivity(true); }}>Project activity</button>
           {onToggleCollapse && <button style={styles.browserBtn} onClick={() => { setShowTools(false); onToggleCollapse(session.id); }}>{collapsed ? 'Restore window' : 'Minimize window'}</button>}
           {canManageHosts && session.transport === 'ssh' && <button style={styles.browserBtn} onClick={() => { setShowTools(false); setShowManagedHost(true); }} title="View or link a WebMux host client">Host</button>}
           <button style={styles.browserBtn} title="Open an interactive browser on this terminal’s host" aria-expanded={showBrowser} onClick={() => { setShowTools(false); setShowBrowser(true); }}>Open browser</button>
@@ -350,6 +355,7 @@ export function Tile({
           )}
         </div>
       </Dialog>}
+      {showProjectActivity && <MACProjectDialog key={session.id} sessionId={session.id} onClose={() => setShowProjectActivity(false)} />}
       {showProject && <Dialog title="Project label" subtitle={session.title} onClose={() => setShowProject(false)} dismissible={!savingProject} width={440}>
         <form style={{ padding: 20 }} onSubmit={event => {
           event.preventDefault(); setSavingProject(true); setProjectError('');
