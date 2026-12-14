@@ -68,6 +68,8 @@ In **Connect to Host**, choose **Localhost · tmux** under **Quick Connect** to 
 
 Local terminals use the same terminal emulator and workspace as remote SSH sessions. They run as the OS user running WebMux (not the browser's login name). Each terminal has its own `webmux-<session-id>` tmux session; reconnecting or restarting WebMux reattaches to that shell. A machine reboot ends the running shell, and recovery creates a new one.
 
+Open **Checkpoints** in a terminal to save a named point for a verified native conversation or restore a waiting session. When WebMux starts, it can continue supported unfinished tasks from their automatic checkpoints. [Session checkpoints and startup recovery](docs/task-checkpoints-895.md)
+
 Two-finger or wheel scrolling without modifiers goes to the selected window,
 including while the pointer is over another tile or an empty add-session cell.
 Hold **Shift** to pan the grid horizontally and vertically instead. In the
