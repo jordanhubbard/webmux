@@ -151,10 +151,17 @@ func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots 
 	}
 	var noRemoteSources bool
 	err := readOpenCodeV2Store(ctx, activity, false, func(ctx context.Context, tx *sql.Tx) error {
-		// OpenCode fetches registered well-known sources during server startup.
-		// Only read whether the native JSON inventory is empty.
+		// OpenCode also fetches Console configuration for its selected stored
+		// connection. An external credential leaves that fetch disabled. Use
+		// the native connection order and return only an admission decision.
 		return tx.QueryRowContext(ctx, `SELECT COALESCE(
 			(SELECT COALESCE(value = '[]', 0) FROM kv WHERE key = 'wellknown:sources'), 1)
+			AND COALESCE((SELECT CASE
+				WHEN length(CAST(value AS BLOB)) <= 65536 AND json_valid(value)
+				THEN COALESCE(json_extract(value, '$.type') = 'external', 0)
+				ELSE 0 END
+				FROM credential WHERE integration_id = 'opencode'
+				ORDER BY active DESC, time_created DESC, id DESC LIMIT 1), 1)
 			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`).
 			Scan(&noRemoteSources)
 	})

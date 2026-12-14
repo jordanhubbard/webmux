@@ -101,7 +101,8 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER);
 		CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, seq INTEGER, type TEXT, data TEXT);
 		CREATE TABLE session_part (message_id TEXT, session_id TEXT, type TEXT, data TEXT);
-		CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
+		CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+		CREATE TABLE credential (id TEXT, integration_id TEXT, value TEXT, active INTEGER, time_created INTEGER);`)
 	execute(`INSERT INTO session_v2 VALUES (?, ?, NULL, 'succeeded')`, id, cwd)
 	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
 		t.Run("catalog proof follows the actual cache entry", func(t *testing.T) {
@@ -209,7 +210,6 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		write(`CREATE TABLE credential (id TEXT, integration_id TEXT, value TEXT, active INTEGER, time_created INTEGER)`)
 		write(`INSERT INTO credential VALUES ('active', 'fixture', '{"type":"key","key":"original"}', 1, 1),
 		  ('other', 'fixture', '{"type":"key","key":"inactive"}', 0, 2)`)
 		connections := map[string]openCodeProfileConnection{
@@ -620,6 +620,26 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
 			t.Fatalf("empty inventory: %v", err)
 		}
+		execute(`INSERT INTO credential VALUES
+			('console', 'opencode', '{"type":"key","key":"fixture"}', 0, 2),
+			('external', 'opencode', '{"type":"external","methodID":"fixture"}', 1, 1)`)
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
+			t.Fatalf("selected external connection: %v", err)
+		}
+		execute(`UPDATE credential SET active = 0 WHERE id = 'external'`)
+		for _, value := range []string{`{"type":"key","key":"fixture"}`, `{"type":"oauth"}`, "invalid"} {
+			execute(`UPDATE credential SET value = ? WHERE id = 'console'`, value)
+			_, err := prepareNativeResumeContext(t.Context(), NativeResume{
+				Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,
+			})
+			if !errors.Is(err, errOpenCodeAutomaticRemote) {
+				t.Fatalf("selected Console connection reached native probes: %v", err)
+			}
+			if err := validateOpenCodeV2State(t.Context(), activity); err != nil {
+				t.Fatalf("Console connection prevented exact manual recovery: %v", err)
+			}
+		}
+		execute(`DELETE FROM credential WHERE integration_id = 'opencode'`)
 		for _, value := range []string{`["https://fixture.invalid"]`, "null", "invalid"} {
 			execute(`UPDATE kv SET value = ? WHERE key = 'wellknown:sources'`, value)
 			_, err := prepareNativeResumeContext(t.Context(), NativeResume{
