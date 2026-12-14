@@ -228,17 +228,24 @@ enabled = false
 		}
 	})
 	var crashedClaim plane.ManagedExecution
+	var oldAccess coordinationclient.Access
 	if crash {
 		if e = s.Close(); e != nil {
 			t.Fatal(e)
 		}
 		crashedClaim = fixtureCrashManagedCreation(t, ctx, s.store.Home, root, body)
+		t.Setenv("WEBMUX_COORDINATION_FILE", managedAccessPath(crashedClaim.NativeHome))
+		oldAccess, e = coordinationclient.Load()
+		if e != nil {
+			t.Fatal(e)
+		}
 		s, e = New(s.store, Options{Name: "fixture"})
 		if e != nil {
 			t.Fatal(e)
 		}
 		h, current = s.Handler(), s
 		t.Cleanup(func() { s.Close() })
+		startAgent(s)
 	}
 	response := request(h, "POST", "/api/coordinator/managed-sessions", body, token(t, s, "owner"))
 	requireStatus(t, response, 202)
@@ -259,14 +266,15 @@ enabled = false
 		t.Fatal("abrupt controller death recreated the native execution")
 	}
 	requireManagedSourcePeer(t, ctx, s, claim)
-	var oldAccess coordinationclient.Access
-	if !crash && !disabled {
+	if !disabled {
 		requireManagedSourceGrant(t, ctx, s, claim)
-		oldAccess, e = coordinationclient.Load()
-		if e != nil {
-			t.Fatal(e)
+		if !crash {
+			oldAccess, e = coordinationclient.Load()
+			if e != nil {
+				t.Fatal(e)
+			}
 		}
-	} else if disabled {
+	} else {
 		if _, err := os.Stat(managedAccessPath(claim.NativeHome)); claim.Coordination || !os.IsNotExist(err) {
 			t.Fatalf("disabled native MCP received a grant: %v", err)
 		}
@@ -376,11 +384,9 @@ enabled = false
 		t.Fatal(e)
 	}
 	current = fresh
-	if !crash {
-		startAgent(fresh)
-	}
+	startAgent(fresh)
 	requireManagedSourcePeer(t, ctx, fresh, claim)
-	if !crash && !disabled {
+	if !disabled {
 		requireManagedSourceGrant(t, ctx, fresh, claim)
 		oldAccess.Endpoint = fresh.sessionCoord.endpoint
 		originalCaller := coordinationclient.WithNativeCandidate(ctx, claim.Thread)
