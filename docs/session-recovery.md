@@ -127,6 +127,20 @@ checks that the worker belongs to the original single tmux pane. It refuses an
 ID already present in the inventory. It creates a new private file and prints
 the SHA-256 hashes of the current inventory and the candidate.
 
+If the original inventory backup is unavailable, the operator can use
+`--retired` with the stopped controller's retained coordination ledger. The
+command verifies the original local account and deleted session against the
+signed access record. It reads the original waiting worker's recovery key from
+standard input. Keep that key on the execution host and out of command-line
+arguments and logs. The prepared tile uses the original pane identity and a new
+coordination identity. The old capability stays revoked.
+
+```sh
+webmux prepare-local-recovery --home ~/.config/webmux \
+  --retired --session ORIGINAL_UUID --owner ORIGINAL_ACCOUNT \
+  --output /path/to/new-candidate.yaml < /path/to/private-key-file
+```
+
 For installation, stop the WebMux controller and keep the tmux server running.
 Prepare a fresh candidate, compare the printed hashes to both files, back up the
 stopped inventory, and atomically replace `data/sessions/sessions.yaml` on the
