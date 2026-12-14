@@ -222,6 +222,10 @@ func acceptWaitingActionContext(ctx context.Context, request RPCRequest, id, key
 	if err := valid(&state); err != nil {
 		return preparedAction{}, stagedRefusal{err, refusalWaitingState}
 	}
+	if action.Task != nil && state.Recording && state.CLI != nil && state.CLI.CLI == "claude" {
+		err := preflightClaudeTask(id, key, checkpointActivity(state, key), action.Task)
+		return preparedAction{}, stagedRefusal{err, refusalNativePreflight}
+	}
 	if action.Task != nil && state.OpenCodeContinuation != nil && state.OpenCodeContinuation.Mode == "refused" {
 		return preparedAction{}, errors.New("the original OpenCode continuation requires manual review")
 	}
