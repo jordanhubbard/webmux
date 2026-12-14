@@ -57,6 +57,27 @@ func sourceGit(ctx context.Context, directory string, args ...string) (string, e
 
 	return strings.TrimSpace(string(out)), nil
 }
+
+// A private clone must prove the source project and selected revision before
+// it can use that project's task authority.
+func verifyManagedSourceCheckout(ctx context.Context, directory, projectID, commit string) error {
+	binding, err := plane.InspectRepository(ctx, directory)
+	if err != nil {
+		return err
+	}
+	if binding.Worktree != directory || binding.ID != projectID {
+		return plane.ErrRepository
+	}
+	head, err := sourceGit(ctx, directory, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return err
+	}
+	if head != commit {
+		return plane.ErrRepository
+	}
+	return ctx.Err()
+}
+
 func (s *Server) launchManagedSource(ctx context.Context, owner, scope string, q managedSourceRequest) (storage.OriginalAdmission, error) {
 	var empty storage.OriginalAdmission
 	if !s.migrationOwnerAuthorized(owner) || !s.coordinatorEnabled() {
@@ -149,17 +170,16 @@ func (s *Server) launchManagedSource(ctx context.Context, owner, scope string, q
 			return "", e
 		}
 		phase = "project-authority"
-		freshProject, err := plane.InspectRepository(ctx, paths.Scratch)
-		if err != nil {
+		if err := verifyManagedSourceCheckout(ctx, paths.Scratch, project.ID, c.Commit); err != nil {
 			return "", err
 		}
-		inventory, err := s.sessionCoord.service.TaskInventory(node, owner, freshProject.ID, "", 1)
+		inventory, err := s.sessionCoord.service.TaskInventory(node, owner, project.ID, "", 1)
 		if err != nil {
 			return "", err
 		}
 		pinned := false
 		for _, pin := range inventory.Authorities {
-			if pin.Project == freshProject.ID {
+			if pin.Project == project.ID {
 				if pin.Node != node {
 					return "", storage.ErrOriginalRejected
 				}
@@ -167,7 +187,7 @@ func (s *Server) launchManagedSource(ctx context.Context, owner, scope string, q
 			}
 		}
 		if !pinned {
-			if _, err = s.sessionCoord.service.PinTaskAuthority(node, owner, freshProject.ID, node); err != nil {
+			if _, err = s.sessionCoord.service.PinTaskAuthority(node, owner, project.ID, node); err != nil {
 				return "", err
 			}
 		}
@@ -211,6 +231,9 @@ func (s *Server) launchManagedSource(ctx context.Context, owner, scope string, q
 		}
 		registered = true
 		phase = "initial-resume"
+		if err := verifyManagedSourceCheckout(ctx, paths.Scratch, project.ID, c.Commit); err != nil {
+			return "", err
+		}
 		resumed, e := catalog.ResumeGoal(ctx, owner, paused, func() error {
 			if guard() != nil || s.sessionCoord.service.ManagedExecutionWritable(claim) != nil {
 				return plane.ErrUnauthorized
