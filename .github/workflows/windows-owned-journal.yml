@@ -89,8 +89,16 @@ jobs:
           $expected = (git rev-parse "${frozen}:webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go").Trim()
           if ($blob -ne $expected) { throw 'Frozen harness bytes changed' }
           $fixture = (Resolve-Path 'internal/recovery/codex_process_foreign_native_windows_test.go').Path
+          # The frozen fixture calls the old name of the same token-user query.
+          # Add a test-only alias so the frozen file stays byte-identical.
+          $alias = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'driver-negative-alias.go'
+          @('package recovery', 'import "golang.org/x/sys/windows"',
+            'func codexProcessUser(h windows.Handle) (string, error) { return windowsProcessUser(h) }') |
+            Set-Content -Encoding utf8NoBOM $alias
+          $aliasPath = Join-Path (Split-Path $fixture) 'driver_negative_alias_windows_test.go'
+          $replacements = @{ $fixture = $old; $aliasPath = $alias }
           $overlay = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'driver-negative-overlay.json'
-          @{ Replace = @{ $fixture = $old } } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
+          @{ Replace = $replacements } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
           $test = 'TestWindowsCodexForeignFixturePreservesDriverPrivilege'
           $arguments = @('test', '-json', '-overlay', $overlay, '-tags=webmux_native_foreign_process', './internal/recovery', '-run', "^${test}$", '-count=1', '-failfast', '-timeout=3m')
           if ($env:EXPECTED_ARCH -eq 'amd64') { $arguments += '-race' }
@@ -140,6 +148,15 @@ jobs:
             $hashes[$name] = $blob
             $replacements[(Resolve-Path "internal/recovery/$name").Path] = $old
           }
+          # The current package calls the new name, which the frozen scanner
+          # does not define. Preserve the frozen scanner and bind the alias
+          # only in this negative-control test binary.
+          $alias = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'permission-negative-alias.go'
+          @('package recovery', 'import "golang.org/x/sys/windows"',
+            'func windowsProcessUser(h windows.Handle) (string, error) { return codexProcessUser(h) }') |
+            Set-Content -Encoding utf8NoBOM $alias
+          $aliasPath = Join-Path (Resolve-Path 'internal/recovery').Path 'permission_negative_alias_windows.go'
+          $replacements[$aliasPath] = $alias
           $overlay = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'negative-overlay.json'
           @{ Replace = $replacements } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
           $test = 'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal'
