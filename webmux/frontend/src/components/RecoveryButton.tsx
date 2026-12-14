@@ -63,6 +63,11 @@ async function recover(sessionId: string, signal: AbortSignal): Promise<string> 
   }
 
   const kind = recoveryKind(view);
+  const activity = view.state.activity;
+  if (kind === 'shell' && activity?.cli) {
+    const reason = activity.configuration?.manual_reason || 'WebMux could not reopen the saved conversation.';
+    throw new Error(`${reason} The terminal is still waiting.`);
+  }
   const input = {
     id: recoveryID(), kind, revision: view.state.revision, host_revision: view.host_revision,
     instance: view.instance, confirm: true,
